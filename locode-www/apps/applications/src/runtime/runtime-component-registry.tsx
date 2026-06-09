@@ -6,6 +6,7 @@ import DatePicker from 'antd/es/date-picker';
 import Form from 'antd/es/form';
 import message from 'antd/es/message';
 import notification from 'antd/es/notification';
+import MobileForm from 'antd-mobile/es/components/form';
 import {
   resolvePageSchemaSurface,
   type PageSchema,
@@ -431,6 +432,10 @@ const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
   );
 });
 
+const SafeMobileForm = forwardRef(function SafeMobileForm(props: any, ref: any) {
+  return <MobileForm {...props} ref={ref} />;
+});
+
 const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
   const nextProps = { ...props };
   if (
@@ -493,6 +498,7 @@ const SafeRangePicker = forwardRef(function SafeRangePicker(props: any, ref: any
 });
 
 Object.assign(SafeForm, Form);
+Object.assign(SafeMobileForm, MobileForm);
 
 const staticRuntimeComponents: RuntimeComponentMap = {
   App: AntdApp,
@@ -510,6 +516,9 @@ const staticRuntimeComponents: RuntimeComponentMap = {
 
 const mobileStaticRuntimeComponents: RuntimeComponentMap = {
   Container,
+  Form: SafeMobileForm as ComponentType<any>,
+  'Form.Header': MobileForm.Header,
+  'Form.Item': MobileForm.Item,
   Icon: AntdSchemaIcon,
   PageEmbed,
   Toast: NoopRuntimeComponent,

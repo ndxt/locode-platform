@@ -10,6 +10,11 @@ Use this for mobile create/edit route pages.
 - `Form`: vertical mobile form, preferably `mode: "card"` for grouped fields.
 - `Form.Header`: section title when fields need grouping.
 - `Form.Item`: every value control must have `props.name`.
+- `Form.Item` field shape: one named item wraps one direct value control. Valid examples:
+  `Form.Item -> Input`, `Form.Item -> TextArea`, `Form.Item -> Radio.Group`,
+  `Form.Item -> Selector`, `Form.Item -> Switch`, `Form.Item -> DatePicker`. Invalid examples:
+  `Form.Item -> Container -> Input`, `Form.Item -> Card -> Input`, or
+  `Form.Item -> [Input, Button]`.
 - Inputs: choose `Input`, `TextArea`, `Selector`, `Radio.Group`, `Checkbox.Group`, `Switch`,
   `Stepper`, `Slider`, `Rate`, `ImageUploader`, `DatePicker`, `Cascader`, or `Picker` according to
   data type.
@@ -20,6 +25,9 @@ Use this for mobile create/edit route pages.
 
 - Keep fields single-column.
 - Do not bind child control `props.value` for fields collected by `Form.Item`; let Form collect values.
+- Do not wrap a field control in layout components inside a named `Form.Item`. Use
+  `Form.Item.props.description`, `extra`, `childElementPosition`, or a sibling layout-only
+  `Form.Item` for helper UI instead.
 - Small enum fields such as status `正常/禁用`, yes/no, and 2-5 fixed options should use
   `Selector` or `Radio.Group`, not `Picker`.
 - Use `Picker` only for many options, multi-column wheel selection, or cases where the wheel popup is

@@ -58,6 +58,9 @@ Use this checklist before finalizing `.mobile.json`.
 - `loadMore` has a dedicated load-more guard such as `loadingMore` and append writes de-duplicate
   rows by stable business key before updating `state.listData`.
 - Forms are single-column; every value control inside `Form.Item` has `props.name`.
+- Named `Form.Item` nodes wrap exactly one direct value control such as `Input`, `Radio.Group`, or
+  `Selector`; they do not wrap the control through `Container`/`Card` and do not contain multiple
+  sibling controls.
 - Form pages keep submit reachable with a fixed bottom action bar plus `SafeArea(bottom)` or a
   deliberate `NavBar.right` action; long forms do not place submit at the bottom of natural content
   flow.

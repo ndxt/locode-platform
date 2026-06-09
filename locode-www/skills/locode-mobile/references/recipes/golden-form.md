@@ -14,6 +14,11 @@ Use this as the default route page pattern for mobile create/edit pages and PC f
 ## Form Capture
 
 - Every value control must be wrapped by `Form.Item` with `props.name`.
+- A named `Form.Item` must contain exactly one direct value-control child, for example
+  `Form.Item -> Input`, `Form.Item -> Radio.Group`, `Form.Item -> Selector`, or
+  `Form.Item -> DatePicker`. Do not insert `Container`, `Card`, `Space`, `List.Item`, or multiple
+  sibling controls between `Form.Item` and the field control. Ant Design Mobile injects
+  `value`/`onChange` only into the single direct child.
 - Do not bind child control `props.value` for fields collected by `Form.Item`.
 - Submit values come from `Form.events.onFinish` event values or the validation result, never from
   ad-hoc input state.

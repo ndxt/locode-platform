@@ -1372,9 +1372,13 @@ export function NodeRenderer({
   if (node.childrenFn) {
     children = evalExpr(node.childrenFn, ctx);
   } else if (node.compiledChildren && node.compiledChildren.length > 0 && !isItemsBased) {
-    children = node.compiledChildren.map((child, i) =>
+    const renderedChildren = node.compiledChildren.map((child, i) =>
       renderChild(child, child.id ?? i, extraContext),
     );
+    children =
+      node.componentType === 'Form.Item' && renderedChildren.length === 1
+        ? renderedChildren[0]
+        : renderedChildren;
   }
   children = convertSchemaLikeToReactNode(children, resolver, node.id);
 

@@ -55,6 +55,10 @@ unavailable.
 - Detail-page actions that need the route primary key use `state.detail.<primaryKey> ||
 params.<primaryKey>`, not `state.detail.<primaryKey>` alone.
 - Form fields collected by `Form` have `Form.Item.props.name`.
+- A value-collecting `Form.Item` has exactly one direct mobile value-control child. Do not wrap the
+  control in `Container`/`Card`/`Space`/`List.Item`, and do not place multiple sibling controls under
+  the same named `Form.Item`; Ant Design Mobile can only inject field `value`/`onChange` into the
+  single direct React element child.
 - Long mobile forms keep submit outside natural content flow, normally in a fixed bottom action bar
   with `SafeArea(bottom)` or a deliberate `NavBar.right` action.
 - A submit `Button` outside the `Form` subtree must call `validate(formRef)` through `events.onClick`

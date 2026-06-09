@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createElement, lazy } from 'react';
+import { cloneElement, createElement, isValidElement, lazy } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CompiledNode } from '../types/contracts';
@@ -139,6 +139,61 @@ describe('NodeRenderer', () => {
       await result;
     });
     expect(runtime.__executedActions).toEqual([{ actions: chain }]);
+  });
+
+  it('Form.Item 单个表单控件子节点会收到注入 props', () => {
+    const FormLike = ({ children }: { children?: any }) =>
+      createElement('div', { 'data-testid': 'form-like' }, children);
+    (FormLike as any).useForm = () => [
+      {
+        setFieldsValue: vi.fn(),
+      },
+    ];
+
+    const FormItemLike = ({ children, name }: { children?: any; name?: string }) => {
+      if (!isValidElement(children)) {
+        return createElement('div', { 'data-testid': 'form-item-kind' }, 'not-element');
+      }
+      return createElement(
+        'div',
+        { 'data-testid': 'form-item-kind' },
+        'element',
+        cloneElement(children as any, { value: `field:${name}` }),
+      );
+    };
+    const InputLike = ({ value }: { value?: string }) =>
+      createElement('input', { 'data-testid': 'form-input', readOnly: true, value: value ?? '' });
+
+    const node: CompiledNode = {
+      Component: FormLike,
+      componentType: 'Form',
+      staticProps: {},
+      dynamicProps: {},
+      compiledChildren: [
+        {
+          Component: FormItemLike,
+          componentType: 'Form.Item',
+          staticProps: { name: 'userCode' },
+          dynamicProps: {},
+          compiledChildren: [
+            {
+              Component: InputLike,
+              componentType: 'Input',
+              staticProps: {},
+              dynamicProps: {},
+              allDeps: [],
+            },
+          ],
+          allDeps: [],
+        },
+      ],
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('form-item-kind').textContent).toContain('element');
+    expect(screen.getByTestId('form-input')).toHaveProperty('value', 'field:userCode');
   });
 
   it('if=false: 不渲染', () => {

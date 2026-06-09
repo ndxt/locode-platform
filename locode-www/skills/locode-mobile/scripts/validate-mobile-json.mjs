@@ -487,6 +487,41 @@ function validateMobileFormItemNames(filePath, doc) {
   });
 }
 
+function directComponentChildren(node) {
+  return childrenOf(node).filter((child) => isObject(child) && typeof child.component === 'string');
+}
+
+function isFormValueControl(node) {
+  return isObject(node) && FORM_VALUE_CONTROL_COMPONENTS.has(node.component);
+}
+
+function validateMobileFormItemDirectControls(filePath, doc) {
+  visit(doc, (item) => {
+    if (item.component !== 'Form.Item') return;
+    if (item.props?.noStyle === true) return;
+    if (looksLikeFunctionExpression(item.children)) return;
+    if (
+      !hasDescendant(childrenOf(item), (child) =>
+        FORM_VALUE_CONTROL_COMPONENTS.has(child.component),
+      )
+    )
+      return;
+
+    const directChildren = directComponentChildren(item);
+    const directValueControls = directChildren.filter(isFormValueControl);
+    if (directChildren.length === 1 && directValueControls.length === 1) return;
+
+    const directShape =
+      directChildren
+        .map((child) => child.component)
+        .filter(Boolean)
+        .join(', ') || '<none>';
+    errors.push(
+      `${filePath}: Form.Item ${item.id ?? '<unknown>'} wraps mobile value controls but its direct children are [${directShape}]. A named Form.Item must have exactly one direct value-control child such as Input, Radio.Group, Selector, or DatePicker; do not wrap the control in Container/Card/Space/List.Item or place multiple controls under one Form.Item`,
+    );
+  });
+}
+
 function isFormValueItem(item) {
   return (
     item.component === 'Form.Item' &&
@@ -1206,6 +1241,7 @@ function validateMobilePage(filePath, doc) {
   validateMultiArgumentActionEvents(filePath, doc);
   validateMobileOverlayDialogs(filePath, doc);
   validateMobileFormItemNames(filePath, doc);
+  validateMobileFormItemDirectControls(filePath, doc);
   validateLongFormSubmitPlacement(filePath, doc);
   validateExternalSubmitButtons(filePath, doc);
   validatePopupCrudContent(filePath, doc);

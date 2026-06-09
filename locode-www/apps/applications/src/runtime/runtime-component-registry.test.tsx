@@ -133,6 +133,25 @@ describe('runtime component registry', () => {
     expect(mobileResolver.resolve('Button')).not.toBe(pageResolver.resolve('Button'));
   });
 
+  it('keeps mobile Form static APIs available for runtime form binding', () => {
+    const resolver = createRuntimeResolver({
+      id: 'mobile-form-page',
+      surface: 'mobile',
+      body: [
+        {
+          component: 'Form',
+          children: [{ component: 'Form.Item', props: { name: 'userCode' } }],
+        },
+      ],
+    });
+
+    const FormComp = resolver.resolve('Form') as any;
+    const FormItemComp = resolver.resolve('Form.Item');
+
+    expect(typeof FormComp.useForm).toBe('function');
+    expect(FormComp.Item).toBe(FormItemComp);
+  });
+
   it('covers mobile component contracts in applications runtime', () => {
     const resolver = createRuntimeResolver({
       id: 'mobile-empty',
