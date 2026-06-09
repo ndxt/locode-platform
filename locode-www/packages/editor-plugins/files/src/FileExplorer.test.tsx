@@ -526,7 +526,8 @@ describe('FileExplorer', () => {
         onRefresh={vi.fn()}
       />,
     );
-    expect(screen.getByText('回收站为空')).toBeInTheDocument();
+    expect(screen.getByText('回收站')).toBeInTheDocument();
+    expect(screen.queryByText('回收站为空')).not.toBeInTheDocument();
 
     rerender(
       <FileExplorer

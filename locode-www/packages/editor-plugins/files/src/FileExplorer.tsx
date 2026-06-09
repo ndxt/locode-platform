@@ -119,6 +119,88 @@ function getRecycleNodeId(file: RecycleFileTarget): string {
   return `${RECYCLE_ROOT_ID}:${file.fileType}:${encodeURIComponent(file.id)}`;
 }
 
+function RecycleBinIcon({
+  size = 18,
+  className,
+  style,
+}: {
+  size?: number | string;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M7.9 3.9h8.2l1.15 2.7H6.75L7.9 3.9Z"
+        fill="#dbeafe"
+        stroke="#2563eb"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.55 7.15h10.9l-.95 12.35c-.05.72-.65 1.27-1.37 1.27H8.87c-.72 0-1.32-.55-1.37-1.27L6.55 7.15Z"
+        fill="#bfdbfe"
+        stroke="#1d4ed8"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.2 7.2h7.6l-.68 11.55H8.88L8.2 7.2Z"
+        fill="#eff6ff"
+        opacity="0.72"
+      />
+      <path
+        d="m10.22 10.9 1.02-1.78 1.05 1.78"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11.23 9.12c1.2-.18 2.38.42 2.96 1.48"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+      />
+      <path
+        d="m15.24 13.15 1.04 1.77h-2.04"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.28 14.92c-.72.97-1.98 1.38-3.13 1.04"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9.62 14.92H7.58l1.04-1.77"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.58 14.92a3.17 3.17 0 0 1 .44-3.11"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 type DropZone = 'before' | 'after' | 'inside';
 
 interface DragState {
@@ -822,10 +904,12 @@ function TreeNodeItem({
     }
   };
 
-  const Icon = isRecycleRoot
-    ? Trash2
-    : isRecycleStatus && node.recycleStatus === 'loading'
-      ? Loader2
+  const Icon: React.ElementType | null = isRecycleRoot
+    ? RecycleBinIcon
+    : isRecycleStatus
+      ? node.recycleStatus === 'loading'
+        ? Loader2
+        : null
       : isDir
         ? isExpanded
           ? FolderOpen
@@ -952,23 +1036,25 @@ function TreeNodeItem({
           <span className="w-[16px] shrink-0" />
         )}
 
-        <Icon
-          size={16}
-          className={
-            isRecycleStatus && node.recycleStatus === 'loading' ? 'animate-spin' : undefined
-          }
-          style={{
-            marginRight: 6,
-            flexShrink: 0,
-            color: isRecycleRoot
-              ? '#ef4444'
-              : isDir
-                ? isExpanded
-                  ? '#dcb67a'
-                  : '#e8c17a'
-                : getFileIconColorValue(node.fileType, isActive),
-          }}
-        />
+        {Icon ? (
+          <Icon
+            size={isRecycleRoot ? 18 : 16}
+            className={
+              isRecycleStatus && node.recycleStatus === 'loading' ? 'animate-spin' : undefined
+            }
+            style={{
+              marginRight: 6,
+              flexShrink: 0,
+              color: isRecycleRoot
+                ? undefined
+                : isDir
+                  ? isExpanded
+                    ? '#dcb67a'
+                    : '#e8c17a'
+                  : getFileIconColorValue(node.fileType, isActive),
+            }}
+          />
+        ) : null}
 
         {/* Name / rename input */}
         {isRenaming ? (
@@ -1482,17 +1568,7 @@ export function FileExplorer({
         },
       ];
     } else if (recycleBin.files.length === 0) {
-      children = [
-        {
-          id: `${RECYCLE_STATUS_PREFIX}empty`,
-          name: t('recycleBin.empty'),
-          type: 'file',
-          path: '/__recycle_bin__/empty',
-          fileType: 'md',
-          explorerKind: 'recycle-status',
-          recycleStatus: 'empty',
-        },
-      ];
+      children = [];
     } else {
       children = sortRecycleFiles(recycleBin.files, sortBy, sortOrder).map((file) => ({
         id: getRecycleNodeId(file),
