@@ -12,6 +12,7 @@ interface AdminDictsBlockProps
   > {
   pluginContext: PluginContext;
   catalogCode: string;
+  topUnit?: string | undefined;
   value?: string | undefined;
   onChange?: ((value: string) => void) | undefined;
   disabledValues?: string[] | undefined;
@@ -22,6 +23,8 @@ interface AdminDictionaryOption {
   label: string;
   disabled?: boolean;
 }
+
+const TENANT_PREFIX_DICT_CODES = new Set(['UT', 'DT', 'RT', 'ST', 'PR', 'RL']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -79,6 +82,7 @@ function normalizeOptions(value: unknown): AdminDictionaryOption[] {
 export function AdminDictsBlock({
   pluginContext,
   catalogCode,
+  topUnit,
   value,
   onChange,
   disabledValues = [],
@@ -96,18 +100,31 @@ export function AdminDictsBlock({
   const loadedKeyRef = useRef('');
   const loadingRef = useRef(false);
   const valueRef = useRef(value ?? '');
+  const effectiveCatalogCode = useMemo(() => {
+    const normalizedCatalogCode = catalogCode.trim();
+    const normalizedTopUnit = topUnit?.trim() ?? '';
+    if (!TENANT_PREFIX_DICT_CODES.has(normalizedCatalogCode) || !normalizedTopUnit) {
+      return normalizedCatalogCode;
+    }
+    return `${normalizedTopUnit}-${normalizedCatalogCode}`;
+  }, [catalogCode, topUnit]);
 
   valueRef.current = value ?? '';
 
   const loadOptions = useCallback(async () => {
-    if (!pageModule || !catalogCode || loadingRef.current || loadedKeyRef.current === catalogCode) {
+    if (
+      !pageModule ||
+      !effectiveCatalogCode ||
+      loadingRef.current ||
+      loadedKeyRef.current === effectiveCatalogCode
+    ) {
       return;
     }
     loadingRef.current = true;
     setLoading(true);
     try {
       const result = await invokeAdminHostAction(pluginContext, pageModule, 'detail', {
-        catalogCode,
+        catalogCode: effectiveCatalogCode,
       });
       if (!result.ok) {
         void message.warning(result.reason ?? '字典选项读取失败。');
@@ -122,17 +139,17 @@ export function AdminDictsBlock({
         });
       }
       setOptions(nextOptions);
-      loadedKeyRef.current = catalogCode;
+      loadedKeyRef.current = effectiveCatalogCode;
     } finally {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [catalogCode, message, pageModule, pluginContext]);
+  }, [effectiveCatalogCode, message, pageModule, pluginContext]);
 
   useEffect(() => {
     loadedKeyRef.current = '';
     setOptions([]);
-  }, [catalogCode, pluginContext]);
+  }, [effectiveCatalogCode, pluginContext]);
 
   useEffect(() => {
     if (value) {
@@ -166,6 +183,7 @@ export function AdminDictsBlock({
     <Select<string>
       allowClear
       showSearch
+      size="small"
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       placeholder={placeholder}

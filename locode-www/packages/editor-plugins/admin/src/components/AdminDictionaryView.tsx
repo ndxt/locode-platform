@@ -55,6 +55,7 @@ import {
   useState,
 } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import type {
   AdminDictionaryCatalog as DictCatalog,
   AdminDictionaryCatalogType as DictCatalogType,
@@ -929,15 +930,11 @@ export function AdminDictionaryView({
 
   const copyCatalogCode = useCallback(
     async (catalogCode: string) => {
-      if (!catalogCode) return;
-      try {
-        await navigator.clipboard.writeText(catalogCode);
-        notifySuccess('已复制字典编码。');
-      } catch {
-        notifyWarning('当前环境不支持复制。');
-      }
+      await copyAdminText({
+        value: catalogCode,
+      });
     },
-    [notifySuccess, notifyWarning],
+    [],
   );
 
   const deleteCatalog = useCallback(
@@ -1018,7 +1015,7 @@ export function AdminDictionaryView({
                 {value || '-'}
               </span>
               {value ? (
-                <Tooltip title="复制字典编码">
+                <Tooltip title={getAdminCopyTooltip('字典编码')}>
                   <Button
                     size="small"
                     className="admin-icon-button"

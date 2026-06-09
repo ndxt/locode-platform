@@ -14,6 +14,7 @@ import {
 import { Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import type {
   AdminHostAction,
   AdminListPaginationState,
@@ -496,15 +497,11 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
 
   const copyTenantCode = useCallback(
     async (topUnit: string) => {
-      if (!topUnit) return;
-      try {
-        await navigator.clipboard.writeText(topUnit);
-        notifySuccess('租户编码已复制。');
-      } catch {
-        notifyWarning('当前环境不支持复制。');
-      }
+      await copyAdminText({
+        value: topUnit,
+      });
     },
-    [notifySuccess, notifyWarning],
+    [],
   );
 
   const deleteTenant = useCallback(
@@ -562,7 +559,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title="复制租户编码">
+              <Tooltip title={getAdminCopyTooltip('租户编码')}>
                 <Button
                   size="small"
                   type="text"

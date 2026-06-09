@@ -16,62 +16,6 @@
   min-height: 0;
 }
 
-.admin-dept-tree__loading,
-.admin-dept-tree__empty {
-  min-height: 220px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.admin-dept-tree__title {
-  display: grid;
-  grid-template-columns: minmax(120px, 1fr) 112px 72px 116px;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-}
-
-.admin-dept-tree__title--selected {
-  color: var(--primary);
-}
-
-.admin-dept-tree__title-main {
-  min-width: 0;
-}
-
-.admin-dept-tree__name {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-dept-tree__code {
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 18px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-dept-tree__status {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.admin-dept-tree__status :where(.ant-tag) {
-  margin-inline-end: 0;
-}
-
-.admin-dept-tree__actions {
-  justify-content: center;
-}
-
 .admin-dept-unit-page__detail,
 .admin-dept-user-page__detail {
   min-width: 0;

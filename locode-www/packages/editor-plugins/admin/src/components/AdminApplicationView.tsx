@@ -13,6 +13,7 @@ import {
 import { BookOpen, Copy, Link2, Link2Off, Plus, RefreshCw, Save, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import type {
   AdminApplicationFilters,
   AdminApplicationFormValues,
@@ -392,15 +393,11 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
   const copyApplicationId = useCallback(
     async (applicationId: string) => {
-      if (!applicationId) return;
-      try {
-        await navigator.clipboard.writeText(applicationId);
-        notifySuccess('应用 ID 已复制。');
-      } catch {
-        notifyWarning('当前环境不支持复制。');
-      }
+      await copyAdminText({
+        value: applicationId,
+      });
     },
-    [notifySuccess, notifyWarning],
+    [],
   );
 
   const applyFilters = useCallback(() => {
@@ -449,7 +446,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title="复制应用ID">
+              <Tooltip title={getAdminCopyTooltip('应用ID')}>
                 <Button
                   size="small"
                   className="admin-icon-button app-catalog-table__copy-button"

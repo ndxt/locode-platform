@@ -361,6 +361,16 @@ export function useLocodeAuth(
   const bootstrapConsumedRef = useRef(false);
   const captchaRequestRef = useRef<Promise<string> | null>(null);
   const captchaUrlRef = useRef<string | null>(null);
+  const captchaVersionRef = useRef(0);
+
+  const clearCaptcha = useCallback(() => {
+    captchaVersionRef.current += 1;
+    captchaRequestRef.current = null;
+    if (captchaUrlRef.current?.startsWith('blob:')) {
+      URL.revokeObjectURL(captchaUrlRef.current);
+    }
+    captchaUrlRef.current = null;
+  }, []);
 
   const applyBootstrapAuth = useCallback(() => {
     if (bootstrapConsumedRef.current) {
@@ -378,7 +388,7 @@ export function useLocodeAuth(
   }, [context?.applicationId, context?.bootstrapToken, context?.bootstrapTopUnit]);
 
   const markUnauthenticated = useCallback(() => {
-    captchaRequestRef.current = null;
+    clearCaptcha();
     const devBypassState = readDevAuthBypass(context);
     if (devBypassState) {
       setState(devBypassState);
@@ -386,7 +396,7 @@ export function useLocodeAuth(
     }
     clearLocodeAuthCache();
     setState({ status: 'unauthenticated' });
-  }, [context]);
+  }, [clearCaptcha, context]);
 
   const refreshSession = useCallback(async () => {
     const devBypassState = readDevAuthBypass(context);
@@ -521,20 +531,27 @@ export function useLocodeAuth(
   );
 
   const logout = useCallback(async () => {
-    captchaRequestRef.current = null;
+    clearCaptcha();
     try {
       await client.request('/sys/auth/logout', { method: 'POST' });
     } finally {
       markUnauthenticated();
     }
-  }, [client, markUnauthenticated]);
+  }, [clearCaptcha, client, markUnauthenticated]);
 
   const loadCaptcha = useCallback(async () => {
     if (!captchaRequestRef.current) {
       const previousCaptchaUrl = captchaUrlRef.current;
+      const captchaVersion = captchaVersionRef.current;
       captchaRequestRef.current = client
         .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
         .then((nextCaptchaUrl) => {
+          if (captchaVersionRef.current !== captchaVersion) {
+            if (nextCaptchaUrl.startsWith('blob:')) {
+              URL.revokeObjectURL(nextCaptchaUrl);
+            }
+            return nextCaptchaUrl;
+          }
           if (
             previousCaptchaUrl &&
             previousCaptchaUrl !== nextCaptchaUrl &&
@@ -546,7 +563,9 @@ export function useLocodeAuth(
           return nextCaptchaUrl;
         })
         .finally(() => {
-          captchaRequestRef.current = null;
+          if (captchaVersionRef.current === captchaVersion) {
+            captchaRequestRef.current = null;
+          }
         });
     }
     return await captchaRequestRef.current;
@@ -554,12 +573,9 @@ export function useLocodeAuth(
 
   useEffect(() => {
     return () => {
-      if (captchaUrlRef.current?.startsWith('blob:')) {
-        URL.revokeObjectURL(captchaUrlRef.current);
-        captchaUrlRef.current = null;
-      }
+      clearCaptcha();
     };
-  }, []);
+  }, [clearCaptcha]);
 
   return {
     state,

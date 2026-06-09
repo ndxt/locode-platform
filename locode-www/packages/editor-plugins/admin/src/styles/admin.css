@@ -1,3 +1,7 @@
+.ant-tabs .ant-tabs-tab {
+  padding: 0 0 10px 0;
+}
+
 .admin-page .ant-table-wrapper,
 .admin-page .ant-spin {
   display: flex;
@@ -368,6 +372,7 @@
   color: var(--primary);
   background: transparent;
   cursor: pointer;
+  flex: none;
 }
 
 .admin-icon-button--danger {
@@ -1250,6 +1255,95 @@
 
 .admin-params__actions .ant-btn {
   flex: 1 1 0;
+}
+
+.admin-table-tree-block .ant-table-wrapper {
+  height: auto;
+  flex: none;
+}
+
+.admin-table-tree-block .ant-table-tbody {
+  display: none;
+}
+
+.admin-table-tree-block {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-table-tree-block__header {
+  flex: 0 0 auto;
+  height: auto;
+}
+
+.admin-table-tree-block__header :where(.ant-spin),
+.admin-table-tree-block__header :where(.ant-spin-container),
+.admin-table-tree-block__header :where(.ant-table),
+.admin-table-tree-block__header :where(.ant-table-container) {
+  height: auto;
+}
+
+.admin-table-tree-block__tree {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.admin-table-tree__loading,
+.admin-table-tree__empty {
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-table-tree__title {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 112px 72px 116px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.admin-table-tree__title--selected {
+  color: var(--primary);
+}
+
+.admin-table-tree__title-main {
+  min-width: 0;
+}
+
+.admin-table-tree__name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-table-tree__code {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-table-tree__status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-table-tree__status :where(.ant-tag) {
+  margin-inline-end: 0;
+}
+
+.admin-table-tree__actions {
+  justify-content: center;
 }
 
 .admin-actionbar {

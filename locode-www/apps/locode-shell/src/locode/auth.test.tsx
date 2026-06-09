@@ -345,7 +345,7 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
-  it('clears cached captcha requests after logout', async () => {
+  it('clears cached and stale captcha requests after logout', async () => {
     let captchaCallCount = 0;
     let resolveFirstCaptcha: ((response: Response) => void) | undefined;
     let resolveSecondCaptcha: ((response: Response) => void) | undefined;
@@ -389,6 +389,8 @@ describe('useLocodeAuth', () => {
     expect(
       fetchMock.mock.calls.filter((call) => String(call[0]).includes('/sys/auth/captcha')),
     ).toHaveLength(2);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:captcha-1');
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:captcha-2');
 
     await host.unmount();
   });

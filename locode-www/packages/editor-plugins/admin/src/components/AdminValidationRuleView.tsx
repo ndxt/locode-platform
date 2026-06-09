@@ -13,6 +13,7 @@ import { ExpressionContent } from '@shenbi/expression-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import { AdminSplitPane } from './AdminSplitPane';
 import type {
   AdminHostAction,
@@ -555,15 +556,11 @@ export function AdminValidationRuleView({
 
   const copyRuleId = useCallback(
     async (ruleId: string) => {
-      if (!ruleId) return;
-      try {
-        await navigator.clipboard.writeText(ruleId);
-        notifySuccess('规则编码已复制。');
-      } catch {
-        notifyWarning('当前环境不支持复制。');
-      }
+      await copyAdminText({
+        value: ruleId,
+      });
     },
-    [notifySuccess, notifyWarning],
+    [],
   );
 
   const validationRuleTableColumns = useMemo<TableColumnsType<AdminValidationRuleRow>>(
@@ -579,7 +576,7 @@ export function AdminValidationRuleView({
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title="复制规则编码">
+              <Tooltip title={getAdminCopyTooltip('规则编码')}>
                 <Button
                   size="small"
                   type="text"

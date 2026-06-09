@@ -1,13 +1,14 @@
-import { App, Button, Descriptions, Empty, Form, Input, Modal, Popconfirm, Spin, Switch, Table, Tag, Tooltip, Tree } from 'antd';
+import { App, Button, Descriptions, Empty, Form, Input, Modal, Popconfirm, Spin, Switch, Table, Tag, Tooltip } from 'antd';
 import type { TableColumnsType, TreeProps } from 'antd';
 import { Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
+import { AdminTableTreeBlock } from '../block/AdminTableTreeBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
-import { buildTree, findTreeNode, moveTreeNode, searchTree } from '../admin-tree-utils';
+import { buildTree, findTreeNode, moveTreeNode, searchTree } from '../admin-utils';
 import type {
   AdminDeptUnitFormValues,
   AdminDeptUnitRow,
@@ -341,19 +342,19 @@ function UnitTreeTitle({
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div className={`admin-dept-tree__title${selected ? ' admin-dept-tree__title--selected' : ''}`}>
-      <div className="admin-dept-tree__title-main">
-        <span className="admin-dept-tree__name" title={node.unitName || node.unitCode || '-'}>
+    <div className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}>
+      <div className="admin-table-tree__title-main">
+        <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
         </span>
       </div>
-      <span className="admin-dept-tree__code" title={node.unitCode || '-'}>
+      <span className="admin-table-tree__code" title={node.unitCode || '-'}>
         {node.unitCode || '-'}
       </span>
-      <span className="admin-dept-tree__status">
+      <span className="admin-table-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
-      <div className="admin-table__actions admin-dept-tree__actions" onClick={(event) => event.stopPropagation()}>
+      <div className="admin-table__actions admin-table-tree__actions" onClick={(event) => event.stopPropagation()}>
         <Tooltip title="新建子机构">
           <Button size="small" className="admin-icon-button" icon={<Plus size={14} />} onClick={onAddChild} />
         </Tooltip>
@@ -748,7 +749,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     [invoke, loadUnitUsers, message, selectedUnitCode],
   );
 
-  type UnitTreeDropInfo = Parameters<NonNullable<TreeProps['onDrop']>>[0];
+  type UnitTreeDropInfo = Parameters<NonNullable<TreeProps<any>['onDrop']>>[0];
 
   const handleDrop = useCallback(
     async (info: UnitTreeDropInfo) => {
@@ -1000,46 +1001,32 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               </Button>
             </div>
           </div>
-          <Table<AdminDeptUnitRow>
-            className="admin-table--compact"
-            size="small"
+          <AdminTableTreeBlock<AdminDeptUnitRow>
+            columns={unitTreeHeaderColumns}
             rowKey="unitCode"
             loading={treeLoading}
-            columns={unitTreeHeaderColumns}
-            dataSource={[]}
-            pagination={false}
-            tableLayout="fixed"
-            locale={{
-              emptyText: treeLoading ? '正在加载...' : !filteredTree.length ? '暂无数据。' : null,
+            treeData={filteredTree}
+            draggable={!treeKeyword.trim()}
+            selectedKeys={selectedUnitCode ? [selectedUnitCode] : []}
+            onDrop={(info) => void handleDrop(info)}
+            onSelect={(_, info) =>
+              void selectUnit(String(((info.node as unknown as AdminDeptUnitRow).unitCode ?? '')))
+            }
+            titleRender={(node) => {
+              const row = node as AdminDeptUnitRow;
+              const hasChildren = Array.isArray(row.children) && row.children.length > 0;
+              return (
+                <UnitTreeTitle
+                  node={row}
+                  selected={row.unitCode === selectedUnitCode}
+                  hasChildren={hasChildren}
+                  onAddChild={() => openCreateUnit(row)}
+                  onEdit={() => openEditUnit(row)}
+                  onRemove={() => void removeUnit(row)}
+                />
+              );
             }}
           />
-          {!treeLoading && filteredTree.length ? (
-            <Tree
-              blockNode
-              defaultExpandAll
-              draggable={!treeKeyword.trim()}
-              treeData={(filteredTree as TreeProps['treeData']) ?? []}
-              selectedKeys={selectedUnitCode ? [selectedUnitCode] : []}
-              onDrop={(info) => void handleDrop(info)}
-              onSelect={(_, info) =>
-                void selectUnit(String(((info.node as unknown as AdminDeptUnitRow).unitCode ?? '')))
-              }
-              titleRender={(node) => {
-                const row = node as unknown as AdminDeptUnitRow;
-                const hasChildren = Array.isArray(row.children) && row.children.length > 0;
-                return (
-                  <UnitTreeTitle
-                    node={row}
-                    selected={row.unitCode === selectedUnitCode}
-                    hasChildren={hasChildren}
-                    onAddChild={() => openCreateUnit(row)}
-                    onEdit={() => openEditUnit(row)}
-                    onRemove={() => void removeUnit(row)}
-                  />
-                );
-              }}
-            />
-          ) : null}
         </div>
 
         <section className="admin-detail-panel admin-dept-unit-page__detail">
@@ -1222,6 +1209,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="DT"
+              topUnit={currentTopUnit}
               placeholder="请选择类别"
             />
           </Form.Item>
@@ -1275,13 +1263,13 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" topUnit={currentTopUnit} placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" topUnit={currentTopUnit} placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" topUnit={currentTopUnit} placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="relType" label="关系">
             <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />

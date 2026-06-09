@@ -17,8 +17,16 @@ import type { TableColumnsType, TreeProps } from 'antd';
 import { Check, Copy, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import { buildTree, findTreeNode, moveTreeNode, searchTree } from '../admin-tree-utils';
+import {
+  buildTree,
+  copyAdminText,
+  findTreeNode,
+  getAdminCopyTooltip,
+  moveTreeNode,
+  searchTree,
+} from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
+import { AdminTableTreeBlock } from '../block/AdminTableTreeBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import type {
@@ -214,12 +222,12 @@ function normalizeUnitRow(value: unknown): AdminSystemUnitRow | undefined {
   if (!unitCode) return undefined;
   const children = Array.isArray(value.children)
     ? value.children
-        .map((child) => normalizeUnitRow(child))
-        .filter((child): child is AdminSystemUnitRow => Boolean(child))
+      .map((child) => normalizeUnitRow(child))
+      .filter((child): child is AdminSystemUnitRow => Boolean(child))
     : Array.isArray(value.subUnits)
       ? value.subUnits
-          .map((child) => normalizeUnitRow(child))
-          .filter((child): child is AdminSystemUnitRow => Boolean(child))
+        .map((child) => normalizeUnitRow(child))
+        .filter((child): child is AdminSystemUnitRow => Boolean(child))
       : undefined;
   return {
     id: unitCode || unitName,
@@ -574,19 +582,19 @@ function UnitTreeTitle({
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div className={`admin-dept-tree__title${selected ? ' admin-dept-tree__title--selected' : ''}`}>
-      <div className="admin-dept-tree__title-main">
-        <span className="admin-dept-tree__name" title={node.unitName || node.unitCode || '-'}>
+    <div className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}>
+      <div className="admin-table-tree__title-main">
+        <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
         </span>
       </div>
-      <span className="admin-dept-tree__code">
+      <span className="admin-table-tree__code">
         <span className="admin-list-code-cell">
           <span className="admin-list-code-text" title={node.unitCode || '-'}>
             {node.unitCode || '-'}
           </span>
           {node.unitCode ? (
-            <Tooltip title="复制编码">
+            <Tooltip title={getAdminCopyTooltip('编码')}>
               <Button
                 size="small"
                 type="text"
@@ -601,11 +609,11 @@ function UnitTreeTitle({
           ) : null}
         </span>
       </span>
-      <span className="admin-dept-tree__status">
+      <span className="admin-table-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
       <div
-        className="admin-table__actions admin-dept-tree__actions"
+        className="admin-table__actions admin-table-tree__actions"
         onClick={(event) => event.stopPropagation()}
       >
         <Tooltip title="新建子机构">
@@ -690,15 +698,11 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
 
   const copyUnitCode = useCallback(
     async (unitCode: string) => {
-      if (!unitCode) return;
-      try {
-        await navigator.clipboard.writeText(unitCode);
-        void message.success('编码已复制。');
-      } catch {
-        void message.warning('当前环境不支持复制。');
-      }
+      await copyAdminText({
+        value: unitCode,
+      });
     },
-    [message],
+    [],
   );
 
   const selectedUnitView = useMemo(
@@ -1174,7 +1178,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   );
 
   const handleDrop = useCallback(
-    async (info: Parameters<NonNullable<TreeProps['onDrop']>>[0]) => {
+    async (info: Parameters<NonNullable<TreeProps<any>['onDrop']>>[0]) => {
       if (hasUnsavedDraft) {
         void message.warning('请先保存或取消当前编辑，再调整排序。');
         return;
@@ -1521,9 +1525,16 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         void message.warning('请先保存或取消当前表格编辑。');
         return;
       }
+      if (unitSaving) {
+        void message.warning('机构保存中，请稍后再切换。');
+        return;
+      }
+      if (unitDraft) {
+        cancelUnitDraft();
+      }
       setRelationTab(nextKey as RelationTabKey);
     },
-    [hasTableDraft, message],
+    [cancelUnitDraft, hasTableDraft, message, unitDraft, unitSaving],
   );
 
   useEffect(() => {
@@ -1587,7 +1598,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '姓名',
         dataIndex: 'userName',
         key: 'userName',
-        width: 180,
         ellipsis: true,
         render: (_value, row) => {
           const draft = unitUserDrafts[row.id] ?? row;
@@ -1618,7 +1628,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '登录名',
         dataIndex: 'loginName',
         key: 'loginName',
-        width: 140,
         ellipsis: true,
         render: (_value, row) => {
           const draft = unitUserDrafts[row.id] ?? row;
@@ -1629,7 +1638,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '岗位',
         dataIndex: 'userStationText',
         key: 'userStationText',
-        width: 120,
         ellipsis: true,
         render: (_value, row) => {
           const draft = unitUserDrafts[row.id] ?? row;
@@ -1638,6 +1646,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="ST"
+              topUnit={currentTopUnit}
               value={draft.userStation}
               placeholder="请选择岗位"
               onChange={(value) => updateUnitUserDraft(row, { userStation: value })}
@@ -1651,7 +1660,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '职务',
         dataIndex: 'userRankText',
         key: 'userRankText',
-        width: 120,
         ellipsis: true,
         render: (_value, row) => {
           const draft = unitUserDrafts[row.id] ?? row;
@@ -1660,6 +1668,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="RT"
+              topUnit={currentTopUnit}
               value={draft.userRank}
               placeholder="请选择职务"
               onChange={(value) => updateUnitUserDraft(row, { userRank: value })}
@@ -1673,7 +1682,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '职级',
         dataIndex: 'userPostText',
         key: 'userPostText',
-        width: 120,
         ellipsis: true,
         render: (_value, row) => {
           const draft = unitUserDrafts[row.id] ?? row;
@@ -1682,6 +1690,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="PR"
+              topUnit={currentTopUnit}
               value={draft.postRank}
               placeholder="请选择职级"
               onChange={(value) => updateUnitUserDraft(row, { postRank: value })}
@@ -1695,7 +1704,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '关系',
         dataIndex: 'relTypeText',
         key: 'relTypeText',
-        width: 110,
         ellipsis: true,
         render: (_value, row) => {
           const draft = unitUserDrafts[row.id] ?? row;
@@ -1703,7 +1711,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           return isEditing ? (
             <AdminDictsBlock
               pluginContext={pluginContext}
-              catalogCode="relType"
+              catalogCode="RL"
               value={draft.relType}
               placeholder="请选择关系"
               onChange={(value) => updateUnitUserDraft(row, { relType: value })}
@@ -1717,7 +1725,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '排序',
         dataIndex: 'userOrder',
         key: 'userOrder',
-        width: 86,
         align: 'center',
         render: (_value, row) => {
           const draft = unitUserDrafts[row.id] ?? row;
@@ -1758,7 +1765,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       {
         title: '操作',
         key: 'actions',
-        width: 92,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_value, row) => {
           const isEditing = Boolean(unitUserDrafts[row.id]);
@@ -1838,7 +1845,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '姓名',
         dataIndex: 'userName',
         key: 'userName',
-        width: 180,
         ellipsis: true,
         render: (_value, row) => {
           const draft = pendingDrafts[row.id] ?? row;
@@ -1868,7 +1874,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '登录名',
         dataIndex: 'loginName',
         key: 'loginName',
-        width: 140,
         ellipsis: true,
         render: (_value, row) => {
           const draft = pendingDrafts[row.id] ?? row;
@@ -1879,7 +1884,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '机构',
         dataIndex: 'unitName',
         key: 'unitName',
-        width: 180,
         ellipsis: true,
         render: (_value, row) => {
           const draft = pendingDrafts[row.id] ?? row;
@@ -1890,7 +1894,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '岗位',
         dataIndex: 'userStationText',
         key: 'userStationText',
-        width: 120,
         ellipsis: true,
         render: (_value, row) => {
           const draft = pendingDrafts[row.id] ?? row;
@@ -1899,6 +1902,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="ST"
+              topUnit={currentTopUnit}
               value={draft.userStation}
               placeholder="请选择岗位"
               onChange={(value) => updatePendingDraft(row, { userStation: value })}
@@ -1912,7 +1916,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title: '职务',
         dataIndex: 'userRankText',
         key: 'userRankText',
-        width: 120,
         ellipsis: true,
         render: (_value, row) => {
           const draft = pendingDrafts[row.id] ?? row;
@@ -1921,6 +1924,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="RT"
+              topUnit={currentTopUnit}
               value={draft.userRank}
               placeholder="请选择职务"
               onChange={(value) => updatePendingDraft(row, { userRank: value })}
@@ -1948,7 +1952,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       {
         title: '操作',
         key: 'actions',
-        width: 92,
+        width: 50,
         className: 'admin-table__actions-cell',
         render: (_value, row) => {
           const isEditing = Boolean(pendingDrafts[row.id]);
@@ -2029,24 +2033,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
               onClick={openCreateUnitUser}
             />
           </Tooltip>
-          <Tooltip title="刷新机构用户">
-            <Button
-              size="small"
-              className="admin-icon-button"
-              icon={<RefreshCw size={14} />}
-              disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
-              onClick={() =>
-                selectedUnitView?.unitCode
-                  ? void loadUnitUsers(
-                      selectedUnitView.unitCode,
-                      unitUserFilters,
-                      unitUserPagination,
-                      true,
-                    )
-                  : undefined
-              }
-            />
-          </Tooltip>
         </div>
       );
     }
@@ -2061,29 +2047,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             onClick={openCreatePendingInvite}
           />
         </Tooltip>
-        <Tooltip title="刷新待确认">
-          <Button
-            size="small"
-            className="admin-icon-button"
-            icon={<RefreshCw size={14} />}
-            disabled={hasUnsavedDraft}
-            onClick={() => void loadPendingUsers(pendingFilters, pendingPagination, true)}
-          />
-        </Tooltip>
       </div>
     );
   }, [
     hasUnsavedDraft,
-    loadPendingUsers,
-    loadUnitUsers,
     openCreatePendingInvite,
     openCreateUnitUser,
-    pendingFilters,
-    pendingPagination,
     relationTab,
     selectedUnitView?.unitCode,
-    unitUserFilters,
-    unitUserPagination,
   ]);
 
   return (
@@ -2138,47 +2109,32 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             </div>
           </div>
 
-          <Table<AdminSystemUnitRow>
-            className="admin-table--compact"
-            size="small"
+          <AdminTableTreeBlock<AdminSystemUnitRow>
+            columns={unitTreeHeaderColumns}
             rowKey="unitCode"
             loading={treeLoading}
-            columns={unitTreeHeaderColumns}
-            dataSource={[]}
-            pagination={false}
-            tableLayout="fixed"
-            locale={{
-              emptyText: treeLoading ? '正在加载...' : !filteredTree.length ? '暂无数据。' : null,
+            treeData={filteredTree}
+            draggable={!treeKeyword.trim()}
+            selectedKeys={selectedUnitCode ? [selectedUnitCode] : []}
+            onDrop={(info) => void handleDrop(info)}
+            onSelect={(_, info) =>
+              void selectUnit(String((info.node as unknown as AdminSystemUnitRow).unitCode ?? ''))
+            }
+            titleRender={(node) => {
+              const row = node as AdminSystemUnitRow;
+              const hasChildren = Array.isArray(row.children) && row.children.length > 0;
+              return (
+                <UnitTreeTitle
+                  node={row}
+                  selected={row.unitCode === selectedUnitCode}
+                  hasChildren={hasChildren}
+                  onAddChild={() => openCreateUnit(row)}
+                  onRemove={() => void removeUnit(row)}
+                  onCopyCode={(unitCode) => void copyUnitCode(unitCode)}
+                />
+              );
             }}
           />
-
-          {!treeLoading && filteredTree.length > 0 ? (
-            <Tree
-              blockNode
-              defaultExpandAll
-              draggable={!treeKeyword.trim()}
-              treeData={(filteredTree as TreeProps['treeData']) ?? []}
-              selectedKeys={selectedUnitCode ? [selectedUnitCode] : []}
-              onDrop={(info) => void handleDrop(info)}
-              onSelect={(_, info) =>
-                void selectUnit(String((info.node as unknown as AdminSystemUnitRow).unitCode ?? ''))
-              }
-              titleRender={(node) => {
-                const row = node as unknown as AdminSystemUnitRow;
-                const hasChildren = Array.isArray(row.children) && row.children.length > 0;
-                return (
-                  <UnitTreeTitle
-                    node={row}
-                    selected={row.unitCode === selectedUnitCode}
-                    hasChildren={hasChildren}
-                    onAddChild={() => openCreateUnit(row)}
-                    onRemove={() => void removeUnit(row)}
-                    onCopyCode={(unitCode) => void copyUnitCode(unitCode)}
-                  />
-                );
-              }}
-            />
-          ) : null}
         </div>
 
         <section className="admin-detail-panel admin-system-unit-page__detail">
@@ -2246,7 +2202,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                     key: 'basicInfo',
                     label: '基本信息',
                     children: (
-                      <div className="admin-system-unit-page__tab-pane admin-system-unit-page__basic-tab">
+                      <div>
                         <Form
                           form={unitForm}
                           layout="vertical"
@@ -2362,6 +2318,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                                   <AdminDictsBlock
                                     pluginContext={pluginContext}
                                     catalogCode="DT"
+                                    topUnit={currentTopUnit}
                                     className="admin-form__control admin-form__control--select"
                                     placeholder="请选择类别"
                                   />
@@ -2431,8 +2388,8 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                     key: 'unitUsers',
                     label: '机构用户',
                     children: (
-                      <div className="admin-system-unit-page__tab-pane">
-                        <div className="admin-params-list admin-system-unit-page__relation-filters">
+                      <div>
+                        <div className="admin-params-list">
                           <Input
                             allowClear
                             size="small"
@@ -2445,24 +2402,20 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                             onPressEnter={() => applyUnitUserFilters()}
                           />
                           <div className="admin-params__actions">
-                            <Tooltip title="搜索机构用户">
-                              <Button
-                                size="small"
-                                className="admin-icon-button"
-                                icon={<Search size={14} />}
-                                disabled={relationLocked || Boolean(activeEditingUnitUserId)}
-                                onClick={applyUnitUserFilters}
-                              />
-                            </Tooltip>
-                            <Tooltip title="重置机构用户筛选">
-                              <Button
-                                size="small"
-                                className="admin-icon-button"
-                                icon={<RotateCcw size={14} />}
-                                disabled={relationLocked || Boolean(activeEditingUnitUserId)}
-                                onClick={resetUnitUserFilters}
-                              />
-                            </Tooltip>
+                            <Button
+                              size="small"
+                              className="admin-icon-button"
+                              icon={<Search size={14} />}
+                              disabled={relationLocked || Boolean(activeEditingUnitUserId)}
+                              onClick={applyUnitUserFilters}
+                            >搜索</Button>
+                            <Button
+                              size="small"
+                              className="admin-icon-button"
+                              icon={<RotateCcw size={14} />}
+                              disabled={relationLocked || Boolean(activeEditingUnitUserId)}
+                              onClick={resetUnitUserFilters}
+                            >重置</Button>
                           </div>
                         </div>
 
@@ -2507,8 +2460,8 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                     key: 'pendingUsers',
                     label: '待用户确认',
                     children: (
-                      <div className="admin-system-unit-page__tab-pane">
-                        <div className="admin-params-list admin-system-unit-page__relation-filters">
+                      <div>
+                        <div className="admin-params-list">
                           <Input
                             allowClear
                             size="small"
@@ -2521,24 +2474,20 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                             onPressEnter={() => applyPendingFilters()}
                           />
                           <div className="admin-params__actions">
-                            <Tooltip title="搜索待确认用户">
-                              <Button
-                                size="small"
-                                className="admin-icon-button"
-                                icon={<Search size={14} />}
-                                disabled={relationLocked || Boolean(activeEditingPendingId)}
-                                onClick={applyPendingFilters}
-                              />
-                            </Tooltip>
-                            <Tooltip title="重置待确认筛选">
-                              <Button
-                                size="small"
-                                className="admin-icon-button"
-                                icon={<RotateCcw size={14} />}
-                                disabled={relationLocked || Boolean(activeEditingPendingId)}
-                                onClick={resetPendingFilters}
-                              />
-                            </Tooltip>
+                            <Button
+                              size="small"
+                              className="admin-icon-button"
+                              icon={<Search size={14} />}
+                              disabled={relationLocked || Boolean(activeEditingPendingId)}
+                              onClick={applyPendingFilters}
+                            >搜索</Button>
+                            <Button
+                              size="small"
+                              className="admin-icon-button"
+                              icon={<RotateCcw size={14} />}
+                              disabled={relationLocked || Boolean(activeEditingPendingId)}
+                              onClick={resetPendingFilters}
+                            >重置</Button>
                           </div>
                         </div>
 

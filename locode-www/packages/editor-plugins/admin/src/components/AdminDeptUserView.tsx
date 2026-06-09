@@ -7,7 +7,7 @@ import { AdminSplitPane } from './AdminSplitPane';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminRolesBlock } from '../block/AdminRolesBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
-import { buildTree, findTreeNode, searchTree } from '../admin-tree-utils';
+import { buildTree, findTreeNode, searchTree } from '../admin-utils';
 import type {
   AdminDeptUserFormValues,
   AdminDeptUserRoleFormValues,
@@ -354,17 +354,17 @@ function UnitTreeTitle({
 }) {
   return (
     <div
-      className={`admin-dept-tree__title${selected ? ' admin-dept-tree__title--selected' : ''}`}
+      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
       }}
     >
-      <div className="admin-dept-tree__title-main">
+      <div className="admin-table-tree__title-main">
         {node.nodeType === 'unit' ? <Building2 size={14} /> : <UserRound size={14} />}
-        <span className="admin-dept-tree__name">{node.unitName || node.userName || node.loginName || '-'}</span>
+        <span className="admin-table-tree__name">{node.unitName || node.userName || node.loginName || '-'}</span>
       </div>
-      <span className="admin-dept-tree__code">
+      <span className="admin-table-tree__code">
         {node.nodeType === 'unit' ? node.unitCode || '-' : node.loginName || node.userCode || '-'}
       </span>
     </div>
@@ -1223,7 +1223,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             </div>
           </div>
           {treeLoading ? (
-            <div className="admin-dept-tree__loading">
+            <div className="admin-table-tree__loading">
               <Spin />
             </div>
           ) : filteredTree.length ? (
@@ -1284,7 +1284,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
               </div>
             </>
           ) : (
-            <Empty className="admin-dept-tree__empty" />
+            <Empty className="admin-table-tree__empty" />
           )}
         </div>
 
@@ -1421,13 +1421,13 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} placeholder="请选择主机构" />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" topUnit={currentTopUnit} placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" topUnit={currentTopUnit} placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" topUnit={currentTopUnit} placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="phoneNumber" label="手机">
             <Input placeholder="请输入手机" />
@@ -1474,13 +1474,13 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} placeholder="请选择机构" />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" topUnit={currentTopUnit} placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" topUnit={currentTopUnit} placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" topUnit={currentTopUnit} placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="relType" label="关系">
             <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />

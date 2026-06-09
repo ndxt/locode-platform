@@ -3,6 +3,7 @@ import { FormulaContent, type FormulaExpressionValue } from '@shenbi/formula-too
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import { AdminSplitPane } from './AdminSplitPane';
 import type {
   AdminHostAction,
@@ -372,14 +373,10 @@ export function AdminPermissionExpressionView({
   }, [detailForm]);
 
   const copyFormulaCode = useCallback(async (formulaCode: string) => {
-    if (!formulaCode) return;
-    try {
-      await navigator.clipboard.writeText(formulaCode);
-      notifySuccess('编码已复制。');
-    } catch {
-      notifyWarning('当前环境不支持复制。');
-    }
-  }, [notifySuccess, notifyWarning]);
+    await copyAdminText({
+      value: formulaCode,
+    });
+  }, []);
 
   const tableColumns = useMemo<TableColumnsType<AdminPermissionExpressionRow>>(
     () => [
@@ -394,7 +391,7 @@ export function AdminPermissionExpressionView({
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title="复制编码">
+              <Tooltip title={getAdminCopyTooltip('编码')}>
                 <Button
                   size="small"
                   type="text"

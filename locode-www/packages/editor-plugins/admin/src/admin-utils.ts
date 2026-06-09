@@ -1,3 +1,29 @@
+import { message } from 'antd';
+
+type AdminCopyTextOptions = {
+  value: string;
+};
+
+export const ADMIN_COPY_UNSUPPORTED_MESSAGE = '当前环境不支持复制。';
+
+export function getAdminCopyTooltip(label: string): string {
+  return `复制${label}`;
+}
+
+export async function copyAdminText({ value }: AdminCopyTextOptions): Promise<boolean> {
+  if (!value) {
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(value);
+    void message.success('已复制。');
+    return true;
+  } catch {
+    void message.warning(ADMIN_COPY_UNSUPPORTED_MESSAGE);
+    return false;
+  }
+}
+
 export interface AdminTreeNode extends Record<string, unknown> {
   key: string;
   children?: AdminTreeNode[] | undefined;
