@@ -97,4 +97,26 @@ describe('LocodeLoginDialog', () => {
     expect(errorMessage).toBeVisible();
     expect(errorMessage).toHaveStyle({ color: '#b42318', fontWeight: '600' });
   });
+
+  it('refreshes captcha again when a new login session starts', async () => {
+    const onRefreshCaptcha = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('blob:captcha-1')
+      .mockResolvedValueOnce('blob:captcha-2');
+    const { rerender } = render(
+      <LocodeLoginDialog {...baseProps} onRefreshCaptcha={onRefreshCaptcha} refreshSeed={1} />,
+    );
+
+    await waitFor(() => {
+      expect(onRefreshCaptcha).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(
+      <LocodeLoginDialog {...baseProps} onRefreshCaptcha={onRefreshCaptcha} refreshSeed={2} />,
+    );
+
+    await waitFor(() => {
+      expect(onRefreshCaptcha).toHaveBeenCalledTimes(2);
+    });
+  });
 });

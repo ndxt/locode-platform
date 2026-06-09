@@ -159,20 +159,23 @@ function getTenantLogoPreviewUrl(logoFileId: string | undefined): string {
   return fileId ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}` : '';
 }
 
-function createLogoFile(tenant: AdminTenantDraft | AdminTenantRow | null): UploadFile[] {
+function createLogoFile(
+  tenant: AdminTenantDraft | AdminTenantRow | null,
+  fallbackToDefault = false,
+): UploadFile | undefined {
   const fileId = tenant?.logoFileId?.trim();
-  const previewUrl = tenant?.logoPreviewUrl?.trim() || getTenantLogoPreviewUrl(fileId);
-  return fileId
-    ? [
-      {
-        uid: fileId,
-        name: fileId,
-        status: 'done',
-        url: previewUrl,
-        thumbUrl: previewUrl,
-      },
-    ]
-    : [];
+  const previewUrl = tenant?.logoPreviewUrl?.trim();
+  const resolvedPreviewUrl = previewUrl || getTenantLogoPreviewUrl(fileId) || centitIcon;
+  if (!fileId && !fallbackToDefault) {
+    return undefined;
+  }
+  return {
+    uid: fileId || 'tenant-default-logo',
+    name: fileId || 'default-logo',
+    status: 'done',
+    url: resolvedPreviewUrl,
+    thumbUrl: resolvedPreviewUrl,
+  };
 }
 
 function createDraftTenant(): AdminTenantDraft {
@@ -373,8 +376,13 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
   useEffect(() => {
     if (!activeFormSourceKey || !activeFormValues) return;
     detailForm.setFieldsValue(activeFormValues);
-    setLogoUploadState({ fileList: createLogoFile(activeTenant), uploading: false });
+    setLogoUploadState({ fileList: [], uploading: false });
   }, [activeFormSourceKey, detailForm]);
+
+  useEffect(() => {
+    if (isEditing) return;
+    setLogoUploadState({ fileList: [], uploading: false });
+  }, [isEditing, selectedId]);
 
   const openCreate = useCallback(() => {
     setDraft(createDraftTenant());
@@ -417,6 +425,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         return;
       }
       notifySuccess(result.reason ?? (draft.isNew ? '新建租户成功。' : '修改成功。'));
+      setLogoUploadState({ fileList: [], uploading: false });
       setDraft(null);
       if (!draft.isNew) {
         setSelectedId(draft.topUnit);
@@ -760,13 +769,14 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                 }}
               >
                 <div className="admin-form__grid">
-                  {isEditing ? (
-                    <Form.Item name="logoFileId" label="Logo">
+                  {isEditing || activeTenant ? (
+                    <Form.Item {...(isEditing ? { name: 'logoFileId' } : {})}>
                       <AdminUploadBlock
+                        defaultFile={createLogoFile(activeTenant, !isEditing)}
                         fileList={logoUploadState.fileList}
-                        uploading={logoUploadState.uploading}
-                        onUpload={uploadLogo}
-                        onRemove={removeLogo}
+                        uploading={isEditing ? logoUploadState.uploading : true}
+                        onUpload={isEditing ? uploadLogo : async () => { }}
+                        onRemove={isEditing ? removeLogo : undefined}
                         variant="image"
                         maxSizeMb={5}
                         triggerLabel="上传 Logo"

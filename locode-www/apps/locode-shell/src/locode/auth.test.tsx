@@ -344,4 +344,52 @@ describe('useLocodeAuth', () => {
 
     await host.unmount();
   });
+
+  it('clears cached captcha requests after logout', async () => {
+    let captchaCallCount = 0;
+    let resolveFirstCaptcha: ((response: Response) => void) | undefined;
+    let resolveSecondCaptcha: ((response: Response) => void) | undefined;
+    let objectUrlCallCount = 0;
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => `blob:captcha-${++objectUrlCallCount}`),
+    });
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/logout')) {
+        return Promise.resolve(new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }));
+      }
+      if (url.includes('/sys/auth/captcha')) {
+        captchaCallCount += 1;
+        return new Promise<Response>((resolve) => {
+          if (captchaCallCount === 1) {
+            resolveFirstCaptcha = resolve;
+            return;
+          }
+          resolveSecondCaptcha = resolve;
+        });
+      }
+      return Promise.resolve(new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+
+    const firstRequest = host.auth.loadCaptcha();
+    await act(async () => {
+      await host.auth.logout();
+    });
+    const secondRequest = host.auth.loadCaptcha();
+
+    resolveFirstCaptcha?.(new Response(new Blob(['captcha-1'])));
+    resolveSecondCaptcha?.(new Response(new Blob(['captcha-2'])));
+
+    await expect(firstRequest).resolves.toBe('blob:captcha-1');
+    await expect(secondRequest).resolves.toBe('blob:captcha-2');
+    expect(
+      fetchMock.mock.calls.filter((call) => String(call[0]).includes('/sys/auth/captcha')),
+    ).toHaveLength(2);
+
+    await host.unmount();
+  });
 });

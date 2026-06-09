@@ -25,9 +25,9 @@
 }
 
 .admin-dept-tree__title {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 112px 72px 116px;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   width: 100%;
 }
@@ -37,13 +37,11 @@
 }
 
 .admin-dept-tree__title-main {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
 }
 
 .admin-dept-tree__name {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -51,14 +49,27 @@
 }
 
 .admin-dept-tree__code {
-  flex: 0 0 auto;
+  min-width: 0;
   color: var(--text-muted);
   font-size: 12px;
   line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dept-tree__status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-dept-tree__status :where(.ant-tag) {
+  margin-inline-end: 0;
 }
 
 .admin-dept-tree__actions {
-  flex: 0 0 auto;
+  justify-content: center;
 }
 
 .admin-dept-unit-page__detail,

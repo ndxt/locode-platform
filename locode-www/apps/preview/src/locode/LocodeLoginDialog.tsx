@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Checkbox, Form, Input, Select, Spin, ConfigProvider, theme } from 'antd';
 
 export interface LocodeLdapDirectoryOption {
@@ -10,6 +10,7 @@ export interface LocodeLoginDialogProps {
   open: boolean;
   loading?: boolean;
   onClose?: () => void;
+  refreshSeed?: string | number;
   onSubmit: (payload: {
     username: string;
     password: string;
@@ -94,6 +95,7 @@ export function LocodeLoginDialog({
   ldapDirectories = [],
   ldapDirectoriesLoading = false,
   themeMode = 'light',
+  refreshSeed,
 }: LocodeLoginDialogProps) {
   const [activeTab, setActiveTab] = useState<LoginTabKey>(() => readLocodeLoginMode());
   const [passwordForm] = Form.useForm();
@@ -101,19 +103,13 @@ export function LocodeLoginDialog({
   const [captchaUrl, setCaptchaUrl] = useState<string>();
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
-  const captchaInitializedRef = useRef(false);
 
   const refreshCaptcha = useMemo(
     () => async () => {
       setCaptchaLoading(true);
       try {
         const url = await onRefreshCaptcha();
-        setCaptchaUrl((previous) => {
-          if (previous?.startsWith('blob:')) {
-            URL.revokeObjectURL(previous);
-          }
-          return url;
-        });
+        setCaptchaUrl(url);
       } finally {
         setCaptchaLoading(false);
       }
@@ -123,15 +119,10 @@ export function LocodeLoginDialog({
 
   useEffect(() => {
     if (!open) {
-      captchaInitializedRef.current = false;
       return;
     }
-    if (captchaInitializedRef.current) {
-      return;
-    }
-    captchaInitializedRef.current = true;
     void refreshCaptcha();
-  }, [open, refreshCaptcha]);
+  }, [open, refreshCaptcha, refreshSeed]);
 
   useEffect(() => {
     writeLocodeLoginMode(activeTab);
@@ -147,14 +138,6 @@ export function LocodeLoginDialog({
       ldapForm.setFieldValue('directoryId', firstDirectory.directoryId);
     }
   }, [activeTab, ldapDirectories, ldapForm]);
-
-  useEffect(() => {
-    return () => {
-      if (captchaUrl?.startsWith('blob:')) {
-        URL.revokeObjectURL(captchaUrl);
-      }
-    };
-  }, [captchaUrl]);
 
   const handleSubmit = async (mode: LoginTabKey) => {
     setSubmitError(undefined);

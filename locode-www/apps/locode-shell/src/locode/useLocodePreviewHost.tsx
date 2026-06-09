@@ -189,6 +189,8 @@ export function useLocodePreviewHost({
 }: UseLocodePreviewHostOptions): LocodePreviewHostBindings {
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
+  const [loginDialogSession, setLoginDialogSession] = useState(0);
+  const [loginCaptchaRefreshToken, setLoginCaptchaRefreshToken] = useState(0);
   const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
   const [applicationCache, setApplicationCache] = useState<
     Record<string, LocodeApplicationListItem[]>
@@ -212,7 +214,31 @@ export function useLocodePreviewHost({
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const latestTopUnitRef = useRef<string | undefined>(undefined);
   const latestUserCodeRef = useRef<string | undefined>(undefined);
+  const previousAuthStatusRef = useRef(auth.state.status);
+  const previousLdapLoadingRef = useRef(auth.ldapDirectoriesLoading);
   latestUserCodeRef.current = auth.state.user?.userCode;
+
+  useEffect(() => {
+    if (
+      auth.state.status === 'unauthenticated' &&
+      previousAuthStatusRef.current !== 'unauthenticated'
+    ) {
+      setLoginDialogSession((current) => current + 1);
+    }
+    previousAuthStatusRef.current = auth.state.status;
+  }, [auth.state.status]);
+
+  useEffect(() => {
+    if (
+      auth.state.status === 'unauthenticated' &&
+      previousLdapLoadingRef.current &&
+      !auth.ldapDirectoriesLoading
+    ) {
+      setLoginCaptchaRefreshToken((current) => current + 1);
+    }
+    previousLdapLoadingRef.current = auth.ldapDirectoriesLoading;
+  }, [auth.ldapDirectoriesLoading, auth.state.status]);
+
   const resolvedApplicationId = useMemo(() => {
     if (context.applicationId) {
       return context.applicationId;
@@ -765,7 +791,9 @@ export function useLocodePreviewHost({
         maxWidth: 480,
         content: (
           <LocodeLoginDialog
+            key={loginDialogSession}
             open
+            refreshSeed={loginCaptchaRefreshToken}
             themeMode={loginThemeMode}
             loading={loginSubmitting}
             onRefreshCaptcha={auth.loadCaptcha}
@@ -799,6 +827,8 @@ export function useLocodePreviewHost({
     auth.state.status,
     closeCustom,
     custom,
+    loginCaptchaRefreshToken,
+    loginDialogSession,
     loginThemeMode,
     loginSubmitting,
   ]);

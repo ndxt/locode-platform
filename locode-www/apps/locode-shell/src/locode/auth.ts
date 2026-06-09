@@ -360,6 +360,7 @@ export function useLocodeAuth(
   const refreshTicketRef = useRef(0);
   const bootstrapConsumedRef = useRef(false);
   const captchaRequestRef = useRef<Promise<string> | null>(null);
+  const captchaUrlRef = useRef<string | null>(null);
 
   const applyBootstrapAuth = useCallback(() => {
     if (bootstrapConsumedRef.current) {
@@ -377,6 +378,7 @@ export function useLocodeAuth(
   }, [context?.applicationId, context?.bootstrapToken, context?.bootstrapTopUnit]);
 
   const markUnauthenticated = useCallback(() => {
+    captchaRequestRef.current = null;
     const devBypassState = readDevAuthBypass(context);
     if (devBypassState) {
       setState(devBypassState);
@@ -519,6 +521,7 @@ export function useLocodeAuth(
   );
 
   const logout = useCallback(async () => {
+    captchaRequestRef.current = null;
     try {
       await client.request('/sys/auth/logout', { method: 'POST' });
     } finally {
@@ -528,14 +531,35 @@ export function useLocodeAuth(
 
   const loadCaptcha = useCallback(async () => {
     if (!captchaRequestRef.current) {
+      const previousCaptchaUrl = captchaUrlRef.current;
       captchaRequestRef.current = client
         .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
+        .then((nextCaptchaUrl) => {
+          if (
+            previousCaptchaUrl &&
+            previousCaptchaUrl !== nextCaptchaUrl &&
+            previousCaptchaUrl.startsWith('blob:')
+          ) {
+            URL.revokeObjectURL(previousCaptchaUrl);
+          }
+          captchaUrlRef.current = nextCaptchaUrl;
+          return nextCaptchaUrl;
+        })
         .finally(() => {
           captchaRequestRef.current = null;
         });
     }
     return await captchaRequestRef.current;
   }, [client]);
+
+  useEffect(() => {
+    return () => {
+      if (captchaUrlRef.current?.startsWith('blob:')) {
+        URL.revokeObjectURL(captchaUrlRef.current);
+        captchaUrlRef.current = null;
+      }
+    };
+  }, []);
 
   return {
     state,

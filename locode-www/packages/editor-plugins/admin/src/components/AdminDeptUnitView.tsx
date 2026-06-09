@@ -339,12 +339,20 @@ function UnitTreeTitle({
   onEdit: () => void;
   onRemove: () => void;
 }) {
+  const status = formatUnitStatus(node.unitStatus);
   return (
     <div className={`admin-dept-tree__title${selected ? ' admin-dept-tree__title--selected' : ''}`}>
       <div className="admin-dept-tree__title-main">
-        <span className="admin-dept-tree__name">{node.unitName || node.unitCode || '-'}</span>
-        <span className="admin-dept-tree__code">{node.unitCode || '-'}</span>
+        <span className="admin-dept-tree__name" title={node.unitName || node.unitCode || '-'}>
+          {node.unitName || node.unitCode || '-'}
+        </span>
       </div>
+      <span className="admin-dept-tree__code" title={node.unitCode || '-'}>
+        {node.unitCode || '-'}
+      </span>
+      <span className="admin-dept-tree__status">
+        <Tag color={status.color}>{status.text}</Tag>
+      </span>
       <div className="admin-table__actions admin-dept-tree__actions" onClick={(event) => event.stopPropagation()}>
         <Tooltip title="新建子机构">
           <Button size="small" className="admin-icon-button" icon={<Plus size={14} />} onClick={onAddChild} />
@@ -908,6 +916,31 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     [openEditUnitUser, removeUnitUser],
   );
 
+  const unitTreeHeaderColumns = useMemo<TableColumnsType<AdminDeptUnitRow>>(
+    () => [
+      {
+        title: '机构名称',
+        key: 'unitName',
+      },
+      {
+        title: '编码',
+        key: 'unitCode',
+        width: 112,
+      },
+      {
+        title: '状态',
+        key: 'unitStatus',
+        width: 72,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 116,
+      },
+    ],
+    [],
+  );
+
   return (
     <section className="admin-page admin-management-page admin-dept-unit-page">
       <AdminSplitPane defaultLeftWidth={360} className="admin-dept-unit-page__split">
@@ -967,6 +1000,15 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               </Button>
             </div>
           </div>
+          <Table<AdminDeptUnitRow>
+            className="admin-table--compact"
+            size="small"
+            rowKey="unitCode"
+            columns={unitTreeHeaderColumns}
+            dataSource={[]}
+            pagination={false}
+            tableLayout="fixed"
+          />
           {treeLoading ? (
             <div className="admin-dept-tree__loading">
               <Spin />
