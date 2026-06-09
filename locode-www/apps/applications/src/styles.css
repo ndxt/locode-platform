@@ -86,6 +86,25 @@ body {
   min-height: 100%;
 }
 
+.runtime-mobile-route-cache {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.runtime-mobile-route-cache > .runtime-page-shell {
+  width: 100%;
+  height: 100%;
+}
+
+.runtime-mobile-route-cache-hidden {
+  display: none !important;
+}
+
 .runtime-mobile-route-page {
   position: relative;
   overflow: hidden;

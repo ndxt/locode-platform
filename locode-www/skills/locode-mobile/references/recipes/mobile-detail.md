@@ -28,6 +28,9 @@ Use this for mobile detail route pages.
   one short summary.
 - Load the detail from the real business primary key declared in `params`/`paramsSchema`; the list
   route jump must pass the same key through both `to.query` and `to.params`.
+- Detail-to-edit navigation and detail-page mutation APIs must not depend only on
+  `state.detail.<primaryKey>`. Use `state.detail.<primaryKey> || params.<primaryKey>` so the page
+  still works if the detail API response omits the primary key.
 - Use `ActionSheet` or `Popup` for secondary actions instead of many inline buttons.
 - Long detail sections should scroll vertically; do not create horizontal overflow.
 - Use `Collapse` for secondary groups and long metadata. Do not stack many operation buttons between

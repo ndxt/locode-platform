@@ -34,6 +34,8 @@ Use this checklist before finalizing `.mobile.json`.
 - Management list record bodies navigate to route detail pages and show a chevron/disclosure cue.
 - Create and edit actions navigate to route form pages. Edit/detail route jumps pass the real
   business primary key in both `to.query` and `to.params`.
+- Detail pages use `state.detail.<primaryKey> || params.<primaryKey>` for edit/toggle/delete actions,
+  not `state.detail.<primaryKey>` alone.
 - List page `NavBar` and search/filter entry remain reachable after the records scroll; the record
   list is the scrollable region, not the whole phone page losing its header.
 - List page root shell uses viewport height (`100dvh`/`100vh`) and `overflow: hidden`; it does not
@@ -61,6 +63,10 @@ Use this checklist before finalizing `.mobile.json`.
   flow.
 - Form submit payload is captured from `Form.events.onFinish` values or validation results, not from
   display-only text or child input props.
+- Fixed bottom submit buttons outside the Form run `validate(formRef)` before calling submit; they
+  do not rely on `htmlType: "submit"` alone.
+- ActionChains use supported shared action types only; do not generate `toast`, `dialog`, or
+  `setFieldsValue`.
 - Detail pages use grouped `Card`/`List.Item`/`Collapse` information hierarchy and do not stack many
   inline actions between fields.
 - Search/reset/query flows pass explicit filters and reset `pagination.pageNo` instead of relying on

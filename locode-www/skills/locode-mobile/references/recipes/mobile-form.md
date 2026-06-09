@@ -23,9 +23,15 @@ Use this for mobile create/edit route pages.
 - Hidden required metadata fields must be supplied safely in submit payloads, following `locode-page`.
 - Edit mode reads the real business primary key from `params.<primaryKey>` and loads initial values
   from that key. Create mode uses the same page without the primary key.
+- Async edit hydration sets `state.formValues` from the detail response and uses
+  `Form.props.initialValues: "{{ state.formValues }}"`. Do not generate `setFieldsValue`; it is not
+  a supported ActionChain type. Use `setFormField` only for explicit single-field patches.
 - Use `Form.events.onFinish` as the normal value capture path. Submit methods should receive
   `event`/validated values explicitly rather than reading child input state.
 - Do not place the submit button as the last child inside `Form.children` or a content card for long
   forms; it must remain reachable when fields scroll or the keyboard is open.
-- On save success, show `Toast` and navigate back. Do not close a parent Popup for the default
-  create/edit flow because the default flow is a route page.
+- If the fixed bottom submit button is outside the Form subtree, give it `events.onClick` with a
+  `validate` action targeting the Form id/ref and call the submit method from `onSuccess` using
+  `values`. Do not rely on `htmlType: "submit"` outside the Form.
+- On save success, use the supported `message` action and navigate back. Do not close a parent Popup
+  for the default create/edit flow because the default flow is a route page.

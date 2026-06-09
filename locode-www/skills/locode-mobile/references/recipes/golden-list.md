@@ -48,7 +48,8 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
   `SwipeAction` or `ActionSheet` navigate to the same form page with the real primary key.
 - Put edit, enable/disable, delete, and more actions into `SwipeAction` or `ActionSheet`; avoid
   rendering three or more persistent text buttons in every record.
-- Destructive actions must use danger styling plus `Dialog` confirmation before `callGateway`.
+- Destructive actions must use danger styling plus a supported `confirm` action or a
+  state-controlled `Dialog` component before `callGateway`.
 
 ## Runtime
 
@@ -65,5 +66,6 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 - `onMount` loads page 1; repeated early `InfiniteScroll` calls must not duplicate or corrupt
   pagination.
 - Route-jump targets use `navigate.to.pageId`/`fileId` with 8-character target page ids. Detail/edit
-  actions send the business primary key in both `to.query` and `to.params`; form submit success shows
-  `Toast` and navigates back, while the list refreshes from `onShow` or the established return flow.
+  actions send the business primary key in both `to.query` and `to.params`; form submit success uses
+  the supported `message` action and navigates back, while the list keeps route state/scroll and
+  refreshes only through the established return flow when data changed.

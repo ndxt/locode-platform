@@ -31,7 +31,10 @@ conversions.
 - Use `ActionSheet` for multiple contextual actions and `Dialog` for destructive confirmation.
 - Do not stack many inline buttons between detail fields; actions should not interrupt reading.
 - Edit from detail navigates to the route form page with the same primary key in both `to.query` and
-  `to.params`.
+  `to.params`. Use a fallback expression such as
+  `{{ state.detail.userCode || params.userCode }}` instead of reading only `state.detail.userCode`.
+  Use the same fallback for enable/disable/delete API payloads when the route already carries the
+  key.
 
 ## Empty/Error
 

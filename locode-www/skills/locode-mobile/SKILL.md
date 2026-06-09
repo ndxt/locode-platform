@@ -82,10 +82,14 @@ mobile page document ids in model text.
   event key; for example `PullToRefresh.props.onRefresh: "{{ handleRefresh }}"` and
   `InfiniteScroll.props.loadMore: "{{ loadMore }}"`. These methods must be Promise-safe and keep
   cleanup in `onFinally`.
+- ActionChains may only use actions from the shared action contract/runtime. Use `message` for short
+  feedback and `confirm` or a state-controlled `Dialog` component for destructive confirmations.
+  Never generate unsupported action types such as `toast`, `dialog`, or `setFieldsValue`.
 - Use `callGateway` for API calls. Set `method` for POST/PUT/DELETE/PATCH APIs.
 - Use `Model` for embedded reusable pages if needed; never use `PageEmbed`.
-- Use `Toast`, `Dialog`, `Modal`, `Popup`, `ActionSheet`, and `ErrorBlock` according to mobile
-  interruption level instead of desktop `message`/`Popconfirm` visual patterns.
+- Use supported feedback actions/components according to interruption level: `message` action for
+  short feedback, `confirm` action or state-controlled `Dialog` for confirmation, and `Modal`,
+  `Popup`, `ActionSheet`, or `ErrorBlock` for visible mobile UI patterns.
 - Mobile CRUD uses route-first navigation by default. Management lists generate or link to separate
   mobile detail and form pages; list records navigate to detail, `NavBar.right` create navigates to
   the form page, and edit actions navigate to the same form page with the real primary key.
@@ -120,7 +124,9 @@ mobile page document ids in model text.
   never add `index` to `loop.key` just to hide duplicate rows.
 - Route-jump CRUD must use `navigate.to.pageId` or `navigate.to.fileId` with the target mobile page's
   real 8-character id. Detail/edit actions pass the real business primary key in both `to.query` and
-  `to.params`; target pages declare and read the same `params.<primaryKey>`.
+  `to.params`; target pages declare and read the same `params.<primaryKey>`. When a detail page
+  navigates to edit or calls mutation APIs, use `state.detail.<primaryKey> || params.<primaryKey>`
+  so actions still work when the detail API response omits the primary key.
 - Use PageSchema node directives for structure: `if`, `show`, and `loop` belong on component nodes.
   Repeated records must be a static SchemaNode with `loop.data`, `loop.itemKey`, `loop.indexKey`,
   and `loop.key`; do not generate repeated components with `children: "{{ state.list.map(...) }}"`
@@ -142,7 +148,13 @@ mobile page document ids in model text.
   is mounted and open/close it only with `modal` actions.
 - Long forms must not put the submit button at the bottom of natural content flow. Use a fixed
   bottom action bar or `NavBar.right`, and collect values through `Form.Item.props.name` plus
-  `Form.events.onFinish`.
+  `Form.events.onFinish`. If the submit button is outside the `Form`, bind `onClick` to
+  `validate(formRef)` and call the submit method with validation values; `htmlType: "submit"` alone
+  does not submit a Form from an external fixed action bar.
+- Edit forms load detail by `params.<primaryKey>` and assign the fetched record to
+  `state.formValues`; use `Form.props.initialValues: "{{ state.formValues }}"` for batch form
+  hydration. Do not invent a batch `setFieldsValue` action. For rare single-field patches, use the
+  supported `setFormField` action.
 - Preserve `locode-page` expression rules: `{{ ... }}`, `state.*`, `params.*`, method `params.*`,
   gateway `response`/`error`, dialog `dialogPayload`, and component event `event`.
 - Read component contracts progressively; do not load every component contract for a single page.

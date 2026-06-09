@@ -18,7 +18,8 @@ Use this as the default route page pattern for mobile create/edit pages and PC f
 - Submit values come from `Form.events.onFinish` event values or the validation result, never from
   ad-hoc input state.
 - Use `Form.props.initialValues` for edit defaults; when async detail data arrives, update the form
-  through the established runtime/form pattern instead of writing display-only values into children.
+  by setting `state.formValues`; the runtime Form binder syncs changed `initialValues` into fields.
+  Do not generate unsupported batch actions such as `setFieldsValue`.
 - Edit pages accept the real business primary key in `params`/`paramsSchema`, load detail data from
   that key, and reuse the same page for create mode when the key is absent.
 
@@ -28,6 +29,9 @@ Use this as the default route page pattern for mobile create/edit pages and PC f
   It will be pushed below the viewport and keyboard.
 - The default submit button is in the fixed bottom action bar with `block: true`, `size: "large"`,
   loading state, and safe-area padding.
+- A submit button outside `Form.children` must have an `onClick` action chain that runs
+  `validate(formRef)` and then calls the submit method with `values`; `htmlType: "submit"` is not
+  sufficient outside the Form subtree.
 - For very short forms, `NavBar.right` may submit, but keep a reachable bottom action when the form
   can grow past one screen.
 
@@ -35,7 +39,8 @@ Use this as the default route page pattern for mobile create/edit pages and PC f
 
 - Use `props.required: true` for simple required fields and `rules` for complex constraints.
 - Disable or show loading on submit while the gateway call is running.
-- On success, use `Toast`/message-level feedback and navigate back. The parent list refreshes through
-  `onShow` or the established return flow. On severe failure, use `Dialog`.
+- On success, use the supported `message` action for feedback and navigate back. The parent list
+  keeps route state/scroll and refreshes only through the established return flow when data changed.
+  On severe failure, use `confirm` or a state-controlled `Dialog` component.
 - Do not generate multi-field create/edit forms in `Popup` by default. Use `Popup` only for one or
   two transient fields that are local to the current list.

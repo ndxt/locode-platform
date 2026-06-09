@@ -65,6 +65,37 @@ const MOBILE_VISIBLE_OVERLAY_COMPONENTS = new Set(['ActionSheet', 'Dialog', 'Mod
 const LONG_FORM_FIELD_THRESHOLD = 4;
 const CRUD_NAVIGATION_METHOD_PATTERN =
   /(?:detail|view|form|edit|create|add|open|navigate|详情|查看|表单|编辑|新增|打开)/i;
+const VALID_ACTION_TYPES = new Set([
+  'setState',
+  'callMethod',
+  'callModuleMethod',
+  'fetch',
+  'navigate',
+  'message',
+  'notification',
+  'confirm',
+  'modal',
+  'drawer',
+  'validate',
+  'resetForm',
+  'condition',
+  'loop',
+  'script',
+  'copy',
+  'debounce',
+  'throttle',
+  'batch',
+  'emit',
+  'callProp',
+  'setQuery',
+  'download',
+  'callGateway',
+  'delay',
+  'tryCatch',
+  'throw',
+  'setFormField',
+  'openUrl',
+]);
 
 if (!root) {
   console.error('Usage: node validate-mobile-json.mjs <output-root>');
@@ -463,6 +494,61 @@ function validateLongFormSubmitPlacement(filePath, doc) {
   });
 }
 
+function actionChainHasValidate(actions, doc, visitedMethods = new Set()) {
+  let found = false;
+  walkActions(actions, (action) => {
+    if (found) return;
+    if (action.type === 'validate') {
+      found = true;
+      return;
+    }
+    if (action.type !== 'callMethod' || typeof action.name !== 'string') return;
+    if (visitedMethods.has(action.name)) return;
+    visitedMethods.add(action.name);
+    if (actionChainHasValidate(doc.methods?.[action.name]?.body, doc, visitedMethods)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function visitComponentTreeWithAncestors(value, callback, ancestors = [], currentPath = '') {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      visitComponentTreeWithAncestors(
+        item,
+        callback,
+        ancestors,
+        componentPath(currentPath, `[${index}]`),
+      ),
+    );
+    return;
+  }
+  if (!isObject(value)) return;
+  const nextAncestors = typeof value.component === 'string' ? [...ancestors, value] : ancestors;
+  callback(value, ancestors, currentPath);
+  for (const [key, child] of Object.entries(value)) {
+    visitComponentTreeWithAncestors(
+      child,
+      callback,
+      nextAncestors,
+      componentPath(currentPath, key),
+    );
+  }
+}
+
+function validateExternalSubmitButtons(filePath, doc) {
+  visitComponentTreeWithAncestors(doc.body, (item, ancestors, currentPath) => {
+    if (item.component !== 'Button') return;
+    if (item.props?.htmlType !== 'submit') return;
+    if (ancestors.some((ancestor) => ancestor.component === 'Form')) return;
+    if (actionChainHasValidate(item.events?.onClick, doc)) return;
+    errors.push(
+      `${filePath}: ${currentPath || item.id || 'Button'} is a submit Button outside Form but does not run validate(formRef) from events.onClick; htmlType="submit" alone cannot submit an external fixed action bar`,
+    );
+  });
+}
+
 function textOf(value) {
   if (value === undefined || value === null) return '';
   if (typeof value === 'string') return value;
@@ -718,11 +804,87 @@ function walkActions(actions, callback, currentPath = '') {
     if (!isObject(action)) return;
     const actionPath = componentPath(currentPath, `[${index}]`);
     callback(action, actionPath);
-    for (const key of ['then', 'else', 'onSuccess', 'onError', 'onFinally']) {
+    for (const key of [
+      'then',
+      'else',
+      'onSuccess',
+      'onError',
+      'onFinally',
+      'onOk',
+      'onCancel',
+      'body',
+      'catch',
+      'finally',
+      'actions',
+    ]) {
       if (Array.isArray(action[key]))
         walkActions(action[key], callback, componentPath(actionPath, key));
     }
+    if (isObject(action.events)) {
+      for (const [eventName, eventActions] of Object.entries(action.events)) {
+        if (Array.isArray(eventActions))
+          walkActions(eventActions, callback, componentPath(actionPath, `events.${eventName}`));
+      }
+    }
   });
+}
+
+function actionSourceChains(doc) {
+  const sources = [];
+  if (isObject(doc.methods)) {
+    for (const [methodName, method] of Object.entries(doc.methods)) {
+      if (Array.isArray(method?.body))
+        sources.push({ label: `methods.${methodName}.body`, actions: method.body });
+    }
+  }
+  if (isObject(doc.lifecycle)) {
+    for (const [name, actions] of Object.entries(doc.lifecycle)) {
+      if (Array.isArray(actions)) sources.push({ label: `lifecycle.${name}`, actions });
+    }
+  }
+  if (Array.isArray(doc.watchers)) {
+    doc.watchers.forEach((watcher, index) => {
+      if (Array.isArray(watcher?.handler))
+        sources.push({ label: `watchers[${index}].handler`, actions: watcher.handler });
+    });
+  }
+  visitWithPath(doc, (item, currentPath) => {
+    if (typeof item.component !== 'string') return;
+    if (!isObject(item.events)) return;
+    for (const [eventName, actions] of Object.entries(item.events)) {
+      if (Array.isArray(actions)) {
+        sources.push({
+          label: `${currentPath || item.id || item.component || '<node>'}.events.${eventName}`,
+          actions,
+        });
+      }
+    }
+  });
+  return sources;
+}
+
+function unsupportedActionSuggestion(type) {
+  if (type === 'toast') return 'use the supported message action for short feedback';
+  if (type === 'dialog')
+    return 'use the supported confirm action or a state-controlled Dialog component';
+  if (type === 'setFieldsValue')
+    return 'use Form.props.initialValues for batch hydration or setFormField for a single field';
+  return 'use a supported shared action contract';
+}
+
+function validateKnownActionTypes(filePath, doc) {
+  for (const { label, actions } of actionSourceChains(doc)) {
+    walkActions(actions, (action, actionPath) => {
+      if (typeof action.type !== 'string') {
+        errors.push(`${filePath}: ${label}${actionPath} action must include string type`);
+        return;
+      }
+      if (VALID_ACTION_TYPES.has(action.type)) return;
+      errors.push(
+        `${filePath}: ${label}${actionPath} uses unsupported action type "${action.type}"; ${unsupportedActionSuggestion(action.type)}`,
+      );
+    });
+  }
 }
 
 function hasInfiniteScroll(doc) {
@@ -750,15 +912,32 @@ function hasInitialListGate(method) {
   );
 }
 
-function hasLoadMoreSpecificGuard(method) {
+function methodOrCalledMethodsWriteGuard(method, doc, guardPattern, visitedMethods = new Set()) {
+  let hasGuardStateWrite = false;
+  walkActions(method?.body, (action) => {
+    if (hasGuardStateWrite) return;
+    if (action.type === 'setState') {
+      if (typeof action.key === 'string' && guardPattern.test(action.key)) {
+        hasGuardStateWrite = true;
+      }
+      return;
+    }
+    if (action.type !== 'callMethod' || typeof action.name !== 'string') return;
+    if (visitedMethods.has(action.name)) return;
+    visitedMethods.add(action.name);
+    const calledMethod = doc.methods?.[action.name];
+    if (methodOrCalledMethodsWriteGuard(calledMethod, doc, guardPattern, visitedMethods)) {
+      hasGuardStateWrite = true;
+    }
+  });
+  return hasGuardStateWrite;
+}
+
+function hasLoadMoreSpecificGuard(method, doc) {
   const guardPattern =
     /(?:loadingMore|loadMoreLoading|pageLoading|loadingPage|requestingMore|loadingPageNo|requestedPageNo)/;
   let hasGuardStateRead = guardPattern.test(actionText(method.body));
-  let hasGuardStateWrite = false;
-  walkActions(method.body, (action) => {
-    if (action.type !== 'setState') return;
-    if (typeof action.key === 'string' && guardPattern.test(action.key)) hasGuardStateWrite = true;
-  });
+  let hasGuardStateWrite = methodOrCalledMethodsWriteGuard(method, doc, guardPattern);
   return hasGuardStateRead && hasGuardStateWrite;
 }
 
@@ -794,6 +973,17 @@ function hasIdAliasForDifferentPrimaryKey(to) {
   return /\brecord\s*\.\s*(?!id\b)[A-Za-z_$][\w$]*/.test(values);
 }
 
+function stateDetailOnlyPrimaryKeyUsages(text, primaryKeys) {
+  const usages = [];
+  for (const key of primaryKeys) {
+    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const statePattern = new RegExp(`\\bstate\\s*\\.\\s*detail\\s*\\.\\s*${escapedKey}\\b`);
+    const paramsPattern = new RegExp(`\\bparams\\s*\\.\\s*${escapedKey}\\b`);
+    if (statePattern.test(text) && !paramsPattern.test(text)) usages.push(key);
+  }
+  return usages;
+}
+
 function validateNavigateActionTarget(filePath, label, action) {
   if (action.type !== 'navigate' || action.back) return;
   const to = action.to;
@@ -822,6 +1012,26 @@ function validateNavigateActionTarget(filePath, label, action) {
     errors.push(
       `${filePath}: ${label} maps a non-id record primary key into id; use the real business primary key name in navigate.to.query and navigate.to.params`,
     );
+  }
+}
+
+function validateDetailPrimaryKeyFallbacks(filePath, doc) {
+  const primaryKeys = Object.keys(isObject(doc.params) ? doc.params : {}).filter((key) => key);
+  if (primaryKeys.length === 0) return;
+  const pageText = textOf({ name: doc.name, id: doc.id });
+  const looksDetailPage =
+    /(?:detail|view|详情|查看)/i.test(pageText) || isObject(doc.state?.detail);
+  if (!looksDetailPage) return;
+
+  for (const { label, actions } of actionSourceChains(doc)) {
+    walkActions(actions, (action, actionPath) => {
+      const text = actionText(action);
+      const usages = stateDetailOnlyPrimaryKeyUsages(text, primaryKeys);
+      if (usages.length === 0) return;
+      errors.push(
+        `${filePath}: ${label}${actionPath} reads state.detail.${usages[0]} without params.${usages[0]} fallback; use state.detail.${usages[0]} || params.${usages[0]} for detail edit/mutation actions`,
+      );
+    });
   }
 }
 
@@ -919,7 +1129,7 @@ function validateInfiniteScrollAppendSafety(filePath, doc) {
       );
     }
 
-    if (callsAppendQuery(method) && !hasLoadMoreSpecificGuard(method)) {
+    if (callsAppendQuery(method) && !hasLoadMoreSpecificGuard(method, doc)) {
       errors.push(
         `${filePath}: InfiniteScroll loadMore method "${name}" appends data without a load-more-specific guard; use loadingMore/loadingPage state to prevent duplicate page requests and repeated listData appends`,
       );
@@ -971,6 +1181,7 @@ function validateMobilePage(filePath, doc) {
   }
   validateComponentIds(filePath, doc);
   validateNoPcOnlyComponents(filePath, doc);
+  validateKnownActionTypes(filePath, doc);
   validateNoActionChainsInProps(filePath, doc);
   validateFunctionPropWiring(filePath, doc);
   validateNoDynamicComponentTreesInChildren(filePath, doc);
@@ -979,6 +1190,7 @@ function validateMobilePage(filePath, doc) {
   validateMobileOverlayDialogs(filePath, doc);
   validateMobileFormItemNames(filePath, doc);
   validateLongFormSubmitPlacement(filePath, doc);
+  validateExternalSubmitButtons(filePath, doc);
   validatePopupCrudContent(filePath, doc);
   validateRecordActionDensity(filePath, doc);
   validateMobileListViewportShell(filePath, doc);
@@ -986,6 +1198,7 @@ function validateMobilePage(filePath, doc) {
   validateSwipeActionListItemStructure(filePath, doc);
   validateInfiniteScrollAppendSafety(filePath, doc);
   validateRouteCrudNavigation(filePath, doc);
+  validateDetailPrimaryKeyFallbacks(filePath, doc);
   validateListRecordRouteNavigation(filePath, doc);
   validateStyleObjects(filePath, doc);
 }
