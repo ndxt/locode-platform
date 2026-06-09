@@ -205,7 +205,7 @@ export function extractPageGatewayDependencies(schema: PageSchema): string[] {
   for (const method of Object.values(schema.methods ?? {})) {
     collect(method.body);
   }
-  for (const lifecycleName of ['onLoad', 'onMount', 'onUnmount'] as const) {
+  for (const lifecycleName of ['onLoad', 'onMount', 'onShow', 'onUnmount'] as const) {
     if (schema.lifecycleMeta?.[lifecycleName]?.enabled === false) {
       continue;
     }

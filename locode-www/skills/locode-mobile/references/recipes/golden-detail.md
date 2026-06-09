@@ -35,6 +35,10 @@ conversions.
   `{{ state.detail.userCode || params.userCode }}` instead of reading only `state.detail.userCode`.
   Use the same fallback for enable/disable/delete API payloads when the route already carries the
   key.
+- Add `lifecycle.onShow` for cached-route mutation returns. If `event.result.changed` is true and
+  `event.result.primaryKey` matches `state.detail.<primaryKey> || params.<primaryKey>`, rerun the
+  detail loading method so edited fields are visible after returning from the form page. For delete
+  results, navigate back or show a deleted-state message instead of displaying stale detail fields.
 
 ## Empty/Error
 

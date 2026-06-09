@@ -1666,6 +1666,14 @@ describe('runtime/action-executor', () => {
           },
         },
         { type: 'navigate', back: true },
+        {
+          type: 'navigate',
+          back: true,
+          result: {
+            changed: true,
+            primaryKey: '{{state.id}}',
+          },
+        },
       ],
       createCtx({ id: 7, nextPageId: 'list', detailPageId: 'detail' }),
       vi.fn(),
@@ -1676,7 +1684,8 @@ describe('runtime/action-executor', () => {
 
     expect(push).toHaveBeenCalledWith('/applications/?pageId=list');
     expect(replace).toHaveBeenCalledWith({ pageId: 'detail', query: { id: 7 } });
-    expect(back).toHaveBeenCalledTimes(1);
+    expect(back).toHaveBeenNthCalledWith(1, undefined);
+    expect(back).toHaveBeenNthCalledWith(2, { changed: true, primaryKey: 7 });
   });
 
   it('emit 使用 onEmit 时不等待异步事件处理器', async () => {

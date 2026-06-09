@@ -1109,10 +1109,15 @@ export async function executeActions(
         }
         case 'navigate': {
           if (action.back) {
-            await options.router?.back?.();
+            const result =
+              action.result === undefined ? undefined : resolveValue(action.result, ctx);
+            await options.router?.back?.(result);
             actionConsoleOutcome = {
-              summary: 'NAVIGATE back -> done',
-              result: 'back',
+              summary:
+                result === undefined
+                  ? 'NAVIGATE back -> done'
+                  : `NAVIGATE back -> ${formatValueSummary(result)}`,
+              result: result === undefined ? 'back' : result,
             };
             break;
           }

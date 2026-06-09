@@ -48,5 +48,7 @@ Use this for mobile create/edit route pages.
 - If the fixed bottom submit button is outside the Form subtree, give it `events.onClick` with a
   `validate` action targeting the Form id/ref and call the submit method from `onSuccess` using
   `values`. Do not rely on `htmlType: "submit"` outside the Form.
-- On save success, use the supported `message` action and navigate back. Do not close a parent Popup
-  for the default create/edit flow because the default flow is a route page.
+- On save success, use the supported `message` action and navigate back with a `result` payload:
+  `changed: true`, `entity`, `operation`, `primaryKey`, and `patch`. Do not close a parent Popup for
+  the default create/edit flow because the default flow is a route page. Use plain `back: true` only
+  for cancel/back without data changes.

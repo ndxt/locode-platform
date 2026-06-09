@@ -46,8 +46,11 @@ Use this as the default route page pattern for mobile create/edit pages and PC f
 
 - Use `props.required: true` for simple required fields and `rules` for complex constraints.
 - Disable or show loading on submit while the gateway call is running.
-- On success, use the supported `message` action for feedback and navigate back. The parent list
-  keeps route state/scroll and refreshes only through the established return flow when data changed.
+- On success, use the supported `message` action for feedback, then navigate back with a return
+  result. The result must include `changed: true`, the real `entity`, `operation`
+  (`create`/`update`), `primaryKey`, and a small `patch` from submitted values or the saved response.
+  Parent cached pages use `lifecycle.onShow` to refresh only when this result is present.
+  Plain `{ "type": "navigate", "back": true }` is only for cancel/back without data changes.
   On severe failure, use `confirm` or a state-controlled `Dialog` component.
 - Do not generate multi-field create/edit forms in `Popup` by default. Use `Popup` only for one or
   two transient fields that are local to the current list.

@@ -67,5 +67,9 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
   pagination.
 - Route-jump targets use `navigate.to.pageId`/`fileId` with 8-character target page ids. Detail/edit
   actions send the business primary key in both `to.query` and `to.params`; form submit success uses
-  the supported `message` action and navigates back, while the list keeps route state/scroll and
-  refreshes only through the established return flow when data changed.
+  the supported `message` action and navigates back with `result.changed`.
+- Add `lifecycle.onShow` for cached-route mutation returns. It should inspect `event.result`; when
+  the entity matches the list resource and `changed` is true, rerun `query` using the current
+  search/filter state and a `pageSize` equal to the loaded window (`state.listData.length` when
+  larger than the default page size). Preserve scroll position and do not reset filters unless the
+  user explicitly changed search/filter controls.

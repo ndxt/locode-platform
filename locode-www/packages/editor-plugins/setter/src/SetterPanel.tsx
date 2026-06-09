@@ -6401,6 +6401,7 @@ const LIFECYCLE_EVENT_CONFIG: Array<{
 }> = [
   { key: 'onLoad', Icon: Box, descriptionKey: 'pageEvents.onLoadDescription' },
   { key: 'onMount', Icon: Columns3, descriptionKey: 'pageEvents.onMountDescription' },
+  { key: 'onShow', Icon: RotateCcw, descriptionKey: 'pageEvents.onShowDescription' },
   { key: 'onUnmount', Icon: ArrowRight, descriptionKey: 'pageEvents.onUnmountDescription' },
 ];
 

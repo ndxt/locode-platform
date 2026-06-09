@@ -1760,7 +1760,7 @@ export async function collectPageSchemaDiagnostics(
     );
   }
 
-  for (const lifecycleName of ['onLoad', 'onMount', 'onUnmount'] as const) {
+  for (const lifecycleName of ['onLoad', 'onMount', 'onShow', 'onUnmount'] as const) {
     if (schema.lifecycleMeta?.[lifecycleName]?.enabled === false) {
       continue;
     }

@@ -727,6 +727,7 @@
     "lifecycleDescription": "Bind methods that run at page lifecycle stages.",
     "onLoadDescription": "Runs when the page initializes",
     "onMountDescription": "Runs after the component mounts",
+    "onShowDescription": "Runs when a cached mobile page becomes visible again",
     "onUnmountDescription": "Runs before the page is destroyed",
     "watchersTitle": "Page Watchers",
     "watchersHint": "Watch state/params changes and call context.methods.",

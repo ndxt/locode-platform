@@ -727,6 +727,7 @@
     "lifecycleDescription": "页面在不同阶段触发的方法绑定。",
     "onLoadDescription": "页面初始化时触发",
     "onMountDescription": "组件挂载后触发",
+    "onShowDescription": "移动端缓存页返回显示时触发",
     "onUnmountDescription": "页面销毁前触发",
     "watchersTitle": "页面监听器",
     "watchersHint": "监听 state/params 变化并调用 context.methods。",

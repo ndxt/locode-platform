@@ -129,7 +129,7 @@ export type RuntimeConfirmAdapter = (config: any) => void;
 export interface RuntimeRouterAdapter {
   push?: (to: any) => void | Promise<void>;
   replace?: (to: any) => void | Promise<void>;
-  back?: () => void | Promise<void>;
+  back?: (result?: any) => void | Promise<void>;
   setQuery?: (query: Record<string, any>) => void | Promise<void>;
 }
 

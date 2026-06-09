@@ -57,16 +57,19 @@ describe('runtime-router', () => {
 
   it('adapter routes push, replace, back, and setQuery through react-router navigate', () => {
     const navigate = vi.fn() as unknown as NavigateFunction;
+    const onBackResult = vi.fn();
     const router = createApplicationRuntimeRouterAdapter({
       location: createLocation('?applicationId=app-1&pageId=list&status=open'),
       navigate,
       applicationId: 'app-1',
+      onBackResult,
     });
 
     router.push?.({ pageId: 'detail', query: { id: 7 } });
     router.replace?.('/applications/?pageId=list');
     router.setQuery?.({ status: 'closed', pageNo: 2 });
     router.back?.();
+    router.back?.({ changed: true, primaryKey: 'u1' });
 
     expect(navigate).toHaveBeenNthCalledWith(1, {
       pathname: '/app/app-1/page/detail',
@@ -80,5 +83,8 @@ describe('runtime-router', () => {
       hash: '#section',
     });
     expect(navigate).toHaveBeenNthCalledWith(4, -1);
+    expect(navigate).toHaveBeenNthCalledWith(5, -1);
+    expect(onBackResult).toHaveBeenCalledTimes(1);
+    expect(onBackResult).toHaveBeenCalledWith({ changed: true, primaryKey: 'u1' });
   });
 });

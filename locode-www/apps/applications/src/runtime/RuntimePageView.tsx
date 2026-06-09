@@ -46,6 +46,11 @@ export interface RuntimePageViewProps {
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   params?: Record<string, unknown> | undefined;
   surface?: PageSurface | undefined;
+  active?: boolean | undefined;
+  routeResult?: unknown;
+  routeResultVersion?: number | undefined;
+  onBackResult?: ((result: unknown) => void) | undefined;
+  onRouteResultConsumed?: ((version: number) => void) | undefined;
 }
 
 export function createRuntimeConfirmAdapter(
@@ -81,6 +86,11 @@ function RuntimePageViewContent({
   fileLoader,
   params,
   surface,
+  active,
+  routeResult,
+  routeResultVersion,
+  onBackResult,
+  onRouteResultConsumed,
 }: RuntimePageViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
@@ -88,8 +98,9 @@ function RuntimePageViewContent({
   const navigate = useNavigate();
   const resolver = useMemo(() => createRuntimeResolver(schema, surface), [schema, surface]);
   const router = useMemo(
-    () => createApplicationRuntimeRouterAdapter({ location, navigate, applicationId }),
-    [applicationId, location, navigate],
+    () =>
+      createApplicationRuntimeRouterAdapter({ location, navigate, applicationId, onBackResult }),
+    [applicationId, location, navigate, onBackResult],
   );
   const supportsScopedMessage = typeof message.useMessage === 'function';
   const supportsScopedNotification = typeof notification.useNotification === 'function';
@@ -126,6 +137,10 @@ function RuntimePageViewContent({
     nestedModuleRegistry: nestedModuleRegistryRef.current,
     ...(params ? { params } : {}),
     ...(confirm ? { confirm } : {}),
+    ...(active !== undefined ? { active } : {}),
+    ...(routeResult !== undefined ? { routeResult } : {}),
+    ...(routeResultVersion !== undefined ? { routeResultVersion } : {}),
+    ...(onRouteResultConsumed ? { onRouteResultConsumed } : {}),
   });
 
   const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema, resolver]);

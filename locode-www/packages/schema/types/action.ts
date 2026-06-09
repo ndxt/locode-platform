@@ -48,6 +48,11 @@ export interface NavigateAction extends BaseAction {
   to?: PropValue;
   replace?: boolean;
   back?: boolean;
+  /**
+   * Optional payload delivered to cached mobile parent pages when navigating back.
+   * Plain back actions omit this so parent pages can preserve local state without refreshing.
+   */
+  result?: PropValue;
 }
 
 export interface MessageAction extends BaseAction {

@@ -54,6 +54,11 @@ unavailable.
   `record.userCode` or another real key into `id`.
 - Detail-page actions that need the route primary key use `state.detail.<primaryKey> ||
 params.<primaryKey>`, not `state.detail.<primaryKey>` alone.
+- Mobile create/update/delete/toggle success flows that navigate back include
+  `navigate.result.changed: true` plus entity/operation/primaryKey metadata. Plain `back: true`
+  is reserved for cancel/back actions without data changes.
+- Cached parent pages use `lifecycle.onShow` and read `event.result`/`routeResult` to decide whether
+  to reload detail or refresh the currently loaded list window.
 - Form fields collected by `Form` have `Form.Item.props.name`.
 - A value-collecting `Form.Item` has exactly one direct mobile value-control child. Do not wrap the
   control in `Container`/`Card`/`Space`/`List.Item`, and do not place multiple sibling controls under

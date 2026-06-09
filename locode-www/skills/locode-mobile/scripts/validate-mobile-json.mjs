@@ -65,6 +65,8 @@ const MOBILE_VISIBLE_OVERLAY_COMPONENTS = new Set(['ActionSheet', 'Dialog', 'Mod
 const LONG_FORM_FIELD_THRESHOLD = 4;
 const CRUD_NAVIGATION_METHOD_PATTERN =
   /(?:detail|view|form|edit|create|add|open|navigate|详情|查看|表单|编辑|新增|打开)/i;
+const MUTATION_BACK_METHOD_PATTERN =
+  /(?:submit|save|delete|remove|toggle|enable|disable|create|update|保存|提交|删除|移除|启用|禁用|新增|更新|修改)/i;
 const VALID_ACTION_TYPES = new Set([
   'setState',
   'callMethod',
@@ -1086,6 +1088,29 @@ function validateDetailPrimaryKeyFallbacks(filePath, doc) {
   }
 }
 
+function hasChangedReturnResult(action) {
+  if (!Object.prototype.hasOwnProperty.call(action, 'result')) return false;
+  const result = action.result;
+  if (isExpressionString(result)) return true;
+  if (!isObject(result)) return false;
+  const changed = result.changed;
+  return changed === true || changed === 'true' || isExpressionString(changed);
+}
+
+function validateMutationBackResults(filePath, doc) {
+  for (const { label, actions } of actionSourceChains(doc)) {
+    walkActions(actions, (action, actionPath) => {
+      if (action.type !== 'navigate' || action.back !== true) return;
+      const contextText = `${label}${actionPath} ${actionText(action)}`;
+      if (!MUTATION_BACK_METHOD_PATTERN.test(contextText)) return;
+      if (hasChangedReturnResult(action)) return;
+      errors.push(
+        `${filePath}: ${label}${actionPath} mutates data and navigates back without result.changed; mutation success should use navigate back with result { changed: true, entity, operation, primaryKey, patch } so cached parent pages can refresh onShow`,
+      );
+    });
+  }
+}
+
 function validateRouteCrudNavigation(filePath, doc) {
   if (isObject(doc.methods)) {
     for (const [methodName, method] of Object.entries(doc.methods)) {
@@ -1252,6 +1277,7 @@ function validateMobilePage(filePath, doc) {
   validateInfiniteScrollAppendSafety(filePath, doc);
   validateRouteCrudNavigation(filePath, doc);
   validateDetailPrimaryKeyFallbacks(filePath, doc);
+  validateMutationBackResults(filePath, doc);
   validateListRecordRouteNavigation(filePath, doc);
   validateStyleObjects(filePath, doc);
 }

@@ -68,6 +68,11 @@ interface MobileRouteTransitionState {
   direction: Exclude<MobileRouteTransitionDirection, 'none'>;
 }
 
+interface MobileRouteResultEntry {
+  version: number;
+  result: unknown;
+}
+
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
@@ -505,6 +510,10 @@ export function App() {
   const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
   const [mobilePageCacheEntries, setMobilePageCacheEntries] = useState<MobilePageCacheEntry[]>([]);
+  const mobilePageCacheEntriesRef = useRef<MobilePageCacheEntry[]>([]);
+  const mobileRouteResultsRef = useRef(new Map<string, MobileRouteResultEntry>());
+  const mobileRouteResultVersionRef = useRef(0);
+  const [, setMobileRouteResultTick] = useState(0);
   const runtimeShellApplicationId =
     loadState.applicationId ??
     loadState.pageDetail?.applicationId ??
@@ -741,6 +750,54 @@ export function App() {
   ]);
 
   useEffect(() => {
+    mobilePageCacheEntriesRef.current = mobilePageCacheEntries;
+    const routeIdentities = new Set(mobilePageCacheEntries.map((entry) => entry.routeIdentity));
+    for (const routeIdentity of mobileRouteResultsRef.current.keys()) {
+      if (!routeIdentities.has(routeIdentity)) {
+        mobileRouteResultsRef.current.delete(routeIdentity);
+      }
+    }
+  }, [mobilePageCacheEntries]);
+
+  const rememberMobileRouteBackResult = useCallback(
+    (fromRouteIdentity: string | undefined, result: unknown) => {
+      if (!fromRouteIdentity || result === undefined) {
+        return;
+      }
+
+      const entries = mobilePageCacheEntriesRef.current;
+      const fromIndex = entries.findIndex((entry) => entry.routeIdentity === fromRouteIdentity);
+      const targetEntries =
+        fromIndex > 0
+          ? entries.slice(0, fromIndex)
+          : entries.filter((entry) => entry.routeIdentity !== fromRouteIdentity).slice(-1);
+      if (targetEntries.length === 0) {
+        return;
+      }
+
+      const version = mobileRouteResultVersionRef.current + 1;
+      mobileRouteResultVersionRef.current = version;
+      for (const entry of targetEntries) {
+        mobileRouteResultsRef.current.set(entry.routeIdentity, {
+          version,
+          result,
+        });
+      }
+      setMobileRouteResultTick(version);
+    },
+    [],
+  );
+
+  const consumeMobileRouteResult = useCallback((entryRouteIdentity: string, version: number) => {
+    const current = mobileRouteResultsRef.current.get(entryRouteIdentity);
+    if (current?.version !== version) {
+      return;
+    }
+    mobileRouteResultsRef.current.delete(entryRouteIdentity);
+    setMobileRouteResultTick((tick) => tick + 1);
+  }, []);
+
+  useEffect(() => {
     if (!currentMobilePageCacheEntry) {
       return;
     }
@@ -915,6 +972,9 @@ export function App() {
           fileLoader={fileLoader}
           params={runtimeViewParams}
           surface={loadState.pageDetail?.surface}
+          onBackResult={(result) =>
+            rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
+          }
         />
       </main>
     );
@@ -937,6 +997,7 @@ export function App() {
     ]
       .filter(Boolean)
       .join(' ');
+    const routeResult = active ? mobileRouteResultsRef.current.get(entry.routeIdentity) : undefined;
 
     return (
       <main
@@ -973,6 +1034,13 @@ export function App() {
           fileLoader={fileLoader}
           params={entry.pageParams ?? {}}
           surface={entry.pageDetail?.surface}
+          active={active}
+          routeResult={routeResult?.result}
+          routeResultVersion={routeResult?.version}
+          onBackResult={(result) => rememberMobileRouteBackResult(entry.routeIdentity, result)}
+          onRouteResultConsumed={(version) =>
+            consumeMobileRouteResult(entry.routeIdentity, version)
+          }
         />
       </main>
     );

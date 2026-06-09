@@ -38,6 +38,7 @@ export interface WatcherDef {
 export interface LifecycleDef {
   onLoad?: ActionChain;
   onMount?: ActionChain;
+  onShow?: ActionChain;
   onUnmount?: ActionChain;
 }
 
@@ -48,6 +49,7 @@ export interface LifecycleMetaItem {
 export interface LifecycleMetaDef {
   onLoad?: LifecycleMetaItem;
   onMount?: LifecycleMetaItem;
+  onShow?: LifecycleMetaItem;
   onUnmount?: LifecycleMetaItem;
 }
 

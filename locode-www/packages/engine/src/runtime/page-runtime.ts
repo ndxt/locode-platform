@@ -26,7 +26,16 @@ type RuntimeContextExtras = Pick<ExpressionContext, 'params' | 'computed' | 'ref
 export interface UsePageRuntimeOptions extends RuntimeAdapters {
   params?: Record<string, any>;
   onEmit?: (event: string, data?: any) => void | Promise<void>;
+  /**
+   * Mobile route cache visibility. Undefined means the host is not using route keep-alive.
+   */
+  active?: boolean;
+  routeResult?: any;
+  routeResultVersion?: number;
+  onRouteResultConsumed?: (version: number) => void;
 }
+
+type RuntimeLifecycleName = 'onLoad' | 'onMount' | 'onShow' | 'onUnmount';
 
 function readDialogPayloads(state: Record<string, any>): Record<string, any> {
   const payloads = state.__dialogPayloads;
@@ -35,6 +44,10 @@ function readDialogPayloads(state: Record<string, any>): Record<string, any> {
 
 function readPageParams(page: PageSchema): Record<string, any> {
   return isObject(page.params) ? page.params : {};
+}
+
+function isLifecycleEnabled(page: PageSchema, id: RuntimeLifecycleName): boolean {
+  return page.lifecycleMeta?.[id]?.enabled !== false;
 }
 
 function mergeRuntimeParams(page: PageSchema, options: UsePageRuntimeOptions): Record<string, any> {
@@ -257,24 +270,26 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   useSyncToUrl(page.syncToUrl, state, dispatch);
 
   const hasRunLifecycleRef = useRef(false);
+  const previousActiveRef = useRef<boolean | undefined>(options.active);
+  const consumedRouteResultVersionRef = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
-    // React 18 StrictMode re-mounts in dev — guard against double execution.
-    if (hasRunLifecycleRef.current) return undefined;
-    hasRunLifecycleRef.current = true;
-
-    const mountedPage = mountedPageRef.current;
-    const executeLifecycle = (actions: ActionChain, id: string) =>
+  const executeLifecycle = useCallback(
+    (
+      lifecyclePage: PageSchema,
+      actions: ActionChain,
+      id: RuntimeLifecycleName,
+      extra?: Partial<ExpressionContext>,
+    ) =>
       executeActions(
         actions,
-        getContext(),
+        getContext(extra),
         dispatch,
         {
-          methods: mountedPage.methods ?? {},
-          dataSources: mountedPage.dataSources ?? {},
+          methods: lifecyclePage.methods ?? {},
+          dataSources: lifecyclePage.dataSources ?? {},
           refs: refsRef.current,
           ...adaptersRef.current,
-          consoleLogs: mountedPage.debug?.consoleLogs,
+          consoleLogs: lifecyclePage.debug?.consoleLogs,
         },
         {
           scope: {
@@ -283,24 +298,72 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
             label: id,
           },
         },
-      );
+      ),
+    [dispatch, getContext],
+  );
 
-    const isLifecycleEnabled = (id: 'onLoad' | 'onMount' | 'onUnmount') =>
-      mountedPage.lifecycleMeta?.[id]?.enabled !== false;
+  useEffect(() => {
+    // React 18 StrictMode re-mounts in dev — guard against double execution.
+    if (hasRunLifecycleRef.current) return undefined;
+    hasRunLifecycleRef.current = true;
+
+    const mountedPage = mountedPageRef.current;
 
     // 业务约束：生命周期 onLoad/onMount 只在首次挂载触发一次。
-    if (isLifecycleEnabled('onLoad') && mountedPage.lifecycle?.onLoad) {
-      void executeLifecycle(mountedPage.lifecycle.onLoad, 'onLoad');
+    if (isLifecycleEnabled(mountedPage, 'onLoad') && mountedPage.lifecycle?.onLoad) {
+      void executeLifecycle(mountedPage, mountedPage.lifecycle.onLoad, 'onLoad');
     }
-    if (isLifecycleEnabled('onMount') && mountedPage.lifecycle?.onMount) {
-      void executeLifecycle(mountedPage.lifecycle.onMount, 'onMount');
+    if (isLifecycleEnabled(mountedPage, 'onMount') && mountedPage.lifecycle?.onMount) {
+      void executeLifecycle(mountedPage, mountedPage.lifecycle.onMount, 'onMount');
     }
     return () => {
-      if (isLifecycleEnabled('onUnmount') && mountedPage.lifecycle?.onUnmount) {
-        void executeLifecycle(mountedPage.lifecycle.onUnmount, 'onUnmount');
+      if (isLifecycleEnabled(mountedPage, 'onUnmount') && mountedPage.lifecycle?.onUnmount) {
+        void executeLifecycle(mountedPage, mountedPage.lifecycle.onUnmount, 'onUnmount');
       }
     };
-  }, []);
+  }, [executeLifecycle]);
+
+  useEffect(() => {
+    const active = options.active;
+    const previousActive = previousActiveRef.current;
+    previousActiveRef.current = active;
+
+    const routeResultVersion = options.routeResultVersion;
+    const hasNewRouteResult =
+      routeResultVersion !== undefined &&
+      routeResultVersion !== consumedRouteResultVersionRef.current;
+    const becameActive = active === true && previousActive === false;
+
+    if (active !== true || (!becameActive && !hasNewRouteResult)) {
+      return;
+    }
+
+    const currentPage = pageRef.current;
+    const routeResult = options.routeResult;
+    const event = {
+      type: 'show',
+      source: 'mobile-route-cache',
+      result: routeResult,
+    };
+
+    if (isLifecycleEnabled(currentPage, 'onShow') && currentPage.lifecycle?.onShow) {
+      void executeLifecycle(currentPage, currentPage.lifecycle.onShow, 'onShow', {
+        event,
+        routeResult,
+      });
+    }
+
+    if (routeResultVersion !== undefined) {
+      consumedRouteResultVersionRef.current = routeResultVersion;
+      options.onRouteResultConsumed?.(routeResultVersion);
+    }
+  }, [
+    executeLifecycle,
+    options.active,
+    options.routeResult,
+    options.routeResultVersion,
+    options.onRouteResultConsumed,
+  ]);
 
   const dialogPayloads = useMemo(() => readDialogPayloads(state), [state]);
 

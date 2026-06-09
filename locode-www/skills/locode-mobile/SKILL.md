@@ -127,6 +127,13 @@ mobile page document ids in model text.
   `to.params`; target pages declare and read the same `params.<primaryKey>`. When a detail page
   navigates to edit or calls mutation APIs, use `state.detail.<primaryKey> || params.<primaryKey>`
   so actions still work when the detail API response omits the primary key.
+- Mobile mutation success that returns to a previous route must use `navigate` with `back: true` and
+  a `result` payload such as `{ changed: true, entity, operation, primaryKey, patch }`. Use plain
+  `{ "type": "navigate", "back": true }` only for cancel/back actions that did not change data.
+- Cached parent pages handle mutation returns in `lifecycle.onShow`. Read `event.result` or
+  `routeResult`; if `event.result.changed` matches the current entity/key, detail pages reload
+  detail data and list pages refresh the currently loaded window while preserving filters, pagination
+  window, and scroll position.
 - Use PageSchema node directives for structure: `if`, `show`, and `loop` belong on component nodes.
   Repeated records must be a static SchemaNode with `loop.data`, `loop.itemKey`, `loop.indexKey`,
   and `loop.key`; do not generate repeated components with `children: "{{ state.list.map(...) }}"`

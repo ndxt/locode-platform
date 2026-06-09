@@ -250,6 +250,52 @@ describe('runtime/page-runtime', () => {
     await legacyHarness.unmount();
   });
 
+  it('onShow 在缓存页恢复 active 时触发并接收返回结果', async () => {
+    const page: PageSchema = {
+      id: 'cached-page',
+      body: { component: 'Container' },
+      state: {
+        shown: { default: 0 },
+        lastName: { default: '' },
+      },
+      lifecycle: {
+        onShow: [
+          { type: 'setState', key: 'shown', value: '{{state.shown + 1}}' },
+          { type: 'setState', key: 'lastName', value: '{{event.result.patch.userName}}' },
+        ],
+      },
+    };
+    const consumed = vi.fn();
+    const harness = renderPageRuntimeHook(page, {
+      active: true,
+      onRouteResultConsumed: consumed,
+    });
+
+    await harness.mount();
+    await harness.flush();
+    expect(harness.getLatest().state.shown).toBe(0);
+
+    await harness.rerender(page, {
+      active: false,
+      onRouteResultConsumed: consumed,
+    });
+    await harness.flush();
+    expect(harness.getLatest().state.shown).toBe(0);
+
+    await harness.rerender(page, {
+      active: true,
+      routeResult: { changed: true, patch: { userName: '王小芳' } },
+      routeResultVersion: 1,
+      onRouteResultConsumed: consumed,
+    });
+    await harness.flush();
+
+    expect(harness.getLatest().state.shown).toBe(1);
+    expect(harness.getLatest().state.lastName).toBe('王小芳');
+    expect(consumed).toHaveBeenCalledWith(1);
+    await harness.unmount();
+  });
+
   it('onUnmount 中 callMethod 会使用首次挂载页面的方法定义', async () => {
     const info = vi.fn();
     const pageA: PageSchema = {
