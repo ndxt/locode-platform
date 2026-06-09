@@ -131,7 +131,12 @@ framework:
   xss:
     enabled: true
     exclude-paths:           # 排除路径（如富文本编辑器接口）
-      - /apis/res/meta/
+      - /apis/page/info/draft
+      - /apis/flow/define/draft
+      - /apis/app/info/requirement
+      - /apis/app/module/tableDesign
+      - /apis/app/module/requirement
+      - /apis/pm/help
   # 请求速率限制
   rate-limit:
     enabled: false
