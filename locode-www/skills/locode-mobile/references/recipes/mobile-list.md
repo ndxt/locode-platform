@@ -20,8 +20,9 @@ Use this for mobile list pages and PC Table conversions.
 - Scroll zone: the record area owns vertical scroll with `flex: "1 1 auto"`, `minHeight: 0`, and
   `overflowY: "auto"` or `overflow: "auto"`. Do not let the browser page/body be the scroll
   container.
-- `List` with `List.Item` or repeated `Card`: records.
-- `SwipeAction`: secondary or destructive per-record actions.
+- `List` with repeated `List.Item`: records. Use `List.props.mode = "card"` for a card-like grouped
+  list; do not default to standalone `Card` per row.
+- `SwipeAction`: secondary or destructive per-record actions, wrapping the repeated `List.Item`.
 - `InfiniteScroll`: load more data at the bottom.
 - `Empty`/`ErrorBlock`/`Skeleton`: empty, error, and loading states.
 - `SafeArea`: add bottom safe-area only when the page has a fixed bottom action bar.
@@ -58,18 +59,40 @@ Use static PageSchema plus `loop` for every repeated record. The list container 
   },
   "children": [
     {
-      "id": "record-card",
-      "component": "Card",
-      "children": [
-        {
-          "id": "record-title",
-          "component": "Ellipsis",
+      "id": "record-item",
+      "component": "List.Item",
+      "props": {
+        "clickable": true,
+        "arrowIcon": true,
+        "description": "{{ '登录名：' + (record.loginName || '-') }}",
+        "extra": {
+          "id": "record-status",
+          "component": "Tag",
           "props": {
-            "content": "{{ record.userName }}",
-            "rows": 1
-          }
+            "color": "{{ record.status === 'T' ? 'success' : 'danger' }}",
+            "fill": "outline",
+            "round": true
+          },
+          "children": "{{ record.status === 'T' ? '正常' : '禁用' }}"
         }
-      ]
+      },
+      "events": {
+        "onClick": [
+          {
+            "type": "navigate",
+            "to": {
+              "pageId": "1234abcd",
+              "query": {
+                "userCode": "{{ record.userCode }}"
+              },
+              "params": {
+                "userCode": "{{ record.userCode }}"
+              }
+            }
+          }
+        ]
+      },
+      "children": "{{ record.userName || record.loginName || '-' }}"
     }
   ]
 }
@@ -84,21 +107,23 @@ action key. Do not use `event.action.key`.
 
 ## Record Layout
 
-- Prefer a compact item anatomy: primary text, one secondary line, status `Tag`/`Badge`, and at most
+- Prefer a compact `List.Item` anatomy: primary text in `children` or `title`, one secondary line in
+  `description`, status `Tag`/`Badge` in `extra`, optional avatar/selection in `prefix`, and at most
   one visible primary action.
 - Management records should read as drill-down rows: the whole record body navigates to the detail
   route and shows a trailing chevron/disclosure indicator.
 - Use `SwipeAction` for secondary and destructive operations such as edit, enable/disable, delete, or
   more. If there are three or more contextual operations, open an `ActionSheet` instead of showing
   all actions in the card.
-- Keep card/list item padding tight enough for repeated records. Avoid desktop-like horizontal
-  dividers and operation columns when a record only has two or three visible fields.
+- Keep list item padding tight enough for repeated records. Avoid desktop-like horizontal dividers and
+  operation columns when a record only has two or three visible fields.
 - Put rarely used table columns into a detail page, `Popup`, or `Collapse`; do not copy every PC
   table column into the mobile record summary.
 - Management lists should support tap-to-detail on the record body. Keep row actions separate from
   the body tap target so accidental destructive clicks are unlikely.
-- Bind detail navigation to the record's primary tap target (`Card.onClick`, `List.Item.onClick`, or
-  a wrapping `Container.onClick`) instead of relying only on a narrow `Card.onBodyClick` area.
+- Bind detail navigation to the record's primary tap target (`List.Item.onClick`, or a wrapping
+  `Container.onClick` only when a custom item shell is unavoidable) instead of relying on a narrow
+  nested area.
   Selection controls and nested operation buttons must handle their own events separately so they do
   not become the detail tap target.
 - New and edit actions navigate to the route form page. Create sends no primary key; edit sends the
@@ -132,6 +157,8 @@ Use backend pagination shape in state, same as `locode-page`:
   `index` merely to hide duplicate business records.
 - Repeated rows use node-level `loop`; children expressions may show text but must not create
   component trees.
+- Default row rendering uses `List`/`List.Item`. Use `List.mode = "card"` for card-like visual
+  grouping. Do not use `Card + Container + Typography.Text` as a generated management-list row.
 - Use `state.hasMore` for `InfiniteScroll.props.hasMore`.
 - Keep per-record primary information visible; hide secondary metadata behind detail or collapse.
 - Avoid desktop table columns. Mobile records are vertical summaries, not compressed tables.

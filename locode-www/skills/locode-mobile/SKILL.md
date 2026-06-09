@@ -68,9 +68,15 @@ mobile page document ids in model text.
   `{ "mode": "content", "widthMode": "fixed", "width": 375 }` unless the surrounding project already
   has a different phone width preset. The design window uses auto content height; do not design
   desktop-width layouts.
-- Component choices must come from `references/components/index.md` and mobile contract files.
-  Do not use PC-only components such as `Table`, `Descriptions`, `Drawer`, `Popconfirm`,
-  `Pagination`, desktop `Layout`, `Row`, or `Col` in new mobile pages.
+- Component choices must come only from `references/components/index.md` and the mobile contract
+  files it links to. Do not use PC-only components such as `Table`, `Descriptions`, `Drawer`,
+  `Popconfirm`, `Pagination`, desktop `Layout`, `Row`, `Col`, `Typography`, `Typography.Text`,
+  `Typography.Title`, or `Typography.Paragraph` in new mobile pages.
+- Mobile text display uses mobile components and scalar content only: list rows use
+  `List.Item.children`, `List.Item.props.title`, `List.Item.props.description`, and
+  `List.Item.props.extra`; long or width-constrained text uses `Ellipsis`; status text uses
+  `Tag`/`Badge`; detail fields use `List.Item` rows or plain scalar `children`. Never generate
+  `Typography.*` for mobile pages.
 - Component ActionChains live in `events` for contract-declared events. If a mobile contract declares
   a callback as a `function` prop, bind the prop to a page method expression instead of inventing an
   event key; for example `PullToRefresh.props.onRefresh: "{{ handleRefresh }}"` and
@@ -86,11 +92,12 @@ mobile page document ids in model text.
 - `Popup` is an exception for filters, short read-only snippets, or one/two-field transient edits.
   Do not put multi-field create/edit forms, keyboard-heavy workflows, or long/shareable details in
   a list-local Popup.
-- Mobile list pages use `List`/`List.Item`, `Card`, `SwipeAction`, `InfiniteScroll`, and
-  `PullToRefresh` by default. Use `Grid` only for shortcut entrances, not dense tabular data. Convert
-  table operation columns into one visible primary action plus `SwipeAction`/`ActionSheet` for
-  secondary or destructive actions; do not render three or more persistent text actions in every
-  record card.
+- Mobile list pages use `List` with repeated `List.Item`, `SwipeAction`, `InfiniteScroll`, and
+  `PullToRefresh` by default. Use `List.props.mode = "card"` for card-like row grouping; reserve
+  standalone `Card` for non-row summary/result/stat blocks or explicitly requested rich content
+  sections. Use `Grid` only for shortcut entrances, not dense tabular data. Convert table operation
+  columns into one visible primary action plus `SwipeAction`/`ActionSheet` for secondary or
+  destructive actions; do not render three or more persistent text actions in every record row.
 - Mobile search should be compact: prefer `SearchBar`, `Dropdown`, `Selector`, `Popup`, `Picker`,
   `Cascader`, or `CalendarPicker` over a wide multi-column search Form.
 - Mobile pages must use a phone-native skeleton: fixed or sticky navigation, a single scrollable

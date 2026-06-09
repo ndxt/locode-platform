@@ -24,8 +24,13 @@ Use this checklist before finalizing `.mobile.json`.
 - Render-time expressions in `props`, `children`, `if`, `show`, and `loop` do not read `event.*`;
   event values are read inside `events.*` ActionChains and passed through params.
 - Gateway calls use real 8-character ids and explicit `method` for POST/PUT/DELETE/PATCH.
-- List pages use `List`/`Card` summaries, mobile search/filter, optional `PullToRefresh`, optional
-  `InfiniteScroll`, and mobile empty/loading/error states.
+- List pages use `List` with repeated `List.Item` summaries, mobile search/filter, optional
+  `PullToRefresh`, optional `InfiniteScroll`, and mobile empty/loading/error states.
+- Card-like list rows use `List.props.mode = "card"`; standalone `Card` is reserved for non-row
+  summary/result/stat blocks or explicitly requested rich record layouts.
+- Mobile pages do not use unsupported desktop text components such as `Typography`,
+  `Typography.Text`, `Typography.Title`, or `Typography.Paragraph`; row text lives in `List.Item`
+  content/props or `Ellipsis` when truncation is required.
 - Management list record bodies navigate to route detail pages and show a chevron/disclosure cue.
 - Create and edit actions navigate to route form pages. Edit/detail route jumps pass the real
   business primary key in both `to.query` and `to.params`.

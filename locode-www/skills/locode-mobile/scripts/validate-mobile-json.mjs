@@ -19,6 +19,10 @@ const PC_ONLY_COMPONENTS = new Set([
   'Layout.Sider',
   'Row',
   'Col',
+  'Typography',
+  'Typography.Text',
+  'Typography.Title',
+  'Typography.Paragraph',
 ]);
 const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Input',
@@ -242,8 +246,13 @@ function validateComponentIds(filePath, doc) {
 
 function validateNoPcOnlyComponents(filePath, doc) {
   visit(doc, (item) => {
-    if (typeof item.component === 'string' && PC_ONLY_COMPONENTS.has(item.component)) {
-      errors.push(`${filePath}: mobile page must not use PC-only component ${item.component}`);
+    if (
+      typeof item.component === 'string' &&
+      (PC_ONLY_COMPONENTS.has(item.component) || item.component.startsWith('Typography.'))
+    ) {
+      errors.push(
+        `${filePath}: mobile page must not use PC-only component ${item.component}; use List.Item text props, Ellipsis, plain scalar children, or Tag/Badge instead`,
+      );
     }
   });
 }
@@ -506,6 +515,83 @@ function validateRecordActionDensity(filePath, doc) {
     if (actionCount < 3) return;
     errors.push(
       `${filePath}: ${item.component} ${item.id ?? '<unknown>'} renders ${actionCount} persistent Buttons; use one visible primary action plus SwipeAction or ActionSheet for secondary/destructive record actions`,
+    );
+  });
+}
+
+function hasMobileListScroller(doc) {
+  return Boolean(
+    findDescendant(
+      doc.body,
+      (item) => item.component === 'PullToRefresh' || item.component === 'InfiniteScroll',
+    ),
+  );
+}
+
+function hasLoopedListItem(node) {
+  return node.component === 'List.Item' || hasDescendant(childrenOf(node), isListItem);
+}
+
+function isListItem(node) {
+  return node.component === 'List.Item';
+}
+
+function isCardOnlyRepeatedRow(node) {
+  const hasCard = node.component === 'Card' || hasDescendant(childrenOf(node), isCard);
+  return hasCard && !hasLoopedListItem(node);
+}
+
+function isCard(node) {
+  return node.component === 'Card';
+}
+
+function validateListFirstRecordStructure(filePath, doc) {
+  if (!hasMobileListScroller(doc)) return;
+
+  const repeatedRows = [];
+  visitWithPath(doc.body, (item, currentPath) => {
+    if (!isObject(item.loop)) return;
+    const hasRecordShape =
+      item.component === 'SwipeAction' ||
+      item.component === 'List.Item' ||
+      item.component === 'Card' ||
+      hasDescendant(childrenOf(item), (child) =>
+        ['List.Item', 'Card', 'SwipeAction'].includes(child.component),
+      );
+    if (hasRecordShape) repeatedRows.push({ item, currentPath });
+  });
+
+  if (repeatedRows.length === 0) return;
+
+  const hasList = Boolean(findDescendant(doc.body, (item) => item.component === 'List'));
+  const hasListItem = Boolean(findDescendant(doc.body, isListItem));
+  const hasLoopedItem = repeatedRows.some(({ item }) => hasLoopedListItem(item));
+  if (!hasList || !hasListItem || !hasLoopedItem) {
+    errors.push(
+      `${filePath}: mobile management list records should use List with looped List.Item rows; use List.mode="card" for card-like grouping instead of standalone Card rows`,
+    );
+  }
+
+  const cardOnlyRow = repeatedRows.find(({ item }) => isCardOnlyRepeatedRow(item));
+  if (cardOnlyRow) {
+    errors.push(
+      `${filePath}: ${cardOnlyRow.currentPath || cardOnlyRow.item.id || cardOnlyRow.item.component} renders a repeated Card-only row; default mobile list rows must be List.Item, with standalone Card reserved for explicit rich summary exceptions`,
+    );
+  }
+}
+
+function validateSwipeActionListItemStructure(filePath, doc) {
+  if (!hasMobileListScroller(doc)) return;
+
+  visitWithPath(doc.body, (item, currentPath) => {
+    if (item.component !== 'SwipeAction') return;
+    const isRepeatedRecord = isObject(item.loop);
+    const hasActions =
+      item.props?.leftActions !== undefined || item.props?.rightActions !== undefined;
+    if (!isRepeatedRecord && !hasActions) return;
+    if (hasLoopedListItem(item)) return;
+    errors.push(
+      `${filePath}: ${currentPath || item.id || 'SwipeAction'} should wrap List.Item for mobile list row actions; do not generate default SwipeAction -> Card/Container rows`,
     );
   });
 }
@@ -783,13 +869,7 @@ function nodeHasRouteNavigation(node, doc) {
 }
 
 function validateListRecordRouteNavigation(filePath, doc) {
-  const hasListScroller = Boolean(
-    findDescendant(
-      doc.body,
-      (item) => item.component === 'PullToRefresh' || item.component === 'InfiniteScroll',
-    ),
-  );
-  if (!hasListScroller) return;
+  if (!hasMobileListScroller(doc)) return;
 
   const repeatedRecords = [];
   visitWithPath(doc.body, (item, currentPath) => {
@@ -808,7 +888,7 @@ function validateListRecordRouteNavigation(filePath, doc) {
   if (repeatedRecords.some(({ item }) => nodeHasRouteNavigation(item, doc))) return;
 
   errors.push(
-    `${filePath}: mobile management list records should expose route detail navigation from the primary record tap target; bind Card/List.Item/wrapper onClick to navigate with the real primary key, or avoid the management-list pattern`,
+    `${filePath}: mobile management list records should expose route detail navigation from the primary record tap target; bind List.Item or its unavoidable wrapper onClick to navigate with the real primary key, or avoid the management-list pattern`,
   );
 }
 
@@ -902,6 +982,8 @@ function validateMobilePage(filePath, doc) {
   validatePopupCrudContent(filePath, doc);
   validateRecordActionDensity(filePath, doc);
   validateMobileListViewportShell(filePath, doc);
+  validateListFirstRecordStructure(filePath, doc);
+  validateSwipeActionListItemStructure(filePath, doc);
   validateInfiniteScrollAppendSafety(filePath, doc);
   validateRouteCrudNavigation(filePath, doc);
   validateListRecordRouteNavigation(filePath, doc);

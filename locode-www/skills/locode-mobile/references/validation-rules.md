@@ -73,8 +73,15 @@ unavailable.
   `events.onRefresh` or `events.loadMore`.
 - Mobile list records avoid desktop operation columns; repeated rows should not render multiple
   always-visible text actions when `SwipeAction` or `ActionSheet` would fit better.
+- Mobile management lists render records with `List` and repeated `List.Item` by default. Use
+  `List.mode = "card"` for card-like grouping; standalone `Card` is reserved for non-row summary
+  blocks or explicitly requested rich rows.
+- `SwipeAction` wraps `List.Item` for row operations. A default generated management row should not
+  be `SwipeAction -> Card -> Container`.
 - Mobile management list record bodies navigate to a route detail page and expose a chevron or
   equivalent disclosure cue. Secondary actions stay in `SwipeAction`/`ActionSheet`.
+- Unsupported desktop text components such as `Typography`, `Typography.Text`, `Typography.Title`,
+  and `Typography.Paragraph` are invalid in mobile pages.
 - Detail pages group primary, secondary, and long information; repeated inline action stacks should
   use `ActionSheet`, `Popup`, or a bottom action bar.
 - Mobile visual components come from `references/components/index.md`.

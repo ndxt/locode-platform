@@ -28,25 +28,25 @@ Use this before converting an existing PC Ant Design page into an Ant Design Mob
 
 ## Component Mapping
 
-| PC pattern                  | Mobile pattern                                                                  | Notes                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `Table`                     | `List`/`List.Item` or repeated `Card`                                           | Turn each row into a summary record. Show 2-4 important fields, move the rest to detail.                              |
-| Table operation column      | record tap route, `SwipeAction`, `ActionSheet`, or one primary `Button`         | Record body navigates to detail. Put edit/enable/disable/delete or other secondary actions behind swipe/action sheet. |
-| Table pagination            | `InfiniteScroll` plus `PullToRefresh`                                           | Use same backend page state; append or replace data intentionally.                                                    |
-| Wide search Form            | `SearchBar` plus `Popup`/`Dropdown` filters                                     | Avoid multi-column search bars on 375px width.                                                                        |
-| Form page submit footer     | fixed bottom action bar + `SafeArea(bottom)`                                    | Keep submit reachable for long forms and keyboard scenarios.                                                          |
-| `Descriptions`              | grouped `List.Item` rows or `Card` sections                                     | Keep labels short and values readable.                                                                                |
-| `Drawer`                    | route page for detail/edit, `Popup` for filters                                 | Use bottom popup for filters only by default. See `pc-overlays-to-mobile.md`.                                         |
-| `Popconfirm`                | `Dialog` or `ActionSheet` destructive action                                    | Mobile confirmation should be touch-friendly and explicit. See `pc-overlays-to-mobile.md`.                            |
-| `Modal`                     | route page for form/detail, `Dialog` for confirmation, `Popup` for short panels | Choose by interruption level. See `pc-overlays-to-mobile.md`.                                                         |
-| `Menu`/desktop sidebar      | `TabBar`, `SideBar`, `Tabs`, `CapsuleTabs`                                      | Use bottom navigation for primary app areas, tabs for same-page categories.                                           |
-| `Select`                    | `Picker`, `Selector`, `CheckList`, `Radio.Group`                                | Choose by option count and whether options need rich display.                                                         |
-| `DatePicker` / range picker | `DatePicker`, `CalendarPicker`, `CalendarPickerView`                            | Use calendar for date-range review; picker for compact datetime selection.                                            |
-| `Upload`                    | `ImageUploader`                                                                 | Mobile image upload should expose preview/delete states.                                                              |
-| KPI/stat cards              | `Card`, `Grid`, `ProgressBar`, `ProgressCircle`, `Tag`                          | Keep cards compact and stack vertically.                                                                              |
-| `Timeline`                  | `Steps`, `List`, or `Collapse`                                                  | Use `Steps` for process progress; `List` for logs.                                                                    |
-| Tooltip hover help          | inline text, `Popover`, `Toast`, or `Dialog`                                    | Mobile has no reliable hover; make help tap-based or visible.                                                         |
-| Fixed toolbar               | `NavBar.right`, bottom action area, or `FloatingBubble`                         | Keep primary action reachable by thumb.                                                                               |
+| PC pattern                  | Mobile pattern                                                                  | Notes                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `Table`                     | `List` + repeated `List.Item`; use `List.mode="card"` for card-like grouping    | Turn each row into a summary record. Show 2-4 important fields, move the rest to detail. Standalone `Card` is not the default row target. |
+| Table operation column      | record tap route, `SwipeAction`, `ActionSheet`, or one primary `Button`         | Record body navigates to detail. Put edit/enable/disable/delete or other secondary actions behind swipe/action sheet.                     |
+| Table pagination            | `InfiniteScroll` plus `PullToRefresh`                                           | Use same backend page state; append or replace data intentionally.                                                                        |
+| Wide search Form            | `SearchBar` plus `Popup`/`Dropdown` filters                                     | Avoid multi-column search bars on 375px width.                                                                                            |
+| Form page submit footer     | fixed bottom action bar + `SafeArea(bottom)`                                    | Keep submit reachable for long forms and keyboard scenarios.                                                                              |
+| `Descriptions`              | grouped `List.Item` rows or `Card` sections                                     | Keep labels short and values readable.                                                                                                    |
+| `Drawer`                    | route page for detail/edit, `Popup` for filters                                 | Use bottom popup for filters only by default. See `pc-overlays-to-mobile.md`.                                                             |
+| `Popconfirm`                | `Dialog` or `ActionSheet` destructive action                                    | Mobile confirmation should be touch-friendly and explicit. See `pc-overlays-to-mobile.md`.                                                |
+| `Modal`                     | route page for form/detail, `Dialog` for confirmation, `Popup` for short panels | Choose by interruption level. See `pc-overlays-to-mobile.md`.                                                                             |
+| `Menu`/desktop sidebar      | `TabBar`, `SideBar`, `Tabs`, `CapsuleTabs`                                      | Use bottom navigation for primary app areas, tabs for same-page categories.                                                               |
+| `Select`                    | `Picker`, `Selector`, `CheckList`, `Radio.Group`                                | Choose by option count and whether options need rich display.                                                                             |
+| `DatePicker` / range picker | `DatePicker`, `CalendarPicker`, `CalendarPickerView`                            | Use calendar for date-range review; picker for compact datetime selection.                                                                |
+| `Upload`                    | `ImageUploader`                                                                 | Mobile image upload should expose preview/delete states.                                                                                  |
+| KPI/stat cards              | `Card`, `Grid`, `ProgressBar`, `ProgressCircle`, `Tag`                          | Keep cards compact and stack vertically.                                                                                                  |
+| `Timeline`                  | `Steps`, `List`, or `Collapse`                                                  | Use `Steps` for process progress; `List` for logs.                                                                                        |
+| Tooltip hover help          | inline text, `Popover`, `Toast`, or `Dialog`                                    | Mobile has no reliable hover; make help tap-based or visible.                                                                             |
+| Fixed toolbar               | `NavBar.right`, bottom action area, or `FloatingBubble`                         | Keep primary action reachable by thumb.                                                                                                   |
 
 ## Overlay Conversion
 
@@ -60,9 +60,14 @@ confirmation uses `Dialog`, filter panels use bottom `Popup`, contextual action 
 - Decide record primary text, secondary text, status, and primary action.
 - Keep row key and API primary key unchanged.
 - Add a route detail target for the record body with a trailing chevron/disclosure indicator.
-- Use `loop.data: "{{ state.listData }}"` on the repeated `Card`, `List.Item`, `SwipeAction`, or
-  wrapper node. Keep component trees as literal `children` arrays; only scalar text/props use
-  expressions.
+- Use `List` as the record group. Put `loop.data: "{{ state.listData }}"` on the repeated
+  `SwipeAction` wrapping `List.Item`, or directly on `List.Item` when no swipe actions are needed.
+  Keep component trees as literal `children` arrays; only scalar text/props use expressions.
+- Map row fields to `List.Item.children/title/description/extra/prefix/arrowIcon`. Put status in a
+  compact `Tag`/`Badge` under `extra`, and set `clickable` plus a disclosure arrow for drill-down
+  rows.
+- If a card look is desired, use `List.props.mode = "card"` instead of repeated standalone `Card`.
+  Reserve `Card` for non-row summary blocks or explicitly requested rich content.
 - Move rarely used columns into detail page, `Collapse`, or secondary text.
 - Do not generate a desktop operation row with multiple persistent text buttons. Use one visible
   action plus `SwipeAction`/`ActionSheet`, and require `Dialog` confirmation for destructive actions.

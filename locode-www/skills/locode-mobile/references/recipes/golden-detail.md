@@ -14,6 +14,11 @@ conversions.
 ## Information Hierarchy
 
 - Put the entity title, primary identifier, and status `Tag`/`Badge` in the first card.
+- Detail header text must be mobile-native: use plain scalar `children` inside the header container,
+  `List.Item` content, or `Ellipsis` when truncation is needed. Do not use desktop
+  `Typography.Text`, `Typography.Title`, or `Typography.Paragraph`.
+- If the first card includes an avatar or icon, pair `Avatar`/`Image` with scalar text nodes or
+  `Ellipsis`; avoid the PC pattern `Avatar + Typography.Text`.
 - Detail pages accept the real business primary key in `params`/`paramsSchema` and load detail data
   from `params.<primaryKey>`.
 - Convert PC `Descriptions` to grouped `List.Item` rows or compact cards.

@@ -28,12 +28,19 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 
 - Default record anatomy: primary title, one secondary line, compact status `Tag`/`Badge`, and one
   obvious tap-to-detail behavior with a trailing chevron/disclosure indicator.
-- Repeat records with PageSchema `loop` on the `Card`, `List.Item`, `SwipeAction`, or wrapper node:
+- Default record component: use `List` with repeated `List.Item`. If the design needs a card-like
+  grouped surface, set `List.props.mode` to `"card"` instead of rendering one standalone `Card` per
+  row.
+- Repeat records with PageSchema `loop` on the `SwipeAction` that wraps `List.Item`, or directly on
+  `List.Item` when there are no swipe actions:
   `loop.data: "{{ state.listData }}"`, `itemKey: "record"`, `indexKey: "index"`, and a stable
   `loop.key`. Do not use `children` expressions that call `state.listData.map(...)` and return
   component objects.
-- Use `Card` for richer summaries; use `List`/`List.Item` for simple records or dense settings-like
-  lists.
+- Use `List.Item.children/title/description/extra/prefix/arrowIcon` for row title, secondary text,
+  status, avatar/selection affordance, and disclosure. Use `Ellipsis` only when a field needs
+  explicit truncation. Do not generate desktop text components such as `Typography.Text`.
+- Reserve standalone `Card` for non-row summary blocks, statistics, result sections, or an explicitly
+  requested rich content layout. It is not the default PC Table/list conversion target.
 - The record body is the primary navigation target. Bind `Card.onClick`, `List.Item.onClick`, or a
   wrapping `Container.onClick` to `navigate` into the route detail page, and pass the real primary
   key through both `to.query` and `to.params`.

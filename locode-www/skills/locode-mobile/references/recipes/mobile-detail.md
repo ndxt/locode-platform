@@ -18,6 +18,12 @@ Use this for mobile detail route pages.
 ## Rules
 
 - Convert desktop `Descriptions` to grouped `List.Item` rows or cards.
+- Convert desktop text components to mobile-native text placement. Do not use `Typography.Text`,
+  `Typography.Title`, or `Typography.Paragraph`; they are PC/general contracts and are unknown in the
+  mobile runtime.
+- Detail titles and values should be scalar `children`, `List.Item.children`, `List.Item.description`,
+  or `Ellipsis` for long text. Use `Tag`/`Badge` for status values and `Avatar`/`Image` only for
+  media, not as a reason to introduce Typography.
 - Keep the most important fields near the top: title, primary identifier, status `Tag`/`Badge`, and
   one short summary.
 - Load the detail from the real business primary key declared in `params`/`paramsSchema`; the list
