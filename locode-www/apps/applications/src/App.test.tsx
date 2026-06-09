@@ -596,9 +596,8 @@ describe('applications App', () => {
       'data-runtime-mobile-transition',
       'enter:forward',
     );
-    expect(getRuntimeMainByText('移动列表页')).toHaveAttribute(
+    expect(getRuntimeMainByText('移动列表页')).not.toHaveAttribute(
       'data-runtime-mobile-transition',
-      'exit:forward',
     );
   });
 
@@ -642,7 +641,7 @@ describe('applications App', () => {
     await waitFor(() => {
       expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
     });
-    expect(getActiveRuntimeMain()).toHaveAttribute('data-runtime-mobile-transition', 'enter:back');
+    expect(getActiveRuntimeMain()).not.toHaveAttribute('data-runtime-mobile-transition');
     expect(getRuntimeMainByText('第二个移动页面')).toHaveAttribute(
       'data-runtime-mobile-transition',
       'exit:back',

@@ -400,6 +400,12 @@ function getMobileRouteTransitionClassName(
   if (surface !== 'mobile' || direction === 'none' || phase === 'none') {
     return '';
   }
+  if (
+    (direction === 'forward' && phase !== 'enter') ||
+    (direction === 'back' && phase !== 'exit')
+  ) {
+    return '';
+  }
   return [
     'runtime-mobile-route-page',
     `runtime-mobile-route-${phase}`,
@@ -1011,7 +1017,7 @@ export function App() {
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
         }
         onAnimationEnd={
-          active && phase === 'enter' && transitionClassName
+          transitionClassName
             ? (event) => {
                 if (event.currentTarget === event.target) {
                   clearMobileRouteTransition();
@@ -1068,7 +1074,14 @@ export function App() {
         {entries.map((entry) => {
           const active = entry.routeIdentity === activeEntry.routeIdentity;
           const exitingPeer = entry.routeIdentity === transitionPeerIdentity;
-          const entryPhase = exitingPeer ? 'exit' : active ? phase : 'none';
+          const entryPhase =
+            mobileRouteTransitionDirection === 'forward'
+              ? active
+                ? phase
+                : 'none'
+              : exitingPeer
+                ? 'exit'
+                : 'none';
           return renderMobileCacheEntryShell(entry, active, active || exitingPeer, entryPhase);
         })}
       </div>
