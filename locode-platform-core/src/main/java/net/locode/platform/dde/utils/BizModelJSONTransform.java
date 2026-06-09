@@ -1,5 +1,7 @@
 package net.locode.platform.dde.utils;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONPath;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
@@ -8,6 +10,7 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
 
+import javax.naming.Name;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,6 +57,29 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
         variableFormula.setTrans(this);
         variableFormula.setFormula(expression);
         return variableFormula.calcFormula();
+    }
+
+    private Object getTopStackData() {
+        if(stackLength<=0){
+            return bizModel.getBizData();
+        }
+        return stack.get(stackLength-1).data;
+    }
+
+    //默认从当前栈顶的数据（JSON）中获取数据，如果从业务对象向获取数据必须指定一个数据集名称
+    //这个需要将对象转换为字符串，效率比较低
+    @Override
+    public Object extractJSONPathValue(String jsonPath) {
+        if(jsonPath.startsWith("$.")){
+            return JSONPath.extract(JSON.toJSONString(getTopStackData()), jsonPath);
+        }
+        int dotPos = jsonPath.indexOf('.');
+        if(dotPos<=0) return null;
+        String dataSetName = jsonPath.substring(0, dotPos);
+        Object currentDateSet = this.bizModel.getDataSet(dataSetName);
+        if(currentDateSet == null) return null;
+        return JSONPath.extract(JSON.toJSONString(currentDateSet),
+                "$"+jsonPath.substring(dotPos));
     }
 
     @Override

@@ -152,12 +152,12 @@ public class BizModel {
     }
 
     @JSONField(deserialize = false, serialize = false)
-    public Object getDataSet(String relationPath){
-        if(StringUtils.isBlank(relationPath)){
+    public Object getDataSet(String dataSetName){
+        if(StringUtils.isBlank(dataSetName)){
             return null;
         }
-        if(relationPath.startsWith(ConstantValue.DOUBLE_UNDERLINE)){
-            if(ConstantValue.LAST_ERROR_TAG.equals(relationPath)){
+        if(dataSetName.startsWith(ConstantValue.DOUBLE_UNDERLINE)){
+            if(ConstantValue.LAST_ERROR_TAG.equals(dataSetName)){
                 if(optResult.hasErrors()) {
                     return optResult.getLastError();
                 } else {
@@ -165,16 +165,16 @@ public class BizModel {
                 }
             }
 
-            if(ConstantValue.LAST_RETURN_TAG.equals(relationPath)){
+            if(ConstantValue.LAST_RETURN_TAG.equals(dataSetName)){
                 return optResult.getLastReturn();
             }
 
-            return getStackData(relationPath);
+            return getStackData(dataSetName);
         }
 
         if(this.bizData == null) {
             return null;
         }
-        return this.bizData.get(relationPath);
+        return this.bizData.get(dataSetName);
     }
 }
