@@ -3,6 +3,7 @@ import type { PageSchema } from '@shenbi/schema';
 import {
   createEditor,
   MemoryFileStorageAdapter,
+  normalizePageSchemaNodeIds,
   type DocumentSessionManager,
   type EditorStateSnapshot,
   type FileStorageAdapter,
@@ -93,16 +94,22 @@ export function useEditorSession(options: UseEditorSessionOptions): UseEditorSes
     });
   }, [editor]);
 
-  const updateActiveSchema = useCallback((updater: (schema: PageSchema) => PageSchema) => {
-    if (mode === 'shell') {
-      const nextSchema = updater(editor.state.getSchema());
-      void editor.commands.execute('schema.replace', { schema: nextSchema }).catch((error) => {
-        onErrorRef.current?.(`Schema 更新失败: ${getErrorMessage(error)}`);
-      });
-      return;
-    }
-    updateScenarioSchema(updater);
-  }, [editor, mode, updateScenarioSchema]);
+  const updateActiveSchema = useCallback(
+    (updater: (schema: PageSchema) => PageSchema) => {
+      const normalizeUpdatedSchema = (currentSchema: PageSchema) =>
+        normalizePageSchemaNodeIds(updater(currentSchema));
+
+      if (mode === 'shell') {
+        const nextSchema = normalizeUpdatedSchema(editor.state.getSchema());
+        void editor.commands.execute('schema.replace', { schema: nextSchema }).catch((error) => {
+          onErrorRef.current?.(`Schema 更新失败: ${getErrorMessage(error)}`);
+        });
+        return;
+      }
+      updateScenarioSchema(normalizeUpdatedSchema);
+    },
+    [editor, mode, updateScenarioSchema],
+  );
 
   return {
     editor,

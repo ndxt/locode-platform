@@ -42,6 +42,28 @@ const POPUP_COMPONENTS = new Set([
   'TimePicker',
   'Mentions',
 ]);
+const REACT_NODE_PROP_NAMES = new Set([
+  'avatar',
+  'backArrow',
+  'backIcon',
+  'closeIcon',
+  'content',
+  'cover',
+  'description',
+  'empty',
+  'extra',
+  'footer',
+  'header',
+  'icon',
+  'label',
+  'left',
+  'loadingIcon',
+  'prefix',
+  'right',
+  'suffix',
+  'title',
+]);
+const ACTION_CHAIN_FUNCTION_PROP_NAMES = new Set(['loadMore']);
 
 function isActionChainValue(value: unknown): value is ActionChain {
   return (
@@ -59,7 +81,7 @@ function isActionChainValue(value: unknown): value is ActionChain {
 
 function normalizePropActionChains(
   value: unknown,
-  makeHandler: (chain: ActionChain) => (...args: any[]) => void,
+  makeHandler: (chain: ActionChain) => (...args: any[]) => Promise<void>,
 ): void {
   if (!value || typeof value !== 'object' || Array.isArray(value) || isValidElement(value)) {
     return;
@@ -67,7 +89,10 @@ function normalizePropActionChains(
 
   const record = value as Record<string, unknown>;
   for (const [key, child] of Object.entries(record)) {
-    if (/^on[A-Z]/.test(key) && isActionChainValue(child)) {
+    if (
+      (/^on[A-Z]/.test(key) || ACTION_CHAIN_FUNCTION_PROP_NAMES.has(key)) &&
+      isActionChainValue(child)
+    ) {
       record[key] = makeHandler(child);
       continue;
     }
@@ -280,10 +305,7 @@ function withPositionRelativeStyle(value: unknown): Record<string, any> {
   };
 }
 
-function nextInitialValuesForForm(
-  previous: unknown,
-  next: unknown,
-): Record<string, any> | unknown {
+function nextInitialValuesForForm(previous: unknown, next: unknown): Record<string, any> | unknown {
   if (!isPlainRecord(next)) {
     return next;
   }
@@ -549,7 +571,9 @@ function convertSchemaLikeToReactNode(
       props?: Record<string, unknown>;
       children?: unknown;
     };
-    const Comp = resolver.resolve(schemaNode.component) ?? Fragment;
+    const resolvedComponent =
+      schemaNode.component === 'Model' ? BuiltinModel : resolver.resolve(schemaNode.component);
+    const Comp = resolvedComponent ?? Fragment;
     const children = convertSchemaLikeToReactNode(
       schemaNode.children,
       resolver,
@@ -559,16 +583,21 @@ function convertSchemaLikeToReactNode(
       schemaNode.props && typeof schemaNode.props === 'object' && !Array.isArray(schemaNode.props)
         ? { ...schemaNode.props }
         : {};
-    const elementProps = {
-      ...(schemaNode.id && Comp !== Fragment
+    const elementProps =
+      Comp === Fragment
         ? {
-            'data-shenbi-node-id': schemaNode.id,
-            'data-shenbi-component-type': schemaNode.component,
+            ...((schemaNode.id ?? fallbackKey) ? { key: schemaNode.id ?? fallbackKey } : {}),
           }
-        : {}),
-      ...((schemaNode.id ?? fallbackKey) ? { key: schemaNode.id ?? fallbackKey } : {}),
-      ...props,
-    };
+        : {
+            ...(schemaNode.id
+              ? {
+                  'data-shenbi-node-id': schemaNode.id,
+                  'data-shenbi-component-type': schemaNode.component,
+                }
+              : {}),
+            ...((schemaNode.id ?? fallbackKey) ? { key: schemaNode.id ?? fallbackKey } : {}),
+            ...props,
+          };
 
     if (Array.isArray(children)) {
       return createElement(Comp, elementProps, ...children);
@@ -584,6 +613,31 @@ function convertSchemaLikeToReactNode(
   }
 
   return String(value);
+}
+
+function containsSchemaLikeNode(value: unknown): boolean {
+  if (isValidElement(value)) {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.some(containsSchemaLikeNode);
+  }
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as { component?: unknown }).component === 'string'
+  );
+}
+
+function convertSchemaLikeReactNodeProps(
+  props: Record<string, any>,
+  resolver: ShenbiContextValue['resolver'],
+): void {
+  for (const propName of REACT_NODE_PROP_NAMES) {
+    if (propName in props && containsSchemaLikeNode(props[propName])) {
+      props[propName] = convertSchemaLikeToReactNode(props[propName], resolver, propName);
+    }
+  }
 }
 
 function tryParseOptions(input: unknown): unknown {
@@ -710,17 +764,23 @@ export function NodeRenderer({
   }
   Object.assign(resolvedProps, injectedProps);
 
-  const makeActionHandler = (chain: ActionChain) => {
+  const makeActionHandler = (chain: ActionChain, options?: { rethrow?: boolean }) => {
     return (...args: any[]) => {
       const eventData = args.length > 1 ? args : args[0];
-      void runtime.executeActions(chain, eventData, extraContext).catch((error) => {
+      return runtime.executeActions(chain, eventData, extraContext).catch((error) => {
         console.error('[shenbi] executeActions failed', error);
+        if (options?.rethrow) {
+          throw error;
+        }
       });
     };
   };
   if (!isDesign) {
-    normalizePropActionChains(resolvedProps, makeActionHandler);
+    normalizePropActionChains(resolvedProps, (chain) =>
+      makeActionHandler(chain, { rethrow: true }),
+    );
   }
+  convertSchemaLikeReactNodeProps(resolvedProps, resolver);
 
   // Step 6: 绑定 events — 编辑模式不绑定事件处理器
   if (!isDesign && node.events) {
@@ -1312,9 +1372,13 @@ export function NodeRenderer({
   if (node.childrenFn) {
     children = evalExpr(node.childrenFn, ctx);
   } else if (node.compiledChildren && node.compiledChildren.length > 0 && !isItemsBased) {
-    children = node.compiledChildren.map((child, i) =>
+    const renderedChildren = node.compiledChildren.map((child, i) =>
       renderChild(child, child.id ?? i, extraContext),
     );
+    children =
+      node.componentType === 'Form.Item' && renderedChildren.length === 1
+        ? renderedChildren[0]
+        : renderedChildren;
   }
   children = convertSchemaLikeToReactNode(children, resolver, node.id);
 

@@ -88,6 +88,19 @@ function createNode(): FSNodeMetadata {
   };
 }
 
+function createMobileNode(): FSNodeMetadata {
+  return {
+    id: 'mobile-1',
+    name: 'Mobile 1',
+    type: 'file',
+    fileType: 'mobile',
+    parentId: null,
+    path: '/Mobile 1.mobile.json',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
 function createApiNode(): FSNodeMetadata {
   return {
     id: 'api-1',
@@ -522,6 +535,66 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('syncs mobile page creation through the page draft backend API', async () => {
+    const node = {
+      ...createMobileNode(),
+      id: 'mobile-json-id',
+      name: '移动页面',
+      path: '/移动页面.mobile.json',
+    };
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'mobile-json-id' })) };
+    const content = {
+      ...createPageSchema('移动页面'),
+      id: 'mobile-json-id',
+      viewport: {
+        mode: 'content' as const,
+        widthMode: 'fixed' as const,
+        width: 375,
+      },
+    };
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.createFile('app-1', null, '移动页面', 'mobile', content, {
+      id: 'mobile-json-id',
+    });
+
+    expect(baseVfs.createFile).toHaveBeenCalledWith('app-1', null, '移动页面', 'mobile', content, {
+      id: 'mobile-json-id',
+    });
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({
+          pageId: 'mobile-json-id',
+          pageName: '移动页面',
+          pageDefinition: expect.objectContaining({
+            surface: 'mobile',
+            viewport: content.viewport,
+          }),
+        }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/mobile-json-id', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'mobile-json-id',
+        fileType: 'mobile',
+        remoteId: 'mobile-json-id',
+        lastPublishedDigest: createDraftDigest(node, content),
+      }),
+    );
+  });
+
   it('passes a requested api id to local VFS and remote draft sync', async () => {
     const node = {
       ...createApiNode(),
@@ -613,6 +686,36 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.writeFile('app-1', 'page-1', content);
 
     expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'page-1', content);
+    expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('skips mobile page remote draft sync when saved content is unchanged', async () => {
+    const node = createMobileNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'remote-mobile-1' })) };
+    const content = createPageSchema('Mobile 1');
+    const draftDigest = createDraftDigest(node, content);
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'mobile-1',
+      fileType: 'mobile',
+      remoteId: 'remote-mobile-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: draftDigest,
+      lastPublishedDigest: draftDigest,
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'mobile-1', content);
+
+    expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'mobile-1', content);
     expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
   });
@@ -721,6 +824,75 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('syncs mobile page changes through the page draft backend API', async () => {
+    const node = createMobileNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'remote-mobile-1' })) };
+    const previousContent = createPageSchema('Mobile 1');
+    const nextContent = {
+      ...createPageSchema('Mobile 1 updated'),
+      viewport: {
+        mode: 'content' as const,
+        widthMode: 'fixed' as const,
+        width: 375,
+      },
+    };
+    const nextDraftDigest = createDraftDigest(node, nextContent);
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'mobile-1',
+      fileType: 'mobile',
+      remoteId: 'remote-mobile-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(node, previousContent),
+      lastPublishedDigest: createDraftDigest(node, previousContent),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'mobile-1', nextContent);
+
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          pageId: 'remote-mobile-1',
+          pageDefinition: expect.objectContaining({
+            surface: 'mobile',
+            viewport: nextContent.viewport,
+            body: [],
+            dialogs: [],
+          }),
+          dataStructure: expect.objectContaining({
+            state: nextContent.state,
+            params: nextContent.params,
+            methods: nextContent.methods,
+            lifecycle: nextContent.lifecycle,
+          }),
+        }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-mobile-1', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'mobile-1',
+        fileType: 'mobile',
+        syncStatus: 'synced',
+        lastSyncedDigest: nextDraftDigest,
+        lastPublishedDigest: nextDraftDigest,
+      }),
+    );
+  });
+
   it('syncs page rename to the remote draft metadata', async () => {
     const originalNode = createNode();
     const renamedNode = {
@@ -767,6 +939,88 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-page-1', {
       method: 'POST',
     });
+  });
+
+  it('syncs mobile page rename to the remote draft metadata', async () => {
+    const originalNode = createMobileNode();
+    const renamedNode = {
+      ...originalNode,
+      name: 'Mobile 1 renamed',
+      path: '/Mobile 1 renamed.mobile.json',
+    };
+    const baseVfs = createBaseVfs(originalNode);
+    baseVfs.rename = vi.fn(async () => renamedNode);
+    baseVfs.readFile = vi.fn(async () => createPageSchema('Mobile 1'));
+    const client = { request: vi.fn(async () => ({ pageId: 'remote-mobile-1' })) };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'mobile-1',
+      fileType: 'mobile',
+      remoteId: 'remote-mobile-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(originalNode, createPageSchema('Mobile 1')),
+      lastPublishedDigest: createDraftDigest(originalNode, createPageSchema('Mobile 1')),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    const result = await adapter.rename('app-1', 'mobile-1', 'Mobile 1 renamed');
+
+    expect(result).toEqual(renamedNode);
+    expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'mobile-1', 'Mobile 1 renamed');
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          pageId: 'remote-mobile-1',
+          pageName: 'Mobile 1 renamed',
+        }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-mobile-1', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'mobile-1',
+        fileType: 'mobile',
+        remoteId: 'remote-mobile-1',
+      }),
+    );
+  });
+
+  it('recycles synced mobile pages through the page backend API', async () => {
+    const node = createMobileNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => undefined) };
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'mobile-1',
+      fileType: 'mobile',
+      remoteId: 'remote-mobile-1',
+      syncStatus: 'synced',
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.deleteFile('app-1', 'mobile-1');
+
+    expect(client.request).toHaveBeenCalledWith('/page/info/recycle/remote-mobile-1', {
+      method: 'POST',
+    });
+    expect(baseVfs.deleteFile).toHaveBeenCalledWith('app-1', 'mobile-1');
+    expect(removeLocodeDraftLinkMock).toHaveBeenCalledWith('app-1', 'mobile-1');
   });
 
   it('keeps db documents on the local VFS path without remote draft sync', async () => {

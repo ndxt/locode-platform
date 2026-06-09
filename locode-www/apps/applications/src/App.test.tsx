@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -60,7 +61,12 @@ vi.mock('./runtime/RuntimePageView', async () => {
       applicationId?: string | undefined;
       fileLoader?: (fileId: string) => Promise<{ name?: string }>;
       params?: Record<string, unknown>;
+      active?: boolean;
+      routeResult?: unknown;
+      routeResultVersion?: number;
+      onBackResult?: (result: unknown) => void;
     }) => {
+      const [localValue, setLocalValue] = React.useState('');
       React.useEffect(() => {
         void props.fetcher('/api/runtime-check');
         void props.gatewayExecutor();
@@ -69,8 +75,37 @@ vi.mock('./runtime/RuntimePageView', async () => {
         }
       }, [props.fetcher, props.fileLoader, props.gatewayExecutor, props.schema.name]);
       return (
-        <div data-params={JSON.stringify(props.params ?? {})} data-testid="runtime-page">
+        <div
+          data-application-id={props.applicationId ?? ''}
+          data-params={JSON.stringify(props.params ?? {})}
+          data-route-active={props.active === undefined ? '' : String(props.active)}
+          data-route-result={JSON.stringify(props.routeResult ?? null)}
+          data-route-result-version={props.routeResultVersion ?? ''}
+          data-testid="runtime-page"
+        >
           {props.schema.name}
+          <input
+            aria-label={`本地状态-${props.schema.name ?? '应用页面'}`}
+            value={localValue}
+            onChange={(event) => setLocalValue(event.currentTarget.value)}
+          />
+          {props.schema.name === '第二个移动页面' ? (
+            <button
+              type="button"
+              onClick={() => {
+                props.onBackResult?.({
+                  changed: true,
+                  entity: 'user',
+                  operation: 'update',
+                  primaryKey: 'wang_xf',
+                  patch: { userName: '王小芳' },
+                });
+                window.history.back();
+              }}
+            >
+              保存并返回
+            </button>
+          ) : null}
         </div>
       );
     },
@@ -91,6 +126,40 @@ function renderHashApp() {
       <App />
     </HashRouter>,
   );
+}
+
+function getActiveRuntimePage(): HTMLElement {
+  const activeShell = document.querySelector('[data-runtime-mobile-cache-active="true"]');
+  if (activeShell instanceof HTMLElement) {
+    return within(activeShell).getByTestId('runtime-page');
+  }
+
+  const pages = screen.getAllByTestId('runtime-page');
+  const activePage =
+    pages.length === 1 ? pages[0] : pages.find((page) => !page.closest('[hidden]'));
+  if (!activePage) {
+    throw new Error('runtime page not found');
+  }
+  return activePage;
+}
+
+function getActiveRuntimeMain(): HTMLElement {
+  const main = getActiveRuntimePage().closest('main');
+  if (!(main instanceof HTMLElement)) {
+    throw new Error('runtime page main not found');
+  }
+  return main;
+}
+
+function getRuntimeMainByText(text: string): HTMLElement {
+  const page = screen
+    .getAllByTestId('runtime-page')
+    .find((item) => item.textContent?.includes(text));
+  const main = page?.closest('main');
+  if (!(main instanceof HTMLElement)) {
+    throw new Error(`runtime page main not found for ${text}`);
+  }
+  return main;
 }
 
 describe('applications App', () => {
@@ -200,6 +269,45 @@ describe('applications App', () => {
     });
     expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
+  });
+
+  it('renders direct /page routes without the PC application shell', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/page/mobile-page?unit=page-unit&token=token-1',
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'mobile-page',
+      pageName: '移动运行页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: 'mobile-page',
+        name: '移动运行页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const page = await screen.findByTestId('runtime-page');
+    expect(page).toHaveTextContent('移动运行页');
+    expect(page).toHaveAttribute('data-application-id', '');
+    expect(screen.queryByText('User')).not.toBeInTheDocument();
+    expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('mobile-page');
+    expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.title).toBe('移动运行页'));
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'token-1',
+      topUnit: 'page-unit',
+    });
+    expect(window.location.href).toBe('http://localhost:3000/applications/page/mobile-page');
   });
 
   it('provides a page file loader for nested Model components', async () => {
@@ -446,8 +554,204 @@ describe('applications App', () => {
       );
     });
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('第二个运行页面');
+    expect(screen.getByTestId('runtime-page').closest('main')).not.toHaveAttribute(
+      'data-runtime-mobile-transition',
+    );
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-2');
     expect(await screen.findByText('应用一')).toBeInTheDocument();
+  });
+
+  it('adds a forward slide transition for mobile route page pushes', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+      pageId,
+      pageName: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: pageId,
+        name: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    }));
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
+    expect(getActiveRuntimeMain()).not.toHaveAttribute('data-runtime-mobile-transition');
+
+    fireEvent.click(await screen.findByText('第二页'));
+
+    await waitFor(() => {
+      expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
+    });
+    expect(getActiveRuntimeMain()).toHaveAttribute(
+      'data-runtime-mobile-transition',
+      'enter:forward',
+    );
+    expect(getRuntimeMainByText('移动列表页')).not.toHaveAttribute(
+      'data-runtime-mobile-transition',
+    );
+  });
+
+  it('adds a back slide transition for mobile browser back navigation', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+      pageId,
+      pageName: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: pageId,
+        name: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    }));
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
+    fireEvent.click(await screen.findByText('第二页'));
+
+    await waitFor(() => {
+      expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
+    });
+
+    await act(async () => {
+      window.history.back();
+    });
+
+    await waitFor(() => {
+      expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
+    });
+    expect(getActiveRuntimeMain()).not.toHaveAttribute('data-runtime-mobile-transition');
+    expect(getRuntimeMainByText('第二个移动页面')).toHaveAttribute(
+      'data-runtime-mobile-transition',
+      'exit:back',
+    );
+  });
+
+  it('keeps mobile route page state when returning from a pushed page', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+      pageId,
+      pageName: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: pageId,
+        name: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    }));
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    fireEvent.change(within(getActiveRuntimePage()).getByLabelText('本地状态-移动列表页'), {
+      target: { value: 'keep-list-state' },
+    });
+
+    fireEvent.click(await screen.findByText('第二页'));
+    await waitFor(() => {
+      expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
+    });
+
+    await act(async () => {
+      window.history.back();
+    });
+
+    await waitFor(() => {
+      expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
+    });
+    expect(within(getActiveRuntimePage()).getByLabelText('本地状态-移动列表页')).toHaveValue(
+      'keep-list-state',
+    );
+  });
+
+  it('delivers mobile navigate back result to the restored cached parent page', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+      pageId,
+      pageName: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: pageId,
+        name: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    }));
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    fireEvent.change(within(getActiveRuntimePage()).getByLabelText('本地状态-移动列表页'), {
+      target: { value: 'keep-before-refresh' },
+    });
+
+    fireEvent.click(await screen.findByText('第二页'));
+    await waitFor(() => {
+      expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
+    });
+
+    fireEvent.click(within(getActiveRuntimePage()).getByText('保存并返回'));
+
+    await waitFor(() => {
+      expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
+    });
+    expect(within(getActiveRuntimePage()).getByLabelText('本地状态-移动列表页')).toHaveValue(
+      'keep-before-refresh',
+    );
+    expect(getActiveRuntimePage()).toHaveAttribute(
+      'data-route-result',
+      JSON.stringify({
+        changed: true,
+        entity: 'user',
+        operation: 'update',
+        primaryKey: 'wang_xf',
+        patch: { userName: '王小芳' },
+      }),
+    );
+    expect(getActiveRuntimePage()).toHaveAttribute('data-route-result-version', '1');
   });
 
   it('uses appSetUp.pageCode as the runtime entry when only applicationId is provided', async () => {

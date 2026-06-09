@@ -4,7 +4,7 @@ import type {
   TabManagerSnapshot,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import type { FileContent } from '@shenbi/editor-core';
+import { isPageSchemaFileType, type FileContent } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 
 export interface WorkspacePersistenceService {
@@ -319,7 +319,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
                   schema: createEmptySchema(),
                   isDirty: false,
                 }
-              : activeTab.fileType !== 'page'
+              : !isPageSchemaFileType(activeTab.fileType)
                 ? {
                     schema: createEmptySchema(),
                     currentFileId: activeTab.fileId,

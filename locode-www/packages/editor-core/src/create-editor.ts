@@ -7,6 +7,7 @@ import { History } from './history';
 import type { EditorEventMap, EditorStateSnapshot } from './types';
 import {
   MemoryFileStorageAdapter,
+  isPageSchemaFileType,
   type FileContent,
   type FileStorageAdapter,
   type FileType,
@@ -60,6 +61,22 @@ export interface EditorInstance {
 
 function createEmptySchema(): PageSchema {
   return createRootContainerPageSchema({ id: 'page', name: 'page' });
+}
+
+function createDefaultPageFileContent(fileType: FileType, name: string): PageSchema {
+  const schema = createRootContainerPageSchema({ id: 'page', name });
+  if (fileType === 'mobile') {
+    return {
+      ...schema,
+      surface: 'mobile',
+      viewport: {
+        mode: 'fixed',
+        width: 375,
+        height: 667,
+      },
+    };
+  }
+  return schema;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -123,7 +140,7 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
     }
     return;
   }
-  if (fileType === 'page') {
+  if (isPageSchemaFileType(fileType)) {
     validatePageSchema(content);
     return;
   }
@@ -133,7 +150,13 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
 }
 
 function normalizePageFileContent(fileType: FileType, content: FileContent): FileContent {
-  return fileType === 'page' ? normalizePageSchemaNodeIds(content as PageSchema) : content;
+  if (!isPageSchemaFileType(fileType)) {
+    return content;
+  }
+  const schema = normalizePageSchemaNodeIds(content as PageSchema);
+  return fileType === 'mobile' && schema.surface !== 'mobile'
+    ? { ...schema, surface: 'mobile' }
+    : schema;
 }
 
 function extractSchemaFromArgs(args: unknown): PageSchema {
@@ -1195,7 +1218,7 @@ function registerVFSCommands(
                 ? createDefaultFlowContent(args.name)
                 : fileType === 'menu'
                   ? createDefaultMenuContent(args.name)
-                  : createRootContainerPageSchema({ id: 'page', name: args.name });
+                  : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,

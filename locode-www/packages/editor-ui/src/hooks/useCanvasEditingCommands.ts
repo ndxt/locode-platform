@@ -30,7 +30,7 @@ import {
   isCanvasRootLevelTreeId,
 } from '@shenbi/editor-core';
 import { createSchemaNodeFromContract, getBuiltinContract, type PageSchema } from '@shenbi/schema';
-import type { SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, SchemaNode } from '@shenbi/schema';
 import type { CanvasDropTarget } from '../canvas/types';
 import {
   applyComponentQuickInsertPreset,
@@ -51,7 +51,7 @@ export interface CanvasEditingState {
   treeNodes: ReturnType<typeof buildEditorTree>;
   selectedNodeId?: string | undefined;
   selectedNode?: SchemaNode | undefined;
-  selectedContract?: ReturnType<typeof getBuiltinContract> | undefined;
+  selectedContract?: ComponentContract | undefined;
   breadcrumbItems: ReturnType<typeof getAncestorChain>;
   breadcrumbHoveredSchemaId: string | null;
   canDeleteSelectedNode: boolean;
@@ -94,6 +94,8 @@ export interface CanvasEditingState {
   exitOneSubview: () => boolean;
 }
 
+export type ComponentContractResolver = (componentType: string) => ComponentContract | undefined;
+
 export interface UseCanvasEditingCommandsOptions {
   appMode: 'shell' | 'scenarios';
   activeSchema: PageSchema;
@@ -110,6 +112,7 @@ export interface UseCanvasEditingCommandsOptions {
   shellSelectedNodeId?: string | undefined;
   setShellSelectedNodeId: (nodeId: string | undefined) => void;
   updateScenarioSchema: (updater: (schema: PageSchema) => PageSchema) => void;
+  getComponentContract?: ComponentContractResolver | undefined;
   onError?: (message: string) => void;
 }
 
@@ -124,6 +127,7 @@ export function useCanvasEditingCommands({
   shellSelectedNodeId,
   setShellSelectedNodeId,
   updateScenarioSchema,
+  getComponentContract = getBuiltinContract,
   onError,
 }: UseCanvasEditingCommandsOptions): CanvasEditingState {
   const fullTreeNodes = useMemo(() => buildEditorTree(activeSchema), [activeSchema]);
@@ -181,8 +185,8 @@ export function useCanvasEditingCommands({
     [activeSchema, selectedNodeId],
   );
   const selectedContract = useMemo(
-    () => (selectedNode ? getBuiltinContract(selectedNode.component) : undefined),
-    [selectedNode],
+    () => (selectedNode ? getComponentContract(selectedNode.component) : undefined),
+    [getComponentContract, selectedNode],
   );
   const selectedNodePosition = useMemo(
     () => getTreeArrayPosition(selectedNodeId),
@@ -355,12 +359,12 @@ export function useCanvasEditingCommands({
 
   const insertComponentAtTarget = useCallback(
     (componentType: string, target: CanvasDropTarget) => {
-      const contract = getBuiltinContract(componentType);
+      const contract = getComponentContract(componentType);
       if (!contract || notifyCommandLocked()) {
         return;
       }
 
-      const position = resolveCanvasDropPosition(activeSchema, target, getBuiltinContract);
+      const position = resolveCanvasDropPosition(activeSchema, target, getComponentContract);
       if (!position) {
         return;
       }
@@ -378,12 +382,12 @@ export function useCanvasEditingCommands({
       });
       return insertedTreeId;
     },
-    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectTreeNode],
+    [activeSchema, executeSchemaCommand, getComponentContract, notifyCommandLocked, selectTreeNode],
   );
 
   const resolveDefaultInsertTarget = useCallback((): CanvasDropTarget => {
     const canAppendInside = selectedNode?.id
-      ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
+      ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getComponentContract)
       : false;
     return selectedNodeId && canAppendInside && selectedNode?.id
       ? {
@@ -394,7 +398,7 @@ export function useCanvasEditingCommands({
           placement: selectedNode?.id ? 'after' : 'root',
           ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
         };
-  }, [activeSchema, selectedNode, selectedNodeId]);
+  }, [activeSchema, getComponentContract, selectedNode, selectedNodeId]);
 
   const handleInsertComponent = useCallback(
     (componentType: string) => {
@@ -405,14 +409,14 @@ export function useCanvasEditingCommands({
 
   const handleInsertComponentPreset = useCallback(
     (request: ComponentQuickInsertPresetRequest) => {
-      const contract = getBuiltinContract(request.componentType);
+      const contract = getComponentContract(request.componentType);
       if (!contract || notifyCommandLocked()) {
         return;
       }
       const position = resolveCanvasDropPosition(
         activeSchema,
         resolveDefaultInsertTarget(),
-        getBuiltinContract,
+        getComponentContract,
       );
       if (!position) {
         return;
@@ -435,6 +439,7 @@ export function useCanvasEditingCommands({
     [
       activeSchema,
       executeSchemaCommand,
+      getComponentContract,
       notifyCommandLocked,
       resolveDefaultInsertTarget,
       selectTreeNode,
@@ -527,7 +532,7 @@ export function useCanvasEditingCommands({
         }
       }
 
-      const position = resolveCanvasDropPosition(activeSchema, target, getBuiltinContract);
+      const position = resolveCanvasDropPosition(activeSchema, target, getComponentContract);
       if (!position) {
         return;
       }
@@ -541,14 +546,21 @@ export function useCanvasEditingCommands({
         pendingMovedSchemaNodeSelectionRef.current = selectedNode.id;
       }
     },
-    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectedNode, selectedNodeId],
+    [
+      activeSchema,
+      executeSchemaCommand,
+      getComponentContract,
+      notifyCommandLocked,
+      selectedNode,
+      selectedNodeId,
+    ],
   );
 
   const canCanvasDropInsideNode = useCallback(
     (schemaNodeId: string | undefined) => {
-      return canSchemaNodeAcceptCanvasChildren(activeSchema, schemaNodeId, getBuiltinContract);
+      return canSchemaNodeAcceptCanvasChildren(activeSchema, schemaNodeId, getComponentContract);
     },
-    [activeSchema],
+    [activeSchema, getComponentContract],
   );
 
   const enterSubview = useCallback(

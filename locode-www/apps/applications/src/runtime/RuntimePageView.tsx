@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import zhCN from 'antd/locale/zh_CN';
+import MobileConfigProvider from 'antd-mobile/es/components/config-provider';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { PageSchema } from '@shenbi/schema';
+import { resolvePageSchemaSurface, type PageSchema, type PageSurface } from '@shenbi/schema';
 import {
   compileSchema,
   ShenbiPage,
@@ -44,6 +45,12 @@ export interface RuntimePageViewProps {
   applicationId?: string | undefined;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   params?: Record<string, unknown> | undefined;
+  surface?: PageSurface | undefined;
+  active?: boolean | undefined;
+  routeResult?: unknown;
+  routeResultVersion?: number | undefined;
+  onBackResult?: ((result: unknown) => void) | undefined;
+  onRouteResultConsumed?: ((version: number) => void) | undefined;
 }
 
 export function createRuntimeConfirmAdapter(
@@ -78,15 +85,22 @@ function RuntimePageViewContent({
   applicationId,
   fileLoader,
   params,
+  surface,
+  active,
+  routeResult,
+  routeResultVersion,
+  onBackResult,
+  onRouteResultConsumed,
 }: RuntimePageViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const location = useLocation();
   const navigate = useNavigate();
-  const resolver = useMemo(() => createRuntimeResolver(schema), [schema]);
+  const resolver = useMemo(() => createRuntimeResolver(schema, surface), [schema, surface]);
   const router = useMemo(
-    () => createApplicationRuntimeRouterAdapter({ location, navigate, applicationId }),
-    [applicationId, location, navigate],
+    () =>
+      createApplicationRuntimeRouterAdapter({ location, navigate, applicationId, onBackResult }),
+    [applicationId, location, navigate, onBackResult],
   );
   const supportsScopedMessage = typeof message.useMessage === 'function';
   const supportsScopedNotification = typeof notification.useNotification === 'function';
@@ -123,34 +137,47 @@ function RuntimePageViewContent({
     nestedModuleRegistry: nestedModuleRegistryRef.current,
     ...(params ? { params } : {}),
     ...(confirm ? { confirm } : {}),
+    ...(active !== undefined ? { active } : {}),
+    ...(routeResult !== undefined ? { routeResult } : {}),
+    ...(routeResultVersion !== undefined ? { routeResultVersion } : {}),
+    ...(onRouteResultConsumed ? { onRouteResultConsumed } : {}),
   });
 
-  const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema]);
+  const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema, resolver]);
   const compiledDialogs = useMemo(
     () => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined),
-    [schema],
+    [schema, resolver],
+  );
+  const runtimeSurface = resolvePageSchemaSurface(schema, surface);
+
+  const pageElement = (
+    <ShenbiPage
+      schema={schema}
+      resolver={resolver}
+      runtime={runtime}
+      compiledBody={compiledBody}
+      compiledDialogs={compiledDialogs as any}
+      fileLoader={fileLoader}
+      gatewayExecutor={gatewayExecutor}
+      message={messageApi}
+      notification={notificationApi}
+      router={router}
+      {...(confirm ? { confirm } : {})}
+      onRootReady={setPageRoot}
+      mode="runtime"
+      nestedModuleRegistry={nestedModuleRegistryRef.current}
+    />
   );
 
   return (
     <>
       {messageContextHolder}
       {notificationContextHolder}
-      <ShenbiPage
-        schema={schema}
-        resolver={resolver}
-        runtime={runtime}
-        compiledBody={compiledBody}
-        compiledDialogs={compiledDialogs as any}
-        fileLoader={fileLoader}
-        gatewayExecutor={gatewayExecutor}
-        message={messageApi}
-        notification={notificationApi}
-        router={router}
-        {...(confirm ? { confirm } : {})}
-        onRootReady={setPageRoot}
-        mode="runtime"
-        nestedModuleRegistry={nestedModuleRegistryRef.current}
-      />
+      {runtimeSurface === 'mobile' ? (
+        <MobileConfigProvider>{pageElement}</MobileConfigProvider>
+      ) : (
+        pageElement
+      )}
     </>
   );
 }
@@ -165,11 +192,7 @@ export function RuntimePageView(props: RuntimePageViewProps) {
   );
 
   return (
-    <ConfigProvider
-      getPopupContainer={getPopupContainer}
-      locale={zhCN}
-      theme={noMotionTheme}
-    >
+    <ConfigProvider getPopupContainer={getPopupContainer} locale={zhCN} theme={noMotionTheme}>
       <AntdApp style={{ height: '100%', minHeight: '100%', width: '100%' }}>
         <RuntimePageViewContent {...props} />
       </AntdApp>

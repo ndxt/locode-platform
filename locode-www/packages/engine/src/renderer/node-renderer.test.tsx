@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createElement, lazy } from 'react';
-import { render, screen } from '@testing-library/react';
+import { cloneElement, createElement, isValidElement, lazy } from 'react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CompiledNode } from '../types/contracts';
 import { expr, renderWithContext } from '../test-utils';
 import { createMockRuntime } from '../__mocks__/runtime';
 import { createMockResolver } from '../__mocks__/resolver';
+import { Container } from './builtins/container';
 import { NodeRenderer, ShenbiContext } from './node-renderer';
 
 describe('NodeRenderer', () => {
@@ -43,6 +44,24 @@ describe('NodeRenderer', () => {
     renderWithContext(node, { value: {} });
 
     expect(screen.getByText('{}')).toBeTruthy();
+  });
+
+  it('Container 会透传编辑器选择所需的 data 属性', () => {
+    const node: CompiledNode = {
+      id: 'container_1',
+      Component: Container,
+      componentType: 'Container',
+      staticProps: { 'data-testid': 'container' },
+      dynamicProps: {},
+      childrenFn: expr('Content', () => 'Content'),
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    const container = screen.getByTestId('container');
+    expect(container.getAttribute('data-shenbi-node-id')).toBe('container_1');
+    expect(container.getAttribute('data-shenbi-component-type')).toBe('Container');
   });
 
   it('局部 lazy 组件挂起时不清空兄弟节点', () => {
@@ -90,6 +109,91 @@ describe('NodeRenderer', () => {
     };
     renderWithContext(node, { loading: true });
     expect(screen.getByText('Go')).toHaveProperty('disabled', true);
+  });
+
+  it('函数型 prop 中的 action chain 会返回执行 Promise', async () => {
+    const renderedProps: any[] = [];
+    const Probe = (props: any) => {
+      renderedProps[0] = props;
+      return createElement('div', { 'data-testid': 'probe' });
+    };
+
+    const chain = [{ type: 'setState' as const, key: 'loaded', value: true }];
+    const node: CompiledNode = {
+      Component: Probe,
+      componentType: 'InfiniteScroll',
+      staticProps: {
+        loadMore: chain,
+      },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    const { runtime } = renderWithContext(node);
+
+    expect(typeof renderedProps[0].loadMore).toBe('function');
+    const result = renderedProps[0].loadMore();
+    expect(result).toBeInstanceOf(Promise);
+
+    await act(async () => {
+      await result;
+    });
+    expect(runtime.__executedActions).toEqual([{ actions: chain }]);
+  });
+
+  it('Form.Item 单个表单控件子节点会收到注入 props', () => {
+    const FormLike = ({ children }: { children?: any }) =>
+      createElement('div', { 'data-testid': 'form-like' }, children);
+    (FormLike as any).useForm = () => [
+      {
+        setFieldsValue: vi.fn(),
+      },
+    ];
+
+    const FormItemLike = ({ children, name }: { children?: any; name?: string }) => {
+      if (!isValidElement(children)) {
+        return createElement('div', { 'data-testid': 'form-item-kind' }, 'not-element');
+      }
+      return createElement(
+        'div',
+        { 'data-testid': 'form-item-kind' },
+        'element',
+        cloneElement(children as any, { value: `field:${name}` }),
+      );
+    };
+    const InputLike = ({ value }: { value?: string }) =>
+      createElement('input', { 'data-testid': 'form-input', readOnly: true, value: value ?? '' });
+
+    const node: CompiledNode = {
+      Component: FormLike,
+      componentType: 'Form',
+      staticProps: {},
+      dynamicProps: {},
+      compiledChildren: [
+        {
+          Component: FormItemLike,
+          componentType: 'Form.Item',
+          staticProps: { name: 'userCode' },
+          dynamicProps: {},
+          compiledChildren: [
+            {
+              Component: InputLike,
+              componentType: 'Input',
+              staticProps: {},
+              dynamicProps: {},
+              allDeps: [],
+            },
+          ],
+          allDeps: [],
+        },
+      ],
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('form-item-kind').textContent).toContain('element');
+    expect(screen.getByTestId('form-input')).toHaveProperty('value', 'field:userCode');
   });
 
   it('if=false: 不渲染', () => {
@@ -425,6 +529,103 @@ describe('NodeRenderer', () => {
     renderWithContext(node);
     expect(screen.getByText('标题')).toBeTruthy();
     expect(screen.getByText('更多')).toBeTruthy();
+  });
+
+  it('ReactNode prop 表达式返回 schema-like 对象时会转换为组件', () => {
+    const CardComp = (props: any) =>
+      createElement('div', { 'data-testid': 'card' }, props.title, props.children);
+    const node: CompiledNode = {
+      Component: CardComp,
+      componentType: 'Card',
+      staticProps: {},
+      dynamicProps: {
+        title: expr('{{state.titleNode}}', (ctx) => ctx.state.titleNode),
+      },
+      childrenFn: expr('内容', () => '内容'),
+      allDeps: ['state.titleNode'],
+    };
+
+    renderWithContext(
+      node,
+      {
+        titleNode: {
+          id: 'title-button',
+          component: 'Button',
+          props: { type: 'button' },
+          children: '标题按钮',
+        },
+      },
+      undefined,
+      { Button: 'button' },
+    );
+
+    const button = screen.getByRole('button', { name: '标题按钮' });
+    expect(button.getAttribute('data-shenbi-node-id')).toBe('title-button');
+    expect(screen.getByText('内容')).toBeTruthy();
+  });
+
+  it('children 表达式返回 Model schema-like 对象时使用内置 Model 渲染', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const node: CompiledNode = {
+      id: 'cards-container',
+      Component: 'div',
+      componentType: 'Container',
+      staticProps: {},
+      dynamicProps: {},
+      childrenFn: expr('{{state.records}}', (ctx) =>
+        ctx.state.records.map((record: any, index: number) => ({
+          id: `model-${index}`,
+          component: 'Model',
+          props: {
+            fileId: 'user-card',
+            params: { record },
+          },
+        })),
+      ),
+      allDeps: ['state.records'],
+    };
+    const runtime = createMockRuntime({ records: [{ userCode: 'u1' }] });
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    const placeholder = screen.getByTestId('shenbi-model-placeholder');
+    expect(placeholder.parentElement?.getAttribute('data-shenbi-node-id')).toBe('model-0');
+    expect(placeholder.parentElement?.getAttribute('data-shenbi-component-type')).toBe('Model');
+    warnSpy.mockRestore();
+  });
+
+  it('未知 schema-like 组件回退 Fragment 时不会透传业务 props', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const node: CompiledNode = {
+      Component: 'div',
+      componentType: 'Container',
+      staticProps: {},
+      dynamicProps: {},
+      childrenFn: expr('{{state.child}}', (ctx) => ctx.state.child),
+      allDeps: ['state.child'],
+    };
+
+    renderWithContext(node, {
+      child: {
+        id: 'unknown-node',
+        component: 'UnknownWidget',
+        props: { fileId: 'unexpected' },
+        children: 'fallback child',
+      },
+    });
+
+    expect(screen.getByText('fallback child')).toBeTruthy();
+    expect(
+      errorSpy.mock.calls.some((args) => args.join(' ').includes('Invalid prop `fileId`')),
+    ).toBe(false);
+    errorSpy.mockRestore();
   });
 
   it('compiledPropNodes 会渲染到对应 prop 上', () => {
@@ -814,11 +1015,7 @@ describe('NodeRenderer', () => {
           createElement(
             'div',
             { key: item.key, 'data-testid': `tab-${item.key}` },
-            createElement(
-              'span',
-              { 'data-testid': `tab-label-${item.key}` },
-              item.label ?? '',
-            ),
+            createElement('span', { 'data-testid': `tab-label-${item.key}` }, item.label ?? ''),
             createElement('span', { 'data-testid': `tab-legacy-${item.key}` }, String(item.tab)),
             createElement('span', { 'data-testid': `tab-content-${item.key}` }, item.children),
           ),

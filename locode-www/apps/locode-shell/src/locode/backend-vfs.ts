@@ -13,12 +13,13 @@ import {
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
 import { message } from 'antd';
-import type {
-  CreateFileOptions,
-  FileContent,
-  FileType,
-  FSNodeMetadata,
-  VirtualFileSystemAdapter,
+import {
+  isPageSchemaFileType,
+  type CreateFileOptions,
+  type FileContent,
+  type FileType,
+  type FSNodeMetadata,
+  type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from './context';
@@ -123,6 +124,17 @@ function normalizeRequestedFileId(id: string | undefined): string | undefined {
   return normalized ? normalized : undefined;
 }
 
+function normalizePageSchemaForDraft(
+  fileType: FileType | undefined,
+  content: FileContent,
+): PageSchema {
+  const pageSchema = content as PageSchema;
+  if (fileType !== 'mobile' || pageSchema.surface === 'mobile') {
+    return pageSchema;
+  }
+  return { ...pageSchema, surface: 'mobile' };
+}
+
 function extractList<T>(value: unknown): T[] {
   if (Array.isArray(value)) {
     return value as T[];
@@ -222,8 +234,9 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     const requestedFileId = normalizeRequestedFileId(options?.id);
     let responseId: string | undefined;
 
-    if (fileType === 'page') {
-      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
+    if (isPageSchemaFileType(fileType)) {
+      const pageSchema = normalizePageSchemaForDraft(fileType, content);
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
       const response = await this.client.request<PageDraft>('/page/info/draft', {
         method: 'POST',
         body: {
@@ -298,7 +311,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           (node) =>
             node.parentId === moduleId &&
             node.type === 'file' &&
-            node.fileType === fileType &&
+            (node.fileType === fileType ||
+              (isPageSchemaFileType(node.fileType) && isPageSchemaFileType(fileType))) &&
             node.name === name,
         );
     if (!matched) {
@@ -311,7 +325,9 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     if (requestedFileId && matched.id !== requestedFileId) {
       throw new Error(`后台未按指定文件ID创建: ${requestedFileId}`);
     }
-    return { ...matched };
+    return isPageSchemaFileType(fileType) && matched.fileType !== fileType
+      ? { ...matched, fileType }
+      : { ...matched };
   }
 
   async readFile(_projectId: string, fileId: string): Promise<FileContent> {
@@ -321,7 +337,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       throw new Error(`文件不存在: ${fileId}`);
     }
 
-    if (node.fileType === 'page') {
+    if (isPageSchemaFileType(node.fileType)) {
       const page = await this.client.request<PageDraft>(`/page/info/draft/${fileId}`);
       this.pageMap.set(fileId, page);
       return this.readPageContent(page);
@@ -349,9 +365,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       throw new Error(`文件不存在: ${fileId}`);
     }
 
-    if (node.fileType === 'page') {
+    if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(fileId);
-      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
+      const pageSchema = normalizePageSchemaForDraft(node.fileType, content);
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
       await this.client.request('/page/info/draft', {
         method: 'PUT',
         body: {
@@ -422,7 +439,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       throw new Error(`文件不存在: ${fileId}`);
     }
 
-    if (node.fileType === 'page') {
+    if (isPageSchemaFileType(node.fileType)) {
       await this.client.request(`/page/info/recycle/${fileId}`, { method: 'POST' });
     } else if (node.fileType === 'api') {
       await this.client.request(`/dde/info/recycle/${fileId}`, { method: 'POST' });
@@ -509,7 +526,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         },
       });
       clearLocodeModuleListCache(this.context.applicationId);
-    } else if (node.fileType === 'page') {
+    } else if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(nodeId);
       await this.client.request('/page/info/draft', {
         method: 'PUT',
@@ -572,7 +589,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         },
       });
       clearLocodeModuleListCache(this.context.applicationId);
-    } else if (node.fileType === 'page') {
+    } else if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(nodeId);
       await this.client.request('/page/info/draft', {
         method: 'PUT',

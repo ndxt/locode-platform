@@ -6,6 +6,7 @@ import type {
   CallModuleMethodAction,
   ExpressionContext,
   GatewayHttpMethod,
+  PageDebugConsoleLogsDef,
 } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
 import type {
@@ -90,6 +91,7 @@ export interface ExecutorOptions {
   onDebugEvent?: RuntimeDebugEventHandler;
   onActionDebugEvent?: RuntimeActionDebugEventHandler;
   actionDebugController?: RuntimeActionDebugController;
+  consoleLogs?: PageDebugConsoleLogsDef | undefined;
 }
 
 const expressionCache = new Map<string, ReturnType<typeof compileExpression>>();
@@ -149,6 +151,20 @@ function hasActionDebug(options: ExecutorOptions): boolean {
   return Boolean(options.onActionDebugEvent || options.actionDebugController);
 }
 
+function hasActionConsoleLogs(consoleLogs: PageDebugConsoleLogsDef | undefined): boolean {
+  return Boolean(
+    Object.keys(consoleLogs?.actions ?? {}).length > 0 ||
+    Object.keys(consoleLogs?.methods ?? {}).length > 0,
+  );
+}
+
+function shouldLogActionConsole(
+  frame: RuntimeActionFrame,
+  consoleLogs: PageDebugConsoleLogsDef | undefined,
+): boolean {
+  return Boolean(consoleLogs?.actions?.[frame.actionKey] || consoleLogs?.methods?.[frame.scope.id]);
+}
+
 function buildActionPath(pathPrefix: string | undefined, index: number): string {
   if (!pathPrefix) {
     return String(index);
@@ -179,6 +195,353 @@ function stringifyPropValue(value: unknown): string {
     return truncateStr(JSON.stringify(value), 40);
   } catch {
     return '...';
+  }
+}
+
+function formatValueSummary(value: unknown): string {
+  if (value === null) return 'null';
+  if (value === undefined) return 'undefined';
+  if (typeof value === 'string') return `"${truncateStr(value, 60)}"`;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value === 'bigint' || typeof value === 'symbol') return String(value);
+  if (Array.isArray(value)) return `Array(${value.length})`;
+  if (value instanceof Error) return `Error(${value.message})`;
+  if (isObject(value)) return `Object(${Object.keys(value).length})`;
+  return truncateStr(String(value), 60);
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (isObject(error) && typeof error.message === 'string') return error.message;
+  return String(error ?? '');
+}
+
+function summarizeResponseValue(value: unknown, status?: number): string {
+  const parts: string[] = [];
+  if (status !== undefined) {
+    parts.push(`status: ${status}`);
+  }
+
+  if (isObject(value)) {
+    const record = value as Record<string, unknown>;
+    const preferredKeys = [
+      'code',
+      'status',
+      'message',
+      'objList',
+      'data',
+      'pageDesc',
+      'totalRows',
+      'rowCount',
+      'rows',
+      'list',
+      'items',
+    ];
+    const usedKeys = new Set<string>();
+    for (const key of preferredKeys) {
+      if (key in record && !usedKeys.has(key)) {
+        parts.push(`${key}: ${formatValueSummary(record[key])}`);
+        usedKeys.add(key);
+      }
+      if (parts.length >= 5) {
+        break;
+      }
+    }
+    if (parts.length < 2) {
+      for (const key of Object.keys(record)) {
+        if (usedKeys.has(key)) {
+          continue;
+        }
+        parts.push(`${key}: ${formatValueSummary(record[key])}`);
+        if (parts.length >= 5) {
+          break;
+        }
+      }
+    }
+  } else if (value !== undefined) {
+    parts.push(formatValueSummary(value));
+  }
+
+  return parts.join(', ');
+}
+
+function cloneErrorForConsole(error: Error): Record<string, unknown> {
+  const output: Record<string, unknown> = {
+    name: error.name,
+    message: error.message,
+  };
+  if (error.stack) {
+    output.stack = error.stack;
+  }
+  const errorRecord = error as unknown as Record<string, unknown>;
+  for (const key of Object.keys(error)) {
+    output[key] = safeCloneForConsole(errorRecord[key]);
+  }
+  return output;
+}
+
+function safeCloneForConsole(value: unknown): unknown {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
+    return value;
+  }
+  if (typeof value === 'bigint' || typeof value === 'symbol') {
+    return String(value);
+  }
+  if (typeof value === 'function') {
+    return `[Function ${(value as Function).name || 'anonymous'}]`;
+  }
+  if (value instanceof Error) {
+    return cloneErrorForConsole(value);
+  }
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined ? String(value) : JSON.parse(json);
+  } catch {
+    try {
+      return String(value);
+    } catch {
+      return '[Unserializable value]';
+    }
+  }
+}
+
+function createActionConsoleContext(ctx: ExpressionContext): Record<string, unknown> {
+  const reservedKeys = new Set(['state', 'params', 'computed', 'ds', 'refs', 'utils']);
+  const variables: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(ctx as Record<string, unknown>)) {
+    if (reservedKeys.has(key) || typeof value === 'function' || value === undefined) {
+      continue;
+    }
+    variables[key] = safeCloneForConsole(value);
+  }
+
+  return {
+    params: safeCloneForConsole(ctx.params ?? {}),
+    state: safeCloneForConsole(ctx.state ?? {}),
+    computed: safeCloneForConsole(ctx.computed ?? {}),
+    ds: safeCloneForConsole(ctx.ds ?? {}),
+    refs: Object.keys(ctx.refs ?? {}),
+    variables,
+  };
+}
+
+interface ActionConsoleOutcome {
+  summary: string;
+  result?: unknown;
+  error?: string | undefined;
+  details?: Record<string, unknown> | undefined;
+}
+
+interface ActionConsoleSummary {
+  phase: 'before' | 'after' | 'error';
+  actionKey: string;
+  type: string;
+  summary: string;
+  result?: unknown;
+  duration?: number | undefined;
+  error?: string | undefined;
+}
+
+function getActionTargetLabel(action: Action, frame: RuntimeActionFrame): string {
+  switch (action.type) {
+    case 'setState':
+      return stringifyPropValue(action.key);
+    case 'callGateway':
+      return stringifyPropValue(action.gatewayFileId);
+    case 'fetch':
+      return action.datasource
+        ? action.datasource
+        : `${action.method ?? 'GET'} ${truncateStr(stringifyPropValue(action.url), 60)}`;
+    case 'validate':
+      return action.formRef;
+    case 'callMethod':
+      return action.name;
+    case 'navigate':
+      return action.back ? 'back' : stringifyPropValue(action.to);
+    case 'message':
+      return action.level ?? 'info';
+    case 'confirm':
+      return action.confirmType ?? 'confirm';
+    default:
+      return frame.actionMeta?.key ?? frame.actionMeta?.name ?? frame.actionMeta?.summary ?? '';
+  }
+}
+
+function createPlannedActionSummary(action: Action, frame: RuntimeActionFrame): string {
+  switch (action.type) {
+    case 'setState':
+      return `SET ${stringifyPropValue(action.key)} ← ${truncateStr(stringifyPropValue(action.value), 80)}`;
+    case 'callGateway':
+      return `CALL Gateway ${stringifyPropValue(action.gatewayFileId)}`;
+    case 'fetch':
+      return action.datasource
+        ? `FETCH ${action.datasource}`
+        : `FETCH ${action.method ?? 'GET'} ${truncateStr(stringifyPropValue(action.url), 80)}`;
+    case 'validate':
+      return `VALIDATE ${action.formRef}`;
+    case 'callMethod':
+      return `CALL method ${action.name}`;
+    case 'navigate':
+      return action.back
+        ? 'NAVIGATE back'
+        : `NAVIGATE ${truncateStr(stringifyPropValue(action.to), 80)}`;
+    case 'message':
+      return `MESSAGE ${action.level ?? 'info'} ${truncateStr(stringifyPropValue(action.content), 80)}`;
+    case 'confirm':
+      return `CONFIRM ${truncateStr(stringifyPropValue(action.title), 80)}`;
+    default:
+      return frame.actionMeta?.summary ?? `ACTION ${frame.actionType} @ ${frame.actionKey}`;
+  }
+}
+
+function createActionConsoleSummary(
+  phase: 'before' | 'after' | 'error',
+  frame: RuntimeActionFrame,
+  action: Action,
+  timestamp: number,
+  startedAt: number,
+  outcome?: ActionConsoleOutcome | undefined,
+  error?: unknown,
+): ActionConsoleSummary {
+  const summary: ActionConsoleSummary = {
+    phase,
+    actionKey: frame.actionKey,
+    type: frame.actionType,
+    summary:
+      phase === 'error'
+        ? `ERROR ${frame.actionType}${getActionTargetLabel(action, frame) ? ` ${getActionTargetLabel(action, frame)}` : ''} -> ${getErrorMessage(error)}`
+        : (outcome?.summary ??
+          (phase === 'before'
+            ? createPlannedActionSummary(action, frame)
+            : `DONE ${createPlannedActionSummary(action, frame)}`)),
+  };
+
+  if (outcome && 'result' in outcome) {
+    summary.result = safeCloneForConsole(outcome.result);
+  }
+  if (phase !== 'before') {
+    summary.duration = timestamp - startedAt;
+  }
+  if (error !== undefined) {
+    summary.error = getErrorMessage(error);
+  }
+  return summary;
+}
+
+function createSetStateOutcome(action: Action, key: string, value: unknown): ActionConsoleOutcome {
+  return {
+    summary: `SET ${key} = ${formatValueSummary(value)}`,
+    result: value,
+    details: {
+      key,
+      expression: action.type === 'setState' ? stringifyPropValue(action.value) : undefined,
+      valueSummary: formatValueSummary(value),
+    },
+  };
+}
+
+function createResponseOutcome(
+  prefix: string,
+  target: string,
+  response: unknown,
+  status?: number,
+): ActionConsoleOutcome {
+  const responseSummary = summarizeResponseValue(response, status);
+  return {
+    summary: responseSummary ? `${prefix} ${target} -> ${responseSummary}` : `${prefix} ${target}`,
+    result: responseSummary || formatValueSummary(response),
+    details: {
+      target,
+      ...(status !== undefined ? { status } : {}),
+      responseSummary,
+      response: safeCloneForConsole(response),
+    },
+  };
+}
+
+function createErrorOutcome(prefix: string, target: string, error: unknown): ActionConsoleOutcome {
+  return {
+    summary: `${prefix} ${target} -> ERROR ${getErrorMessage(error)}`,
+    error: getErrorMessage(error),
+    details: {
+      target,
+      error: safeCloneForConsole(error),
+    },
+  };
+}
+
+function emitActionConsoleLog(
+  phase: 'before' | 'after' | 'error',
+  frame: RuntimeActionFrame,
+  action: Action,
+  ctx: ExpressionContext,
+  startedAt: number,
+  error?: unknown,
+  outcome?: ActionConsoleOutcome | undefined,
+) {
+  if (typeof console === 'undefined') {
+    return;
+  }
+
+  const timestamp = Date.now();
+  const summary = createActionConsoleSummary(
+    phase,
+    frame,
+    action,
+    timestamp,
+    startedAt,
+    outcome,
+    error,
+  );
+  const payload = {
+    phase,
+    timestamp,
+    ...(phase === 'before' ? {} : { duration: timestamp - startedAt }),
+    summary,
+    ...(outcome ? { outcome: safeCloneForConsole(outcome) } : {}),
+    path: {
+      scopeId: frame.scope.id,
+      actionPath: frame.actionPath,
+      actionKey: frame.actionKey,
+    },
+    scope: frame.scope,
+    actionType: frame.actionType,
+    actionMeta: frame.actionMeta,
+    action: safeCloneForConsole(action),
+    context: createActionConsoleContext(ctx),
+    beforeSnapshot: frame.contextSnapshot,
+    currentSnapshot: createRuntimeActionContextSnapshot(ctx),
+    ...(error !== undefined ? { error: safeCloneForConsole(error) } : {}),
+  };
+  const label = `[locode:action] ${phase} ${frame.actionType}: ${summary.summary} (${frame.actionKey})`;
+  const canGroup = typeof console.groupCollapsed === 'function';
+  const writeSummary =
+    typeof console.info === 'function'
+      ? console.info.bind(console)
+      : typeof console.log === 'function'
+        ? console.log.bind(console)
+        : undefined;
+  const writeDetail =
+    typeof console.debug === 'function'
+      ? console.debug.bind(console)
+      : typeof console.log === 'function'
+        ? console.log.bind(console)
+        : undefined;
+
+  if (canGroup) {
+    console.groupCollapsed(label);
+  }
+  writeSummary?.(summary);
+  writeDetail?.('完整上下文', payload);
+  if (canGroup && typeof console.groupEnd === 'function') {
+    console.groupEnd();
   }
 }
 
@@ -470,13 +833,23 @@ export async function executeActions(
     const action = actions[index]!;
     const actionPath = buildActionPath(pathPrefix, index);
     const actionDebugEnabled = hasActionDebug(options);
+    const actionConsoleLogEnabled = hasActionConsoleLogs(options.consoleLogs);
 
     let beforeFrame: RuntimeActionFrame | null = null;
     let actionStartedAt = 0;
+    let actionConsoleLogActive = false;
+    let actionConsoleOutcome: ActionConsoleOutcome | undefined;
 
-    if (actionDebugEnabled) {
+    if (actionDebugEnabled || actionConsoleLogEnabled) {
       beforeFrame = createActionFrame(ctx, executionId, scope, action, actionPath, depth);
       actionStartedAt = beforeFrame.timestamp;
+      actionConsoleLogActive = shouldLogActionConsole(beforeFrame, options.consoleLogs);
+      if (actionConsoleLogActive) {
+        emitActionConsoleLog('before', beforeFrame, action, ctx, actionStartedAt);
+      }
+    }
+
+    if (actionDebugEnabled && beforeFrame) {
       emitRuntimeActionDebugEvent(options, {
         ...beforeFrame,
         phase: 'before',
@@ -503,6 +876,7 @@ export async function executeActions(
         case 'setState': {
           const key = resolveValue(action.key, ctx);
           const value = resolveValue(action.value, ctx);
+          actionConsoleOutcome = createSetStateOutcome(action, String(key), value);
           dispatch({ type: 'SET', key: String(key), value });
           break;
         }
@@ -524,6 +898,13 @@ export async function executeActions(
             },
             depth: depth + 1,
           });
+          actionConsoleOutcome = {
+            summary: `CALL method ${action.name} -> done`,
+            details: {
+              name: action.name,
+              params: safeCloneForConsole(resolvedParams),
+            },
+          };
           break;
         }
         case 'callModuleMethod': {
@@ -540,6 +921,14 @@ export async function executeActions(
           }
           const resolvedParams = resolveValue(cmm.params ?? {}, ctx);
           await invoker.invokeMethod(cmm.name, resolvedParams as Record<string, unknown>);
+          actionConsoleOutcome = {
+            summary: `CALL module ${moduleNodeId}.${cmm.name} -> done`,
+            details: {
+              moduleNodeId,
+              name: cmm.name,
+              params: safeCloneForConsole(resolvedParams),
+            },
+          };
           break;
         }
         case 'fetch': {
@@ -612,6 +1001,12 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
+            actionConsoleOutcome = createResponseOutcome(
+              'FETCH',
+              dataSourceDef ? String(action.datasource) : `${method} ${url}`,
+              responseData,
+              responseStatus,
+            );
             emitRuntimeDebugEvent(options, {
               source: 'fetch',
               phase: 'success',
@@ -651,6 +1046,21 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
+            actionConsoleOutcome = {
+              ...createErrorOutcome(
+                'FETCH',
+                dataSourceDef ? String(action.datasource) : `${method} ${url}`,
+                error,
+              ),
+              details: {
+                target: dataSourceDef ? String(action.datasource) : `${method} ${url}`,
+                ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+                ...(responseData !== undefined
+                  ? { response: safeCloneForConsole(responseData) }
+                  : {}),
+                error: safeCloneForConsole(error),
+              },
+            };
             emitRuntimeDebugEvent(options, {
               source: 'fetch',
               phase: 'error',
@@ -699,7 +1109,16 @@ export async function executeActions(
         }
         case 'navigate': {
           if (action.back) {
-            await options.router?.back?.();
+            const result =
+              action.result === undefined ? undefined : resolveValue(action.result, ctx);
+            await options.router?.back?.(result);
+            actionConsoleOutcome = {
+              summary:
+                result === undefined
+                  ? 'NAVIGATE back -> done'
+                  : `NAVIGATE back -> ${formatValueSummary(result)}`,
+              result: result === undefined ? 'back' : result,
+            };
             break;
           }
           const to = resolveValue(action.to, ctx);
@@ -708,6 +1127,13 @@ export async function executeActions(
           } else {
             await options.router?.push?.(to);
           }
+          actionConsoleOutcome = {
+            summary: `NAVIGATE ${formatValueSummary(to)} -> ${action.replace ? 'replace' : 'push'}`,
+            result: to,
+            details: {
+              replace: Boolean(action.replace),
+            },
+          };
           break;
         }
         case 'message': {
@@ -716,11 +1142,19 @@ export async function executeActions(
           const fn = options.message?.[level];
           if (fn) {
             fn(content);
+            actionConsoleOutcome = {
+              summary: `MESSAGE ${level} ${formatValueSummary(content)}`,
+              result: content,
+            };
             break;
           }
 
           const mod = await loadAntdModule();
           mod?.message?.[level]?.(content);
+          actionConsoleOutcome = {
+            summary: `MESSAGE ${level} ${formatValueSummary(content)}`,
+            result: content,
+          };
           break;
         }
         case 'notification': {
@@ -775,6 +1209,13 @@ export async function executeActions(
               confirmConfig.onCancel = onCancel;
             }
             options.confirm(confirmConfig);
+            actionConsoleOutcome = {
+              summary: `CONFIRM ${confirmType} ${formatValueSummary(title)}`,
+              result: title,
+              details: {
+                content: safeCloneForConsole(content),
+              },
+            };
             break;
           }
 
@@ -802,6 +1243,13 @@ export async function executeActions(
               { title, content, confirmType },
             );
           }
+          actionConsoleOutcome = {
+            summary: `CONFIRM ${confirmType} ${formatValueSummary(title)}`,
+            result: title,
+            details: {
+              content: safeCloneForConsole(content),
+            },
+          };
           break;
         }
         case 'modal': {
@@ -835,6 +1283,10 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
+            actionConsoleOutcome = {
+              summary: `VALIDATE ${action.formRef} -> ok ${formatValueSummary(validateResult)}`,
+              result: validateResult,
+            };
           } catch (error) {
             const errorCtx: ExpressionContext = { ...ctx, error, errorInfo: error };
             await executeIfPresent(
@@ -847,6 +1299,7 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
+            actionConsoleOutcome = createErrorOutcome('VALIDATE', action.formRef, error);
           }
           break;
         }
@@ -1037,6 +1490,13 @@ export async function executeActions(
           const startedAt = Date.now();
           if (!options.gatewayExecutor && !options.gatewayLoader) {
             console.warn('callGateway: gatewayExecutor/gatewayLoader is not configured, skipping.');
+            actionConsoleOutcome = {
+              summary: `CALL Gateway ${fileId} -> skipped`,
+              details: {
+                gatewayFileId: fileId,
+                reason: 'gatewayExecutor/gatewayLoader is not configured',
+              },
+            };
             break;
           }
           let request: GatewayRequest | undefined;
@@ -1085,6 +1545,12 @@ export async function executeActions(
                   depth: depth + 1,
                 });
               }
+              actionConsoleOutcome = createResponseOutcome(
+                'CALL Gateway',
+                fileId,
+                result.data,
+                result.status,
+              );
               emitRuntimeDebugEvent(options, {
                 source: 'callGateway',
                 phase: 'success',
@@ -1122,6 +1588,12 @@ export async function executeActions(
                 depth: depth + 1,
               });
             }
+            actionConsoleOutcome = createResponseOutcome(
+              'CALL Gateway',
+              fileId,
+              result.data,
+              result.status,
+            );
             emitRuntimeDebugEvent(options, {
               source: 'callGateway',
               phase: 'success',
@@ -1176,6 +1648,22 @@ export async function executeActions(
               },
               error,
             });
+            actionConsoleOutcome = {
+              ...createErrorOutcome('CALL Gateway', fileId, error),
+              details: {
+                gatewayFileId: fileId,
+                ...(request
+                  ? {
+                      method: request.method,
+                      path: request.path,
+                      query: request.query as Record<string, unknown>,
+                      headers: request.headers,
+                      data: request.body,
+                    }
+                  : {}),
+                error: safeCloneForConsole(error),
+              },
+            };
           } finally {
             if (action.onFinally) {
               await executeActions(action.onFinally, ctx, dispatch, options, {
@@ -1260,26 +1748,52 @@ export async function executeActions(
       }
     } catch (error) {
       if (beforeFrame) {
-        emitRuntimeActionDebugEvent(options, {
-          ...beforeFrame,
-          phase: 'error',
-          timestamp: Date.now(),
-          duration: Date.now() - actionStartedAt,
-          error,
-          contextSnapshot: createRuntimeActionContextSnapshot(ctx),
-        });
+        if (actionConsoleLogActive) {
+          emitActionConsoleLog(
+            'error',
+            beforeFrame,
+            action,
+            ctx,
+            actionStartedAt,
+            error,
+            actionConsoleOutcome,
+          );
+        }
+        if (actionDebugEnabled) {
+          emitRuntimeActionDebugEvent(options, {
+            ...beforeFrame,
+            phase: 'error',
+            timestamp: Date.now(),
+            duration: Date.now() - actionStartedAt,
+            error,
+            contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+          });
+        }
       }
       throw error;
     }
 
     if (beforeFrame) {
-      emitRuntimeActionDebugEvent(options, {
-        ...beforeFrame,
-        phase: 'after',
-        timestamp: Date.now(),
-        duration: Date.now() - actionStartedAt,
-        contextSnapshot: createRuntimeActionContextSnapshot(ctx),
-      });
+      if (actionConsoleLogActive) {
+        emitActionConsoleLog(
+          'after',
+          beforeFrame,
+          action,
+          ctx,
+          actionStartedAt,
+          undefined,
+          actionConsoleOutcome,
+        );
+      }
+      if (actionDebugEnabled) {
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'after',
+          timestamp: Date.now(),
+          duration: Date.now() - actionStartedAt,
+          contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+        });
+      }
     }
   }
 }

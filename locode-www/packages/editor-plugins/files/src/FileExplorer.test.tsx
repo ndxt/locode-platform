@@ -176,7 +176,7 @@ describe('FileExplorer', () => {
       onImportProject,
     });
 
-    fireEvent.click(screen.getByLabelText('导出页面/API/文档工程'));
+    fireEvent.click(screen.getByLabelText('导出页面/手机/API/文档工程'));
     expect(onExportProject).toHaveBeenCalledTimes(1);
 
     const input = document.querySelector('input[accept=".zip,application/zip"]');

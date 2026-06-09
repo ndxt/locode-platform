@@ -1,4 +1,4 @@
-import type { ActionChain, ExpressionContext, PageSchema } from '@shenbi/schema';
+import type { ActionChain, ExpressionContext, MethodDef, PageSchema } from '@shenbi/schema';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PageRuntime } from '../types/contracts';
 import { executeActions, type ExecutorOptions } from './action-executor';
@@ -17,13 +17,25 @@ interface DataSourceRuntimeState {
   error: any;
 }
 
-type RuntimeAdapters = Omit<Partial<ExecutorOptions>, 'methods' | 'dataSources' | 'refs'>;
+type RuntimeAdapters = Omit<
+  Partial<ExecutorOptions>,
+  'methods' | 'dataSources' | 'refs' | 'consoleLogs'
+>;
 type RuntimeContextExtras = Pick<ExpressionContext, 'params' | 'computed' | 'refs'>;
 
 export interface UsePageRuntimeOptions extends RuntimeAdapters {
   params?: Record<string, any>;
   onEmit?: (event: string, data?: any) => void | Promise<void>;
+  /**
+   * Mobile route cache visibility. Undefined means the host is not using route keep-alive.
+   */
+  active?: boolean;
+  routeResult?: any;
+  routeResultVersion?: number;
+  onRouteResultConsumed?: (version: number) => void;
 }
+
+type RuntimeLifecycleName = 'onLoad' | 'onMount' | 'onShow' | 'onUnmount';
 
 function readDialogPayloads(state: Record<string, any>): Record<string, any> {
   const payloads = state.__dialogPayloads;
@@ -34,6 +46,10 @@ function readPageParams(page: PageSchema): Record<string, any> {
   return isObject(page.params) ? page.params : {};
 }
 
+function isLifecycleEnabled(page: PageSchema, id: RuntimeLifecycleName): boolean {
+  return page.lifecycleMeta?.[id]?.enabled !== false;
+}
+
 function mergeRuntimeParams(page: PageSchema, options: UsePageRuntimeOptions): Record<string, any> {
   return {
     ...readPageParams(page),
@@ -41,10 +57,46 @@ function mergeRuntimeParams(page: PageSchema, options: UsePageRuntimeOptions): R
   };
 }
 
-export function usePageRuntime(
-  page: PageSchema,
-  options: UsePageRuntimeOptions = {},
-): PageRuntime {
+function createMethodContext(ctx: ExpressionContext, resolvedParams: unknown): ExpressionContext {
+  if (!isObject(resolvedParams)) {
+    return ctx;
+  }
+
+  return {
+    ...ctx,
+    ...resolvedParams,
+    params: {
+      ...(ctx.params ?? {}),
+      ...resolvedParams,
+    },
+  };
+}
+
+function normalizeMethodInvokeParams(
+  method: MethodDef | undefined,
+  args: any[],
+): Record<string, any> {
+  if (args.length === 0) {
+    return {};
+  }
+
+  if (args.length === 1 && isObject(args[0])) {
+    return args[0];
+  }
+
+  const paramNames = method?.params ?? [];
+  if (paramNames.length > 0) {
+    const output: Record<string, any> = {};
+    paramNames.forEach((name, index) => {
+      output[name] = args[index];
+    });
+    return output;
+  }
+
+  return args.length === 1 ? { event: args[0] } : { args };
+}
+
+export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions = {}): PageRuntime {
   const { state, dispatch } = usePageState(page);
   const computed = useComputed(page.computed, state);
 
@@ -56,6 +108,9 @@ export function usePageRuntime(
   const computedRef = useRef<Record<string, any>>(computed);
   const refsRef = useRef<Record<string, any>>({});
   const dsStateRef = useRef<Record<string, DataSourceRuntimeState>>({});
+  const invokeMethodRef = useRef<(name: string, args: any[]) => Promise<void>>(async (name) => {
+    throw new Error(`Method "${name}" not found`);
+  });
 
   pageRef.current = page;
   paramsRef.current = mergeRuntimeParams(page, options);
@@ -63,8 +118,23 @@ export function usePageRuntime(
   stateRef.current = state;
   computedRef.current = computed;
 
+  const getMethodExpressionContext = useCallback((): Record<
+    string,
+    (...args: any[]) => Promise<void>
+  > => {
+    const methods = pageRef.current.methods ?? {};
+    return Object.keys(methods).reduce<Record<string, (...args: any[]) => Promise<void>>>(
+      (output, name) => {
+        output[name] = (...args: any[]) => invokeMethodRef.current(name, args);
+        return output;
+      },
+      {},
+    );
+  }, []);
+
   const getContext = useCallback(
     (extra?: Partial<ExpressionContext>): ExpressionContext => ({
+      ...getMethodExpressionContext(),
       state: stateRef.current,
       params: paramsRef.current,
       computed: computedRef.current,
@@ -73,7 +143,7 @@ export function usePageRuntime(
       utils: {},
       ...extra,
     }),
-    [],
+    [getMethodExpressionContext],
   );
 
   const getDataSourceRuntimeContext = useCallback(
@@ -93,31 +163,70 @@ export function usePageRuntime(
       actionScope: RuntimeActionScope = { kind: 'event', id: 'event:runtime' },
       executionOptions?: RuntimeActionExecutionOptions,
     ) => {
-      const contextExtra = eventData === undefined
-        ? extra
-        : { ...(extra ?? {}), event: eventData };
+      const contextExtra = eventData === undefined ? extra : { ...(extra ?? {}), event: eventData };
 
-      return executeActions(actions, getContext(contextExtra), dispatch, {
-        methods: pageRef.current.methods ?? {},
-        dataSources: pageRef.current.dataSources ?? {},
-        refs: refsRef.current,
-        ...(options.onEmit ? { onEmit: options.onEmit } : {}),
-        ...adaptersRef.current,
-      }, {
-        scope: actionScope,
-        ...(executionOptions?.executionId !== undefined
-          ? { executionId: executionOptions.executionId }
-          : {}),
-        ...(executionOptions?.pathPrefix !== undefined
-          ? { pathPrefix: executionOptions.pathPrefix }
-          : {}),
-        ...(executionOptions?.depth !== undefined
-          ? { depth: executionOptions.depth }
-          : {}),
-      });
+      return executeActions(
+        actions,
+        getContext(contextExtra),
+        dispatch,
+        {
+          methods: pageRef.current.methods ?? {},
+          dataSources: pageRef.current.dataSources ?? {},
+          refs: refsRef.current,
+          ...(options.onEmit ? { onEmit: options.onEmit } : {}),
+          ...adaptersRef.current,
+          consoleLogs: pageRef.current.debug?.consoleLogs,
+        },
+        {
+          scope: actionScope,
+          ...(executionOptions?.executionId !== undefined
+            ? { executionId: executionOptions.executionId }
+            : {}),
+          ...(executionOptions?.pathPrefix !== undefined
+            ? { pathPrefix: executionOptions.pathPrefix }
+            : {}),
+          ...(executionOptions?.depth !== undefined ? { depth: executionOptions.depth } : {}),
+        },
+      );
     },
     [dispatch, getContext],
   );
+
+  const invokeMethod = useCallback(
+    async (name: string, args: any[]) => {
+      const method = pageRef.current.methods?.[name];
+      if (!method) {
+        throw new Error(`Method "${name}" not found`);
+      }
+
+      const resolvedParams = normalizeMethodInvokeParams(method, args);
+      const methodCtx = createMethodContext(getContext(), resolvedParams);
+
+      await executeActions(
+        method.body,
+        methodCtx,
+        dispatch,
+        {
+          methods: pageRef.current.methods ?? {},
+          dataSources: pageRef.current.dataSources ?? {},
+          refs: refsRef.current,
+          ...(options.onEmit ? { onEmit: options.onEmit } : {}),
+          ...adaptersRef.current,
+          consoleLogs: pageRef.current.debug?.consoleLogs,
+        },
+        {
+          scope: {
+            kind: 'method',
+            id: `method:${name}`,
+            label: name,
+          },
+        },
+      );
+    },
+    [dispatch, getContext],
+  );
+
+  invokeMethodRef.current = invokeMethod;
 
   const executeWithExtra = useCallback(
     (
@@ -161,6 +270,37 @@ export function usePageRuntime(
   useSyncToUrl(page.syncToUrl, state, dispatch);
 
   const hasRunLifecycleRef = useRef(false);
+  const previousActiveRef = useRef<boolean | undefined>(options.active);
+  const consumedRouteResultVersionRef = useRef<number | undefined>(undefined);
+
+  const executeLifecycle = useCallback(
+    (
+      lifecyclePage: PageSchema,
+      actions: ActionChain,
+      id: RuntimeLifecycleName,
+      extra?: Partial<ExpressionContext>,
+    ) =>
+      executeActions(
+        actions,
+        getContext(extra),
+        dispatch,
+        {
+          methods: lifecyclePage.methods ?? {},
+          dataSources: lifecyclePage.dataSources ?? {},
+          refs: refsRef.current,
+          ...adaptersRef.current,
+          consoleLogs: lifecyclePage.debug?.consoleLogs,
+        },
+        {
+          scope: {
+            kind: 'lifecycle',
+            id: `lifecycle:${id}`,
+            label: id,
+          },
+        },
+      ),
+    [dispatch, getContext],
+  );
 
   useEffect(() => {
     // React 18 StrictMode re-mounts in dev — guard against double execution.
@@ -168,36 +308,62 @@ export function usePageRuntime(
     hasRunLifecycleRef.current = true;
 
     const mountedPage = mountedPageRef.current;
-    const executeLifecycle = (actions: ActionChain, id: string) =>
-      executeActions(actions, getContext(), dispatch, {
-        methods: mountedPage.methods ?? {},
-        dataSources: mountedPage.dataSources ?? {},
-        refs: refsRef.current,
-        ...adaptersRef.current,
-      }, {
-        scope: {
-          kind: 'lifecycle',
-          id: `lifecycle:${id}`,
-          label: id,
-        },
-      });
-
-    const isLifecycleEnabled = (id: 'onLoad' | 'onMount' | 'onUnmount') =>
-      mountedPage.lifecycleMeta?.[id]?.enabled !== false;
 
     // 业务约束：生命周期 onLoad/onMount 只在首次挂载触发一次。
-    if (isLifecycleEnabled('onLoad') && mountedPage.lifecycle?.onLoad) {
-      void executeLifecycle(mountedPage.lifecycle.onLoad, 'onLoad');
+    if (isLifecycleEnabled(mountedPage, 'onLoad') && mountedPage.lifecycle?.onLoad) {
+      void executeLifecycle(mountedPage, mountedPage.lifecycle.onLoad, 'onLoad');
     }
-    if (isLifecycleEnabled('onMount') && mountedPage.lifecycle?.onMount) {
-      void executeLifecycle(mountedPage.lifecycle.onMount, 'onMount');
+    if (isLifecycleEnabled(mountedPage, 'onMount') && mountedPage.lifecycle?.onMount) {
+      void executeLifecycle(mountedPage, mountedPage.lifecycle.onMount, 'onMount');
     }
     return () => {
-      if (isLifecycleEnabled('onUnmount') && mountedPage.lifecycle?.onUnmount) {
-        void executeLifecycle(mountedPage.lifecycle.onUnmount, 'onUnmount');
+      if (isLifecycleEnabled(mountedPage, 'onUnmount') && mountedPage.lifecycle?.onUnmount) {
+        void executeLifecycle(mountedPage, mountedPage.lifecycle.onUnmount, 'onUnmount');
       }
     };
-  }, []);
+  }, [executeLifecycle]);
+
+  useEffect(() => {
+    const active = options.active;
+    const previousActive = previousActiveRef.current;
+    previousActiveRef.current = active;
+
+    const routeResultVersion = options.routeResultVersion;
+    const hasNewRouteResult =
+      routeResultVersion !== undefined &&
+      routeResultVersion !== consumedRouteResultVersionRef.current;
+    const becameActive = active === true && previousActive === false;
+
+    if (active !== true || (!becameActive && !hasNewRouteResult)) {
+      return;
+    }
+
+    const currentPage = pageRef.current;
+    const routeResult = options.routeResult;
+    const event = {
+      type: 'show',
+      source: 'mobile-route-cache',
+      result: routeResult,
+    };
+
+    if (isLifecycleEnabled(currentPage, 'onShow') && currentPage.lifecycle?.onShow) {
+      void executeLifecycle(currentPage, currentPage.lifecycle.onShow, 'onShow', {
+        event,
+        routeResult,
+      });
+    }
+
+    if (routeResultVersion !== undefined) {
+      consumedRouteResultVersionRef.current = routeResultVersion;
+      options.onRouteResultConsumed?.(routeResultVersion);
+    }
+  }, [
+    executeLifecycle,
+    options.active,
+    options.routeResult,
+    options.routeResultVersion,
+    options.onRouteResultConsumed,
+  ]);
 
   const dialogPayloads = useMemo(() => readDialogPayloads(state), [state]);
 

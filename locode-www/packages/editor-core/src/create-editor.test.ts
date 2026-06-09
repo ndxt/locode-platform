@@ -920,6 +920,33 @@ describe('createEditor', () => {
     });
   });
 
+  it('creates mobile files with a fixed phone viewport', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: '移动首页',
+      fileType: 'mobile',
+    })) as { id: string; fileType: string };
+
+    const content = await vfs.readFile('project-1', created.id);
+    expect(created.fileType).toBe('mobile');
+    expect(content).toMatchObject({
+      name: '移动首页',
+      surface: 'mobile',
+      viewport: {
+        mode: 'fixed',
+        width: 375,
+        height: 667,
+      },
+    });
+  });
+
   it('creates markdown files with string content', async () => {
     const vfs = createMemoryVFS(createSchema('page-a'));
     const editor = createEditor({

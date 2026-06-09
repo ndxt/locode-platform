@@ -161,16 +161,23 @@ export function createApplicationRuntimeRouterAdapter({
   location,
   navigate,
   applicationId,
+  onBackResult,
 }: {
   location: RuntimeLocation;
   navigate: NavigateFunction;
   applicationId?: string | undefined;
+  onBackResult?: ((result: unknown) => void) | undefined;
 }): RuntimeRouterAdapter {
   return {
     push: (to: unknown) => navigate(resolveRuntimeNavigateTarget(to, location, applicationId)),
     replace: (to: unknown) =>
       navigate(resolveRuntimeNavigateTarget(to, location, applicationId), { replace: true }),
-    back: () => navigate(-1),
+    back: (result?: unknown) => {
+      if (result !== undefined) {
+        onBackResult?.(result);
+      }
+      navigate(-1);
+    },
     setQuery: (query: Record<string, unknown>) => {
       navigate({
         pathname: location.pathname,

@@ -1,6 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 
-export interface ContainerProps {
+export interface ContainerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'style'> {
   children?: ReactNode;
   direction?: CSSProperties['flexDirection'];
   gap?: number;
@@ -9,9 +9,12 @@ export interface ContainerProps {
 }
 
 export function Container(props: ContainerProps) {
-  const { children, direction = 'column', gap = 0, wrap = 'nowrap', style } = props;
+  const { children, direction = 'column', gap = 0, wrap = 'nowrap', style, ...rest } = props;
   return (
-    <div style={{ display: 'flex', flexDirection: direction, gap, flexWrap: wrap, ...style }}>
+    <div
+      {...rest}
+      style={{ display: 'flex', flexDirection: direction, gap, flexWrap: wrap, ...style }}
+    >
       {children}
     </div>
   );

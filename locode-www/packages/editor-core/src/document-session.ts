@@ -1,4 +1,4 @@
-import type { FileContent, FileType } from './adapters/file-storage';
+import { isPageSchemaFileType, type FileContent, type FileType } from './adapters/file-storage';
 
 export type DocumentOwner = 'page-editor' | 'renderer';
 
@@ -21,7 +21,7 @@ function cloneContent<T extends FileContent>(content: T): T {
 }
 
 function defaultOwnerForFileType(fileType: FileType): DocumentOwner {
-  return fileType === 'page' ? 'page-editor' : 'renderer';
+  return isPageSchemaFileType(fileType) ? 'page-editor' : 'renderer';
 }
 
 export class DocumentSessionManager {
@@ -58,11 +58,13 @@ export class DocumentSessionManager {
 
   getSessionCopy(fileId: string): DocumentSession | undefined {
     const session = this.sessions.get(fileId);
-    return session ? {
-      ...session,
-      persistedContent: cloneContent(session.persistedContent),
-      workingContent: cloneContent(session.workingContent),
-    } : undefined;
+    return session
+      ? {
+          ...session,
+          persistedContent: cloneContent(session.persistedContent),
+          workingContent: cloneContent(session.workingContent),
+        }
+      : undefined;
   }
 
   /**
@@ -70,7 +72,11 @@ export class DocumentSessionManager {
    * reference** (no defensive clone) for performance. Callers MUST pass a
    * fresh/immutable object and NOT mutate it after calling this method.
    */
-  updateWorkingContent(fileId: string, content: FileContent, dirty?: boolean): Readonly<DocumentSession> | undefined {
+  updateWorkingContent(
+    fileId: string,
+    content: FileContent,
+    dirty?: boolean,
+  ): Readonly<DocumentSession> | undefined {
     const session = this.sessions.get(fileId);
     if (!session) {
       return undefined;
@@ -83,7 +89,10 @@ export class DocumentSessionManager {
     return session;
   }
 
-  replacePersistedContent(fileId: string, content: FileContent): Readonly<DocumentSession> | undefined {
+  replacePersistedContent(
+    fileId: string,
+    content: FileContent,
+  ): Readonly<DocumentSession> | undefined {
     const session = this.sessions.get(fileId);
     if (!session) {
       return undefined;

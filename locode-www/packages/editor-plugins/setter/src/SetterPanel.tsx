@@ -455,7 +455,9 @@ function getContractStylePropEntries(contract: ComponentContract | undefined): P
     ({ key }) =>
       key === 'className' || key === 'rootClassName' || key === 'classNames' || key === 'styles',
   );
-  const isVisualRuntimeComponent = Boolean(contract.runtimeType?.startsWith('antd.'));
+  const runtimeType = contract.runtimeType ?? '';
+  const isVisualRuntimeComponent =
+    runtimeType.startsWith('antd.') || runtimeType.startsWith('antdMobile.');
 
   if (!hasSemanticStyleProp && !isVisualRuntimeComponent) {
     return [];
@@ -6399,6 +6401,7 @@ const LIFECYCLE_EVENT_CONFIG: Array<{
 }> = [
   { key: 'onLoad', Icon: Box, descriptionKey: 'pageEvents.onLoadDescription' },
   { key: 'onMount', Icon: Columns3, descriptionKey: 'pageEvents.onMountDescription' },
+  { key: 'onShow', Icon: RotateCcw, descriptionKey: 'pageEvents.onShowDescription' },
   { key: 'onUnmount', Icon: ArrowRight, descriptionKey: 'pageEvents.onUnmountDescription' },
 ];
 

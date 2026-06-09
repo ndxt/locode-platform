@@ -1,4 +1,4 @@
-import type { PageSchema } from '@shenbi/schema';
+import type { PageSchema, PageSurface } from '@shenbi/schema';
 import type { GatewayExecutor, GatewayExecuteResult, GatewayExecuteRequest } from '@shenbi/engine';
 import { getLocodeApplicationDetail } from './application';
 import {
@@ -22,6 +22,10 @@ interface LocodePageDraft {
   dataStructure?: unknown;
   page?: unknown;
   structure?: unknown;
+  surface?: unknown;
+  fileType?: unknown;
+  pageType?: unknown;
+  type?: unknown;
 }
 
 export interface LocodeRuntimePageDetail {
@@ -30,6 +34,7 @@ export interface LocodeRuntimePageDetail {
   pageName?: string | undefined;
   applicationId?: string | undefined;
   topUnit?: string | undefined;
+  surface?: PageSurface | undefined;
   raw: Record<string, unknown>;
 }
 
@@ -60,6 +65,17 @@ function parseOptionalJsonObject(value: unknown): Record<string, unknown> | unde
   } catch {
     return undefined;
   }
+}
+
+function readPageSurface(record: Record<string, unknown>): PageSurface | undefined {
+  const value = firstString(record, ['surface', 'fileType', 'pageType', 'type']);
+  if (value === 'mobile') {
+    return 'mobile';
+  }
+  if (value === 'page') {
+    return 'page';
+  }
+  return undefined;
 }
 
 function readHeaders(input?: RequestInfo | URL, init?: RequestInit): Headers {
@@ -127,6 +143,10 @@ export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema
     ...(draft.pageId ? { id: draft.pageId } : {}),
     ...(draft.pageName ? { name: draft.pageName } : {}),
   });
+  const surface = readPageSurface(draft as Record<string, unknown>);
+  if (surface && merged.surface !== 'mobile' && merged.surface !== 'page') {
+    merged.surface = surface;
+  }
 
   if (!('body' in merged)) {
     merged.body = fallback.body;
@@ -153,12 +173,14 @@ export async function loadLocodeRuntimePageDetail(
   const pageName = firstString(raw, ['pageName']);
   const applicationId = firstString(raw, ['applicationId']);
   const topUnit = firstString(raw, ['topUnit']);
+  const surface = readPageSurface(raw);
   return {
     schema,
     ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
     ...(pageName ? { pageName } : {}),
     ...(applicationId ? { applicationId } : {}),
     ...(topUnit ? { topUnit } : {}),
+    ...(surface ? { surface } : {}),
     raw,
   };
 }

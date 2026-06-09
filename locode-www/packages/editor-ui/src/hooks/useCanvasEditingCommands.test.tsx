@@ -2,10 +2,15 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { insertSchemaNodeAt, moveSchemaNode, removeSchemaNode } from '@shenbi/editor-core';
-import type { PageSchema, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import { useCanvasEditingCommands } from './useCanvasEditingCommands';
 
-function useCanvasEditingHarness(initialSchema: PageSchema) {
+function useCanvasEditingHarness(
+  initialSchema: PageSchema,
+  options: {
+    getComponentContract?: ((componentType: string) => ComponentContract | undefined) | undefined;
+  } = {},
+) {
   const [schema, setSchema] = React.useState(initialSchema);
   const [selectedNodeId, setSelectedNodeId] = React.useState<string | undefined>();
 
@@ -45,6 +50,7 @@ function useCanvasEditingHarness(initialSchema: PageSchema) {
     setScenarioSelectedNodeId: setSelectedNodeId,
     setShellSelectedNodeId: () => undefined,
     updateScenarioSchema: (updater) => setSchema((current) => updater(current)),
+    ...(options.getComponentContract ? { getComponentContract: options.getComponentContract } : {}),
   });
 
   return { schema, state };
@@ -100,6 +106,39 @@ describe('useCanvasEditingCommands', () => {
     await waitFor(() => {
       expect((result.current.schema.body as SchemaNode[])[0]?.children).toHaveLength(1);
     });
+  });
+
+  it('空契约 resolver 下不会借用 PC 契约插入组件或解析选中契约', async () => {
+    const { result } = renderHook(() =>
+      useCanvasEditingHarness(
+        {
+          body: [
+            {
+              id: 'container-1',
+              component: 'Container',
+              children: [],
+            },
+          ],
+        },
+        {
+          getComponentContract: () => undefined,
+        },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.0');
+    });
+
+    expect(result.current.state.selectedContract).toBeUndefined();
+
+    let insertedTreeId: string | undefined;
+    act(() => {
+      insertedTreeId = result.current.state.handleInsertComponent('Button');
+    });
+
+    expect(insertedTreeId).toBeUndefined();
+    expect((result.current.schema.body as SchemaNode[])[0]?.children).toEqual([]);
   });
 
   it('画布拖拽移动会按 drop target 执行 node.move', async () => {
@@ -260,8 +299,8 @@ describe('useCanvasEditingCommands', () => {
     });
 
     await waitFor(() => {
-      const rootChildren = ((result.current.schema.body as SchemaNode[])[0]
-        ?.children ?? []) as SchemaNode[];
+      const rootChildren = ((result.current.schema.body as SchemaNode[])[0]?.children ??
+        []) as SchemaNode[];
       expect(rootChildren.map((node) => node.id)).toEqual(['toolbar', 'card-1']);
       expect(((rootChildren[0]?.children as SchemaNode[]) ?? []).map((node) => node.id)).toEqual([
         'root-button',
@@ -280,8 +319,8 @@ describe('useCanvasEditingCommands', () => {
     });
 
     await waitFor(() => {
-      const rootChildren = ((result.current.schema.body as SchemaNode[])[0]
-        ?.children ?? []) as SchemaNode[];
+      const rootChildren = ((result.current.schema.body as SchemaNode[])[0]?.children ??
+        []) as SchemaNode[];
       expect(rootChildren.map((node) => node.id)).toEqual(['toolbar', 'card-1', 'nested-button']);
     });
   });

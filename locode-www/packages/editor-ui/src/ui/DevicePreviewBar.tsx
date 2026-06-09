@@ -23,6 +23,8 @@ export interface DevicePreviewBarProps {
   onRun?: (() => void) | undefined;
   runActive?: boolean | undefined;
   onOpenRuntimePage?: (() => void) | undefined;
+  showDeviceSelector?: boolean | undefined;
+  allowDimensionEditing?: boolean | undefined;
 }
 
 /** Device preview bar: device preset switcher + dimensions + frame toggle */
@@ -46,6 +48,8 @@ export function DevicePreviewBar({
   onRun,
   runActive = false,
   onOpenRuntimePage,
+  showDeviceSelector = true,
+  allowDimensionEditing = true,
 }: DevicePreviewBarProps) {
   const [editingWidth, setEditingWidth] = React.useState(false);
   const [widthInput, setWidthInput] = React.useState(String(stageWidth));
@@ -53,8 +57,8 @@ export function DevicePreviewBar({
   const [heightInput, setHeightInput] = React.useState(heightLabel);
   const [zoomMenuOpen, setZoomMenuOpen] = React.useState(false);
   const zoomMenuRef = React.useRef<HTMLDivElement>(null);
-  const canEditWidth = viewportMode === 'fixed' || widthMode === 'fixed';
-  const canEditHeight = viewportMode === 'fixed';
+  const canEditWidth = allowDimensionEditing && (viewportMode === 'fixed' || widthMode === 'fixed');
+  const canEditHeight = allowDimensionEditing && viewportMode === 'fixed';
 
   React.useEffect(() => {
     if (!editingWidth) {
@@ -93,23 +97,27 @@ export function DevicePreviewBar({
 
   return (
     <div className="device-preview-bar">
-      <div className="device-preview-bar__devices">
-        {presets.map((preset) => {
-          const Icon = preset.icon;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              className={`device-preview-bar__device-btn${activeDeviceId === preset.id ? ' device-preview-bar__device-btn--active' : ''}`}
-              title={`${preset.label} (${preset.width}px)`}
-              onClick={() => onSelectDevice(preset.id)}
-            >
-              <Icon size={13} />
-            </button>
-          );
-        })}
-      </div>
-      <div className="device-preview-bar__sep" />
+      {showDeviceSelector ? (
+        <>
+          <div className="device-preview-bar__devices">
+            {presets.map((preset) => {
+              const Icon = preset.icon;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`device-preview-bar__device-btn${activeDeviceId === preset.id ? ' device-preview-bar__device-btn--active' : ''}`}
+                  title={`${preset.label} (${preset.width}px)`}
+                  onClick={() => onSelectDevice(preset.id)}
+                >
+                  <Icon size={13} />
+                </button>
+              );
+            })}
+          </div>
+          <div className="device-preview-bar__sep" />
+        </>
+      ) : null}
       <div className="device-preview-bar__dims">
         {editingWidth ? (
           <input

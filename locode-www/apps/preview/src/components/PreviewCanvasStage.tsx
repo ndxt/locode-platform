@@ -1,5 +1,5 @@
 import { ScenarioRuntimeView } from '../runtime/ScenarioRuntimeView';
-import type { PageSchema } from '@shenbi/schema';
+import type { PageSchema, PageSurface } from '@shenbi/schema';
 import type { GatewayExecutor } from '@shenbi/engine';
 import { usePageDebugRuntimeContext, usePageDebugStore } from '@shenbi/editor-ui';
 import { useMemo } from 'react';
@@ -8,6 +8,7 @@ interface PreviewCanvasStageProps {
   appMode: string;
   activeScenario: string;
   schema: PageSchema;
+  surface?: PageSurface | undefined;
   shellGenerationLock: boolean;
   shellGenerationReason: string;
   fileId?: string;
@@ -25,6 +26,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
     appMode,
     activeScenario,
     schema,
+    surface,
     shellGenerationLock,
     shellGenerationReason,
     fileId,
@@ -71,6 +73,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
         <ScenarioRuntimeView
           key={`${appMode}:${currentFileId}:${effectiveDebugRunEpoch}:${mockParamsJson || ''}`}
           schema={schema}
+          {...(surface ? { surface } : {})}
           {...(fileId !== undefined ? { fileId } : {})}
           debugActive={effectiveDebugActive}
           debugRunEpoch={effectiveDebugRunEpoch}

@@ -92,6 +92,9 @@ can cause editor selection ambiguity and React list key warnings.
 - Read page state with `state.<key>`.
 - Read incoming params with `params.<key>`.
 - Read method params with `params.<name>`.
-- Read gateway response inside `onSuccess` with `response`.
+- Read gateway response inside `onSuccess` with `response`. In applications runtime,
+  `LocodeApiClient` unwraps the backend envelope `{ code, data, message }`, so `response` is the API
+  `data` payload. Standard paged lists read `response.objList` and `response.pageDesc`, not
+  `response.data.objList`.
 - Read gateway errors inside `onError` with `error`.
 - Read dialog payload inside `dialogs` with `dialogPayload`.

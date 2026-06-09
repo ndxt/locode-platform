@@ -1,0 +1,211 @@
+import {
+  COMPONENT_CONTRACT_V1_VERSION,
+  defineContractProps,
+  type ComponentContract,
+  type ContractProp,
+} from '../../../types/contract';
+
+const cssSizeProp = (description: string): ContractProp => ({
+  type: 'string',
+  allowExpression: true,
+  description,
+});
+
+const cssColorProp = (description: string): ContractProp => ({
+  type: 'string',
+  allowExpression: true,
+  description,
+  setter: 'color',
+});
+
+export const mobileBadgeContract: ComponentContract = {
+  componentType: 'Badge',
+  runtimeType: 'antdMobile.Badge',
+  category: 'guidance',
+  icon: 'Badge',
+  version: COMPONENT_CONTRACT_V1_VERSION,
+  description: '在元素旁展示数量、状态或小标记。',
+  usageScenario: '消息未读数、状态点、标签提醒等需要突出提示时使用。',
+  setterGroups: [
+    { key: 'basic', label: '基础', category: 'data', icon: 'Box', defaultOpen: true, order: 10 },
+    { key: 'appearance', label: '外观', category: 'style', icon: 'Palette', order: 20 },
+    { key: 'advanced', label: '高级能力', category: 'advanced', icon: 'Shield', order: 30 },
+  ],
+  props: defineContractProps({
+    content: {
+      type: 'any',
+      allowExpression: true,
+      description: '徽标内容；为空不显示，使用 Badge.dot 可显示小红点',
+      setterGroup: 'basic',
+      setter: 'text',
+    },
+    color: {
+      type: 'string',
+      allowExpression: true,
+      description: '徽标背景色，等效于 --color',
+      setterGroup: 'appearance',
+      setter: 'color',
+    },
+    bordered: {
+      type: 'boolean',
+      default: false,
+      allowExpression: true,
+      description: '是否增加描边',
+      setterGroup: 'appearance',
+    },
+    wrapperClassName: {
+      type: 'string',
+      allowExpression: true,
+      description: 'Badge wrap 自定义类名',
+      setterGroup: 'advanced',
+    },
+    wrapperStyle: {
+      type: 'object',
+      allowExpression: true,
+      description: 'Badge wrap 自定义样式',
+      setterGroup: 'advanced',
+      setter: 'json',
+    },
+    style: {
+      type: 'object',
+      shape: {
+        '--color': cssColorProp('徽标背景色，对应 --color'),
+        '--right': cssSizeProp('相对于最右边向左偏移，对应 --right'),
+        '--top': cssSizeProp('相对于最上边向下偏移，对应 --top'),
+      },
+      allowExpression: true,
+      description: '根节点样式对象，支持 Badge CSS 变量',
+      setterGroup: 'appearance',
+      setter: {
+        type: 'object',
+        layout: 'compactObject',
+        columns: [
+          { key: '--color', label: '背景色', prop: cssColorProp('徽标背景色') },
+          { key: '--right', label: '右偏移', prop: cssSizeProp('右偏移') },
+          { key: '--top', label: '上偏移', prop: cssSizeProp('上偏移') },
+        ],
+      },
+    },
+  }),
+  events: {},
+  slots: {},
+  children: { type: 'nodes', description: '被徽标包裹的内容' },
+};
+
+export const mobileNoticeBarContract: ComponentContract = {
+  componentType: 'NoticeBar',
+  runtimeType: 'antdMobile.NoticeBar',
+  category: 'guidance',
+  icon: 'Megaphone',
+  version: COMPONENT_CONTRACT_V1_VERSION,
+  description: '展示横向通告或提醒信息。',
+  usageScenario: '系统公告、风险提示、活动通知等需要醒目展示时使用。',
+  setterGroups: [
+    { key: 'basic', label: '基础', category: 'data', icon: 'Box', defaultOpen: true, order: 10 },
+    { key: 'behavior', label: '交互', category: 'interaction', icon: 'MousePointer2', order: 20 },
+    { key: 'appearance', label: '外观', category: 'style', icon: 'Palette', order: 30 },
+    { key: 'advanced', label: '高级能力', category: 'advanced', icon: 'Shield', order: 40 },
+  ],
+  props: defineContractProps({
+    content: {
+      type: 'any',
+      allowExpression: true,
+      description: '公告内容',
+      setterGroup: 'basic',
+      setter: 'textarea',
+    },
+    color: {
+      type: 'enum',
+      enum: ['default', 'alert', 'error', 'info', 'success'],
+      default: 'default',
+      allowExpression: true,
+      description: '通告栏类型',
+      setterGroup: 'appearance',
+    },
+    closeable: {
+      type: 'boolean',
+      default: false,
+      allowExpression: true,
+      description: '是否可关闭',
+      setterGroup: 'behavior',
+    },
+    icon: {
+      type: 'SchemaNode',
+      allowExpression: true,
+      description: '左侧广播图标',
+      setterGroup: 'appearance',
+    },
+    closeIcon: {
+      type: 'SchemaNode',
+      allowExpression: true,
+      description: '自定义关闭按钮图标',
+      setterGroup: 'appearance',
+    },
+    extra: {
+      type: 'SchemaNode',
+      allowExpression: true,
+      description: '额外操作区域，显示在关闭按钮左侧',
+      setterGroup: 'basic',
+    },
+    delay: {
+      type: 'number',
+      default: 2000,
+      allowExpression: true,
+      description: '开始滚动延迟，单位 ms',
+      setterGroup: 'behavior',
+    },
+    speed: {
+      type: 'number',
+      default: 50,
+      allowExpression: true,
+      description: '滚动速度，单位 px/s',
+      setterGroup: 'behavior',
+    },
+    wrap: {
+      type: 'boolean',
+      default: false,
+      allowExpression: true,
+      description: '是否多行展示',
+      setterGroup: 'behavior',
+    },
+    shape: {
+      type: 'enum',
+      enum: ['rectangular', 'neutral', 'rounded'],
+      default: 'rectangular',
+      allowExpression: true,
+      description: '形状',
+      setterGroup: 'appearance',
+    },
+    bordered: {
+      type: 'any',
+      default: 'block',
+      allowExpression: true,
+      description: "边框可见性，支持 'block' 或 boolean",
+      setterGroup: 'appearance',
+      setter: 'json',
+    },
+    style: {
+      type: 'object',
+      shape: {
+        '--background-color': cssColorProp('背景色'),
+        '--border-color': cssColorProp('边框颜色'),
+        '--font-size': cssSizeProp('文字字号'),
+        '--height': cssSizeProp('整体高度'),
+        '--icon-font-size': cssSizeProp('左侧图标字号'),
+        '--text-color': cssColorProp('文字颜色'),
+        '--adm-notice-bar-border-radius': cssSizeProp('圆角大小'),
+        '--adm-notice-bar-border-width': cssSizeProp('边框粗细'),
+      },
+      allowExpression: true,
+      description: '根节点样式对象，支持 NoticeBar CSS 变量',
+      setterGroup: 'appearance',
+      setter: 'json',
+    },
+  }),
+  events: {
+    onClose: { description: '关闭时触发', params: [] },
+    onClick: { description: '点击时触发', params: [] },
+  },
+  slots: {},
+  children: { type: 'none', description: 'NoticeBar 内容由 content 提供' },
+};

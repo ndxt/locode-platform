@@ -146,6 +146,7 @@ const navigate: ActionContract = {
     to: { name: 'to', type: 'PropValue', required: false, description: '跳转目标', descriptionEn: 'Target route', allowExpression: true },
     replace: { name: 'replace', type: 'boolean', required: false, default: false, description: '替换当前历史', descriptionEn: 'Replace current history entry' },
     back: { name: 'back', type: 'boolean', required: false, default: false, description: '返回上一页', descriptionEn: 'Go back to previous page' },
+    result: { name: 'result', type: 'PropValue', required: false, description: '返回结果，仅 back 时传给上一个移动端缓存页', descriptionEn: 'Return payload delivered to the previous cached mobile route when going back', allowExpression: true },
   },
   defaultTemplate: { type: 'navigate', to: '' },
 };

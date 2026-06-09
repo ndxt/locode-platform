@@ -12,6 +12,22 @@ function createSchema(name: string): PageSchema {
   };
 }
 
+function createGeneratedSchemaWithoutNodeIds(): PageSchema {
+  return {
+    id: 'generated',
+    name: 'generated',
+    body: {
+      component: 'Container',
+      children: [
+        {
+          component: 'Button',
+          children: 'OK',
+        },
+      ],
+    },
+  };
+}
+
 interface FakeEditorController {
   editor: EditorSessionEditor;
   execute: ReturnType<typeof vi.fn>;
@@ -89,6 +105,37 @@ describe('useEditorSession', () => {
       expect(fake.execute).toHaveBeenCalledWith('schema.replace', { schema: createSchema('next') });
     });
     expect(updateScenarioSchema).not.toHaveBeenCalled();
+  });
+
+  it('shell 模式下 updateActiveSchema 会规范化生成 schema 的节点 id', async () => {
+    const fake = createFakeEditor(createSchema('initial'));
+    const { result } = renderHook(() =>
+      useEditorSession({
+        mode: 'shell',
+        initialShellSchema: createSchema('initial'),
+        updateScenarioSchema: vi.fn(),
+        createEditorInstance: () => fake.editor,
+      }),
+    );
+
+    act(() => {
+      result.current.updateActiveSchema(() => createGeneratedSchemaWithoutNodeIds());
+    });
+
+    await waitFor(() => {
+      expect(fake.execute).toHaveBeenCalledWith('schema.replace', {
+        schema: expect.objectContaining({
+          body: expect.objectContaining({
+            id: '__auto_body',
+            children: [
+              expect.objectContaining({
+                id: '__auto_body_children_0',
+              }),
+            ],
+          }),
+        }),
+      });
+    });
   });
 
   it('scenarios 模式下 updateActiveSchema 会走场景更新回调', () => {

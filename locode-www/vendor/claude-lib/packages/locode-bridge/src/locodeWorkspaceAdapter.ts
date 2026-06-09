@@ -21,6 +21,7 @@ const LOCODE_DATABASE_SNAPSHOT_PREFIX = '__db_resource__';
 
 const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
   { suffix: '.page.json', fileType: 'page' },
+  { suffix: '.mobile.json', fileType: 'mobile' },
   { suffix: '.api.json', fileType: 'api' },
   { suffix: '.flow.json', fileType: 'flow' },
   { suffix: '.db.json', fileType: 'db' },

@@ -38,6 +38,7 @@ export interface WatcherDef {
 export interface LifecycleDef {
   onLoad?: ActionChain;
   onMount?: ActionChain;
+  onShow?: ActionChain;
   onUnmount?: ActionChain;
 }
 
@@ -48,6 +49,7 @@ export interface LifecycleMetaItem {
 export interface LifecycleMetaDef {
   onLoad?: LifecycleMetaItem;
   onMount?: LifecycleMetaItem;
+  onShow?: LifecycleMetaItem;
   onUnmount?: LifecycleMetaItem;
 }
 
@@ -64,9 +66,21 @@ export interface PageViewportDef {
   height?: number;
 }
 
+export type PageSurface = 'page' | 'mobile';
+
+export interface PageDebugConsoleLogsDef {
+  actions?: Record<string, true> | undefined;
+  methods?: Record<string, true> | undefined;
+}
+
+export interface PageDebugDef {
+  consoleLogs?: PageDebugConsoleLogsDef | undefined;
+}
+
 export interface PageSchema {
   id?: string;
   name?: string;
+  surface?: PageSurface;
   viewport?: PageViewportDef;
   state?: Record<string, StateFieldDef>;
   params?: Record<string, unknown>;
@@ -81,4 +95,31 @@ export interface PageSchema {
   templates?: Record<string, SchemaNode>;
   lifecycle?: LifecycleDef;
   lifecycleMeta?: LifecycleMetaDef;
+  debug?: PageDebugDef | undefined;
+}
+
+export function resolvePageSchemaSurface(
+  schema: Pick<PageSchema, 'surface' | 'viewport'> | undefined,
+  preferred?: PageSurface | undefined,
+): PageSurface {
+  if (schema?.surface === 'mobile' || schema?.surface === 'page') {
+    return schema.surface;
+  }
+  if (preferred === 'mobile' || preferred === 'page') {
+    return preferred;
+  }
+
+  const viewport = schema?.viewport;
+  if (
+    viewport?.mode === 'content' &&
+    viewport.widthMode === 'fixed' &&
+    typeof viewport.width === 'number' &&
+    Number.isFinite(viewport.width) &&
+    viewport.width > 0 &&
+    viewport.width <= 430
+  ) {
+    return 'mobile';
+  }
+
+  return 'page';
 }

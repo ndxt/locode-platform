@@ -3,10 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import React from 'react';
-import {
-  defineEditorPlugin,
-  type EditorPluginManifest,
-} from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { PageCanvasRenderer } from './PageCanvasRenderer';
 
 export function createPageCanvasPlugin(): EditorPluginManifest {
@@ -17,7 +14,7 @@ export function createPageCanvasPlugin(): EditorPluginManifest {
       canvasRenderers: [
         {
           id: 'page-canvas',
-          fileTypes: ['page'],
+          fileTypes: ['page', 'mobile'],
           order: 0, // Default renderer, lowest priority
           render: (context) => <PageCanvasRenderer {...context} />,
         },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
-import { builtinContracts, type PageSchema } from '@shenbi/schema';
+import type { PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
   type FileContent,
@@ -11,6 +11,7 @@ import {
   createEditor,
   getSchemaNodeByTreeId,
   isFileTabState,
+  isPageSchemaFileType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
@@ -87,6 +88,11 @@ import {
 } from './json-transfer';
 import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
+import {
+  resolvePreviewComponentContract,
+  resolvePreviewComponentContractSurface,
+  resolvePreviewComponentContracts,
+} from './component-contracts';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
 import type {
   LocodeApplicationListItem,
@@ -202,6 +208,7 @@ export function buildApplicationsRuntimePageUrl(input: {
   applicationId?: string | undefined;
   token?: string | undefined;
   unit?: string | undefined;
+  direct?: boolean | undefined;
 }): string {
   const url = resolveApplicationsRuntimeUrl();
   const params = new URLSearchParams();
@@ -211,11 +218,17 @@ export function buildApplicationsRuntimePageUrl(input: {
   if (input.unit) {
     params.set('unit', input.unit);
   }
-  const path = input.applicationId
+  const path = !input.direct && input.applicationId
     ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
     : `/page/${encodeURIComponent(input.pageId)}`;
   const query = params.toString();
-  url.hash = query ? `${path}?${query}` : path;
+  if (input.direct) {
+    url.pathname = `${url.pathname.replace(/\/+$/g, '')}${path}`;
+    url.search = query ? `?${query}` : '';
+    url.hash = '';
+  } else {
+    url.hash = query ? `${path}?${query}` : path;
+  }
   return url.toString();
 }
 
@@ -518,7 +531,7 @@ function PreviewShellAppContent({
     [activeEditorTab, appMode],
   );
   const pageDocumentProvider = useMemo(() => {
-    if (!activeDocumentTab || activeDocumentTab.fileType !== 'page') {
+    if (!activeDocumentTab || !isPageSchemaFileType(activeDocumentTab.fileType)) {
       return undefined;
     }
     return new PageDocumentProvider({
@@ -551,7 +564,7 @@ function PreviewShellAppContent({
       return undefined;
     }
 
-    if (activeDocumentTab.fileType !== 'page') {
+    if (!isPageSchemaFileType(activeDocumentTab.fileType)) {
       const undoRedoState = rendererUndoRedoStateByFile[activeDocumentTab.fileId] ?? {
         canUndo: false,
         canRedo: false,
@@ -701,6 +714,19 @@ function PreviewShellAppContent({
   ]);
 
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
+  const activeComponentSurface = useMemo(
+    () => resolvePreviewComponentContractSurface(appMode, activeDocumentTab?.fileType),
+    [activeDocumentTab?.fileType, appMode],
+  );
+  const activeComponentContracts = useMemo(
+    () => resolvePreviewComponentContracts(appMode, activeDocumentTab?.fileType),
+    [activeDocumentTab?.fileType, appMode],
+  );
+  const getActiveComponentContract = useCallback(
+    (componentType: string) =>
+      resolvePreviewComponentContract(appMode, activeDocumentTab?.fileType, componentType),
+    [activeDocumentTab?.fileType, appMode],
+  );
   const shellSchemaName =
     appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
       ? undefined
@@ -804,17 +830,19 @@ function PreviewShellAppContent({
 
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
-      if (file.fileType !== 'page') {
-        void messageApi.warning('只有页面文件可以打开运行时');
+      if (!isPageSchemaFileType(file.fileType)) {
+        void messageApi.warning('只有页面/手机文件可以打开运行时');
         return;
       }
 
       const token = getAccessToken();
+      const isMobileFile = file.fileType === 'mobile';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: file.fileId,
-        ...(runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
+        ...(!isMobileFile && runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+        ...(isMobileFile ? { direct: true } : {}),
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
@@ -879,6 +907,7 @@ function PreviewShellAppContent({
     shellSelectedNodeId: shellSnapshot.selectedNodeId,
     setShellSelectedNodeId,
     updateScenarioSchema,
+    getComponentContract: getActiveComponentContract,
   });
 
   const notifications = useMemo(
@@ -1211,7 +1240,7 @@ function PreviewShellAppContent({
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={onOpenDocuments}
         sidebarProps={{
-          contracts: builtinContracts,
+          contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,
           onSelectNode: canvasState.selectTreeNode,
           ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
@@ -1355,6 +1384,7 @@ function PreviewShellAppContent({
           appMode={appMode}
           activeScenario={activeScenario}
           schema={activeSchema}
+          surface={activeComponentSurface}
           {...(canvasState.activeSubviewScope?.treeId
             ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId }
             : {})}

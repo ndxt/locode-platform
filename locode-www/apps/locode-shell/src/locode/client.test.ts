@@ -47,6 +47,35 @@ describe('LocodeApiClient', () => {
     );
   });
 
+  it('unwraps successful backend envelope responses to data payloads', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              objList: [{ userCode: 'u1' }],
+              pageDesc: { pageNo: 1, pageSize: 20, totalRows: 1 },
+            },
+            message: 'OK',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      ),
+    );
+
+    await expect(new LocodeApiClient('/apis/locode').request('/dde/run/list-api')).resolves.toEqual(
+      {
+        objList: [{ userCode: 'u1' }],
+        pageDesc: { pageNo: 1, pageSize: 20, totalRows: 1 },
+      },
+    );
+  });
+
   it('clears auth cache and emits auth-required when an http 401 response is returned', async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal('localStorage', {
