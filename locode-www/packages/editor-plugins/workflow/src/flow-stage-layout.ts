@@ -725,6 +725,135 @@ export function resizeFlowStageLayout(
   return patchedStages.map((stage, index) => nextStageByIndex.get(index) ?? stage);
 }
 
+export function resizeFlowStageDividerLayout(
+  stages: FlowStage[],
+  dividerIndex: number,
+  delta: number,
+  direction: FlowStageLayoutDirection,
+): FlowStage[] {
+  const packStagesByOrder = (inputStages: FlowStage[]): FlowStage[] => {
+    const packedStageByIndex = new Map<number, FlowStage>();
+    let nextAxisStart: number | undefined;
+    getSortedStageEntries(inputStages).forEach(({ stage, index }, sortedIndex) => {
+      if (direction === 'horizontal') {
+        const laneWidth = getStageLaneWidth(stage);
+        const laneX = nextAxisStart ?? getStageLaneX(stage, index);
+        nextAxisStart = laneX + laneWidth + FLOW_STAGE_LANE_GAP;
+        packedStageByIndex.set(index, {
+          ...stage,
+          laneX,
+          laneWidth,
+          laneOrder: sortedIndex + 1,
+        });
+        return;
+      }
+      const laneHeight = getStageLaneHeight(stage);
+      const laneY = nextAxisStart ?? getStageLaneY(stage, index);
+      nextAxisStart = laneY + laneHeight + FLOW_STAGE_LANE_GAP;
+      packedStageByIndex.set(index, {
+        ...stage,
+        laneY,
+        laneHeight,
+        laneOrder: sortedIndex + 1,
+      });
+    });
+    return inputStages.map((stage, index) => packedStageByIndex.get(index) ?? stage);
+  };
+
+  const normalizedStages = packStagesByOrder(stabilizeStageOrder(stages, direction));
+  const entries = getSortedStageEntries(normalizedStages);
+  if (entries.length === 0) {
+    return normalizedStages;
+  }
+  const targetDividerIndex = Math.round(clamp(dividerIndex, 0, entries.length));
+  const axisDelta = Math.round(delta);
+  if (axisDelta === 0) {
+    return normalizedStages;
+  }
+  const nextStageByIndex = new Map<number, FlowStage>();
+  const minLaneSize = 80;
+
+  if (targetDividerIndex === 0) {
+    const firstEntry = entries[0]!;
+    if (direction === 'horizontal') {
+      const laneWidth = getStageLaneWidth(firstEntry.stage);
+      const clampedDelta = Math.min(axisDelta, laneWidth - minLaneSize);
+      nextStageByIndex.set(firstEntry.index, {
+        ...firstEntry.stage,
+        laneX: getStageLaneX(firstEntry.stage, firstEntry.index) + clampedDelta,
+        laneWidth: laneWidth - clampedDelta,
+      });
+    } else {
+      const laneHeight = getStageLaneHeight(firstEntry.stage);
+      const clampedDelta = Math.min(axisDelta, laneHeight - minLaneSize);
+      nextStageByIndex.set(firstEntry.index, {
+        ...firstEntry.stage,
+        laneY: getStageLaneY(firstEntry.stage, firstEntry.index) + clampedDelta,
+        laneHeight: laneHeight - clampedDelta,
+      });
+    }
+    return packStagesByOrder(
+      normalizedStages.map((stage, index) => nextStageByIndex.get(index) ?? stage),
+    );
+  }
+
+  if (targetDividerIndex === entries.length) {
+    const lastEntry = entries[entries.length - 1]!;
+    if (direction === 'horizontal') {
+      const laneWidth = getStageLaneWidth(lastEntry.stage);
+      const clampedDelta = Math.max(axisDelta, minLaneSize - laneWidth);
+      nextStageByIndex.set(lastEntry.index, {
+        ...lastEntry.stage,
+        laneWidth: laneWidth + clampedDelta,
+      });
+    } else {
+      const laneHeight = getStageLaneHeight(lastEntry.stage);
+      const clampedDelta = Math.max(axisDelta, minLaneSize - laneHeight);
+      nextStageByIndex.set(lastEntry.index, {
+        ...lastEntry.stage,
+        laneHeight: laneHeight + clampedDelta,
+      });
+    }
+    return packStagesByOrder(
+      normalizedStages.map((stage, index) => nextStageByIndex.get(index) ?? stage),
+    );
+  }
+
+  const previousEntry = entries[targetDividerIndex - 1]!;
+  const nextEntry = entries[targetDividerIndex]!;
+  if (direction === 'horizontal') {
+    const previousWidth = getStageLaneWidth(previousEntry.stage);
+    const nextWidth = getStageLaneWidth(nextEntry.stage);
+    const clampedDelta = clamp(axisDelta, minLaneSize - previousWidth, nextWidth - minLaneSize);
+    nextStageByIndex.set(previousEntry.index, {
+      ...previousEntry.stage,
+      laneWidth: previousWidth + clampedDelta,
+    });
+    nextStageByIndex.set(nextEntry.index, {
+      ...nextEntry.stage,
+      laneX: getStageLaneX(nextEntry.stage, nextEntry.index) + clampedDelta,
+      laneWidth: nextWidth - clampedDelta,
+    });
+  } else {
+    const previousHeight = getStageLaneHeight(previousEntry.stage);
+    const nextHeight = getStageLaneHeight(nextEntry.stage);
+    const clampedDelta = clamp(axisDelta, minLaneSize - previousHeight, nextHeight - minLaneSize);
+    nextStageByIndex.set(previousEntry.index, {
+      ...previousEntry.stage,
+      laneHeight: previousHeight + clampedDelta,
+    });
+    nextStageByIndex.set(nextEntry.index, {
+      ...nextEntry.stage,
+      laneY: getStageLaneY(nextEntry.stage, nextEntry.index) + clampedDelta,
+      laneHeight: nextHeight - clampedDelta,
+    });
+  }
+
+  return packStagesByOrder(
+    normalizedStages.map((stage, index) => nextStageByIndex.get(index) ?? stage),
+  );
+}
+
 export function reorderFlowStageLayouts(
   stages: FlowStage[],
   stageCode: string,

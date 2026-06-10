@@ -34,7 +34,6 @@ import {
   getFlowStageLayoutDirection,
   moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
-  resizeFlowStageLayout,
 } from '../flow-stage-layout';
 import { exportFlowCanvasImage } from '../flow-export';
 import type {
@@ -1119,19 +1118,14 @@ function FlowCanvasInner({
     [handleAddNodeFromEdge, onSelectElement, readOnly],
   );
 
-  const handleStageChange = useCallback(
-    (stageCode: string, patch: Record<string, unknown>) => {
+  const handleStageResize = useCallback(
+    (nextStages: FlowStage[]) => {
       if (readOnly) {
         return;
       }
-      const nextStages = resizeFlowStageLayout(
-        stagesRef.current,
-        stageCode,
-        patch,
-        stageDirection,
-      );
+      const normalizedStages = normalizeFlowStageLayouts(nextStages, stageDirection);
       const previousNodes = nodesRef.current;
-      const layout = applyFlowDesignLayout(previousNodes, nextStages, stageDirection);
+      const layout = applyFlowDesignLayout(previousNodes, normalizedStages, stageDirection);
       const finalStages = layout.stages;
       const nextNodes = layout.nodes;
       setStagePreviewStages(null);
@@ -1571,9 +1565,9 @@ function FlowCanvasInner({
             setSelectorPanel(null);
             onSelectElement({ kind: 'stage', stageCode });
           }}
-          onStageChange={handleStageChange}
           onStagePreviewChange={setStagePreviewStages}
           onStageReorder={handleStageReorder}
+          onStageResize={handleStageResize}
           onStageDelete={handleStageDelete}
         />
       </FlowCanvasProvider>

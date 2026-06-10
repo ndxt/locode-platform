@@ -4,6 +4,7 @@ import {
   createFlowCanvasNode,
   flowDocumentToGraph,
   flowGraphToDocument,
+  mergeFlowStageContext,
 } from './flow-document';
 import { flowDocumentToBackendFormat } from './flow-backend-format';
 import {
@@ -15,6 +16,7 @@ import {
   moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
   reorderFlowStageLayouts,
+  resizeFlowStageDividerLayout,
   resizeFlowStageLayout,
 } from './flow-stage-layout';
 import { buildFlowMinimapModel } from './flow/flow-minimap';
@@ -311,6 +313,95 @@ describe('flow stage layout helpers', () => {
     expect(nextStages[1]?.laneX).toBe(80 + 280 + FLOW_STAGE_LANE_GAP);
   });
 
+  it('resizes a vertical stage divider by sharing height between adjacent lanes', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 160, laneOrder: 2 },
+      ],
+      1,
+      40,
+      'vertical',
+    );
+
+    expect(nextStages[0]?.laneY).toBe(80);
+    expect(nextStages[0]?.laneHeight).toBe(200);
+    expect(nextStages[1]?.laneY).toBe(280);
+    expect(nextStages[1]?.laneHeight).toBe(120);
+  });
+
+  it('clamps a vertical stage divider so adjacent lanes keep minimum height', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 120, laneOrder: 2 },
+      ],
+      1,
+      80,
+      'vertical',
+    );
+
+    expect(nextStages[0]?.laneHeight).toBe(200);
+    expect(nextStages[1]?.laneY).toBe(280);
+    expect(nextStages[1]?.laneHeight).toBe(80);
+  });
+
+  it('resizes the leading and trailing outer vertical stage edges', () => {
+    const leadingStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 160, laneOrder: 2 },
+      ],
+      0,
+      30,
+      'vertical',
+    );
+    const trailingStages = resizeFlowStageDividerLayout(leadingStages, 2, 50, 'vertical');
+
+    expect(leadingStages[0]?.laneY).toBe(110);
+    expect(leadingStages[0]?.laneHeight).toBe(130);
+    expect(leadingStages[1]?.laneY).toBe(240);
+    expect(trailingStages[1]?.laneHeight).toBe(210);
+  });
+
+  it('resizes a horizontal stage divider by sharing width between adjacent lanes', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneX: 80, laneWidth: 180, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneX: 260, laneWidth: 140, laneOrder: 2 },
+      ],
+      1,
+      -40,
+      'horizontal',
+    );
+
+    expect(nextStages[0]?.laneX).toBe(80);
+    expect(nextStages[0]?.laneWidth).toBe(140);
+    expect(nextStages[1]?.laneX).toBe(220);
+    expect(nextStages[1]?.laneWidth).toBe(180);
+  });
+
+  it('resizes dividers by visual order without changing the original stage array order', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 260, laneHeight: 140, laneOrder: 1 },
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 180, laneOrder: 2 },
+      ],
+      1,
+      30,
+      'vertical',
+    );
+
+    const stageA = nextStages.find((stage) => stage.stageCode === 'stage_a');
+    const stageB = nextStages.find((stage) => stage.stageCode === 'stage_b');
+    expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_b', 'stage_a']);
+    expect(stageA?.laneOrder).toBe(1);
+    expect(stageB?.laneOrder).toBe(2);
+    expect(stageA?.laneHeight).toBe(210);
+    expect(stageB?.laneY).toBe(290);
+    expect(stageB?.laneHeight).toBe(110);
+  });
+
   it('keeps stages outside React Flow nodes and preserves them when saving documents', () => {
     const document = createStageDocument();
     const graph = flowDocumentToGraph(document);
@@ -336,6 +427,44 @@ describe('flow stage layout helpers', () => {
       laneY: 80,
       laneHeight: 260,
       laneOrder: 1,
+    });
+  });
+
+  it('fills default stage colors when host context stages do not provide visual fields', () => {
+    const stages = mergeFlowStageContext(
+      [],
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', stageOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', stageOrder: 2 },
+      ],
+    );
+
+    expect(stages.map((stage) => stage.stageColor)).toEqual(['#2563eb', '#059669']);
+  });
+
+  it('preserves local stage color and lane layout when merging host context stages', () => {
+    const stages = mergeFlowStageContext(
+      [
+        {
+          stageCode: 'stage_a',
+          stageName: '本地阶段 A',
+          stageColor: '#db2777',
+          laneY: 120,
+          laneHeight: 320,
+          laneOrder: 2,
+        },
+      ],
+      [{ stageCode: 'stage_a', stageName: '远端阶段 A', stageOrder: 1 }],
+    );
+
+    expect(stages[0]).toMatchObject({
+      stageCode: 'stage_a',
+      stageName: '远端阶段 A',
+      stageColor: '#db2777',
+      laneY: 120,
+      laneHeight: 320,
+      laneOrder: 2,
+      stageOrder: 1,
     });
   });
 

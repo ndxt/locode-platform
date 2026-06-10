@@ -284,6 +284,52 @@ function normalizeFlowStage(rawStage: FlowStage, index: number): FlowStage {
   };
 }
 
+function hasNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function hasLayoutValue(value: unknown): boolean {
+  return typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
+}
+
+function readStageCode(rawStage: FlowStage): string {
+  return typeof rawStage.stageCode === 'string' ? rawStage.stageCode.trim() : '';
+}
+
+export function mergeFlowStageContext(
+  localStages: FlowStage[] | undefined,
+  contextStages: FlowStage[] | undefined,
+): FlowStage[] {
+  const localStageByCode = new Map<string, FlowStage>();
+  for (const localStage of localStages ?? []) {
+    const stageCode = readStageCode(localStage);
+    if (stageCode) {
+      localStageByCode.set(stageCode, localStage);
+    }
+  }
+
+  return (contextStages ?? []).map((contextStage, index) => {
+    const stageCode = readStageCode(contextStage);
+    const localStage = stageCode ? localStageByCode.get(stageCode) : undefined;
+    const mergedStage: FlowStage = {
+      ...(localStage ?? {}),
+      ...contextStage,
+    };
+    if (!hasNonEmptyString(contextStage.stageColor) && hasNonEmptyString(localStage?.stageColor)) {
+      mergedStage.stageColor = localStage.stageColor;
+    }
+    if (!hasNonEmptyString(contextStage.stageDesc) && hasNonEmptyString(localStage?.stageDesc)) {
+      mergedStage.stageDesc = localStage.stageDesc;
+    }
+    for (const key of ['laneX', 'laneWidth', 'laneY', 'laneHeight', 'laneOrder'] as const) {
+      if (!hasLayoutValue(contextStage[key]) && hasLayoutValue(localStage?.[key])) {
+        mergedStage[key] = localStage?.[key];
+      }
+    }
+    return normalizeFlowStage(mergedStage, index);
+  });
+}
+
 function normalizeViewport(value: unknown): FlowViewport | undefined {
   if (!isRecord(value)) {
     return undefined;

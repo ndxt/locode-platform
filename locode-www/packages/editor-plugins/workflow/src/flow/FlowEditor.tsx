@@ -6,6 +6,7 @@ import {
   flowDocumentToGraph,
   flowGraphToDocument,
   isFlowDocumentSchema,
+  mergeFlowStageContext,
   normalizeFlowDocument,
 } from '../flow-document';
 import {
@@ -159,10 +160,11 @@ function mergeFlowContext(
   document: FlowDocumentSchema,
   context: Pick<FlowDocumentSchema, 'variables' | 'stages' | 'roles' | 'organizes'>,
 ): FlowDocumentSchema {
+  const stages = mergeFlowStageContext(document.stages, context.stages);
   return stripVolatileFlowFields({
     ...document,
     variables: context.variables ?? [],
-    stages: context.stages ?? [],
+    stages,
     roles: context.roles ?? [],
     organizes: context.organizes ?? [],
   });
@@ -351,8 +353,11 @@ export function FlowEditor({
 
   const applyRemoteContextSnapshot = useCallback(
     (nextContext: FlowContextSnapshot) => {
-      remoteContextRef.current = nextContext;
       const nextDocument = mergeFlowContext(historyDocumentRef.current, nextContext);
+      remoteContextRef.current = {
+        ...nextContext,
+        stages: nextDocument.stages ?? [],
+      };
       if (!historyDirtyRef.current) {
         lastLocalDocumentRef.current = nextDocument;
         replaceRemoteSnapshotRef.current(nextDocument);

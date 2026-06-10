@@ -591,11 +591,11 @@
 .flow-stage-lane__header {
   position: absolute;
   top: 8px;
-  left: 8px;
+  right: 80px;
   display: flex;
-  max-width: calc(100% - 78px);
-  min-width: 112px;
-  height: 30px;
+  max-width: calc(100% - 116px);
+  min-width: 144px;
+  min-height: 34px;
   align-items: center;
   gap: 7px;
   border: 1px solid color-mix(in srgb, var(--flow-stage-accent, #2563eb) 72%, #fff);
@@ -604,7 +604,7 @@
   color: var(--color-text-primary, #142033);
   cursor: pointer;
   font: inherit;
-  padding: 0 8px;
+  padding: 4px 8px;
   pointer-events: auto;
   text-align: left;
   box-shadow: 0 5px 14px rgba(15, 23, 42, 0.16);
@@ -625,11 +625,13 @@
 .flow-stage-lane__text {
   display: grid;
   min-width: 0;
+  gap: 2px;
   line-height: 1.1;
 }
 
 .flow-stage-lane__name,
-.flow-stage-lane__code {
+.flow-stage-lane__code,
+.flow-stage-lane__deadline {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -643,6 +645,21 @@
 
 .flow-stage-lane__code {
   color: var(--color-text-secondary, #64748b);
+  font-size: 10px;
+}
+
+.flow-stage-lane__meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-stage-lane__deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--flow-stage-accent, #2563eb);
   font-size: 10px;
 }
 
@@ -696,51 +713,70 @@
   background: #fef2f2;
 }
 
-.flow-stage-lane__resize {
+.flow-stage-lane__divider {
   position: absolute;
   border: 0;
   background: transparent;
-  cursor: pointer;
   padding: 0;
   pointer-events: auto;
 }
 
-.flow-stage-lane__resize::after {
+.flow-stage-lane__divider--vertical {
+  cursor: ns-resize;
+}
+
+.flow-stage-lane__divider--horizontal {
+  cursor: ew-resize;
+}
+
+.flow-stage-lane__divider-line {
   position: absolute;
-  content: '';
+  opacity: 0.72;
+  background: color-mix(in srgb, var(--flow-stage-accent, #2563eb) 58%, #fff);
+}
+
+.flow-stage-lane__divider--vertical .flow-stage-lane__divider-line {
+  top: 5px;
+  right: 0;
+  left: 0;
+  height: 2px;
+}
+
+.flow-stage-lane__divider--horizontal .flow-stage-lane__divider-line {
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+}
+
+.flow-stage-lane__divider-handle {
+  position: absolute;
+  border: 1px solid color-mix(in srgb, var(--flow-stage-accent, #2563eb) 46%, #fff);
   border-radius: 999px;
   background: color-mix(in srgb, var(--flow-stage-accent, #2563eb) 72%, #fff);
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.72);
 }
 
-.flow-stage-lane__resize--horizontal {
-  top: 0;
-  right: -5px;
-  width: 10px;
-  height: 100%;
-  cursor: ew-resize;
+.flow-stage-lane__divider--vertical .flow-stage-lane__divider-handle {
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 6px;
+  transform: translate(-50%, -50%);
 }
 
-.flow-stage-lane__resize--horizontal::after {
-  top: 48px;
-  right: 3px;
-  width: 4px;
-  height: 44px;
+.flow-stage-lane__divider--horizontal .flow-stage-lane__divider-handle {
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 56px;
+  transform: translate(-50%, -50%);
 }
 
-.flow-stage-lane__resize--vertical {
-  right: 0;
-  bottom: -5px;
-  width: 100%;
-  height: 10px;
-  cursor: ns-resize;
-}
-
-.flow-stage-lane__resize--vertical::after {
-  right: 48px;
-  bottom: 3px;
-  width: 44px;
-  height: 4px;
+.flow-stage-lane__divider:hover .flow-stage-lane__divider-line,
+.flow-stage-layer--dragging .flow-stage-lane__divider-line {
+  opacity: 1;
+  background: var(--flow-stage-accent, #2563eb);
 }
 
 .flow-stage-config__delete {
