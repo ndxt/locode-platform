@@ -856,13 +856,27 @@ function FlowCanvasInner({
         },
         properties,
       });
-      const nextNodes = [...nodesRef.current, nextNode];
+      const previousNodes = nodesRef.current;
+      const nextNodes = applyFlowDesignMembership(
+        [...previousNodes, nextNode],
+        stagesRef.current,
+        stageDirection,
+        { movedNodeIds: [nextNode.id] },
+      );
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
       onSelectElement({ kind: 'node', id: nextNode.id });
+      markStageTransitions(previousNodes, nextNodes);
       emitGraphChange(nextNodes, edgesRef.current);
     },
-    [emitGraphChange, onNodesChange, onSelectElement, readOnly],
+    [
+      emitGraphChange,
+      markStageTransitions,
+      onNodesChange,
+      onSelectElement,
+      readOnly,
+      stageDirection,
+    ],
   );
 
   const handleReplaceNode = useCallback(

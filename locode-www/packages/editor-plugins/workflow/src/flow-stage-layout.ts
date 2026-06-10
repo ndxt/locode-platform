@@ -11,6 +11,7 @@ const DEFAULT_FLOW_NODE_WIDTH = 136;
 const DEFAULT_FLOW_NODE_HEIGHT = 58;
 const DEFAULT_FLOW_GROUP_WIDTH = 360;
 const DEFAULT_FLOW_GROUP_HEIGHT = 220;
+export const FLOW_GROUP_INNER_PADDING = 48;
 const DEFAULT_FLOW_STAGE_WIDTH = 280;
 const DEFAULT_FLOW_STAGE_HEIGHT = 260;
 export const FLOW_STAGE_LANE_GAP = 0;
@@ -335,6 +336,67 @@ function moveNodeByDelta(node: FlowCanvasNode, delta: { x: number; y: number }):
       y: node.position.y + delta.y,
     },
   };
+}
+
+function resizeGroupToContainMembers(
+  group: FlowCanvasNode,
+  memberNodes: FlowCanvasNode[],
+): FlowCanvasNode {
+  const memberBounds = buildNodeBounds(memberNodes);
+  if (!memberBounds) {
+    return group;
+  }
+  const groupRect = getGroupRect(group);
+  const currentRight = groupRect.x + groupRect.width;
+  const currentBottom = groupRect.y + groupRect.height;
+  const requiredLeft = memberBounds.x - FLOW_GROUP_INNER_PADDING;
+  const requiredTop = memberBounds.y - FLOW_GROUP_INNER_PADDING;
+  const requiredRight = memberBounds.x + memberBounds.width + FLOW_GROUP_INNER_PADDING;
+  const requiredBottom = memberBounds.y + memberBounds.height + FLOW_GROUP_INNER_PADDING;
+  const nextX = Math.min(groupRect.x, requiredLeft);
+  const nextY = Math.min(groupRect.y, requiredTop);
+  const nextRight = Math.max(currentRight, requiredRight);
+  const nextBottom = Math.max(currentBottom, requiredBottom);
+  const nextWidth = Math.max(DEFAULT_FLOW_GROUP_WIDTH, nextRight - nextX);
+  const nextHeight = Math.max(DEFAULT_FLOW_GROUP_HEIGHT, nextBottom - nextY);
+
+  if (
+    nextX === group.position.x &&
+    nextY === group.position.y &&
+    nextWidth === groupRect.width &&
+    nextHeight === groupRect.height
+  ) {
+    return group;
+  }
+  return {
+    ...group,
+    position: {
+      x: nextX,
+      y: nextY,
+    },
+    data: {
+      ...group.data,
+      properties: {
+        ...group.data.properties,
+        width: nextWidth,
+        height: nextHeight,
+      },
+    },
+  };
+}
+
+function applyFlowGroupAutoBounds(nodes: FlowCanvasNode[]): FlowCanvasNode[] {
+  const groups = nodes.filter((node) => node.data.nodeType === 'group');
+  if (groups.length === 0) {
+    return nodes;
+  }
+  const realNodes = nodes.filter((node) => isRealFlowNodeType(node.data.nodeType));
+  const groupById = new Map<string, FlowCanvasNode>();
+  for (const group of groups) {
+    const memberNodes = realNodes.filter((node) => node.data.properties.groupId === group.id);
+    groupById.set(group.id, resizeGroupToContainMembers(group, memberNodes));
+  }
+  return nodes.map((node) => groupById.get(node.id) ?? node);
 }
 
 function getStageAxisDeltaByCode(
@@ -758,14 +820,21 @@ export function applyFlowDesignMembership(
   function resolveGroupForNode(node: FlowCanvasNode): FlowCanvasNode | undefined {
     const explicitGroupId = getNormalizedStageCode(node.data.properties.groupId);
     if (explicitGroupId) {
-      return adjustedGroupById.get(explicitGroupId) ?? originalGroupById.get(explicitGroupId);
+      const explicitGroup =
+        adjustedGroupById.get(explicitGroupId) ?? originalGroupById.get(explicitGroupId);
+      if (
+        explicitGroup &&
+        (!movedNodeIds.has(node.id) || pointInGroupBounds(getNodeCenter(node), explicitGroup))
+      ) {
+        return explicitGroup;
+      }
     }
     const center = getNodeCenter(node);
     const originalGroup = groups.find((group) => pointInGroupBounds(center, group));
     return originalGroup ? (adjustedGroupById.get(originalGroup.id) ?? originalGroup) : undefined;
   }
 
-  return nodes.map((node) => {
+  const nextNodes = nodes.map((node) => {
     if (node.data.nodeType === 'group') {
       return adjustedGroupById.get(node.id) ?? node;
     }
@@ -805,4 +874,5 @@ export function applyFlowDesignMembership(
       },
     };
   });
+  return applyFlowGroupAutoBounds(nextNodes);
 }

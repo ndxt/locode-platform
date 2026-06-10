@@ -7,6 +7,7 @@ import {
 } from './flow-document';
 import { flowDocumentToBackendFormat } from './flow-backend-format';
 import {
+  FLOW_GROUP_INNER_PADDING,
   FLOW_STAGE_INNER_PADDING,
   FLOW_STAGE_LANE_GAP,
   applyFlowDesignMembership,
@@ -486,6 +487,129 @@ describe('flow stage layout helpers', () => {
     );
   });
 
+  it('expands a group to keep inner padding around a newly added member', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 380, y: 260 },
+    });
+
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+    const nextGroup = nextNodes.find((node) => node.id === 'group-1');
+
+    expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.groupId).toBe('group-1');
+    expect(nextGroup?.data.properties.width).toBe(380 + 136 + FLOW_GROUP_INNER_PADDING - 100);
+    expect(nextGroup?.data.properties.height).toBe(260 + 58 + FLOW_GROUP_INNER_PADDING - 100);
+  });
+
+  it('expands a group outward when a member violates left or top padding', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 120,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 130, y: 110 },
+    });
+
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+    const nextGroup = nextNodes.find((node) => node.id === 'group-1');
+
+    expect(nextGroup?.position).toEqual({
+      x: 130 - FLOW_GROUP_INNER_PADDING,
+      y: 110 - FLOW_GROUP_INNER_PADDING,
+    });
+    expect(nextGroup?.data.properties.width).toBe(120 + 360 - (130 - FLOW_GROUP_INNER_PADDING));
+    expect(nextGroup?.data.properties.height).toBe(100 + 220 - (110 - FLOW_GROUP_INNER_PADDING));
+    expect(nextNodes.find((node) => node.id === 'inside')?.position).toEqual({ x: 130, y: 110 });
+  });
+
+  it('clears groupId when a moved member leaves its group instead of expanding forever', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 520, y: 120 },
+      properties: { groupId: 'group-1' },
+    });
+
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+    const nextGroup = nextNodes.find((node) => node.id === 'group-1');
+
+    expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.groupId).toBe('');
+    expect(nextGroup?.position).toEqual({ x: 100, y: 100 });
+    expect(nextGroup?.data.properties.width).toBe(360);
+    expect(nextGroup?.data.properties.height).toBe(220);
+  });
+
+  it('persists automatically expanded group size when converting graph to document', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 380, y: 260 },
+    });
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+
+    const nextDocument = flowGraphToDocument({
+      id: 'flow-group-size',
+      name: '分组尺寸',
+      attrs: { flowName: '分组尺寸' },
+      nodes: nextNodes,
+      edges: [],
+    });
+
+    expect(nextDocument.groups?.[0]?.width).toBe(380 + 136 + FLOW_GROUP_INNER_PADDING - 100);
+    expect(nextDocument.groups?.[0]?.height).toBe(260 + 58 + FLOW_GROUP_INNER_PADDING - 100);
+  });
+
   it('moves staged nodes by the stage delta after reordering lanes', () => {
     const node = createFlowCanvasNode({
       id: 'node-a',
@@ -536,7 +660,7 @@ describe('flow stage layout helpers', () => {
       'vertical',
     );
 
-    expect(nextNodes.find((node) => node.id === 'group-1')?.position.y).toBe(110);
+    expect(nextNodes.find((node) => node.id === 'group-1')?.position.y).toBe(98);
     expect(nextNodes.find((node) => node.id === 'inside-a')?.position.y).toBe(146);
     expect(nextNodes.find((node) => node.id === 'inside-a')?.data.properties.stageCode).toBe(
       'stage_b',
