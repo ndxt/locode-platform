@@ -107,7 +107,6 @@ adapter 分发规则：
 
 - `preview.admin-host`：order `10`，只处理 `list / refresh` mock 数据。
 - `locode.admin-host.placeholder`：order `20`，真实后台接口占位，返回“待接真实后台接口”。
-- `admin.mock-host`：order `1000`，插件内默认 mock；宿主注入时通常关闭。
 
 ## Runtime Context
 
@@ -138,7 +137,6 @@ Preview / Locode shell 当前通过 `apps/preview/src/features/admin` 接入：
 ```ts
 createAdminPlugin({
   hostAdapters: context.adapters.adminHost,
-  useMockHostAdapter: false,
   runtimeContext: context.adapters.adminRuntimeContext,
 });
 ```
@@ -162,7 +160,7 @@ createAdminPlugin({
 1. 在 `AdminPageModule.layout` 补齐查询字段、列和动作。
 2. 在宿主侧新增具体 adapter，按 `hostNamespace` 精确匹配。
 3. adapter 内只做接口映射和数据归一化。
-4. 页面组件继续使用通用 `AdminWorkbenchView` / `AdminPageContentShell`。
+4. 页面组件按具体业务独立实现，`AdminWorkbenchView` 只负责分发到对应业务视图。
 5. 验证该页面不触发 schema 保存、文件 dirty、设计器 undo/redo。
 
 ## 变更规则

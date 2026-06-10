@@ -455,7 +455,6 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     create: (context) =>
       createAdminPlugin({
         hostAdapters: context.adapters.adminHost,
-        useMockHostAdapter: false,
         runtimeContext: context.adapters.adminRuntimeContext,
       }),
   },

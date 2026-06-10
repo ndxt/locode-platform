@@ -192,19 +192,10 @@ export interface AdminListPaginationState {
   pageSize: number;
 }
 
-// ---------- Admin Page Content State ----------
-
-export type AdminPageContentState =
-  | { kind: 'empty'; title: string; description: string }
-  | { kind: 'loading'; title: string; description: string }
-  | { kind: 'error'; title: string; description: string }
-  | { kind: 'list'; data: AdminPageListData };
-
 // ---------- Admin Plugin ----------
 
 export interface CreateAdminPluginOptions {
   hostAdapters?: AdminHostAdapter[] | undefined;
-  useMockHostAdapter?: boolean | undefined;
   runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 

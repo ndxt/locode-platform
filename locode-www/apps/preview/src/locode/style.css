@@ -189,7 +189,7 @@
   font-size: 13px;
 }
 
-.locode-login-checkbox .ant-checkbox {
+.locode-login-checkbox .ant-checkbox:not(.ant-checkbox-checked) {
   background: #ffffff !important;
   border: none;
 }
