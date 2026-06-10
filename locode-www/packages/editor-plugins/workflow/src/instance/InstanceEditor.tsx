@@ -29,6 +29,8 @@ import { InstanceCanvas } from './InstanceCanvas';
 import '../styles/flow.css';
 import type { InstanceEditorProps } from '../types';
 
+type InstanceSelection = Exclude<FlowSelection, { kind: 'stage' }>;
+
 export function InstanceEditor({
   documentSchema,
   fileId,
@@ -47,7 +49,7 @@ export function InstanceEditor({
   const effectiveReadOnly = readOnly ?? true;
   const [nodes, setNodes] = useState<FlowCanvasNode[]>([]);
   const [edges, setEdges] = useState<FlowCanvasEdge[]>([]);
-  const [selectedElement, setSelectedElement] = useState<FlowSelection>({ kind: 'document' });
+  const [selectedElement, setSelectedElement] = useState<InstanceSelection>({ kind: 'document' });
   const [instanceDocument, setInstanceDocument] = useState<FlowDocumentSchema | null>(null);
   const [instanceProgressRecords, setInstanceProgressRecords] = useState<
     Map<string, FlowInstanceNodeRecord[]>
@@ -275,7 +277,7 @@ export function InstanceEditor({
   );
 
   const handleSelectElement = useCallback(
-    (selection: FlowSelection) => {
+    (selection: InstanceSelection) => {
       setSelectedElement(selection);
       if (selection.kind === 'document') {
         renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');

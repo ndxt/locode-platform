@@ -33,6 +33,10 @@ const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> =
   youli: Route,
 };
 
+function isFlowNodeType(type: unknown): type is FlowNodeType {
+  return typeof type === 'string' && type in FLOW_NODE_DEFINITION_BY_TYPE;
+}
+
 function shouldRenderTargetHandle(type: FlowNodeType): boolean {
   return type !== 'start';
 }
@@ -71,8 +75,12 @@ function renderSourceHandles(nodeType: FlowNodeType, sourceHandleIds: string[] |
 }
 
 export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
-  const definition = FLOW_NODE_DEFINITION_BY_TYPE[data.nodeType];
-  const Icon = NODE_ICONS[data.nodeType];
+  if (!isFlowNodeType(data.nodeType)) {
+    return null;
+  }
+  const nodeType = data.nodeType;
+  const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
+  const Icon = NODE_ICONS[nodeType];
   const isRouteNode = definition.group === 'route';
   const nodeCode = data.properties.nodeCode;
   const customNodeName =
@@ -81,15 +89,15 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
       : '';
   const originalNodeName = definition.label;
   const showOriginalNodeName = Boolean(customNodeName && customNodeName !== originalNodeName);
-  const issues = validateFlowNodeProperties(data.nodeType, data.properties);
+  const issues = validateFlowNodeProperties(nodeType, data.properties);
   const issueCount = issues.length;
 
   return (
     <div
-      className={`flow-node flow-node--${data.nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
+      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
     >
-      {shouldRenderTargetHandle(data.nodeType) ? (
+      {shouldRenderTargetHandle(nodeType) ? (
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
       ) : null}
       <div className="flow-node__icon">
@@ -106,7 +114,7 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
           <div className="flow-node__code">{nodeCode}</div>
         ) : null}
       </div>
-      {renderSourceHandles(data.nodeType, data.sourceHandleIds)}
+      {renderSourceHandles(nodeType, data.sourceHandleIds)}
       {issueCount > 0 ? (
         <FloatingTooltip label={issues[0]?.message ?? ''} placement="top">
           {(triggerProps) => (

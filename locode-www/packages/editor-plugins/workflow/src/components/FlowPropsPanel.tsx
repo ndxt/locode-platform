@@ -10,6 +10,8 @@ import { FlowRoleOptionsProvider } from './FlowRoleField';
 const noopAttrsChange = () => undefined;
 const noopNodePropertiesChange = () => undefined;
 const noopEdgePropertiesChange = () => undefined;
+const noopStageChange = () => undefined;
+const noopStageDelete = () => undefined;
 
 export function FlowPropsPanel({
   context,
@@ -61,6 +63,8 @@ export function FlowPropsPanel({
             onEdgePropertiesChange={
               inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
             }
+            onStageChange={inspectorState.onStageChange ?? noopStageChange}
+            onStageDelete={inspectorState.onStageDelete ?? noopStageDelete}
             onBranchRouteAdd={inspectorState.onBranchRouteAdd}
             onBranchRouteRemove={inspectorState.onBranchRouteRemove}
             variant="inspector"
@@ -80,13 +84,38 @@ export function FlowPropsPanel({
             onEdgePropertiesChange={
               inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
             }
+            onStageChange={inspectorState.onStageChange ?? noopStageChange}
+            onStageDelete={inspectorState.onStageDelete ?? noopStageDelete}
             onBranchRouteAdd={inspectorState.onBranchRouteAdd}
             onBranchRouteRemove={inspectorState.onBranchRouteRemove}
             variant="inspector"
           />
         </FlowRoleOptionsProvider>
       ) : null}
-      {!inspectorState.selectedNode && !inspectorState.selectedEdge ? (
+      {inspectorState.selectedStage ? (
+        <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
+          <FlowNodeConfigPanel
+            selectedStage={inspectorState.selectedStage}
+            document={document}
+            unitExpressionOptions={inspectorState.unitExpressionOptions}
+            readOnly={inspectorState.readOnly}
+            onNodePropertiesChange={
+              inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
+            }
+            onEdgePropertiesChange={
+              inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
+            }
+            onStageChange={inspectorState.onStageChange ?? noopStageChange}
+            onStageDelete={inspectorState.onStageDelete ?? noopStageDelete}
+            onBranchRouteAdd={inspectorState.onBranchRouteAdd}
+            onBranchRouteRemove={inspectorState.onBranchRouteRemove}
+            variant="inspector"
+          />
+        </FlowRoleOptionsProvider>
+      ) : null}
+      {!inspectorState.selectedNode &&
+      !inspectorState.selectedEdge &&
+      !inspectorState.selectedStage ? (
         <FlowConfigPanel
           attrs={attrs}
           attrsIssues={attrsIssues}

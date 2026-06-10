@@ -3,6 +3,8 @@ import type {
   FlowCanvasEdge,
   FlowCanvasNode,
   FlowDocumentEdge,
+  FlowDocumentGroup,
+  FlowDocumentGroupExit,
   FlowDocumentNode,
   FlowDocumentSchema,
   FlowNodeType,
@@ -21,6 +23,11 @@ import {
 import type { FlowGraphState } from './types';
 
 const FLOW_NODE_TYPE_SET = new Set<string>(FLOW_NODE_TYPES);
+const DEFAULT_FLOW_GROUP_WIDTH = 360;
+const DEFAULT_FLOW_GROUP_HEIGHT = 220;
+const DEFAULT_FLOW_STAGE_WIDTH = 280;
+const DEFAULT_FLOW_STAGE_HEIGHT = 260;
+const DEFAULT_FLOW_STAGE_COLORS = ['#2563eb', '#059669', '#d97706', '#db2777', '#7c3aed'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -35,6 +42,19 @@ function cloneRecordList<T extends Record<string, unknown>>(value: unknown): T[]
     return [];
   }
   return value.filter(isRecord).map((item) => ({ ...item }) as T);
+}
+
+function readFiniteNumber(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return fallback;
 }
 
 function resolveNodeType(value: unknown): FlowNodeType {
@@ -94,6 +114,7 @@ export function createDefaultFlowDocument(id = 'flow', name = '工作流程'): F
       flowName: name,
       expireOpt: 'O',
       flowDesc: '',
+      stageLayoutDirection: 'vertical' as const,
     },
     nodes: [
       createFlowDocumentNode('start-1', 'start', 120, 120, {
@@ -194,7 +215,72 @@ function normalizeDocumentEdge(rawEdge: unknown, index: number): FlowDocumentEdg
     startNodeId: sourceNodeId,
     endNodeId: targetNodeId,
     type: typeof rawEdge.type === 'string' ? rawEdge.type : 'customLine',
+    sourceHandle: typeof rawEdge.sourceHandle === 'string' ? rawEdge.sourceHandle : undefined,
+    targetHandle: typeof rawEdge.targetHandle === 'string' ? rawEdge.targetHandle : undefined,
     properties: cloneRecord(rawEdge.properties),
+  };
+}
+
+function normalizeDocumentGroupExit(rawExit: unknown, index: number): FlowDocumentGroupExit {
+  const exit = cloneRecord(rawExit);
+  const id = typeof exit.id === 'string' && exit.id.trim() ? exit.id.trim() : `exit-${index + 1}`;
+  return {
+    ...exit,
+    id,
+    name: typeof exit.name === 'string' ? exit.name : `出口 ${index + 1}`,
+    nodeId: typeof exit.nodeId === 'string' ? exit.nodeId : undefined,
+  };
+}
+
+function normalizeDocumentGroup(rawGroup: unknown, index: number): FlowDocumentGroup | null {
+  if (!isRecord(rawGroup)) {
+    return null;
+  }
+  const id =
+    typeof rawGroup.id === 'string' && rawGroup.id.trim()
+      ? rawGroup.id.trim()
+      : `group-${index + 1}`;
+  const exits = Array.isArray(rawGroup.exits) ? rawGroup.exits.map(normalizeDocumentGroupExit) : [];
+  return {
+    ...rawGroup,
+    id,
+    name:
+      typeof rawGroup.name === 'string' && rawGroup.name.trim()
+        ? rawGroup.name.trim()
+        : `分组 ${index + 1}`,
+    description: typeof rawGroup.description === 'string' ? rawGroup.description : '',
+    x: readFiniteNumber(rawGroup.x, 120 + index * 80),
+    y: readFiniteNumber(rawGroup.y, 120 + index * 80),
+    width: readFiniteNumber(rawGroup.width, DEFAULT_FLOW_GROUP_WIDTH),
+    height: readFiniteNumber(rawGroup.height, DEFAULT_FLOW_GROUP_HEIGHT),
+    entryNodeId: typeof rawGroup.entryNodeId === 'string' ? rawGroup.entryNodeId : undefined,
+    exits,
+  };
+}
+
+function normalizeFlowStage(rawStage: FlowStage, index: number): FlowStage {
+  const stageCode =
+    typeof rawStage.stageCode === 'string' && rawStage.stageCode.trim()
+      ? rawStage.stageCode.trim()
+      : `stage-${index + 1}`;
+  const stageName =
+    typeof rawStage.stageName === 'string' && rawStage.stageName.trim()
+      ? rawStage.stageName.trim()
+      : `阶段 ${index + 1}`;
+  return {
+    ...rawStage,
+    stageCode,
+    stageName,
+    stageColor:
+      typeof rawStage.stageColor === 'string' && rawStage.stageColor.trim()
+        ? rawStage.stageColor
+        : DEFAULT_FLOW_STAGE_COLORS[index % DEFAULT_FLOW_STAGE_COLORS.length],
+    laneX: readFiniteNumber(rawStage.laneX, 80 + index * DEFAULT_FLOW_STAGE_WIDTH),
+    laneWidth: readFiniteNumber(rawStage.laneWidth, DEFAULT_FLOW_STAGE_WIDTH),
+    laneY: readFiniteNumber(rawStage.laneY, 80 + index * DEFAULT_FLOW_STAGE_HEIGHT),
+    laneHeight: readFiniteNumber(rawStage.laneHeight, DEFAULT_FLOW_STAGE_HEIGHT),
+    laneOrder:
+      rawStage.laneOrder ?? rawStage.stageOrder ?? (Number.isFinite(index) ? index + 1 : 1),
   };
 }
 
@@ -225,6 +311,7 @@ export function normalizeFlowDocument(
   const attrs = {
     flowName: name,
     expireOpt: 'O',
+    stageLayoutDirection: 'vertical' as const,
     ...cloneRecord(input.attrs),
   };
   const rawNodes = Array.isArray(input.nodes) ? input.nodes : [];
@@ -236,9 +323,14 @@ export function normalizeFlowDocument(
     .map((edge, index) => normalizeDocumentEdge(edge, index))
     .filter((edge): edge is FlowDocumentEdge => Boolean(edge));
   const variables = cloneRecordList<FlowVariable>(input.variables);
-  const stages = cloneRecordList<FlowStage>(input.stages);
+  const stages = cloneRecordList<FlowStage>(input.stages).map(normalizeFlowStage);
   const roles = cloneRecordList<FlowRole>(input.roles);
   const organizes = cloneRecordList<FlowOrganize>(input.organizes);
+  const groups = Array.isArray(input.groups)
+    ? input.groups
+        .map((group, index) => normalizeDocumentGroup(group, index))
+        .filter((group): group is FlowDocumentGroup => Boolean(group))
+    : [];
 
   const document: FlowDocumentSchema = {
     id,
@@ -247,6 +339,7 @@ export function normalizeFlowDocument(
     attrs,
     nodes: nodes.length > 0 ? nodes : createDefaultFlowDocument(id, name).nodes,
     edges,
+    groups,
     variables,
     stages,
     roles,
@@ -257,6 +350,27 @@ export function normalizeFlowDocument(
     document.viewport = viewport;
   }
   return normalizeFlowBranchRoutes(document);
+}
+
+export function createFlowCanvasGroupNode(group: FlowDocumentGroup): FlowCanvasNode {
+  return {
+    id: group.id,
+    type: 'flowGroup',
+    position: { x: group.x, y: group.y },
+    data: {
+      nodeType: 'group',
+      label: group.name,
+      properties: {
+        name: group.name,
+        description: group.description ?? '',
+        width: group.width,
+        height: group.height,
+        entryNodeId: group.entryNodeId ?? '',
+        exits: group.exits.map((exit) => ({ ...exit })),
+      },
+    },
+    zIndex: 1,
+  };
 }
 
 export function createFlowCanvasNode(args: {
@@ -288,24 +402,29 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
   }
   const nodeById = new Map(document.nodes.map((node) => [node.id, node]));
   return {
-    nodes: document.nodes.map((node) => {
-      const canvasNode = createFlowCanvasNode({
-        id: node.id,
-        type: node.type,
-        position: { x: node.x, y: node.y },
-        properties: node.properties,
-      });
-      if (node.type !== 'branch') {
-        return canvasNode;
-      }
-      return {
-        ...canvasNode,
-        data: {
-          ...canvasNode.data,
-          sourceHandleIds: buildFlowBranchRouteHandleIds(outgoingEdgesByNodeId.get(node.id) ?? []),
-        },
-      };
-    }),
+    nodes: [
+      ...(document.groups ?? []).map(createFlowCanvasGroupNode),
+      ...document.nodes.map((node) => {
+        const canvasNode = createFlowCanvasNode({
+          id: node.id,
+          type: node.type,
+          position: { x: node.x, y: node.y },
+          properties: node.properties,
+        });
+        if (node.type !== 'branch') {
+          return canvasNode;
+        }
+        return {
+          ...canvasNode,
+          data: {
+            ...canvasNode.data,
+            sourceHandleIds: buildFlowBranchRouteHandleIds(
+              outgoingEdgesByNodeId.get(node.id) ?? [],
+            ),
+          },
+        };
+      }),
+    ],
     edges: document.edges.map((edge) => {
       const sourceNode = nodeById.get(edge.startNodeId);
       return {
@@ -313,9 +432,11 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
         type: 'flowEdge',
         source: edge.startNodeId,
         target: edge.endNodeId,
-        ...(sourceNode?.type === 'branch'
+        ...(sourceNode?.type === 'branch' && !edge.sourceHandle
           ? { sourceHandle: buildFlowBranchRouteHandleId(edge.id) }
           : {}),
+        ...(edge.sourceHandle ? { sourceHandle: edge.sourceHandle } : {}),
+        ...(edge.targetHandle ? { targetHandle: edge.targetHandle } : {}),
         label:
           typeof edge.properties.transName === 'string' ? edge.properties.transName : undefined,
         data: {
@@ -326,6 +447,7 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
         },
       };
     }),
+    stages: document.stages ?? [],
     ...(document.viewport ? { viewport: document.viewport } : {}),
   };
 }
@@ -353,6 +475,8 @@ export function flowGraphToDocument({
   roles?: FlowRole[] | undefined;
   organizes?: FlowOrganize[] | undefined;
 }): FlowDocumentSchema {
+  const realNodes = nodes.filter((node) => FLOW_NODE_TYPE_SET.has(node.data.nodeType));
+  const groupNodes = nodes.filter((node) => node.data.nodeType === 'group');
   return normalizeFlowBranchRoutes({
     id,
     name,
@@ -361,9 +485,9 @@ export function flowGraphToDocument({
       ...attrs,
       flowName: typeof attrs.flowName === 'string' && attrs.flowName.trim() ? attrs.flowName : name,
     },
-    nodes: nodes.map((node) => ({
+    nodes: realNodes.map((node) => ({
       id: node.id,
-      type: node.data.nodeType,
+      type: node.data.nodeType as FlowNodeType,
       x: Math.round(node.position.x),
       y: Math.round(node.position.y),
       properties: {
@@ -371,11 +495,35 @@ export function flowGraphToDocument({
         label: node.data.label,
       },
     })),
+    groups: groupNodes.map((node) => ({
+      id: node.id,
+      name:
+        typeof node.data.properties.name === 'string' && node.data.properties.name.trim()
+          ? node.data.properties.name.trim()
+          : node.data.label,
+      description:
+        typeof node.data.properties.description === 'string'
+          ? node.data.properties.description
+          : '',
+      x: Math.round(node.position.x),
+      y: Math.round(node.position.y),
+      width: readFiniteNumber(node.data.properties.width, DEFAULT_FLOW_GROUP_WIDTH),
+      height: readFiniteNumber(node.data.properties.height, DEFAULT_FLOW_GROUP_HEIGHT),
+      entryNodeId:
+        typeof node.data.properties.entryNodeId === 'string'
+          ? node.data.properties.entryNodeId
+          : undefined,
+      exits: Array.isArray(node.data.properties.exits)
+        ? node.data.properties.exits.map(normalizeDocumentGroupExit)
+        : [],
+    })),
     edges: edges.map((edge) => ({
       id: edge.id,
       startNodeId: edge.source,
       endNodeId: edge.target,
       type: 'customLine',
+      sourceHandle: edge.sourceHandle,
+      targetHandle: edge.targetHandle,
       properties: {
         ...(edge.data?.properties ?? {}),
         ...(typeof edge.label === 'string' && edge.label.trim()
@@ -384,7 +532,7 @@ export function flowGraphToDocument({
       },
     })),
     variables: variables ?? [],
-    stages: stages ?? [],
+    stages: (stages ?? []).map(normalizeFlowStage),
     roles: roles ?? [],
     organizes: organizes ?? [],
     ...(viewport ? { viewport } : {}),

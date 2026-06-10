@@ -35,12 +35,20 @@ import {
   buildFlowBranchRouteHandleId,
   prepareFlowBranchRoutesForPersist,
 } from '../flow-branch-routes';
+import {
+  applyFlowDesignMembership,
+  clearFlowStageCodeFromNodes,
+  getFlowStageCode,
+  getFlowStageLayoutDirection,
+  normalizeFlowStageLayouts,
+} from '../flow-stage-layout';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
   FlowContextSnapshot,
   FlowDocumentSchema,
   FlowSelection,
+  FlowStage,
 } from '../types';
 import { loadFlowContextSnapshot, subscribeFlowContextSnapshot } from './flow-context-data';
 import { FlowCanvas } from './FlowCanvas';
@@ -137,6 +145,7 @@ function stripVolatileFlowFields(document: FlowDocumentSchema): FlowDocumentSche
     attrs: document.attrs,
     nodes: document.nodes,
     edges: document.edges,
+    groups: document.groups ?? [],
     variables: document.variables ?? [],
     stages: document.stages ?? [],
     roles: document.roles ?? [],
@@ -156,6 +165,24 @@ function mergeFlowContext(
     roles: context.roles ?? [],
     organizes: context.organizes ?? [],
   });
+}
+
+function normalizeStageCode(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function buildStageHostPayload(stage: FlowStage): Omit<FlowStage, 'moduleId'> {
+  const payload: Omit<FlowStage, 'moduleId'> = {
+    stageCode: stage.stageCode,
+    stageName: stage.stageName,
+    stageOrder: stage.stageOrder,
+    timeLimit: stage.timeLimit,
+    expireOpt: stage.expireOpt,
+    warningParam: stage.warningParam,
+    expireCallApi: stage.expireCallApi,
+  };
+
+  return payload;
 }
 
 export function FlowEditor({
@@ -296,6 +323,7 @@ export function FlowEditor({
       nextEdges: FlowCanvasEdge[],
       nextAttrs: Record<string, unknown>,
       nextContext: FlowDocumentSchema = history.document,
+      nextStages?: FlowStage[] | undefined,
     ) => {
       const contextSource = remoteContextRef.current ?? nextContext;
       return stripVolatileFlowFields(
@@ -306,7 +334,7 @@ export function FlowEditor({
           nodes: nextNodes,
           edges: nextEdges,
           variables: contextSource.variables,
-          stages: contextSource.stages,
+          stages: nextStages ?? nextContext.stages ?? contextSource.stages,
           roles: contextSource.roles,
           organizes: contextSource.organizes,
           ...(history.document.viewport ? { viewport: history.document.viewport } : {}),
@@ -381,9 +409,27 @@ export function FlowEditor({
         ...history.document.attrs,
         ...patch,
       };
-      persistDocument(buildDocument(nodesRef.current, edgesRef.current, nextAttrs));
+      const shouldNormalizeStages = Object.prototype.hasOwnProperty.call(
+        patch,
+        'stageLayoutDirection',
+      );
+      if (!shouldNormalizeStages) {
+        persistDocument(buildDocument(nodesRef.current, edgesRef.current, nextAttrs));
+        return;
+      }
+      const nextStageDirection = getFlowStageLayoutDirection(nextAttrs.stageLayoutDirection);
+      const nextStages = normalizeFlowStageLayouts(
+        historyDocumentRef.current.stages ?? [],
+        nextStageDirection,
+      );
+      const nextNodes = applyFlowDesignMembership(nodesRef.current, nextStages, nextStageDirection);
+      nodesRef.current = nextNodes;
+      setNodes(nextNodes);
+      persistDocument(
+        buildDocument(nextNodes, edgesRef.current, nextAttrs, history.document, nextStages),
+      );
     },
-    [buildDocument, history.document.attrs, persistDocument],
+    [buildDocument, history.document, history.document.attrs, persistDocument],
   );
 
   const handleNodePropertiesChange = useCallback(
@@ -442,6 +488,123 @@ export function FlowEditor({
       persistDocument(buildDocument(nodesRef.current, nextEdges, history.document.attrs));
     },
     [buildDocument, history.document.attrs, persistDocument],
+  );
+
+  const handleStagesChange = useCallback(
+    (nextStages: FlowStage[], nextNodes: FlowCanvasNode[] = nodesRef.current) => {
+      nodesRef.current = nextNodes;
+      setNodes(nextNodes);
+      persistDocument(
+        buildDocument(
+          nextNodes,
+          edgesRef.current,
+          history.document.attrs,
+          history.document,
+          nextStages,
+        ),
+      );
+    },
+    [buildDocument, history.document, history.document.attrs, persistDocument],
+  );
+
+  const handleStageChange = useCallback(
+    (stageCode: string, patch: Record<string, unknown>) => {
+      const oldStageCode = normalizeStageCode(stageCode);
+      if (!oldStageCode) {
+        return;
+      }
+      const hasStageCodePatch = Object.prototype.hasOwnProperty.call(patch, 'stageCode');
+      const hasLanePatch =
+        Object.prototype.hasOwnProperty.call(patch, 'laneX') ||
+        Object.prototype.hasOwnProperty.call(patch, 'laneWidth') ||
+        Object.prototype.hasOwnProperty.call(patch, 'laneY') ||
+        Object.prototype.hasOwnProperty.call(patch, 'laneHeight');
+      const nextStageCode = hasStageCodePatch ? normalizeStageCode(patch.stageCode) : oldStageCode;
+      let nextStages = (historyDocumentRef.current.stages ?? []).map((stage) =>
+        getFlowStageCode(stage) === oldStageCode ? { ...stage, ...patch } : stage,
+      );
+      let nextNodes = nodesRef.current;
+      if (hasStageCodePatch && oldStageCode !== nextStageCode) {
+        nextNodes = nextNodes.map((node) => {
+          if (normalizeStageCode(node.data.properties.stageCode) !== oldStageCode) {
+            return node;
+          }
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              properties: {
+                ...node.data.properties,
+                stageCode: nextStageCode,
+              },
+            },
+          };
+        });
+      }
+      if (hasLanePatch) {
+        nextStages = normalizeFlowStageLayouts(
+          nextStages,
+          getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+        );
+        nextNodes = applyFlowDesignMembership(
+          nextNodes,
+          nextStages,
+          getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+        );
+      }
+      nodesRef.current = nextNodes;
+      setNodes(nextNodes);
+      if (hasStageCodePatch) {
+        setSelectedElement(
+          nextStageCode ? { kind: 'stage', stageCode: nextStageCode } : { kind: 'document' },
+        );
+      }
+      persistDocument(
+        buildDocument(
+          nextNodes,
+          edgesRef.current,
+          history.document.attrs,
+          history.document,
+          nextStages,
+        ),
+      );
+    },
+    [buildDocument, history.document, history.document.attrs, persistDocument],
+  );
+
+  const handleStageDelete = useCallback(
+    (stageCode: string) => {
+      const normalizedStageCode = normalizeStageCode(stageCode);
+      if (!normalizedStageCode) {
+        return;
+      }
+      const nextStages = (historyDocumentRef.current.stages ?? []).filter(
+        (stage) => getFlowStageCode(stage) !== normalizedStageCode,
+      );
+      const normalizedStages = normalizeFlowStageLayouts(
+        nextStages,
+        getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+      );
+      const clearedNodes = clearFlowStageCodeFromNodes(nodesRef.current, normalizedStageCode);
+      const nextNodes = applyFlowDesignMembership(
+        clearedNodes,
+        normalizedStages,
+        getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+      );
+      nodesRef.current = nextNodes;
+      setNodes(nextNodes);
+      setSelectedElement({ kind: 'document' });
+      persistDocument(
+        buildDocument(
+          nextNodes,
+          edgesRef.current,
+          history.document.attrs,
+          history.document,
+          normalizedStages,
+        ),
+      );
+    },
+    [buildDocument, history.document, history.document.attrs, persistDocument],
   );
 
   const handleBranchRouteAdd = useCallback(
@@ -543,6 +706,41 @@ export function FlowEditor({
     }
   }, []);
 
+  const syncFlowStagesWithHost = useCallback(async (nextDocument: FlowDocumentSchema) => {
+    const pluginContext = pluginContextRef.current;
+    if (!pluginContext?.commands?.execute) {
+      return;
+    }
+    const localStages = (nextDocument.stages ?? []).filter((stage) =>
+      normalizeStageCode(stage.stageCode),
+    );
+    if (localStages.length === 0) {
+      return;
+    }
+
+    let existingStages: FlowStage[];
+    try {
+      existingStages = await executeFlowHostCommand(
+        pluginContext,
+        FLOW_HOST_COMMAND_IDS.listStages,
+        undefined,
+      );
+    } catch {
+      return;
+    }
+
+    const existingStageCodes = new Set(
+      existingStages.map((stage) => normalizeStageCode(stage.stageCode)).filter(Boolean),
+    );
+    for (const stage of localStages) {
+      const stageCode = normalizeStageCode(stage.stageCode);
+      const commandId = existingStageCodes.has(stageCode)
+        ? FLOW_HOST_COMMAND_IDS.updateStage
+        : FLOW_HOST_COMMAND_IDS.createStage;
+      await executeFlowHostCommand(pluginContext, commandId, buildStageHostPayload(stage));
+    }
+  }, []);
+
   const notifyCreateInstanceContextWarning = useCallback((nextDocument: FlowDocumentSchema) => {
     const contextWarning = getFlowCreateInstanceContextWarning(nextDocument);
     if (contextWarning) {
@@ -562,11 +760,19 @@ export function FlowEditor({
       );
       const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
       validateSaveDocument(normalizedDocument);
+      await syncFlowStagesWithHost(normalizedDocument);
       documentContext.replaceDocument?.(normalizedDocument as unknown as Record<string, unknown>);
       history.markSaved();
       publishFlowDocument(fileId ?? normalizedDocument.id, normalizedDocument);
     });
-  }, [buildDocument, documentContext, fileId, history, validateSaveDocument]);
+  }, [
+    buildDocument,
+    documentContext,
+    fileId,
+    history,
+    syncFlowStagesWithHost,
+    validateSaveDocument,
+  ]);
 
   useEffect(() => {
     if (!documentContext) {
@@ -615,6 +821,7 @@ export function FlowEditor({
           );
           const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
           validateSaveDocument(normalizedDocument);
+          await syncFlowStagesWithHost(normalizedDocument);
           notifyCreateInstanceContextWarning(normalizedDocument);
           await flowAdapter.saveDocument(normalizedDocument);
         }
@@ -629,6 +836,7 @@ export function FlowEditor({
     flowAdapter,
     history,
     notifyCreateInstanceContextWarning,
+    syncFlowStagesWithHost,
     validateSaveDocument,
   ]);
 
@@ -639,6 +847,12 @@ export function FlowEditor({
   const selectedEdge =
     selectedElement.kind === 'edge'
       ? edges.find((edge) => edge.id === selectedElement.id)
+      : undefined;
+  const selectedStage =
+    selectedElement.kind === 'stage'
+      ? history.document.stages?.find(
+          (stage) => getFlowStageCode(stage) === selectedElement.stageCode,
+        )
       : undefined;
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
@@ -685,6 +899,7 @@ export function FlowEditor({
       document: history.document,
       selectedNode,
       selectedEdge,
+      selectedStage,
       unitExpressionOptions,
       mode: 'definition',
       readOnly: effectiveReadOnly,
@@ -695,6 +910,8 @@ export function FlowEditor({
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
       onEdgePropertiesChange: handleEdgePropertiesChange,
+      onStageChange: handleStageChange,
+      onStageDelete: handleStageDelete,
       onBranchRouteAdd: handleBranchRouteAdd,
       onBranchRouteRemove: handleBranchRouteRemove,
     });
@@ -709,12 +926,15 @@ export function FlowEditor({
     handleExportFlowImage,
     handleExportFlowJson,
     handleNodePropertiesChange,
+    handleStageChange,
+    handleStageDelete,
     history.document,
     nodes,
     edges,
     unitExpressionOptions,
     selectedEdge,
     selectedNode,
+    selectedStage,
   ]);
 
   const focusRequest = useFlowFocusRequest(flowStoreKey);
@@ -745,6 +965,10 @@ export function FlowEditor({
       <FlowCanvas
         nodes={nodes}
         edges={edges}
+        stages={history.document.stages ?? []}
+        stageLayoutDirection={getFlowStageLayoutDirection(
+          history.document.attrs.stageLayoutDirection,
+        )}
         selectedElement={selectedElement}
         focusNodeRequest={focusRequest}
         readOnly={effectiveReadOnly}
@@ -757,6 +981,7 @@ export function FlowEditor({
         }}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
+        onStagesChange={handleStagesChange}
         onGraphChange={handleGraphChange}
         onSelectElement={handleSelectElement}
       />

@@ -13,6 +13,7 @@ import {
   validateEdgeDeadlineProperties,
 } from './flow-validation';
 import { collectFlowBranchRouteIssues } from './flow-branch-routes';
+import { collectFlowGroupRouteIssues } from './flow-groups';
 
 const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';
 
@@ -92,6 +93,17 @@ export async function collectFlowDiagnostics(
         `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
         issue.message,
         createNodeAnchor(context.file.id, issue.branchNodeId, issue.field),
+      ),
+    );
+  }
+
+  for (const issue of collectFlowGroupRouteIssues(context.content)) {
+    diagnostics.push(
+      createDiagnostic(
+        context,
+        `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
+        issue.message,
+        createNodeAnchor(context.file.id, issue.groupId, issue.field),
       ),
     );
   }
