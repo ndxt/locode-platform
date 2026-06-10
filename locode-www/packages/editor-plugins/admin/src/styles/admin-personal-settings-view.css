@@ -9,6 +9,10 @@
   padding: 20px;
 }
 
+.personal-settings-page__right {
+  gap: 10px;
+}
+
 .personal-settings-page__profile-main {
   display: flex;
   flex-direction: column;
@@ -101,10 +105,6 @@
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.personal-settings-page__login-table {
-  margin-top: 20px;
 }
 
 .personal-settings-page__login-table.ant-table-wrapper {

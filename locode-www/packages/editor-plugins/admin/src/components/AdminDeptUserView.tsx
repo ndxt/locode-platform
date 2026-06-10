@@ -1388,7 +1388,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                 />
               </>
             ) : (
-              <Empty className="admin-empty admin-empty--large" />
+              <Empty className="admin-empty" />
             )}
           </div>
         </section>

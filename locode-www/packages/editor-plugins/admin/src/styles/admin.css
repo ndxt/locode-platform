@@ -1,5 +1,10 @@
+.ant-tabs .ant-tabs-nav {
+  margin: 0;
+}
+
 .ant-tabs .ant-tabs-tab {
   padding: 0 0 10px 0;
+  font-weight: 720;
 }
 
 .admin-page .ant-table-wrapper,
@@ -939,21 +944,16 @@
 }
 
 .admin-empty {
-  min-height: 100px;
+  margin: 15px;
+  padding: 15px;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  background: var(--bg-panel);
-  font-size: 13px;
-}
-
-.admin-empty--large {
-  flex: 1 1 auto;
-  margin: 18px;
-  border: 1px dashed var(--border-ide);
-  border-radius: 8px;
   background: var(--bg-canvas);
+  border-radius: 8px;
+  flex-direction: column;
 }
 
 .admin-view {

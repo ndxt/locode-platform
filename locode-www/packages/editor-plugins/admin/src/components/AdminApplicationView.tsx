@@ -940,7 +940,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               </div>
             </div>
           ) : (
-            <div className="admin-empty admin-empty--large">请选择左侧应用。</div>
+            <div className="admin-empty">请选择左侧应用。</div>
           )}
         </div>
       </AdminSplitPane>

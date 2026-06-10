@@ -538,7 +538,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
               </div>
             </div>
           ) : (
-            <div className="admin-empty admin-empty--large">暂无当前租户信息。</div>
+            <div className="admin-empty">暂无当前租户信息。</div>
           )}
         </div>
 

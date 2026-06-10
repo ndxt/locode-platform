@@ -2236,7 +2236,7 @@ export function AdminDictionaryView({
               </DndContext>
             </>
           ) : (
-            <div className="admin-empty admin-empty--large">暂无数据字典。</div>
+            <div className="admin-empty">暂无数据字典。</div>
           )}
         </div>
       </AdminSplitPane>

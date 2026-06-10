@@ -673,7 +673,7 @@ export function AdminPermissionExpressionView({
               </Form>
             </div>
           ) : (
-            <div className="admin-empty admin-empty--large">请选择左侧表达式。</div>
+            <div className="admin-empty">请选择左侧表达式。</div>
           )}
         </div>
       </AdminSplitPane>

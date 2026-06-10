@@ -24,7 +24,6 @@
 }
 
 .admin-system-unit-page__relation-empty {
-  min-height: 140px;
   border: 1px dashed var(--border-ide);
   border-radius: 8px;
   background: var(--bg-canvas);

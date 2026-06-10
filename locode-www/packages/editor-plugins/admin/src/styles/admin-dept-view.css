@@ -17,7 +17,7 @@
 }
 
 .admin-dept-unit-page__tree .admin-table-tree__title {
-  grid-template-columns: minmax(auto, 1fr) 110px 70px 60px;
+  grid-template-columns: minmax(auto, 1fr) 110px 70px 70px;
 }
 
 .admin-dept-unit-page__tree .admin-table-tree__code {
@@ -34,11 +34,6 @@
 .admin-dept-unit-page__content,
 .admin-dept-user-page__content {
   gap: 12px;
-}
-
-.admin-dept-unit-page__sub-title,
-.admin-dept-user-page__sub-title {
-  margin-top: 4px;
 }
 
 .admin-dept-unit-page__code,
@@ -62,4 +57,10 @@
 
 .admin-dept-user-page__descriptions {
   margin-bottom: 4px;
+}
+
+.admin-dept-unit-page__relation-empty {
+  border: 1px dashed var(--border-ide);
+  border-radius: 8px;
+  background: var(--bg-canvas);
 }

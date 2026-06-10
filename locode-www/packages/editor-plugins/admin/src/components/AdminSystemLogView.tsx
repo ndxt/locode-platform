@@ -655,7 +655,7 @@ export function AdminSystemLogView({
               )}
             </div>
           ) : (
-            <div className="admin-empty admin-empty--large">请选择左侧日志。</div>
+            <div className="admin-empty">请选择左侧日志。</div>
           )}
         </div>
       </AdminSplitPane>

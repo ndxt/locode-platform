@@ -961,7 +961,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               </Form>
             </div>
           ) : (
-            <div className="admin-empty admin-empty--large">请选择左侧租户。</div>
+            <div className="admin-empty">请选择左侧租户。</div>
           )}
         </div>
       </AdminSplitPane >

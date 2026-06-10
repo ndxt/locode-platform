@@ -2860,9 +2860,8 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
               />
             </div>
           ) : (
-            <Empty className="admin-empty admin-empty--large" />
+            <Empty className="admin-empty" />
           )}
-          <Empty className="admin-empty admin-empty--large" />
         </section>
       </AdminSplitPane>
       <Modal

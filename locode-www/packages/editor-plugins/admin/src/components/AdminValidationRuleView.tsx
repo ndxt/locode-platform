@@ -990,7 +990,7 @@ export function AdminValidationRuleView({
               </Form>
             </div>
           ) : (
-            <div className="admin-empty admin-empty--large">请选择左侧规则。</div>
+            <div className="admin-empty">请选择左侧规则。</div>
           )}
         </div>
       </AdminSplitPane>
