@@ -369,7 +369,7 @@ export function createFlowCanvasGroupNode(group: FlowDocumentGroup): FlowCanvasN
         exits: group.exits.map((exit) => ({ ...exit })),
       },
     },
-    zIndex: 1,
+    zIndex: 0,
   };
 }
 
@@ -389,6 +389,7 @@ export function createFlowCanvasNode(args: {
       label: getNodeLabel(args.type, properties),
       properties,
     },
+    zIndex: 10,
   };
 }
 

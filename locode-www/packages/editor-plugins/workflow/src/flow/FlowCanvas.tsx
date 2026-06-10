@@ -59,6 +59,7 @@ import type {
 import { FlowCanvasProvider } from './FlowCanvasContext';
 import { FlowEdge } from './FlowEdge';
 import { FlowEdgeContextMenu } from './FlowEdgeContextMenu';
+import { FlowGroupBackgroundLayer } from './FlowGroupBackgroundLayer';
 import { FlowGroupNodeView } from './FlowGroupNode';
 import { FlowNodeContextMenu } from './FlowNodeContextMenu';
 import { FlowNodeView } from './FlowNode';
@@ -1386,6 +1387,13 @@ function FlowCanvasInner({
             selectedElement.kind === 'stage' ? selectedElement.stageCode : undefined
           }
           readOnly={readOnly}
+        />
+        <FlowGroupBackgroundLayer
+          nodes={nodes}
+          viewport={viewport}
+          viewportWidth={viewportSize.width}
+          viewportHeight={viewportSize.height}
+          selectedGroupId={selectedElement.kind === 'node' ? selectedElement.id : undefined}
         />
         <ReactFlow
           className="flow-canvas__surface"
