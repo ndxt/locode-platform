@@ -1,0 +1,381 @@
+.locode-login-background {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.locode-login-background__vanta,
+.locode-login-background__overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.locode-login-background__overlay {
+  pointer-events: none;
+}
+
+.locode-login-background__vanta {
+  background:
+    radial-gradient(circle at 34% 24%, rgba(96, 165, 250, 0.14), transparent 38%),
+    radial-gradient(circle at 72% 68%, rgba(45, 212, 191, 0.12), transparent 42%),
+    linear-gradient(135deg, #f4f8fd 0%, #eaf0f8 46%, #dcebf7 100%);
+}
+
+.locode-login-background__overlay {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.24), transparent 32%),
+    linear-gradient(135deg, rgba(248, 250, 252, 0.2), rgba(226, 232, 240, 0.1));
+}
+
+.locode-login-dialog {
+  --bg-panel: #ffffff;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --border-ide: rgba(203, 213, 225, 0.82);
+  --primary: #1677ff;
+  display: flex;
+  flex-direction: column;
+  width: 400px;
+  overflow: hidden;
+  color: var(--text-primary);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0);
+  backdrop-filter: blur(10px) saturate(132%);
+  -webkit-backdrop-filter: blur(10px) saturate(132%);
+  border: 1px solid rgba(203, 213, 225, 0.62);
+  box-shadow: 0 22px 64px rgba(71, 85, 105, 0.2);
+}
+
+.locode-login-dialog input:-webkit-autofill,
+.locode-login-dialog input:-webkit-autofill:hover,
+.locode-login-dialog input:-webkit-autofill:focus,
+.locode-login-dialog input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 30px var(--bg-panel) inset !important;
+  -webkit-text-fill-color: var(--text-primary) !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.locode-login-dialog .ant-form-vertical .ant-form-item {
+  margin-bottom: 14px;
+}
+
+.locode-login-dialog .ant-form-vertical .ant-form-item-label {
+  padding: 0 0 4px;
+}
+
+.locode-login-dialog .ant-form-vertical .ant-form-item-label > label {
+  height: auto;
+}
+
+.locode-login-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(203, 213, 225, 0.56);
+  background: rgba(255, 255, 255, 0);
+}
+
+.locode-login-dialog__traffic-lights {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.locode-login-dialog__traffic-light {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.locode-login-dialog__traffic-light--red {
+  background: #ff5f56;
+}
+
+.locode-login-dialog__traffic-light--yellow {
+  background: #ffbd2e;
+}
+
+.locode-login-dialog__traffic-light--green {
+  background: #27c93f;
+}
+
+.locode-login-dialog__title {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.locode-login-dialog__title-spacer {
+  width: 48px;
+  flex: 0 0 48px;
+}
+
+.locode-login-dialog__scroll {
+  max-height: min(760px, calc(100vh - 96px));
+  overflow-y: auto;
+}
+
+.locode-login-dialog__body {
+  padding: 20px;
+}
+
+.locode-login-dialog__alert.ant-alert {
+  margin-bottom: 20px;
+  border-radius: 8px;
+}
+
+.locode-login-error-message {
+  color: #b42318;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.locode-login-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.locode-login-input.ant-input,
+.locode-login-input.ant-input-affix-wrapper,
+.locode-login-select.ant-select-single {
+  width: 100%;
+}
+
+.locode-login-input.ant-input,
+.locode-login-input.ant-input-affix-wrapper,
+.locode-login-select.ant-select-single {
+  height: 34px;
+  border-radius: 6px;
+  background: var(--bg-panel) !important;
+  border-color: var(--border-ide) !important;
+  color: var(--text-primary);
+}
+
+.locode-login-input.ant-input-affix-wrapper {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.locode-login-input.ant-input-affix-wrapper .ant-input-suffix {
+  gap: 8px;
+}
+
+.locode-login-input.ant-input-affix-wrapper .ant-input {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.locode-login-select.ant-select-single .ant-select-selector {
+  padding: 0 11px;
+}
+
+.locode-login-select.ant-select-single .ant-select-selection-item,
+.locode-login-select.ant-select-single .ant-select-selection-placeholder,
+.locode-login-select.ant-select-single .ant-select-selection-search-input {
+  line-height: 32px;
+}
+
+.locode-login-input.ant-input::placeholder,
+.locode-login-input.ant-input-affix-wrapper .ant-input::placeholder {
+  color: var(--text-secondary);
+}
+
+.locode-login-checkbox {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.locode-login-checkbox .ant-checkbox {
+  background: #ffffff !important;
+  border: none;
+}
+
+.locode-login-button.ant-btn {
+  height: 34px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.locode-login-button--code.ant-btn {
+  min-width: 108px;
+}
+
+.locode-login-button--secondary.ant-btn:not(:disabled) {
+  background: #ffffff !important;
+  border-color: rgba(148, 163, 184, 0.4) !important;
+  color: #111827 !important;
+}
+
+.locode-login-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.locode-login-link--agreement {
+  margin-left: 4px;
+  text-decoration: underline;
+}
+
+.locode-login-entry-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.locode-login-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-ide);
+  margin-bottom: 14px;
+}
+
+.locode-login-tab {
+  flex: 1;
+  height: 36px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin: 0;
+  padding: 0;
+}
+
+.locode-login-tab.is-active {
+  border-bottom-color: var(--primary);
+  color: var(--primary);
+}
+
+.locode-login-verify-suffix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.locode-login-verify-suffix.is-sent,
+.locode-login-verify-suffix[aria-disabled='true'] {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+.locode-login-verify-suffix.is-loading {
+  cursor: progress;
+}
+
+.locode-login-verify-modal-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.locode-login-verify-modal {
+  --bg-panel: #ffffff;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --border-ide: #d0d7de;
+  --primary: #1677ff;
+}
+
+.locode-login-verify-modal .ant-modal-container {
+  background: #fff;
+}
+
+.locode-login-verify-modal .ant-modal-content {
+  background: #ffffff;
+  border: 1px solid rgba(208, 215, 222, 0.9);
+  border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
+}
+
+.locode-login-verify-modal .ant-modal-header,
+.locode-login-verify-modal .ant-modal-body {
+  background: transparent;
+}
+
+.locode-login-verify-modal .ant-modal-title {
+  color: #111827;
+}
+
+.locode-login-verify-modal .ant-modal-close {
+  color: #6b7280;
+}
+
+.locode-login-verify-modal .ant-modal-close:hover {
+  color: #111827;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.locode-login-button--modal-send.ant-btn {
+  min-width: 72px;
+}
+
+.locode-login-verify-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+}
+
+.locode-login-form-item--verify {
+  margin-bottom: 18px !important;
+}
+
+.locode-login-form-item--checkbox {
+  margin-bottom: 14px !important;
+}
+
+.locode-login-submit-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.locode-login-submit-row .ant-btn {
+  width: 100%;
+}
+
+.locode-login-captcha-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.locode-login-captcha-image {
+  height: 100%;
+  object-fit: contain;
+}
+
+.locode-login-captcha-fallback {
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+}

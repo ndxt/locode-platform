@@ -38,15 +38,19 @@ vi.mock('@shenbi/editor-ui', () => ({
 }));
 
 vi.mock('../../../preview/src/locode/LocodeLoginBackground', () => ({
-  LocodeLoginBackground: (props: { themeMode?: string }) => (
-    <div data-testid="login-background" data-theme-mode={props.themeMode} />
-  ),
+  LocodeLoginBackground: () => <div data-testid="login-background" />,
 }));
 
 vi.mock('../../../preview/src/locode/LocodeLoginDialog', () => ({
-  LocodeLoginDialog: (props: { themeMode?: string }) => (
-    <div data-testid="login-dialog" data-theme-mode={props.themeMode} />
-  ),
+  LocodeLoginDialog: () => <div data-testid="login-dialog" />,
+}));
+
+vi.mock('../../../preview/src/locode/LocodeRegisterDialog', () => ({
+  LocodeRegisterDialog: () => <div data-testid="register-dialog" />,
+}));
+
+vi.mock('../../../preview/src/locode/LocodeRecoverDialog', () => ({
+  LocodeRecoverDialog: () => <div data-testid="forgot-dialog" />,
 }));
 
 vi.mock('./auth', () => ({
@@ -111,7 +115,11 @@ function createAuth(topUnit?: string) {
     ldapDirectories: [],
     ldapDirectoriesLoading: false,
     loadCaptcha: vi.fn(),
+    loadFreshCaptcha: vi.fn(),
     login: vi.fn(),
+    sendVerifyCode: vi.fn(),
+    register: vi.fn(),
+    resetPassword: vi.fn(),
     logout: vi.fn(),
   };
 }
@@ -124,7 +132,11 @@ function createUnauthenticatedAuth() {
     ldapDirectories: [],
     ldapDirectoriesLoading: false,
     loadCaptcha: vi.fn(),
+    loadFreshCaptcha: vi.fn(),
     login: vi.fn(),
+    sendVerifyCode: vi.fn(),
+    register: vi.fn(),
+    resetPassword: vi.fn(),
     logout: vi.fn(),
   };
 }
@@ -544,7 +556,56 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
-  it('uses the cached dark workbench theme for the login dialog', async () => {
+  it('routes unauthenticated dialog state through the host and restores the login name after register', async () => {
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onOpenRegister).toBeTypeOf('function');
+      expect(dialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
+    });
+
+    const loginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      loginDialogOptions.content.props.onOpenRegister();
+    });
+
+    await waitForAssertion(() => {
+      const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(registerDialogOptions.content.props.onSendVerifyCode).toBe(mocks.auth.sendVerifyCode);
+      expect(registerDialogOptions.content.props.onSubmit).toBe(mocks.auth.register);
+      expect(registerDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      registerDialogOptions.content.props.onReturnToLogin({ loginName: 'zhangsan' });
+    });
+
+    await waitForAssertion(() => {
+      const nextLoginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(nextLoginDialogOptions.content.props.initialUsername).toBe('zhangsan');
+      expect(nextLoginDialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
+    });
+
+    await act(async () => {
+      const nextLoginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      nextLoginDialogOptions.content.props.onOpenForgotPassword();
+    });
+
+    await waitForAssertion(() => {
+      const forgotDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(forgotDialogOptions.content.props.onSendVerifyCode).toBe(mocks.auth.sendVerifyCode);
+      expect(forgotDialogOptions.content.props.onSubmit).toBe(mocks.auth.resetPassword);
+      expect(forgotDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await host.unmount();
+  });
+
+  it('keeps the auth dialog background fixed to light even with cached dark preferences', async () => {
     window.localStorage.setItem(
       'locode2_store',
       JSON.stringify({
@@ -562,18 +623,15 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(mocks.custom).toHaveBeenCalledWith(
         expect.objectContaining({
-          maskStyle: expect.objectContaining({ background: '#07111f' }),
+          maskStyle: expect.objectContaining({ background: '#eaf0f8' }),
         }),
       );
     });
-    const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
-    expect(dialogOptions.content.props.themeMode).toBe('dark');
-    expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
 
     await host.unmount();
   });
 
-  it('uses the indexedDB dark workbench theme for the login dialog', async () => {
+  it('keeps the auth dialog background fixed to light even with indexedDB dark preferences', async () => {
     mocks.indexedDBPreferences = { theme: 'dark' };
     mocks.auth = createUnauthenticatedAuth();
 
@@ -581,15 +639,13 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
-      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
-      expect(dialogOptions.content.props.themeMode).toBe('dark');
-      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
     });
 
     await host.unmount();
   });
 
-  it('keeps the explicit light document theme before persisted dark preferences', async () => {
+  it('keeps the auth dialog background fixed to light for explicit light document theme', async () => {
     document.documentElement.className = 'theme-light';
     mocks.indexedDBPreferences = { theme: 'dark' };
     mocks.auth = createUnauthenticatedAuth();
@@ -599,20 +655,20 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
       expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
-      expect(dialogOptions.content.props.themeMode).toBe('light');
-      expect(dialogOptions.maskContent.props.themeMode).toBe('light');
     });
 
     await host.unmount();
   });
 
-  it('syncs the login dialog theme when the document theme class changes', async () => {
+  it('keeps the auth dialog background fixed to light when the document theme class changes', async () => {
     mocks.auth = createUnauthenticatedAuth();
 
     const host = await renderHost(createContext());
 
     await waitForAssertion(() => {
-      expect(mocks.custom.mock.calls.at(-1)?.[0].content.props.themeMode).toBe('light');
+      expect(mocks.custom.mock.calls.at(-1)?.[0].maskStyle).toEqual(
+        expect.objectContaining({ background: '#eaf0f8' }),
+      );
     });
 
     await act(async () => {
@@ -621,9 +677,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
-      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
-      expect(dialogOptions.content.props.themeMode).toBe('dark');
-      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
     });
 
     await host.unmount();
