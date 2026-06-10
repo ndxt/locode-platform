@@ -34,6 +34,7 @@ import {
   getFlowStageLayoutDirection,
   moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
+  resizeFlowStageLayout,
 } from '../flow-stage-layout';
 import { exportFlowCanvasImage } from '../flow-export';
 import type {
@@ -1077,10 +1078,10 @@ function FlowCanvasInner({
       if (readOnly) {
         return;
       }
-      const nextStages = normalizeFlowStageLayouts(
-        stagesRef.current.map((stage) =>
-          getFlowStageCode(stage) === stageCode ? { ...stage, ...patch } : stage,
-        ),
+      const nextStages = resizeFlowStageLayout(
+        stagesRef.current,
+        stageCode,
+        patch,
         stageDirection,
       );
       const previousNodes = nodesRef.current;

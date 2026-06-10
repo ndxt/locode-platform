@@ -13,8 +13,9 @@ const DEFAULT_FLOW_GROUP_WIDTH = 360;
 const DEFAULT_FLOW_GROUP_HEIGHT = 220;
 const DEFAULT_FLOW_STAGE_WIDTH = 280;
 const DEFAULT_FLOW_STAGE_HEIGHT = 260;
-export const FLOW_STAGE_LANE_GAP = 24;
+export const FLOW_STAGE_LANE_GAP = 0;
 export const FLOW_STAGE_INNER_PADDING = 48;
+const FLOW_STAGE_OUTSIDE_GAP = 24;
 
 interface StageEntry {
   stage: FlowStage;
@@ -105,6 +106,69 @@ function getSortedStageEntries(stages: FlowStage[]): StageEntry[] {
   return stages
     .map((stage, index) => ({ stage, index, laneOrder: getStageLaneOrder(stage, index) }))
     .sort((left, right) => left.laneOrder - right.laneOrder || left.index - right.index);
+}
+
+function getStageAxisStart(
+  stage: FlowStage,
+  index: number,
+  direction: FlowStageLayoutDirection,
+): number {
+  return direction === 'horizontal' ? getStageLaneX(stage, index) : getStageLaneY(stage, index);
+}
+
+function hasExplicitLayoutOrder(stage: FlowStage): boolean {
+  const value = stage.laneOrder ?? stage.stageOrder;
+  return typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
+}
+
+function getVisualStageEntries(
+  stages: FlowStage[],
+  direction: FlowStageLayoutDirection,
+): StageEntry[] {
+  return stages
+    .map((stage, index) => ({ stage, index, laneOrder: getStageLaneOrder(stage, index) }))
+    .sort((left, right) => {
+      const axisDelta =
+        getStageAxisStart(left.stage, left.index, direction) -
+        getStageAxisStart(right.stage, right.index, direction);
+      return axisDelta || left.laneOrder - right.laneOrder || left.index - right.index;
+    });
+}
+
+function shouldStabilizeStageOrder(
+  stages: FlowStage[],
+  direction: FlowStageLayoutDirection,
+): boolean {
+  if (stages.length <= 1) {
+    return false;
+  }
+  const rawOrders = stages.map((stage, index) =>
+    hasExplicitLayoutOrder(stage) ? getStageLaneOrder(stage, index) : undefined,
+  );
+  const orderSet = new Set(rawOrders.filter((value): value is number => typeof value === 'number'));
+  if (rawOrders.some((value) => value === undefined) || orderSet.size !== rawOrders.length) {
+    return true;
+  }
+  const orderIndexes = getSortedStageEntries(stages).map((entry) => entry.index);
+  const visualIndexes = getVisualStageEntries(stages, direction).map((entry) => entry.index);
+  return orderIndexes.some((index, orderIndex) => index !== visualIndexes[orderIndex]);
+}
+
+function stabilizeStageOrder(
+  stages: FlowStage[],
+  direction: FlowStageLayoutDirection,
+): FlowStage[] {
+  if (!shouldStabilizeStageOrder(stages, direction)) {
+    return stages;
+  }
+  const laneOrderByIndex = new Map<number, number>();
+  getVisualStageEntries(stages, direction).forEach((entry, index) => {
+    laneOrderByIndex.set(entry.index, index + 1);
+  });
+  return stages.map((stage, index) => ({
+    ...stage,
+    laneOrder: laneOrderByIndex.get(index) ?? getStageLaneOrder(stage, index),
+  }));
 }
 
 function getStageEntryByCode(entries: StageEntry[]): Map<string, StageEntry> {
@@ -249,13 +313,13 @@ function getStageRectOutsideDelta(
 ): { x: number; y: number } {
   const range = getStageAxisRange(entry, direction);
   if (direction === 'horizontal') {
-    const beforeX = range.start - FLOW_STAGE_LANE_GAP - rect.width;
-    const afterX = range.end + FLOW_STAGE_LANE_GAP;
+    const beforeX = range.start - FLOW_STAGE_OUTSIDE_GAP - rect.width;
+    const afterX = range.end + FLOW_STAGE_OUTSIDE_GAP;
     const nextX = Math.abs(beforeX - rect.x) <= Math.abs(afterX - rect.x) ? beforeX : afterX;
     return { x: nextX - rect.x, y: 0 };
   }
-  const beforeY = range.start - FLOW_STAGE_LANE_GAP - rect.height;
-  const afterY = range.end + FLOW_STAGE_LANE_GAP;
+  const beforeY = range.start - FLOW_STAGE_OUTSIDE_GAP - rect.height;
+  const afterY = range.end + FLOW_STAGE_OUTSIDE_GAP;
   const nextY = Math.abs(beforeY - rect.y) <= Math.abs(afterY - rect.y) ? beforeY : afterY;
   return { x: 0, y: nextY - rect.y };
 }
@@ -279,7 +343,7 @@ function getStageAxisDeltaByCode(
   direction: FlowStageLayoutDirection,
 ): Map<string, StageAxisDelta> {
   const previousEntriesByCode = getStageEntryByCode(
-    getSortedStageEntries(normalizeFlowStageLayouts(previousStages, direction)),
+    getSortedStageEntries(stabilizeStageOrder(previousStages, direction)),
   );
   const nextEntriesByCode = getStageEntryByCode(
     getSortedStageEntries(normalizeFlowStageLayouts(nextStages, direction)),
@@ -307,9 +371,7 @@ function findGroupStageCode(
   previousStages: FlowStage[],
   direction: FlowStageLayoutDirection,
 ): string {
-  const previousEntries = getSortedStageEntries(
-    normalizeFlowStageLayouts(previousStages, direction),
-  );
+  const previousEntries = getSortedStageEntries(stabilizeStageOrder(previousStages, direction));
   const stageEntry = findStageEntryForPoint(
     previousEntries,
     getGroupCenter(group),
@@ -453,6 +515,48 @@ export function normalizeFlowStageLayouts(
       laneOrder: sortedIndex + 1,
     };
   });
+}
+
+export function resizeFlowStageLayout(
+  stages: FlowStage[],
+  stageCode: string,
+  patch: Record<string, unknown>,
+  direction: FlowStageLayoutDirection,
+): FlowStage[] {
+  const normalizedStageCode = stageCode.trim();
+  const stableStages = stabilizeStageOrder(stages, direction);
+  const patchedStages = stableStages.map((stage) =>
+    normalizedStageCode && getFlowStageCode(stage) === normalizedStageCode
+      ? { ...stage, ...patch }
+      : stage,
+  );
+  const nextStageByIndex = new Map<number, FlowStage>();
+  let nextAxisStart: number | undefined;
+  getSortedStageEntries(patchedStages).forEach(({ stage, index }, sortedIndex) => {
+    const laneOrder = stage.laneOrder ?? stage.stageOrder ?? sortedIndex + 1;
+    if (direction === 'horizontal') {
+      const laneWidth = getStageLaneWidth(stage);
+      const laneX = nextAxisStart ?? getStageLaneX(stage, index);
+      nextAxisStart = laneX + laneWidth + FLOW_STAGE_LANE_GAP;
+      nextStageByIndex.set(index, {
+        ...stage,
+        laneX,
+        laneWidth,
+        laneOrder,
+      });
+      return;
+    }
+    const laneHeight = getStageLaneHeight(stage);
+    const laneY = nextAxisStart ?? getStageLaneY(stage, index);
+    nextAxisStart = laneY + laneHeight + FLOW_STAGE_LANE_GAP;
+    nextStageByIndex.set(index, {
+      ...stage,
+      laneY,
+      laneHeight,
+      laneOrder,
+    });
+  });
+  return patchedStages.map((stage, index) => nextStageByIndex.get(index) ?? stage);
 }
 
 export function reorderFlowStageLayouts(

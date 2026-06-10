@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Columns3, Trash2 } from 'lucide-react';
+import { Columns3, Hand, Trash2 } from 'lucide-react';
 import type { FlowStage, FlowStageLayoutDirection, FlowViewport } from '../types';
 import {
   getFlowStageCode,
@@ -27,8 +27,9 @@ interface FlowStageLaneLayerProps {
 }
 
 interface StageDragState {
-  kind: 'move' | 'resize';
+  kind: 'reorder' | 'resize';
   stageCode: string;
+  pointerId: number;
   startClientX: number;
   startClientY: number;
   startLaneX: number;
@@ -40,6 +41,7 @@ interface StageDragState {
   startStages: FlowStage[];
   hasDragged: boolean;
   previewStages: FlowStage[] | null;
+  resizePatch?: Partial<Record<'laneX' | 'laneY' | 'laneWidth' | 'laneHeight', number>> | undefined;
 }
 
 function getStageName(stage: FlowStage, index: number): string {
@@ -86,6 +88,13 @@ function getStageAccentColor(color: string): string {
   return `rgb(${Math.round(red * 0.46)}, ${Math.round(green * 0.46)}, ${Math.round(blue * 0.46)})`;
 }
 
+function setGlobalStageDragging(active: boolean): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  document.body.classList.toggle('flow-stage-dragging', active);
+}
+
 export function FlowStageLaneLayer({
   layer = 'controls',
   stages,
@@ -102,6 +111,14 @@ export function FlowStageLaneLayer({
   onStageDelete,
 }: FlowStageLaneLayerProps) {
   const dragStateRef = useRef<StageDragState | null>(null);
+  const draftFrameRef = useRef<number | null>(null);
+  const previewFrameRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<{
+    stageCode: string;
+    patch: Partial<Record<'laneX' | 'laneY' | 'laneWidth' | 'laneHeight', number>>;
+  } | null>(null);
+  const pendingPreviewRef = useRef<FlowStage[] | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [draftLayout, setDraftLayout] = useState<
     Record<string, Partial<Record<'laneX' | 'laneY' | 'laneWidth' | 'laneHeight', number>>>
   >({});
@@ -115,9 +132,59 @@ export function FlowStageLaneLayer({
   );
 
   useEffect(() => {
+    const flushDraftLayout = () => {
+      const pendingDraft = pendingDraftRef.current;
+      pendingDraftRef.current = null;
+      draftFrameRef.current = null;
+      if (!pendingDraft) {
+        return;
+      }
+      setDraftLayout((current) => ({
+        ...current,
+        [pendingDraft.stageCode]: pendingDraft.patch,
+      }));
+    };
+
+    const scheduleDraftLayout = (
+      stageCode: string,
+      patch: Partial<Record<'laneX' | 'laneY' | 'laneWidth' | 'laneHeight', number>>,
+    ) => {
+      pendingDraftRef.current = { stageCode, patch };
+      if (draftFrameRef.current !== null) {
+        return;
+      }
+      draftFrameRef.current = window.requestAnimationFrame(flushDraftLayout);
+    };
+
+    const scheduleStagePreview = (nextStages: FlowStage[]) => {
+      pendingPreviewRef.current = nextStages;
+      if (previewFrameRef.current !== null) {
+        return;
+      }
+      previewFrameRef.current = window.requestAnimationFrame(() => {
+        const pendingPreview = pendingPreviewRef.current;
+        pendingPreviewRef.current = null;
+        previewFrameRef.current = null;
+        if (pendingPreview) {
+          onStagePreviewChange?.(pendingPreview);
+        }
+      });
+    };
+
+    const cancelFrame = (frameRef: React.MutableRefObject<number | null>) => {
+      if (frameRef.current === null) {
+        return;
+      }
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    };
+
     const handlePointerMove = (event: PointerEvent) => {
       const dragState = dragStateRef.current;
       if (!dragState) {
+        return;
+      }
+      if (event.pointerId !== dragState.pointerId) {
         return;
       }
       const deltaX = (event.clientX - dragState.startClientX) / dragState.zoom;
@@ -125,7 +192,7 @@ export function FlowStageLaneLayer({
       if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) {
         dragState.hasDragged = true;
       }
-      if (dragState.kind === 'move') {
+      if (dragState.kind === 'reorder') {
         const draggedAxisCenter =
           dragState.direction === 'horizontal'
             ? dragState.startLaneX + deltaX + dragState.startLaneWidth / 2
@@ -137,45 +204,61 @@ export function FlowStageLaneLayer({
           dragState.direction,
         );
         dragState.previewStages = nextStages;
-        onStagePreviewChange?.(nextStages);
+        scheduleStagePreview(nextStages);
         return;
       }
       const nextPatch =
         dragState.direction === 'horizontal'
           ? { laneWidth: Math.max(80, Math.round(dragState.startLaneWidth + deltaX)) }
           : { laneHeight: Math.max(80, Math.round(dragState.startLaneHeight + deltaY)) };
-      setDraftLayout((current) => ({
-        ...current,
-        [dragState.stageCode]: nextPatch,
-      }));
+      dragState.resizePatch = nextPatch;
+      scheduleDraftLayout(dragState.stageCode, nextPatch);
     };
 
-    const handlePointerUp = () => {
+    const handlePointerUp = (event: PointerEvent) => {
       const dragState = dragStateRef.current;
       if (!dragState) {
         return;
       }
+      if (event.pointerId !== dragState.pointerId) {
+        return;
+      }
       dragStateRef.current = null;
-      if (dragState.kind === 'move') {
+      setIsDragging(false);
+      setGlobalStageDragging(false);
+      if (dragState.kind === 'reorder') {
+        cancelFrame(previewFrameRef);
+        pendingPreviewRef.current = null;
         onStagePreviewChange?.(null);
         if (dragState.hasDragged && dragState.previewStages) {
           onStageReorder?.(dragState.previewStages);
         }
         return;
       }
+      cancelFrame(draftFrameRef);
+      pendingDraftRef.current = null;
       setDraftLayout((current) => {
-        const nextPatch = current[dragState.stageCode];
         const next = { ...current };
         delete next[dragState.stageCode];
-        if (nextPatch && onStageChange) {
-          onStageChange(dragState.stageCode, nextPatch);
-        }
         return next;
       });
+      if (dragState.resizePatch && onStageChange) {
+        onStageChange(dragState.stageCode, dragState.resizePatch);
+      }
     };
 
-    const handlePointerCancel = () => {
+    const handlePointerCancel = (event: PointerEvent) => {
+      const dragState = dragStateRef.current;
+      if (dragState && event.pointerId !== dragState.pointerId) {
+        return;
+      }
       dragStateRef.current = null;
+      setIsDragging(false);
+      setGlobalStageDragging(false);
+      cancelFrame(draftFrameRef);
+      cancelFrame(previewFrameRef);
+      pendingDraftRef.current = null;
+      pendingPreviewRef.current = null;
       setDraftLayout({});
       onStagePreviewChange?.(null);
     };
@@ -187,6 +270,9 @@ export function FlowStageLaneLayer({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
+      cancelFrame(draftFrameRef);
+      cancelFrame(previewFrameRef);
+      setGlobalStageDragging(false);
     };
   }, [onStageChange, onStagePreviewChange, onStageReorder]);
 
@@ -196,7 +282,9 @@ export function FlowStageLaneLayer({
 
   return (
     <div
-      className={`flow-stage-layer flow-stage-layer--${layer}`}
+      className={`flow-stage-layer flow-stage-layer--${layer}${
+        isDragging ? ' flow-stage-layer--dragging' : ''
+      }`}
       style={{ width: viewportWidth, height: viewportHeight }}
       aria-hidden={layer === 'body'}
     >
@@ -251,24 +339,6 @@ export function FlowStageLaneLayer({
                   event.preventDefault();
                   event.stopPropagation();
                   onSelectStage?.(stageCode);
-                  if (readOnly) {
-                    return;
-                  }
-                  dragStateRef.current = {
-                    kind: 'move',
-                    stageCode,
-                    startClientX: event.clientX,
-                    startClientY: event.clientY,
-                    startLaneX: laneX,
-                    startLaneY: laneY,
-                    startLaneWidth: resolvedLaneWidth,
-                    startLaneHeight: resolvedLaneHeight,
-                    zoom,
-                    direction,
-                    startStages: stages,
-                    hasDragged: false,
-                    previewStages: null,
-                  };
                 }}
                 onClick={(event) => {
                   event.preventDefault();
@@ -288,20 +358,17 @@ export function FlowStageLaneLayer({
             {layer === 'controls' && !readOnly ? (
               <button
                 type="button"
-                className={`flow-stage-lane__resize flow-stage-lane__resize--${direction} nopan`}
-                title={direction === 'vertical' ? '调整阶段高度' : '调整阶段宽度'}
-                aria-label={
-                  direction === 'vertical'
-                    ? `调整阶段 ${getStageName(stage, index)} 高度`
-                    : `调整阶段 ${getStageName(stage, index)} 宽度`
-                }
+                className="flow-stage-lane__reorder nopan"
+                title="拖拽调整阶段顺序"
+                aria-label={`拖拽调整阶段 ${getStageName(stage, index)} 顺序`}
                 onPointerDown={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
                   onSelectStage?.(stageCode);
                   dragStateRef.current = {
-                    kind: 'resize',
+                    kind: 'reorder',
                     stageCode,
+                    pointerId: event.pointerId,
                     startClientX: event.clientX,
                     startClientY: event.clientY,
                     startLaneX: laneX,
@@ -314,6 +381,48 @@ export function FlowStageLaneLayer({
                     hasDragged: false,
                     previewStages: null,
                   };
+                  setIsDragging(true);
+                  setGlobalStageDragging(true);
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+              >
+                <Hand size={13} />
+              </button>
+            ) : null}
+            {layer === 'controls' && !readOnly ? (
+              <button
+                type="button"
+                className={`flow-stage-lane__resize flow-stage-lane__resize--${direction} nopan`}
+                title={direction === 'vertical' ? '调整阶段高度' : '调整阶段宽度'}
+                aria-label={
+                  direction === 'vertical'
+                    ? `调整阶段 ${getStageName(stage, index)} 高度`
+                    : `调整阶段 ${getStageName(stage, index)} 宽度`
+                }
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onSelectStage?.(stageCode);
+                  onStagePreviewChange?.(null);
+                  dragStateRef.current = {
+                    kind: 'resize',
+                    stageCode,
+                    pointerId: event.pointerId,
+                    startClientX: event.clientX,
+                    startClientY: event.clientY,
+                    startLaneX: laneX,
+                    startLaneY: laneY,
+                    startLaneWidth: resolvedLaneWidth,
+                    startLaneHeight: resolvedLaneHeight,
+                    zoom,
+                    direction,
+                    startStages: stages,
+                    hasDragged: false,
+                    previewStages: null,
+                  };
+                  setIsDragging(true);
+                  setGlobalStageDragging(true);
+                  event.currentTarget.setPointerCapture(event.pointerId);
                 }}
               />
             ) : null}

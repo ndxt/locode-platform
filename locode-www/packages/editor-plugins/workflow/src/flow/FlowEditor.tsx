@@ -41,6 +41,7 @@ import {
   getFlowStageCode,
   getFlowStageLayoutDirection,
   normalizeFlowStageLayouts,
+  resizeFlowStageLayout,
 } from '../flow-stage-layout';
 import type {
   FlowCanvasEdge,
@@ -542,14 +543,19 @@ export function FlowEditor({
         });
       }
       if (hasLanePatch) {
-        nextStages = normalizeFlowStageLayouts(
-          nextStages,
-          getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+        const stageDirection = getFlowStageLayoutDirection(
+          historyDocumentRef.current.attrs.stageLayoutDirection,
+        );
+        nextStages = resizeFlowStageLayout(
+          historyDocumentRef.current.stages ?? [],
+          oldStageCode,
+          patch,
+          stageDirection,
         );
         nextNodes = applyFlowDesignMembership(
           nextNodes,
           nextStages,
-          getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+          stageDirection,
         );
       }
       nodesRef.current = nextNodes;

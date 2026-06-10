@@ -13,6 +13,7 @@ import {
   moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
   reorderFlowStageLayouts,
+  resizeFlowStageLayout,
 } from './flow-stage-layout';
 import { buildFlowMinimapModel } from './flow/flow-minimap';
 import type { FlowDocumentSchema } from './types';
@@ -158,6 +159,154 @@ describe('flow stage layout helpers', () => {
     expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_b', 'stage_a']);
     expect(nextStages[0]?.laneX).toBe(80);
     expect(nextStages[1]?.laneX).toBe(80 + 120 + FLOW_STAGE_LANE_GAP);
+  });
+
+  it('resizes vertical stages without changing order', () => {
+    const nextStages = resizeFlowStageLayout(
+      [
+        {
+          stageCode: 'stage_a',
+          stageName: '阶段 A',
+          laneY: 80,
+          laneHeight: 160,
+          laneOrder: 1,
+        },
+        {
+          stageCode: 'stage_b',
+          stageName: '阶段 B',
+          laneY: 264,
+          laneHeight: 120,
+          laneOrder: 2,
+        },
+      ],
+      'stage_a',
+      { laneHeight: 320 },
+      'vertical',
+    );
+
+    expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_a', 'stage_b']);
+    expect(nextStages.map((stage) => stage.laneOrder)).toEqual([1, 2]);
+    expect(nextStages[0]?.laneY).toBe(80);
+    expect(nextStages[0]?.laneHeight).toBe(320);
+    expect(nextStages[1]?.laneY).toBe(80 + 320 + FLOW_STAGE_LANE_GAP);
+  });
+
+  it('stabilizes visual order before first vertical resize', () => {
+    const nextStages = resizeFlowStageLayout(
+      [
+        {
+          stageCode: 'stage_b',
+          stageName: '阶段 B',
+          laneY: 340,
+          laneHeight: 120,
+          laneOrder: 1,
+        },
+        {
+          stageCode: 'stage_a',
+          stageName: '阶段 A',
+          laneY: 80,
+          laneHeight: 160,
+          laneOrder: 2,
+        },
+      ],
+      'stage_a',
+      { laneHeight: 220 },
+      'vertical',
+    );
+
+    const stageA = nextStages.find((stage) => stage.stageCode === 'stage_a');
+    const stageB = nextStages.find((stage) => stage.stageCode === 'stage_b');
+    expect(stageA?.laneOrder).toBe(1);
+    expect(stageB?.laneOrder).toBe(2);
+    expect(stageA?.laneY).toBe(80);
+    expect(stageA?.laneHeight).toBe(220);
+    expect(stageB?.laneY).toBe(80 + 220 + FLOW_STAGE_LANE_GAP);
+  });
+
+  it('stabilizes missing lane order before first vertical resize', () => {
+    const nextStages = resizeFlowStageLayout(
+      [
+        {
+          stageCode: 'stage_b',
+          stageName: '阶段 B',
+          laneY: 360,
+          laneHeight: 120,
+        },
+        {
+          stageCode: 'stage_a',
+          stageName: '阶段 A',
+          laneY: 100,
+          laneHeight: 160,
+        },
+      ],
+      'stage_a',
+      { laneHeight: 240 },
+      'vertical',
+    );
+
+    const stageA = nextStages.find((stage) => stage.stageCode === 'stage_a');
+    const stageB = nextStages.find((stage) => stage.stageCode === 'stage_b');
+    expect(stageA?.laneOrder).toBe(1);
+    expect(stageB?.laneOrder).toBe(2);
+    expect(stageA?.laneY).toBe(100);
+    expect(stageB?.laneY).toBe(100 + 240 + FLOW_STAGE_LANE_GAP);
+  });
+
+  it('shrinks vertical stages without changing order', () => {
+    const nextStages = resizeFlowStageLayout(
+      [
+        {
+          stageCode: 'stage_a',
+          stageName: '阶段 A',
+          laneY: 80,
+          laneHeight: 320,
+          laneOrder: 1,
+        },
+        {
+          stageCode: 'stage_b',
+          stageName: '阶段 B',
+          laneY: 424,
+          laneHeight: 120,
+          laneOrder: 2,
+        },
+      ],
+      'stage_a',
+      { laneHeight: 140 },
+      'vertical',
+    );
+
+    expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_a', 'stage_b']);
+    expect(nextStages.map((stage) => stage.laneOrder)).toEqual([1, 2]);
+    expect(nextStages[1]?.laneY).toBe(80 + 140 + FLOW_STAGE_LANE_GAP);
+  });
+
+  it('resizes horizontal stages without changing order', () => {
+    const nextStages = resizeFlowStageLayout(
+      [
+        {
+          stageCode: 'stage_a',
+          stageName: '阶段 A',
+          laneX: 80,
+          laneWidth: 180,
+          laneOrder: 1,
+        },
+        {
+          stageCode: 'stage_b',
+          stageName: '阶段 B',
+          laneX: 284,
+          laneWidth: 120,
+          laneOrder: 2,
+        },
+      ],
+      'stage_a',
+      { laneWidth: 280 },
+      'horizontal',
+    );
+
+    expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_a', 'stage_b']);
+    expect(nextStages.map((stage) => stage.laneOrder)).toEqual([1, 2]);
+    expect(nextStages[0]?.laneX).toBe(80);
+    expect(nextStages[1]?.laneX).toBe(80 + 280 + FLOW_STAGE_LANE_GAP);
   });
 
   it('keeps stages outside React Flow nodes and preserves them when saving documents', () => {
