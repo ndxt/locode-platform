@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MarkerType } from '@xyflow/react';
 import {
+  createFlowCanvasNode,
   createDefaultFlowDocument,
   flowDocumentToGraph,
   flowGraphToDocument,
@@ -28,6 +30,11 @@ import {
   getFlowCreateInstanceContextWarning,
   getFlowSaveBlockReason,
 } from '../flow-save-validation';
+import {
+  buildFlowBranchEdgeDefaults,
+  buildFlowBranchRouteHandleId,
+  prepareFlowBranchRoutesForPersist,
+} from '../flow-branch-routes';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -39,6 +46,84 @@ import { loadFlowContextSnapshot, subscribeFlowContextSnapshot } from './flow-co
 import { FlowCanvas } from './FlowCanvas';
 import '../styles/flow.css';
 import type { FlowEditorProps } from '../types';
+
+const SHORT_ID_SPACE = 36 ** 6;
+const BRANCH_ROUTE_NODE_X_OFFSET = 240;
+const BRANCH_ROUTE_NODE_Y_GAP = 112;
+const BRANCH_ROUTE_NODE_COLLISION_WIDTH = 144;
+const BRANCH_ROUTE_NODE_COLLISION_HEIGHT = 72;
+
+const DEFAULT_FLOW_EDGE_PROPERTIES = {
+  label: '',
+  limitType: 'I',
+  canIgnore: 'F',
+};
+
+function createShortId(existingIds: Set<string>, prefix: string): string {
+  for (let index = 0; index < 100; index += 1) {
+    const suffix = Math.floor(Math.random() * SHORT_ID_SPACE)
+      .toString(36)
+      .padStart(6, '0');
+    const id = `${prefix}-${suffix}`;
+    if (!existingIds.has(id)) {
+      return id;
+    }
+  }
+  return `${prefix}-${Date.now().toString(36)}`;
+}
+
+function hasNearbyFlowNode(position: { x: number; y: number }, nodes: FlowCanvasNode[]): boolean {
+  return nodes.some(
+    (node) =>
+      Math.abs(node.position.x - position.x) < BRANCH_ROUTE_NODE_COLLISION_WIDTH &&
+      Math.abs(node.position.y - position.y) < BRANCH_ROUTE_NODE_COLLISION_HEIGHT,
+  );
+}
+
+function buildBranchRouteNodePosition(
+  branchNode: FlowCanvasNode,
+  routeIndex: number,
+  nodes: FlowCanvasNode[],
+): { x: number; y: number } {
+  const position = {
+    x: Math.round(branchNode.position.x + BRANCH_ROUTE_NODE_X_OFFSET),
+    y: Math.round(branchNode.position.y + routeIndex * BRANCH_ROUTE_NODE_Y_GAP),
+  };
+  for (let attempts = 0; attempts < 20 && hasNearbyFlowNode(position, nodes); attempts += 1) {
+    position.y += BRANCH_ROUTE_NODE_Y_GAP;
+  }
+  return position;
+}
+
+function createFlowEditorEdge(args: {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle?: string | null | undefined;
+  properties?: Record<string, unknown> | undefined;
+}): FlowCanvasEdge {
+  const properties: Record<string, unknown> = {
+    ...DEFAULT_FLOW_EDGE_PROPERTIES,
+    ...(args.properties ?? {}),
+  };
+  return {
+    id: args.id,
+    type: 'flowEdge',
+    source: args.source,
+    target: args.target,
+    ...(args.sourceHandle ? { sourceHandle: args.sourceHandle } : {}),
+    label:
+      typeof properties.transName === 'string' && properties.transName.trim()
+        ? properties.transName.trim()
+        : undefined,
+    markerEnd: {
+      type: MarkerType.ArrowClosed,
+    },
+    data: {
+      properties,
+    },
+  };
+}
 
 function getDocumentSignature(document: FlowDocumentSchema): string {
   return JSON.stringify(document);
@@ -359,6 +444,68 @@ export function FlowEditor({
     [buildDocument, history.document.attrs, persistDocument],
   );
 
+  const handleBranchRouteAdd = useCallback(
+    (branchNodeId: string) => {
+      if (effectiveReadOnly) {
+        return;
+      }
+      const branchNode = nodesRef.current.find((node) => node.id === branchNodeId);
+      if (!branchNode || branchNode.data.nodeType !== 'branch') {
+        return;
+      }
+      const sourceEdges = edgesRef.current.filter((edge) => edge.source === branchNodeId);
+      const nodeIds = new Set(nodesRef.current.map((node) => node.id));
+      const edgeIds = new Set(edgesRef.current.map((edge) => edge.id));
+      const nextEdgeId = createShortId(edgeIds, 'edge');
+      const nextNode = createFlowCanvasNode({
+        id: createShortId(nodeIds, 'commonly'),
+        type: 'commonly',
+        position: buildBranchRouteNodePosition(branchNode, sourceEdges.length, nodesRef.current),
+        properties: {
+          nodeName: '交互操作',
+        },
+      });
+      const nextEdge = createFlowEditorEdge({
+        id: nextEdgeId,
+        source: branchNodeId,
+        target: nextNode.id,
+        sourceHandle: buildFlowBranchRouteHandleId(nextEdgeId),
+        properties: buildFlowBranchEdgeDefaults(branchNode.data.nodeType, sourceEdges),
+      });
+      const nextNodes = [...nodesRef.current, nextNode];
+      const nextEdges = [...edgesRef.current, nextEdge];
+      nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
+      setNodes(nextNodes);
+      setEdges(nextEdges);
+      persistDocument(buildDocument(nextNodes, nextEdges, history.document.attrs));
+    },
+    [buildDocument, effectiveReadOnly, history.document.attrs, persistDocument],
+  );
+
+  const handleBranchRouteRemove = useCallback(
+    (edgeId: string) => {
+      if (effectiveReadOnly) {
+        return;
+      }
+      const edge = edgesRef.current.find((item) => item.id === edgeId);
+      const sourceNode = edge
+        ? nodesRef.current.find((node) => node.id === edge.source)
+        : undefined;
+      if (!edge || sourceNode?.data.nodeType !== 'branch') {
+        return;
+      }
+      const nextEdges = edgesRef.current.filter((item) => item.id !== edgeId);
+      edgesRef.current = nextEdges;
+      setEdges(nextEdges);
+      if (selectedElement.kind === 'edge' && selectedElement.id === edgeId) {
+        setSelectedElement({ kind: 'node', id: sourceNode.id });
+      }
+      persistDocument(buildDocument(nodesRef.current, nextEdges, history.document.attrs));
+    },
+    [buildDocument, effectiveReadOnly, history.document.attrs, persistDocument, selectedElement],
+  );
+
   const getExportFileName = useCallback(
     () =>
       buildFlowExportFileName({
@@ -369,14 +516,18 @@ export function FlowEditor({
   );
 
   const handleExportFlowJson = useCallback(() => {
+    const nextDocument = prepareFlowBranchRoutesForPersist(
+      buildDocument(nodesRef.current, edgesRef.current, history.document.attrs),
+    );
+    const nextGraph = flowDocumentToGraph(nextDocument);
     const payload = buildFlowJsonExportPayload({
       kind: 'definition',
-      document: historyDocumentRef.current,
-      nodes: nodesRef.current,
-      edges: edgesRef.current,
+      document: nextDocument,
+      nodes: nextGraph.nodes,
+      edges: nextGraph.edges,
     });
     downloadFlowJsonFile(payload, getExportFileName());
-  }, [getExportFileName]);
+  }, [buildDocument, getExportFileName, history.document.attrs]);
 
   const handleExportFlowImage = useCallback(async () => {
     if (!exportImageRef.current) {
@@ -409,10 +560,11 @@ export function FlowEditor({
         edgesRef.current,
         history.document.attrs,
       );
-      validateSaveDocument(nextDocument);
-      documentContext.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+      const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
+      validateSaveDocument(normalizedDocument);
+      documentContext.replaceDocument?.(normalizedDocument as unknown as Record<string, unknown>);
       history.markSaved();
-      publishFlowDocument(fileId ?? nextDocument.id, nextDocument);
+      publishFlowDocument(fileId ?? normalizedDocument.id, normalizedDocument);
     });
   }, [buildDocument, documentContext, fileId, history, validateSaveDocument]);
 
@@ -461,9 +613,10 @@ export function FlowEditor({
             edgesRef.current,
             history.document.attrs,
           );
-          validateSaveDocument(nextDocument);
-          notifyCreateInstanceContextWarning(nextDocument);
-          await flowAdapter.saveDocument(nextDocument);
+          const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
+          validateSaveDocument(normalizedDocument);
+          notifyCreateInstanceContextWarning(normalizedDocument);
+          await flowAdapter.saveDocument(normalizedDocument);
         }
         history.markSaved();
       }
@@ -534,6 +687,7 @@ export function FlowEditor({
       selectedEdge,
       unitExpressionOptions,
       mode: 'definition',
+      readOnly: effectiveReadOnly,
       onExportFlowImage: handleExportFlowImage,
       onExportFlowJson: handleExportFlowJson,
       runtimeNodes: nodes,
@@ -541,10 +695,15 @@ export function FlowEditor({
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
       onEdgePropertiesChange: handleEdgePropertiesChange,
+      onBranchRouteAdd: handleBranchRouteAdd,
+      onBranchRouteRemove: handleBranchRouteRemove,
     });
     return () => clearFlowInspectorState(flowStoreKey);
   }, [
+    effectiveReadOnly,
     flowStoreKey,
+    handleBranchRouteAdd,
+    handleBranchRouteRemove,
     handleAttrsChange,
     handleEdgePropertiesChange,
     handleExportFlowImage,

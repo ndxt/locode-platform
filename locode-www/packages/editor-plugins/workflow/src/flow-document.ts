@@ -13,6 +13,11 @@ import type {
   FlowViewport,
 } from './types';
 import { FLOW_DOCUMENT_TYPE, FLOW_NODE_DEFINITION_BY_TYPE, FLOW_NODE_TYPES } from './types';
+import {
+  buildFlowBranchRouteHandleId,
+  buildFlowBranchRouteHandleIds,
+  normalizeFlowBranchRoutes,
+} from './flow-branch-routes';
 import type { FlowGraphState } from './types';
 
 const FLOW_NODE_TYPE_SET = new Set<string>(FLOW_NODE_TYPES);
@@ -251,7 +256,7 @@ export function normalizeFlowDocument(
   if (viewport) {
     document.viewport = viewport;
   }
-  return document;
+  return normalizeFlowBranchRoutes(document);
 }
 
 export function createFlowCanvasNode(args: {
@@ -275,28 +280,52 @@ export function createFlowCanvasNode(args: {
 
 export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null): FlowGraphState {
   const document = normalizeFlowDocument(documentSchema, documentSchema?.id, documentSchema?.name);
+  const outgoingEdgesByNodeId = new Map<string, FlowDocumentEdge[]>();
+  for (const edge of document.edges) {
+    const list = outgoingEdgesByNodeId.get(edge.startNodeId) ?? [];
+    list.push(edge);
+    outgoingEdgesByNodeId.set(edge.startNodeId, list);
+  }
+  const nodeById = new Map(document.nodes.map((node) => [node.id, node]));
   return {
-    nodes: document.nodes.map((node) =>
-      createFlowCanvasNode({
+    nodes: document.nodes.map((node) => {
+      const canvasNode = createFlowCanvasNode({
         id: node.id,
         type: node.type,
         position: { x: node.x, y: node.y },
         properties: node.properties,
-      }),
-    ),
-    edges: document.edges.map((edge) => ({
-      id: edge.id,
-      type: 'flowEdge',
-      source: edge.startNodeId,
-      target: edge.endNodeId,
-      label: typeof edge.properties.transName === 'string' ? edge.properties.transName : undefined,
-      data: {
-        properties: edge.properties,
-      },
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-      },
-    })),
+      });
+      if (node.type !== 'branch') {
+        return canvasNode;
+      }
+      return {
+        ...canvasNode,
+        data: {
+          ...canvasNode.data,
+          sourceHandleIds: buildFlowBranchRouteHandleIds(outgoingEdgesByNodeId.get(node.id) ?? []),
+        },
+      };
+    }),
+    edges: document.edges.map((edge) => {
+      const sourceNode = nodeById.get(edge.startNodeId);
+      return {
+        id: edge.id,
+        type: 'flowEdge',
+        source: edge.startNodeId,
+        target: edge.endNodeId,
+        ...(sourceNode?.type === 'branch'
+          ? { sourceHandle: buildFlowBranchRouteHandleId(edge.id) }
+          : {}),
+        label:
+          typeof edge.properties.transName === 'string' ? edge.properties.transName : undefined,
+        data: {
+          properties: edge.properties,
+        },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+        },
+      };
+    }),
     ...(document.viewport ? { viewport: document.viewport } : {}),
   };
 }
@@ -324,7 +353,7 @@ export function flowGraphToDocument({
   roles?: FlowRole[] | undefined;
   organizes?: FlowOrganize[] | undefined;
 }): FlowDocumentSchema {
-  return {
+  return normalizeFlowBranchRoutes({
     id,
     name,
     type: FLOW_DOCUMENT_TYPE,
@@ -359,5 +388,5 @@ export function flowGraphToDocument({
     roles: roles ?? [],
     organizes: organizes ?? [],
     ...(viewport ? { viewport } : {}),
-  };
+  });
 }

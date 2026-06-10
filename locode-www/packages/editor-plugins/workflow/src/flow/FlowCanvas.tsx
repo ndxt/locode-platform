@@ -21,6 +21,11 @@ import {
   hasFlowNodeDragPayload,
   readFlowNodeDragPayload,
 } from '../palette';
+import {
+  buildFlowBranchEdgeDefaults,
+  buildFlowBranchRouteHandleId,
+  buildFlowBranchRouteHandleIds,
+} from '../flow-branch-routes';
 import { exportFlowCanvasImage } from '../flow-export';
 import type {
   FlowCanvasCallbacks,
@@ -227,6 +232,8 @@ function createFlowEdge(args: {
   id: string;
   source: string;
   target: string;
+  sourceHandle?: string | null | undefined;
+  targetHandle?: string | null | undefined;
   properties?: Record<string, unknown> | undefined;
 }): FlowCanvasEdge {
   return {
@@ -234,6 +241,12 @@ function createFlowEdge(args: {
     type: 'flowEdge',
     source: args.source,
     target: args.target,
+    ...(args.sourceHandle ? { sourceHandle: args.sourceHandle } : {}),
+    ...(args.targetHandle ? { targetHandle: args.targetHandle } : {}),
+    label:
+      typeof args.properties?.transName === 'string' && args.properties.transName.trim()
+        ? args.properties.transName.trim()
+        : undefined,
     markerEnd: {
       type: MarkerType.ArrowClosed,
     },
@@ -244,6 +257,30 @@ function createFlowEdge(args: {
       },
     },
   };
+}
+
+function attachFlowBranchSourceHandles(
+  nodes: FlowCanvasNode[],
+  edges: FlowCanvasEdge[],
+): FlowCanvasNode[] {
+  const outgoingEdgesByNodeId = new Map<string, FlowCanvasEdge[]>();
+  for (const edge of edges) {
+    const list = outgoingEdgesByNodeId.get(edge.source) ?? [];
+    list.push(edge);
+    outgoingEdgesByNodeId.set(edge.source, list);
+  }
+  return nodes.map((node) => {
+    if (node.data.nodeType !== 'branch') {
+      return node;
+    }
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        sourceHandleIds: buildFlowBranchRouteHandleIds(outgoingEdgesByNodeId.get(node.id) ?? []),
+      },
+    };
+  });
 }
 
 function FlowCanvasInner({
@@ -397,11 +434,19 @@ function FlowCanvasInner({
       }
       const edgeIds = new Set(edgesRef.current.map((edge) => edge.id));
       const edgeId = createShortId(edgeIds, 'edge');
+      const sourceNode = nodesRef.current.find((node) => node.id === connection.source);
+      const sourceEdges = edgesRef.current.filter((edge) => edge.source === connection.source);
       const nextEdges = addEdge(
         createFlowEdge({
           id: edgeId,
           source: connection.source!,
           target: connection.target!,
+          sourceHandle:
+            sourceNode?.data.nodeType === 'branch'
+              ? buildFlowBranchRouteHandleId(edgeId)
+              : connection.sourceHandle,
+          targetHandle: connection.targetHandle,
+          properties: buildFlowBranchEdgeDefaults(sourceNode?.data.nodeType, sourceEdges),
         }),
         edgesRef.current,
       );
@@ -632,12 +677,18 @@ function FlowCanvasInner({
         id: firstEdgeId,
         source: originalEdge.source,
         target: newNode.id,
+        sourceHandle:
+          sourceNode.data.nodeType === 'branch'
+            ? buildFlowBranchRouteHandleId(firstEdgeId)
+            : originalEdge.sourceHandle,
+        targetHandle: originalEdge.targetHandle,
         properties: originalEdge.data?.properties,
       });
       const secondEdge = createFlowEdge({
         id: secondEdgeId,
         source: newNode.id,
         target: originalEdge.target,
+        sourceHandle: type === 'branch' ? buildFlowBranchRouteHandleId(secondEdgeId) : undefined,
       });
 
       const nextNodes = [
@@ -734,14 +785,14 @@ function FlowCanvasInner({
 
   const renderedNodes = useMemo(
     () =>
-      nodes.map(
+      attachFlowBranchSourceHandles(nodes, edges).map(
         (node) =>
           ({
             ...node,
             selected: selectedElement.kind === 'node' && selectedElement.id === node.id,
           }) as FlowCanvasNode,
       ),
-    [nodes, selectedElement],
+    [edges, nodes, selectedElement],
   );
 
   const renderedEdges = useMemo(

@@ -6,6 +6,7 @@ import type {
   BackendFlowNode,
   BackendFlowTrans,
 } from './types';
+import { prepareFlowBranchRoutesForPersist } from './flow-branch-routes';
 
 const NODE_TYPE_BY_FRONTEND: Record<FlowNodeType, string> = {
   start: 'A',
@@ -105,9 +106,10 @@ function buildBackendTrans(edge: FlowDocumentEdge): BackendFlowTrans {
 }
 
 export function flowDocumentToBackendFormat(document: FlowDocumentSchema): BackendFlowDocument {
+  const normalizedDocument = prepareFlowBranchRoutesForPersist(document);
   return {
-    nodeList: document.nodes.map(buildBackendNode),
-    transList: document.edges.map(buildBackendTrans),
+    nodeList: normalizedDocument.nodes.map(buildBackendNode),
+    transList: normalizedDocument.edges.map(buildBackendTrans),
   };
 }
 

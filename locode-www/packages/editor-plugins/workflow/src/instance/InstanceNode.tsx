@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,
@@ -37,6 +38,35 @@ function shouldRenderTargetHandle(type: FlowNodeType): boolean {
 
 function shouldRenderSourceHandle(type: FlowNodeType): boolean {
   return type !== 'end';
+}
+
+function resolveSourceHandleOffset(index: number, count: number): string {
+  if (count <= 1) {
+    return '50%';
+  }
+  const min = 24;
+  const max = 76;
+  return `${min + ((max - min) * index) / (count - 1)}%`;
+}
+
+function renderSourceHandles(nodeType: FlowNodeType, sourceHandleIds: string[] | undefined) {
+  if (!shouldRenderSourceHandle(nodeType)) {
+    return null;
+  }
+  if (nodeType !== 'branch') {
+    return <Handle type="source" position={Position.Bottom} className="flow-node__handle" />;
+  }
+  const handleIds = sourceHandleIds?.length ? sourceHandleIds : [FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID];
+  return handleIds.map((handleId, index) => (
+    <Handle
+      key={handleId}
+      id={handleId}
+      type="source"
+      position={Position.Bottom}
+      className="flow-node__handle flow-node__handle--branch-source"
+      style={{ left: resolveSourceHandleOffset(index, handleIds.length) }}
+    />
+  ));
 }
 
 export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
@@ -78,9 +108,7 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
           <div className="flow-node__code">{nodeCode}</div>
         ) : null}
       </div>
-      {shouldRenderSourceHandle(data.nodeType) ? (
-        <Handle type="source" position={Position.Bottom} className="flow-node__handle" />
-      ) : null}
+      {renderSourceHandles(data.nodeType, data.sourceHandleIds)}
       {instanceCount && instanceCount > 1 ? (
         <FloatingTooltip label={`节点办理次数：${instanceCount}`} placement="top">
           {(triggerProps) => (

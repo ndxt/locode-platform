@@ -12,6 +12,7 @@ import {
   validateFlowDocumentAttrs,
   validateEdgeDeadlineProperties,
 } from './flow-validation';
+import { collectFlowBranchRouteIssues } from './flow-branch-routes';
 
 const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';
 
@@ -82,6 +83,17 @@ export async function collectFlowDiagnostics(
         ),
       );
     }
+  }
+
+  for (const issue of collectFlowBranchRouteIssues(context.content)) {
+    diagnostics.push(
+      createDiagnostic(
+        context,
+        `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
+        issue.message,
+        createNodeAnchor(context.file.id, issue.branchNodeId, issue.field),
+      ),
+    );
   }
 
   const nodeById = new Map(context.content.nodes.map((n) => [n.id, n]));

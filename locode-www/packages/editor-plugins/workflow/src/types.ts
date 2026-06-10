@@ -603,6 +603,7 @@ export interface FlowCanvasNodeData extends Record<string, unknown> {
   nodeType: FlowNodeType;
   label: string;
   properties: Record<string, unknown>;
+  sourceHandleIds?: string[] | undefined;
   instance?: FlowInstanceNodeRuntime | undefined;
 }
 
@@ -860,7 +861,8 @@ export interface FlowCanvasProps {
   onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
   onCanvasExportReady?:
-    ((exportImage: ((fileName: string) => Promise<void>) | null) => void) | undefined;
+    | ((exportImage: ((fileName: string) => Promise<void>) | null) => void)
+    | undefined;
   onNodesChange: (nodes: FlowCanvasNode[]) => void;
   onEdgesChange: (edges: FlowCanvasEdge[]) => void;
   onGraphChange: (nodes: FlowCanvasNode[], edges: FlowCanvasEdge[]) => void;
@@ -886,8 +888,11 @@ export interface FlowNodeConfigPanelProps {
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
+  readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
+  onBranchRouteAdd?: ((branchNodeId: string) => void) | undefined;
+  onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
   onClose?: (() => void) | undefined;
   variant?: 'floating' | 'inspector' | undefined;
 }
@@ -1375,6 +1380,8 @@ export interface FlowInspectorState {
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
+  onBranchRouteAdd?: ((branchNodeId: string) => void) | undefined;
+  onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
 }
 
 export interface FlowValidationIssue {
@@ -1423,7 +1430,8 @@ export interface InstanceCanvasProps {
   onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
   onCanvasExportReady?:
-    ((exportImage: ((fileName: string) => Promise<void>) | null) => void) | undefined;
+    | ((exportImage: ((fileName: string) => Promise<void>) | null) => void)
+    | undefined;
   onNodesChange: (nodes: FlowCanvasNode[]) => void;
   onEdgesChange: (edges: FlowCanvasEdge[]) => void;
   onSelectElement: (

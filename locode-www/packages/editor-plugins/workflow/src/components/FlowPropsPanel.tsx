@@ -54,12 +54,15 @@ export function FlowPropsPanel({
             selectedNode={inspectorState.selectedNode}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
+            readOnly={inspectorState.readOnly}
             onNodePropertiesChange={
               inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
             }
             onEdgePropertiesChange={
               inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
             }
+            onBranchRouteAdd={inspectorState.onBranchRouteAdd}
+            onBranchRouteRemove={inspectorState.onBranchRouteRemove}
             variant="inspector"
           />
         </FlowRoleOptionsProvider>
@@ -70,12 +73,15 @@ export function FlowPropsPanel({
             selectedEdge={inspectorState.selectedEdge}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
+            readOnly={inspectorState.readOnly}
             onNodePropertiesChange={
               inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
             }
             onEdgePropertiesChange={
               inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
             }
+            onBranchRouteAdd={inspectorState.onBranchRouteAdd}
+            onBranchRouteRemove={inspectorState.onBranchRouteRemove}
             variant="inspector"
           />
         </FlowRoleOptionsProvider>

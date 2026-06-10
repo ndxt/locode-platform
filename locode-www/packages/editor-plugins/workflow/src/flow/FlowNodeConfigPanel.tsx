@@ -8,10 +8,12 @@ import {
   Link2,
   Milestone,
   Play,
+  Plus,
   Repeat2,
   Route,
   Split,
   TimerReset,
+  Trash2,
   UserRoundCheck,
   X,
 } from 'lucide-react';
@@ -20,8 +22,20 @@ import {
   validateFlowEdgeProperties,
   validateEdgeDeadlineProperties,
 } from '../flow-validation';
-import type { FlowDocumentSchema, FlowNodeType, FlowValidationIssue, FlowVariable } from '../types';
+import type {
+  FlowDocumentSchema,
+  FlowExprVar,
+  FlowNodeType,
+  FlowValidationIssue,
+  FlowVariable,
+} from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import {
+  FLOW_BRANCH_ELSE_CONDITION,
+  FLOW_BRANCH_ELSE_LABEL,
+  collectFlowBranchRouteIssues,
+  isFlowBranchElseCondition,
+} from '../flow-branch-routes';
 import {
   Field,
   FlowExpressionVariablesProvider,
@@ -33,7 +47,7 @@ import { FlowBusinessField } from '../components/FlowBusinessField';
 import { FlowRoleField } from '../components/FlowRoleField';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { FlowMessageField } from '../components/FlowMessageField';
-import type { FlowNodeConfigPanelProps, FlowExprVar } from '../types';
+import type { FlowNodeConfigPanelProps } from '../types';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number; color?: string }>> = {
   start: Play,
@@ -79,10 +93,21 @@ const MULTI_INST_TYPE_OPTIONS = [
   { value: 'V', label: '按照变量' },
 ];
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: React.ReactNode | undefined;
+  children: React.ReactNode;
+}) {
   return (
     <section className="flow-config__section">
-      <div className="flow-config__section-title">{title}</div>
+      <div className="flow-config__section-heading">
+        <div className="flow-config__section-title">{title}</div>
+        {action ? <div className="flow-config__section-action">{action}</div> : null}
+      </div>
       <div className="flow-config__section-body">{children}</div>
     </section>
   );
@@ -232,6 +257,182 @@ function getFlowNodeMetaLabel(
         : undefined;
   return label ? `${label}\uFF08${nodeId}\uFF09` : nodeId;
 }
+
+function getFlowNodeDisplayLabel(
+  document: FlowDocumentSchema | undefined,
+  nodeId: string | undefined,
+): string {
+  if (!nodeId) {
+    return '-';
+  }
+  const node = document?.nodes.find((item) => item.id === nodeId);
+  if (!node) {
+    return nodeId;
+  }
+  const nodeName = node.properties.nodeName;
+  if (typeof nodeName === 'string' && nodeName.trim()) {
+    return nodeName.trim();
+  }
+  return FLOW_NODE_DEFINITION_BY_TYPE[node.type].label;
+}
+
+function getTrimmedText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function BranchRoutesSection({
+  branchNodeId,
+  document,
+  expressionVariables,
+  readOnly,
+  onEdgePropertiesChange,
+  onBranchRouteAdd,
+  onBranchRouteRemove,
+}: {
+  branchNodeId: string;
+  document: FlowDocumentSchema | undefined;
+  expressionVariables: FlowExprVar[];
+  readOnly?: boolean | undefined;
+  onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
+  onBranchRouteAdd?: ((branchNodeId: string) => void) | undefined;
+  onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
+}) {
+  const outgoingEdges = document?.edges.filter((edge) => edge.startNodeId === branchNodeId) ?? [];
+  const routeIssues = document
+    ? collectFlowBranchRouteIssues(document).filter((issue) => issue.branchNodeId === branchNodeId)
+    : [];
+  const sharedIssues = routeIssues
+    .filter((issue) => !issue.edgeId)
+    .map((issue) => ({ field: issue.field, message: issue.message }));
+  const getEdgeError = (edgeId: string) =>
+    routeIssues.find((issue) => issue.edgeId === edgeId)?.message;
+  const setElseRoute = (edgeId: string) => {
+    if (readOnly) {
+      return;
+    }
+    for (const edge of outgoingEdges) {
+      if (edge.id === edgeId) {
+        onEdgePropertiesChange(edge.id, {
+          transName: getTrimmedText(edge.properties.transName) || FLOW_BRANCH_ELSE_LABEL,
+          transCondition: FLOW_BRANCH_ELSE_CONDITION,
+        });
+      } else if (isFlowBranchElseCondition(edge.properties.transCondition)) {
+        onEdgePropertiesChange(edge.id, { transCondition: '' });
+      }
+    }
+  };
+
+  return (
+    <Section
+      title="分支出口"
+      action={
+        onBranchRouteAdd ? (
+          <button
+            type="button"
+            className="flow-branch-routes__add"
+            title="添加分支出口"
+            disabled={readOnly}
+            onClick={() => onBranchRouteAdd(branchNodeId)}
+          >
+            <Plus size={13} />
+            <span>添加</span>
+          </button>
+        ) : null
+      }
+    >
+      <IssueList issues={sharedIssues} />
+      {outgoingEdges.length === 0 ? (
+        <div className="flow-branch-routes__empty">暂无出口</div>
+      ) : (
+        <div className="flow-branch-routes">
+          {outgoingEdges.map((edge, index) => {
+            const isElseRoute = isFlowBranchElseCondition(edge.properties.transCondition);
+            const edgeError = getEdgeError(edge.id);
+            return (
+              <div key={edge.id} className="flow-branch-route">
+                <div className="flow-branch-route__header">
+                  <div className="flow-branch-route__target">
+                    <span>出口 {index + 1}</span>
+                    <strong>{getFlowNodeDisplayLabel(document, edge.endNodeId)}</strong>
+                  </div>
+                  {isElseRoute ? (
+                    <div className="flow-branch-route__actions">
+                      <span className="flow-branch-route__else">ELSE</span>
+                      {onBranchRouteRemove ? (
+                        <button
+                          type="button"
+                          className="flow-branch-route__delete"
+                          title="删除出口"
+                          aria-label={`删除出口 ${index + 1}`}
+                          disabled={readOnly}
+                          onClick={() => onBranchRouteRemove(edge.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="flow-branch-route__actions">
+                      <button
+                        type="button"
+                        className="flow-branch-route__else-button"
+                        disabled={readOnly}
+                        onClick={() => setElseRoute(edge.id)}
+                      >
+                        设为 ELSE
+                      </button>
+                      {onBranchRouteRemove ? (
+                        <button
+                          type="button"
+                          className="flow-branch-route__delete"
+                          title="删除出口"
+                          aria-label={`删除出口 ${index + 1}`}
+                          disabled={readOnly}
+                          onClick={() => onBranchRouteRemove(edge.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+                <Field
+                  label="出口名称"
+                  value={edge.properties.transName}
+                  placeholder={isElseRoute ? FLOW_BRANCH_ELSE_LABEL : '如：通过'}
+                  onChange={(value) => onEdgePropertiesChange(edge.id, { transName: value })}
+                />
+                {isElseRoute ? (
+                  <Field
+                    label="条件表达式"
+                    value={FLOW_BRANCH_ELSE_CONDITION}
+                    disabled
+                    onChange={() => undefined}
+                  />
+                ) : (
+                  <FlowExpressionVariablesProvider variables={expressionVariables}>
+                    <Field
+                      label="条件表达式"
+                      value={edge.properties.transCondition}
+                      textarea
+                      expression
+                      required
+                      error={edgeError}
+                      onChange={(value) =>
+                        onEdgePropertiesChange(edge.id, { transCondition: value })
+                      }
+                    />
+                  </FlowExpressionVariablesProvider>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function ConfigShell({
   title,
   subtitle,
@@ -297,8 +498,11 @@ export function FlowNodeConfigPanel({
   selectedEdge,
   document,
   unitExpressionOptions,
+  readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
+  onBranchRouteAdd,
+  onBranchRouteRemove,
   onClose,
   variant = 'floating',
 }: FlowNodeConfigPanelProps) {
@@ -362,6 +566,18 @@ export function FlowNodeConfigPanel({
             onChange={(value) => patchNode({ nodeDesc: value })}
           />
         </Section>
+
+        {nodeType === 'branch' ? (
+          <BranchRoutesSection
+            branchNodeId={selectedNode.id}
+            document={document}
+            expressionVariables={expressionVariables}
+            readOnly={readOnly}
+            onEdgePropertiesChange={onEdgePropertiesChange}
+            onBranchRouteAdd={onBranchRouteAdd}
+            onBranchRouteRemove={onBranchRouteRemove}
+          />
+        ) : null}
 
         {nodeType === 'commonly' ? (
           <Section title="业务设置">
@@ -473,9 +689,9 @@ export function FlowNodeConfigPanel({
               />
             ) : null}
             {optType &&
-              optType !== 'N' &&
-              optType !== 'S' &&
-              (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
+            optType !== 'N' &&
+            optType !== 'S' &&
+            (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
               <Field
                 label="操作参数"
                 value={properties.optParam}
@@ -669,7 +885,8 @@ export function FlowNodeConfigPanel({
     };
     const sourceNode = document?.nodes.find((node) => node.id === selectedEdge.source);
     const sourceNodeType = sourceNode?.type;
-    const isBranchOrParallelEdge = sourceNodeType === 'branch' || sourceNodeType === 'parallel';
+    const isBranchEdge = sourceNodeType === 'branch';
+    const isParallelEdge = sourceNodeType === 'parallel';
     const baseEdgeIssues = validateFlowEdgeProperties(sourceNodeType, properties);
     const deadlineEdgeIssues = validateEdgeDeadlineProperties(properties);
     const edgeIssues = [...baseEdgeIssues, ...deadlineEdgeIssues];
@@ -691,27 +908,54 @@ export function FlowNodeConfigPanel({
         issues={edgeIssues}
         onClose={onClose}
       >
-        <Section title="基础属性">
-          <Field
-            label="流转名称"
-            value={properties.transName}
-            onChange={(value) => patchEdge({ transName: value })}
-          />
-          <Field
-            label="条件表达式"
-            value={properties.transCondition}
-            textarea
-            required={isBranchOrParallelEdge}
-            error={edgeIssueMap.transCondition}
-            onChange={(value) => patchEdge({ transCondition: value })}
-          />
-          <Field
-            label="描述"
-            value={properties.transDesc}
-            textarea
-            onChange={(value) => patchEdge({ transDesc: value })}
-          />
-        </Section>
+        {isBranchEdge ? (
+          <Section title="分支出口">
+            <div className="flow-config__notice">
+              请在源分支节点的“分支出口”中维护出口名称和条件。
+            </div>
+            <Field
+              label="出口名称"
+              value={properties.transName}
+              disabled
+              onChange={() => undefined}
+            />
+            <Field
+              label="条件表达式"
+              value={properties.transCondition}
+              textarea
+              disabled
+              onChange={() => undefined}
+            />
+            <Field
+              label="描述"
+              value={properties.transDesc}
+              textarea
+              onChange={(value) => patchEdge({ transDesc: value })}
+            />
+          </Section>
+        ) : (
+          <Section title="基础属性">
+            <Field
+              label="流转名称"
+              value={properties.transName}
+              onChange={(value) => patchEdge({ transName: value })}
+            />
+            <Field
+              label="条件表达式"
+              value={properties.transCondition}
+              textarea
+              required={isParallelEdge}
+              error={edgeIssueMap.transCondition}
+              onChange={(value) => patchEdge({ transCondition: value })}
+            />
+            <Field
+              label="描述"
+              value={properties.transDesc}
+              textarea
+              onChange={(value) => patchEdge({ transDesc: value })}
+            />
+          </Section>
+        )}
 
         <Section title="目标节点时间约束">
           <FlowDeadlineField

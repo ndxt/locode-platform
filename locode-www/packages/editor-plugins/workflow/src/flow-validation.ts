@@ -221,9 +221,9 @@ export function validateFlowEdgeProperties(
   properties: Record<string, unknown>,
 ): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  if (sourceNodeType === 'branch' || sourceNodeType === 'parallel') {
+  if (sourceNodeType === 'parallel') {
     if (isBlank(properties.transCondition)) {
-      issues.push({ field: 'transCondition', message: '分支/并行目标流转的条件表达式不能为空' });
+      issues.push({ field: 'transCondition', message: '并行目标流转的条件表达式不能为空' });
     }
   }
   return issues;

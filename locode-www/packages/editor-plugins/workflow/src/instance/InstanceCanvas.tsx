@@ -16,6 +16,7 @@ import type { FlowCanvasEdge, FlowCanvasNode } from '../types';
 import { InstanceNodeView } from './InstanceNode';
 import { InstanceEdge } from './InstanceEdge';
 import { exportFlowCanvasImage } from '../flow-export';
+import { buildFlowBranchRouteHandleIds } from '../flow-branch-routes';
 import type { InstanceCanvasProps } from '../types';
 
 function getKeyboardKey(event: KeyboardEvent): string {
@@ -51,6 +52,30 @@ const DEFAULT_EDGE_OPTIONS = {
   },
 };
 const FIT_VIEW_MAX_ZOOM = 1;
+
+function attachFlowBranchSourceHandles(
+  nodes: FlowCanvasNode[],
+  edges: FlowCanvasEdge[],
+): FlowCanvasNode[] {
+  const outgoingEdgesByNodeId = new Map<string, FlowCanvasEdge[]>();
+  for (const edge of edges) {
+    const list = outgoingEdgesByNodeId.get(edge.source) ?? [];
+    list.push(edge);
+    outgoingEdgesByNodeId.set(edge.source, list);
+  }
+  return nodes.map((node) => {
+    if (node.data.nodeType !== 'branch') {
+      return node;
+    }
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        sourceHandleIds: buildFlowBranchRouteHandleIds(outgoingEdgesByNodeId.get(node.id) ?? []),
+      },
+    };
+  });
+}
 
 function InstanceCanvasInner({
   nodes,
@@ -124,14 +149,14 @@ function InstanceCanvasInner({
 
   const renderedNodes = useMemo(
     () =>
-      nodes.map(
+      attachFlowBranchSourceHandles(nodes, edges).map(
         (node) =>
           ({
             ...node,
             selected: selectedElement.kind === 'node' && selectedElement.id === node.id,
           }) as FlowCanvasNode,
       ),
-    [nodes, selectedElement],
+    [edges, nodes, selectedElement],
   );
 
   const renderedEdges = useMemo(

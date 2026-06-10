@@ -24,9 +24,15 @@ export {
   extractFlowAttrs,
 } from './flow-backend-format';
 export {
-  buildFlowExportFileName,
-  buildFlowJsonExportPayload,
-} from './flow-export';
+  FLOW_BRANCH_ELSE_CONDITION,
+  FLOW_BRANCH_ELSE_LABEL,
+  buildFlowBranchEdgeDefaults,
+  collectFlowBranchRouteIssues,
+  isFlowBranchElseCondition,
+  normalizeFlowBranchRoutes,
+  prepareFlowBranchRoutesForPersist,
+} from './flow-branch-routes';
+export { buildFlowExportFileName, buildFlowJsonExportPayload } from './flow-export';
 export { getFlowInspectorState } from './flow-store';
 export {
   validateFlowDocumentNode,

@@ -1,4 +1,5 @@
 import type { FlowDocumentSchema } from './types';
+import { collectFlowBranchRouteIssues, normalizeFlowBranchRoutes } from './flow-branch-routes';
 
 export const FLOW_ONLY_START_END_SAVE_MESSAGE =
   '画布中只有开始和结束节点，请至少添加一个业务节点。';
@@ -14,9 +15,18 @@ export function hasOnlyStartAndEndNodes(
 }
 
 export function getFlowSaveBlockReason(
-  document: Pick<FlowDocumentSchema, 'nodes'> | undefined,
+  document: Pick<FlowDocumentSchema, 'nodes' | 'edges'> | undefined,
 ): string | undefined {
-  return hasOnlyStartAndEndNodes(document) ? FLOW_ONLY_START_END_SAVE_MESSAGE : undefined;
+  if (hasOnlyStartAndEndNodes(document)) {
+    return FLOW_ONLY_START_END_SAVE_MESSAGE;
+  }
+  if (document?.edges) {
+    const branchIssues = collectFlowBranchRouteIssues(normalizeFlowBranchRoutes(document));
+    if (branchIssues.length > 0) {
+      return branchIssues[0]!.message;
+    }
+  }
+  return undefined;
 }
 
 export function getFlowCreateInstanceContextWarning(

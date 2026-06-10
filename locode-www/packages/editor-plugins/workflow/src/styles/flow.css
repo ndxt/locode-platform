@@ -557,12 +557,31 @@
   margin-top: 1px;
 }
 
+.flow-config__notice {
+  border: 1px solid var(--color-border-ide, #dbe3ef);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-bg-canvas, #eef3f9) 72%, #fff);
+  color: var(--color-text-secondary, #64748b);
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 7px 8px;
+}
+
 .flow-config__section {
   min-width: 0;
 }
 
 .flow-config__section + .flow-config__section {
   padding-top: 4px;
+}
+
+.flow-config__section-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .flow-config__section-title {
@@ -572,6 +591,16 @@
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.3px;
+}
+
+.flow-config__section-heading .flow-config__section-title {
+  margin-bottom: 0;
+}
+
+.flow-config__section-action {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
 }
 
 .flow-config__section-body {
@@ -786,6 +815,158 @@
 
 .flow-config__suggest-dropdown .ant-dropdown-menu-item {
   font-size: 12px;
+}
+
+.flow-branch-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flow-branch-routes__add {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--color-border-ide, #dbe3ef);
+  border-radius: 4px;
+  background: var(--color-bg-panel, #fff);
+  color: var(--color-primary, #2563eb);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  padding: 0 8px;
+}
+
+.flow-branch-routes__add:hover:not(:disabled) {
+  border-color: var(--color-primary, #2563eb);
+  background: color-mix(in srgb, var(--color-primary, #2563eb) 8%, #fff);
+}
+
+.flow-branch-routes__add:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.flow-branch-route {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--color-border-ide, #dbe3ef);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-bg-panel, #fff) 82%, var(--color-bg-canvas, #eef3f9));
+  padding: 8px;
+}
+
+.flow-branch-route__header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flow-branch-route__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-branch-route__target {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.flow-branch-route__target span {
+  color: var(--color-text-muted, #94a3b8);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.flow-branch-route__target strong {
+  overflow: hidden;
+  color: var(--color-text-primary, #142033);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-branch-route__else,
+.flow-branch-route__else-button {
+  flex: 0 0 auto;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 16px;
+}
+
+.flow-branch-route__else {
+  border: 1px solid color-mix(in srgb, var(--color-primary, #2563eb) 28%, #dbe3ef);
+  background: color-mix(in srgb, var(--color-primary, #2563eb) 10%, #fff);
+  color: var(--color-primary, #2563eb);
+  padding: 1px 6px;
+}
+
+.flow-branch-route__else-button {
+  border: 1px solid var(--color-border-ide, #dbe3ef);
+  background: var(--color-bg-canvas, #eef3f9);
+  color: var(--color-text-secondary, #64748b);
+  cursor: pointer;
+  padding: 2px 7px;
+}
+
+.flow-branch-route__else-button:hover {
+  border-color: var(--color-primary, #2563eb);
+  color: var(--color-primary, #2563eb);
+}
+
+.flow-branch-route__else-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.flow-branch-route__delete {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted, #94a3b8);
+  cursor: pointer;
+  padding: 0;
+}
+
+.flow-branch-route__delete:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 28%, #dbe3ef);
+  background: color-mix(in srgb, var(--color-danger, #ef4444) 8%, #fff);
+  color: var(--color-danger, #ef4444);
+}
+
+.flow-branch-route__delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.flow-branch-routes__empty {
+  border: 1px dashed var(--color-border-ide, #dbe3ef);
+  border-radius: 4px;
+  color: var(--color-text-muted, #94a3b8);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 8px;
+  text-align: center;
 }
 
 .flow-inspector {
