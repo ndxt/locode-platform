@@ -406,6 +406,52 @@
   background: var(--flow-node-color);
 }
 
+.flow-node__handle--port {
+  z-index: 3;
+}
+
+.flow-node__port-dragger {
+  position: absolute;
+  z-index: 5;
+  width: 15px;
+  height: 15px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--flow-node-color);
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.18),
+    0 3px 8px rgba(15, 23, 42, 0.2);
+  cursor: grab;
+  padding: 0;
+  transform: translate(-50%, -50%);
+}
+
+.flow-node__port-dragger:active {
+  cursor: grabbing;
+}
+
+.flow-node__port-dragger--top {
+  top: 0;
+}
+
+.flow-node__port-dragger--right {
+  right: 0;
+  transform: translate(50%, -50%);
+}
+
+.flow-node__port-dragger--bottom {
+  bottom: 0;
+}
+
+.flow-node__port-dragger--left {
+  left: 0;
+}
+
+.flow-node__port-dragger--target {
+  background: #fff;
+  border-color: var(--flow-node-color);
+}
+
 .flow-node__error-badge,
 .flow-node__instance-count {
   position: absolute;

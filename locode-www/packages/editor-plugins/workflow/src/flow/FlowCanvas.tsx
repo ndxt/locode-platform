@@ -14,7 +14,9 @@ import {
 import '@xyflow/react/dist/style.css';
 import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
 import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
+import { Focus, LocateFixed, WandSparkles } from 'lucide-react';
 import { createFlowCanvasGroupNode, createFlowCanvasNode } from '../flow-document';
+import { applyWorkflowAutoLayout } from '../flow-auto-layout';
 import { buildFlowMinimapModel } from './flow-minimap';
 import {
   buildFlowPaletteAssets,
@@ -50,6 +52,7 @@ import type {
   FlowNodeMenuAction,
   FlowNodeSelectorState,
   FlowNodeType,
+  FlowNodePort,
   FlowPaletteItemType,
   FlowStage,
   FlowStageLayoutDirection,
@@ -435,6 +438,7 @@ function FlowCanvasInner({
   const [stageTransitionNodeIds, setStageTransitionNodeIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [isAutoLayouting, setIsAutoLayouting] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
@@ -818,6 +822,29 @@ function FlowCanvasInner({
     [onSelectElement, readOnly],
   );
 
+  const handleNodePortsChange = useCallback(
+    (nodeId: string, ports: FlowNodePort[]) => {
+      if (readOnly) {
+        return;
+      }
+      const nextNodes = nodesRef.current.map((node) =>
+        node.id === nodeId
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                ports: ports.map((port) => ({ ...port })),
+              },
+            }
+          : node,
+      );
+      nodesRef.current = nextNodes;
+      onNodesChange(nextNodes);
+      emitGraphChange(nextNodes, edgesRef.current);
+    },
+    [emitGraphChange, onNodesChange, readOnly],
+  );
+
   const handleDeleteNode = useCallback(
     (nodeId: string) => {
       if (readOnly) {
@@ -1114,8 +1141,9 @@ function FlowCanvasInner({
       onSelectEdge: (edgeId: string) => {
         onSelectElement({ kind: 'edge', id: edgeId });
       },
+      onNodePortsChange: readOnly ? undefined : handleNodePortsChange,
     }),
-    [handleAddNodeFromEdge, onSelectElement, readOnly],
+    [handleAddNodeFromEdge, handleNodePortsChange, onSelectElement, readOnly],
   );
 
   const handleStageResize = useCallback(
@@ -1282,6 +1310,91 @@ function FlowCanvasInner({
     });
   }, []);
 
+  const handleAutoLayout = useCallback(async () => {
+    if (readOnly || isAutoLayouting) {
+      return;
+    }
+    flushPendingPositionGraph();
+    setIsAutoLayouting(true);
+    const previousNodes = nodesRef.current;
+    try {
+      const layout = await applyWorkflowAutoLayout({
+        nodes: previousNodes,
+        edges: edgesRef.current,
+        stages: stagesRef.current,
+        direction: stageDirection,
+      });
+      nodesRef.current = layout.nodes;
+      edgesRef.current = layout.edges;
+      stagesRef.current = layout.stages;
+      onNodesChange(layout.nodes);
+      onEdgesChange(layout.edges);
+      markStageTransitions(previousNodes, layout.nodes);
+      onStagesChange(layout.stages, layout.nodes);
+      window.setTimeout(() => {
+        void instanceRef.current?.fitView({
+          padding: 0.25,
+          duration: 180,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
+        });
+      }, 0);
+    } finally {
+      setIsAutoLayouting(false);
+    }
+  }, [
+    flushPendingPositionGraph,
+    isAutoLayouting,
+    markStageTransitions,
+    onEdgesChange,
+    onNodesChange,
+    onStagesChange,
+    readOnly,
+    stageDirection,
+  ]);
+
+  const toolbarActions = useMemo<
+    NonNullable<React.ComponentProps<typeof CanvasToolRail>['actions']>
+  >(
+    () => [
+      {
+        id: 'auto-layout',
+        title: isAutoLayouting ? '正在自动布局' : '自动布局',
+        icon: <WandSparkles size={14} />,
+        disabled: readOnly || isAutoLayouting,
+        onClick: () => {
+          void handleAutoLayout();
+        },
+      },
+      {
+        id: 'fit',
+        title: '适应画布',
+        icon: <Focus size={14} />,
+        onClick: handleFit,
+      },
+      {
+        id: 'center',
+        title: '居中画布',
+        icon: <LocateFixed size={14} />,
+        onClick: handleFit,
+      },
+      {
+        id: 'focus-selection',
+        title: '定位选中节点',
+        icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
+        disabled: selectedElement.kind !== 'node',
+        onClick: handleFocusSelection,
+      },
+    ],
+    [
+      handleAutoLayout,
+      handleFit,
+      handleFocusSelection,
+      isAutoLayouting,
+      readOnly,
+      selectedElement.kind,
+    ],
+  );
+
   useEffect(() => {
     if (!focusNodeRequest) {
       return;
@@ -1406,6 +1519,7 @@ function FlowCanvasInner({
           onFit={handleFit}
           onCenter={handleFit}
           onFocusSelection={handleFocusSelection}
+          actions={toolbarActions}
         />
         <CanvasZoomHud
           className="nopan"

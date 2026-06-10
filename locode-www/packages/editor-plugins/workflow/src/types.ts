@@ -55,6 +55,20 @@ export type FlowDesignNodeType = 'group' | 'stage';
 
 export type FlowStageLayoutDirection = 'vertical' | 'horizontal';
 
+export type FlowLayoutDirection = FlowStageLayoutDirection;
+
+export type FlowNodePortSide = 'top' | 'right' | 'bottom' | 'left';
+
+export type FlowNodePortKind = 'source' | 'target';
+
+export interface FlowNodePort {
+  id: string;
+  kind: FlowNodePortKind;
+  side: FlowNodePortSide;
+  offset: number;
+  mode?: 'auto' | 'manual' | undefined;
+}
+
 export type FlowCanvasNodeType = FlowNodeType | 'group';
 
 export type FlowPaletteItemType = FlowNodeType | FlowDesignNodeType;
@@ -225,6 +239,7 @@ export interface FlowDocumentAttrs extends Record<string, unknown> {
   expireOpt?: string | undefined;
   warningParam?: string | undefined;
   flowDesc?: string | undefined;
+  layoutDirection?: FlowLayoutDirection | undefined;
   stageLayoutDirection?: FlowStageLayoutDirection | undefined;
 }
 
@@ -457,6 +472,7 @@ export interface FlowDocumentNode {
   type: FlowNodeType;
   x: number;
   y: number;
+  ports?: FlowNodePort[] | undefined;
   properties: Record<string, unknown>;
 }
 
@@ -640,6 +656,7 @@ export interface FlowCanvasNodeData extends Record<string, unknown> {
   nodeType: FlowCanvasNodeType;
   label: string;
   properties: Record<string, unknown>;
+  ports?: FlowNodePort[] | undefined;
   sourceHandleIds?: string[] | undefined;
   instance?: FlowInstanceNodeRuntime | undefined;
 }
@@ -916,6 +933,7 @@ export interface FlowEdgeAddNodePayload {
 export interface FlowCanvasCallbacks {
   onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
   onSelectEdge?: ((edgeId: string) => void) | undefined;
+  onNodePortsChange?: ((nodeId: string, ports: FlowNodePort[]) => void) | undefined;
 }
 
 export interface FlowNodeConfigPanelProps {
