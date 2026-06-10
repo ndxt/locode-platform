@@ -3,6 +3,11 @@
   min-height: 0;
 }
 
+.admin-current-tenant-page__split .admin-catalog-list {
+  padding: 20px;
+  overflow: auto;
+}
+
 .admin-current-tenant-page__loading {
   min-height: 120px;
   display: flex;

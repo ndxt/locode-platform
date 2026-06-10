@@ -1,0 +1,83 @@
+.admin-system-user-page {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-system-user-page__split {
+  height: 100%;
+  min-height: 0;
+}
+
+.admin-system-user-page__left,
+.admin-system-user-page__detail {
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-system-user-page__filters {
+  margin-bottom: 10px;
+}
+
+.admin-system-user-page__filters > :not(.admin-params__actions) {
+  min-width: 116px;
+}
+
+.admin-system-user-page__table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-system-user-page__table .ant-form-item,
+.admin-system-user-page__content .ant-form-item {
+  margin-bottom: 0;
+}
+
+.admin-system-user-page__content {
+  gap: 12px;
+}
+
+.admin-system-user-page__code {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-system-user-page__basic {
+  border: 1px solid var(--border-ide);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  padding: 12px;
+}
+
+.admin-system-user-page__basic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.admin-system-user-page__basic-item {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.admin-system-user-page__basic-item span {
+  color: var(--text-muted);
+}
+
+.admin-system-user-page__basic-item strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+@media (max-width: 1280px) {
+  .admin-system-user-page__basic-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -45,6 +45,21 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '精确查询用户',
     description: '通过宿主命令精确查询可邀请用户列表',
   },
+  changeUserPassword: {
+    action: 'changeUserPassword',
+    label: '重置密码',
+    description: '通过宿主命令重置指定用户密码',
+  },
+  acceptUserApply: {
+    action: 'acceptUserApply',
+    label: '同意申请',
+    description: '通过宿主命令同意用户加入申请',
+  },
+  rejectUserApply: {
+    action: 'rejectUserApply',
+    label: '拒绝申请',
+    description: '通过宿主命令拒绝用户加入申请',
+  },
   import: {
     action: 'import',
     label: '导入',
@@ -634,7 +649,20 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.user': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.user',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'exactQueryUser', 'export'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'exactQueryUser',
+      'changeUserPassword',
+      'acceptUserApply',
+      'rejectUserApply',
+      'listUnitOptions',
+      'export',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'userCode',
     queryFields: USER_QUERY_FIELDS,

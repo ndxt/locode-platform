@@ -2251,7 +2251,6 @@ export function AdminDictionaryView({
         title={'同步数据字典'}
         open={syncOpen}
         centered
-        forceRender
         mask={{ closable: false }}
         okText={'同步并保存'}
         width={640}
@@ -2364,7 +2363,6 @@ export function AdminDictionaryView({
         title={'字段说明'}
         open={fieldDescOpen}
         centered
-        forceRender
         mask={{ closable: false }}
         okText={'保存'}
         cancelText={'取消'}

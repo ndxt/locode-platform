@@ -18,6 +18,7 @@ import { AdminPermissionExpressionView } from './AdminPermissionExpressionView';
 import { AdminPersonalSettingsView } from './AdminPersonalSettingsView';
 import { AdminSystemLogView } from './AdminSystemLogView';
 import { AdminSystemUnitView } from './AdminSystemUnitView';
+import { AdminSystemUserView } from './AdminSystemUserView';
 import { AdminTenantView } from './AdminTenantView';
 import { AdminValidationRuleView } from './AdminValidationRuleView';
 
@@ -60,114 +61,70 @@ export function AdminWorkbenchView({
   );
 
   const renderContent = () => {
+    if (!pageModule) {
+      return null;
+    }
+
+    const viewProps = {
+      viewId,
+      pageModule,
+      pluginContext,
+    };
+
     if (viewId === 'admin.myApplications') {
-      return pageModule ? (
-        <AdminApplicationView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminApplicationView {...viewProps} />;
     }
 
     if (viewId === 'admin.personalSettings') {
-      return pageModule ? (
-        <AdminPersonalSettingsView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminPersonalSettingsView {...viewProps} />;
     }
 
     if (viewId === 'admin.resource.dictionary') {
-      return pageModule ? (
-        <AdminDictionaryView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminDictionaryView {...viewProps} />;
     }
 
     if (viewId === 'admin.system.unit') {
-      return pageModule ? (
-        <AdminSystemUnitView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminSystemUnitView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.system.user') {
+      return <AdminSystemUserView {...viewProps} />;
     }
 
     if (viewId === 'admin.dept.unit') {
-      return pageModule ? (
-        <AdminDeptUnitView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
-      ) : null;
+      return <AdminDeptUnitView {...viewProps} />;
     }
 
     if (viewId === 'admin.dept.user') {
-      return pageModule ? (
-        <AdminDeptUserView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
-      ) : null;
+      return <AdminDeptUserView {...viewProps} />;
     }
 
     if (viewId === 'admin.resource.validationRule') {
-      return pageModule ? (
-        <AdminValidationRuleView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminValidationRuleView {...viewProps} />;
     }
 
     if (viewId === 'admin.resource.permissionExpression') {
-      return pageModule ? (
-        <AdminPermissionExpressionView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminPermissionExpressionView {...viewProps} />;
     }
 
     if (viewId === 'admin.system.log') {
-      return pageModule ? (
-        <AdminSystemLogView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminSystemLogView {...viewProps} />;
     }
 
     if (viewId === 'admin.system.calendar') {
-      return pageModule ? (
-        <AdminCalendarView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
-      ) : null;
+      return <AdminCalendarView {...viewProps} />;
     }
 
     if (viewId === 'admin.application.apk') {
-      return pageModule ? (
-        <AdminApkView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
-      ) : null;
+      return <AdminApkView {...viewProps} />;
     }
 
     if (viewId === 'admin.tenant.current') {
-      return pageModule ? (
-        <AdminCurrentTenantView
-          viewId={viewId}
-          pageModule={pageModule}
-          pluginContext={pluginContext}
-        />
-      ) : null;
+      return <AdminCurrentTenantView {...viewProps} />;
     }
 
     if (viewId === 'admin.tenant') {
-      return pageModule ? (
-        <AdminTenantView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
-      ) : null;
+      return <AdminTenantView {...viewProps} />;
     }
 
     return null;

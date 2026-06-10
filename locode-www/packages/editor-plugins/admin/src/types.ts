@@ -48,6 +48,9 @@ export type AdminHostAction =
   | 'update'
   | 'delete'
   | 'exactQueryUser'
+  | 'changeUserPassword'
+  | 'acceptUserApply'
+  | 'rejectUserApply'
   | 'listLdapDirectories'
   | 'createLdapDirectory'
   | 'updateLdapDirectory'
@@ -834,6 +837,139 @@ export interface AdminSystemUnitLdapDirectoryFormValues {
   defaultUserRole?: string | undefined;
   extProps?: string | undefined;
   canLogin?: boolean | undefined;
+}
+
+// ---------- Admin System User View ----------
+
+export type AdminSystemUserLeftTab = 'O' | 'U' | 'T';
+
+export interface AdminSystemUserFilters {
+  userName: string;
+  loginName: string;
+  phoneNumber: string;
+  unitCode: string;
+  userStation: string;
+  userRank: string;
+  userTag: string;
+  subUnit: boolean;
+}
+
+export interface AdminSystemUserRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userCode: string;
+  loginName?: string | undefined;
+  userName: string;
+  phoneNumber?: string | undefined;
+  emailId?: string | undefined;
+  userType?: string | undefined;
+  userStatus?: string | undefined;
+  jobNumber?: string | undefined;
+  userOrder?: number | undefined;
+  userTag?: string | undefined;
+  userWord?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemUserFormValues {
+  loginName: string;
+  userName: string;
+  unitCode?: string | undefined;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  postRank?: string | undefined;
+  relType?: string | undefined;
+  phoneNumber?: string | undefined;
+  emailId?: string | undefined;
+  jobNumber?: string | undefined;
+  userOrder?: number | undefined;
+  userTag?: string | undefined;
+  newPassword?: string | undefined;
+  userStatus?: boolean | undefined;
+}
+
+export interface AdminSystemUserPendingRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  unitCode?: string | undefined;
+  unitName?: string | undefined;
+  userStation?: string | undefined;
+  userStationText?: string | undefined;
+  userRank?: string | undefined;
+  userRankText?: string | undefined;
+  applyState?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemUserApplyFormValues {
+  isAccept: boolean;
+  unitCode?: string | undefined;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  approveRemark?: string | undefined;
+}
+
+export interface AdminSystemUserUnitRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userUnitId?: string | undefined;
+  unitCode?: string | undefined;
+  unitName: string;
+  unitPathName?: string | undefined;
+  userStation?: string | undefined;
+  userStationText?: string | undefined;
+  userRank?: string | undefined;
+  userRankText?: string | undefined;
+  postRank?: string | undefined;
+  userPostText?: string | undefined;
+  relType?: string | undefined;
+  relTypeText?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemUserUnitFormValues {
+  unitCode: string;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  postRank?: string | undefined;
+  relType?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+}
+
+export interface AdminSystemUserRoleRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userRoleId?: string | undefined;
+  roleCode: string;
+  roleName: string;
+  obtainDate?: string | undefined;
+  secedeDate?: string | undefined;
+  createTime?: string | undefined;
+  changeDesc?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemUserRoleFormValues {
+  roleCode: string;
+  obtainDate?: string | undefined;
+  secedeDate?: string | undefined;
+  changeDesc?: string | undefined;
+}
+
+export interface AdminSystemUserPasswordFormValues {
+  newPassword: string;
+}
+
+export interface AdminSystemUserViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
 }
 
 // ---------- Admin Department Views ----------

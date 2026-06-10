@@ -668,6 +668,109 @@ export function createLocodeAdminCommandBindings({
         },
       );
     },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.changeUserPassword]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const topUnit = databaseHostTopUnit || String(p.topUnit ?? '');
+      return locodeDatabaseApiClient.request(`/sys/user/changeUserPassword?topUnit=${topUnit}`, {
+        method: 'PUT',
+        body: { ...p, topUnit },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.listPendingUsers]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/applyList', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.acceptApply]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/acceptApply', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.rejectApply]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/rejectApply', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.cancelInvite]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/cancelInvite', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.listUserUnits]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const userCode = pickCommandCode(p, ['userCode', 'userId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/org/userUnits/${p.topUnit ?? ''}/${userCode}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.addUserUnit]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/userUnit', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.updateUserUnit]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/userUnit', {
+        method: 'PUT',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.deleteUserUnit]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/org/userUnit/${p.userUnitId}`, {
+        method: 'DELETE',
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.listUserRoles]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const userCode = pickCommandCode(p, ['userCode', 'userId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/power/userRole/${userCode}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.addUserRole]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/power/userRole', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.updateUserRole]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/power/userRole', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.deleteUserRole]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/sys/power/userRole/${p.userCode ?? ''}/${p.roleCode ?? ''}`,
+        { method: 'DELETE' },
+      );
+    },
 
     // Log
     [LOCODE_ADMIN_LOG_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
