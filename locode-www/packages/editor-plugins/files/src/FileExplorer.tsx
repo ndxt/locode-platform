@@ -34,8 +34,8 @@ import type {
   RecycleFileMetadata,
   RecycleFileTarget,
 } from '@shenbi/editor-core';
-import { FloatingTooltip, TooltipButton } from '@shenbi/editor-ui';
 import { useTranslation } from '@shenbi/i18n';
+import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
 
 export interface FileExplorerProps {
