@@ -40,6 +40,11 @@ interface ApplyFlowDesignMembershipOptions {
   movedNodeIds?: Iterable<string> | undefined;
 }
 
+export interface FlowDesignLayoutResult {
+  nodes: FlowCanvasNode[];
+  stages: FlowStage[];
+}
+
 interface StageAxisDelta {
   x: number;
   y: number;
@@ -307,6 +312,24 @@ function getStageRectAxisClampDelta(
   return { x: 0, y: nextY - rect.y };
 }
 
+function getStageRectLeadingClampDelta(
+  rect: FlowRect,
+  entry: StageEntry,
+  direction: FlowStageLayoutDirection,
+): { x: number; y: number } {
+  const range = getStageAxisRange(entry, direction);
+  if (direction === 'horizontal') {
+    const maxPadding = Math.max(0, (range.end - range.start - rect.width) / 2);
+    const padding = Math.min(FLOW_STAGE_INNER_PADDING, maxPadding);
+    const minX = range.start + padding;
+    return rect.x < minX ? { x: minX - rect.x, y: 0 } : { x: 0, y: 0 };
+  }
+  const maxPadding = Math.max(0, (range.end - range.start - rect.height) / 2);
+  const padding = Math.min(FLOW_STAGE_INNER_PADDING, maxPadding);
+  const minY = range.start + padding;
+  return rect.y < minY ? { x: 0, y: minY - rect.y } : { x: 0, y: 0 };
+}
+
 function getStageRectOutsideDelta(
   rect: FlowRect,
   entry: StageEntry,
@@ -399,6 +422,81 @@ function applyFlowGroupAutoBounds(nodes: FlowCanvasNode[]): FlowCanvasNode[] {
   return nodes.map((node) => groupById.get(node.id) ?? node);
 }
 
+function getFlowStageBoundsForCode(
+  nodes: FlowCanvasNode[],
+  stageCode: string,
+  stageEntries: StageEntry[],
+  direction: FlowStageLayoutDirection,
+): FlowRect | null {
+  const realNodes = nodes.filter((node) => isRealFlowNodeType(node.data.nodeType));
+  const stageNodes = realNodes.filter(
+    (node) => getNormalizedStageCode(node.data.properties.stageCode) === stageCode,
+  );
+  const groupNodes = nodes.filter((node) => {
+    if (node.data.nodeType !== 'group') {
+      return false;
+    }
+    const memberStageCodes = new Set(
+      realNodes
+        .filter((realNode) => realNode.data.properties.groupId === node.id)
+        .map((realNode) => getNormalizedStageCode(realNode.data.properties.stageCode))
+        .filter(Boolean),
+    );
+    if (memberStageCodes.size === 1) {
+      return memberStageCodes.has(stageCode);
+    }
+    const stageEntry = findStageEntryForPoint(stageEntries, getGroupCenter(node), direction, false);
+    return stageEntry ? getFlowStageCode(stageEntry.stage) === stageCode : false;
+  });
+  return buildNodeBounds([...stageNodes, ...groupNodes]);
+}
+
+function expandFlowStagesToFitNodes(
+  stages: FlowStage[],
+  nodes: FlowCanvasNode[],
+  direction: FlowStageLayoutDirection,
+): FlowStage[] {
+  const stageEntries = getSortedStageEntries(stages);
+  let didExpand = false;
+  const expandedStages = stages.map((stage, index) => {
+    const stageCode = getFlowStageCode(stage);
+    if (!stageCode) {
+      return stage;
+    }
+    const bounds = getFlowStageBoundsForCode(nodes, stageCode, stageEntries, direction);
+    if (!bounds) {
+      return stage;
+    }
+    if (direction === 'horizontal') {
+      const laneX = getStageLaneX(stage, index);
+      const laneWidth = getStageLaneWidth(stage);
+      const requiredWidth = bounds.x + bounds.width + FLOW_STAGE_INNER_PADDING - laneX;
+      const nextLaneWidth = Math.max(laneWidth, requiredWidth);
+      if (nextLaneWidth === laneWidth) {
+        return stage;
+      }
+      didExpand = true;
+      return {
+        ...stage,
+        laneWidth: nextLaneWidth,
+      };
+    }
+    const laneY = getStageLaneY(stage, index);
+    const laneHeight = getStageLaneHeight(stage);
+    const requiredHeight = bounds.y + bounds.height + FLOW_STAGE_INNER_PADDING - laneY;
+    const nextLaneHeight = Math.max(laneHeight, requiredHeight);
+    if (nextLaneHeight === laneHeight) {
+      return stage;
+    }
+    didExpand = true;
+    return {
+      ...stage,
+      laneHeight: nextLaneHeight,
+    };
+  });
+  return didExpand ? normalizeFlowStageLayouts(expandedStages, direction) : stages;
+}
+
 function getStageAxisDeltaByCode(
   previousStages: FlowStage[],
   nextStages: FlowStage[],
@@ -481,7 +579,7 @@ function resolveStageEntryForNode(
   if (currentEntry && isPointInStageEntry(currentEntry, center, direction, false)) {
     return currentEntry;
   }
-  return undefined;
+  return findStageEntryForPoint(entries, center, direction, false);
 }
 
 function applyStagePositionConstraint(
@@ -489,10 +587,16 @@ function applyStagePositionConstraint(
   entry: StageEntry | undefined,
   entries: StageEntry[],
   direction: FlowStageLayoutDirection,
+  allowTrailingExpand = false,
 ): FlowCanvasNode {
   const rect = node.data.nodeType === 'group' ? getGroupRect(node) : getNodeRect(node);
   if (entry) {
-    return moveNodeByDelta(node, getStageRectAxisClampDelta(rect, entry, direction));
+    return moveNodeByDelta(
+      node,
+      allowTrailingExpand
+        ? getStageRectLeadingClampDelta(rect, entry, direction)
+        : getStageRectAxisClampDelta(rect, entry, direction),
+    );
   }
   const fullEntry = findStageEntryForPoint(entries, getRectCenter(rect), direction, false);
   if (!fullEntry) {
@@ -696,7 +800,7 @@ export function moveFlowNodesWithStageLayout(
       explicitGroupDelta ?? implicitGroupDelta ?? stageDelta ?? { x: 0, y: 0 },
     );
   });
-  return applyFlowDesignMembership(movedNodes, nextStages, direction);
+  return applyFlowDesignMembershipNodes(movedNodes, nextStages, direction);
 }
 
 export function findFlowStageForPointByAttrs(
@@ -749,7 +853,7 @@ export function clearFlowStageCodeFromNodes(
   });
 }
 
-export function applyFlowDesignMembership(
+function applyFlowDesignMembershipNodes(
   nodes: FlowCanvasNode[],
   stages: FlowStage[],
   direction: FlowStageLayoutDirection = 'vertical',
@@ -767,7 +871,13 @@ export function applyFlowDesignMembership(
 
   for (const group of groups) {
     const stageEntry = resolveStageEntryForNode(group, stageEntries, stageEntryByCode, direction);
-    const adjustedGroup = applyStagePositionConstraint(group, stageEntry, stageEntries, direction);
+    const adjustedGroup = applyStagePositionConstraint(
+      group,
+      stageEntry,
+      stageEntries,
+      direction,
+      true,
+    );
     adjustedGroupById.set(group.id, adjustedGroup);
     groupDeltaById.set(group.id, {
       x: adjustedGroup.position.x - group.position.x,
@@ -809,7 +919,7 @@ export function applyFlowDesignMembership(
       : undefined;
   const movedBatchDelta =
     movedBatch && movedBatchResolvedEntry
-      ? getStageRectAxisClampDelta(movedBatch, movedBatchResolvedEntry, direction)
+      ? getStageRectLeadingClampDelta(movedBatch, movedBatchResolvedEntry, direction)
       : movedBatch && movedBatchFullEntry
         ? getStageRectOutsideDelta(movedBatch, movedBatchFullEntry, direction)
         : { x: 0, y: 0 };
@@ -854,7 +964,7 @@ export function applyFlowDesignMembership(
         ? undefined
         : resolveStageEntryForNode(nextNode, stageEntries, stageEntryByCode, direction);
     if (!groupStageCode && !(movedBatch && movedNodeIds.has(node.id))) {
-      nextNode = applyStagePositionConstraint(nextNode, stageEntry, stageEntries, direction);
+      nextNode = applyStagePositionConstraint(nextNode, stageEntry, stageEntries, direction, true);
     }
     return {
       ...nextNode,
@@ -875,4 +985,30 @@ export function applyFlowDesignMembership(
     };
   });
   return applyFlowGroupAutoBounds(nextNodes);
+}
+
+export function applyFlowDesignLayout(
+  nodes: FlowCanvasNode[],
+  stages: FlowStage[],
+  direction: FlowStageLayoutDirection = 'vertical',
+  options: ApplyFlowDesignMembershipOptions = {},
+): FlowDesignLayoutResult {
+  const nextNodes = applyFlowDesignMembershipNodes(nodes, stages, direction, options);
+  const nextStages = expandFlowStagesToFitNodes(stages, nextNodes, direction);
+  if (nextStages === stages) {
+    return { nodes: nextNodes, stages };
+  }
+  return {
+    nodes: moveFlowNodesWithStageLayout(nextNodes, stages, nextStages, direction),
+    stages: nextStages,
+  };
+}
+
+export function applyFlowDesignMembership(
+  nodes: FlowCanvasNode[],
+  stages: FlowStage[],
+  direction: FlowStageLayoutDirection = 'vertical',
+  options: ApplyFlowDesignMembershipOptions = {},
+): FlowCanvasNode[] {
+  return applyFlowDesignLayout(nodes, stages, direction, options).nodes;
 }

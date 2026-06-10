@@ -36,7 +36,7 @@ import {
   prepareFlowBranchRoutesForPersist,
 } from '../flow-branch-routes';
 import {
-  applyFlowDesignMembership,
+  applyFlowDesignLayout,
   clearFlowStageCodeFromNodes,
   getFlowStageCode,
   getFlowStageLayoutDirection,
@@ -423,11 +423,13 @@ export function FlowEditor({
         historyDocumentRef.current.stages ?? [],
         nextStageDirection,
       );
-      const nextNodes = applyFlowDesignMembership(nodesRef.current, nextStages, nextStageDirection);
+      const layout = applyFlowDesignLayout(nodesRef.current, nextStages, nextStageDirection);
+      const finalStages = layout.stages;
+      const nextNodes = layout.nodes;
       nodesRef.current = nextNodes;
       setNodes(nextNodes);
       persistDocument(
-        buildDocument(nextNodes, edgesRef.current, nextAttrs, history.document, nextStages),
+        buildDocument(nextNodes, edgesRef.current, nextAttrs, history.document, finalStages),
       );
     },
     [buildDocument, history.document, history.document.attrs, persistDocument],
@@ -552,11 +554,9 @@ export function FlowEditor({
           patch,
           stageDirection,
         );
-        nextNodes = applyFlowDesignMembership(
-          nextNodes,
-          nextStages,
-          stageDirection,
-        );
+        const layout = applyFlowDesignLayout(nextNodes, nextStages, stageDirection);
+        nextStages = layout.stages;
+        nextNodes = layout.nodes;
       }
       nodesRef.current = nextNodes;
       setNodes(nextNodes);
@@ -592,11 +592,13 @@ export function FlowEditor({
         getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
       );
       const clearedNodes = clearFlowStageCodeFromNodes(nodesRef.current, normalizedStageCode);
-      const nextNodes = applyFlowDesignMembership(
+      const layout = applyFlowDesignLayout(
         clearedNodes,
         normalizedStages,
         getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
       );
+      const nextNodes = layout.nodes;
+      const finalStages = layout.stages;
       nodesRef.current = nextNodes;
       setNodes(nextNodes);
       setSelectedElement({ kind: 'document' });
@@ -606,7 +608,7 @@ export function FlowEditor({
           edgesRef.current,
           history.document.attrs,
           history.document,
-          normalizedStages,
+          finalStages,
         ),
       );
     },

@@ -28,7 +28,7 @@ import {
 } from '../flow-branch-routes';
 import { FLOW_GROUP_ENTRY_HANDLE_ID, buildFlowGroupExitHandleId } from '../flow-groups';
 import {
-  applyFlowDesignMembership,
+  applyFlowDesignLayout,
   clearFlowStageCodeFromNodes,
   getFlowStageCode,
   getFlowStageLayoutDirection,
@@ -535,15 +535,22 @@ function FlowCanvasInner({
   const commitNodeLayoutInteractions = useCallback(() => {
     const pending = pendingPositionGraphRef.current;
     const previousNodes = nodesRef.current;
-    const nextNodes = applyFlowDesignMembership(previousNodes, stagesRef.current, stageDirection, {
+    const layout = applyFlowDesignLayout(previousNodes, stagesRef.current, stageDirection, {
       movedNodeIds: pending?.movedNodeIds,
     });
+    const nextNodes = layout.nodes;
+    const nextStages = layout.stages;
     nodesRef.current = nextNodes;
     onNodesChange(nextNodes);
     pendingPositionGraphRef.current = null;
     markStageTransitions(previousNodes, nextNodes);
+    if (nextStages !== stagesRef.current) {
+      stagesRef.current = nextStages;
+      onStagesChange(nextStages, nextNodes);
+      return;
+    }
     emitGraphChange(nextNodes, edgesRef.current);
-  }, [emitGraphChange, markStageTransitions, onNodesChange, stageDirection]);
+  }, [emitGraphChange, markStageTransitions, onNodesChange, onStagesChange, stageDirection]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowCanvasNode>[]) => {
@@ -748,16 +755,23 @@ function FlowCanvasInner({
               position,
             });
       const previousNodes = nodesRef.current;
-      const nextNodes = applyFlowDesignMembership(
+      const layout = applyFlowDesignLayout(
         [...previousNodes, nextNode],
         stagesRef.current,
         stageDirection,
         { movedNodeIds: [nextNode.id] },
       );
+      const nextNodes = layout.nodes;
+      const nextStages = layout.stages;
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
       onSelectElement({ kind: 'node', id: nextNode.id });
       markStageTransitions(previousNodes, nextNodes);
+      if (nextStages !== stagesRef.current) {
+        stagesRef.current = nextStages;
+        onStagesChange(nextStages, nextNodes);
+        return;
+      }
       emitGraphChange(nextNodes, edgesRef.current);
     },
     [
@@ -857,16 +871,23 @@ function FlowCanvasInner({
         properties,
       });
       const previousNodes = nodesRef.current;
-      const nextNodes = applyFlowDesignMembership(
+      const layout = applyFlowDesignLayout(
         [...previousNodes, nextNode],
         stagesRef.current,
         stageDirection,
         { movedNodeIds: [nextNode.id] },
       );
+      const nextNodes = layout.nodes;
+      const nextStages = layout.stages;
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
       onSelectElement({ kind: 'node', id: nextNode.id });
       markStageTransitions(previousNodes, nextNodes);
+      if (nextStages !== stagesRef.current) {
+        stagesRef.current = nextStages;
+        onStagesChange(nextStages, nextNodes);
+        return;
+      }
       emitGraphChange(nextNodes, edgesRef.current);
     },
     [
@@ -874,6 +895,7 @@ function FlowCanvasInner({
       markStageTransitions,
       onNodesChange,
       onSelectElement,
+      onStagesChange,
       readOnly,
       stageDirection,
     ],
@@ -991,12 +1013,14 @@ function FlowCanvasInner({
       });
 
       const previousNodes = nodesRef.current;
-      const nextNodes = applyFlowDesignMembership(
+      const layout = applyFlowDesignLayout(
         [...previousNodes.map((node) => shiftedNodes.get(node.id) ?? node), newNode],
         stagesRef.current,
         stageDirection,
         { movedNodeIds: [newNode.id] },
       );
+      const nextNodes = layout.nodes;
+      const nextStages = layout.stages;
       const nextEdges = [
         ...edgesRef.current.filter((edge) => edge.id !== originalEdge.id),
         firstEdge,
@@ -1008,6 +1032,12 @@ function FlowCanvasInner({
       onEdgesChange(nextEdges);
       onSelectElement({ kind: 'node', id: newNode.id });
       markStageTransitions(previousNodes, nextNodes);
+      if (nextStages !== stagesRef.current) {
+        stagesRef.current = nextStages;
+        onStagesChange(nextStages, nextNodes);
+        setSelectorPanel(null);
+        return;
+      }
       emitGraphChange(nextNodes, nextEdges);
       setSelectorPanel(null);
     },
@@ -1018,6 +1048,7 @@ function FlowCanvasInner({
       onEdgesChange,
       onNodesChange,
       onSelectElement,
+      onStagesChange,
       readOnly,
       selectorPanel,
       stageDirection,
@@ -1100,13 +1131,15 @@ function FlowCanvasInner({
         stageDirection,
       );
       const previousNodes = nodesRef.current;
-      const nextNodes = applyFlowDesignMembership(previousNodes, nextStages, stageDirection);
+      const layout = applyFlowDesignLayout(previousNodes, nextStages, stageDirection);
+      const finalStages = layout.stages;
+      const nextNodes = layout.nodes;
       setStagePreviewStages(null);
-      stagesRef.current = nextStages;
+      stagesRef.current = finalStages;
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
       markStageTransitions(previousNodes, nextNodes);
-      onStagesChange(nextStages, nextNodes);
+      onStagesChange(finalStages, nextNodes);
     },
     [markStageTransitions, onNodesChange, onStagesChange, readOnly, stageDirection],
   );
@@ -1119,18 +1152,21 @@ function FlowCanvasInner({
       const normalizedStages = normalizeFlowStageLayouts(nextStages, stageDirection);
       const previousStages = stagesRef.current;
       const previousNodes = nodesRef.current;
-      const nextNodes = moveFlowNodesWithStageLayout(
+      const movedNodes = moveFlowNodesWithStageLayout(
         previousNodes,
         previousStages,
         normalizedStages,
         stageDirection,
       );
+      const layout = applyFlowDesignLayout(movedNodes, normalizedStages, stageDirection);
+      const finalStages = layout.stages;
+      const nextNodes = layout.nodes;
       setStagePreviewStages(null);
-      stagesRef.current = normalizedStages;
+      stagesRef.current = finalStages;
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
       markStageTransitions(previousNodes, nextNodes);
-      onStagesChange(normalizedStages, nextNodes);
+      onStagesChange(finalStages, nextNodes);
     },
     [markStageTransitions, onNodesChange, onStagesChange, readOnly, stageDirection],
   );
@@ -1147,13 +1183,15 @@ function FlowCanvasInner({
       const normalizedStages = normalizeFlowStageLayouts(nextStages, stageDirection);
       const previousNodes = nodesRef.current;
       const clearedNodes = clearFlowStageCodeFromNodes(previousNodes, normalizedStageCode);
-      const nextNodes = applyFlowDesignMembership(clearedNodes, normalizedStages, stageDirection);
+      const layout = applyFlowDesignLayout(clearedNodes, normalizedStages, stageDirection);
+      const finalStages = layout.stages;
+      const nextNodes = layout.nodes;
       setStagePreviewStages(null);
-      stagesRef.current = normalizedStages;
+      stagesRef.current = finalStages;
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
       markStageTransitions(previousNodes, nextNodes);
-      onStagesChange(normalizedStages, nextNodes);
+      onStagesChange(finalStages, nextNodes);
       onSelectElement({ kind: 'document' });
     },
     [

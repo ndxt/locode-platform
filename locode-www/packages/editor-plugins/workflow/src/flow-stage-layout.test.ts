@@ -10,6 +10,7 @@ import {
   FLOW_GROUP_INNER_PADDING,
   FLOW_STAGE_INNER_PADDING,
   FLOW_STAGE_LANE_GAP,
+  applyFlowDesignLayout,
   applyFlowDesignMembership,
   moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
@@ -387,9 +388,63 @@ describe('flow stage layout helpers', () => {
     expect(nextNode?.position.y).toBe(80 + FLOW_STAGE_INNER_PADDING);
   });
 
-  it('moves an unstaged node out of a vertical lane body', () => {
+  it('expands a vertical stage to keep padding around staged content', () => {
+    const firstNode = createFlowCanvasNode({
+      id: 'node-a',
+      type: 'commonly',
+      position: { x: 240, y: 190 },
+      properties: { stageCode: 'stage_a' },
+    });
+    const secondNode = createFlowCanvasNode({
+      id: 'node-b',
+      type: 'commonly',
+      position: { x: 240, y: 280 },
+      properties: { stageCode: 'stage_b' },
+    });
+
+    const layout = applyFlowDesignLayout(
+      [firstNode, secondNode],
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 160, laneOrder: 2 },
+      ],
+      'vertical',
+    );
+    const firstStage = layout.stages.find((stage) => stage.stageCode === 'stage_a');
+    const secondStage = layout.stages.find((stage) => stage.stageCode === 'stage_b');
+
+    expect(firstStage?.laneHeight).toBe(190 + 58 + FLOW_STAGE_INNER_PADDING - 80);
+    expect(secondStage?.laneY).toBe(
+      80 + (190 + 58 + FLOW_STAGE_INNER_PADDING - 80) + FLOW_STAGE_LANE_GAP,
+    );
+    expect(layout.nodes.find((node) => node.id === 'node-a')?.position.y).toBe(190);
+    expect(layout.nodes.find((node) => node.id === 'node-b')?.position.y).toBe(
+      (secondStage?.laneY ?? 240) + FLOW_STAGE_INNER_PADDING,
+    );
+  });
+
+  it('expands a horizontal stage to keep padding around staged content', () => {
     const node = createFlowCanvasNode({
-      id: 'outside',
+      id: 'node-a',
+      type: 'commonly',
+      position: { x: 230, y: 120 },
+      properties: { stageCode: 'stage_a' },
+    });
+
+    const layout = applyFlowDesignLayout(
+      [node],
+      [{ stageCode: 'stage_a', stageName: '阶段 A', laneX: 80, laneWidth: 220, laneOrder: 1 }],
+      'horizontal',
+    );
+    const stage = layout.stages.find((item) => item.stageCode === 'stage_a');
+
+    expect(stage?.laneWidth).toBe(230 + 136 + FLOW_STAGE_INNER_PADDING - 80);
+    expect(layout.nodes.find((item) => item.id === 'node-a')?.position.x).toBe(230);
+  });
+
+  it('assigns an unstaged node inside a vertical lane body and keeps leading padding', () => {
+    const node = createFlowCanvasNode({
+      id: 'inside',
       type: 'commonly',
       position: { x: 520, y: 84 },
     });
@@ -399,8 +454,8 @@ describe('flow stage layout helpers', () => {
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 260, laneOrder: 1 }],
     );
 
-    expect(nextNode?.data.properties.stageCode).toBe('');
-    expect(nextNode?.position.y).toBeLessThan(80);
+    expect(nextNode?.data.properties.stageCode).toBe('stage_a');
+    expect(nextNode?.position.y).toBe(80 + FLOW_STAGE_INNER_PADDING);
   });
 
   it('assigns and clears node stageCode by horizontal lane membership when configured', () => {
