@@ -16,6 +16,15 @@
   min-height: 0;
 }
 
+.admin-dept-unit-page__tree .admin-table-tree__title {
+  grid-template-columns: minmax(auto, 1fr) 110px 70px 60px;
+}
+
+.admin-dept-unit-page__tree .admin-table-tree__code {
+  display: flex;
+  align-items: center;
+}
+
 .admin-dept-unit-page__detail,
 .admin-dept-user-page__detail {
   min-width: 0;

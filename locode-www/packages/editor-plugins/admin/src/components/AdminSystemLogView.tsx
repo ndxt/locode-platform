@@ -18,7 +18,7 @@ import { RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import type {
   AdminHostAction,

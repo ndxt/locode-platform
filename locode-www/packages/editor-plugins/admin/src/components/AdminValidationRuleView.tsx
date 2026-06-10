@@ -25,7 +25,7 @@ import type {
   AdminValidationRuleViewProps,
   AdminListPaginationState,
 } from '../types';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-validation-rule-view.css';
 

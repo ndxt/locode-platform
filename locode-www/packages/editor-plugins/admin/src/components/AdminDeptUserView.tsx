@@ -1448,7 +1448,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <Input.Password placeholder="请输入密码" />
           </Form.Item>
           <Form.Item name="userStatus" label="启用" valuePropName="checked">
-            <Switch checkedChildren="启用" unCheckedChildren="停用" />
+            <Switch />
           </Form.Item>
         </Form>
       </Modal>

@@ -3,16 +3,6 @@
   min-height: 0;
 }
 
-.admin-current-tenant-page__left,
-.admin-current-tenant-page__right {
-  overflow-y: auto !important;
-  padding: 20px;
-}
-
-.admin-current-tenant-page__right  .admin-section-title {
-  margin-bottom: 10px;
-}
-
 .admin-current-tenant-page__loading {
   min-height: 120px;
   display: flex;

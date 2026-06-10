@@ -138,10 +138,18 @@ function buildDeptUnitListQuery(input: AdminListCommandParams): Record<string, u
   return query;
 }
 
-function buildDeptUnitUsersQuery(input: { topUnit: string; unitCode: string }): Record<string, unknown> {
+function buildDeptUnitUsersQuery(
+  input: AdminListCommandParams,
+  record: Record<string, unknown>,
+): Record<string, unknown> {
+  const unitCode = resolveUnitCode(record);
+  const userName = firstQueryString(input.query, ['userName', 'keyword']);
   return {
     topUnit: input.topUnit,
-    unitCode: input.unitCode,
+    unitCode,
+    ...(userName ? { '(like)userName_lk': userName } : {}),
+    ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
+    ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
   };
 }
 
@@ -158,14 +166,20 @@ function buildDeptUserListQuery(input: AdminListCommandParams): Record<string, u
   return query;
 }
 
-function buildDeptUserUnitsQuery(input: { topUnit: string; userCode: string }): Record<string, unknown> {
+function buildDeptUserUnitsQuery(input: {
+  topUnit: string;
+  userCode: string;
+}): Record<string, unknown> {
   return {
     topUnit: input.topUnit,
     userCode: input.userCode,
   };
 }
 
-function buildDeptUserRolesQuery(input: { topUnit: string; userCode: string }): Record<string, unknown> {
+function buildDeptUserRolesQuery(input: {
+  topUnit: string;
+  userCode: string;
+}): Record<string, unknown> {
   return {
     topUnit: input.topUnit,
     userCode: input.userCode,
@@ -176,7 +190,9 @@ function getScope(request: { params?: Record<string, unknown> | undefined }): st
   return pickString(asRecord(request.params), 'scope') ?? '';
 }
 
-function getPayloadRecord(request: { params?: Record<string, unknown> | undefined }): Record<string, unknown> {
+function getPayloadRecord(request: {
+  params?: Record<string, unknown> | undefined;
+}): Record<string, unknown> {
   const params = asRecord(request.params);
   return params.record && typeof params.record === 'object' && !Array.isArray(params.record)
     ? (params.record as Record<string, unknown>)
@@ -201,13 +217,14 @@ export function createLocodeDeptUnitAdminHostAdapter({
         case 'list':
         case 'refresh': {
           if (scope === 'unitUsers') {
-            if (!topUnit)
+            const params = buildListParams(topUnit, request);
+            if (!params)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
             const unitCode = resolveUnitCode(record);
             if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.listUnitUsers,
-              buildDeptUnitUsersQuery({ topUnit, unitCode }),
+              buildDeptUnitUsersQuery(params, record),
             );
             const result = normalizeListResult(payload);
             return {
@@ -305,9 +322,12 @@ export function createLocodeDeptUnitAdminHostAdapter({
           if (scope === 'unitUsers') {
             const userUnitId = pickString(record, 'userUnitId');
             if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
-            const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.deleteUnitUser, {
-              userUnitId,
-            });
+            const payload = await executeCommand(
+              LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.deleteUnitUser,
+              {
+                userUnitId,
+              },
+            );
             return { ok: true, reason: '删除成功', data: payload };
           }
 
@@ -483,9 +503,12 @@ export function createLocodeDeptUserAdminHostAdapter({
           if (scope === 'userUnits') {
             const userUnitId = pickString(record, 'userUnitId');
             if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
-            const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserUnit, {
-              userUnitId,
-            });
+            const payload = await executeCommand(
+              LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserUnit,
+              {
+                userUnitId,
+              },
+            );
             return { ok: true, reason: '删除成功', data: payload };
           }
 
@@ -495,10 +518,13 @@ export function createLocodeDeptUserAdminHostAdapter({
             if (!userCode || !roleCode) {
               return { ok: false, reason: '缺少主键 userCode / roleCode' };
             }
-            const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserRole, {
-              userCode,
-              roleCode,
-            });
+            const payload = await executeCommand(
+              LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserRole,
+              {
+                userCode,
+                roleCode,
+              },
+            );
             return { ok: true, reason: '删除成功', data: payload };
           }
 

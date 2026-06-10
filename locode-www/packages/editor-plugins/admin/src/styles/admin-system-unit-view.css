@@ -23,28 +23,9 @@
   align-items: center;
 }
 
-.admin-system-unit-page__tabs {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.admin-system-unit-page__tabs > .ant-tabs-nav {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--border-ide);
-}
-
-.admin-system-unit-page__tabs > .ant-tabs-content-holder {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.admin-system-unit-page__tabs .ant-tabs-content,
-.admin-system-unit-page__tabs .ant-tabs-tabpane {
-  height: 100%;
-  min-height: 0;
+.admin-system-unit-page__relation-empty {
+  min-height: 140px;
+  border: 1px dashed var(--border-ide);
+  border-radius: 8px;
+  background: var(--bg-canvas);
 }

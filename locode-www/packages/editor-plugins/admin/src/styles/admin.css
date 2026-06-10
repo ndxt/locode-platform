@@ -436,7 +436,7 @@
 .admin-form--compact .admin-form__grid__cols__3 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 3fr));
-  gap: 20px;
+  gap: 10px 15px;
   align-items: start;
 }
 
@@ -1244,22 +1244,18 @@
 }
 
 .admin-params__actions {
-  margin-left: auto;
-  flex: 2 1 360px;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  margin-left: auto;
 }
 
 .admin-params-list .ant-btn {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   border-radius: 6px;
-}
-
-.admin-params__actions .ant-btn {
-  flex: 1 1 0;
+  width: 100px !important;
+  height: 24px !important;
 }
 
 .admin-table-tree-block .ant-table-wrapper {

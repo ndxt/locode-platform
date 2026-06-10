@@ -27,7 +27,7 @@ import type {
   AdminListPaginationState,
   AdminPageListData,
 } from '../types';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
 
 const EMPTY_FILTERS: AdminApkFilters = { appName: '', apkVersion: '', apkType: '' };

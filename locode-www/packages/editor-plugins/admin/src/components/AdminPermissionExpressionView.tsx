@@ -14,7 +14,7 @@ import type {
   AdminPermissionExpressionViewProps,
   AdminListPaginationState,
 } from '../types';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-permission-expression-view.css';
 

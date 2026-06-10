@@ -35,7 +35,7 @@ import type {
   AdminTenantBlankOutFormValues,
   AdminTenantTransferFormValues,
 } from '../types';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
@@ -450,7 +450,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   return (
     <section className="admin-page admin-management-page">
       <AdminSplitPane defaultLeftWidth={320} className="admin-current-tenant-page__split">
-        <div className="admin-catalog-list admin-current-tenant-page__left">
+        <div className="admin-catalog-list">
           {tenantLoading && !tenant ? (
             <div className="admin-current-tenant-page__loading">
               <Spin />
@@ -542,8 +542,8 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           )}
         </div>
 
-        <section className="admin-detail-panel admin-current-tenant-page__right">
-          <div className="admin-section-title">
+        <section className="admin-detail-panel">
+          <div className="admin-section-title" style={{ marginBottom: 10 }}>
             <span>管理员</span>
             <div className="admin-menu-tools">
               <Tooltip title="刷新管理员">

@@ -24,7 +24,7 @@ import type {
   AdminTenantRow,
   AdminTenantViewProps,
 } from '../types';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';

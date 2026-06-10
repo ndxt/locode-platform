@@ -16,7 +16,20 @@ import {
   Tree,
 } from 'antd';
 import type { TableColumnsType, TreeProps } from 'antd';
-import { Check, Copy, Pencil, Plus, RefreshCw, CloudSync, RotateCcw, Search, Send, Trash2, UserPlus, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Pencil,
+  Plus,
+  RefreshCw,
+  CloudSync,
+  RotateCcw,
+  Search,
+  Send,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
@@ -48,10 +61,9 @@ import type {
   AdminSystemUnitUserRow,
   AdminSystemUnitViewProps,
 } from '../types';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
-import '../styles/admin-dept-view.css';
 import '../styles/admin-system-unit-view.css';
 
 const EMPTY_TREE_FILTER = '';
@@ -647,7 +659,9 @@ function UnitTreeTitle({
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}>
+    <div
+      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
+    >
       <div className="admin-table-tree__title-main">
         <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
@@ -743,7 +757,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   const [inviteQueryFilters, setInviteQueryFilters] = useState(EMPTY_INVITE_QUERY_FILTERS);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteSaving, setInviteSaving] = useState(false);
-  const [inviteTargetUser, setInviteTargetUser] = useState<AdminSystemUnitInviteQueryRow | null>(null);
+  const [inviteTargetUser, setInviteTargetUser] = useState<AdminSystemUnitInviteQueryRow | null>(
+    null,
+  );
   const [ldapModalOpen, setLdapModalOpen] = useState(false);
   const [ldapRows, setLdapRows] = useState<AdminSystemUnitLdapDirectoryRow[]>([]);
   const [ldapLoading, setLdapLoading] = useState(false);
@@ -785,14 +801,11 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     );
   }, []);
 
-  const copyUnitCode = useCallback(
-    async (unitCode: string) => {
-      await copyAdminText({
-        value: unitCode,
-      });
-    },
-    [],
-  );
+  const copyUnitCode = useCallback(async (unitCode: string) => {
+    await copyAdminText({
+      value: unitCode,
+    });
+  }, []);
 
   const selectedUnitView = useMemo(
     () => selectedUnit ?? findUnitByCode(treeData, selectedUnitCode) ?? null,
@@ -827,13 +840,15 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   const hasTableDraft = Boolean(activeEditingUnitUserId);
   const hasUnsavedDraft = Boolean(unitDraft || hasTableDraft);
   const relationLocked = Boolean(unitDraft);
+  const effectiveRelationTab = relationTab === 'pendingUsers' ? 'pendingUsers' : 'unitUsers';
+  const relationTabEditingUnit = relationTab === 'basicInfo' && Boolean(unitDraft);
 
   const unitUserTableRows = useMemo(() => {
     if (!activeEditingUnitUserId || unitUsers.some((row) => row.id === activeEditingUnitUserId)) {
       return unitUsers;
     }
     const draftRow = unitUserDrafts[activeEditingUnitUserId];
-    return draftRow ? [...unitUsers, draftRow] : unitUsers;
+    return draftRow ? [draftRow, ...unitUsers] : unitUsers;
   }, [activeEditingUnitUserId, unitUserDrafts, unitUsers]);
 
   const unitUserDisabledCodes = useMemo(
@@ -1087,16 +1102,17 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       setUnitUserDrafts({});
       await Promise.all([
         loadUnitDetail(unitCode, nextRow ?? undefined, options?.forceReload),
-        relationTab === 'unitUsers'
+        effectiveRelationTab === 'unitUsers' && !relationTabEditingUnit
           ? loadUnitUsers(unitCode, unitUserFilters, unitUserPagination, options?.forceReload)
           : Promise.resolve(),
       ]);
     },
     [
+      effectiveRelationTab,
       ensureNoPendingDraft,
       loadUnitDetail,
       loadUnitUsers,
-      relationTab,
+      relationTabEditingUnit,
       treeData,
       unitUserFilters,
       unitUserPagination,
@@ -1274,10 +1290,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         ...(ldapEditingRow?.directoryId ? { directoryId: ldapEditingRow.directoryId } : {}),
         ...(extPropsText ? { extProps } : { extProps: undefined }),
       };
-      const result = await invoke(
-        ldapEditingRow ? 'updateLdapDirectory' : 'createLdapDirectory',
-        { record },
-      );
+      const result = await invoke(ldapEditingRow ? 'updateLdapDirectory' : 'createLdapDirectory', {
+        record,
+      });
       if (!result.ok) {
         void message.warning(result.reason ?? '同步目录保存失败。');
         return;
@@ -1547,9 +1562,22 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       return;
     }
     setRelationTab('unitUsers');
+    if (unitUserPagination.current !== 1) {
+      setUnitUserPagination({
+        ...INITIAL_RELATION_PAGINATION,
+        pageSize: unitUserPagination.pageSize,
+      });
+    }
     const draft = buildDraftUnitUser(unitUsers);
     setUnitUserDrafts({ [draft.id]: draft });
-  }, [ensureNoPendingDraft, message, selectedUnitView?.unitCode, unitUsers]);
+  }, [
+    ensureNoPendingDraft,
+    message,
+    selectedUnitView?.unitCode,
+    unitUserPagination.current,
+    unitUserPagination.pageSize,
+    unitUsers,
+  ]);
 
   const openEditUnitUser = useCallback(
     (row: AdminSystemUnitUserRow) => {
@@ -1839,7 +1867,10 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   }, [pageModule.hostNamespace, pageModule.viewId]);
 
   useEffect(() => {
-    if (relationTab === 'unitUsers') {
+    if (relationTabEditingUnit) {
+      return;
+    }
+    if (effectiveRelationTab === 'unitUsers') {
       if (!selectedUnitCode) {
         setUnitUsers([]);
         setUnitUsersTotal(0);
@@ -1848,15 +1879,16 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       void loadUnitUsers(selectedUnitCode, unitUserFilters, unitUserPagination);
       return;
     }
-    if (relationTab === 'pendingUsers') {
+    if (effectiveRelationTab === 'pendingUsers') {
       void loadPendingUsers(pendingFilters, pendingPagination);
     }
   }, [
+    effectiveRelationTab,
     loadPendingUsers,
     loadUnitUsers,
     pendingFilters,
     pendingPagination,
-    relationTab,
+    relationTabEditingUnit,
     selectedUnitCode,
     unitUserFilters,
     unitUserPagination,
@@ -2213,10 +2245,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         },
       },
     ],
-    [
-      relationLocked,
-      revokePendingInvite,
-    ],
+    [relationLocked, revokePendingInvite],
   );
 
   const inviteQueryColumns = useMemo<TableColumnsType<AdminSystemUnitInviteQueryRow>>(
@@ -2348,7 +2377,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   );
 
   const relationTabExtraContent = useMemo(() => {
-    if (relationTab !== 'unitUsers') {
+    if (effectiveRelationTab !== 'unitUsers' || relationTabEditingUnit) {
       return null;
     }
     return (
@@ -2374,10 +2403,11 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       </div>
     );
   }, [
+    effectiveRelationTab,
     hasUnsavedDraft,
     openCreatePendingInvite,
     openCreateUnitUser,
-    relationTab,
+    relationTabEditingUnit,
     selectedUnitView?.unitCode,
   ]);
 
@@ -2525,203 +2555,167 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
 
           {activeUnit ? (
             <div className="admin-detail-content">
+              <Form
+                form={unitForm}
+                layout="vertical"
+                className={`admin-form--compact${unitDraft ? '' : ' admin-form--readonly'}`}
+                onValuesChange={(_changedValues, allValues: AdminSystemUnitFormValues) => {
+                  if (!unitDraft) return;
+                  setUnitDraft((previous) =>
+                    previous ? mergeUnitDraftFromForm(previous, allValues) : previous,
+                  );
+                }}
+              >
+                <div className="admin-form__grid">
+                  <div className="admin-form__grid__cols__3">
+                    {unitDraft ? (
+                      <Form.Item
+                        name="parentUnit"
+                        label="父机构"
+                        rules={[{ required: true, message: '请选择父机构' }]}
+                      >
+                        <AdminUnitsBlock
+                          pluginContext={pluginContext}
+                          pageModule={pageModule}
+                          disabledValues={activeUnit.unitCode ? [activeUnit.unitCode] : []}
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="父机构">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeUnit.parentUnit || currentTopUnit || '-'}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
+                    <Form.Item name="depNo" label="编码">
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入编码"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="unitName"
+                      label="名称"
+                      rules={[{ required: true, message: '请输入机构名称' }]}
+                    >
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入机构名称"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    <Form.Item name="unitShortName" label="简称">
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入机构简称"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    <Form.Item name="englishName" label="英文名">
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入英文名"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    <Form.Item name="unitOrder" label="排序">
+                      {unitDraft ? (
+                        <InputNumber
+                          size="small"
+                          min={1}
+                          className="admin-form__control admin-form__control--number"
+                          placeholder="请输入排序"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeUnit.unitOrder ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    {unitDraft ? (
+                      <Form.Item name="unitType" label="类别">
+                        <AdminDictsBlock
+                          size="small"
+                          pluginContext={pluginContext}
+                          catalogCode="DT"
+                          className="admin-form__control admin-form__control--select"
+                          placeholder="请选择类别"
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="类别">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeUnit.unitType || '-'}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
+                    <Form.Item name="unitTag" label="标签">
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入标签"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    {activeUnit.unitWord ? (
+                      <Form.Item label="LDAP标识">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeUnit.unitWord}
+                          readOnly
+                        />
+                      </Form.Item>
+                    ) : null}
+                    <Form.Item name="unitDesc" label="描述">
+                      <Input.TextArea
+                        rows={2}
+                        className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入描述"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    {unitDraft ? (
+                      <Form.Item name="unitStatus" label="启用" valuePropName="checked">
+                        <Switch />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="启用">
+                        <Tag color={activeUnitStatus.color}>{activeUnitStatus.text}</Tag>
+                      </Form.Item>
+                    )}
+                  </div>
+                </div>
+              </Form>
               <Tabs
-                activeKey={relationTab}
+                activeKey={effectiveRelationTab}
                 destroyOnHidden={false}
                 onChange={handleRelationTabChange}
                 tabBarExtraContent={relationTabExtraContent}
                 items={[
                   {
-                    key: 'basicInfo',
-                    label: '基本信息',
-                    children: (
-                      <div>
-                        <Form
-                          form={unitForm}
-                          layout="vertical"
-                          className={`admin-form--compact${unitDraft ? '' : ' admin-form--readonly'}`}
-                          onValuesChange={(
-                            _changedValues,
-                            allValues: AdminSystemUnitFormValues,
-                          ) => {
-                            if (!unitDraft) return;
-                            setUnitDraft((previous) =>
-                              previous ? mergeUnitDraftFromForm(previous, allValues) : previous,
-                            );
-                          }}
-                        >
-                          <div className="admin-form__grid">
-                            <div className="admin-form__grid__cols__2">
-                              <Form.Item name="unitCode" label="机构代码">
-                                <Input
-                                  size="small"
-                                  className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                                  placeholder="系统生成"
-                                  readOnly
-                                />
-                              </Form.Item>
-                              {unitDraft ? (
-                                <Form.Item
-                                  name="parentUnit"
-                                  label="父机构"
-                                  rules={[{ required: true, message: '请选择父机构' }]}
-                                >
-                                  <AdminUnitsBlock
-                                    pluginContext={pluginContext}
-                                    pageModule={pageModule}
-                                    disabledValues={
-                                      activeUnit.unitCode ? [activeUnit.unitCode] : []
-                                    }
-                                  />
-                                </Form.Item>
-                              ) : (
-                                <Form.Item label="父机构">
-                                  <Input
-                                    size="small"
-                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                                    value={activeUnit.parentUnit || currentTopUnit || '-'}
-                                    readOnly
-                                  />
-                                </Form.Item>
-                              )}
-                            </div>
-
-                            <div className="admin-form__grid__cols__2">
-                              <Form.Item name="depNo" label="编码">
-                                <Input
-                                  size="small"
-                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                                  placeholder="请输入编码"
-                                  readOnly={!unitDraft}
-                                />
-                              </Form.Item>
-                              <Form.Item
-                                name="unitName"
-                                label="名称"
-                                rules={[{ required: true, message: '请输入机构名称' }]}
-                              >
-                                <Input
-                                  size="small"
-                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                                  placeholder="请输入机构名称"
-                                  readOnly={!unitDraft}
-                                />
-                              </Form.Item>
-                            </div>
-
-                            <div className="admin-form__grid__cols__2">
-                              <Form.Item name="unitShortName" label="简称">
-                                <Input
-                                  size="small"
-                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                                  placeholder="请输入机构简称"
-                                  readOnly={!unitDraft}
-                                />
-                              </Form.Item>
-                              <Form.Item name="englishName" label="英文名">
-                                <Input
-                                  size="small"
-                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                                  placeholder="请输入英文名"
-                                  readOnly={!unitDraft}
-                                />
-                              </Form.Item>
-                            </div>
-
-                            <div className="admin-form__grid__cols__2">
-                              <Form.Item name="unitOrder" label="排序">
-                                {unitDraft ? (
-                                  <InputNumber
-                                    size="small"
-                                    min={1}
-                                    className="admin-form__control admin-form__control--number"
-                                    placeholder="请输入排序"
-                                  />
-                                ) : (
-                                  <Input
-                                    size="small"
-                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                                    value={activeUnit.unitOrder ?? '-'}
-                                    readOnly
-                                  />
-                                )}
-                              </Form.Item>
-                              {unitDraft ? (
-                                <Form.Item name="unitType" label="类别">
-                                  <AdminDictsBlock
-                                    size="small"
-                                    pluginContext={pluginContext}
-                                    catalogCode="DT"
-                                    className="admin-form__control admin-form__control--select"
-                                    placeholder="请选择类别"
-                                  />
-                                </Form.Item>
-                              ) : (
-                                <Form.Item label="类别">
-                                  <Input
-                                    size="small"
-                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                                    value={activeUnit.unitType || '-'}
-                                    readOnly
-                                  />
-                                </Form.Item>
-                              )}
-                            </div>
-
-                            <div className="admin-form__grid__cols__2">
-                              <Form.Item name="unitTag" label="标签">
-                                <Input
-                                  size="small"
-                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                                  placeholder="请输入标签"
-                                  readOnly={!unitDraft}
-                                />
-                              </Form.Item>
-                              {unitDraft ? (
-                                <Form.Item name="unitStatus" label="启用" valuePropName="checked">
-                                  <Switch checkedChildren="启用" unCheckedChildren="停用" />
-                                </Form.Item>
-                              ) : (
-                                <Form.Item label="启用">
-                                  <Input
-                                    size="small"
-                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                                    value={activeUnitStatus.text}
-                                    readOnly
-                                  />
-                                </Form.Item>
-                              )}
-                            </div>
-
-                            <Form.Item name="unitDesc" label="描述">
-                              <Input.TextArea
-                                rows={3}
-                                className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                                placeholder="请输入描述"
-                                readOnly={!unitDraft}
-                              />
-                            </Form.Item>
-
-                            {activeUnit.unitWord ? (
-                              <Form.Item label="LDAP标识">
-                                <Input
-                                  size="small"
-                                  className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                                  value={activeUnit.unitWord}
-                                  readOnly
-                                />
-                              </Form.Item>
-                            ) : null}
-                          </div>
-                        </Form>
-                      </div>
-                    ),
-                  },
-                  {
                     key: 'unitUsers',
                     label: '机构用户',
-                    children: (
-                      <div>
+                    children: relationTabEditingUnit ? (
+                      <div className="admin-empty admin-system-unit-page__relation-empty">
+                        请先保存或取消当前机构编辑，再维护机构用户。
+                      </div>
+                    ) : (
+                      <>
                         <div className="admin-params-list">
                           <Input
                             allowClear
@@ -2741,14 +2735,18 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               icon={<Search size={14} />}
                               disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                               onClick={applyUnitUserFilters}
-                            >搜索</Button>
+                            >
+                              搜索
+                            </Button>
                             <Button
                               size="small"
                               className="admin-icon-button"
                               icon={<RotateCcw size={14} />}
                               disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                               onClick={resetUnitUserFilters}
-                            >重置</Button>
+                            >
+                              重置
+                            </Button>
                           </div>
                         </div>
 
@@ -2786,14 +2784,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                             />
                           )}
                         </AdminPaginatedBlock>
-                      </div>
+                      </>
                     ),
                   },
                   {
                     key: 'pendingUsers',
                     label: '待用户确认',
                     children: (
-                      <div>
+                      <>
                         <div className="admin-params-list">
                           <Input
                             allowClear
@@ -2813,14 +2811,18 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               icon={<Search size={14} />}
                               disabled={relationLocked}
                               onClick={applyPendingFilters}
-                            >搜索</Button>
+                            >
+                              搜索
+                            </Button>
                             <Button
                               size="small"
                               className="admin-icon-button"
                               icon={<RotateCcw size={14} />}
                               disabled={relationLocked}
                               onClick={resetPendingFilters}
-                            >重置</Button>
+                            >
+                              重置
+                            </Button>
                           </div>
                         </div>
 
@@ -2844,12 +2846,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               tableLayout="fixed"
                               scroll={{ y: '100%' }}
                               locale={{
-                                emptyText: pendingLoading ? '正在加载...' : '暂无待用户确认数据。',
+                                emptyText: pendingLoading
+                                  ? '正在加载...'
+                                  : '暂无待用户确认数据。',
                               }}
                             />
                           )}
                         </AdminPaginatedBlock>
-                      </div>
+                      </>
                     ),
                   },
                 ]}
@@ -2858,13 +2862,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           ) : (
             <Empty className="admin-empty admin-empty--large" />
           )}
+          <Empty className="admin-empty admin-empty--large" />
         </section>
       </AdminSplitPane>
       <Modal
         centered
         title="同步用户和机构"
         open={ldapModalOpen}
-        width={760}
+        width={700}
         footer={null}
         onCancel={() => setLdapModalOpen(false)}
       >
@@ -2897,7 +2902,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         title={`${ldapEditingRow ? '修改' : '新建'}同步目录`}
         open={ldapDirectoryModalOpen}
         centered
-        width={860}
+        width={800}
         mask={{ closable: false }}
         destroyOnHidden
         confirmLoading={ldapDirectorySaving}
@@ -2924,10 +2929,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             label="目录类型"
             rules={[{ required: true, message: '请选择目录类型' }]}
           >
-            <Select
-              options={[{ value: 'LDAP', label: 'LDAP' }]}
-              placeholder="请选择目录类型"
-            />
+            <Select options={[{ value: 'LDAP', label: 'LDAP' }]} placeholder="请选择目录类型" />
           </Form.Item>
           <Form.Item name="userName" label="用户名">
             <Input placeholder="请输入用户名" />
@@ -2956,9 +2958,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminRolesBlock pluginContext={pluginContext} placeholder="请选择默认角色" />
           </Form.Item>
           <Form.Item name="canLogin" label="可用于登录" valuePropName="checked">
-            <Switch checkedChildren="是" unCheckedChildren="否" />
+            <Switch />
           </Form.Item>
-          <Form.Item name="extProps" label="扩展参数" labelCol={{ span: 3 }} className="admin-modal-form__span-2">
+          <Form.Item
+            name="extProps"
+            label="扩展参数"
+            labelCol={{ span: 3 }}
+            className="admin-modal-form__span-2"
+          >
             <Input.TextArea rows={8} placeholder="请输入 JSON 扩展参数" />
           </Form.Item>
         </Form>

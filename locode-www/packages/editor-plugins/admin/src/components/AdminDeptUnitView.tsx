@@ -1,14 +1,33 @@
-import { App, Button, Descriptions, Empty, Form, Input, Modal, Popconfirm, Spin, Switch, Table, Tag, Tooltip } from 'antd';
+import {
+  App,
+  Button,
+  Empty,
+  Form,
+  Input,
+  InputNumber,
+  Popconfirm,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+} from 'antd';
 import type { TableColumnsType, TreeProps } from 'antd';
-import { Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import { AdminSplitPane } from './AdminSplitPane';
+import {
+  buildTree,
+  copyAdminText,
+  findTreeNode,
+  getAdminCopyTooltip,
+  moveTreeNode,
+  searchTree,
+} from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminTableTreeBlock } from '../block/AdminTableTreeBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
-import { buildTree, findTreeNode, moveTreeNode, searchTree } from '../admin-utils';
 import type {
   AdminDeptUnitFormValues,
   AdminDeptUnitRow,
@@ -16,21 +35,35 @@ import type {
   AdminDeptUnitUserRow,
   AdminDeptUnitViewProps,
   AdminHostAction,
+  AdminListPaginationState,
 } from '../types';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
+import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-dept-view.css';
 
-const EMPTY_UNIT_FORM: AdminDeptUnitFormValues = {
-  parentUnit: '',
-  depNo: '',
-  unitName: '',
-  unitShortName: '',
-  englishName: '',
-  unitOrder: undefined,
-  unitType: '',
-  unitTag: '',
-  unitStatus: true,
-  unitDesc: '',
+const EMPTY_TREE_FILTER = '';
+const EMPTY_RELATION_FILTERS = {
+  userName: '',
+};
+const RELATION_PAGE_SIZE = 10;
+const INITIAL_RELATION_PAGINATION: AdminListPaginationState = {
+  current: 1,
+  pageSize: RELATION_PAGE_SIZE,
+};
+
+type RelationTabKey = 'basicInfo' | 'unitUsers';
+
+type AdminDeptUnitEditingDraft = AdminDeptUnitRow & {
+  draftId: string;
+  isNew?: boolean | undefined;
+};
+
+type AdminDeptUnitEditableUserRow = AdminDeptUnitUserRow & {
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  postRank?: string | undefined;
+  relType?: string | undefined;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,6 +86,28 @@ function extractRows(value: unknown): Record<string, unknown>[] {
     if (Array.isArray(rows)) return rows.filter(isRecord);
   }
   return [];
+}
+
+function extractTotal(value: unknown, fallback: number): number {
+  const payload = unwrapPayload(value);
+  if (!isRecord(payload)) return fallback;
+  if (typeof payload.total === 'number' && Number.isFinite(payload.total)) {
+    return payload.total;
+  }
+  const pageDesc = isRecord(payload.pageDesc) ? payload.pageDesc : undefined;
+  const candidates = [
+    payload.totalRows,
+    payload.rowCount,
+    pageDesc?.totalRows,
+    pageDesc?.total,
+    pageDesc?.rowCount,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+      return candidate;
+    }
+  }
+  return fallback;
 }
 
 function pickString(record: Record<string, unknown> | undefined, key: string): string {
@@ -98,6 +153,10 @@ function normalizeUnitStatus(value: unknown): boolean {
   return value !== 'F' && value !== false;
 }
 
+function serializeUnitStatus(value: boolean | undefined): 'T' | 'F' {
+  return value === false ? 'F' : 'T';
+}
+
 function formatUnitStatus(value?: string): { text: string; color: string } {
   if (value === 'T') return { text: '启用', color: 'green' };
   if (value === 'F') return { text: '停用', color: 'red' };
@@ -133,7 +192,7 @@ function normalizeUnitRow(value: unknown): AdminDeptUnitRow | undefined {
     unitStatus: pickString(value, 'unitStatus'),
     unitDesc: pickString(value, 'unitDesc'),
     raw: { ...value },
-    ...(children && children.length ? { children } : {}),
+    ...(children && children.length > 0 ? { children } : {}),
   };
 }
 
@@ -141,30 +200,18 @@ function normalizeUnitTree(value: unknown): AdminDeptUnitRow[] {
   const rows = extractRows(value)
     .map((row) => normalizeUnitRow(row))
     .filter((row): row is AdminDeptUnitRow => Boolean(row));
-  const hasTreeChildren = rows.some((row) =>
-    Array.isArray(row.children) && row.children.length > 0,
+  const hasTreeChildren = rows.some(
+    (row) => Array.isArray(row.children) && row.children.length > 0,
   );
-  const tree = hasTreeChildren
+  return hasTreeChildren
     ? rows
     : (buildTree(rows, { key: 'unitCode', parentKey: 'parentUnit' }) as AdminDeptUnitRow[]);
-  const sortNodes = (nodes: AdminDeptUnitRow[]): AdminDeptUnitRow[] =>
-    nodes
-      .map((node) => ({
-        ...node,
-        ...(Array.isArray(node.children) && node.children.length
-          ? { children: sortNodes(node.children) }
-          : {}),
-      }))
-      .sort((left, right) => {
-        const leftOrder = Number(left.unitOrder ?? 0);
-        const rightOrder = Number(right.unitOrder ?? 0);
-        if (leftOrder !== rightOrder) return leftOrder - rightOrder;
-        return String(left.unitName ?? '').localeCompare(String(right.unitName ?? ''), 'zh-Hans-CN');
-      });
-  return sortNodes(tree);
 }
 
-function normalizeUnitDetail(value: unknown, fallback?: AdminDeptUnitRow | null): AdminDeptUnitRow | null {
+function normalizeUnitDetail(
+  value: unknown,
+  fallback?: AdminDeptUnitRow | AdminDeptUnitEditingDraft | null,
+): AdminDeptUnitRow | null {
   const row = normalizeUnitRow(unwrapPayload(value));
   if (!row) return fallback ?? null;
   return {
@@ -174,9 +221,9 @@ function normalizeUnitDetail(value: unknown, fallback?: AdminDeptUnitRow | null)
   };
 }
 
-function normalizeUnitUsers(value: unknown): AdminDeptUnitUserRow[] {
+function normalizeUnitUsers(value: unknown): AdminDeptUnitEditableUserRow[] {
   return extractRows(value)
-    .map((row): AdminDeptUnitUserRow | undefined => {
+    .map((row): AdminDeptUnitEditableUserRow | undefined => {
       const userUnitId = pickString(row, 'userUnitId').trim();
       const userCode = resolveUserCode(row);
       const userName = pickString(row, 'userName').trim();
@@ -189,21 +236,28 @@ function normalizeUnitUsers(value: unknown): AdminDeptUnitUserRow[] {
         userCode,
         userName,
         loginName: pickString(row, 'loginName'),
+        userStation: pickString(row, 'userStation'),
         userStationText: pickString(row, 'userStationText'),
+        userRank: pickString(row, 'userRank'),
         userRankText: pickString(row, 'userRankText'),
+        postRank: pickString(row, 'postRank'),
         userPostText: pickString(row, 'userPostText'),
+        relType: pickString(row, 'relType'),
         relTypeText: pickString(row, 'relTypeText'),
         userOrder: pickNumber(row, 'userOrder', 0) || undefined,
         rankMemo: pickString(row, 'rankMemo'),
         raw: { ...row },
       };
     })
-    .filter((row): row is AdminDeptUnitUserRow => Boolean(row));
+    .filter((row): row is AdminDeptUnitEditableUserRow => Boolean(row));
 }
 
-function buildUnitFormValues(unit?: AdminDeptUnitRow | null): AdminDeptUnitFormValues {
+function buildUnitFormValues(
+  unit?: AdminDeptUnitRow | AdminDeptUnitEditingDraft | null,
+  currentTopUnit = '',
+): AdminDeptUnitFormValues {
   return {
-    parentUnit: unit?.parentUnit ?? '',
+    parentUnit: unit?.parentUnit || currentTopUnit,
     depNo: unit?.depNo ?? '',
     unitName: unit?.unitName ?? '',
     unitShortName: unit?.unitShortName ?? '',
@@ -219,12 +273,11 @@ function buildUnitFormValues(unit?: AdminDeptUnitRow | null): AdminDeptUnitFormV
 function buildUnitPayload(
   topUnit: string,
   values: AdminDeptUnitFormValues,
-  base?: AdminDeptUnitRow | null,
+  base?: AdminDeptUnitRow | AdminDeptUnitEditingDraft | null,
 ): Record<string, unknown> {
-  const unitStatus = values.unitStatus === false ? 'F' : 'T';
   return {
     ...(base?.raw ?? {}),
-    ...(base ? { unitCode: base.unitCode } : {}),
+    ...(base?.unitCode ? { unitCode: base.unitCode } : {}),
     topUnit,
     parentUnit: values.parentUnit || topUnit,
     depNo: values.depNo || '',
@@ -234,22 +287,41 @@ function buildUnitPayload(
     unitOrder: values.unitOrder,
     unitType: values.unitType || '',
     unitTag: values.unitTag || '',
-    unitStatus,
+    unitStatus: serializeUnitStatus(values.unitStatus),
+    unitDesc: values.unitDesc || '',
+  };
+}
+
+function mergeUnitDraftFromForm(
+  draft: AdminDeptUnitEditingDraft,
+  values: AdminDeptUnitFormValues,
+): AdminDeptUnitEditingDraft {
+  return {
+    ...draft,
+    parentUnit: values.parentUnit || '',
+    depNo: values.depNo || '',
+    unitName: values.unitName || '',
+    unitShortName: values.unitShortName || '',
+    englishName: values.englishName || '',
+    unitOrder: values.unitOrder,
+    unitType: values.unitType || '',
+    unitTag: values.unitTag || '',
+    unitStatus: serializeUnitStatus(values.unitStatus),
     unitDesc: values.unitDesc || '',
   };
 }
 
 function buildUnitUserPayload(
   topUnit: string,
-  selectedUnitCode: string,
+  unitCode: string,
   values: AdminDeptUnitUserFormValues,
-  row?: AdminDeptUnitUserRow | null,
+  row?: AdminDeptUnitEditableUserRow | null,
 ): Record<string, unknown> {
   return {
     ...(row?.raw ?? {}),
     ...(row?.userUnitId ? { userUnitId: row.userUnitId } : {}),
     topUnit,
-    unitCode: selectedUnitCode,
+    unitCode,
     userCode: values.userCode,
     userStation: values.userStation || '',
     userRank: values.userRank || '',
@@ -260,7 +332,62 @@ function buildUnitUserPayload(
   };
 }
 
-function collectUnitOrdering(nodes: AdminDeptUnitRow[], parentUnit = ''): Array<{
+function createUnitDraft(
+  currentTopUnit: string,
+  parent?: AdminDeptUnitRow | null,
+): AdminDeptUnitEditingDraft {
+  const suffix = Date.now().toString(36);
+  return {
+    draftId: `dept-unit-draft-new-${suffix}`,
+    isNew: true,
+    id: `dept-unit-new-${suffix}`,
+    key: `dept-unit-new-${suffix}`,
+    unitCode: '',
+    unitName: '',
+    parentUnit: parent?.unitCode || currentTopUnit,
+    depNo: '',
+    unitShortName: '',
+    englishName: '',
+    unitOrder: undefined,
+    unitType: '',
+    unitTag: '',
+    unitStatus: 'T',
+    unitDesc: '',
+    raw: {},
+  };
+}
+
+function cloneUnitForEdit(unit: AdminDeptUnitRow): AdminDeptUnitEditingDraft {
+  return {
+    ...unit,
+    draftId: `dept-unit-draft-edit-${unit.id}`,
+    isNew: false,
+  };
+}
+
+function buildDraftUnitUser(
+  currentRows: AdminDeptUnitEditableUserRow[],
+): AdminDeptUnitEditableUserRow {
+  const suffix = Date.now().toString(36);
+  return {
+    id: `dept-unit-user-new-${suffix}`,
+    key: `dept-unit-user-new-${suffix}`,
+    userCode: '',
+    userName: '',
+    userStation: '',
+    userRank: '',
+    postRank: '',
+    relType: '',
+    userOrder: currentRows.length + 1,
+    rankMemo: '',
+    raw: {},
+  };
+}
+
+function collectUnitOrdering(
+  nodes: AdminDeptUnitRow[],
+  parentUnit = '',
+): Array<{
   unitCode: string;
   parentUnit: string;
   unitOrder: number;
@@ -273,9 +400,7 @@ function collectUnitOrdering(nodes: AdminDeptUnitRow[], parentUnit = ''): Array<
     row: AdminDeptUnitRow;
   }> = [];
   nodes.forEach((node, index) => {
-    if (!node.unitCode) {
-      return;
-    }
+    if (!node.unitCode) return;
     result.push({
       unitCode: node.unitCode,
       parentUnit,
@@ -299,7 +424,7 @@ function sortUnitTree(nodes: AdminDeptUnitRow[]): AdminDeptUnitRow[] {
     })
     .map((node) => ({
       ...node,
-      ...(Array.isArray(node.children) && node.children.length
+      ...(Array.isArray(node.children) && node.children.length > 0
         ? { children: sortUnitTree(node.children) }
         : {}),
     }));
@@ -312,14 +437,10 @@ function findUnitByCode(nodes: AdminDeptUnitRow[], unitCode: string): AdminDeptU
 
 function findFirstUnitCode(nodes: AdminDeptUnitRow[]): string {
   for (const node of nodes) {
-    if (node.unitCode) {
-      return node.unitCode;
-    }
+    if (node.unitCode) return node.unitCode;
     if (Array.isArray(node.children) && node.children.length > 0) {
       const childUnitCode = findFirstUnitCode(node.children);
-      if (childUnitCode) {
-        return childUnitCode;
-      }
+      if (childUnitCode) return childUnitCode;
     }
   }
   return '';
@@ -330,36 +451,61 @@ function UnitTreeTitle({
   selected,
   hasChildren,
   onAddChild,
-  onEdit,
   onRemove,
+  onCopyCode,
 }: {
   node: AdminDeptUnitRow;
   selected: boolean;
   hasChildren: boolean;
   onAddChild: () => void;
-  onEdit: () => void;
   onRemove: () => void;
+  onCopyCode: (unitCode: string) => void;
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}>
+    <div
+      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
+    >
       <div className="admin-table-tree__title-main">
         <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
         </span>
       </div>
-      <span className="admin-table-tree__code" title={node.unitCode || '-'}>
-        {node.unitCode || '-'}
+      <span className="admin-table-tree__code">
+        <span className="admin-list-code-cell">
+          <span className="admin-list-code-text" title={node.unitCode || '-'}>
+            {node.unitCode || '-'}
+          </span>
+          {node.unitCode ? (
+            <Tooltip title={getAdminCopyTooltip('编码')}>
+              <Button
+                size="small"
+                type="text"
+                className="admin-icon-button"
+                icon={<Copy size={14} />}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onCopyCode(node.unitCode);
+                }}
+              />
+            </Tooltip>
+          ) : null}
+        </span>
       </span>
       <span className="admin-table-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
-      <div className="admin-table__actions admin-table-tree__actions" onClick={(event) => event.stopPropagation()}>
+      <div
+        className="admin-table__actions admin-table-tree__actions"
+        onClick={(event) => event.stopPropagation()}
+      >
         <Tooltip title="新建子机构">
-          <Button size="small" className="admin-icon-button" icon={<Plus size={14} />} onClick={onAddChild} />
-        </Tooltip>
-        <Tooltip title="修改机构">
-          <Button size="small" className="admin-icon-button" icon={<Pencil size={14} />} onClick={onEdit} />
+          <Button
+            size="small"
+            className="admin-icon-button"
+            icon={<Plus size={14} />}
+            onClick={onAddChild}
+          />
         </Tooltip>
         <Tooltip title={hasChildren ? '请先删除子机构' : '删除机构'}>
           <span>
@@ -387,25 +533,32 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   const { message } = App.useApp();
   const [treeData, setTreeData] = useState<AdminDeptUnitRow[]>([]);
   const [treeLoading, setTreeLoading] = useState(false);
-  const [treeKeyword, setTreeKeyword] = useState('');
+  const [treeKeyword, setTreeKeyword] = useState(EMPTY_TREE_FILTER);
   const [selectedUnitCode, setSelectedUnitCode] = useState('');
   const [selectedUnit, setSelectedUnit] = useState<AdminDeptUnitRow | null>(null);
-  const [unitUsers, setUnitUsers] = useState<AdminDeptUnitUserRow[]>([]);
-  const [unitLoading, setUnitLoading] = useState(false);
-  const [unitModalOpen, setUnitModalOpen] = useState(false);
-  const [editingUnitCode, setEditingUnitCode] = useState('');
+  const [unitDraft, setUnitDraft] = useState<AdminDeptUnitEditingDraft | null>(null);
   const [unitSaving, setUnitSaving] = useState(false);
-  const [unitUserModalOpen, setUnitUserModalOpen] = useState(false);
-  const [editingUnitUser, setEditingUnitUser] = useState<AdminDeptUnitUserRow | null>(null);
-  const [unitUserSaving, setUnitUserSaving] = useState(false);
+  const [relationTab, setRelationTab] = useState<RelationTabKey>('basicInfo');
+  const [unitUsers, setUnitUsers] = useState<AdminDeptUnitEditableUserRow[]>([]);
+  const [unitUsersLoading, setUnitUsersLoading] = useState(false);
+  const [unitUsersTotal, setUnitUsersTotal] = useState(0);
+  const [unitUserFiltersDraft, setUnitUserFiltersDraft] = useState(EMPTY_RELATION_FILTERS);
+  const [unitUserFilters, setUnitUserFilters] = useState(EMPTY_RELATION_FILTERS);
+  const [unitUserPagination, setUnitUserPagination] = useState(INITIAL_RELATION_PAGINATION);
+  const [unitUserDrafts, setUnitUserDrafts] = useState<
+    Record<string, AdminDeptUnitEditableUserRow>
+  >({});
   const [unitForm] = Form.useForm<AdminDeptUnitFormValues>();
-  const [unitUserForm] = Form.useForm<AdminDeptUnitUserFormValues>();
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const treeLoadInFlightKeyRef = useRef('');
   const treeLoadedKeyRef = useRef('');
   const unitUsersLoadInFlightKeyRef = useRef('');
   const unitUsersLoadedKeyRef = useRef('');
+  const mountedRef = useRef(false);
+  const loadTreeRef = useRef<
+    ((preferredUnitCode?: string, force?: boolean) => Promise<void>) | null
+  >(null);
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
 
@@ -418,16 +571,29 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     );
   }, []);
 
+  const copyUnitCode = useCallback(async (unitCode: string) => {
+    await copyAdminText({ value: unitCode });
+  }, []);
+
   const selectedUnitView = useMemo(
     () => selectedUnit ?? findUnitByCode(treeData, selectedUnitCode) ?? null,
     [selectedUnit, selectedUnitCode, treeData],
   );
 
-  const currentTopUnit = useMemo(
-    () => pickString(selectedUnitView?.raw, 'topUnit') || pickString(treeData[0]?.raw, 'topUnit') || '',
-    [selectedUnitView, treeData],
+  const activeUnit = unitDraft ?? selectedUnitView;
+  const activeUnitStatus = useMemo(
+    () => formatUnitStatus(activeUnit?.unitStatus),
+    [activeUnit?.unitStatus],
   );
-
+  const currentTopUnit = useMemo(
+    () => pickString(activeUnit?.raw, 'topUnit') || pickString(treeData[0]?.raw, 'topUnit') || '',
+    [activeUnit?.raw, treeData],
+  );
+  const activeUnitFormSourceKey = unitDraft?.draftId ?? selectedUnitView?.id ?? '';
+  const activeUnitFormValues = useMemo(
+    () => (activeUnit ? buildUnitFormValues(activeUnit, currentTopUnit) : undefined),
+    [activeUnit, currentTopUnit],
+  );
   const filteredTree = useMemo(
     () =>
       searchTree(treeData, treeKeyword, {
@@ -435,58 +601,178 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
       }) as AdminDeptUnitRow[],
     [treeData, treeKeyword],
   );
+  const activeEditingUnitUserId = useMemo(
+    () => Object.keys(unitUserDrafts)[0] ?? '',
+    [unitUserDrafts],
+  );
+  const hasTableDraft = Boolean(activeEditingUnitUserId);
+  const hasUnsavedDraft = Boolean(unitDraft || hasTableDraft);
+  const relationLocked = Boolean(unitDraft);
 
-  const unitStatus = useMemo(
-    () => formatUnitStatus(selectedUnitView?.unitStatus),
-    [selectedUnitView?.unitStatus],
+  const unitUserTableRows = useMemo(() => {
+    if (!activeEditingUnitUserId || unitUsers.some((row) => row.id === activeEditingUnitUserId)) {
+      return unitUsers;
+    }
+    const draftRow = unitUserDrafts[activeEditingUnitUserId];
+    return draftRow ? [draftRow, ...unitUsers] : unitUsers;
+  }, [activeEditingUnitUserId, unitUserDrafts, unitUsers]);
+
+  const unitUserDisabledCodes = useMemo(
+    () =>
+      unitUsers
+        .map((row) => row.userCode)
+        .filter(
+          (item) => item && item !== (unitUserDrafts[activeEditingUnitUserId]?.userCode ?? ''),
+        ),
+    [activeEditingUnitUserId, unitUserDrafts, unitUsers],
+  );
+
+  const ensureNoPendingDraft = useCallback(
+    (reason: string): boolean => {
+      if (!hasUnsavedDraft) return true;
+      void message.warning(reason);
+      return false;
+    },
+    [hasUnsavedDraft, message],
+  );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const loadUnitDetail = useCallback(
+    async (unitCode: string, fallback?: AdminDeptUnitRow | AdminDeptUnitEditingDraft | null) => {
+      if (!unitCode) {
+        setSelectedUnit(null);
+        return;
+      }
+      const result = await invoke('detail', {
+        record: { unitCode },
+      });
+      if (!mountedRef.current) return;
+      if (!result.ok) {
+        void message.warning(result.reason ?? '机构详情读取失败。');
+        setSelectedUnit(
+          (fallback as AdminDeptUnitRow | null) ?? findUnitByCode(treeData, unitCode) ?? null,
+        );
+        return;
+      }
+      setSelectedUnit(normalizeUnitDetail(result.data, fallback ?? selectedUnitView));
+    },
+    [invoke, message, selectedUnitView, treeData],
   );
 
   const loadUnitUsers = useCallback(
-    async (unitCode: string) => {
+    async (
+      unitCode: string,
+      nextFilters = unitUserFilters,
+      nextPagination = unitUserPagination,
+      force = false,
+    ) => {
       if (!unitCode) {
         setUnitUsers([]);
+        setUnitUsersTotal(0);
         return;
       }
-      const requestKey = `${unitCode}`;
+      const requestKey = JSON.stringify({
+        unitCode,
+        filters: nextFilters,
+        pagination: nextPagination,
+      });
       if (
-        unitUsersLoadInFlightKeyRef.current === requestKey ||
-        unitUsersLoadedKeyRef.current === requestKey
+        !force &&
+        (unitUsersLoadInFlightKeyRef.current === requestKey ||
+          unitUsersLoadedKeyRef.current === requestKey)
       ) {
         return;
       }
       unitUsersLoadInFlightKeyRef.current = requestKey;
-      setUnitLoading(true);
+      setUnitUsersLoading(true);
       try {
         const result = await invoke('list', {
           scope: 'unitUsers',
-          unitCode,
+          record: { unitCode },
+          query: {
+            ...(nextFilters.userName.trim() ? { userName: nextFilters.userName.trim() } : {}),
+          },
+          page: {
+            pageNo: nextPagination.current,
+            pageSize: nextPagination.pageSize,
+          },
         });
+        if (!mountedRef.current) return;
         if (!result.ok) {
           setUnitUsers([]);
-          message.warning(result.reason ?? '机构用户读取失败。');
+          setUnitUsersTotal(0);
+          void message.warning(result.reason ?? '机构用户读取失败。');
           return;
         }
-        setUnitUsers(normalizeUnitUsers(result.data));
+        const rows = normalizeUnitUsers(result.data);
+        setUnitUsers(rows);
+        setUnitUsersTotal(extractTotal(result.data, rows.length));
         unitUsersLoadedKeyRef.current = requestKey;
       } finally {
         if (unitUsersLoadInFlightKeyRef.current === requestKey) {
           unitUsersLoadInFlightKeyRef.current = '';
         }
-        setUnitLoading(false);
+        if (mountedRef.current) {
+          setUnitUsersLoading(false);
+        }
       }
     },
-    [invoke, message],
+    [invoke, message, unitUserFilters, unitUserPagination],
+  );
+
+  const selectUnit = useCallback(
+    async (
+      unitCode: string,
+      sourceTree = treeData,
+      options?: { ignoreDirty?: boolean | undefined; forceReload?: boolean | undefined },
+    ) => {
+      if (!unitCode) {
+        setSelectedUnitCode('');
+        setSelectedUnit(null);
+        setUnitUsers([]);
+        setUnitUsersTotal(0);
+        return;
+      }
+      if (!options?.ignoreDirty && !ensureNoPendingDraft('请先保存或取消当前编辑，再切换机构。')) {
+        return;
+      }
+      const nextRow = findUnitByCode(sourceTree, unitCode) ?? null;
+      setSelectedUnitCode(unitCode);
+      setSelectedUnit(nextRow);
+      setUnitDraft(null);
+      setUnitUserDrafts({});
+      await Promise.all([
+        loadUnitDetail(unitCode, nextRow ?? undefined),
+        relationTab === 'unitUsers'
+          ? loadUnitUsers(unitCode, unitUserFilters, unitUserPagination, options?.forceReload)
+          : Promise.resolve(),
+      ]);
+    },
+    [
+      ensureNoPendingDraft,
+      loadUnitDetail,
+      loadUnitUsers,
+      relationTab,
+      treeData,
+      unitUserFilters,
+      unitUserPagination,
+    ],
   );
 
   const loadTree = useCallback(
-    async (preferredUnitCode?: string) => {
+    async (preferredUnitCode?: string, force = false) => {
       const requestKey = JSON.stringify({
-        viewId: pageModuleRef.current.viewId,
-        keyword: treeKeyword,
+        hostNamespace: pageModuleRef.current.hostNamespace,
       });
       if (
-        treeLoadInFlightKeyRef.current === requestKey ||
-        treeLoadedKeyRef.current === requestKey
+        !force &&
+        (treeLoadInFlightKeyRef.current === requestKey || treeLoadedKeyRef.current === requestKey)
       ) {
         return;
       }
@@ -496,12 +782,14 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         const result = await invoke('list', {
           page: { pageNo: 1, pageSize: -1 },
         });
+        if (!mountedRef.current) return;
         if (!result.ok) {
-          message.warning(result.reason ?? '部门机构读取失败。');
+          void message.warning(result.reason ?? '部门机构读取失败。');
           setTreeData([]);
           setSelectedUnitCode('');
           setSelectedUnit(null);
           setUnitUsers([]);
+          setUnitUsersTotal(0);
           return;
         }
         const normalizedTree = sortUnitTree(normalizeUnitTree(result.data));
@@ -516,264 +804,161 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             ? selectedUnitCode
             : '';
         const nextSelectedCode =
-          preferredSelectedCode ||
-          currentSelectedCode ||
-          findFirstUnitCode(normalizedTree);
+          preferredSelectedCode || currentSelectedCode || findFirstUnitCode(normalizedTree);
         if (nextSelectedCode) {
-          void selectUnit(nextSelectedCode, normalizedTree);
+          await selectUnit(nextSelectedCode, normalizedTree, {
+            ignoreDirty: true,
+            forceReload: force,
+          });
         } else {
           setSelectedUnitCode('');
           setSelectedUnit(null);
           setUnitUsers([]);
+          setUnitUsersTotal(0);
         }
       } finally {
         if (treeLoadInFlightKeyRef.current === requestKey) {
           treeLoadInFlightKeyRef.current = '';
         }
-        setTreeLoading(false);
+        if (mountedRef.current) {
+          setTreeLoading(false);
+        }
       }
     },
-    [invoke, message, selectedUnitCode, selectedUnitView?.raw?.topUnit, treeKeyword],
+    [invoke, message, selectUnit, selectedUnitCode],
   );
 
-  const loadUnitDetail = useCallback(
-    async (unitCode: string, fallback?: AdminDeptUnitRow | undefined) => {
-      if (!unitCode) {
-        setSelectedUnit(null);
-        return;
-      }
-      const result = await invoke('detail', {
-        unitCode,
-      });
-      if (!result.ok) {
-        message.warning(result.reason ?? '机构详情读取失败。');
-        setSelectedUnit(fallback ?? findUnitByCode(treeData, unitCode) ?? null);
-        return;
-      }
-      setSelectedUnit(normalizeUnitDetail(result.data, fallback ?? selectedUnitView));
-    },
-    [invoke, message, selectedUnitView, treeData],
-  );
+  loadTreeRef.current = loadTree;
 
-  const selectUnit = useCallback(
-    async (unitCode: string, sourceTree = treeData) => {
-      if (!unitCode) {
-        setSelectedUnitCode('');
-        setSelectedUnit(null);
-        setUnitUsers([]);
-        return;
-      }
-      const nextRow = findUnitByCode(sourceTree, unitCode) ?? null;
-      setSelectedUnitCode(unitCode);
-      setSelectedUnit(nextRow);
-      await Promise.all([loadUnitDetail(unitCode, nextRow ?? undefined), loadUnitUsers(unitCode)]);
-    },
-    [loadUnitDetail, loadUnitUsers, treeData],
-  );
+  const reloadTree = useCallback(async () => {
+    if (!ensureNoPendingDraft('请先保存或取消当前编辑，再刷新机构树。')) {
+      return;
+    }
+    await loadTree(selectedUnitCode, true);
+  }, [ensureNoPendingDraft, loadTree, selectedUnitCode]);
 
   const openCreateUnit = useCallback(
-    (parentUnit?: AdminDeptUnitRow) => {
-      setEditingUnitCode('');
+    (parent?: AdminDeptUnitRow | null) => {
+      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再新建机构。')) {
+        return;
+      }
+      setRelationTab('basicInfo');
+      setUnitUserDrafts({});
+      setUnitDraft(createUnitDraft(currentTopUnit, parent));
       unitForm.resetFields();
-      unitForm.setFieldsValue({
-        ...EMPTY_UNIT_FORM,
-        parentUnit: parentUnit?.unitCode ?? selectedUnitCode ?? '',
-        unitStatus: true,
-      });
-      setUnitModalOpen(true);
     },
-    [selectedUnitCode, unitForm],
+    [currentTopUnit, ensureNoPendingDraft, unitForm],
   );
 
   const openEditUnit = useCallback(
-    (row: AdminDeptUnitRow) => {
-      setEditingUnitCode(row.unitCode);
-      unitForm.resetFields();
-      unitForm.setFieldsValue(buildUnitFormValues(row));
-      setUnitModalOpen(true);
+    (unit: AdminDeptUnitRow) => {
+      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再修改机构。')) {
+        return;
+      }
+      setRelationTab('basicInfo');
+      setUnitUserDrafts({});
+      setUnitDraft(cloneUnitForEdit(unit));
     },
-    [unitForm],
+    [ensureNoPendingDraft],
   );
 
-  const closeUnitModal = useCallback(() => {
-    setUnitModalOpen(false);
-    setEditingUnitCode('');
-    unitForm.resetFields();
-  }, [unitForm]);
+  const cancelUnitDraft = useCallback(() => {
+    setUnitDraft(null);
+    if (selectedUnitView) {
+      unitForm.setFieldsValue(buildUnitFormValues(selectedUnitView, currentTopUnit));
+    } else {
+      unitForm.resetFields();
+    }
+  }, [currentTopUnit, selectedUnitView, unitForm]);
 
-  const submitUnit = useCallback(async () => {
+  const saveUnitDraft = useCallback(async () => {
+    if (!unitDraft || unitSaving) return;
+    const values = await unitForm.validateFields();
+    if (!currentTopUnit) {
+      void message.warning('缺少 topUnit，暂时无法保存机构。');
+      return;
+    }
     setUnitSaving(true);
     try {
-      const values = await unitForm.validateFields();
-      const payload = buildUnitPayload(currentTopUnit, values, {
-        ...(editingUnitCode
-          ? {
-            ...(selectedUnit ?? {}),
-            unitCode: editingUnitCode,
-          }
-          : {}),
-      } as AdminDeptUnitRow | null);
-      const result = await invoke(editingUnitCode ? 'update' : 'create', {
+      const payload = buildUnitPayload(currentTopUnit, values, unitDraft);
+      const result = await invoke(unitDraft.isNew ? 'create' : 'update', {
         record: payload,
       });
       if (!result.ok) {
-        message.warning(result.reason ?? '机构保存失败。');
+        void message.warning(result.reason ?? '机构保存失败。');
         return;
       }
-      message.success(result.reason ?? '机构保存成功。');
-      closeUnitModal();
-      await loadTree(editingUnitCode || selectedUnitCode);
+      const nextSelectedCode =
+        pickString(isRecord(result.data) ? result.data : undefined, 'unitCode') ||
+        unitDraft.unitCode ||
+        selectedUnitCode;
+      setUnitDraft(null);
+      void message.success(result.reason ?? (unitDraft.isNew ? '机构已新增。' : '机构已更新。'));
+      await loadTree(nextSelectedCode, true);
     } finally {
       setUnitSaving(false);
     }
   }, [
-    closeUnitModal,
-    editingUnitCode,
+    currentTopUnit,
     invoke,
     loadTree,
     message,
-    selectedUnit,
     selectedUnitCode,
-    currentTopUnit,
+    unitDraft,
     unitForm,
+    unitSaving,
   ]);
 
   const removeUnit = useCallback(
-    async (row: AdminDeptUnitRow) => {
-      if (!row.unitCode) return;
+    async (unit: AdminDeptUnitRow) => {
+      if (!unit.unitCode) return;
+      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再删除机构。')) {
+        return;
+      }
       const result = await invoke('delete', {
-        record: { unitCode: row.unitCode },
+        record: { unitCode: unit.unitCode },
       });
       if (!result.ok) {
-        message.warning(result.reason ?? '机构删除失败。');
+        void message.warning(result.reason ?? '机构删除失败。');
         return;
       }
-      message.success(result.reason ?? '机构删除成功。');
-      await loadTree(selectedUnitCode === row.unitCode ? '' : selectedUnitCode);
-    },
-    [invoke, loadTree, message, selectedUnitCode, selectedUnitView?.raw?.topUnit],
-  );
-
-  const openCreateUnitUser = useCallback(() => {
-    setEditingUnitUser(null);
-    unitUserForm.resetFields();
-    unitUserForm.setFieldsValue({
-      userCode: '',
-      userStation: '',
-      userRank: '',
-      postRank: '',
-      relType: '',
-      userOrder: undefined,
-      rankMemo: '',
-    });
-    setUnitUserModalOpen(true);
-  }, [unitUserForm]);
-
-  const openEditUnitUser = useCallback(
-    (row: AdminDeptUnitUserRow) => {
-      setEditingUnitUser(row);
-      unitUserForm.resetFields();
-      unitUserForm.setFieldsValue({
-        userCode: row.userCode,
-        userStation: row.raw ? pickString(row.raw, 'userStation') : '',
-        userRank: row.raw ? pickString(row.raw, 'userRank') : '',
-        postRank: row.raw ? pickString(row.raw, 'postRank') : '',
-        relType: row.raw ? pickString(row.raw, 'relType') : '',
-        userOrder: row.userOrder,
-        rankMemo: row.rankMemo,
-      });
-      setUnitUserModalOpen(true);
-    },
-    [unitUserForm],
-  );
-
-  const closeUnitUserModal = useCallback(() => {
-    setUnitUserModalOpen(false);
-    setEditingUnitUser(null);
-    unitUserForm.resetFields();
-  }, [unitUserForm]);
-
-  const submitUnitUser = useCallback(async () => {
-    if (!selectedUnitCode) {
-      message.warning('请先选择机构。');
-      return;
-    }
-    setUnitUserSaving(true);
-    try {
-      const values = await unitUserForm.validateFields();
-      const payload = buildUnitUserPayload(
-        '',
-        selectedUnitCode,
-        values,
-        editingUnitUser,
-      );
-      const result = await invoke(editingUnitUser ? 'update' : 'create', {
-        scope: 'unitUsers',
-        record: payload,
-      });
-      if (!result.ok) {
-        message.warning(result.reason ?? '机构用户保存失败。');
-        return;
+      void message.success(result.reason ?? '机构已删除。');
+      if (selectedUnitCode === unit.unitCode) {
+        setSelectedUnitCode('');
+        setSelectedUnit(null);
+        setUnitUsers([]);
+        setUnitUsersTotal(0);
       }
-      message.success(result.reason ?? '机构用户保存成功。');
-      closeUnitUserModal();
-      await loadUnitUsers(selectedUnitCode);
-    } finally {
-      setUnitUserSaving(false);
-    }
-  }, [
-    closeUnitUserModal,
-    editingUnitUser,
-    invoke,
-    loadUnitUsers,
-    message,
-    selectedUnitCode,
-    selectedUnitView?.raw?.topUnit,
-    unitUserForm,
-  ]);
-
-  const removeUnitUser = useCallback(
-    async (row: AdminDeptUnitUserRow) => {
-      if (!row.userUnitId) return;
-      const result = await invoke('delete', {
-        scope: 'unitUsers',
-        record: { userUnitId: row.userUnitId },
-      });
-      if (!result.ok) {
-        message.warning(result.reason ?? '机构用户删除失败。');
-        return;
-      }
-      message.success(result.reason ?? '机构用户删除成功。');
-      await loadUnitUsers(selectedUnitCode);
+      await loadTree(selectedUnitCode === unit.unitCode ? '' : selectedUnitCode, true);
     },
-    [invoke, loadUnitUsers, message, selectedUnitCode],
+    [ensureNoPendingDraft, invoke, loadTree, message, selectedUnitCode],
   );
-
-  type UnitTreeDropInfo = Parameters<NonNullable<TreeProps<any>['onDrop']>>[0];
 
   const handleDrop = useCallback(
-    async (info: UnitTreeDropInfo) => {
+    async (info: Parameters<NonNullable<TreeProps<any>['onDrop']>>[0]) => {
+      if (hasUnsavedDraft) {
+        void message.warning('请先保存或取消当前编辑，再调整排序。');
+        return;
+      }
       if (treeKeyword.trim()) {
         return;
       }
-      const dragKey = String((info.dragNode as { key?: string | number }).key ?? '');
-      const dropKey = String((info.node as { key?: string | number }).key ?? '');
-      if (!dragKey || !dropKey || dragKey === dropKey) {
+      const dragKey = String((info.dragNode as { key?: string }).key ?? '');
+      const dropKey = String((info.node as { key?: string }).key ?? '');
+      if (!dragKey || !dropKey || dragKey === dropKey || !currentTopUnit) {
         return;
       }
       const dropNode = findTreeNode(treeData, dropKey);
-      if (!dropNode) {
-        return;
-      }
+      if (!dropNode) return;
       const dropPos = String((info.node as { pos?: string }).pos ?? '').split('-');
       const dropPosition = info.dropPosition - Number(dropPos[dropPos.length - 1] ?? 0);
       const position = info.dropToGap ? (dropPosition < 0 ? 'before' : 'after') : 'inside';
       const nextTree = moveTreeNode(treeData, dragKey, dropKey, position);
-      if (nextTree === treeData) {
-        return;
-      }
+      if (nextTree === treeData) return;
       setTreeData(nextTree);
-      const previousOrder = new Map(collectUnitOrdering(treeData).map((item) => [item.unitCode, item]));
+      const previousOrder = new Map(
+        collectUnitOrdering(treeData).map((item) => [item.unitCode, item]),
+      );
       const nextOrder = collectUnitOrdering(nextTree);
       const changedRows = nextOrder.filter((item) => {
         const previous = previousOrder.get(item.unitCode);
@@ -783,9 +968,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
           Number(previous.unitOrder) !== Number(item.unitOrder)
         );
       });
-      if (changedRows.length === 0) {
-        return;
-      }
+      if (changedRows.length === 0) return;
       try {
         await Promise.all(
           changedRows.map((item) =>
@@ -793,8 +976,8 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               record: buildUnitPayload(
                 currentTopUnit,
                 {
-                  ...buildUnitFormValues(item.row),
-                  parentUnit: item.parentUnit,
+                  ...buildUnitFormValues(item.row, currentTopUnit),
+                  parentUnit: item.parentUnit || currentTopUnit,
                   unitOrder: item.unitOrder,
                 },
                 item.row,
@@ -802,145 +985,511 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             }),
           ),
         );
-        message.success('排序已保存。');
+        void message.success('排序已保存。');
       } catch {
-        message.warning('排序保存失败，已保留本地顺序。');
-        void loadTree(selectedUnitCode);
+        void message.warning('排序保存失败，已恢复远端数据。');
+        await loadTree(selectedUnitCode, true);
       }
     },
-    [currentTopUnit, invoke, loadTree, message, selectedUnitCode, treeData, treeKeyword],
+    [
+      currentTopUnit,
+      hasUnsavedDraft,
+      invoke,
+      loadTree,
+      message,
+      selectedUnitCode,
+      treeData,
+      treeKeyword,
+    ],
   );
 
-  const loadTreeAndSelect = useCallback(async () => {
-    await loadTree(selectedUnitCode);
-  }, [loadTree, selectedUnitCode]);
+  const applyUnitUserFilters = useCallback(() => {
+    const nextFilters = unitUserFiltersDraft;
+    const nextPagination = {
+      ...INITIAL_RELATION_PAGINATION,
+      pageSize: unitUserPagination.pageSize,
+    };
+    setUnitUserFilters(nextFilters);
+    setUnitUserPagination(nextPagination);
+    if (selectedUnitCode) {
+      void loadUnitUsers(selectedUnitCode, nextFilters, nextPagination, true);
+    }
+  }, [loadUnitUsers, selectedUnitCode, unitUserFiltersDraft, unitUserPagination.pageSize]);
+
+  const resetUnitUserFilters = useCallback(() => {
+    setUnitUserFiltersDraft(EMPTY_RELATION_FILTERS);
+    setUnitUserFilters(EMPTY_RELATION_FILTERS);
+    setUnitUserPagination(INITIAL_RELATION_PAGINATION);
+    if (selectedUnitCode) {
+      void loadUnitUsers(
+        selectedUnitCode,
+        EMPTY_RELATION_FILTERS,
+        INITIAL_RELATION_PAGINATION,
+        true,
+      );
+    }
+  }, [loadUnitUsers, selectedUnitCode]);
+
+  const openCreateUnitUser = useCallback(() => {
+    if (!selectedUnitView?.unitCode) {
+      void message.warning('请先选择机构。');
+      return;
+    }
+    if (!ensureNoPendingDraft('请先保存或取消当前编辑，再新增机构用户。')) {
+      return;
+    }
+    setRelationTab('unitUsers');
+    const draft = buildDraftUnitUser(unitUsers);
+    setUnitUserDrafts({ [draft.id]: draft });
+  }, [ensureNoPendingDraft, message, selectedUnitView?.unitCode, unitUsers]);
+
+  const openEditUnitUser = useCallback(
+    (row: AdminDeptUnitEditableUserRow) => {
+      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再修改机构用户。')) {
+        return;
+      }
+      setRelationTab('unitUsers');
+      setUnitUserDrafts({
+        [row.id]: {
+          ...row,
+          userStation: row.userStation || pickString(row.raw, 'userStation'),
+          userRank: row.userRank || pickString(row.raw, 'userRank'),
+          postRank: row.postRank || pickString(row.raw, 'postRank'),
+          relType: row.relType || pickString(row.raw, 'relType'),
+        },
+      });
+    },
+    [ensureNoPendingDraft],
+  );
+
+  const updateUnitUserDraft = useCallback(
+    (row: AdminDeptUnitEditableUserRow, patch: Partial<AdminDeptUnitEditableUserRow>) => {
+      setUnitUserDrafts((previous) => ({
+        ...previous,
+        [row.id]: {
+          ...(previous[row.id] ?? row),
+          ...patch,
+        },
+      }));
+    },
+    [],
+  );
+
+  const cancelUnitUserDraft = useCallback((row: AdminDeptUnitEditableUserRow) => {
+    setUnitUserDrafts((previous) => {
+      const next = { ...previous };
+      delete next[row.id];
+      return next;
+    });
+  }, []);
+
+  const saveUnitUser = useCallback(
+    async (row: AdminDeptUnitEditableUserRow) => {
+      if (!selectedUnitView?.unitCode) {
+        void message.warning('请先选择机构。');
+        return;
+      }
+      const draft = unitUserDrafts[row.id] ?? row;
+      if (!draft.userCode.trim()) {
+        void message.warning('请选择用户。');
+        return;
+      }
+      if (!String(draft.userStation ?? '').trim()) {
+        void message.warning('请选择岗位。');
+        return;
+      }
+      if (!String(draft.userRank ?? '').trim()) {
+        void message.warning('请选择职务。');
+        return;
+      }
+      const payload = buildUnitUserPayload(
+        currentTopUnit,
+        selectedUnitView.unitCode,
+        {
+          userCode: draft.userCode,
+          userStation: draft.userStation,
+          userRank: draft.userRank,
+          postRank: draft.postRank,
+          relType: draft.relType,
+          userOrder: draft.userOrder,
+          rankMemo: draft.rankMemo,
+        },
+        draft.userUnitId ? draft : undefined,
+      );
+      const result = await invoke(draft.userUnitId ? 'update' : 'create', {
+        scope: 'unitUsers',
+        record: payload,
+      });
+      if (!result.ok) {
+        void message.warning(result.reason ?? '机构用户保存失败。');
+        return;
+      }
+      setUnitUserDrafts({});
+      void message.success(
+        result.reason ?? (draft.userUnitId ? '机构用户已更新。' : '机构用户已新增。'),
+      );
+      await loadUnitUsers(selectedUnitView.unitCode, unitUserFilters, unitUserPagination, true);
+    },
+    [
+      currentTopUnit,
+      invoke,
+      loadUnitUsers,
+      message,
+      selectedUnitView,
+      unitUserDrafts,
+      unitUserFilters,
+      unitUserPagination,
+    ],
+  );
+
+  const removeUnitUser = useCallback(
+    async (row: AdminDeptUnitEditableUserRow) => {
+      if (!row.userUnitId || !selectedUnitView?.unitCode) return;
+      const result = await invoke('delete', {
+        scope: 'unitUsers',
+        record: { userUnitId: row.userUnitId },
+      });
+      if (!result.ok) {
+        void message.warning(result.reason ?? '机构用户删除失败。');
+        return;
+      }
+      void message.success(result.reason ?? '机构用户已删除。');
+      await loadUnitUsers(selectedUnitView.unitCode, unitUserFilters, unitUserPagination, true);
+    },
+    [
+      invoke,
+      loadUnitUsers,
+      message,
+      selectedUnitView?.unitCode,
+      unitUserFilters,
+      unitUserPagination,
+    ],
+  );
+
+  const handleRelationTabChange = useCallback(
+    (nextKey: string) => {
+      if (hasTableDraft) {
+        void message.warning('请先保存或取消当前表格编辑。');
+        return;
+      }
+      if (unitSaving) {
+        void message.warning('机构保存中，请稍后再切换。');
+        return;
+      }
+      if (unitDraft) {
+        cancelUnitDraft();
+      }
+      setRelationTab(nextKey as RelationTabKey);
+    },
+    [cancelUnitDraft, hasTableDraft, message, unitDraft, unitSaving],
+  );
 
   useEffect(() => {
-    void loadTreeAndSelect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeUnitFormSourceKey || !activeUnitFormValues) {
+      return;
+    }
+    unitForm.setFieldsValue(activeUnitFormValues);
+  }, [activeUnitFormSourceKey, activeUnitFormValues, unitForm]);
+
+  useEffect(() => {
+    treeLoadInFlightKeyRef.current = '';
+    treeLoadedKeyRef.current = '';
+    unitUsersLoadInFlightKeyRef.current = '';
+    unitUsersLoadedKeyRef.current = '';
+    setTreeKeyword(EMPTY_TREE_FILTER);
+    setRelationTab('basicInfo');
+    setUnitDraft(null);
+    setUnitUserDrafts({});
+    setUnitUserFiltersDraft(EMPTY_RELATION_FILTERS);
+    setUnitUserFilters(EMPTY_RELATION_FILTERS);
+    setUnitUserPagination(INITIAL_RELATION_PAGINATION);
+    void loadTreeRef.current?.();
   }, [pageModule.hostNamespace, pageModule.viewId]);
 
-  const unitUserColumns = useMemo<TableColumnsType<AdminDeptUnitUserRow>>(
+  useEffect(() => {
+    if (relationTab !== 'unitUsers') {
+      return;
+    }
+    if (!selectedUnitCode) {
+      setUnitUsers([]);
+      setUnitUsersTotal(0);
+      return;
+    }
+    void loadUnitUsers(selectedUnitCode, unitUserFilters, unitUserPagination);
+  }, [loadUnitUsers, relationTab, selectedUnitCode, unitUserFilters, unitUserPagination]);
+
+  const unitTreeHeaderColumns = useMemo<TableColumnsType<AdminDeptUnitRow>>(
+    () => [
+      { title: '机构名称', key: 'unitName' },
+      { title: '编码', key: 'unitCode', width: 136 },
+      { title: '状态', key: 'unitStatus', width: 72 },
+      { title: '操作', key: 'actions', width: 80 },
+    ],
+    [],
+  );
+
+  const unitUserColumns = useMemo<TableColumnsType<AdminDeptUnitEditableUserRow>>(
     () => [
       {
         title: '姓名',
         dataIndex: 'userName',
         key: 'userName',
-        width: 160,
         ellipsis: true,
-        render: (value: string | undefined, row) => (
-          <span className="admin-list-code-cell">
-            <span className="admin-list-code-text">{value || row.userCode || '-'}</span>
-          </span>
-        ),
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          const isNew = !row.userUnitId && row.id.startsWith('dept-unit-user-new-');
+          if (isEditing && isNew) {
+            return (
+              <AdminUsersBlock
+                pageModule={pageModule}
+                pluginContext={pluginContext}
+                value={draft.userCode}
+                disabledValues={unitUserDisabledCodes}
+                allowClear={false}
+                onChange={(value) => updateUnitUserDraft(row, { userCode: value })}
+              />
+            );
+          }
+          return (
+            <span className="admin-list-code-cell">
+              <span className="admin-list-code-text">
+                {draft.userName || draft.loginName || draft.userCode || '-'}
+              </span>
+            </span>
+          );
+        },
       },
       {
         title: '登录名',
         dataIndex: 'loginName',
         key: 'loginName',
-        width: 140,
         ellipsis: true,
-        render: (value: string | undefined) => value || '-',
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          return draft.loginName || '-';
+        },
       },
       {
         title: '岗位',
         dataIndex: 'userStationText',
         key: 'userStationText',
-        width: 120,
         ellipsis: true,
-        render: (value: string | undefined) => value || '-',
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          return isEditing ? (
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="ST"
+              value={draft.userStation}
+              placeholder="请选择岗位"
+              onChange={(value) => updateUnitUserDraft(row, { userStation: value })}
+            />
+          ) : (
+            draft.userStationText || '-'
+          );
+        },
       },
       {
         title: '职务',
         dataIndex: 'userRankText',
         key: 'userRankText',
-        width: 120,
         ellipsis: true,
-        render: (value: string | undefined) => value || '-',
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          return isEditing ? (
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="RT"
+              value={draft.userRank}
+              placeholder="请选择职务"
+              onChange={(value) => updateUnitUserDraft(row, { userRank: value })}
+            />
+          ) : (
+            draft.userRankText || '-'
+          );
+        },
       },
       {
         title: '职级',
         dataIndex: 'userPostText',
         key: 'userPostText',
-        width: 120,
         ellipsis: true,
-        render: (value: string | undefined) => value || '-',
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          return isEditing ? (
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="PR"
+              value={draft.postRank}
+              placeholder="请选择职级"
+              onChange={(value) => updateUnitUserDraft(row, { postRank: value })}
+            />
+          ) : (
+            draft.userPostText || '-'
+          );
+        },
       },
       {
         title: '关系',
         dataIndex: 'relTypeText',
         key: 'relTypeText',
-        width: 100,
         ellipsis: true,
-        render: (value: string | undefined) => value || '-',
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          return isEditing ? (
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="relType"
+              value={draft.relType}
+              placeholder="请选择关系"
+              onChange={(value) => updateUnitUserDraft(row, { relType: value })}
+            />
+          ) : (
+            draft.relTypeText || '-'
+          );
+        },
       },
       {
         title: '排序',
         dataIndex: 'userOrder',
         key: 'userOrder',
-        width: 80,
         align: 'center',
-        render: (value: number | undefined) => value ?? '-',
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          return isEditing ? (
+            <InputNumber
+              size="small"
+              min={1}
+              value={draft.userOrder ?? null}
+              onChange={(value) =>
+                updateUnitUserDraft(row, { userOrder: Number(value ?? 0) || undefined })
+              }
+            />
+          ) : (
+            (draft.userOrder ?? '-')
+          );
+        },
       },
       {
-        title: '操作',
-        key: 'operation',
-        width: 96,
-        className: 'admin-table__actions-cell',
-        render: (_, row) => (
-          <span className="admin-table__actions">
-            <Tooltip title="修改机构用户">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<Pencil size={14} />}
-                onClick={() => openEditUnitUser(row)}
-              />
-            </Tooltip>
-            <Tooltip title="删除机构用户">
-              <Popconfirm
-                title={`删除用户（${row.userName || row.userCode || ''}）的机构关系？`}
-                onConfirm={() => void removeUnitUser(row)}
-              >
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  icon={<Trash2 size={14} />}
-                />
-              </Popconfirm>
-            </Tooltip>
-          </span>
-        ),
-      },
-    ],
-    [openEditUnitUser, removeUnitUser],
-  );
-
-  const unitTreeHeaderColumns = useMemo<TableColumnsType<AdminDeptUnitRow>>(
-    () => [
-      {
-        title: '机构名称',
-        key: 'unitName',
-      },
-      {
-        title: '编码',
-        key: 'unitCode',
-        width: 112,
-      },
-      {
-        title: '状态',
-        key: 'unitStatus',
-        width: 72,
+        title: '描述',
+        dataIndex: 'rankMemo',
+        key: 'rankMemo',
+        ellipsis: true,
+        render: (_value, row) => {
+          const draft = unitUserDrafts[row.id] ?? row;
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          return isEditing ? (
+            <Input
+              size="small"
+              value={draft.rankMemo}
+              onChange={(event) => updateUnitUserDraft(row, { rankMemo: event.target.value })}
+            />
+          ) : (
+            draft.rankMemo || '-'
+          );
+        },
       },
       {
         title: '操作',
         key: 'actions',
-        width: 116,
+        width: 70,
+        className: 'admin-table__actions-cell',
+        render: (_value, row) => {
+          const isEditing = Boolean(unitUserDrafts[row.id]);
+          const rowLocked = relationLocked || (Boolean(activeEditingUnitUserId) && !isEditing);
+          return (
+            <span className="admin-table__actions">
+              {isEditing ? (
+                <>
+                  <Tooltip title="保存机构用户">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Check size={14} />}
+                      onClick={() => void saveUnitUser(row)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消编辑">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      onClick={() => cancelUnitUserDraft(row)}
+                    />
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Tooltip title="编辑机构用户">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      disabled={rowLocked}
+                      onClick={() => openEditUnitUser(row)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="删除机构用户">
+                    <Popconfirm
+                      title={`删除用户（${row.userName || row.userCode || ''}）的机构关系？`}
+                      disabled={rowLocked}
+                      onConfirm={() => void removeUnitUser(row)}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Trash2 size={14} />}
+                        disabled={rowLocked}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                </>
+              )}
+            </span>
+          );
+        },
       },
     ],
-    [],
+    [
+      activeEditingUnitUserId,
+      cancelUnitUserDraft,
+      openEditUnitUser,
+      pageModule,
+      pluginContext,
+      relationLocked,
+      removeUnitUser,
+      saveUnitUser,
+      unitUserDisabledCodes,
+      unitUserDrafts,
+      updateUnitUserDraft,
+    ],
   );
+
+  const relationTabExtraContent = useMemo(() => {
+    if (relationTab !== 'unitUsers') {
+      return null;
+    }
+    return (
+      <div className="admin-menu-tools">
+        <Tooltip title="新增机构用户">
+          <Button
+            size="small"
+            className="admin-icon-button"
+            icon={<Plus size={14} />}
+            disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
+            onClick={openCreateUnitUser}
+          />
+        </Tooltip>
+      </div>
+    );
+  }, [hasUnsavedDraft, openCreateUnitUser, relationTab, selectedUnitView?.unitCode]);
 
   return (
     <section className="admin-page admin-management-page admin-dept-unit-page">
@@ -954,8 +1503,8 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   size="small"
                   className="admin-icon-button"
                   icon={<Plus size={14} />}
-                  onClick={() => openCreateUnit(selectedUnitView ?? undefined)}
                   disabled={treeLoading}
+                  onClick={() => openCreateUnit(selectedUnitView)}
                 />
               </Tooltip>
               <Tooltip title="刷新机构树">
@@ -963,12 +1512,13 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   size="small"
                   className="admin-icon-button"
                   icon={<RefreshCw size={14} />}
-                  onClick={() => void loadTree(selectedUnitCode)}
                   disabled={treeLoading}
+                  onClick={() => void reloadTree()}
                 />
               </Tooltip>
             </div>
           </div>
+
           <div className="admin-params-list">
             <Input
               allowClear
@@ -976,41 +1526,42 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               placeholder="请输入机构名称或编码"
               value={treeKeyword}
               onChange={(event) => setTreeKeyword(event.target.value)}
-              onPressEnter={() => void loadTree(selectedUnitCode)}
+              onPressEnter={() => void reloadTree()}
             />
             <div className="admin-params__actions">
               <Button
                 size="small"
                 type="primary"
                 icon={<Search size={14} />}
-                onClick={() => void loadTree(selectedUnitCode)}
                 disabled={treeLoading}
+                onClick={() => void reloadTree()}
               >
                 搜索
               </Button>
               <Button
                 size="small"
-                icon={<RefreshCw size={14} />}
-                onClick={() => {
-                  setTreeKeyword('');
-                  void loadTree(selectedUnitCode);
-                }}
+                icon={<RotateCcw size={14} />}
                 disabled={treeLoading}
+                onClick={() => {
+                  setTreeKeyword(EMPTY_TREE_FILTER);
+                  void reloadTree();
+                }}
               >
                 重置
               </Button>
             </div>
           </div>
+
           <AdminTableTreeBlock<AdminDeptUnitRow>
             columns={unitTreeHeaderColumns}
             rowKey="unitCode"
             loading={treeLoading}
             treeData={filteredTree}
-            draggable={!treeKeyword.trim()}
+            draggable={!treeKeyword.trim() && !hasUnsavedDraft}
             selectedKeys={selectedUnitCode ? [selectedUnitCode] : []}
             onDrop={(info) => void handleDrop(info)}
             onSelect={(_, info) =>
-              void selectUnit(String(((info.node as unknown as AdminDeptUnitRow).unitCode ?? '')))
+              void selectUnit(String((info.node as unknown as AdminDeptUnitRow).unitCode ?? ''))
             }
             titleRender={(node) => {
               const row = node as AdminDeptUnitRow;
@@ -1021,8 +1572,8 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   selected={row.unitCode === selectedUnitCode}
                   hasChildren={hasChildren}
                   onAddChild={() => openCreateUnit(row)}
-                  onEdit={() => openEditUnit(row)}
                   onRemove={() => void removeUnit(row)}
+                  onCopyCode={(unitCode) => void copyUnitCode(unitCode)}
                 />
               );
             }}
@@ -1031,260 +1582,304 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
         <section className="admin-detail-panel admin-dept-unit-page__detail">
           <div className="admin-detail-summary">
-            {selectedUnitView ? (
+            {activeUnit ? (
               <div className="admin-detail-summary__line">
                 <span className="admin-detail-summary__title">
-                  {selectedUnitView.unitName || selectedUnitView.unitCode || '未命名机构'}
+                  {activeUnit.unitName ||
+                    (unitDraft?.isNew ? '新建机构' : activeUnit.unitCode || '未命名机构')}
                 </span>
-                <Tag color={unitStatus.color}>{unitStatus.text}</Tag>
-                <span className="admin-dept-unit-page__code">{selectedUnitView.unitCode || '-'}</span>
               </div>
             ) : (
               <span className="admin-detail-summary__empty">请选择左侧机构。</span>
             )}
+
             <div className="admin-detail-summary__tools">
-              <Tooltip title="新建子机构">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Plus size={14} />}
-                  disabled={!selectedUnitView}
-                  onClick={() => openCreateUnit(selectedUnitView ?? undefined)}
-                />
-              </Tooltip>
-              <Tooltip title="修改机构">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Pencil size={14} />}
-                  disabled={!selectedUnitView}
-                  onClick={() => selectedUnitView && openEditUnit(selectedUnitView)}
-                />
-              </Tooltip>
-              <Tooltip title="刷新详情">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  disabled={!selectedUnitView}
-                  onClick={() => void selectUnit(selectedUnitCode)}
-                />
-              </Tooltip>
+              {unitDraft ? (
+                <>
+                  <Tooltip title="保存机构">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Check size={14} />}
+                      disabled={unitSaving}
+                      onClick={() => void saveUnitDraft()}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消编辑">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      disabled={unitSaving}
+                      onClick={cancelUnitDraft}
+                    />
+                  </Tooltip>
+                </>
+              ) : (
+                <Tooltip title="编辑机构">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Pencil size={14} />}
+                    disabled={!selectedUnitView}
+                    onClick={() => (selectedUnitView ? openEditUnit(selectedUnitView) : undefined)}
+                  />
+                </Tooltip>
+              )}
             </div>
           </div>
 
-          <div className="admin-detail-content admin-dept-unit-page__content">
-            {selectedUnitView ? (
-              <>
-                <Descriptions
-                  className="admin-dept-unit-page__descriptions"
-                  size="small"
-                  column={2}
-                  items={[
-                    { key: 'unitCode', label: '机构代码', children: selectedUnitView.unitCode || '-' },
-                    { key: 'depNo', label: '编码', children: selectedUnitView.depNo || '-' },
-                    {
-                      key: 'parentUnit',
-                      label: '父机构',
-                      children: selectedUnitView.parentUnit || '-',
-                    },
-                    { key: 'unitName', label: '名称', children: selectedUnitView.unitName || '-' },
-                    {
-                      key: 'unitShortName',
-                      label: '简称',
-                      children: selectedUnitView.unitShortName || '-',
-                    },
-                    {
-                      key: 'englishName',
-                      label: '英文名',
-                      children: selectedUnitView.englishName || '-',
-                    },
-                    {
-                      key: 'unitOrder',
-                      label: '排序',
-                      children: selectedUnitView.unitOrder ?? '-',
-                    },
-                    {
-                      key: 'unitType',
-                      label: '类别',
-                      children: selectedUnitView.unitType || '-',
-                    },
-                    { key: 'unitTag', label: '标签', children: selectedUnitView.unitTag || '-' },
-                    {
-                      key: 'unitDesc',
-                      label: '描述',
-                      children: selectedUnitView.unitDesc || '-',
-                    },
-                  ]}
-                />
+          {activeUnit ? (
+            <div className="admin-detail-content">
+              <Tabs
+                activeKey={relationTab}
+                destroyOnHidden={false}
+                onChange={handleRelationTabChange}
+                tabBarExtraContent={relationTabExtraContent}
+                items={[
+                  {
+                    key: 'basicInfo',
+                    label: '基本信息',
+                    children: (
+                      <div>
+                        <Form
+                          form={unitForm}
+                          layout="vertical"
+                          className={`admin-form--compact${unitDraft ? '' : ' admin-form--readonly'}`}
+                          onValuesChange={(_changedValues, allValues: AdminDeptUnitFormValues) => {
+                            if (!unitDraft) return;
+                            setUnitDraft((previous) =>
+                              previous ? mergeUnitDraftFromForm(previous, allValues) : previous,
+                            );
+                          }}
+                        >
+                          <div className="admin-form__grid">
+                            <div className="admin-form__grid__cols__3">
+                              <Form.Item label="机构代码">
+                                <Input
+                                  size="small"
+                                  className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                                  value={activeUnit.unitCode || '系统生成'}
+                                  readOnly
+                                />
+                              </Form.Item>
+                              {unitDraft ? (
+                                <Form.Item
+                                  name="parentUnit"
+                                  label="父机构"
+                                  rules={[{ required: true, message: '请选择父机构' }]}
+                                >
+                                  <AdminUnitsBlock
+                                    pluginContext={pluginContext}
+                                    pageModule={pageModule}
+                                    placeholder="请选择父机构"
+                                    disabledValues={
+                                      activeUnit.unitCode ? [activeUnit.unitCode] : []
+                                    }
+                                  />
+                                </Form.Item>
+                              ) : (
+                                <Form.Item label="父机构">
+                                  <Input
+                                    size="small"
+                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                                    value={activeUnit.parentUnit || currentTopUnit || '-'}
+                                    readOnly
+                                  />
+                                </Form.Item>
+                              )}
+                              <Form.Item name="depNo" label="编码">
+                                <Input
+                                  size="small"
+                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                                  placeholder="请输入编码"
+                                  readOnly={!unitDraft}
+                                />
+                              </Form.Item>
+                              <Form.Item
+                                name="unitName"
+                                label="名称"
+                                rules={[{ required: true, message: '请输入机构名称' }]}
+                              >
+                                <Input
+                                  size="small"
+                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                                  placeholder="请输入机构名称"
+                                  readOnly={!unitDraft}
+                                />
+                              </Form.Item>
+                              <Form.Item name="unitShortName" label="简称">
+                                <Input
+                                  size="small"
+                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                                  placeholder="请输入机构简称"
+                                  readOnly={!unitDraft}
+                                />
+                              </Form.Item>
+                              <Form.Item name="englishName" label="英文名">
+                                <Input
+                                  size="small"
+                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                                  placeholder="请输入英文名"
+                                  readOnly={!unitDraft}
+                                />
+                              </Form.Item>
+                              <Form.Item name="unitOrder" label="排序">
+                                {unitDraft ? (
+                                  <InputNumber
+                                    size="small"
+                                    min={1}
+                                    className="admin-form__control admin-form__control--number"
+                                    placeholder="请输入排序"
+                                  />
+                                ) : (
+                                  <Input
+                                    size="small"
+                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                                    value={activeUnit.unitOrder ?? '-'}
+                                    readOnly
+                                  />
+                                )}
+                              </Form.Item>
+                              {unitDraft ? (
+                                <Form.Item name="unitType" label="类别">
+                                  <AdminDictsBlock
+                                    size="small"
+                                    pluginContext={pluginContext}
+                                    catalogCode="DT"
+                                    className="admin-form__control admin-form__control--select"
+                                    placeholder="请选择类别"
+                                  />
+                                </Form.Item>
+                              ) : (
+                                <Form.Item label="类别">
+                                  <Input
+                                    size="small"
+                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                                    value={activeUnit.unitType || '-'}
+                                    readOnly
+                                  />
+                                </Form.Item>
+                              )}
+                              <Form.Item name="unitTag" label="标签">
+                                <Input
+                                  size="small"
+                                  className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                                  placeholder="请输入标签"
+                                  readOnly={!unitDraft}
+                                />
+                              </Form.Item>
+                              {unitDraft ? (
+                                <Form.Item name="unitStatus" label="启用" valuePropName="checked">
+                                  <Switch />
+                                </Form.Item>
+                              ) : (
+                                <Form.Item label="启用">
+                                  <Input
+                                    size="small"
+                                    className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                                    value={activeUnitStatus.text}
+                                    readOnly
+                                  />
+                                </Form.Item>
+                              )}
+                            </div>
 
-                <div className="admin-section-title admin-dept-unit-page__sub-title">
-                  <span>机构用户</span>
-                  <div className="admin-menu-tools">
-                    <Tooltip title="新增机构用户">
-                      <Button
-                        size="small"
-                        className="admin-icon-button"
-                        icon={<Plus size={14} />}
-                        onClick={openCreateUnitUser}
-                      />
-                    </Tooltip>
-                    <Tooltip title="刷新机构用户">
-                      <Button
-                        size="small"
-                        className="admin-icon-button"
-                        icon={<RefreshCw size={14} />}
-                        onClick={() => void loadUnitUsers(selectedUnitCode)}
-                      />
-                    </Tooltip>
-                  </div>
-                </div>
+                            <Form.Item name="unitDesc" label="描述">
+                              <Input.TextArea
+                                rows={3}
+                                className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                                placeholder="请输入描述"
+                                readOnly={!unitDraft}
+                              />
+                            </Form.Item>
+                          </div>
+                        </Form>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'unitUsers',
+                    label: '机构用户',
+                    children: (
+                      <div>
+                        <div className="admin-params-list">
+                          <Input
+                            allowClear
+                            size="small"
+                            placeholder="按姓名搜索"
+                            value={unitUserFiltersDraft.userName}
+                            disabled={relationLocked || Boolean(activeEditingUnitUserId)}
+                            onChange={(event) =>
+                              setUnitUserFiltersDraft({ userName: event.target.value })
+                            }
+                            onPressEnter={() => applyUnitUserFilters()}
+                          />
+                          <div className="admin-params__actions">
+                            <Button
+                              size="small"
+                              icon={<Search size={14} />}
+                              disabled={relationLocked || Boolean(activeEditingUnitUserId)}
+                              onClick={applyUnitUserFilters}
+                            >
+                              搜索
+                            </Button>
+                            <Button
+                              size="small"
+                              icon={<RotateCcw size={14} />}
+                              disabled={relationLocked || Boolean(activeEditingUnitUserId)}
+                              onClick={resetUnitUserFilters}
+                            >
+                              重置
+                            </Button>
+                          </div>
+                        </div>
 
-                <Table<AdminDeptUnitUserRow>
-                  className="admin-table--compact"
-                  size="small"
-                  rowKey="key"
-                  columns={unitUserColumns}
-                  dataSource={unitUsers}
-                  loading={unitLoading}
-                  pagination={false}
-                  tableLayout="fixed"
-                  scroll={{ y: '100%' }}
-                  locale={{
-                    emptyText: unitLoading ? '正在加载...' : '当前机构还没有用户。',
-                  }}
-                />
-              </>
-            ) : (
-              <Empty className="admin-empty admin-empty--large" />
-            )}
-          </div>
+                        <AdminPaginatedBlock
+                          paginationState={unitUserPagination}
+                          total={unitUsersTotal}
+                          onPageChange={(nextPagination) => {
+                            setUnitUserPagination(nextPagination);
+                            if (selectedUnitCode) {
+                              void loadUnitUsers(
+                                selectedUnitCode,
+                                unitUserFilters,
+                                nextPagination,
+                                true,
+                              );
+                            }
+                          }}
+                        >
+                          {(paginationConfig) => (
+                            <Table<AdminDeptUnitEditableUserRow>
+                              className="admin-table--compact"
+                              size="small"
+                              rowKey="id"
+                              columns={unitUserColumns}
+                              dataSource={unitUserTableRows}
+                              loading={unitUsersLoading}
+                              pagination={paginationConfig}
+                              tableLayout="fixed"
+                              scroll={{ y: '100%' }}
+                              locale={{
+                                emptyText: unitUsersLoading
+                                  ? '正在加载...'
+                                  : '当前机构还没有用户。',
+                              }}
+                            />
+                          )}
+                        </AdminPaginatedBlock>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          ) : (
+            <Empty className="admin-empty admin-empty--large" />
+          )}
         </section>
       </AdminSplitPane>
-
-      <Modal
-        title={`${editingUnitCode ? '修改' : '新建'}机构`}
-        open={unitModalOpen}
-        centered
-        destroyOnHidden
-        mask={{ closable: false }}
-        confirmLoading={unitSaving}
-        width={720}
-        onOk={() => void submitUnit()}
-        onCancel={closeUnitModal}
-      >
-        <Form<AdminDeptUnitFormValues>
-          form={unitForm}
-          layout="horizontal"
-          labelCol={{ span: 5 }}
-          className="admin-modal-form admin-modal-form--two-column"
-        >
-          <Form.Item
-            name="parentUnit"
-            label="父机构"
-            rules={[{ required: true, message: '请选择父机构' }]}
-          >
-            <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} placeholder="请选择父机构" />
-          </Form.Item>
-          <Form.Item name="depNo" label="编码">
-            <Input placeholder="请输入编码" />
-          </Form.Item>
-          <Form.Item
-            name="unitName"
-            label="名称"
-            rules={[{ required: true, message: '请输入名称' }]}
-          >
-            <Input placeholder="请输入名称" />
-          </Form.Item>
-          <Form.Item name="unitShortName" label="简称">
-            <Input placeholder="请输入简称" />
-          </Form.Item>
-          <Form.Item name="englishName" label="英文名">
-            <Input placeholder="请输入英文名" />
-          </Form.Item>
-          <Form.Item name="unitOrder" label="排序">
-            <Input type="number" placeholder="请输入排序" />
-          </Form.Item>
-          <Form.Item name="unitType" label="类别">
-            <AdminDictsBlock
-              pluginContext={pluginContext}
-              catalogCode="DT"
-              placeholder="请选择类别"
-            />
-          </Form.Item>
-          <Form.Item name="unitTag" label="标签">
-            <Input placeholder="请输入标签" />
-          </Form.Item>
-          <Form.Item name="unitStatus" label="启用" valuePropName="checked">
-            <Switch checkedChildren="启用" unCheckedChildren="停用" />
-          </Form.Item>
-          <Form.Item
-            name="unitDesc"
-            label="描述"
-            className="admin-modal-form__textarea"
-            style={{ gridColumn: '1 / -1' }}
-          >
-            <Input.TextArea rows={3} placeholder="请输入描述" />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title={`${editingUnitUser ? '修改' : '新增'}机构用户`}
-        open={unitUserModalOpen}
-        centered
-        destroyOnHidden
-        mask={{ closable: false }}
-        confirmLoading={unitUserSaving}
-        width={720}
-        onOk={() => void submitUnitUser()}
-        onCancel={closeUnitUserModal}
-      >
-        <Form<AdminDeptUnitUserFormValues>
-          form={unitUserForm}
-          layout="horizontal"
-          labelCol={{ span: 5 }}
-          className="admin-modal-form admin-modal-form--two-column"
-        >
-          <Form.Item
-            name="userCode"
-            label="姓名"
-            rules={[{ required: true, message: '请选择用户' }]}
-          >
-            <AdminUsersBlock
-              pageModule={pageModule}
-              pluginContext={pluginContext}
-              allowClear={false}
-              popupMatchSelectWidth={false}
-              disabledValues={unitUsers
-                .map((item) => item.userCode)
-                .filter((item) => item && item !== editingUnitUser?.userCode)}
-            />
-          </Form.Item>
-          <Form.Item name="userStation" label="岗位">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
-          </Form.Item>
-          <Form.Item name="userRank" label="职务">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
-          </Form.Item>
-          <Form.Item name="postRank" label="职级">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
-          </Form.Item>
-          <Form.Item name="relType" label="关系">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />
-          </Form.Item>
-          <Form.Item name="userOrder" label="排序">
-            <Input type="number" placeholder="请输入排序" />
-          </Form.Item>
-          <Form.Item
-            name="rankMemo"
-            label="描述"
-            style={{ gridColumn: '1 / -1' }}
-          >
-            <Input.TextArea rows={3} placeholder="请输入描述" />
-          </Form.Item>
-        </Form>
-      </Modal>
     </section>
   );
 }

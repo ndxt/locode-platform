@@ -29,7 +29,7 @@ import type {
   AdminListPaginationState,
 } from '../types';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import centitIcon from '../assets/centit_icon.png';

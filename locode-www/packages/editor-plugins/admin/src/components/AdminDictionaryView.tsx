@@ -73,7 +73,7 @@ import type {
   AdminListPaginationState,
   AdminPageListData,
 } from '../types';
-import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-dictionary-view.css';
@@ -158,6 +158,14 @@ function createCatalogId(): string {
 
 function createDetailId(): string {
   return `detail-new-${Date.now().toString(36)}`;
+}
+
+function isDraftCatalog(catalog: DictCatalog): boolean {
+  return catalog.id.startsWith('dict-new-') || Boolean(catalog.isNew);
+}
+
+function isDraftDetail(detail: DictDetail): boolean {
+  return detail.id.startsWith('detail-new-');
 }
 
 function getDefaultSelectedId(catalogs: DictCatalog[]): string {
@@ -805,12 +813,44 @@ export function AdminDictionaryView({
   }, []);
 
   const createCatalog = useCallback(() => {
+    if (pagination.current !== 1) {
+      setPagination({
+        ...INITIAL_PAGINATION,
+        pageSize: pagination.pageSize,
+      });
+    }
     const nextCatalog = createDraftCatalog();
-    setCatalogs((previous) => [...previous, nextCatalog]);
+    setCatalogs((previous) => [nextCatalog, ...previous]);
     setSelectedId(nextCatalog.id);
     setCatalogDraft({ ...nextCatalog });
     notifySuccess('已新增字典，请保存后写入后台。');
-  }, [notifySuccess]);
+  }, [notifySuccess, pagination.current, pagination.pageSize]);
+
+  const cancelCatalogEdit = useCallback(
+    (catalog: DictCatalog) => {
+      if (isDraftCatalog(catalog)) {
+        setCatalogs((previous) => {
+          const nextCatalogs = previous.filter((item) => item.id !== catalog.id);
+          setSelectedId((current) =>
+            current === catalog.id ? getDefaultSelectedId(nextCatalogs) : current,
+          );
+          return nextCatalogs;
+        });
+        setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
+        setDetailDrafts((previous) => {
+          const rest = { ...previous };
+          for (const [detailId, detail] of Object.entries(previous)) {
+            if (detail.dictionaryId === catalog.id) {
+              delete rest[detailId];
+            }
+          }
+          return rest;
+        });
+      }
+      setCatalogDraft(null);
+    },
+    [],
+  );
 
   const persistCatalog = useCallback(
     async (catalog: DictCatalog, nextDetails: DictDetail[], action: AdminHostAction) => {
@@ -857,7 +897,7 @@ export function AdminDictionaryView({
             }
             return item;
           });
-          return replaced ? nextCatalogs : [...nextCatalogs, savedCatalog];
+          return replaced ? nextCatalogs : [savedCatalog, ...nextCatalogs];
         });
         setDetails((previous) => [
           ...previous.filter(
@@ -1141,7 +1181,9 @@ export function AdminDictionaryView({
                       disabled={saving}
                       onClick={(event) => {
                         event.stopPropagation();
-                        setCatalogDraft(null);
+                        if (catalogDraft) {
+                          cancelCatalogEdit(catalogDraft);
+                        }
                       }}
                     />
                   </Tooltip>
@@ -1190,6 +1232,7 @@ export function AdminDictionaryView({
     ],
     [
       catalogDraft,
+      cancelCatalogEdit,
       copyCatalogCode,
       deleteCatalog,
       saving,
@@ -1201,26 +1244,37 @@ export function AdminDictionaryView({
 
   const createDetail = useCallback(() => {
     if (!selectedCatalog) return;
-    const maxOrder = selectedDetails.reduce(
-      (max, detail) => Math.max(max, Number(detail.dataOrder ?? 0)),
-      0,
-    );
     const suffix = Date.now().toString(36).toUpperCase();
     const nextDetail: DictDetail = {
       id: createDetailId(),
       dictionaryId: selectedCatalog.id,
       dataCode: 'ITEM_' + suffix,
       dataValue: '新建明细',
-      dataOrder: maxOrder + 1,
+      dataOrder: 0,
       parentCode: '',
       extraCode: '',
       dataDesc: '',
       dataStatus: 'enabled',
     };
-    setDetails((previous) => [...previous, nextDetail]);
+    setDetails((previous) => [nextDetail, ...previous]);
     setDetailDrafts((previous) => ({ ...previous, [nextDetail.id]: nextDetail }));
     notifySuccess('已新增字典明细。');
   }, [notifySuccess, selectedDetails, selectedCatalog]);
+
+  const cancelDetailEdit = useCallback((detail: DictDetail) => {
+    if (isDraftDetail(detail)) {
+      setDetails((previous) => previous.filter((item) => item.id !== detail.id));
+      setDetailDrafts((previous) => {
+        const { [detail.id]: _removed, ...rest } = previous;
+        return rest;
+      });
+      return;
+    }
+    setDetailDrafts((previous) => {
+      const { [detail.id]: _removed, ...rest } = previous;
+      return rest;
+    });
+  }, []);
 
   const openImportPicker = useCallback(() => {
     if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
@@ -1911,7 +1965,7 @@ export function AdminDictionaryView({
                       disabled={saving}
                       onClick={(event) => {
                         event.stopPropagation();
-                        resetDetail(detail);
+                        cancelDetailEdit(detail);
                       }}
                     />
                   </Tooltip>
@@ -1965,6 +2019,7 @@ export function AdminDictionaryView({
     [
       activeEditingDetailId,
       catalogDraft,
+      cancelDetailEdit,
       deleteDetail,
       detailDragDisabled,
       detailDrafts,

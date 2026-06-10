@@ -35,9 +35,5 @@ export function AdminPaginatedBlock({
     [onPageChange, paginationState.current, paginationState.pageSize, total],
   );
 
-  return (
-    <div className="admin-paginated-block">
-      {children(pagination)}
-    </div>
-  );
+  return <div className="admin-paginated-block">{children(pagination)}</div>;
 }
