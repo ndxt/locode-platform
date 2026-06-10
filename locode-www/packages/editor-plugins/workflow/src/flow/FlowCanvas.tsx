@@ -32,6 +32,7 @@ import {
   clearFlowStageCodeFromNodes,
   getFlowStageCode,
   getFlowStageLayoutDirection,
+  moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
 } from '../flow-stage-layout';
 import { exportFlowCanvasImage } from '../flow-export';
@@ -429,6 +430,7 @@ function FlowCanvasInner({
   const [selectorPanel, setSelectorPanel] = useState<FlowNodeSelectorState | null>(null);
   const [contextMenu, setContextMenu] = useState<FlowNodeContextMenuState | null>(null);
   const [edgeContextMenu, setEdgeContextMenu] = useState<FlowEdgeContextMenuState | null>(null);
+  const [stagePreviewStages, setStagePreviewStages] = useState<FlowStage[] | null>(null);
   const [stageTransitionNodeIds, setStageTransitionNodeIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -437,6 +439,7 @@ function FlowCanvasInner({
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const stageDirection = getFlowStageLayoutDirection(stageLayoutDirection);
+  const displayStages = stagePreviewStages ?? stages;
   const flowAssetGroups = useMemo(() => buildFlowPaletteAssets(), []);
 
   useEffect(() => {
@@ -1082,11 +1085,36 @@ function FlowCanvasInner({
       );
       const previousNodes = nodesRef.current;
       const nextNodes = applyFlowDesignMembership(previousNodes, nextStages, stageDirection);
+      setStagePreviewStages(null);
       stagesRef.current = nextStages;
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
       markStageTransitions(previousNodes, nextNodes);
       onStagesChange(nextStages, nextNodes);
+    },
+    [markStageTransitions, onNodesChange, onStagesChange, readOnly, stageDirection],
+  );
+
+  const handleStageReorder = useCallback(
+    (nextStages: FlowStage[]) => {
+      if (readOnly) {
+        return;
+      }
+      const normalizedStages = normalizeFlowStageLayouts(nextStages, stageDirection);
+      const previousStages = stagesRef.current;
+      const previousNodes = nodesRef.current;
+      const nextNodes = moveFlowNodesWithStageLayout(
+        previousNodes,
+        previousStages,
+        normalizedStages,
+        stageDirection,
+      );
+      setStagePreviewStages(null);
+      stagesRef.current = normalizedStages;
+      nodesRef.current = nextNodes;
+      onNodesChange(nextNodes);
+      markStageTransitions(previousNodes, nextNodes);
+      onStagesChange(normalizedStages, nextNodes);
     },
     [markStageTransitions, onNodesChange, onStagesChange, readOnly, stageDirection],
   );
@@ -1104,6 +1132,7 @@ function FlowCanvasInner({
       const previousNodes = nodesRef.current;
       const clearedNodes = clearFlowStageCodeFromNodes(previousNodes, normalizedStageCode);
       const nextNodes = applyFlowDesignMembership(clearedNodes, normalizedStages, stageDirection);
+      setStagePreviewStages(null);
       stagesRef.current = normalizedStages;
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
@@ -1347,7 +1376,7 @@ function FlowCanvasInner({
       <FlowCanvasProvider value={canvasCallbacks}>
         <FlowStageLaneLayer
           layer="body"
-          stages={stages}
+          stages={displayStages}
           direction={stageDirection}
           viewport={viewport}
           viewportWidth={viewportSize.width}
@@ -1466,7 +1495,7 @@ function FlowCanvasInner({
         ></ReactFlow>
         <FlowStageLaneLayer
           layer="controls"
-          stages={stages}
+          stages={displayStages}
           direction={stageDirection}
           viewport={viewport}
           viewportWidth={viewportSize.width}
@@ -1482,6 +1511,8 @@ function FlowCanvasInner({
             onSelectElement({ kind: 'stage', stageCode });
           }}
           onStageChange={handleStageChange}
+          onStagePreviewChange={setStagePreviewStages}
+          onStageReorder={handleStageReorder}
           onStageDelete={handleStageDelete}
         />
       </FlowCanvasProvider>

@@ -7,6 +7,7 @@ import {
   getStageLaneWidth,
   getStageLaneX,
   getStageLaneY,
+  reorderFlowStageLayouts,
 } from '../flow-stage-layout';
 
 interface FlowStageLaneLayerProps {
@@ -20,6 +21,8 @@ interface FlowStageLaneLayerProps {
   readOnly?: boolean | undefined;
   onSelectStage?: ((stageCode: string) => void) | undefined;
   onStageChange?: ((stageCode: string, patch: Record<string, unknown>) => void) | undefined;
+  onStagePreviewChange?: ((stages: FlowStage[] | null) => void) | undefined;
+  onStageReorder?: ((stages: FlowStage[]) => void) | undefined;
   onStageDelete?: ((stageCode: string) => void) | undefined;
 }
 
@@ -34,6 +37,9 @@ interface StageDragState {
   startLaneHeight: number;
   zoom: number;
   direction: FlowStageLayoutDirection;
+  startStages: FlowStage[];
+  hasDragged: boolean;
+  previewStages: FlowStage[] | null;
 }
 
 function getStageName(stage: FlowStage, index: number): string {
@@ -91,6 +97,8 @@ export function FlowStageLaneLayer({
   readOnly,
   onSelectStage,
   onStageChange,
+  onStagePreviewChange,
+  onStageReorder,
   onStageDelete,
 }: FlowStageLaneLayerProps) {
   const dragStateRef = useRef<StageDragState | null>(null);
@@ -114,14 +122,28 @@ export function FlowStageLaneLayer({
       }
       const deltaX = (event.clientX - dragState.startClientX) / dragState.zoom;
       const deltaY = (event.clientY - dragState.startClientY) / dragState.zoom;
+      if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) {
+        dragState.hasDragged = true;
+      }
+      if (dragState.kind === 'move') {
+        const draggedAxisCenter =
+          dragState.direction === 'horizontal'
+            ? dragState.startLaneX + deltaX + dragState.startLaneWidth / 2
+            : dragState.startLaneY + deltaY + dragState.startLaneHeight / 2;
+        const nextStages = reorderFlowStageLayouts(
+          dragState.startStages,
+          dragState.stageCode,
+          draggedAxisCenter,
+          dragState.direction,
+        );
+        dragState.previewStages = nextStages;
+        onStagePreviewChange?.(nextStages);
+        return;
+      }
       const nextPatch =
         dragState.direction === 'horizontal'
-          ? dragState.kind === 'resize'
-            ? { laneWidth: Math.max(80, Math.round(dragState.startLaneWidth + deltaX)) }
-            : { laneX: Math.round(dragState.startLaneX + deltaX) }
-          : dragState.kind === 'resize'
-            ? { laneHeight: Math.max(80, Math.round(dragState.startLaneHeight + deltaY)) }
-            : { laneY: Math.round(dragState.startLaneY + deltaY) };
+          ? { laneWidth: Math.max(80, Math.round(dragState.startLaneWidth + deltaX)) }
+          : { laneHeight: Math.max(80, Math.round(dragState.startLaneHeight + deltaY)) };
       setDraftLayout((current) => ({
         ...current,
         [dragState.stageCode]: nextPatch,
@@ -134,6 +156,13 @@ export function FlowStageLaneLayer({
         return;
       }
       dragStateRef.current = null;
+      if (dragState.kind === 'move') {
+        onStagePreviewChange?.(null);
+        if (dragState.hasDragged && dragState.previewStages) {
+          onStageReorder?.(dragState.previewStages);
+        }
+        return;
+      }
       setDraftLayout((current) => {
         const nextPatch = current[dragState.stageCode];
         const next = { ...current };
@@ -145,15 +174,21 @@ export function FlowStageLaneLayer({
       });
     };
 
+    const handlePointerCancel = () => {
+      dragStateRef.current = null;
+      setDraftLayout({});
+      onStagePreviewChange?.(null);
+    };
+
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [onStageChange]);
+  }, [onStageChange, onStagePreviewChange, onStageReorder]);
 
   if (visibleStages.length === 0) {
     return null;
@@ -230,6 +265,9 @@ export function FlowStageLaneLayer({
                     startLaneHeight: resolvedLaneHeight,
                     zoom,
                     direction,
+                    startStages: stages,
+                    hasDragged: false,
+                    previewStages: null,
                   };
                 }}
                 onClick={(event) => {
@@ -272,6 +310,9 @@ export function FlowStageLaneLayer({
                     startLaneHeight: resolvedLaneHeight,
                     zoom,
                     direction,
+                    startStages: stages,
+                    hasDragged: false,
+                    previewStages: null,
                   };
                 }}
               />

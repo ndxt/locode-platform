@@ -38,6 +38,11 @@ interface ApplyFlowDesignMembershipOptions {
   movedNodeIds?: Iterable<string> | undefined;
 }
 
+interface StageAxisDelta {
+  x: number;
+  y: number;
+}
+
 function isRealFlowNodeType(type: unknown): type is FlowNodeType {
   return typeof type === 'string' && FLOW_NODE_TYPE_SET.has(type);
 }
@@ -111,6 +116,11 @@ function getStageEntryByCode(entries: StageEntry[]): Map<string, StageEntry> {
     }
   }
   return entryByCode;
+}
+
+function getStageEntryAxisCenter(entry: StageEntry, direction: FlowStageLayoutDirection): number {
+  const range = getStageAxisRange(entry, direction);
+  return range.start + (range.end - range.start) / 2;
 }
 
 function getStageAxisRange(entry: StageEntry, direction: FlowStageLayoutDirection): AxisRange {
@@ -263,6 +273,70 @@ function moveNodeByDelta(node: FlowCanvasNode, delta: { x: number; y: number }):
   };
 }
 
+function getStageAxisDeltaByCode(
+  previousStages: FlowStage[],
+  nextStages: FlowStage[],
+  direction: FlowStageLayoutDirection,
+): Map<string, StageAxisDelta> {
+  const previousEntriesByCode = getStageEntryByCode(
+    getSortedStageEntries(normalizeFlowStageLayouts(previousStages, direction)),
+  );
+  const nextEntriesByCode = getStageEntryByCode(
+    getSortedStageEntries(normalizeFlowStageLayouts(nextStages, direction)),
+  );
+  const deltaByCode = new Map<string, StageAxisDelta>();
+  for (const [stageCode, previousEntry] of previousEntriesByCode) {
+    const nextEntry = nextEntriesByCode.get(stageCode);
+    if (!nextEntry) {
+      continue;
+    }
+    const previousRange = getStageAxisRange(previousEntry, direction);
+    const nextRange = getStageAxisRange(nextEntry, direction);
+    const axisDelta = nextRange.start - previousRange.start;
+    deltaByCode.set(
+      stageCode,
+      direction === 'horizontal' ? { x: axisDelta, y: 0 } : { x: 0, y: axisDelta },
+    );
+  }
+  return deltaByCode;
+}
+
+function findGroupStageCode(
+  group: FlowCanvasNode,
+  nodes: FlowCanvasNode[],
+  previousStages: FlowStage[],
+  direction: FlowStageLayoutDirection,
+): string {
+  const previousEntries = getSortedStageEntries(
+    normalizeFlowStageLayouts(previousStages, direction),
+  );
+  const stageEntry = findStageEntryForPoint(
+    previousEntries,
+    getGroupCenter(group),
+    direction,
+    false,
+  );
+  const stageCode = stageEntry ? getFlowStageCode(stageEntry.stage) : '';
+  if (stageCode) {
+    return stageCode;
+  }
+  const internalStageCodes = new Set(
+    nodes
+      .filter((node) => {
+        if (!isRealFlowNodeType(node.data.nodeType)) {
+          return false;
+        }
+        return (
+          node.data.properties.groupId === group.id ||
+          pointInGroupBounds(getNodeCenter(node), group)
+        );
+      })
+      .map((node) => getNormalizedStageCode(node.data.properties.stageCode))
+      .filter(Boolean),
+  );
+  return internalStageCodes.size === 1 ? [...internalStageCodes][0]! : '';
+}
+
 function getNormalizedStageCode(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -379,6 +453,84 @@ export function normalizeFlowStageLayouts(
       laneOrder: sortedIndex + 1,
     };
   });
+}
+
+export function reorderFlowStageLayouts(
+  stages: FlowStage[],
+  stageCode: string,
+  draggedAxisCenter: number,
+  direction: FlowStageLayoutDirection,
+): FlowStage[] {
+  const normalizedStageCode = stageCode.trim();
+  if (!normalizedStageCode) {
+    return normalizeFlowStageLayouts(stages, direction);
+  }
+  const normalizedStages = normalizeFlowStageLayouts(stages, direction);
+  const entries = getSortedStageEntries(normalizedStages);
+  const activeEntry = entries.find(
+    (entry) => getFlowStageCode(entry.stage) === normalizedStageCode,
+  );
+  if (!activeEntry) {
+    return normalizedStages;
+  }
+  const inactiveEntries = entries.filter((entry) => entry !== activeEntry);
+  const targetIndex = inactiveEntries.filter(
+    (entry) => draggedAxisCenter > getStageEntryAxisCenter(entry, direction),
+  ).length;
+  const baseAxisStart = entries.length > 0 ? getStageAxisRange(entries[0]!, direction).start : 80;
+  const reorderedStages = [
+    ...inactiveEntries.slice(0, targetIndex).map((entry) => entry.stage),
+    activeEntry.stage,
+    ...inactiveEntries.slice(targetIndex).map((entry) => entry.stage),
+  ].map((stage, index) => ({
+    ...stage,
+    ...(index === 0
+      ? direction === 'horizontal'
+        ? { laneX: baseAxisStart }
+        : { laneY: baseAxisStart }
+      : {}),
+    laneOrder: index + 1,
+  }));
+  return normalizeFlowStageLayouts(reorderedStages, direction);
+}
+
+export function moveFlowNodesWithStageLayout(
+  nodes: FlowCanvasNode[],
+  previousStages: FlowStage[],
+  nextStages: FlowStage[],
+  direction: FlowStageLayoutDirection,
+): FlowCanvasNode[] {
+  const deltaByStageCode = getStageAxisDeltaByCode(previousStages, nextStages, direction);
+  const groups = nodes.filter((node) => node.data.nodeType === 'group');
+  const groupDeltaById = new Map<string, StageAxisDelta>();
+  for (const group of groups) {
+    const stageCode = findGroupStageCode(group, nodes, previousStages, direction);
+    const delta = stageCode ? deltaByStageCode.get(stageCode) : undefined;
+    if (delta && (delta.x !== 0 || delta.y !== 0)) {
+      groupDeltaById.set(group.id, delta);
+    }
+  }
+  const movedNodes = nodes.map((node) => {
+    if (node.data.nodeType === 'group') {
+      return moveNodeByDelta(node, groupDeltaById.get(node.id) ?? { x: 0, y: 0 });
+    }
+    if (!isRealFlowNodeType(node.data.nodeType)) {
+      return node;
+    }
+    const groupId = getNormalizedStageCode(node.data.properties.groupId);
+    const explicitGroupDelta = groupId ? groupDeltaById.get(groupId) : undefined;
+    const implicitGroup = explicitGroupDelta
+      ? undefined
+      : groups.find((group) => pointInGroupBounds(getNodeCenter(node), group));
+    const implicitGroupDelta = implicitGroup ? groupDeltaById.get(implicitGroup.id) : undefined;
+    const stageCode = getNormalizedStageCode(node.data.properties.stageCode);
+    const stageDelta = stageCode ? deltaByStageCode.get(stageCode) : undefined;
+    return moveNodeByDelta(
+      node,
+      explicitGroupDelta ?? implicitGroupDelta ?? stageDelta ?? { x: 0, y: 0 },
+    );
+  });
+  return applyFlowDesignMembership(movedNodes, nextStages, direction);
 }
 
 export function findFlowStageForPointByAttrs(

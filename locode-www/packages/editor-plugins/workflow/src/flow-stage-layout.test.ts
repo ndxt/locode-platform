@@ -10,7 +10,9 @@ import {
   FLOW_STAGE_INNER_PADDING,
   FLOW_STAGE_LANE_GAP,
   applyFlowDesignMembership,
+  moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
+  reorderFlowStageLayouts,
 } from './flow-stage-layout';
 import { buildFlowMinimapModel } from './flow/flow-minimap';
 import type { FlowDocumentSchema } from './types';
@@ -100,6 +102,62 @@ describe('flow stage layout helpers', () => {
 
     expect(firstStage?.laneX).toBe(120);
     expect(secondStage?.laneX).toBe(120 + 320 + FLOW_STAGE_LANE_GAP);
+  });
+
+  it('reorders vertical stages by dragged center with snap packing', () => {
+    const nextStages = reorderFlowStageLayouts(
+      [
+        {
+          stageCode: 'stage_a',
+          stageName: '阶段 A',
+          laneY: 80,
+          laneHeight: 160,
+          laneOrder: 1,
+        },
+        {
+          stageCode: 'stage_b',
+          stageName: '阶段 B',
+          laneY: 264,
+          laneHeight: 120,
+          laneOrder: 2,
+        },
+      ],
+      'stage_b',
+      120,
+      'vertical',
+    );
+
+    expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_b', 'stage_a']);
+    expect(nextStages[0]?.laneY).toBe(80);
+    expect(nextStages[1]?.laneY).toBe(80 + 120 + FLOW_STAGE_LANE_GAP);
+  });
+
+  it('reorders horizontal stages by dragged center with snap packing', () => {
+    const nextStages = reorderFlowStageLayouts(
+      [
+        {
+          stageCode: 'stage_a',
+          stageName: '阶段 A',
+          laneX: 80,
+          laneWidth: 180,
+          laneOrder: 1,
+        },
+        {
+          stageCode: 'stage_b',
+          stageName: '阶段 B',
+          laneX: 284,
+          laneWidth: 120,
+          laneOrder: 2,
+        },
+      ],
+      'stage_b',
+      120,
+      'horizontal',
+    );
+
+    expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_b', 'stage_a']);
+    expect(nextStages[0]?.laneX).toBe(80);
+    expect(nextStages[1]?.laneX).toBe(80 + 120 + FLOW_STAGE_LANE_GAP);
   });
 
   it('keeps stages outside React Flow nodes and preserves them when saving documents', () => {
@@ -276,6 +334,63 @@ describe('flow stage layout helpers', () => {
     );
     expect(nextNodes.find((node) => node.id === 'inside-b')?.data.properties.stageCode).toBe(
       'stage_a',
+    );
+  });
+
+  it('moves staged nodes by the stage delta after reordering lanes', () => {
+    const node = createFlowCanvasNode({
+      id: 'node-a',
+      type: 'commonly',
+      position: { x: 240, y: 312 },
+      properties: { stageCode: 'stage_b' },
+    });
+    const previousStages = [
+      { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+      { stageCode: 'stage_b', stageName: '阶段 B', laneY: 264, laneHeight: 180, laneOrder: 2 },
+    ];
+    const nextStages = reorderFlowStageLayouts(previousStages, 'stage_b', 120, 'vertical');
+
+    const [nextNode] = moveFlowNodesWithStageLayout([node], previousStages, nextStages, 'vertical');
+
+    expect(nextNode?.data.properties.stageCode).toBe('stage_b');
+    expect(nextNode?.position.y).toBe(128);
+  });
+
+  it('moves a group and its internal nodes by the group stage delta after reordering lanes', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 120,
+      y: 264,
+      width: 360,
+      height: 120,
+      entryNodeId: 'inside-a',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside-a',
+      type: 'commonly',
+      position: { x: 180, y: 300 },
+      properties: { groupId: 'group-1', stageCode: 'stage_b' },
+    });
+    const previousStages = [
+      { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+      { stageCode: 'stage_b', stageName: '阶段 B', laneY: 264, laneHeight: 180, laneOrder: 2 },
+    ];
+    const nextStages = reorderFlowStageLayouts(previousStages, 'stage_b', 120, 'vertical');
+
+    const nextNodes = moveFlowNodesWithStageLayout(
+      [groupNode, insideNode],
+      previousStages,
+      nextStages,
+      'vertical',
+    );
+
+    expect(nextNodes.find((node) => node.id === 'group-1')?.position.y).toBe(110);
+    expect(nextNodes.find((node) => node.id === 'inside-a')?.position.y).toBe(146);
+    expect(nextNodes.find((node) => node.id === 'inside-a')?.data.properties.stageCode).toBe(
+      'stage_b',
     );
   });
 

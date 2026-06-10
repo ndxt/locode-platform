@@ -30,6 +30,10 @@ export function FlowEdge({
   });
 
   const hasLabel = typeof label === 'string' && label.trim();
+  const edgeStroke = selected
+    ? 'var(--color-primary, #2563eb)'
+    : 'var(--color-text-muted, #94a3b8)';
+  const edgeStrokeWidth = selected ? 2 : 1.5;
 
   const handleLabelClick = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -42,11 +46,15 @@ export function FlowEdge({
       <BaseEdge
         id={id}
         path={edgePath}
+        className="flow-edge__path"
         {...(markerEnd ? { markerEnd } : {})}
         style={{
           ...style,
-          stroke: selected ? 'var(--color-primary, #2563eb)' : 'var(--color-text-muted, #94a3b8)',
-          strokeWidth: selected ? 2 : 1.5,
+          stroke: edgeStroke,
+          strokeWidth: edgeStrokeWidth,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          strokeOpacity: 1,
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
       />
