@@ -102,9 +102,12 @@ const DEFAULT_EDGE_OPTIONS = {
   type: 'flowEdge',
   markerEnd: {
     type: MarkerType.ArrowClosed,
+    width: 18,
+    height: 18,
+    color: 'var(--color-text-secondary, #64748b)',
   },
   style: {
-    strokeWidth: 2,
+    strokeWidth: 2.25,
   },
 };
 

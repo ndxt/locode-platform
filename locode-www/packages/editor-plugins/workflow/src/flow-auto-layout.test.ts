@@ -59,6 +59,301 @@ function createLinearDocument(): FlowDocumentSchema {
   };
 }
 
+function createBranchDocument(routeCount = 2): FlowDocumentSchema {
+  const routeNodes = Array.from({ length: routeCount }, (_, index) => ({
+    id: `route-${index + 1}`,
+    type: 'commonly' as const,
+    x: 0,
+    y: 0,
+    properties: {
+      nodeName: `出口${index + 1}`,
+      nodeType: 'C',
+      label: '交互操作',
+    },
+  }));
+  return {
+    id: 'flow-branch-layout',
+    name: '分支布局测试',
+    type: 'workflow-flow',
+    attrs: {
+      flowName: '分支布局测试',
+      layoutDirection: 'vertical',
+      stageLayoutDirection: 'vertical',
+    },
+    nodes: [
+      {
+        id: 'start-1',
+        type: 'start',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '开始', nodeType: 'A', label: '开始' },
+      },
+      {
+        id: 'branch-1',
+        type: 'branch',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '是否通过', nodeType: 'R', optType: 'D', label: '分支' },
+      },
+      ...routeNodes,
+    ],
+    edges: [
+      {
+        id: 'edge-start-branch',
+        startNodeId: 'start-1',
+        endNodeId: 'branch-1',
+        properties: {},
+      },
+      ...routeNodes.map((node, index) => ({
+        id: `edge-branch-${index + 1}`,
+        startNodeId: 'branch-1',
+        endNodeId: node.id,
+        properties: {
+          transName: `出口${index + 1}`,
+          transCondition: index === 0 ? 'else' : `expr${index + 1}`,
+        },
+      })),
+    ],
+    groups: [],
+    variables: [],
+    stages: [],
+    roles: [],
+    organizes: [],
+  };
+}
+
+function createForkJoinDocument(): FlowDocumentSchema {
+  return {
+    id: 'flow-fork-join-layout',
+    name: '分支汇合布局测试',
+    type: 'workflow-flow',
+    attrs: {
+      flowName: '分支汇合布局测试',
+      layoutDirection: 'vertical',
+      stageLayoutDirection: 'vertical',
+    },
+    nodes: [
+      {
+        id: 'start-1',
+        type: 'start',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '开始', nodeType: 'A', label: '开始' },
+      },
+      {
+        id: 'branch-1',
+        type: 'branch',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '是否通过', nodeType: 'R', optType: 'D', label: '分支' },
+      },
+      {
+        id: 'route-left',
+        type: 'commonly',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '左侧审批', nodeType: 'C', label: '交互操作' },
+      },
+      {
+        id: 'route-right',
+        type: 'commonly',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '右侧审批', nodeType: 'C', label: '交互操作' },
+      },
+      {
+        id: 'end-1',
+        type: 'end',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '结束', nodeType: 'F', label: '结束' },
+      },
+    ],
+    edges: [
+      {
+        id: 'edge-start-branch',
+        startNodeId: 'start-1',
+        endNodeId: 'branch-1',
+        properties: {},
+      },
+      {
+        id: 'edge-left',
+        startNodeId: 'branch-1',
+        endNodeId: 'route-left',
+        properties: { transName: '左侧', transCondition: 'else' },
+      },
+      {
+        id: 'edge-right',
+        startNodeId: 'branch-1',
+        endNodeId: 'route-right',
+        properties: { transName: '右侧', transCondition: 'right' },
+      },
+      {
+        id: 'edge-left-end',
+        startNodeId: 'route-left',
+        endNodeId: 'end-1',
+        properties: {},
+      },
+      {
+        id: 'edge-right-end',
+        startNodeId: 'route-right',
+        endNodeId: 'end-1',
+        properties: {},
+      },
+    ],
+    groups: [],
+    variables: [],
+    stages: [],
+    roles: [],
+    organizes: [],
+  };
+}
+
+function createBranchJoinDocument(): FlowDocumentSchema {
+  return {
+    id: 'flow-branch-join-layout',
+    name: '多入汇合布局测试',
+    type: 'workflow-flow',
+    attrs: {
+      flowName: '多入汇合布局测试',
+      layoutDirection: 'vertical',
+      stageLayoutDirection: 'vertical',
+    },
+    nodes: [
+      {
+        id: 'start-1',
+        type: 'start',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '开始', nodeType: 'A', label: '开始' },
+      },
+      {
+        id: 'budget-branch',
+        type: 'branch',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '是否有预算', nodeType: 'R', optType: 'D', label: '分支' },
+      },
+      {
+        id: 'budget-review',
+        type: 'commonly',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '预算人审批', nodeType: 'C', label: '交互操作' },
+      },
+      {
+        id: 'department-review',
+        type: 'commonly',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '部门长审批', nodeType: 'C', label: '交互操作' },
+      },
+      {
+        id: 'area-branch',
+        type: 'branch',
+        x: 0,
+        y: 0,
+        properties: {
+          nodeName: '判断西安还是南大先腾本部',
+          nodeType: 'R',
+          optType: 'D',
+          label: '分支',
+        },
+      },
+      {
+        id: 'xian-review',
+        type: 'commonly',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '西安人事', nodeType: 'C', label: '交互操作' },
+      },
+      {
+        id: 'nanda-review',
+        type: 'commonly',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '南大先腾人事', nodeType: 'C', label: '交互操作' },
+      },
+      {
+        id: 'end-1',
+        type: 'end',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '结束', nodeType: 'F', label: '结束' },
+      },
+    ],
+    edges: [
+      {
+        id: 'edge-start-budget',
+        startNodeId: 'start-1',
+        endNodeId: 'budget-branch',
+        properties: {},
+      },
+      {
+        id: 'edge-budget-yes',
+        startNodeId: 'budget-branch',
+        endNodeId: 'budget-review',
+        properties: { transName: '有预算', transCondition: 'hasBudget' },
+      },
+      {
+        id: 'edge-budget-no',
+        startNodeId: 'budget-branch',
+        endNodeId: 'department-review',
+        properties: { transName: '没预算', transCondition: 'else' },
+      },
+      {
+        id: 'edge-budget-review-department',
+        startNodeId: 'budget-review',
+        endNodeId: 'department-review',
+        properties: {},
+      },
+      {
+        id: 'edge-department-area',
+        startNodeId: 'department-review',
+        endNodeId: 'area-branch',
+        properties: {},
+      },
+      {
+        id: 'edge-area-xian',
+        startNodeId: 'area-branch',
+        endNodeId: 'xian-review',
+        properties: { transName: '西安', transCondition: 'xian' },
+      },
+      {
+        id: 'edge-area-nanda',
+        startNodeId: 'area-branch',
+        endNodeId: 'nanda-review',
+        properties: { transName: '南大先腾', transCondition: 'nanda' },
+      },
+      {
+        id: 'edge-xian-end',
+        startNodeId: 'xian-review',
+        endNodeId: 'end-1',
+        properties: {},
+      },
+      {
+        id: 'edge-nanda-end',
+        startNodeId: 'nanda-review',
+        endNodeId: 'end-1',
+        properties: {},
+      },
+    ],
+    groups: [],
+    variables: [],
+    stages: [],
+    roles: [],
+    organizes: [],
+  };
+}
+
+function getNodeCenterX(node: { position: { x: number } }): number {
+  return node.position.x + 68;
+}
+
+function getNodeCenterY(node: { position: { y: number } }): number {
+  return node.position.y + 29;
+}
+
 describe('workflow auto layout', () => {
   it('preserves frontend node ports through document graph conversion', () => {
     const document = createLinearDocument();
@@ -157,5 +452,258 @@ describe('workflow auto layout', () => {
       kind: 'target',
       side: 'left',
     });
+  });
+
+  it('spreads branch route ports instead of merging them at the center', async () => {
+    const graph = flowDocumentToGraph(createBranchDocument(3));
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'vertical',
+    });
+    const branch = layout.nodes.find((node) => node.id === 'branch-1');
+
+    expect(
+      branch?.data.ports
+        ?.filter((port) => port.kind === 'source')
+        .map((port) => port.offset)
+        .sort((left, right) => left - right),
+    ).toEqual([0.22, 0.5, 0.78]);
+  });
+
+  it('keeps manual ports when auto layout runs', async () => {
+    const document = createBranchDocument(2);
+    document.nodes.find((node) => node.id === 'branch-1')!.ports = [
+      {
+        id: 'branch-route-edge-branch-1',
+        kind: 'source',
+        side: 'right',
+        offset: 0.25,
+        mode: 'manual',
+      },
+    ];
+    const graph = flowDocumentToGraph(document);
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'vertical',
+    });
+    const branch = layout.nodes.find((node) => node.id === 'branch-1');
+
+    expect(branch?.data.ports?.find((port) => port.id === 'branch-route-edge-branch-1')).toEqual({
+      id: 'branch-route-edge-branch-1',
+      kind: 'source',
+      side: 'right',
+      offset: 0.25,
+      mode: 'manual',
+    });
+  });
+
+  it('balances branch targets around the branch in vertical layout', async () => {
+    const graph = flowDocumentToGraph(createBranchDocument(2));
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'vertical',
+    });
+    const branch = layout.nodes.find((node) => node.id === 'branch-1');
+    const firstRoute = layout.nodes.find((node) => node.id === 'route-1');
+    const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
+
+    expect(firstRoute?.position.x ?? 0).toBeLessThan(branch?.position.x ?? 0);
+    expect(secondRoute?.position.x ?? 0).toBeGreaterThan(branch?.position.x ?? 0);
+  });
+
+  it('balances branch targets around the branch in horizontal layout', async () => {
+    const graph = flowDocumentToGraph(createBranchDocument(2));
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'horizontal',
+    });
+    const branch = layout.nodes.find((node) => node.id === 'branch-1');
+    const firstRoute = layout.nodes.find((node) => node.id === 'route-1');
+    const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
+
+    expect(firstRoute?.position.y ?? 0).toBeLessThan(branch?.position.y ?? 0);
+    expect(secondRoute?.position.y ?? 0).toBeGreaterThan(branch?.position.y ?? 0);
+  });
+
+  it('keeps spine nodes centered and routes fork-join edges through separated waypoints', async () => {
+    const graph = flowDocumentToGraph(createForkJoinDocument());
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'vertical',
+    });
+    const start = layout.nodes.find((node) => node.id === 'start-1');
+    const branch = layout.nodes.find((node) => node.id === 'branch-1');
+    const leftRoute = layout.nodes.find((node) => node.id === 'route-left');
+    const rightRoute = layout.nodes.find((node) => node.id === 'route-right');
+    const end = layout.nodes.find((node) => node.id === 'end-1');
+    const incomingEndEdges = layout.edges.filter((edge) => edge.target === 'end-1');
+
+    expect(start && branch ? Math.abs(getNodeCenterX(start) - getNodeCenterX(branch)) : 999).toBe(
+      0,
+    );
+    expect(end && branch ? Math.abs(getNodeCenterX(end) - getNodeCenterX(branch)) : 999).toBe(0);
+    expect(leftRoute?.position.x ?? 0).toBeLessThan(branch?.position.x ?? 0);
+    expect(rightRoute?.position.x ?? 0).toBeGreaterThan(branch?.position.x ?? 0);
+    expect(incomingEndEdges.every((edge) => (edge.data?.waypoints?.length ?? 0) > 0)).toBe(true);
+    expect(JSON.stringify(incomingEndEdges[0]?.data?.waypoints)).not.toBe(
+      JSON.stringify(incomingEndEdges[1]?.data?.waypoints),
+    );
+  });
+
+  it('keeps multi-input join nodes on the visual spine and separates branch labels', async () => {
+    const graph = flowDocumentToGraph(createBranchJoinDocument());
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'vertical',
+    });
+    const start = layout.nodes.find((node) => node.id === 'start-1');
+    const budgetBranch = layout.nodes.find((node) => node.id === 'budget-branch');
+    const budgetReview = layout.nodes.find((node) => node.id === 'budget-review');
+    const departmentReview = layout.nodes.find((node) => node.id === 'department-review');
+    const areaBranch = layout.nodes.find((node) => node.id === 'area-branch');
+    const end = layout.nodes.find((node) => node.id === 'end-1');
+    const xianReview = layout.nodes.find((node) => node.id === 'xian-review');
+    const nandaReview = layout.nodes.find((node) => node.id === 'nanda-review');
+    const branchEdges = layout.edges.filter((edge) => edge.source === 'area-branch');
+    const incomingDepartmentEdges = layout.edges.filter(
+      (edge) => edge.target === 'department-review',
+    );
+    const incomingEndEdges = layout.edges.filter((edge) => edge.target === 'end-1');
+
+    const spineCenter = budgetBranch ? getNodeCenterX(budgetBranch) : 0;
+    for (const node of [start, departmentReview, areaBranch, end]) {
+      expect(node ? Math.abs(getNodeCenterX(node) - spineCenter) : 999).toBeLessThanOrEqual(1);
+    }
+    expect(
+      budgetReview && departmentReview
+        ? Math.abs(getNodeCenterY(budgetReview) - getNodeCenterY(departmentReview))
+        : 999,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      budgetReview && departmentReview
+        ? Math.abs(getNodeCenterX(budgetReview) - getNodeCenterX(departmentReview))
+        : 0,
+    ).toBeGreaterThanOrEqual(216);
+    expect(
+      budgetReview?.data.ports?.find((port) => port.id === 'source:edge-budget-review-department'),
+    ).toMatchObject({ side: 'right' });
+    expect(
+      departmentReview?.data.ports?.find(
+        (port) => port.id === 'target:edge-budget-review-department',
+      ),
+    ).toMatchObject({ side: 'left' });
+    const budgetToDepartmentEdge = layout.edges.find(
+      (edge) => edge.id === 'edge-budget-review-department',
+    );
+    expect(budgetToDepartmentEdge?.data?.waypoints?.length ?? 99).toBeLessThanOrEqual(2);
+    for (const edgeId of ['edge-xian-end', 'edge-nanda-end']) {
+      const edge = layout.edges.find((candidate) => candidate.id === edgeId);
+      const sourceNode = edge?.source === 'xian-review' ? xianReview : nandaReview;
+      expect(sourceNode?.data.ports?.find((port) => port.id === edge?.sourceHandle)).toMatchObject({
+        side: 'bottom',
+      });
+      expect(end?.data.ports?.find((port) => port.id === edge?.targetHandle)).toMatchObject({
+        side: 'top',
+      });
+    }
+    expect(
+      xianReview && areaBranch ? getNodeCenterX(xianReview) - getNodeCenterX(areaBranch) : 0,
+    ).not.toBe(0);
+    expect(
+      nandaReview && areaBranch ? getNodeCenterX(nandaReview) - getNodeCenterX(areaBranch) : 0,
+    ).not.toBe(0);
+    expect(branchEdges.every((edge) => edge.data?.labelPoint)).toBe(true);
+    expect(JSON.stringify(branchEdges[0]?.data?.labelPoint)).not.toBe(
+      JSON.stringify(branchEdges[1]?.data?.labelPoint),
+    );
+    expect(incomingDepartmentEdges.every((edge) => (edge.data?.waypoints?.length ?? 0) > 0)).toBe(
+      true,
+    );
+    expect(JSON.stringify(incomingDepartmentEdges[0]?.data?.waypoints)).not.toBe(
+      JSON.stringify(incomingDepartmentEdges[1]?.data?.waypoints),
+    );
+    const lowestPeopleNodeBottom = Math.max(
+      xianReview ? xianReview.position.y + 58 : 0,
+      nandaReview ? nandaReview.position.y + 58 : 0,
+    );
+    for (const edge of incomingEndEdges) {
+      const bridgeY = Math.min(
+        ...(edge.data?.waypoints ?? []).slice(1, -1).map((point) => point.y),
+      );
+      expect(bridgeY).toBeGreaterThanOrEqual(lowestPeopleNodeBottom + 40);
+    }
+  });
+
+  it('keeps stage nodes away from lane boundaries after auto layout', async () => {
+    const document = createBranchJoinDocument();
+    for (const node of document.nodes) {
+      if (node.id !== 'start-1' && node.id !== 'end-1') {
+        node.properties.stageCode = 'approval';
+      }
+    }
+    document.stages = [
+      {
+        stageCode: 'approval',
+        stageName: '审批阶段',
+        laneY: 100,
+        laneHeight: 260,
+        laneOrder: 1,
+      },
+    ];
+    const graph = flowDocumentToGraph(document);
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: graph.stages,
+      direction: 'vertical',
+    });
+    const stage = layout.stages.find((item) => item.stageCode === 'approval');
+    expect(stage).toBeTruthy();
+    const minY = Number(stage?.laneY ?? 0) + 48;
+    const maxY = Number(stage?.laneY ?? 0) + Number(stage?.laneHeight ?? 0) - 48;
+
+    for (const node of layout.nodes.filter(
+      (item) => item.data.properties.stageCode === 'approval',
+    )) {
+      expect(node.position.y).toBeGreaterThanOrEqual(minY);
+      expect(node.position.y + 58).toBeLessThanOrEqual(maxY);
+    }
+  });
+
+  it('keeps edge waypoints out of document and backend payloads', async () => {
+    const document = createForkJoinDocument();
+    const graph = flowDocumentToGraph(document);
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'vertical',
+    });
+    const nextDocument = flowGraphToDocument({
+      id: document.id,
+      name: document.name,
+      attrs: document.attrs,
+      nodes: layout.nodes,
+      edges: layout.edges,
+      stages: layout.stages,
+    });
+    const backendPayload = flowDocumentToBackendFormat(nextDocument);
+
+    expect(JSON.stringify(nextDocument)).not.toContain('waypoints');
+    expect(JSON.stringify(nextDocument)).not.toContain('labelPoint');
+    expect(JSON.stringify(backendPayload)).not.toContain('waypoints');
+    expect(JSON.stringify(backendPayload)).not.toContain('labelPoint');
   });
 });

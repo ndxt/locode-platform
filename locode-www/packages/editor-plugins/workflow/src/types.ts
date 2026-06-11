@@ -669,8 +669,15 @@ export interface FlowCanvasNodeData extends Record<string, unknown> {
 
 export type FlowCanvasNode = Node<FlowCanvasNodeData, 'flowNode' | 'flowGroup'>;
 
+export interface FlowEdgeWaypoint {
+  x: number;
+  y: number;
+}
+
 export type FlowCanvasEdge = Edge<{
   properties: Record<string, unknown>;
+  waypoints?: FlowEdgeWaypoint[] | undefined;
+  labelPoint?: FlowEdgeWaypoint | undefined;
   instance?: FlowInstanceEdgeRuntime | undefined;
 }>;
 
