@@ -51,6 +51,23 @@ export type AdminHostAction =
   | 'changeUserPassword'
   | 'acceptUserApply'
   | 'rejectUserApply'
+  | 'testConnection'
+  | 'getSoapNamespace'
+  | 'previewTableSql'
+  | 'queryMetaTables'
+  | 'reverseSyncDatabase'
+  | 'updateTableColumnsFromSql'
+  | 'batchUpdateTableAttrs'
+  | 'batchCreateTableColumn'
+  | 'batchUpdateTableField'
+  | 'batchRemoveTableField'
+  | 'listTableFields'
+  | 'listTableRelations'
+  | 'createTableRelation'
+  | 'updateTableRelation'
+  | 'deleteTableRelation'
+  | 'publishTable'
+  | 'publishDatabase'
   | 'listLdapDirectories'
   | 'createLdapDirectory'
   | 'updateLdapDirectory'
@@ -347,6 +364,164 @@ export interface AdminDictionaryDetailDragTarget {
 }
 
 export interface AdminDictionaryViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+// ---------- Admin Database View ----------
+
+export interface AdminDatabaseFilters {
+  serviceName: string;
+  serviceType: string;
+}
+
+export interface AdminDatabaseRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  serviceId: string;
+  serviceName: string;
+  serviceUrl?: string | undefined;
+  serviceType?: string | undefined;
+  username?: string | undefined;
+  password?: string | undefined;
+  serviceDesc?: string | undefined;
+  creator?: string | undefined;
+  createTime?: string | undefined;
+  extProps?: Record<string, string> | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDatabaseFormValues {
+  serviceType: string;
+  serviceName: string;
+  serviceUrl: string;
+  username?: string | undefined;
+  password?: string | undefined;
+  serviceDesc?: string | undefined;
+  driverClassName?: string | undefined;
+  schema?: string | undefined;
+  soapNameSpace?: string | undefined;
+}
+
+export interface AdminDatabaseTableFilters {
+  likeTableNameOrLabel: string;
+  tableType: string;
+  publishStatus: string;
+}
+
+export interface AdminDatabaseTableRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  tableId: string;
+  serviceId?: string | undefined;
+  tableName: string;
+  tableLabelName: string;
+  tableType?: string | undefined;
+  publishStatus?: string | undefined;
+  tableComment?: string | undefined;
+  viewSql?: string | undefined;
+  lastUpdateTime?: string | undefined;
+  lastUpdator?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDatabaseTableFormValues {
+  tableName: string;
+  tableLabelName: string;
+  tableType: string;
+  tableComment?: string | undefined;
+  viewSql?: string | undefined;
+  fulltextSearch?: boolean | undefined;
+  writeOptLog?: boolean | undefined;
+  deleteTagField?: string | undefined;
+  checkVersionField?: string | undefined;
+}
+
+export interface AdminDatabaseColumnRow extends Record<string, unknown> {
+  key: string;
+  index: number;
+  columnName: string;
+  fieldLabelName: string;
+  fieldType: string;
+  maxLength?: number | undefined;
+  scale?: number | undefined;
+  mandatory?: boolean | undefined;
+  primaryKey?: boolean | undefined;
+  columnComment?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDatabaseIndexRow extends Record<string, unknown> {
+  key: string;
+  index: number;
+  indexName: string;
+  indexFields: string;
+  indexType: string;
+  indexComment?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDatabaseRelationRow extends Record<string, unknown> {
+  key: string;
+  relationId?: string | undefined;
+  relationName: string;
+  parentTableId?: string | undefined;
+  parentTable?: string | undefined;
+  childTableId?: string | undefined;
+  childTable?: string | undefined;
+  relationComment?: string | undefined;
+  relationDetail?: Record<string, string> | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDatabaseRelationMapRow extends Record<string, unknown> {
+  key: string;
+  index: number;
+  parentColumn: string;
+  childColumn: string;
+}
+
+export interface AdminDatabaseReverseTableOption {
+  value: string;
+  label: string;
+  tableName: string;
+  tableLabelName: string;
+  tableType: string;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDatabaseRollbackFormValues {
+  tableMode: string;
+  tableType: string;
+  tableNames: string[];
+}
+
+export interface AdminDatabaseBatchTableAttrFormValues {
+  deleteTagField?: string | undefined;
+  checkVersionField?: string | undefined;
+}
+
+export interface AdminDatabaseBatchTableFieldFormValues {
+  fieldLabelName?: string | undefined;
+  columnName: string;
+  fieldType?: string | undefined;
+  columnLength?: number | undefined;
+  scale?: number | undefined;
+  columnOrder?: number | undefined;
+  mandatory?: boolean | undefined;
+  primaryKey?: boolean | undefined;
+  columnComment?: string | undefined;
+  autoCreateRule?: string | undefined;
+  autoCreateParam?: string | undefined;
+  sensitiveType?: string | undefined;
+  checkRuleId?: string | undefined;
+  referenceType?: string | undefined;
+  referenceData?: string | undefined;
+  lazyFetch?: boolean | undefined;
+}
+
+export interface AdminDatabaseViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;

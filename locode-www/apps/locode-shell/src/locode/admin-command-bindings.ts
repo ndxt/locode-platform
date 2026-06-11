@@ -49,6 +49,7 @@ import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS as LOCODE_ADMIN_AUTHORIZATION_CO
 import { LOCODE_ADMIN_APK_COMMAND_IDS as LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/apk-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS as LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/application-admin-host';
 import { LOCODE_ADMIN_PERSONAL_COMMAND_IDS as LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/personal-admin-host';
+import { LOCODE_ADMIN_DATABASE_COMMAND_IDS as LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/database-admin-host';
 import {
   LOCODE_ADMIN_RULE_COMMAND_IDS as LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST,
   LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
@@ -476,6 +477,243 @@ export function createLocodeAdminCommandBindings({
           tableId,
         },
       });
+    },
+
+    // Database
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/service', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/service/${encodeURIComponent(String(p.serviceId ?? ''))}`,
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.detailTable]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/table/${encodeURIComponent(String(p.tableId ?? ''))}`,
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/service', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/service', {
+        method: 'PUT',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/service/${encodeURIComponent(String(p.serviceId ?? ''))}`,
+        { method: 'DELETE' },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.testConnection]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/service/testConnect', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.getSoapNamespace]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/service/soapnamespace', {
+        query: { url: String(p.url ?? p.serviceUrl ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.previewTableSql]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return '';
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/table/sql/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        {
+          query: { dbtype: String(p.dbtype ?? p.serviceType ?? '') },
+        },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.queryMetaTables]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/meta/database/${encodeURIComponent(String(p.databaseId ?? p.serviceId ?? ''))}`,
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.reverseSyncDatabase]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const tableNames = String(p.tableNames ?? '');
+      if (tableNames) {
+        return locodeDatabaseApiClient.request('/res/meta/syncTables', {
+          method: 'POST',
+          body: {
+            databaseId: String(p.databaseId ?? p.serviceId ?? ''),
+            tableNames,
+          },
+        });
+      }
+      return locodeDatabaseApiClient.request(
+        `/res/meta/syncDatabase/${encodeURIComponent(String(p.databaseId ?? p.serviceId ?? ''))}`,
+        { method: 'POST' },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.export]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return '';
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.createObjectUrl(
+        `/res/service/${encodeURIComponent(String(p.serviceId ?? ''))}`,
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTables]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const databaseId = String(p.databaseId ?? p.serviceId ?? '');
+      return locodeDatabaseApiClient.request(`/res/table/list/${encodeURIComponent(databaseId)}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.createTable]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/table', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.updateTable]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/table', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.updateTableColumnsFromSql]: (
+      payload: unknown,
+    ) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/table/updateFromSql', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableAttrs]: (
+      payload: unknown,
+    ) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/meta/batchUpdateTable', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchCreateTableColumn]: (
+      payload: unknown,
+    ) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/meta/batchCreateColumn', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableField]: (
+      payload: unknown,
+    ) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/meta/batchUpdateColumn', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchRemoveTableField]: (
+      payload: unknown,
+    ) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/meta/batchRemoveColumn', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTableFields]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/meta/columns/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        {
+          query: { ...(p as Record<string, unknown>), pageSize: -1 },
+        },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTableRelations]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/meta/relations/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        {
+          query: { ...(p as Record<string, unknown>), pageSize: -1 },
+        },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.createTableRelation]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/meta/relation', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.updateTableRelation]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/meta/relation', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.deleteTableRelation]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/meta/relation/${encodeURIComponent(String(p.relationId ?? ''))}`,
+        { method: 'DELETE' },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.deleteTable]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/table/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        { method: 'DELETE' },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.publishTable]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/table/publish/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        { method: 'POST', body: payload },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.publishDatabase]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/table/publishDatabase/${encodeURIComponent(String(p.databaseId ?? p.serviceId ?? ''))}`,
+        { method: 'POST', body: payload },
+      );
     },
 
     // Unit

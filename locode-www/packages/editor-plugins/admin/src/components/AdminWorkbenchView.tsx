@@ -11,6 +11,7 @@ import { AdminApplicationView } from './AdminApplicationView';
 import { AdminApkView } from './AdminApkView';
 import { AdminCalendarView } from './AdminCalendarView';
 import { AdminCurrentTenantView } from './AdminCurrentTenantView';
+import { AdminDatabaseView } from './AdminDatabaseView';
 import { AdminDictionaryView } from './AdminDictionaryView';
 import { AdminDeptUnitView } from './AdminDeptUnitView';
 import { AdminDeptUserView } from './AdminDeptUserView';
@@ -81,6 +82,10 @@ export function AdminWorkbenchView({
 
     if (viewId === 'admin.resource.dictionary') {
       return <AdminDictionaryView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.resource.database') {
+      return <AdminDatabaseView {...viewProps} />;
     }
 
     if (viewId === 'admin.system.unit') {

@@ -3,9 +3,11 @@
  *
  * Endpoints:
  *   list:    GET  /apis/res/service
+ *   detail:  GET  /apis/res/service/{serviceId}
  *   create:  POST /apis/res/service
  *   update:  PUT  /apis/res/service
  *   delete:  DELETE /apis/res/service/{serviceId}
+ *   tables:  GET/POST/PUT/DELETE /apis/res/table
  */
 
 import type {
@@ -18,7 +20,6 @@ import {
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -29,16 +30,69 @@ import {
 
 export const LOCODE_ADMIN_DATABASE_COMMAND_IDS = {
   list: 'locode.admin.database.list',
+  detail: 'locode.admin.database.detail',
+  detailTable: 'locode.admin.database.detailTable',
   create: 'locode.admin.database.create',
   update: 'locode.admin.database.update',
   delete: 'locode.admin.database.delete',
+  testConnection: 'locode.admin.database.testConnection',
+  getSoapNamespace: 'locode.admin.database.getSoapNamespace',
+  previewTableSql: 'locode.admin.database.previewTableSql',
+  queryMetaTables: 'locode.admin.database.queryMetaTables',
+  reverseSyncDatabase: 'locode.admin.database.reverseSyncDatabase',
+  updateTableColumnsFromSql: 'locode.admin.database.updateTableColumnsFromSql',
+  batchUpdateTableAttrs: 'locode.admin.database.batchUpdateTableAttrs',
+  batchCreateTableColumn: 'locode.admin.database.batchCreateTableColumn',
+  batchUpdateTableField: 'locode.admin.database.batchUpdateTableField',
+  batchRemoveTableField: 'locode.admin.database.batchRemoveTableField',
+  listTableFields: 'locode.admin.database.listTableFields',
+  listTableRelations: 'locode.admin.database.listTableRelations',
+  createTableRelation: 'locode.admin.database.createTableRelation',
+  updateTableRelation: 'locode.admin.database.updateTableRelation',
+  deleteTableRelation: 'locode.admin.database.deleteTableRelation',
+  export: 'locode.admin.database.export',
+  listTables: 'locode.admin.database.listTables',
+  createTable: 'locode.admin.database.createTable',
+  updateTable: 'locode.admin.database.updateTable',
+  deleteTable: 'locode.admin.database.deleteTable',
+  publishTable: 'locode.admin.database.publishTable',
+  publishDatabase: 'locode.admin.database.publishDatabase',
 } as const;
 
 function supportsDatabaseAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.resource.database' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'testConnection',
+      'getSoapNamespace',
+      'previewTableSql',
+      'queryMetaTables',
+      'reverseSyncDatabase',
+      'updateTableColumnsFromSql',
+      'batchUpdateTableAttrs',
+      'batchCreateTableColumn',
+      'batchUpdateTableField',
+      'batchRemoveTableField',
+      'listTableFields',
+      'listTableRelations',
+      'createTableRelation',
+      'updateTableRelation',
+      'deleteTableRelation',
+      'publishTable',
+      'publishDatabase',
+      'export',
+    ].includes(context.request.action)
   );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
@@ -65,6 +119,43 @@ function normalizeDatabaseRow(value: unknown): Record<string, unknown> | undefin
   return { ...row, id: serviceId ?? '', key: serviceId ?? '' };
 }
 
+function normalizeTableRow(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const row = value as Record<string, unknown>;
+  const tableId = pickString(row, 'tableId');
+  return { ...row, id: tableId ?? '', key: tableId ?? '' };
+}
+
+function getScope(request: { params?: Record<string, unknown> | undefined }): string {
+  const params = isRecord(request.params) ? request.params : {};
+  return pickString(params, 'scope') ?? '';
+}
+
+function getPayloadRecord(request: {
+  params?: Record<string, unknown> | undefined;
+}): Record<string, unknown> {
+  const params = isRecord(request.params) ? request.params : {};
+  return isRecord(params.record) ? params.record : params;
+}
+
+function buildTableListQuery(
+  input: AdminListCommandParams,
+  record: Record<string, unknown>,
+): Record<string, unknown> {
+  const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
+  const likeTableNameOrLabel = firstQueryString(input.query, ['likeTableNameOrLabel', 'keyword']);
+  const tableType = firstQueryString(input.query, ['tableType']);
+  const publishStatus = firstQueryString(input.query, ['publishStatus']);
+  return {
+    databaseId,
+    ...(likeTableNameOrLabel ? { likeTableNameOrLabel } : {}),
+    ...(tableType ? { tableType } : {}),
+    ...(publishStatus ? { publishStatus } : {}),
+    ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
+    ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
+  };
+}
+
 export function createLocodeDatabaseAdminHostAdapter({
   executeCommand,
 }: {
@@ -75,15 +166,36 @@ export function createLocodeDatabaseAdminHostAdapter({
     order: 3,
     supports: supportsDatabaseAction,
     async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
+      const topUnit = runtimeContext.topUnit as string | undefined;
+      const scope = getScope(request);
+      const record = getPayloadRecord(request);
+
       switch (request.action) {
         case 'list':
         case 'refresh': {
-          const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
+          const params = buildListParams(topUnit, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (scope === 'tables') {
+            const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
+            if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+            const payload = await executeCommand(
+              LOCODE_ADMIN_DATABASE_COMMAND_IDS.listTables,
+              buildTableListQuery(params, record),
+            );
+            const result = normalizeDatabaseListResult(payload);
+            result.rows = result.rows.map(normalizeTableRow).filter(Boolean) as Record<
+              string,
+              unknown
+            >[];
+            return {
+              ok: true,
+              data: buildListData(pageModule, request, runtimeContext, result),
+            };
+          }
           const payload = await executeCommand(
             LOCODE_ADMIN_DATABASE_COMMAND_IDS.list,
-            buildListQuery(params),
+            { ...buildListQuery(params), topUnit },
           );
           const result = normalizeDatabaseListResult(payload);
           result.rows = result.rows.map(normalizeDatabaseRow).filter(Boolean) as Record<
@@ -96,26 +208,221 @@ export function createLocodeDatabaseAdminHostAdapter({
           };
         }
 
+        case 'detail': {
+          if (scope === 'tables') {
+            const tableId = pickString(record, 'tableId');
+            if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+            const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.detailTable, {
+              tableId,
+              topUnit,
+            });
+            return { ok: true, data: result };
+          }
+          const serviceId = pickString(record, 'serviceId');
+          if (!serviceId) return { ok: false, reason: '缺少主键 serviceId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.detail, {
+            serviceId,
+            topUnit,
+          });
+          return { ok: true, data: result };
+        }
+
         case 'create': {
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.create, body);
+          const commandId =
+            scope === 'tables'
+              ? LOCODE_ADMIN_DATABASE_COMMAND_IDS.createTable
+              : LOCODE_ADMIN_DATABASE_COMMAND_IDS.create;
+          const result = await executeCommand(commandId, { topUnit, ...record });
           return { ok: true, reason: '创建成功', data: result };
         }
 
         case 'update': {
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.update, body);
+          const commandId =
+            scope === 'tables'
+              ? LOCODE_ADMIN_DATABASE_COMMAND_IDS.updateTable
+              : LOCODE_ADMIN_DATABASE_COMMAND_IDS.update;
+          const result = await executeCommand(commandId, { topUnit, ...record });
           return { ok: true, reason: '更新成功', data: result };
         }
 
         case 'delete': {
-          const serviceId = pickString(
-            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
-            pageModule.layout.primaryKey,
-          );
+          if (scope === 'tables') {
+            const tableId = pickString(record, 'tableId');
+            if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+            await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.deleteTable, { tableId });
+            return { ok: true, reason: '删除成功' };
+          }
+          const serviceId = pickString(record, pageModule.layout.primaryKey);
           if (!serviceId) return { ok: false, reason: '缺少主键 serviceId' };
           await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.delete, { serviceId });
           return { ok: true, reason: '删除成功' };
+        }
+
+        case 'testConnection': {
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.testConnection, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, reason: '测试成功', data: result };
+        }
+
+        case 'getSoapNamespace': {
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.getSoapNamespace, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'previewTableSql': {
+          const tableId = pickString(record, 'tableId');
+          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.previewTableSql, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'queryMetaTables': {
+          const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
+          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.queryMetaTables, {
+            topUnit,
+            databaseId,
+            ...record,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'reverseSyncDatabase': {
+          const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
+          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_DATABASE_COMMAND_IDS.reverseSyncDatabase,
+            {
+              topUnit,
+              databaseId,
+              ...record,
+            },
+          );
+          return { ok: true, reason: '同步成功', data: result };
+        }
+
+        case 'updateTableColumnsFromSql': {
+          const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
+          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_DATABASE_COMMAND_IDS.updateTableColumnsFromSql,
+            {
+              topUnit,
+              databaseId,
+              ...record,
+            },
+          );
+          return { ok: true, reason: '导入成功', data: result };
+        }
+
+        case 'batchUpdateTableAttrs':
+        case 'batchCreateTableColumn':
+        case 'batchUpdateTableField':
+        case 'batchRemoveTableField': {
+          const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
+          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          const commandMap = {
+            batchUpdateTableAttrs: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchUpdateTableAttrs,
+            batchCreateTableColumn: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchCreateTableColumn,
+            batchUpdateTableField: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchUpdateTableField,
+            batchRemoveTableField: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchRemoveTableField,
+          } as const;
+          const result = await executeCommand(commandMap[request.action], {
+            topUnit,
+            databaseId,
+            ...record,
+          });
+          return { ok: true, reason: '操作成功', data: result };
+        }
+
+        case 'listTableFields': {
+          const tableId = pickString(record, 'tableId');
+          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.listTableFields, {
+            topUnit,
+            tableId,
+            ...record,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'listTableRelations': {
+          const tableId = pickString(record, 'tableId');
+          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_DATABASE_COMMAND_IDS.listTableRelations,
+            {
+              topUnit,
+              tableId,
+              ...record,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
+        case 'createTableRelation':
+        case 'updateTableRelation': {
+          const commandId =
+            request.action === 'createTableRelation'
+              ? LOCODE_ADMIN_DATABASE_COMMAND_IDS.createTableRelation
+              : LOCODE_ADMIN_DATABASE_COMMAND_IDS.updateTableRelation;
+          const result = await executeCommand(commandId, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, reason: '保存成功', data: result };
+        }
+
+        case 'deleteTableRelation': {
+          const relationId = pickString(record, 'relationId');
+          if (!relationId) return { ok: false, reason: '缺少主键 relationId' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_DATABASE_COMMAND_IDS.deleteTableRelation,
+            {
+              topUnit,
+              relationId,
+              ...record,
+            },
+          );
+          return { ok: true, reason: '删除成功', data: result };
+        }
+
+        case 'publishTable': {
+          const tableId = pickString(record, 'tableId');
+          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.publishTable, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, reason: '发布成功', data: result };
+        }
+
+        case 'publishDatabase': {
+          const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
+          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.publishDatabase, {
+            topUnit,
+            databaseId,
+            ...record,
+          });
+          return { ok: true, reason: '发布成功', data: result };
+        }
+
+        case 'export': {
+          const serviceId = pickString(record, 'serviceId');
+          if (!serviceId) return { ok: false, reason: '缺少主键 serviceId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.export, {
+            serviceId,
+          });
+          return { ok: true, data: result };
         }
 
         default:
