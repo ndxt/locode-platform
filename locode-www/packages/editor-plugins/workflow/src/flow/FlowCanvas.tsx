@@ -17,6 +17,12 @@ import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
 import { Focus, LocateFixed, WandSparkles } from 'lucide-react';
 import { createFlowCanvasGroupNode, createFlowCanvasNode } from '../flow-document';
 import { applyWorkflowAutoLayout } from '../flow-auto-layout';
+import {
+  applyFlowNodePortToEdges,
+  buildFlowNodePortRenderState,
+  getDefaultFlowNodePortPosition,
+  mergeFlowNodePort,
+} from '../flow-node-ports';
 import { buildFlowMinimapModel } from './flow-minimap';
 import {
   buildFlowPaletteAssets,
@@ -52,7 +58,7 @@ import type {
   FlowNodeMenuAction,
   FlowNodeSelectorState,
   FlowNodeType,
-  FlowNodePort,
+  FlowNodePortChangePayload,
   FlowPaletteItemType,
   FlowStage,
   FlowStageLayoutDirection,
@@ -439,6 +445,7 @@ function FlowCanvasInner({
     () => new Set(),
   );
   const [isAutoLayouting, setIsAutoLayouting] = useState(false);
+  const [portPreview, setPortPreview] = useState<FlowNodePortChangePayload | null>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
@@ -822,27 +829,49 @@ function FlowCanvasInner({
     [onSelectElement, readOnly],
   );
 
-  const handleNodePortsChange = useCallback(
-    (nodeId: string, ports: FlowNodePort[]) => {
+  const handleNodePortPreviewChange = useCallback(
+    (payload: FlowNodePortChangePayload | null | undefined) => {
+      setPortPreview(payload ?? null);
+    },
+    [],
+  );
+
+  const commitNodePortChange = useCallback(
+    (payload: FlowNodePortChangePayload) => {
       if (readOnly) {
         return;
       }
-      const nextNodes = nodesRef.current.map((node) =>
-        node.id === nodeId
-          ? {
-              ...node,
-              data: {
-                ...node.data,
-                ports: ports.map((port) => ({ ...port })),
-              },
-            }
-          : node,
-      );
+      const nextNodes = mergeFlowNodePort(nodesRef.current, payload.nodeId, payload.port);
+      const nextEdges = applyFlowNodePortToEdges(edgesRef.current, payload.nodeId, payload.port);
       nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
+      setPortPreview(null);
       onNodesChange(nextNodes);
-      emitGraphChange(nextNodes, edgesRef.current);
+      onEdgesChange(nextEdges);
+      emitGraphChange(nextNodes, nextEdges);
     },
-    [emitGraphChange, onNodesChange, readOnly],
+    [emitGraphChange, onEdgesChange, onNodesChange, readOnly],
+  );
+
+  const handleNodePortChange = useCallback(
+    (payload: FlowNodePortChangePayload) => {
+      commitNodePortChange(payload);
+    },
+    [commitNodePortChange],
+  );
+
+  const handleNodePortReset = useCallback(
+    (payload: FlowNodePortChangePayload) => {
+      commitNodePortChange({
+        nodeId: payload.nodeId,
+        port: {
+          ...payload.port,
+          ...getDefaultFlowNodePortPosition(payload.port.kind, stageDirection),
+          mode: 'auto',
+        },
+      });
+    },
+    [commitNodePortChange, stageDirection],
   );
 
   const handleDeleteNode = useCallback(
@@ -1141,9 +1170,18 @@ function FlowCanvasInner({
       onSelectEdge: (edgeId: string) => {
         onSelectElement({ kind: 'edge', id: edgeId });
       },
-      onNodePortsChange: readOnly ? undefined : handleNodePortsChange,
+      onNodePortPreviewChange: readOnly ? undefined : handleNodePortPreviewChange,
+      onNodePortChange: readOnly ? undefined : handleNodePortChange,
+      onNodePortReset: readOnly ? undefined : handleNodePortReset,
     }),
-    [handleAddNodeFromEdge, handleNodePortsChange, onSelectElement, readOnly],
+    [
+      handleAddNodeFromEdge,
+      handleNodePortChange,
+      handleNodePortPreviewChange,
+      handleNodePortReset,
+      onSelectElement,
+      readOnly,
+    ],
   );
 
   const handleStageResize = useCallback(
@@ -1226,9 +1264,21 @@ function FlowCanvasInner({
     ],
   );
 
+  const renderedPortState = useMemo(
+    () =>
+      buildFlowNodePortRenderState({
+        nodes: attachFlowBranchSourceHandles(nodes, edges),
+        edges,
+        selectedElement,
+        direction: stageDirection,
+        preview: portPreview,
+      }),
+    [edges, nodes, portPreview, selectedElement, stageDirection],
+  );
+
   const renderedNodes = useMemo(
     () =>
-      attachFlowBranchSourceHandles(nodes, edges).map(
+      renderedPortState.nodes.map(
         (node) =>
           ({
             ...node,
@@ -1238,19 +1288,19 @@ function FlowCanvasInner({
               : node.className,
           }) as FlowCanvasNode,
       ),
-    [edges, nodes, selectedElement, stageTransitionNodeIds],
+    [renderedPortState.nodes, selectedElement, stageTransitionNodeIds],
   );
 
   const renderedEdges = useMemo(
     () =>
-      edges.map(
+      renderedPortState.edges.map(
         (edge) =>
           ({
             ...edge,
             selected: selectedElement.kind === 'edge' && selectedElement.id === edge.id,
           }) as FlowCanvasEdge,
       ),
-    [edges, selectedElement],
+    [renderedPortState.edges, selectedElement],
   );
 
   const handleNodeClick = useCallback(

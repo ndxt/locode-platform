@@ -69,6 +69,11 @@ export interface FlowNodePort {
   mode?: 'auto' | 'manual' | undefined;
 }
 
+export interface FlowNodePortChangePayload {
+  nodeId: string;
+  port: FlowNodePort;
+}
+
 export type FlowCanvasNodeType = FlowNodeType | 'group';
 
 export type FlowPaletteItemType = FlowNodeType | FlowDesignNodeType;
@@ -657,6 +662,7 @@ export interface FlowCanvasNodeData extends Record<string, unknown> {
   label: string;
   properties: Record<string, unknown>;
   ports?: FlowNodePort[] | undefined;
+  editablePortIds?: string[] | undefined;
   sourceHandleIds?: string[] | undefined;
   instance?: FlowInstanceNodeRuntime | undefined;
 }
@@ -933,7 +939,11 @@ export interface FlowEdgeAddNodePayload {
 export interface FlowCanvasCallbacks {
   onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
   onSelectEdge?: ((edgeId: string) => void) | undefined;
-  onNodePortsChange?: ((nodeId: string, ports: FlowNodePort[]) => void) | undefined;
+  onNodePortPreviewChange?:
+    | ((payload: FlowNodePortChangePayload | null | undefined) => void)
+    | undefined;
+  onNodePortChange?: ((payload: FlowNodePortChangePayload) => void) | undefined;
+  onNodePortReset?: ((payload: FlowNodePortChangePayload) => void) | undefined;
 }
 
 export interface FlowNodeConfigPanelProps {

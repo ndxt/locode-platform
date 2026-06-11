@@ -408,22 +408,33 @@
 
 .flow-node__handle--port {
   z-index: 3;
+  opacity: 0.9;
 }
 
 .flow-node__port-dragger {
   position: absolute;
-  z-index: 5;
-  width: 15px;
-  height: 15px;
+  z-index: 8;
+  width: 18px;
+  height: 18px;
   border: 2px solid #fff;
   border-radius: 999px;
   background: var(--flow-node-color);
   box-shadow:
-    0 0 0 1px rgba(15, 23, 42, 0.18),
-    0 3px 8px rgba(15, 23, 42, 0.2);
+    0 0 0 3px rgba(37, 99, 235, 0.2),
+    0 4px 10px rgba(15, 23, 42, 0.28);
   cursor: grab;
   padding: 0;
   transform: translate(-50%, -50%);
+  transition:
+    box-shadow 0.16s ease,
+    transform 0.16s ease,
+    background 0.16s ease;
+}
+
+.flow-node__port-dragger:hover {
+  box-shadow:
+    0 0 0 5px rgba(37, 99, 235, 0.28),
+    0 5px 14px rgba(15, 23, 42, 0.3);
 }
 
 .flow-node__port-dragger:active {
@@ -434,17 +445,34 @@
   top: 0;
 }
 
+.flow-node__port-dragger--top:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
 .flow-node__port-dragger--right {
   right: 0;
   transform: translate(50%, -50%);
 }
 
+.flow-node__port-dragger--right:hover {
+  transform: translate(50%, -50%) scale(1.08);
+}
+
 .flow-node__port-dragger--bottom {
   bottom: 0;
+  transform: translate(-50%, 50%);
+}
+
+.flow-node__port-dragger--bottom:hover {
+  transform: translate(-50%, 50%) scale(1.08);
 }
 
 .flow-node__port-dragger--left {
   left: 0;
+}
+
+.flow-node__port-dragger--left:hover {
+  transform: translate(-50%, -50%) scale(1.08);
 }
 
 .flow-node__port-dragger--target {

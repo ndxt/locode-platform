@@ -18,6 +18,7 @@ import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import { validateFlowNodeProperties } from '../flow-validation';
 import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
+import { clampFlowNodePortOffset } from '../flow-node-ports';
 import { useFlowCanvasCallbacks } from './FlowCanvasContext';
 import type { FlowNodePort, FlowNodePortSide } from '../types';
 
@@ -112,7 +113,7 @@ function resolvePortFromPointer(
         : 0.5;
   return {
     side,
-    offset: Math.max(0, Math.min(1, offset)),
+    offset: clampFlowNodePortOffset(offset),
   };
 }
 
@@ -151,7 +152,7 @@ function renderPortHandles(ports: FlowNodePort[]) {
 
 export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
   const nodeRef = useRef<HTMLDivElement>(null);
-  const { onNodePortsChange } = useFlowCanvasCallbacks();
+  const { onNodePortChange, onNodePortPreviewChange, onNodePortReset } = useFlowCanvasCallbacks();
   if (!isFlowNodeType(data.nodeType)) {
     return null;
   }
@@ -170,44 +171,82 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
   const issueCount = issues.length;
   const ports = readNodePorts(data.ports);
   const hasPorts = ports.length > 0;
+  const editablePortIds = new Set(
+    Array.isArray(data.editablePortIds)
+      ? data.editablePortIds.filter((portId): portId is string => typeof portId === 'string')
+      : [],
+  );
   const targetPorts = ports.filter((port) => port.kind === 'target');
   const sourcePorts = ports.filter((port) => port.kind === 'source');
 
   const handlePortPointerDown = (event: React.PointerEvent, port: FlowNodePort) => {
-    if (!selected || !onNodePortsChange || !nodeRef.current) {
+    if (!editablePortIds.has(port.id) || !onNodePortChange || !nodeRef.current) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
     const rect = nodeRef.current.getBoundingClientRect();
     const pointerId = event.pointerId;
+    const emitPreview = (pointerEvent: PointerEvent | React.PointerEvent) => {
+      const nextPortPosition = resolvePortFromPointer(rect, pointerEvent);
+      onNodePortPreviewChange?.({
+        nodeId: id,
+        port: {
+          ...port,
+          ...nextPortPosition,
+          mode: 'manual',
+        },
+      });
+    };
+    emitPreview(event);
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) {
+        return;
+      }
+      emitPreview(moveEvent);
+    };
     const handlePointerUp = (upEvent: PointerEvent) => {
       if (upEvent.pointerId !== pointerId) {
         return;
       }
+      window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
       const nextPortPosition = resolvePortFromPointer(rect, upEvent);
-      const nextPorts = ports.map((item) =>
-        item.id === port.id
-          ? {
-              ...item,
-              ...nextPortPosition,
-              mode: 'manual' as const,
-            }
-          : item,
-      );
-      onNodePortsChange(id, nextPorts);
+      onNodePortPreviewChange?.(null);
+      onNodePortChange({
+        nodeId: id,
+        port: {
+          ...port,
+          ...nextPortPosition,
+          mode: 'manual',
+        },
+      });
     };
     const handlePointerCancel = (cancelEvent: PointerEvent) => {
       if (cancelEvent.pointerId !== pointerId) {
         return;
       }
+      window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
+      onNodePortPreviewChange?.(null);
     };
+    window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerCancel);
+  };
+
+  const handlePortDoubleClick = (event: React.MouseEvent, port: FlowNodePort) => {
+    if (!editablePortIds.has(port.id) || !onNodePortReset) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onNodePortReset({
+      nodeId: id,
+      port,
+    });
   };
 
   return (
@@ -217,18 +256,29 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
     >
       {hasPorts ? renderPortHandles(ports) : null}
-      {hasPorts && selected && onNodePortsChange
-        ? ports.map((port) => (
-            <button
-              key={`drag-${port.id}`}
-              type="button"
-              className={`flow-node__port-dragger flow-node__port-dragger--${port.kind} flow-node__port-dragger--${port.side} nodrag nopan`}
-              title={port.kind === 'source' ? '拖动出口位置' : '拖动入口位置'}
-              aria-label={port.kind === 'source' ? '拖动出口位置' : '拖动入口位置'}
-              style={getPortHandleStyle(port)}
-              onPointerDown={(event) => handlePortPointerDown(event, port)}
-            />
-          ))
+      {hasPorts && onNodePortChange
+        ? ports.map((port) =>
+            editablePortIds.has(port.id) ? (
+              <button
+                key={`drag-${port.id}`}
+                type="button"
+                className={`flow-node__port-dragger flow-node__port-dragger--${port.kind} flow-node__port-dragger--${port.side} nodrag nopan`}
+                title={
+                  port.kind === 'source'
+                    ? '拖动调整出口位置，双击恢复自动'
+                    : '拖动调整入口位置，双击恢复自动'
+                }
+                aria-label={
+                  port.kind === 'source'
+                    ? '拖动调整出口位置，双击恢复自动'
+                    : '拖动调整入口位置，双击恢复自动'
+                }
+                style={getPortHandleStyle(port)}
+                onDoubleClick={(event) => handlePortDoubleClick(event, port)}
+                onPointerDown={(event) => handlePortPointerDown(event, port)}
+              />
+            ) : null,
+          )
         : null}
       {shouldRenderTargetHandle(nodeType) && (!hasPorts || targetPorts.length === 0) ? (
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
