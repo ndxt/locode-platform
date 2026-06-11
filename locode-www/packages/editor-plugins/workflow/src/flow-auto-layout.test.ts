@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { flowDocumentToBackendFormat } from './flow-backend-format';
 import { flowDocumentToGraph, flowGraphToDocument } from './flow-document';
 import { applyWorkflowAutoLayout } from './flow-auto-layout';
-import type { FlowDocumentSchema } from './types';
+import type {
+  FlowCanvasEdge,
+  FlowCanvasNode,
+  FlowDocumentSchema,
+  FlowEdgeWaypoint,
+  FlowNodePort,
+} from './types';
+
+const TEST_NODE_WIDTH = 136;
+const TEST_NODE_HEIGHT = 58;
 
 function createLinearDocument(): FlowDocumentSchema {
   return {
@@ -354,6 +363,187 @@ function getNodeCenterY(node: { position: { y: number } }): number {
   return node.position.y + 29;
 }
 
+function getTestNodeRect(node: FlowCanvasNode): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  return {
+    x: node.position.x,
+    y: node.position.y,
+    width: TEST_NODE_WIDTH,
+    height: TEST_NODE_HEIGHT,
+  };
+}
+
+function getTestPortAnchor(node: FlowCanvasNode, port: FlowNodePort): FlowEdgeWaypoint {
+  const rect = getTestNodeRect(node);
+  if (port.side === 'left') {
+    return { x: rect.x, y: rect.y + rect.height * port.offset };
+  }
+  if (port.side === 'right') {
+    return { x: rect.x + rect.width, y: rect.y + rect.height * port.offset };
+  }
+  if (port.side === 'top') {
+    return { x: rect.x + rect.width * port.offset, y: rect.y };
+  }
+  return { x: rect.x + rect.width * port.offset, y: rect.y + rect.height };
+}
+
+function getTestEdgePoints(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): FlowEdgeWaypoint[] {
+  const sourceNode = nodes.find((node) => node.id === edge.source);
+  const targetNode = nodes.find((node) => node.id === edge.target);
+  const sourcePort = sourceNode?.data.ports?.find((port) => port.id === edge.sourceHandle);
+  const targetPort = targetNode?.data.ports?.find((port) => port.id === edge.targetHandle);
+  if (!sourceNode || !targetNode || !sourcePort || !targetPort) {
+    return edge.data?.waypoints ?? [];
+  }
+  return [
+    getTestPortAnchor(sourceNode, sourcePort),
+    ...(edge.data?.waypoints ?? []),
+    getTestPortAnchor(targetNode, targetPort),
+  ];
+}
+
+function getTestEdgeSegments(
+  edge: FlowCanvasEdge,
+  nodes: FlowCanvasNode[],
+): Array<{ start: FlowEdgeWaypoint; end: FlowEdgeWaypoint }> {
+  const points = getTestEdgePoints(edge, nodes);
+  const segments: Array<{ start: FlowEdgeWaypoint; end: FlowEdgeWaypoint }> = [];
+  for (let index = 1; index < points.length; index += 1) {
+    const start = points[index - 1];
+    const end = points[index];
+    if (!start || !end || (start.x === end.x && start.y === end.y)) {
+      continue;
+    }
+    segments.push({ start, end });
+  }
+  return segments;
+}
+
+function getTestEdgeRouteLength(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): number {
+  return getTestEdgeSegments(edge, nodes).reduce(
+    (sum, segment) =>
+      sum + Math.abs(segment.end.x - segment.start.x) + Math.abs(segment.end.y - segment.start.y),
+    0,
+  );
+}
+
+function getHorizontalSegmentYs(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): number[] {
+  return getTestEdgeSegments(edge, nodes)
+    .filter((segment) => Math.abs(segment.start.y - segment.end.y) <= 0.1)
+    .map((segment) => segment.start.y);
+}
+
+function rangesOverlap(
+  firstStart: number,
+  firstEnd: number,
+  secondStart: number,
+  secondEnd: number,
+) {
+  return (
+    Math.max(Math.min(firstStart, firstEnd), Math.min(secondStart, secondEnd)) <
+    Math.min(Math.max(firstStart, firstEnd), Math.max(secondStart, secondEnd))
+  );
+}
+
+function segmentIntersectsNodeRect(
+  start: FlowEdgeWaypoint,
+  end: FlowEdgeWaypoint,
+  node: FlowCanvasNode,
+): boolean {
+  const rect = getTestNodeRect(node);
+  if (Math.abs(start.x - end.x) <= 0.1) {
+    return (
+      start.x > rect.x &&
+      start.x < rect.x + rect.width &&
+      rangesOverlap(start.y, end.y, rect.y, rect.y + rect.height)
+    );
+  }
+  if (Math.abs(start.y - end.y) <= 0.1) {
+    return (
+      start.y > rect.y &&
+      start.y < rect.y + rect.height &&
+      rangesOverlap(start.x, end.x, rect.x, rect.x + rect.width)
+    );
+  }
+  return false;
+}
+
+function edgeIntersectsNonEndpointNode(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): boolean {
+  const points = getTestEdgePoints(edge, nodes);
+  for (let index = 1; index < points.length; index += 1) {
+    const start = points[index - 1];
+    const end = points[index];
+    if (!start || !end) {
+      continue;
+    }
+    for (const node of nodes) {
+      if (node.id === edge.source || node.id === edge.target) {
+        continue;
+      }
+      if (segmentIntersectsNodeRect(start, end, node)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function segmentsCross(
+  firstStart: FlowEdgeWaypoint,
+  firstEnd: FlowEdgeWaypoint,
+  secondStart: FlowEdgeWaypoint,
+  secondEnd: FlowEdgeWaypoint,
+): boolean {
+  const firstHorizontal = Math.abs(firstStart.y - firstEnd.y) <= 0.1;
+  const secondHorizontal = Math.abs(secondStart.y - secondEnd.y) <= 0.1;
+  if (firstHorizontal === secondHorizontal) {
+    return false;
+  }
+  const horizontalStart = firstHorizontal ? firstStart : secondStart;
+  const horizontalEnd = firstHorizontal ? firstEnd : secondEnd;
+  const verticalStart = firstHorizontal ? secondStart : firstStart;
+  const verticalEnd = firstHorizontal ? secondEnd : firstEnd;
+  const crossingX = verticalStart.x;
+  const crossingY = horizontalStart.y;
+  return (
+    crossingX > Math.min(horizontalStart.x, horizontalEnd.x) + 1 &&
+    crossingX < Math.max(horizontalStart.x, horizontalEnd.x) - 1 &&
+    crossingY > Math.min(verticalStart.y, verticalEnd.y) + 1 &&
+    crossingY < Math.max(verticalStart.y, verticalEnd.y) - 1
+  );
+}
+
+function edgesCross(
+  firstEdge: FlowCanvasEdge,
+  secondEdge: FlowCanvasEdge,
+  nodes: FlowCanvasNode[],
+) {
+  const firstPoints = getTestEdgePoints(firstEdge, nodes);
+  const secondPoints = getTestEdgePoints(secondEdge, nodes);
+  for (let firstIndex = 1; firstIndex < firstPoints.length; firstIndex += 1) {
+    const firstStart = firstPoints[firstIndex - 1];
+    const firstEnd = firstPoints[firstIndex];
+    if (!firstStart || !firstEnd) {
+      continue;
+    }
+    for (let secondIndex = 1; secondIndex < secondPoints.length; secondIndex += 1) {
+      const secondStart = secondPoints[secondIndex - 1];
+      const secondEnd = secondPoints[secondIndex];
+      if (!secondStart || !secondEnd) {
+        continue;
+      }
+      if (segmentsCross(firstStart, firstEnd, secondStart, secondEnd)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 describe('workflow auto layout', () => {
   it('preserves frontend node ports through document graph conversion', () => {
     const document = createLinearDocument();
@@ -463,16 +653,20 @@ describe('workflow auto layout', () => {
       direction: 'vertical',
     });
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
-
-    expect(
+    const sourceOffsets =
       branch?.data.ports
         ?.filter((port) => port.kind === 'source')
         .map((port) => port.offset)
-        .sort((left, right) => left - right),
-    ).toEqual([0.22, 0.5, 0.78]);
+        .sort((left, right) => left - right) ?? [];
+
+    expect(sourceOffsets).toHaveLength(3);
+    expect(sourceOffsets[0]).toBeGreaterThanOrEqual(0.16);
+    expect(sourceOffsets[2]).toBeLessThanOrEqual(0.84);
+    expect(sourceOffsets[1]! - sourceOffsets[0]!).toBeGreaterThan(0.05);
+    expect(sourceOffsets[2]! - sourceOffsets[1]!).toBeGreaterThan(0.05);
   });
 
-  it('keeps manual ports when auto layout runs', async () => {
+  it('recalculates connected manual ports when auto layout runs', async () => {
     const document = createBranchDocument(2);
     document.nodes.find((node) => node.id === 'branch-1')!.ports = [
       {
@@ -491,14 +685,17 @@ describe('workflow auto layout', () => {
       direction: 'vertical',
     });
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
+    const port = branch?.data.ports?.find((item) => item.id === 'branch-route-edge-branch-1');
 
-    expect(branch?.data.ports?.find((port) => port.id === 'branch-route-edge-branch-1')).toEqual({
+    expect(port).toMatchObject({
       id: 'branch-route-edge-branch-1',
       kind: 'source',
-      side: 'right',
-      offset: 0.25,
-      mode: 'manual',
+      mode: 'auto',
     });
+    expect(port?.offset).toBeGreaterThanOrEqual(0.16);
+    expect(port?.offset).toBeLessThanOrEqual(0.84);
+    expect(port?.side).not.toBe('right');
+    expect(port?.offset).not.toBe(0.25);
   });
 
   it('balances branch targets around the branch in vertical layout', async () => {
@@ -608,6 +805,18 @@ describe('workflow auto layout', () => {
       (edge) => edge.id === 'edge-budget-review-department',
     );
     expect(budgetToDepartmentEdge?.data?.waypoints?.length ?? 99).toBeLessThanOrEqual(2);
+    expect(
+      budgetToDepartmentEdge ? getTestEdgeRouteLength(budgetToDepartmentEdge, layout.nodes) : 9999,
+    ).toBeLessThanOrEqual(
+      budgetReview && departmentReview
+        ? Math.abs(getNodeCenterX(budgetReview) - getNodeCenterX(departmentReview)) + 100
+        : 0,
+    );
+    expect(
+      budgetToDepartmentEdge
+        ? edgeIntersectsNonEndpointNode(budgetToDepartmentEdge, layout.nodes)
+        : true,
+    ).toBe(false);
     for (const edgeId of ['edge-xian-end', 'edge-nanda-end']) {
       const edge = layout.edges.find((candidate) => candidate.id === edgeId);
       const sourceNode = edge?.source === 'xian-review' ? xianReview : nandaReview;
@@ -634,15 +843,24 @@ describe('workflow auto layout', () => {
     expect(JSON.stringify(incomingDepartmentEdges[0]?.data?.waypoints)).not.toBe(
       JSON.stringify(incomingDepartmentEdges[1]?.data?.waypoints),
     );
+    for (const edge of layout.edges) {
+      expect(edgeIntersectsNonEndpointNode(edge, layout.nodes)).toBe(false);
+    }
+    const xianEndEdge = layout.edges.find((edge) => edge.id === 'edge-xian-end');
+    const nandaEndEdge = layout.edges.find((edge) => edge.id === 'edge-nanda-end');
+    expect(
+      xianEndEdge && nandaEndEdge ? edgesCross(xianEndEdge, nandaEndEdge, layout.nodes) : true,
+    ).toBe(false);
     const lowestPeopleNodeBottom = Math.max(
       xianReview ? xianReview.position.y + 58 : 0,
       nandaReview ? nandaReview.position.y + 58 : 0,
     );
     for (const edge of incomingEndEdges) {
-      const bridgeY = Math.min(
-        ...(edge.data?.waypoints ?? []).slice(1, -1).map((point) => point.y),
-      );
-      expect(bridgeY).toBeGreaterThanOrEqual(lowestPeopleNodeBottom + 40);
+      const horizontalSegmentYs = getHorizontalSegmentYs(edge, layout.nodes);
+      expect(horizontalSegmentYs.length).toBeGreaterThan(0);
+      for (const y of horizontalSegmentYs) {
+        expect(y).toBeGreaterThanOrEqual(lowestPeopleNodeBottom + 40);
+      }
     }
   });
 
