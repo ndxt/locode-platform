@@ -184,7 +184,8 @@ public class WriteSqlOperation implements BizOperation {
         WriteResult result = switch (writeType) {
             case "insert" -> saveAsWhole ? batchInsert(ctx) : insertOneByOne(ctx);
             case "update" -> saveAsWhole ? batchUpdate(ctx) : updateOneByOne(ctx);
-            default -> saveAsWhole ? batchMerge(ctx) : mergeOneByOne(ctx);
+            default -> // merge ｜ insertIgnore
+                    saveAsWhole ? batchMerge(ctx) : mergeOneByOne(ctx);
         };
         // 4. 统一写回结果
         bizModel.putDataSet(bizOptNode.getId(), optData);
@@ -192,7 +193,6 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     // ======================== 数据类型转换 ========================
-
     private static Map<String, Object> prepareObjectForSave(TableInfo tableInfo, Map<String, Object> object) {
         for (TableField col : tableInfo.getColumns()) {
             Object fieldValue = object.get(col.getPropertyName());
@@ -246,7 +246,6 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     // ======================== 批量操作辅助方法 ========================
-
     /** 执行批量语句并回填自增主键ID。异常不在此方法内包装，由调用方统一处理。 */
     private static void executeBatchAndFetchIds(PreparedStatement stmt,
             List<Map<String, Object>> savedObjects, MetaColumn genKeyCol) throws SQLException {
@@ -302,7 +301,6 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     // ======================== 批量写入（整体提交） ========================
-
     /** 批量插入 */
     private static WriteResult batchInsert(WriteContext ctx) throws SQLException {
         String insertSql = GeneralJsonObjectDao.buildInsertSql(ctx.tableInfo, ctx.fieldMap.keySet());
