@@ -65,7 +65,7 @@ public class WriteSqlOperation implements BizOperation {
      * 使用sql更改数据库中的数据
      * databaseId : "数据库资源ID, 不需要显示指定，跟随tableId",
      * tableId : "元数据表ID",
-     * writeType : "insert | merge | update",
+     * writeType : "insert | merge | update | insertIgnore",
      * saveAsWhole : "true | false , 整体提交，还是逐条提交",
      * resultTag : "写入结果标记项， saveAsWhole = false 有效",
      * resultMsgTag : "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效",
@@ -144,14 +144,16 @@ public class WriteSqlOperation implements BizOperation {
                 return BizOptUtil.createResponseData(res.getLeft(), dataSize - res.getLeft(),
                         dataSize == res.getLeft()? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR,  res.getRight());
             }
-        } else {
+        } else { // merge ｜ insertIgnore
+            boolean mergeData = "merge".equals(writeType);
             if(saveAsWhole){
-                int saveCount = batchMergeObjects(varTrans, bizOptNode, databaseInfo, tableInfo, optData, fieldMap);
+                int saveCount = batchMergeObjects(varTrans, databaseInfo, tableInfo, mergeData, optData, fieldMap);
                 bizModel.putDataSet(bizOptNode.getId(), optData);
                 //整体写入，出错报异常
                 return BizOptUtil.createResponseSuccessData(saveCount);
             }else{
-                LeftRightPair<Integer, String> res = mergeObjectOneByOne(varTrans, bizOptNode, databaseInfo, tableInfo, optData, fieldMap);
+                LeftRightPair<Integer, String> res = mergeObjectOneByOne(varTrans, bizOptNode, databaseInfo,
+                        tableInfo, mergeData, optData, fieldMap);
                 bizModel.putDataSet(bizOptNode.getId(), optData);
                 return BizOptUtil.createResponseData(res.getLeft(), dataSize - res.getLeft(),
                         dataSize == res.getLeft()? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR,  res.getRight());
@@ -353,7 +355,7 @@ public class WriteSqlOperation implements BizOperation {
 
     private static void mergeObject(final BizModelJSONTransform varTrans, final Connection conn,
                                   final MetaTable tableInfo, final Map<String, String> fieldMap,
-                                  final Map<String, Object> object,
+                                  final Map<String, Object> object, final boolean mergeData,
                                   final LeftRightPair<String, List<String>> checkSqlPair,
                                   final LeftRightPair<String, List<String>> insertSqlPair,
                                   final LeftRightPair<String, List<String>> updateSqlPair) throws SQLException {
@@ -375,9 +377,11 @@ public class WriteSqlOperation implements BizOperation {
             }
 
             if (exists) {
-                try (PreparedStatement updateStmt = conn.prepareStatement(updateSqlPair.getLeft())) {
-                    DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
-                    updateStmt.executeUpdate();
+                if (mergeData) {
+                    try (PreparedStatement updateStmt = conn.prepareStatement(updateSqlPair.getLeft())) {
+                        DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
+                        updateStmt.executeUpdate();
+                    }
                 }
             } else {
                 MetaColumn column = tableInfo.fetchGeneratedKey();
@@ -403,7 +407,7 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     private static LeftRightPair<Integer, String> mergeObjectOneByOne(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                                                      final DataService databaseInfo, final MetaTable tableInfo,
+                                                                      final DataService databaseInfo, final MetaTable tableInfo, final boolean mergeData,
                                                                       final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
         String sql = "select count(*) as checkExists from " + tableInfo.getTableName()
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);
@@ -422,7 +426,7 @@ public class WriteSqlOperation implements BizOperation {
         for (Map<String, Object> object : objects) {
             try {
                 mergeObject(varTrans, connection,
-                        tableInfo, fieldMap, object, checkSqlPair, insertSqlPair, updateSqlPair);
+                        tableInfo, fieldMap, object, mergeData, checkSqlPair, insertSqlPair, updateSqlPair);
                 connection.commit();
                 savedCount++;
                 object.put(resultTag, "T");
@@ -437,8 +441,8 @@ public class WriteSqlOperation implements BizOperation {
         return LeftRightPair.of(savedCount, operateMessage.toString());
     }
 
-    private static int batchMergeObjects(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                         final DataService databaseInfo, final MetaTable tableInfo,
+    private static int batchMergeObjects(final BizModelJSONTransform varTrans,
+                                         final DataService databaseInfo, final MetaTable tableInfo, final boolean mergeData,
                                          final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
 
         String sql = GeneralJsonObjectDao.buildInsertSql(tableInfo, fieldMap.keySet());
@@ -490,18 +494,20 @@ public class WriteSqlOperation implements BizOperation {
                 }
                 n++;
                 if (exists) {
-                    DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
-                    update++;
-                    updateStmt.addBatch();
-                    if (update % INT_BATCH_NUM == 0) {
-                        try {
-                            updateStmt.executeBatch();
-                        } catch (SQLException e) {
-                            currentOptData = locateFailingObject(e, updateBatchObjects);
-                            lastErrorSql = updateSqlPair.getLeft();
-                            throw e;
+                    if(mergeData) {
+                        DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
+                        update++;
+                        updateStmt.addBatch();
+                        if (update % INT_BATCH_NUM == 0) {
+                            try {
+                                updateStmt.executeBatch();
+                            } catch (SQLException e) {
+                                currentOptData = locateFailingObject(e, updateBatchObjects);
+                                lastErrorSql = updateSqlPair.getLeft();
+                                throw e;
+                            }
+                            updateStmt.clearBatch();
                         }
-                        updateStmt.clearBatch();
                     }
                 } else {
                     DatabaseAccess.setQueryStmtParameters(insertStmt, insertSqlPair.getRight(), objectForSave);

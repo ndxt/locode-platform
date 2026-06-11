@@ -11,12 +11,12 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `tableId`: string; required; default=; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID
-- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集
+- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集
 - `fieldMap`: object; default={}; setter=mapTable, valueKinds=constant|template - 字段映射
-- `writeType`: enum; default=insert; enum=insert | merge | update; setter=enum - insert | merge | update
+- `writeType`: enum; default=insert; enum=insert | merge | update | insertIgnore; setter=enum - insert | merge | update | insertIgnore
 - `saveAsWhole`: boolean; default=false - true | false , 整体提交，还是逐条提交
-- `resultTag`: string; default=__rmdb_writer_result; dependsOn={"field":"saveAsWhole","op":"falsy"} - 写入结果标记项， saveAsWhole = false 有效
-- `resultMsgTag`: string; default=__rmdb_writer_result_msg; dependsOn={"field":"saveAsWhole","op":"falsy"} - 写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效
+- `resultTag`: string; default=\_\_rmdb_writer_result; dependsOn={"field":"saveAsWhole","op":"falsy"} - 写入结果标记项， saveAsWhole = false 有效
+- `resultMsgTag`: string; default=\_\_rmdb_writer_result_msg; dependsOn={"field":"saveAsWhole","op":"falsy"} - 写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -31,4 +31,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `result`: 写入结果; object
-
