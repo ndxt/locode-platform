@@ -1,5 +1,5 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   booleanProp,
   enumOption,
@@ -23,17 +23,22 @@ export const sqlWriteProps: ContractProps = [
       },
     }),
   ),
-  propEntry('data', variableProp('数据集', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
+  propEntry(
+    'data',
+    variableProp('数据集', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+    }),
+  ),
   propEntry('fieldMap', mapTableProp('字段映射', '数据库中的字段', '表达式')),
   propEntry(
     'writeType',
     enumProp(
       'insert | merge | update',
-      [ enumOption('insert', '插入(insert)'),
+      [
+        enumOption('insert', '插入(insert)'),
         enumOption('merge', '合并(merge)'),
         enumOption('update', '更新(update)'),
+        enumOption('insertIgnore', '插入忽略(insert ignore)'),
       ],
       { default: 'insert', setter: 'enum' },
     ),
@@ -42,10 +47,13 @@ export const sqlWriteProps: ContractProps = [
     'saveAsWhole',
     booleanProp('true | false , 整体提交，还是逐条提交', { default: false }),
   ),
-  propEntry('resultTag', textProp('写入结果标记项， saveAsWhole = false 有效', {
-    default: '__rmdb_writer_result',
-    dependsOn: { field: 'saveAsWhole', op: 'falsy' },
-  })),
+  propEntry(
+    'resultTag',
+    textProp('写入结果标记项， saveAsWhole = false 有效', {
+      default: '__rmdb_writer_result',
+      dependsOn: { field: 'saveAsWhole', op: 'falsy' },
+    }),
+  ),
   propEntry(
     'resultMsgTag',
     textProp('写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效', {
