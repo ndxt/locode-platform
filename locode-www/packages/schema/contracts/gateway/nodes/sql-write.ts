@@ -38,7 +38,7 @@ export const sqlWriteProps: ContractProps = [
         enumOption('insert', '插入(insert)'),
         enumOption('merge', '合并(merge)'),
         enumOption('update', '更新(update)'),
-        enumOption('insertIgnore', '忽略插入(insert ignore)'),
+        enumOption('insertIgnore', '插入忽略(insert ignore)'),
       ],
       { default: 'insert', setter: 'enum' },
     ),
