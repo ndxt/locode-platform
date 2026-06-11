@@ -526,16 +526,16 @@ function SortableTableRow({ children, ...props }: SortableTableRowProps) {
     >
       {Array.isArray(children)
         ? children.map((child, index) =>
-            index === 0 && isValidElement(child)
-              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
-                  children: (
-                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
-                      <GripVertical size={14} />
-                    </span>
-                  ),
-                })
-              : child,
-          )
+          index === 0 && isValidElement(child)
+            ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+              children: (
+                <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                  <GripVertical size={14} />
+                </span>
+              ),
+            })
+            : child,
+        )
         : children}
     </tr>
   );
@@ -1151,7 +1151,7 @@ export function AdminDictionaryView({
       {
         title: '操作',
         key: 'actions',
-        width: 80,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
@@ -1930,7 +1930,7 @@ export function AdminDictionaryView({
       {
         title: '操作',
         key: 'actions',
-        width: 80,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_value, row) => {
           const { detail } = row;
@@ -2229,9 +2229,7 @@ export function AdminDictionaryView({
                   {...(detailTableComponents ? { components: detailTableComponents } : {})}
                   pagination={false}
                   tableLayout="fixed"
-                  locale={{
-                    emptyText: <div className="dictionary-empty">当前字典还没有明细。</div>,
-                  }}
+                  locale={{ emptyText: '暂无明细' }}
                 />
               </DndContext>
             </>

@@ -60,16 +60,6 @@
   border-radius: 6px;
 }
 
-.dictionary-empty {
-  min-height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  background: var(--bg-panel);
-  font-size: 13px;
-}
-
 .dictionary-hidden-file-input {
   display: none;
 }

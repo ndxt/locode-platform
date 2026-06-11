@@ -441,15 +441,15 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         width: '18%',
         ellipsis: true,
         render: (value: string) => (
-          <div className="app-catalog-table__id-cell">
-            <span className="app-catalog-table__id-text" title={value}>
+          <span className="admin-list-code-cell">
+            <span className="admin-list-code-text" title={value}>
               {value || '-'}
             </span>
             {value ? (
               <Tooltip title={getAdminCopyTooltip('应用ID')}>
                 <Button
                   size="small"
-                  className="admin-icon-button app-catalog-table__copy-button"
+                  className="admin-icon-button"
                   onClick={(event) => {
                     event.stopPropagation();
                     void copyApplicationId(value);
@@ -459,7 +459,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                 </Button>
               </Tooltip>
             ) : null}
-          </div>
+          </span>
         ),
       },
       {
@@ -756,7 +756,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   return (
     <section className="admin-page admin-management-page">
       <AdminSplitPane >
-        <div className="admin-catalog-list app-catalog-list">
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>我的应用列表</span>
             <div className="admin-menu-tools">
@@ -837,7 +837,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           </AdminPaginatedBlock>
         </div>
 
-        <div className="admin-detail-panel app-detail-panel">
+        <div className="admin-detail-panel">
           <div className="admin-detail-summary">
             {selectedApp ? (
               <div className="admin-detail-summary__line">
@@ -860,7 +860,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                       }))
                     }
                   />
-                  <Tooltip title="保存更换">
+                  <Tooltip title="更换项目经理">
                     <Button
                       size="small"
                       className="admin-icon-button"

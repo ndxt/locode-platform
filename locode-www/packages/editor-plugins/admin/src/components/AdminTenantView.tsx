@@ -562,7 +562,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               <Tooltip title={getAdminCopyTooltip('租户编码')}>
                 <Button
                   size="small"
-                  type="text"
                   className="admin-icon-button"
                   icon={<Copy size={12} />}
                   onClick={(event) => {

@@ -8,7 +8,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
-  Select,
+  Radio,
   Switch,
   Table,
   Tabs,
@@ -42,6 +42,7 @@ import type {
   AdminSystemUserFilters,
   AdminSystemUserFormValues,
   AdminSystemUserLeftTab,
+  AdminHostInvokeResult,
   AdminSystemUserPasswordFormValues,
   AdminSystemUserPendingRow,
   AdminSystemUserRoleFormValues,
@@ -53,13 +54,14 @@ import type {
 } from '../types';
 import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
-import '../styles/admin-system-user-view.css';
 
 const DEFAULT_PAGE_SIZE = 20;
 const RELATION_PAGE_SIZE = 10;
 const NEW_USER_KEY = '__new_user__';
 const NEW_UNIT_KEY = '__new_unit__';
 const NEW_ROLE_KEY = '__new_role__';
+const STRICT_MODE_LIST_CACHE_TTL_MS = 1200;
+const STRICT_MODE_DETAIL_CACHE_TTL_MS = 1200;
 const EMPTY_FILTERS: AdminSystemUserFilters = {
   userName: '',
   loginName: '',
@@ -70,6 +72,22 @@ const EMPTY_FILTERS: AdminSystemUserFilters = {
   userTag: '',
   subUnit: false,
 };
+
+type UserBootstrapCacheEntry = {
+  expiresAt: number;
+  promise?: Promise<AdminHostInvokeResult>;
+  result?: AdminHostInvokeResult;
+};
+
+type TimedInvokeCacheEntry = {
+  expiresAt: number;
+  promise?: Promise<AdminHostInvokeResult>;
+  result?: AdminHostInvokeResult;
+};
+
+const userBootstrapInvokeCache = new Map<string, UserBootstrapCacheEntry>();
+const userDetailInvokeCache = new Map<string, TimedInvokeCacheEntry>();
+const userRelationInvokeCache = new Map<string, TimedInvokeCacheEntry>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -163,6 +181,84 @@ function formatApplyState(value?: string): { text: string; color: string } {
   if (value === 'R') return { text: '已拒绝', color: 'red' };
   if (value === 'T') return { text: '已确认', color: 'green' };
   return { text: value || '未知', color: 'default' };
+}
+
+function readUserBootstrapInvokeCache(
+  key: string,
+  loader: () => Promise<AdminHostInvokeResult>,
+  enabled = true,
+): Promise<AdminHostInvokeResult> {
+  if (!enabled) {
+    return loader();
+  }
+  const now = Date.now();
+  const cached = userBootstrapInvokeCache.get(key);
+  if (cached) {
+    if (cached.result && cached.expiresAt > now) {
+      return Promise.resolve(cached.result);
+    }
+    if (cached.promise) {
+      return cached.promise;
+    }
+    userBootstrapInvokeCache.delete(key);
+  }
+  const promise = loader();
+  userBootstrapInvokeCache.set(key, {
+    expiresAt: now + STRICT_MODE_LIST_CACHE_TTL_MS,
+    promise,
+  });
+  return promise
+    .then((result) => {
+      userBootstrapInvokeCache.set(key, {
+        expiresAt: Date.now() + STRICT_MODE_LIST_CACHE_TTL_MS,
+        result,
+      });
+      return result;
+    })
+    .catch((error) => {
+      userBootstrapInvokeCache.delete(key);
+      throw error;
+    });
+}
+
+function readTimedInvokeCache(
+  cache: Map<string, TimedInvokeCacheEntry>,
+  ttlMs: number,
+  key: string,
+  loader: () => Promise<AdminHostInvokeResult>,
+  enabled = true,
+): Promise<AdminHostInvokeResult> {
+  if (!enabled) {
+    return loader();
+  }
+  const now = Date.now();
+  const cached = cache.get(key);
+  if (cached) {
+    if (cached.result && cached.expiresAt > now) {
+      return Promise.resolve(cached.result);
+    }
+    if (cached.promise) {
+      return cached.promise;
+    }
+    cache.delete(key);
+  }
+  const promise = loader();
+  cache.set(key, {
+    expiresAt: now + ttlMs,
+    promise,
+  });
+  return promise
+    .then((result) => {
+      cache.set(key, {
+        expiresAt: Date.now() + ttlMs,
+        result,
+      });
+      return result;
+    })
+    .catch((error) => {
+      cache.delete(key);
+      throw error;
+    });
 }
 
 function normalizeUser(value: unknown): AdminSystemUserRow | undefined {
@@ -376,14 +472,16 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const [relationTab, setRelationTab] = useState('userUnits');
   const [relationLoading, setRelationLoading] = useState(false);
   const [editingUserKey, setEditingUserKey] = useState('');
-  const [editingPendingKey, setEditingPendingKey] = useState('');
   const [editingUnitKey, setEditingUnitKey] = useState('');
   const [editingRoleKey, setEditingRoleKey] = useState('');
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [passwordUser, setPasswordUser] = useState<AdminSystemUserRow | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
-  const [userForm] = Form.useForm<Record<string, AdminSystemUserFormValues>>();
-  const [pendingForm] = Form.useForm<Record<string, AdminSystemUserApplyFormValues>>();
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [auditUser, setAuditUser] = useState<AdminSystemUserPendingRow | null>(null);
+  const [auditSaving, setAuditSaving] = useState(false);
+  const [userForm] = Form.useForm<AdminSystemUserFormValues>();
+  const [auditForm] = Form.useForm<AdminSystemUserApplyFormValues>();
   const [unitForm] = Form.useForm<Record<string, AdminSystemUserUnitFormValues>>();
   const [roleForm] = Form.useForm<Record<string, AdminSystemUserRoleFormValues>>();
   const [passwordForm] = Form.useForm<AdminSystemUserPasswordFormValues>();
@@ -391,6 +489,8 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const pluginContextRef = useRef(pluginContext);
   const listInFlightKeyRef = useRef('');
   const relationInFlightKeyRef = useRef('');
+  const activeLeftRef = useRef<AdminSystemUserLeftTab>(activeLeft);
+  const selectedUserCodeRef = useRef('');
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
 
@@ -403,36 +503,30 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     );
   }, []);
 
-  const effectiveRows = useMemo(() => {
-    if (editingUserKey === NEW_USER_KEY) {
-      return [
-        {
-          id: NEW_USER_KEY,
-          key: NEW_USER_KEY,
-          userCode: '',
-          userName: '',
-          loginName: '',
-          userStatus: 'T',
-          raw: {},
-        },
-        ...rows,
-      ];
-    }
-    return rows;
-  }, [editingUserKey, rows]);
-
   const selectedStatus = useMemo(
     () => formatUserStatus(selectedUser?.userStatus),
     [selectedUser?.userStatus],
   );
-  const selectedType = useMemo(() => formatUserType(selectedUser?.userType), [selectedUser?.userType]);
+  const selectedType = useMemo(
+    () => formatUserType(selectedUser?.userType),
+    [selectedUser?.userType],
+  );
+  const isUserEditing = Boolean(editingUserKey);
+  const isCreatingUser = editingUserKey === NEW_USER_KEY;
+  const relationLocked = isUserEditing;
+  const showUserRelations = activeLeft === 'O' && Boolean(selectedUser);
+
+  useEffect(() => {
+    selectedUserCodeRef.current = selectedUser?.userCode || '';
+  }, [selectedUser?.userCode]);
 
   const loadList = useCallback(
     async (
-      nextTab = activeLeft,
-      nextFilters = filters,
-      nextPagination = pagination,
+      nextTab: AdminSystemUserLeftTab,
+      nextFilters: AdminSystemUserFilters,
+      nextPagination: AdminListPaginationState,
       force = false,
+      bootstrap = false,
     ) => {
       const requestKey = JSON.stringify({
         nextTab,
@@ -448,28 +542,43 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
           ...(nextFilters.subUnit ? { unitPath: nextFilters.unitCode, unitCode: '' } : {}),
           ...(nextTab !== 'O' ? { applyType: nextTab } : {}),
         };
-        const result = await invoke(nextTab === 'O' ? 'list' : 'refresh', {
-          ...(nextTab !== 'O' ? { scope: 'pendingUsers' } : {}),
-          query,
-          page: {
-            pageNo: nextPagination.current,
-            pageSize: nextPagination.pageSize,
-          },
-        });
+        const result = await readUserBootstrapInvokeCache(
+          requestKey,
+          () =>
+            invoke(nextTab === 'O' ? 'list' : 'refresh', {
+              ...(nextTab !== 'O' ? { scope: 'pendingUsers' } : {}),
+              query,
+              page: {
+                pageNo: nextPagination.current,
+                pageSize: nextPagination.pageSize,
+              },
+            }),
+          bootstrap,
+        );
         if (!result.ok) {
           void message.warning(result.reason ?? '用户列表读取失败。');
           if (nextTab === 'O') setRows([]);
           else setPendingRows([]);
           setTotal(0);
+          if (nextTab === 'O') {
+            setSelectedUser(null);
+            setUserUnits([]);
+            setUserRoles([]);
+          }
           return;
         }
         if (nextTab === 'O') {
           const nextRows = normalizeUsers(result.data);
           setRows(nextRows);
           setTotal(extractTotal(result.data, nextRows.length));
-          if (selectedUser && !nextRows.some((row) => row.userCode === selectedUser.userCode)) {
-            setSelectedUser(null);
-          }
+          setSelectedUser((current) => {
+            if (current && !nextRows.some((row) => row.userCode === current.userCode)) {
+              setUserUnits([]);
+              setUserRoles([]);
+              return null;
+            }
+            return current;
+          });
         } else {
           const nextRows = normalizePendingUsers(result.data);
           setPendingRows(nextRows);
@@ -481,16 +590,23 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         setListLoading(false);
       }
     },
-    [activeLeft, filters, invoke, message, pagination, selectedUser],
+    [invoke, message],
   );
 
   const loadUserDetail = useCallback(
     async (row: AdminSystemUserRow | AdminSystemUserPendingRow) => {
-      const result = await invoke(activeLeft === 'O' ? 'detail' : 'exactQueryUser', {
-        record: row,
-        query: row.loginName ? { loginName: row.loginName } : { userCode: row.userCode },
-        page: { pageNo: 1, pageSize: 1 },
-      });
+      const requestKey = `${activeLeft}:${row.userCode || row.loginName || row.key}`;
+      const result = await readTimedInvokeCache(
+        userDetailInvokeCache,
+        STRICT_MODE_DETAIL_CACHE_TTL_MS,
+        requestKey,
+        () =>
+          invoke(activeLeft === 'O' ? 'detail' : 'exactQueryUser', {
+            record: row,
+            query: row.loginName ? { loginName: row.loginName } : { userCode: row.userCode },
+            page: { pageNo: 1, pageSize: 1 },
+          }),
+      );
       if (!result.ok) {
         setSelectedUser(normalizeUser(row) ?? null);
         void message.warning(result.reason ?? '用户详情读取失败。');
@@ -499,7 +615,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       const detail =
         activeLeft === 'O'
           ? normalizeUser(unwrapPayload(result.data))
-          : normalizeUsers(result.data)[0] ?? normalizeUser(row);
+          : (normalizeUsers(result.data)[0] ?? normalizeUser(row));
       setSelectedUser(detail ?? null);
     },
     [activeLeft, invoke, message],
@@ -512,14 +628,24 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         setUserRoles([]);
         return;
       }
-      const requestKey = `${userCode}:${relationTab}`;
+      const requestKey = `${userCode}`;
       if (!force && relationInFlightKeyRef.current === requestKey) return;
       relationInFlightKeyRef.current = requestKey;
       setRelationLoading(true);
       try {
         const [unitResult, roleResult] = await Promise.all([
-          invoke('list', { scope: 'userUnits', record: { userCode } }),
-          invoke('list', { scope: 'userRoles', record: { userCode } }),
+          readTimedInvokeCache(
+            userRelationInvokeCache,
+            STRICT_MODE_DETAIL_CACHE_TTL_MS,
+            `${userCode}:userUnits`,
+            () => invoke('list', { scope: 'userUnits', record: { userCode } }),
+          ),
+          readTimedInvokeCache(
+            userRelationInvokeCache,
+            STRICT_MODE_DETAIL_CACHE_TTL_MS,
+            `${userCode}:userRoles`,
+            () => invoke('list', { scope: 'userRoles', record: { userCode } }),
+          ),
         ]);
         if (unitResult.ok) setUserUnits(normalizeUserUnits(unitResult.data));
         else void message.warning(unitResult.reason ?? '用户机构读取失败。');
@@ -530,11 +656,14 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         setRelationLoading(false);
       }
     },
-    [activeLeft, invoke, message, relationTab],
+    [activeLeft, invoke, message],
   );
 
   const selectUser = useCallback(
     async (row: AdminSystemUserRow | AdminSystemUserPendingRow) => {
+      if (activeLeft === 'O' && row.userCode && selectedUserCodeRef.current === row.userCode) {
+        return;
+      }
       await loadUserDetail(row);
       if (activeLeft === 'O' && row.userCode) {
         await loadRelations(row.userCode, true);
@@ -542,6 +671,31 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     },
     [activeLeft, loadRelations, loadUserDetail],
   );
+
+  useEffect(() => {
+    if (activeLeft !== 'O' || editingUserKey || selectedUser || rows.length === 0) {
+      return;
+    }
+    const firstRow = rows[0];
+    if (firstRow) {
+      void selectUser(firstRow);
+    }
+  }, [activeLeft, editingUserKey, rows, selectedUser, selectUser]);
+
+  useEffect(() => {
+    const previousActiveLeft = activeLeftRef.current;
+    activeLeftRef.current = activeLeft;
+    if (activeLeft === 'O') {
+      if (previousActiveLeft !== 'O' && selectedUser?.userCode && !editingUserKey) {
+        void loadRelations(selectedUser.userCode, true);
+      }
+      return;
+    }
+    setRelationTab('userUnits');
+    setUserUnits([]);
+    setUserRoles([]);
+    setRelationLoading(false);
+  }, [activeLeft, editingUserKey, loadRelations, selectedUser?.userCode]);
 
   const applyFilters = useCallback(() => {
     const nextPagination = { current: 1, pageSize: pagination.pageSize };
@@ -560,29 +714,30 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
 
   const startCreateUser = useCallback(() => {
     setEditingUserKey(NEW_USER_KEY);
+    setSelectedUser(null);
+    setUserUnits([]);
+    setUserRoles([]);
     userForm.setFieldsValue({
-      [NEW_USER_KEY]: {
-        loginName: '',
-        userName: '',
-        unitCode: '',
-        userStation: '',
-        userRank: '',
-        postRank: '',
-        phoneNumber: '',
-        emailId: '',
-        jobNumber: '',
-        userOrder: undefined,
-        userTag: '',
-        newPassword: randomPassword(),
-        userStatus: true,
-      },
+      loginName: '',
+      userName: '',
+      unitCode: '',
+      userStation: '',
+      userRank: '',
+      postRank: '',
+      relType: '',
+      phoneNumber: '',
+      emailId: '',
+      jobNumber: '',
+      userOrder: undefined,
+      userTag: '',
+      userStatus: true,
     });
   }, [userForm]);
 
   const startEditUser = useCallback(
     (row: AdminSystemUserRow) => {
       setEditingUserKey(row.key);
-      userForm.setFieldsValue({ [row.key]: buildUserValues(row) });
+      userForm.setFieldsValue(buildUserValues(row));
     },
     [userForm],
   );
@@ -590,14 +745,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const cancelUserEdit = useCallback(() => {
     setEditingUserKey('');
     userForm.resetFields();
-  }, [userForm]);
+    if (selectedUser) {
+      userForm.setFieldsValue(buildUserValues(selectedUser));
+      return;
+    }
+    void loadList(activeLeft, filters, pagination, true);
+  }, [activeLeft, filters, loadList, pagination, selectedUser, userForm]);
 
   const saveUser = useCallback(
-    async (row: AdminSystemUserRow) => {
-      const values = (await userForm.validateFields())[row.key];
-      if (!values) return;
-      const result = await invoke(row.key === NEW_USER_KEY ? 'create' : 'update', {
-        record: buildUserPayload(values, row.key === NEW_USER_KEY ? null : row),
+    async (baseUser: AdminSystemUserRow | null) => {
+      const values = await userForm.validateFields();
+      const result = await invoke(editingUserKey === NEW_USER_KEY ? 'create' : 'update', {
+        record: buildUserPayload(values, editingUserKey === NEW_USER_KEY ? null : baseUser),
       });
       if (!result.ok) {
         void message.error(result.reason ?? '用户保存失败。');
@@ -607,7 +766,17 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       cancelUserEdit();
       await loadList(activeLeft, filters, pagination, true);
     },
-    [activeLeft, cancelUserEdit, filters, invoke, loadList, message, pagination, userForm],
+    [
+      activeLeft,
+      cancelUserEdit,
+      editingUserKey,
+      filters,
+      invoke,
+      loadList,
+      message,
+      pagination,
+      userForm,
+    ],
   );
 
   const deleteUser = useCallback(
@@ -626,31 +795,38 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
 
   const startAudit = useCallback(
     (row: AdminSystemUserPendingRow) => {
-      setEditingPendingKey(row.key);
-      pendingForm.setFieldsValue({
-        [row.key]: {
-          isAccept: true,
-          unitCode: row.unitCode || '',
-          userStation: row.userStation || '',
-          userRank: row.userRank || '',
-          approveRemark: '',
-        },
+      setAuditUser(row);
+      setAuditModalOpen(true);
+      auditForm.setFieldsValue({
+        isAccept: true,
+        unitCode: row.unitCode || '',
+        userStation: row.userStation || '',
+        userRank: row.userRank || '',
+        approveRemark: '',
       });
     },
-    [pendingForm],
+    [auditForm],
   );
 
-  const saveAudit = useCallback(
-    async (row: AdminSystemUserPendingRow) => {
-      const values = (await pendingForm.validateFields())[row.key];
-      if (!values) return;
+  const closeAuditModal = useCallback(() => {
+    setAuditModalOpen(false);
+    setAuditUser(null);
+    setAuditSaving(false);
+    auditForm.resetFields();
+  }, [auditForm]);
+
+  const saveAudit = useCallback(async () => {
+    if (!auditUser) return;
+    try {
+      setAuditSaving(true);
+      const values = await auditForm.validateFields();
       const action = values.isAccept ? 'acceptUserApply' : 'rejectUserApply';
       const result = await invoke(action, {
         record: {
-          ...(row.raw ?? {}),
-          userCode: row.userCode,
-          userName: row.userName,
-          unitCode: values.unitCode || row.unitCode,
+          ...(auditUser.raw ?? {}),
+          userCode: auditUser.userCode,
+          userName: auditUser.userName,
+          unitCode: values.unitCode || auditUser.unitCode,
           userStation: values.userStation || '',
           userRank: values.userRank || '',
           approveRemark: values.approveRemark || '',
@@ -662,11 +838,22 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         return;
       }
       void message.success(result.reason ?? (values.isAccept ? '已同意' : '已拒绝'));
-      setEditingPendingKey('');
+      closeAuditModal();
       await loadList(activeLeft, filters, pagination, true);
-    },
-    [activeLeft, filters, invoke, loadList, message, pagination, pendingForm],
-  );
+    } finally {
+      setAuditSaving(false);
+    }
+  }, [
+    activeLeft,
+    auditForm,
+    auditUser,
+    closeAuditModal,
+    filters,
+    invoke,
+    loadList,
+    message,
+    pagination,
+  ]);
 
   const revokeInvite = useCallback(
     async (row: AdminSystemUserPendingRow) => {
@@ -682,6 +869,10 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   );
 
   const startCreateUnit = useCallback(() => {
+    if (relationLocked) {
+      void message.warning('请先保存或取消当前用户编辑，再维护用户机构。');
+      return;
+    }
     if (!selectedUser?.userCode) return;
     setEditingUnitKey(NEW_UNIT_KEY);
     unitForm.setFieldsValue({
@@ -695,10 +886,14 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         rankMemo: '',
       },
     });
-  }, [selectedUser?.userCode, unitForm]);
+  }, [message, relationLocked, selectedUser?.userCode, unitForm]);
 
   const startEditUnit = useCallback(
     (row: AdminSystemUserUnitRow) => {
+      if (relationLocked) {
+        void message.warning('请先保存或取消当前用户编辑，再维护用户机构。');
+        return;
+      }
       setEditingUnitKey(row.key);
       unitForm.setFieldsValue({
         [row.key]: {
@@ -712,7 +907,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         },
       });
     },
-    [unitForm],
+    [message, relationLocked, unitForm],
   );
 
   const saveUnit = useCallback(
@@ -722,7 +917,11 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       if (!values) return;
       const result = await invoke(row.key === NEW_UNIT_KEY ? 'create' : 'update', {
         scope: 'userUnits',
-        record: buildUnitPayload(selectedUser.userCode, values, row.key === NEW_UNIT_KEY ? null : row),
+        record: buildUnitPayload(
+          selectedUser.userCode,
+          values,
+          row.key === NEW_UNIT_KEY ? null : row,
+        ),
       });
       if (!result.ok) {
         void message.error(result.reason ?? '用户机构保存失败。');
@@ -751,15 +950,23 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   );
 
   const startCreateRole = useCallback(() => {
+    if (relationLocked) {
+      void message.warning('请先保存或取消当前用户编辑，再维护用户角色。');
+      return;
+    }
     if (!selectedUser?.userCode) return;
     setEditingRoleKey(NEW_ROLE_KEY);
     roleForm.setFieldsValue({
       [NEW_ROLE_KEY]: { roleCode: '', obtainDate: '', secedeDate: '', changeDesc: '' },
     });
-  }, [roleForm, selectedUser?.userCode]);
+  }, [message, relationLocked, roleForm, selectedUser?.userCode]);
 
   const startEditRole = useCallback(
     (row: AdminSystemUserRoleRow) => {
+      if (relationLocked) {
+        void message.warning('请先保存或取消当前用户编辑，再维护用户角色。');
+        return;
+      }
       setEditingRoleKey(row.key);
       roleForm.setFieldsValue({
         [row.key]: {
@@ -770,7 +977,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         },
       });
     },
-    [roleForm],
+    [message, relationLocked, roleForm],
   );
 
   const saveRole = useCallback(
@@ -780,7 +987,11 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       if (!values) return;
       const result = await invoke(row.key === NEW_ROLE_KEY ? 'create' : 'update', {
         scope: 'userRoles',
-        record: buildRolePayload(selectedUser.userCode, values, row.key === NEW_ROLE_KEY ? null : row),
+        record: buildRolePayload(
+          selectedUser.userCode,
+          values,
+          row.key === NEW_ROLE_KEY ? null : row,
+        ),
       });
       if (!result.ok) {
         void message.error(result.reason ?? '用户角色保存失败。');
@@ -848,268 +1059,95 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '姓名',
         dataIndex: 'userName',
-        width: 120,
-        render: (value, row) =>
-          editingUserKey === row.key ? (
-            <Form.Item name={[row.key, 'userName']} rules={[{ required: true, message: '请输入姓名' }]}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            value || '-'
-          ),
+        ellipsis: true,
+        render: (value) => value || '-',
       },
       {
         title: '登录名',
         dataIndex: 'loginName',
-        width: 130,
-        render: (value, row) =>
-          editingUserKey === row.key ? (
-            <Form.Item name={[row.key, 'loginName']} rules={[{ required: true, message: '请输入登录名' }]}>
-              <Input size="small" disabled={row.key !== NEW_USER_KEY} />
-            </Form.Item>
-          ) : (
-            value || '-'
-          ),
-      },
-      {
-        title: '主机构',
-        dataIndex: 'unitCode',
-        width: 180,
-        render: (_, row) =>
-          editingUserKey === row.key && row.key === NEW_USER_KEY ? (
-            <Form.Item name={[row.key, 'unitCode']} rules={[{ required: true, message: '请选择主机构' }]}>
-              <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} size="small" />
-            </Form.Item>
-          ) : (
-            pickString(row.raw, 'unitName') || pickString(row.raw, 'unitCode') || '-'
-          ),
-      },
-      {
-        title: '岗位',
-        dataIndex: 'userStation',
-        width: 120,
-        render: (_, row) =>
-          editingUserKey === row.key && row.key === NEW_USER_KEY ? (
-            <Form.Item name={[row.key, 'userStation']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" size="small" />
-            </Form.Item>
-          ) : (
-            pickString(row.raw, 'userStationText') || '-'
-          ),
-      },
-      {
-        title: '职务',
-        dataIndex: 'userRank',
-        width: 120,
-        render: (_, row) =>
-          editingUserKey === row.key && row.key === NEW_USER_KEY ? (
-            <Form.Item name={[row.key, 'userRank']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" size="small" />
-            </Form.Item>
-          ) : (
-            pickString(row.raw, 'userRankText') || '-'
-          ),
+        ellipsis: true,
+        render: (value) => value || '-',
       },
       {
         title: '手机',
         dataIndex: 'phoneNumber',
-        width: 120,
-        render: (value, row) =>
-          editingUserKey === row.key ? (
-            <Form.Item name={[row.key, 'phoneNumber']}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            value || '-'
-          ),
+        ellipsis: true,
+        render: (value) => value || '-',
       },
       {
         title: '邮箱',
         dataIndex: 'emailId',
-        width: 170,
-        render: (value, row) =>
-          editingUserKey === row.key ? (
-            <Form.Item name={[row.key, 'emailId']}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            value || '-'
-          ),
+        ellipsis: true,
+        render: (value) => value || '-',
       },
       {
-        title: '密码',
-        dataIndex: 'newPassword',
-        width: 130,
-        render: (_, row) =>
-          editingUserKey === row.key && row.key === NEW_USER_KEY ? (
-            <Form.Item name={[row.key, 'newPassword']} rules={[{ required: true, message: '请输入密码' }]}>
-              <Input.Password size="small" />
-            </Form.Item>
-          ) : (
-            '-'
-          ),
-      },
-      {
-        title: '启用',
+        title: '状态',
         dataIndex: 'userStatus',
-        width: 80,
-        render: (value, row) =>
-          editingUserKey === row.key ? (
-            <Form.Item name={[row.key, 'userStatus']} valuePropName="checked">
-              <Switch size="small" />
-            </Form.Item>
-          ) : (
-            <Tag color={formatUserStatus(String(value || '')).color}>
-              {formatUserStatus(String(value || '')).text}
-            </Tag>
-          ),
+        ellipsis: true,
+        render: (value) => {
+          const status = formatUserStatus(String(value || ''));
+          return <Tag color={status.color}>{status.text}</Tag>;
+        },
       },
       {
         title: '操作',
         key: 'operation',
-        fixed: 'right',
-        width: 150,
+        width: 70,
         className: 'admin-table__actions-cell',
-        render: (_, row) =>
-          editingUserKey === row.key ? (
-            <span className="admin-table__actions">
-              <Tooltip title="保存">
-                <Button size="small" className="admin-icon-button" icon={<Save size={14} />} onClick={() => void saveUser(row)} />
-              </Tooltip>
-              <Tooltip title="取消">
-                <Button size="small" className="admin-icon-button" icon={<X size={14} />} onClick={cancelUserEdit} />
-              </Tooltip>
-            </span>
-          ) : (
-            <span className="admin-table__actions">
-              <Tooltip title="修改用户">
-                <Button size="small" className="admin-icon-button" icon={<Pencil size={14} />} disabled={Boolean(editingUserKey)} onClick={() => startEditUser(row)} />
-              </Tooltip>
-              <Tooltip title="重置密码">
-                <Button size="small" className="admin-icon-button" icon={<KeyRound size={14} />} disabled={Boolean(editingUserKey)} onClick={() => openPasswordModal(row)} />
-              </Tooltip>
-              <Tooltip title="删除用户">
-                <Popconfirm title={`删除用户（${row.userName || row.loginName || row.userCode}）？`} onConfirm={() => void deleteUser(row)}>
-                  <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} disabled={Boolean(editingUserKey)} />
-                </Popconfirm>
-              </Tooltip>
-            </span>
-          ),
+        render: (_, row) => (
+          <span className="admin-table__actions">
+            <Tooltip title="重置密码">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                icon={<KeyRound size={14} />}
+                disabled={Boolean(editingUserKey)}
+                onClick={() => openPasswordModal(row)}
+              />
+            </Tooltip>
+            <Tooltip title="删除用户">
+              <Popconfirm
+                title={`删除用户（${row.userName || row.loginName || row.userCode || ''}）？`}
+                onConfirm={() => void deleteUser(row)}
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  icon={<Trash2 size={14} />}
+                  disabled={Boolean(editingUserKey)}
+                />
+              </Popconfirm>
+            </Tooltip>
+          </span>
+        ),
       },
     ],
-    [
-      cancelUserEdit,
-      deleteUser,
-      editingUserKey,
-      openPasswordModal,
-      pageModule,
-      pluginContext,
-      saveUser,
-      startEditUser,
-      userForm,
-    ],
+    [deleteUser, editingUserKey, openPasswordModal, startEditUser],
   );
 
   const pendingColumns = useMemo<TableColumnsType<AdminSystemUserPendingRow>>(
     () => [
-      { title: '用户ID', dataIndex: 'userCode', width: 120, render: (value) => value || '-' },
-      { title: '姓名', dataIndex: 'userName', width: 120, render: (value) => value || '-' },
-      { title: '登录名', dataIndex: 'loginName', width: 130, render: (value) => value || '-' },
-      { title: '部门', dataIndex: 'unitName', width: 160, render: (value) => value || '-' },
-      {
-        title: '回复',
-        dataIndex: 'isAccept',
-        width: 110,
-        render: (_, row) =>
-          editingPendingKey === row.key ? (
-            <Form.Item name={[row.key, 'isAccept']} rules={[{ required: true }]}>
-              <Select
-                size="small"
-                options={[
-                  { value: true, label: '同意' },
-                  { value: false, label: '拒绝' },
-                ]}
-              />
-            </Form.Item>
-          ) : (
-            <Tag color={formatApplyState(row.applyState).color}>{formatApplyState(row.applyState).text}</Tag>
-          ),
-      },
-      {
-        title: '机构',
-        dataIndex: 'unitCode',
-        width: 180,
-        render: (_, row) =>
-          editingPendingKey === row.key ? (
-            <Form.Item name={[row.key, 'unitCode']}>
-              <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} size="small" />
-            </Form.Item>
-          ) : (
-            row.unitName || row.unitCode || '-'
-          ),
-      },
-      {
-        title: '岗位',
-        dataIndex: 'userStation',
-        width: 120,
-        render: (_, row) =>
-          editingPendingKey === row.key ? (
-            <Form.Item name={[row.key, 'userStation']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" size="small" />
-            </Form.Item>
-          ) : (
-            row.userStationText || row.userStation || '-'
-          ),
-      },
-      {
-        title: '职务',
-        dataIndex: 'userRank',
-        width: 120,
-        render: (_, row) =>
-          editingPendingKey === row.key ? (
-            <Form.Item name={[row.key, 'userRank']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" size="small" />
-            </Form.Item>
-          ) : (
-            row.userRankText || row.userRank || '-'
-          ),
-      },
-      {
-        title: '理由',
-        dataIndex: 'approveRemark',
-        width: 160,
-        render: (_, row) =>
-          editingPendingKey === row.key ? (
-            <Form.Item name={[row.key, 'approveRemark']}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            '-'
-          ),
-      },
+      { title: '用户ID', dataIndex: 'userCode', ellipsis: true, render: (value) => value || '-' },
+      { title: '姓名', dataIndex: 'userName', ellipsis: true, render: (value) => value || '-' },
+      { title: '登录名', dataIndex: 'loginName', ellipsis: true, render: (value) => value || '-' },
+      { title: '部门', dataIndex: 'unitName', ellipsis: true, render: (value) => value || '-' },
       {
         title: '操作',
         key: 'operation',
         fixed: 'right',
-        width: 96,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) => {
-          if (editingPendingKey === row.key) {
-            return (
-              <span className="admin-table__actions">
-                <Tooltip title="保存">
-                  <Button size="small" className="admin-icon-button" icon={<Save size={14} />} onClick={() => void saveAudit(row)} />
-                </Tooltip>
-                <Tooltip title="取消">
-                  <Button size="small" className="admin-icon-button" icon={<X size={14} />} onClick={() => setEditingPendingKey('')} />
-                </Tooltip>
-              </span>
-            );
-          }
           if (activeLeft === 'U') {
             return (
               <Tooltip title="审核加入">
-                <Button size="small" className="admin-icon-button" icon={<Check size={14} />} disabled={Boolean(editingPendingKey)} onClick={() => startAudit(row)} />
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<Check size={14} />}
+                  onClick={() => startAudit(row)}
+                />
               </Tooltip>
             );
           }
@@ -1117,23 +1155,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             <Tag color="red">已拒绝</Tag>
           ) : (
             <Tooltip title="撤销邀请">
-              <Popconfirm title={`撤销邀请（${row.userName || row.userCode}）加入？`} onConfirm={() => void revokeInvite(row)}>
-                <Button size="small" className="admin-icon-button" icon={<Undo2 size={14} />} disabled={Boolean(editingPendingKey)} />
+              <Popconfirm
+                title={`撤销邀请（${row.userName || row.userCode}）加入？`}
+                onConfirm={() => void revokeInvite(row)}
+              >
+                <Button size="small" className="admin-icon-button" icon={<Undo2 size={14} />} />
               </Popconfirm>
             </Tooltip>
           );
         },
       },
     ],
-    [
-      activeLeft,
-      editingPendingKey,
-      pageModule,
-      pluginContext,
-      revokeInvite,
-      saveAudit,
-      startAudit,
-    ],
+    [activeLeft, pluginContext, revokeInvite, startAudit],
   );
 
   const unitRows = useMemo(() => {
@@ -1172,22 +1205,28 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '机构',
         dataIndex: 'unitName',
-        width: 190,
+        ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
-            <Form.Item name={[row.key, 'unitCode']} rules={[{ required: true, message: '请选择机构' }]}>
-              <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} size="small" disabled={row.key !== NEW_UNIT_KEY} />
+            <Form.Item
+              name={[row.key, 'unitCode']}
+              rules={[{ required: true, message: '请选择机构' }]}
+            >
+              <AdminUnitsBlock
+                pluginContext={pluginContext}
+                pageModule={pageModule}
+                size="small"
+                disabled={row.key !== NEW_UNIT_KEY}
+              />
             </Form.Item>
           ) : (
-            <Tooltip title={row.unitPathName || value || row.unitCode || '-'}>
-              <span>{value || row.unitCode || '-'}</span>
-            </Tooltip>
+            value || row.unitCode || '-'
           ),
       },
       {
         title: '岗位',
         dataIndex: 'userStationText',
-        width: 120,
+        ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
             <Form.Item name={[row.key, 'userStation']}>
@@ -1200,7 +1239,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '职务',
         dataIndex: 'userRankText',
-        width: 120,
+        ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
             <Form.Item name={[row.key, 'userRank']}>
@@ -1213,7 +1252,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '职级',
         dataIndex: 'userPostText',
-        width: 120,
+        ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
             <Form.Item name={[row.key, 'postRank']}>
@@ -1226,7 +1265,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '关系',
         dataIndex: 'relTypeText',
-        width: 120,
+        ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
             <Form.Item name={[row.key, 'relType']}>
@@ -1239,39 +1278,64 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '排序',
         dataIndex: 'userOrder',
-        width: 90,
+        ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
             <Form.Item name={[row.key, 'userOrder']}>
               <InputNumber size="small" min={1} />
             </Form.Item>
           ) : (
-            value ?? '-'
+            (value ?? '-')
           ),
       },
       {
         title: '操作',
         key: 'operation',
-        width: 96,
+        width: 80,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           editingUnitKey === row.key ? (
             <span className="admin-table__actions">
               <Tooltip title="保存">
-                <Button size="small" className="admin-icon-button" icon={<Save size={14} />} onClick={() => void saveUnit(row)} />
+                <Button
+                  size="small"
+                  className="admin-icon-button admin-relation-action-button"
+                  icon={<Save size={14} />}
+                  onClick={() => void saveUnit(row)}
+                />
               </Tooltip>
               <Tooltip title="取消">
-                <Button size="small" className="admin-icon-button" icon={<X size={14} />} onClick={() => setEditingUnitKey('')} />
+                <Button
+                  size="small"
+                  className="admin-icon-button admin-relation-action-button"
+                  icon={<X size={14} />}
+                  onClick={() => setEditingUnitKey('')}
+                />
               </Tooltip>
             </span>
           ) : (
             <span className="admin-table__actions">
               <Tooltip title="修改机构关系">
-                <Button size="small" className="admin-icon-button" icon={<Pencil size={14} />} disabled={Boolean(editingUnitKey)} onClick={() => startEditUnit(row)} />
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<Pencil size={14} />}
+                  disabled={Boolean(editingUnitKey)}
+                  onClick={() => startEditUnit(row)}
+                />
               </Tooltip>
               <Tooltip title="删除机构关系">
-                <Popconfirm title={`删除用户机构（${row.unitName || row.unitCode}）？`} onConfirm={() => void deleteUnit(row)}>
-                  <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} disabled={Boolean(editingUnitKey) || userUnits.length <= 1} />
+                <Popconfirm
+                  title={`删除用户机构（${row.unitName || row.unitCode}）？`}
+                  onConfirm={() => void deleteUnit(row)}
+                >
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                    icon={<Trash2 size={14} />}
+                    disabled={Boolean(editingUnitKey) || userUnits.length <= 1}
+                  />
                 </Popconfirm>
               </Tooltip>
             </span>
@@ -1294,11 +1358,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '角色',
         dataIndex: 'roleName',
-        width: 220,
+        ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
-            <Form.Item name={[row.key, 'roleCode']} rules={[{ required: true, message: '请选择角色' }]}>
-              <AdminRolesBlock pluginContext={pluginContext} size="small" disabled={row.key !== NEW_ROLE_KEY} />
+            <Form.Item
+              name={[row.key, 'roleCode']}
+              rules={[{ required: true, message: '请选择角色' }]}
+            >
+              <AdminRolesBlock
+                pluginContext={pluginContext}
+                size="small"
+                disabled={row.key !== NEW_ROLE_KEY}
+              />
             </Form.Item>
           ) : (
             value || row.roleCode || '-'
@@ -1307,13 +1378,13 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '编码',
         dataIndex: 'roleCode',
-        width: 140,
+        ellipsis: true,
         render: (value) => value || '-',
       },
       {
         title: '生效日期',
         dataIndex: 'obtainDate',
-        width: 140,
+        ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
             <Form.Item name={[row.key, 'obtainDate']}>
@@ -1326,7 +1397,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '失效日期',
         dataIndex: 'secedeDate',
-        width: 140,
+        ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
             <Form.Item name={[row.key, 'secedeDate']}>
@@ -1339,6 +1410,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '描述',
         dataIndex: 'changeDesc',
+        ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
             <Form.Item name={[row.key, 'changeDesc']}>
@@ -1351,26 +1423,51 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       {
         title: '操作',
         key: 'operation',
-        width: 96,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           editingRoleKey === row.key ? (
             <span className="admin-table__actions">
               <Tooltip title="保存">
-                <Button size="small" className="admin-icon-button" icon={<Save size={14} />} onClick={() => void saveRole(row)} />
+                <Button
+                  size="small"
+                  className="admin-icon-button admin-relation-action-button"
+                  icon={<Save size={14} />}
+                  onClick={() => void saveRole(row)}
+                />
               </Tooltip>
               <Tooltip title="取消">
-                <Button size="small" className="admin-icon-button" icon={<X size={14} />} onClick={() => setEditingRoleKey('')} />
+                <Button
+                  size="small"
+                  className="admin-icon-button admin-relation-action-button"
+                  icon={<X size={14} />}
+                  onClick={() => setEditingRoleKey('')}
+                />
               </Tooltip>
             </span>
           ) : (
             <span className="admin-table__actions">
               <Tooltip title="修改角色关系">
-                <Button size="small" className="admin-icon-button" icon={<Pencil size={14} />} disabled={Boolean(editingRoleKey)} onClick={() => startEditRole(row)} />
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<Pencil size={14} />}
+                  disabled={Boolean(editingRoleKey)}
+                  onClick={() => startEditRole(row)}
+                />
               </Tooltip>
               <Tooltip title="删除角色关系">
-                <Popconfirm title={`删除用户角色（${row.roleName || row.roleCode}）？`} onConfirm={() => void deleteRole(row)}>
-                  <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} disabled={Boolean(editingRoleKey)} />
+                <Popconfirm
+                  title={`删除用户角色（${row.roleName || row.roleCode}）？`}
+                  onConfirm={() => void deleteRole(row)}
+                >
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                    icon={<Trash2 size={14} />}
+                    disabled={Boolean(editingRoleKey)}
+                  />
                 </Popconfirm>
               </Tooltip>
             </span>
@@ -1387,53 +1484,77 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     setUserUnits([]);
     setUserRoles([]);
     setEditingUserKey('');
-    setEditingPendingKey('');
-    void loadList(activeLeft, filters, nextPagination, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLeft, pageModule.hostNamespace, pageModule.viewId]);
+    setPasswordModalOpen(false);
+    setPasswordUser(null);
+    closeAuditModal();
+    userForm.resetFields();
+    void loadList(activeLeft, filters, nextPagination, true, true);
+  }, [
+    activeLeft,
+    closeAuditModal,
+    filters,
+    loadList,
+    pageModule.hostNamespace,
+    pageModule.viewId,
+    userForm,
+  ]);
 
   useEffect(() => {
-    if (activeLeft === 'O' && selectedUser?.userCode) {
-      void loadRelations(selectedUser.userCode, true);
+    if (editingUserKey === NEW_USER_KEY) {
+      userForm.setFieldsValue({
+        loginName: '',
+        userName: '',
+        unitCode: '',
+        userStation: '',
+        userRank: '',
+        postRank: '',
+        relType: '',
+        phoneNumber: '',
+        emailId: '',
+        jobNumber: '',
+        userOrder: undefined,
+        userTag: '',
+        userStatus: true,
+      });
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedUser?.userCode]);
+    if (selectedUser) {
+      userForm.setFieldsValue(buildUserValues(selectedUser));
+      return;
+    }
+    userForm.resetFields();
+  }, [editingUserKey, selectedUser, userForm]);
 
-  const relationExtra = selectedUser ? (
+  const relationExtra = showUserRelations ? (
     <div className="admin-menu-tools">
-      <Tooltip title="新增用户机构">
-        <Button
-          size="small"
-          className="admin-icon-button"
-          icon={<Plus size={14} />}
-          disabled={relationTab !== 'userUnits' || Boolean(editingUnitKey)}
-          onClick={startCreateUnit}
-        />
-      </Tooltip>
-      <Tooltip title="新增用户角色">
-        <Button
-          size="small"
-          className="admin-icon-button"
-          icon={<Plus size={14} />}
-          disabled={relationTab !== 'userRoles' || Boolean(editingRoleKey)}
-          onClick={startCreateRole}
-        />
-      </Tooltip>
-      <Tooltip title="刷新关系">
-        <Button
-          size="small"
-          className="admin-icon-button"
-          icon={<RefreshCw size={14} />}
-          onClick={() => selectedUser.userCode && void loadRelations(selectedUser.userCode, true)}
-        />
-      </Tooltip>
+      {relationTab === 'userUnits' ? (
+        <Tooltip title="新增用户机构">
+          <Button
+            size="small"
+            className="admin-icon-button"
+            icon={<Plus size={14} />}
+            disabled={relationLocked || Boolean(editingUnitKey)}
+            onClick={startCreateUnit}
+          />
+        </Tooltip>
+      ) : (
+        <Tooltip title="新增用户角色">
+          <Button
+            size="small"
+            className="admin-icon-button"
+            icon={<Plus size={14} />}
+            disabled={relationLocked || Boolean(editingRoleKey)}
+            onClick={startCreateRole}
+          />
+        </Tooltip>
+      )}
     </div>
   ) : null;
 
   return (
-    <section className="admin-page admin-management-page admin-system-user-page">
-      <AdminSplitPane className="admin-system-user-page__split" defaultLeftWidth={640}>
-        <div className="admin-catalog-list admin-system-user-page__left">
+    <section className="admin-page admin-management-page">
+      <AdminSplitPane>
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>用户管理</span>
             <div className="admin-menu-tools">
@@ -1444,14 +1565,6 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                   icon={<Plus size={14} />}
                   disabled={activeLeft !== 'O' || Boolean(editingUserKey)}
                   onClick={startCreateUser}
-                />
-              </Tooltip>
-              <Tooltip title="刷新">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void loadList(activeLeft, filters, pagination, true)}
                 />
               </Tooltip>
             </div>
@@ -1465,13 +1578,15 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             ]}
             onChange={(key) => setActiveLeft(key as AdminSystemUserLeftTab)}
           />
-          <div className="admin-params-list admin-system-user-page__filters">
+          <div className="admin-params-list">
             <Input
               allowClear
               size="small"
               placeholder="按姓名搜索"
               value={filtersDraft.userName}
-              onChange={(event) => setFiltersDraft((previous) => ({ ...previous, userName: event.target.value }))}
+              onChange={(event) =>
+                setFiltersDraft((previous) => ({ ...previous, userName: event.target.value }))
+              }
               onPressEnter={applyFilters}
             />
             <Input
@@ -1479,8 +1594,9 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               size="small"
               placeholder="按登录名搜索"
               value={filtersDraft.loginName}
-              disabled={activeLeft !== 'O'}
-              onChange={(event) => setFiltersDraft((previous) => ({ ...previous, loginName: event.target.value }))}
+              onChange={(event) =>
+                setFiltersDraft((previous) => ({ ...previous, loginName: event.target.value }))
+              }
               onPressEnter={applyFilters}
             />
             <Input
@@ -1488,58 +1604,71 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               size="small"
               placeholder="按手机搜索"
               value={filtersDraft.phoneNumber}
-              disabled={activeLeft !== 'O'}
-              onChange={(event) => setFiltersDraft((previous) => ({ ...previous, phoneNumber: event.target.value }))}
+              onChange={(event) =>
+                setFiltersDraft((previous) => ({ ...previous, phoneNumber: event.target.value }))
+              }
               onPressEnter={applyFilters}
             />
             <AdminUnitsBlock
               pluginContext={pluginContext}
               pageModule={pageModule}
               size="small"
-              placeholder="部门"
+              placeholder="按部门搜索"
               value={filtersDraft.unitCode}
-              onChange={(value) => setFiltersDraft((previous) => ({ ...previous, unitCode: String(value ?? '') }))}
+              onChange={(value) =>
+                setFiltersDraft((previous) => ({ ...previous, unitCode: String(value ?? '') }))
+              }
             />
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="ST"
               size="small"
-              placeholder="岗位"
+              placeholder="按岗位搜索"
               value={filtersDraft.userStation}
-              disabled={activeLeft !== 'O'}
-              onChange={(value) => setFiltersDraft((previous) => ({ ...previous, userStation: value }))}
+              onChange={(value) =>
+                setFiltersDraft((previous) => ({ ...previous, userStation: value }))
+              }
             />
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="RT"
               size="small"
-              placeholder="职务"
+              placeholder="按职务搜索"
               value={filtersDraft.userRank}
-              disabled={activeLeft !== 'O'}
-              onChange={(value) => setFiltersDraft((previous) => ({ ...previous, userRank: value }))}
-            />
-            <Input
-              allowClear
-              size="small"
-              placeholder="按标签搜索"
-              value={filtersDraft.userTag}
-              disabled={activeLeft !== 'O'}
-              onChange={(event) => setFiltersDraft((previous) => ({ ...previous, userTag: event.target.value }))}
-              onPressEnter={applyFilters}
+              onChange={(value) =>
+                setFiltersDraft((previous) => ({ ...previous, userRank: value }))
+              }
             />
             <Checkbox
               checked={filtersDraft.subUnit}
-              disabled={activeLeft !== 'O' || !filtersDraft.unitCode}
-              onChange={(event) => setFiltersDraft((previous) => ({ ...previous, subUnit: event.target.checked }))}
+              disabled={!filtersDraft.unitCode}
+              onChange={(event) =>
+                setFiltersDraft((previous) => ({ ...previous, subUnit: event.target.checked }))
+              }
             >
               包含下级部门
             </Checkbox>
             <div className="admin-params__actions">
               <Tooltip title="搜索">
-                <Button size="small" type="primary" className="admin-icon-button" icon={<Search size={14} />} onClick={applyFilters} />
+                <Button
+                  size="small"
+                  type="primary"
+                  className="admin-icon-button"
+                  icon={<Search size={14} />}
+                  onClick={applyFilters}
+                >
+                  搜索
+                </Button>
               </Tooltip>
               <Tooltip title="重置">
-                <Button size="small" className="admin-icon-button" icon={<RotateCcw size={14} />} onClick={resetFilters} />
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<RotateCcw size={14} />}
+                  onClick={resetFilters}
+                >
+                  重置
+                </Button>
               </Tooltip>
             </div>
           </div>
@@ -1554,177 +1683,400 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
           >
             {(paginationConfig) =>
               activeLeft === 'O' ? (
-                <Form form={userForm} component={false}>
-                  <Table<AdminSystemUserRow>
-                    className="admin-table--compact admin-system-user-page__table"
-                    size="small"
-                    rowKey="key"
-                    columns={userColumns}
-                    dataSource={effectiveRows}
-                    loading={listLoading}
-                    pagination={paginationConfig}
-                    tableLayout="fixed"
-                    scroll={{ x: 1350, y: '100%' }}
-                    onRow={(record) => ({
-                      onClick: () => {
-                        if (!editingUserKey && record.key !== NEW_USER_KEY) {
-                          void selectUser(record);
-                        }
-                      },
-                    })}
-                    rowClassName={(record) =>
-                      record.userCode && record.userCode === selectedUser?.userCode
-                        ? 'admin-table-row--selected'
-                        : ''
-                    }
-                    locale={{ emptyText: listLoading ? '正在加载...' : '暂无用户数据。' }}
-                  />
-                </Form>
+                <Table<AdminSystemUserRow>
+                  className="admin-table--compact "
+                  size="small"
+                  rowKey="key"
+                  columns={userColumns}
+                  dataSource={rows}
+                  loading={listLoading}
+                  pagination={paginationConfig}
+                  tableLayout="fixed"
+                  scroll={{ y: '100%' }}
+                  onRow={(record) => ({
+                    onClick: () => {
+                      if (!editingUserKey && record.key !== NEW_USER_KEY) {
+                        void selectUser(record);
+                      }
+                    },
+                  })}
+                  rowClassName={(record) =>
+                    record.userCode && record.userCode === selectedUser?.userCode
+                      ? 'admin-table-row--selected'
+                      : ''
+                  }
+                  locale={{ emptyText: listLoading ? '正在加载...' : '暂无用户数据。' }}
+                />
               ) : (
-                <Form form={pendingForm} component={false}>
-                  <Table<AdminSystemUserPendingRow>
-                    className="admin-table--compact admin-system-user-page__table"
-                    size="small"
-                    rowKey="key"
-                    columns={pendingColumns}
-                    dataSource={pendingRows}
-                    loading={listLoading}
-                    pagination={paginationConfig}
-                    tableLayout="fixed"
-                    scroll={{ x: 1250, y: '100%' }}
-                    onRow={(record) => ({
-                      onClick: () => {
-                        if (!editingPendingKey) {
-                          void selectUser(record);
-                        }
-                      },
-                    })}
-                    locale={{ emptyText: listLoading ? '正在加载...' : '暂无待处理用户。' }}
-                  />
-                </Form>
+                <Table<AdminSystemUserPendingRow>
+                  className="admin-table--compact"
+                  size="small"
+                  rowKey="key"
+                  columns={pendingColumns}
+                  dataSource={pendingRows}
+                  loading={listLoading}
+                  pagination={paginationConfig}
+                  tableLayout="fixed"
+                  scroll={{ y: '100%' }}
+                  onRow={(record) => ({
+                    onClick: () => {
+                      void selectUser(record);
+                    },
+                  })}
+                  locale={{ emptyText: listLoading ? '正在加载...' : '暂无待处理用户。' }}
+                />
               )
             }
           </AdminPaginatedBlock>
         </div>
 
-        <section className="admin-detail-panel admin-system-user-page__detail">
+        <section className="admin-detail-panel">
           <div className="admin-detail-summary">
-            {selectedUser ? (
+            {selectedUser || isUserEditing ? (
               <div className="admin-detail-summary__line">
                 <span className="admin-detail-summary__title">
-                  {selectedUser.userName || selectedUser.loginName || selectedUser.userCode || '未命名用户'}
-                </span>
-                <Tag color={selectedStatus.color}>{selectedStatus.text}</Tag>
-                <span className="admin-system-user-page__code">
-                  {selectedUser.loginName || selectedUser.userCode || '-'}
+                  {isCreatingUser
+                    ? '新建用户'
+                    : selectedUser?.userName ||
+                    selectedUser?.loginName ||
+                    selectedUser?.userCode ||
+                    '未命名用户'}
                 </span>
               </div>
             ) : (
               <span className="admin-detail-summary__empty">请选择左侧用户。</span>
             )}
             <div className="admin-detail-summary__tools">
-              <Tooltip title="刷新详情">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  disabled={!selectedUser}
-                  onClick={() => selectedUser && void selectUser(selectedUser)}
-                />
-              </Tooltip>
+              {isUserEditing ? (
+                <>
+                  <Tooltip title="保存用户">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Check size={14} />}
+                      onClick={() => void saveUser(selectedUser)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消编辑">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      onClick={cancelUserEdit}
+                    />
+                  </Tooltip>
+                </>
+              ) : selectedUser ? (
+                <Tooltip title="修改用户">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Pencil size={14} />}
+                    onClick={() => startEditUser(selectedUser)}
+                  />
+                </Tooltip>
+              ) : null}
             </div>
           </div>
 
-          <div className="admin-detail-content admin-system-user-page__content">
-            {selectedUser ? (
-              <>
-                <div className="admin-system-user-page__basic">
-                  <div className="admin-form--compact admin-system-user-page__basic-grid">
-                    {[
-                      ['用户ID', selectedUser.userCode],
-                      ['姓名', selectedUser.userName],
-                      ['登录名', selectedUser.loginName],
-                      ['工号', selectedUser.jobNumber],
-                      ['手机', selectedUser.phoneNumber],
-                      ['邮箱', selectedUser.emailId],
-                      ['排序', selectedUser.userOrder],
-                      ['标签', selectedUser.userTag],
-                      ...(selectedUser.userWord ? ([['LDAP标识', selectedUser.userWord]] as Array<[string, unknown]>) : []),
-                    ].map(([label, value]) => (
-                      <div key={label} className="admin-system-user-page__basic-item">
-                        <span>{label}</span>
-                        <strong>{value === undefined || value === '' ? '-' : String(value)}</strong>
-                      </div>
-                    ))}
-                    <div className="admin-system-user-page__basic-item">
-                      <span>类型</span>
-                      <strong>
-                        <Tag color={selectedType.color}>{selectedType.text}</Tag>
-                      </strong>
-                    </div>
-                    <div className="admin-system-user-page__basic-item">
-                      <span>状态</span>
-                      <strong>
+          {selectedUser ? (
+            <div className="admin-detail-content">
+              <Form
+                form={userForm}
+                layout="vertical"
+                className={`admin-form--compact${isUserEditing ? '' : ' admin-form--readonly'}`}
+              >
+                <div className="admin-form__grid">
+                  <div className="admin-form__grid__cols__4">
+                    <Form.Item label="用户ID">
+                      <Input
+                        size="small"
+                        className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                        value={selectedUser?.userCode || '-'}
+                        readOnly
+                      />
+                    </Form.Item>
+                    <Form.Item label="类型">
+                      <Input
+                        size="small"
+                        className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                        value={selectedType.text}
+                        readOnly
+                      />
+                    </Form.Item>
+                    <Form.Item label="登录名">
+                      <Input
+                        size="small"
+                        className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                        value={selectedUser?.loginName || '-'}
+                        readOnly
+                      />
+                    </Form.Item>
+                    <Form.Item name="jobNumber" label="工号">
+                      {isUserEditing ? (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input"
+                          placeholder="请输入工号"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={selectedUser?.jobNumber || '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item
+                      name="userName"
+                      label="姓名"
+                      rules={[{ required: true, message: '请输入姓名' }]}
+                    >
+                      {isUserEditing ? (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input"
+                          placeholder="请输入姓名"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={selectedUser?.userName || '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item name="phoneNumber" label="手机">
+                      {isUserEditing ? (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input"
+                          placeholder="请输入手机"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={selectedUser?.phoneNumber || '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item name="emailId" label="邮箱">
+                      {isUserEditing ? (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input"
+                          placeholder="请输入邮箱"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={selectedUser?.emailId || '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    {isUserEditing ? (
+                      <Form.Item name="userStation" label="岗位">
+                        <AdminDictsBlock
+                          pluginContext={pluginContext}
+                          catalogCode="ST"
+                          size="small"
+                          className="admin-form__control admin-form__control--select"
+                          placeholder="请选择岗位"
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="岗位">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={pickString(selectedUser?.raw, 'userStationText') || '-'}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
+                    {isUserEditing ? (
+                      <Form.Item name="userRank" label="职务">
+                        <AdminDictsBlock
+                          pluginContext={pluginContext}
+                          catalogCode="RT"
+                          size="small"
+                          className="admin-form__control admin-form__control--select"
+                          placeholder="请选择职务"
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="职务">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={pickString(selectedUser?.raw, 'userRankText') || '-'}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
+                    {isUserEditing ? (
+                      <Form.Item name="postRank" label="职级">
+                        <AdminDictsBlock
+                          pluginContext={pluginContext}
+                          catalogCode="PR"
+                          size="small"
+                          className="admin-form__control admin-form__control--select"
+                          placeholder="请选择职级"
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="职级">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={pickString(selectedUser?.raw, 'postRankText') || '-'}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
+                    {isUserEditing ? (
+                      <Form.Item name="relType" label="关系">
+                        <AdminDictsBlock
+                          pluginContext={pluginContext}
+                          catalogCode="RL"
+                          size="small"
+                          className="admin-form__control admin-form__control--select"
+                          placeholder="请选择关系"
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="关系">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={pickString(selectedUser?.raw, 'relTypeText') || '-'}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
+                    <Form.Item name="userOrder" label="排序">
+                      {isUserEditing ? (
+                        <InputNumber
+                          size="small"
+                          className="admin-form__control admin-form__control--number"
+                          min={0}
+                          placeholder="请输入排序"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={selectedUser?.userOrder ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item name="userTag" label="标签">
+                      {isUserEditing ? (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input"
+                          placeholder="请输入标签"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={selectedUser?.userTag || '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    {selectedUser?.userWord ? (
+                      <Form.Item label="LDAP标识">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={selectedUser.userWord}
+                          readOnly
+                        />
+                      </Form.Item>
+                    ) : null}
+                    {isUserEditing ? (
+                      <Form.Item name="userStatus" label="状态" valuePropName="checked">
+                        <Switch size="small" />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="状态">
                         <Tag color={selectedStatus.color}>{selectedStatus.text}</Tag>
-                      </strong>
-                    </div>
+                      </Form.Item>
+                    )}
                   </div>
                 </div>
+              </Form>
 
-                {activeLeft === 'O' ? (
-                  <Tabs
-                    activeKey={relationTab}
-                    onChange={setRelationTab}
-                    tabBarExtraContent={relationExtra}
-                    items={[
-                      {
-                        key: 'userUnits',
-                        label: '用户机构',
-                        children: (
-                          <Form form={unitForm} component={false}>
-                            <Table<AdminSystemUserUnitRow>
-                              className="admin-table--compact"
-                              size="small"
-                              rowKey="key"
-                              columns={unitColumns}
-                              dataSource={unitRows}
-                              loading={relationLoading}
-                              pagination={false}
-                              tableLayout="fixed"
-                              scroll={{ x: 980, y: 260 }}
-                              locale={{ emptyText: '当前用户还没有机构关系。' }}
-                            />
-                          </Form>
-                        ),
-                      },
-                      {
-                        key: 'userRoles',
-                        label: '用户角色',
-                        children: (
-                          <Form form={roleForm} component={false}>
-                            <Table<AdminSystemUserRoleRow>
-                              className="admin-table--compact"
-                              size="small"
-                              rowKey="key"
-                              columns={roleColumns}
-                              dataSource={roleRows}
-                              loading={relationLoading}
-                              pagination={false}
-                              tableLayout="fixed"
-                              scroll={{ x: 850, y: 260 }}
-                              locale={{ emptyText: '当前用户还没有角色关系。' }}
-                            />
-                          </Form>
-                        ),
-                      },
-                    ]}
-                  />
-                ) : null}
-              </>
-            ) : (
-              <Empty className="admin-empty" />
-            )}
-          </div>
+              {showUserRelations ? (
+                <Tabs
+                  activeKey={relationTab}
+                  onChange={setRelationTab}
+                  tabBarExtraContent={relationExtra}
+                  items={[
+                    {
+                      key: 'userUnits',
+                      label: '用户机构',
+                      children: relationLocked ? (
+                        <div className="admin-empty">
+                          请先保存或取消当前用户编辑，再维护用户机构。
+                        </div>
+                      ) : (
+                        <Form form={unitForm} component={false}>
+                          <Table<AdminSystemUserUnitRow>
+                            className="admin-table--compact"
+                            size="small"
+                            rowKey="key"
+                            columns={unitColumns}
+                            dataSource={unitRows}
+                            loading={relationLoading}
+                            pagination={false}
+                            tableLayout="fixed"
+                            scroll={{ y: '100%' }}
+                            locale={{ emptyText: '当前用户还没有机构关系。' }}
+                          />
+                        </Form>
+                      ),
+                    },
+                    {
+                      key: 'userRoles',
+                      label: '用户角色',
+                      children: relationLocked ? (
+                        <div className="admin-empty">
+                          请先保存或取消当前用户编辑，再维护用户角色。
+                        </div>
+                      ) : (
+                        <Form form={roleForm} component={false}>
+                          <Table<AdminSystemUserRoleRow>
+                            className="admin-table--compact"
+                            size="small"
+                            rowKey="key"
+                            columns={roleColumns}
+                            dataSource={roleRows}
+                            loading={relationLoading}
+                            pagination={false}
+                            tableLayout="fixed"
+                            scroll={{ y: '100%' }}
+                            locale={{ emptyText: '当前用户还没有角色关系。' }}
+                          />
+                        </Form>
+                      ),
+                    },
+                  ]}
+                />
+              ) : null}
+            </div>
+          ) : (
+            <Empty className="admin-empty" />
+          )}
         </section>
       </AdminSplitPane>
 
@@ -1733,6 +2085,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         open={passwordModalOpen}
         centered
         destroyOnHidden
+        width={350}
         mask={{ closable: false }}
         confirmLoading={passwordSaving}
         onOk={() => void savePassword()}
@@ -1744,11 +2097,19 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         <Form<AdminSystemUserPasswordFormValues>
           form={passwordForm}
           layout="horizontal"
-          labelCol={{ span: 5 }}
+          labelCol={{ span: 6 }}
           className="admin-modal-form"
         >
           <Form.Item label="用户">
-            <Input value={passwordUser?.userName || passwordUser?.loginName || '-'} readOnly />
+            <Input
+              value={
+                passwordUser
+                  ? `${passwordUser.userName || passwordUser.loginName || passwordUser.userCode || '-'}${passwordUser.loginName ? `（${passwordUser.loginName}）` : ''
+                  }`
+                  : '-'
+              }
+              readOnly
+            />
           </Form.Item>
           <Form.Item
             name="newPassword"
@@ -1766,6 +2127,84 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                 />
               }
             />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="审核用户"
+        open={auditModalOpen}
+        centered
+        destroyOnHidden
+        mask={{ closable: false }}
+        confirmLoading={auditSaving}
+        okText="提交"
+        onOk={() => void saveAudit()}
+        onCancel={closeAuditModal}
+      >
+        <Form<AdminSystemUserApplyFormValues>
+          form={auditForm}
+          layout="vertical"
+          className="admin-modal-form"
+        >
+          <Form.Item label="姓名">
+            <Input
+              value={auditUser?.userName || auditUser?.loginName || auditUser?.userCode || '-'}
+              readOnly
+            />
+          </Form.Item>
+          <Form.Item
+            name="isAccept"
+            label="回复"
+            rules={[{ required: true, message: '请选择回复结果' }]}
+          >
+            <Radio.Group
+              options={[
+                { label: '同意', value: true },
+                { label: '拒绝', value: false },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(prev, next) => prev.isAccept !== next.isAccept}>
+            {({ getFieldValue }) =>
+              getFieldValue('isAccept') ? (
+                <>
+                  <Form.Item
+                    name="unitCode"
+                    label="部门"
+                    rules={[{ required: true, message: '请选择部门' }]}
+                  >
+                    <AdminUnitsBlock
+                      pluginContext={pluginContext}
+                      pageModule={pageModule}
+                      size="small"
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="userStation"
+                    label="岗位"
+                    rules={[{ required: true, message: '请选择岗位' }]}
+                  >
+                    <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" size="small" />
+                  </Form.Item>
+                  <Form.Item
+                    name="userRank"
+                    label="职务"
+                    rules={[{ required: true, message: '请选择职务' }]}
+                  >
+                    <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" size="small" />
+                  </Form.Item>
+                </>
+              ) : (
+                <Form.Item
+                  name="approveRemark"
+                  label="理由"
+                  rules={[{ required: true, message: '请输入理由' }]}
+                >
+                  <Input.TextArea rows={3} placeholder="请输入理由" />
+                </Form.Item>
+              )
+            }
           </Form.Item>
         </Form>
       </Modal>

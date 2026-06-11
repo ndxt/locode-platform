@@ -413,7 +413,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       {
         title: '操作',
         key: 'operation',
-        width: 80,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           row.roleCode === 'tenantOwner' ? null : (
@@ -449,8 +449,8 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={320} className="admin-current-tenant-page__split">
-        <div className="admin-catalog-list">
+      <AdminSplitPane defaultLeftWidth={320}>
+        <div className="admin-catalog-list" style={{ padding: 20, overflow: 'auto' }}>
           {tenantLoading && !tenant ? (
             <div className="admin-current-tenant-page__loading">
               <Spin />

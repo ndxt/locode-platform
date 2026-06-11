@@ -412,9 +412,9 @@ export function AdminSystemLogView({
   }, [loadDetail, logs, selectedId, selectedLog?.id]);
 
   return (
-    <section className="admin-page admin-management-page admin-system-log-page">
-      <AdminSplitPane className="admin-system-log-page__split">
-        <div className="admin-catalog-list admin-system-log-page__list">
+    <section className="admin-page admin-management-page">
+      <AdminSplitPane>
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>系统日志</span>
             <div className="admin-menu-tools">
@@ -576,7 +576,7 @@ export function AdminSystemLogView({
           </AdminPaginatedBlock>
         </div>
 
-        <div className="admin-detail-panel admin-system-log-page__detail">
+        <div className="admin-detail-panel">
           <div className="admin-detail-summary">
             <span className="admin-detail-summary__title">日志详情</span>
           </div>
@@ -588,7 +588,7 @@ export function AdminSystemLogView({
               ) : (
                 <Form layout="vertical" className="admin-form--compact admin-form--readonly">
                   <div className="admin-form__grid">
-                    <div className="admin-system-log-page__form-row">
+                    <div className="admin-form__grid__cols__2">
                       <Form.Item label="日志编号">
                         <Input
                           size="small"
@@ -605,8 +605,6 @@ export function AdminSystemLogView({
                           readOnly
                         />
                       </Form.Item>
-                    </div>
-                    <div className="admin-system-log-page__form-row">
                       <Form.Item label="日志级别">
                         <Input
                           size="small"
@@ -623,8 +621,6 @@ export function AdminSystemLogView({
                           readOnly
                         />
                       </Form.Item>
-                    </div>
-                    <div className="admin-system-log-page__form-row">
                       <Form.Item label="操作方法">
                         <Input
                           size="small"

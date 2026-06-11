@@ -5,11 +5,10 @@ import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import type { AdminPageModule } from '../types';
 
-interface AdminDictsBlockProps
-  extends Omit<
-    SelectProps<string>,
-    'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-  > {
+interface AdminDictsBlockProps extends Omit<
+  SelectProps<string>,
+  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+> {
   pluginContext: PluginContext;
   catalogCode: string;
   topUnit?: string | undefined;
@@ -103,10 +102,12 @@ function getPluginContextCacheKey(pluginContext: PluginContext): string {
     contextRecord.pluginId,
     contextRecord.id,
   ];
-  return candidates
-    .map((item) => (typeof item === 'string' ? item.trim() : ''))
-    .filter(Boolean)
-    .join(':') || 'default';
+  return (
+    candidates
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter(Boolean)
+      .join(':') || 'default'
+  );
 }
 
 function getDictionaryOptionsCacheKey(pluginContext: PluginContext, catalogCode: string): string {
@@ -314,7 +315,7 @@ export function AdminDictsBlock({
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       placeholder={placeholder}
-      value={value ?? null}
+      value={value?.trim() ? value : null}
       options={mergedOptions}
       loading={loading}
       onOpenChange={(open) => {

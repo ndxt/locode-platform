@@ -16,7 +16,6 @@ import type {
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import '../styles/admin-split-pane.css';
-import '../styles/admin-permission-expression-view.css';
 
 const EMPTY_FILTERS: AdminPermissionExpressionFilters = {
   formulaName: '',
@@ -394,7 +393,6 @@ export function AdminPermissionExpressionView({
               <Tooltip title={getAdminCopyTooltip('编码')}>
                 <Button
                   size="small"
-                  type="text"
                   className="admin-icon-button"
                   icon={<Copy size={14} />}
                   onClick={(event) => {
@@ -458,9 +456,9 @@ export function AdminPermissionExpressionView({
   );
 
   return (
-    <section className="admin-page admin-management-page admin-permission-expression-page">
-      <AdminSplitPane defaultLeftWidth={650} className="admin-permission-expression-page__split">
-        <div className="admin-catalog-list admin-permission-expression-page__list">
+    <section className="admin-page admin-management-page">
+      <AdminSplitPane defaultLeftWidth={650}>
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>权限表达式列表</span>
             <div className="admin-menu-tools">
@@ -539,7 +537,7 @@ export function AdminPermissionExpressionView({
           </AdminPaginatedBlock>
         </div>
 
-        <div className="admin-detail-panel admin-permission-expression-page__detail">
+        <div className="admin-detail-panel">
           <div className="admin-detail-summary">
             {activeExpression ? (
               <>

@@ -1166,9 +1166,9 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
   }, [pageModule.hostNamespace, pageModule.viewId]);
 
   return (
-    <section className="admin-page admin-management-page admin-dept-user-page">
-      <AdminSplitPane className="admin-dept-user-page__split">
-        <div className="admin-catalog-list admin-dept-user-page__tree-pane">
+    <section className="admin-page admin-management-page">
+      <AdminSplitPane>
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>部门用户</span>
             <div className="admin-menu-tools">
@@ -1288,7 +1288,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           )}
         </div>
 
-        <section className="admin-detail-panel admin-dept-user-page__detail">
+        <section className="admin-detail-panel">
           <div className="admin-detail-summary">
             {selectedUserNode ? (
               <div className="admin-detail-summary__line">

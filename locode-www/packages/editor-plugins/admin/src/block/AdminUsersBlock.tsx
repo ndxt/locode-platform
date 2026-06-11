@@ -1,10 +1,7 @@
 import { App, Select } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import type {
-  AdminUserOption,
-  AdminUsersBlockProps,
-} from '../types';
+import type { AdminUserOption, AdminUsersBlockProps } from '../types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -80,14 +77,9 @@ export function AdminUsersBlock({
     loadingRef.current = true;
     setLoading(true);
     try {
-      const result = await invokeAdminHostAction(
-        pluginContext,
-        pageModule,
-        'listUserOptions',
-        {
-          page: { pageNo: 1, pageSize: -1 },
-        },
-      );
+      const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', {
+        page: { pageNo: 1, pageSize: -1 },
+      });
       if (!result.ok) {
         void message.warning(result.reason ?? '用户列表读取失败。');
         return;
@@ -118,9 +110,7 @@ export function AdminUsersBlock({
     const disabledValueSet = new Set(disabledValues.map((item) => item.trim()).filter(Boolean));
     const currentValue = value?.trim();
     const nextOptions = options.map((item) =>
-      disabledValueSet.has(item.value)
-        ? { ...item, disabled: true }
-        : item,
+      disabledValueSet.has(item.value) ? { ...item, disabled: true } : item,
     );
     if (!currentValue) {
       return nextOptions;
@@ -145,7 +135,7 @@ export function AdminUsersBlock({
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       placeholder={placeholder}
-      value={value ?? null}
+      value={value?.trim() ? value : null}
       options={mergedOptions}
       loading={loading}
       onOpenChange={(open) => {

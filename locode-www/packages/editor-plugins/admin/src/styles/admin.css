@@ -403,6 +403,12 @@
   color: #dc2626;
 }
 
+.admin-relation-action-button {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 4px;
+}
+
 .admin-form--compact {
   --admin-form-control-bg: rgba(37, 99, 235, 0.03);
   --admin-form-control-bg-readonly: rgba(37, 99, 235, 0.04);
@@ -455,7 +461,8 @@
 }
 
 .admin-form--compact .admin-form__grid__cols__2,
-.admin-form--compact .admin-form__grid__cols__3 {
+.admin-form--compact .admin-form__grid__cols__3,
+.admin-form--compact .admin-form__grid__cols__4 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 3fr));
   gap: 10px 15px;
@@ -464,6 +471,10 @@
 
 .admin-form--compact .admin-form__grid__cols__3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.admin-form--compact .admin-form__grid__cols__4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .admin-form--compact .admin-form__control {
@@ -980,14 +991,12 @@
   gap: 8px;
 }
 
-.admin-query__actions,
 .admin-params__actions {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
-.admin-query__actions button,
 .admin-params__actions button {
   border: 1px solid var(--border-ide);
   border-radius: 6px;
@@ -1002,13 +1011,11 @@
   cursor: pointer;
 }
 
-.admin-query__actions button:hover:not(:disabled),
 .admin-params__actions button:hover:not(:disabled) {
   border-color: var(--border-hover);
   background: var(--hover-bg);
 }
 
-.admin-query__actions button:disabled,
 .admin-params__actions button:disabled {
   cursor: not-allowed;
   opacity: 0.65;
@@ -1052,18 +1059,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.admin-table-tree-block__header {
-  flex: 0 0 auto;
-  height: auto;
-}
-
-.admin-table-tree-block__header :where(.ant-spin),
-.admin-table-tree-block__header :where(.ant-spin-container),
-.admin-table-tree-block__header :where(.ant-table),
-.admin-table-tree-block__header :where(.ant-table-container) {
-  height: auto;
 }
 
 .admin-table-tree-block__tree {
@@ -1137,7 +1132,6 @@
     flex-basis: 100%;
   }
 
-  .admin-query__actions,
   .admin-params__actions {
     margin-left: 0;
     justify-content: flex-start;

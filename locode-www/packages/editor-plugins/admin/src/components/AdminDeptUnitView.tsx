@@ -479,7 +479,6 @@ function UnitTreeTitle({
             <Tooltip title={getAdminCopyTooltip('编码')}>
               <Button
                 size="small"
-                type="text"
                 className="admin-icon-button"
                 icon={<Copy size={14} />}
                 onClick={(event) => {
@@ -1498,8 +1497,8 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   ]);
 
   return (
-    <section className="admin-page admin-management-page admin-dept-unit-page">
-      <AdminSplitPane className="admin-dept-unit-page__split">
+    <section className="admin-page admin-management-page">
+      <AdminSplitPane>
         <div className="admin-catalog-list admin-dept-unit-page__tree">
           <div className="admin-section-title">
             <span>部门机构</span>
@@ -1586,7 +1585,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
           />
         </div>
 
-        <section className="admin-detail-panel admin-dept-unit-page__detail">
+        <section className="admin-detail-panel">
           <div className="admin-detail-summary">
             {activeUnit ? (
               <div className="admin-detail-summary__line">
@@ -1781,7 +1780,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   {relationTabExtraContent}
                 </div>
                 {relationTabEditingUnit ? (
-                  <div className="admin-empty admin-dept-unit-page__relation-empty">
+                  <div className="admin-empty">
                     请先保存或取消当前机构编辑，再维护机构用户。
                   </div>
                 ) : (

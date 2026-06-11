@@ -5,10 +5,6 @@
   flex-direction: column;
 }
 
-.admin-calendar-page__split {
-  min-height: 0;
-}
-
 .admin-calendar-page__calendar-panel,
 .admin-calendar-page__info-panel {
   min-width: 0;

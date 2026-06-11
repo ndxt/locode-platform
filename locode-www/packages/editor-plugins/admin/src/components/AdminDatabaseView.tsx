@@ -2,6 +2,7 @@ import {
   App,
   Button,
   Checkbox,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -18,6 +19,7 @@ import type { TableColumnsType } from 'antd';
 import { ExpressionDialog } from '@shenbi/expression-tools';
 import {
   CheckCircle2,
+  Check,
   Database,
   Download,
   HardDrive,
@@ -26,7 +28,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Save,
   Search,
   Trash2,
   X,
@@ -35,6 +36,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
+import { AdminSplitPane } from './AdminSplitPane';
 import type {
   AdminDatabaseBatchTableAttrFormValues,
   AdminDatabaseBatchTableFieldFormValues,
@@ -70,15 +72,45 @@ const EMPTY_TABLE_FILTERS: AdminDatabaseTableFilters = {
 };
 
 const SERVICE_TYPE_LABELS: Record<string, string> = {
-  D: '数据库',
-  H: 'HTTP',
+  D: '关系型数据库',
+  H: 'Restful服务',
+  F: 'FTP服务',
   M: 'MongoDB',
   R: 'Redis',
-  E: 'Elasticsearch',
+  E: 'ES',
   K: 'Kafka',
-  B: 'RabbitMQ',
+  L: '邮件服务',
+  I: 'IM服务',
   A: '全部',
 };
+
+const SERVICE_TYPE_OPTIONS = [
+  { value: 'D', label: '关系型数据库' },
+  { value: 'H', label: 'Restful服务' },
+  { value: 'F', label: 'FTP服务' },
+  { value: 'M', label: 'MongoDb' },
+  { value: 'R', label: 'Redis' },
+  { value: 'E', label: 'ES' },
+  { value: 'K', label: 'Kafka' },
+  { value: 'L', label: '邮件服务' },
+  { value: 'I', label: 'IM服务' },
+];
+
+const SERVICE_TYPE_FILTER_OPTIONS = [
+  { value: 'A', label: '全部' },
+  ...SERVICE_TYPE_OPTIONS,
+];
+
+const URL_RESOURCE_TYPE_OPTIONS = [
+  { value: 'MySQL', label: 'MySQL', defaultPort: '3306', pattern: 'jdbc:mysql://%s:%s/%s?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC' },
+  { value: 'PostgreSQL', label: 'PostgreSQL', defaultPort: '5432', pattern: 'jdbc:postgresql://%s:%s/%s' },
+  { value: 'ORACLE', label: 'ORACLE', defaultPort: '1521', pattern: 'jdbc:oracle:thin:@%s:%s:%s' },
+  { value: 'DM', label: '达梦', defaultPort: '5236', pattern: 'jdbc:dm://%s:%s/%s' },
+  { value: 'SQLServer', label: 'SQLServer', defaultPort: '1433', pattern: 'jdbc:sqlserver://%s:%s;DatabaseName=%s' },
+  { value: 'ClickHouse', label: 'ClickHouse', defaultPort: '8123', pattern: 'jdbc:clickhouse://%s:%s/%s' },
+  { value: 'DB2', label: 'DB2', defaultPort: '5000', pattern: 'jdbc:db2://%s:%s/%s:progressiveStreaming=2' },
+  { value: 'kingbase', label: '人大金仓', defaultPort: '54321', pattern: 'jdbc:kingbase8://%s:%s/%s' },
+] as const;
 
 const TABLE_TYPE_OPTIONS = [
   { value: 'T', label: '表' },
@@ -253,6 +285,24 @@ function buildDatabaseValues(row?: AdminDatabaseRow | null): AdminDatabaseFormVa
     driverClassName: row?.extProps?.driverClassName || '',
     schema: row?.extProps?.schema || '',
     soapNameSpace: row?.extProps?.soapNameSpace || '',
+  };
+}
+
+function createEmptyDatabaseRow(): AdminDatabaseRow {
+  return {
+    id: NEW_DATABASE_KEY,
+    key: NEW_DATABASE_KEY,
+    serviceId: '',
+    serviceName: '',
+    serviceUrl: '',
+    serviceType: 'D',
+    username: '',
+    password: '',
+    serviceDesc: '',
+    creator: '',
+    createTime: '',
+    extProps: {},
+    raw: {},
   };
 }
 
@@ -469,8 +519,8 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
     pageSize: DEFAULT_PAGE_SIZE,
   });
   const [editingKey, setEditingKey] = useState('');
-  const [metadataOpen, setMetadataOpen] = useState(false);
   const [activeDatabase, setActiveDatabase] = useState<AdminDatabaseRow | null>(null);
+  const [soapConfigOpen, setSoapConfigOpen] = useState(false);
   const [tableRows, setTableRows] = useState<AdminDatabaseTableRow[]>([]);
   const [selectedTableRows, setSelectedTableRows] = useState<AdminDatabaseTableRow[]>([]);
   const [tableTotal, setTableTotal] = useState(0);
@@ -549,6 +599,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const pluginContextRef = useRef(pluginContext);
   const listInFlightKeyRef = useRef('');
   const tableInFlightKeyRef = useRef('');
+  const initializedListViewKeyRef = useRef('');
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
 
@@ -560,24 +611,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       params,
     );
   }, []);
-
-  const tableData = useMemo(() => {
-    if (editingKey === NEW_DATABASE_KEY) {
-      return [
-        {
-          id: NEW_DATABASE_KEY,
-          key: NEW_DATABASE_KEY,
-          serviceId: '',
-          serviceName: '',
-          serviceType: 'D',
-          extProps: {},
-          raw: {},
-        },
-        ...rows,
-      ] as AdminDatabaseRow[];
-    }
-    return rows;
-  }, [editingKey, rows]);
 
   const rollbackType = Form.useWatch('tableType', rollbackForm) ?? 'T';
 
@@ -707,6 +740,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       if (result.ok) {
         detail = normalizeDatabase(unwrapPayload(result.data)) ?? row;
       }
+      setActiveDatabase(detail);
       setEditingKey(row.key);
       databaseForm.setFieldsValue({ [row.key]: buildDatabaseValues(detail) });
     },
@@ -731,7 +765,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
         return;
       }
       void message.success(result.reason ?? '保存成功');
+      const savedRow = normalizeDatabase(unwrapPayload(result.data)) ?? row;
       cancelDatabaseEdit();
+      setActiveDatabase(savedRow);
       await loadList(filters, pagination, true);
     },
     [cancelDatabaseEdit, databaseForm, filters, invoke, loadList, message, pagination],
@@ -745,9 +781,12 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
         return;
       }
       void message.success(result.reason ?? '删除成功');
+      if (activeDatabase?.key === row.key) {
+        setActiveDatabase(null);
+      }
       await loadList(filters, pagination, true);
     },
-    [filters, invoke, loadList, message, pagination],
+    [activeDatabase?.key, filters, invoke, loadList, message, pagination],
   );
 
   const testDatabase = useCallback(
@@ -783,34 +822,61 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const openUrlBuilder = useCallback((row: AdminDatabaseRow) => {
     setUrlBuilderRowKey(row.key);
     urlBuilderForm.setFieldsValue({
-      resourceType: '',
+      resourceType: 'MySQL',
       name: '',
       address: '',
-      port: '',
+      port: '3306',
     });
     setUrlBuilderOpen(true);
   }, [urlBuilderForm]);
 
+  const openSoapConfig = useCallback(() => {
+    setSoapConfigOpen(true);
+  }, []);
+
   const submitUrlBuilder = useCallback(async () => {
     const values = await urlBuilderForm.validateFields();
-    const url = `${values.address}:${values.port}/${values.name}`;
+    const resourceConfig = URL_RESOURCE_TYPE_OPTIONS.find((item) => item.value === values.resourceType);
+    const pattern = resourceConfig?.pattern ?? '%s:%s/%s';
+    const url = pattern
+      .replace(/%s/, String(values.address ?? ''))
+      .replace(/%s/, String(values.port ?? ''))
+      .replace(/%s/, String(values.name ?? ''));
     databaseForm.setFieldValue([urlBuilderRowKey, 'serviceUrl'], url);
     setUrlBuilderOpen(false);
   }, [databaseForm, urlBuilderForm, urlBuilderRowKey]);
 
-  const openMetadata = useCallback(
+  const openDatabase = useCallback(
     (row: AdminDatabaseRow) => {
+      if (editingKey) {
+        void message.warning('请先保存或取消当前编辑。');
+        return;
+      }
       setActiveDatabase(row);
-      setMetadataOpen(true);
       setSelectedTableRows([]);
       setTableFiltersDraft(EMPTY_TABLE_FILTERS);
       setTableFilters(EMPTY_TABLE_FILTERS);
       const nextPagination = { current: 1, pageSize: TABLE_PAGE_SIZE };
       setTablePagination(nextPagination);
+      databaseForm.setFieldsValue({ [row.key]: buildDatabaseValues(row) });
       void loadTables(row, EMPTY_TABLE_FILTERS, nextPagination, true);
     },
-    [loadTables],
+    [databaseForm, editingKey, loadTables, message],
   );
+
+  const selectedDatabase = useMemo(() => {
+    if (!activeDatabase) return null;
+    return rows.find((row) => row.key === activeDatabase.key) ?? activeDatabase;
+  }, [activeDatabase, rows]);
+
+  const isCreatingDatabase = editingKey === NEW_DATABASE_KEY;
+  const currentDatabase = isCreatingDatabase ? createEmptyDatabaseRow() : selectedDatabase;
+  const currentDatabaseKey = currentDatabase?.key || NEW_DATABASE_KEY;
+  const currentDatabaseType = Form.useWatch(
+    [currentDatabaseKey, 'serviceType'],
+    databaseForm,
+  ) as string | undefined;
+  const metadataDatabase = isCreatingDatabase ? null : selectedDatabase;
 
   const exportDatabase = useCallback(
     async (row: AdminDatabaseRow) => {
@@ -1559,194 +1625,64 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '名称',
         dataIndex: 'serviceName',
-        width: 180,
-        render: (value, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'serviceName']} rules={[{ required: true, message: '请输入名称' }]}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            value || '-'
-          ),
+        render: (value) => value || '-',
       },
       {
         title: '类型',
         dataIndex: 'serviceType',
-        width: 130,
-        render: (value, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'serviceType']} rules={[{ required: true, message: '请选择类型' }]}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="serviceType" size="small" />
-            </Form.Item>
-          ) : (
-            formatServiceType(String(value || ''))
-          ),
+        render: (value) => formatServiceType(String(value || '')),
       },
       {
-        title: 'URL',
-        dataIndex: 'serviceUrl',
-        width: 260,
-        render: (value, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'serviceUrl']} rules={[{ required: true, message: '请输入 URL' }]}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            <Tooltip title={value || '-'}>
-              <span>{value || '-'}</span>
-            </Tooltip>
-          ),
+        title: '时间',
+        dataIndex: 'createTime',
+        render: (value) => value || '-',
       },
-      {
-        title: '用户',
-        dataIndex: 'username',
-        width: 120,
-        render: (value, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'username']}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            value || '-'
-          ),
-      },
-      {
-        title: '密码',
-        dataIndex: 'password',
-        width: 140,
-        render: (_, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'password']}>
-              <Input.Password size="small" />
-            </Form.Item>
-          ) : (
-            row.password ? '******' : '-'
-          ),
-      },
-      {
-        title: '驱动',
-        dataIndex: ['extProps', 'driverClassName'],
-        width: 170,
-        render: (_, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'driverClassName']}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            row.extProps?.driverClassName || '-'
-          ),
-      },
-      {
-        title: 'Schema',
-        dataIndex: ['extProps', 'schema'],
-        width: 120,
-        render: (_, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'schema']}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            row.extProps?.schema || '-'
-          ),
-      },
-      {
-        title: 'SOAP',
-        dataIndex: ['extProps', 'soapNameSpace'],
-        width: 160,
-        render: (_, row) =>
-          editingKey === row.key ? (
-            <Form.Item name={[row.key, 'soapNameSpace']}>
-              <Input size="small" />
-            </Form.Item>
-          ) : (
-            row.extProps?.soapNameSpace || '-'
-          ),
-      },
-      { title: '创建人', dataIndex: 'creator', width: 100, render: (value) => value || '-' },
-      { title: '创建时间', dataIndex: 'createTime', width: 170, render: (value) => value || '-' },
       {
         title: '操作',
         key: 'operation',
-        fixed: 'right',
-        width: 190,
         className: 'admin-table__actions-cell',
-        render: (_, row) =>
-          editingKey === row.key ? (
-            <span className="admin-table__actions">
-              <Tooltip title="保存">
-                <Button size="small" className="admin-icon-button" icon={<Save size={14} />} onClick={() => void saveDatabase(row)} />
-              </Tooltip>
-              <Tooltip title="连接测试">
-                <Button size="small" className="admin-icon-button" icon={<CheckCircle2 size={14} />} onClick={() => void testDatabase(row)} />
-              </Tooltip>
-              <Tooltip title="获取 SOAP 命名空间">
-                <Button size="small" className="admin-icon-button" icon={<RefreshCw size={14} />} onClick={() => void fetchSoapNamespace(row)} />
-              </Tooltip>
-              {databaseForm.getFieldValue([row.key, 'serviceType']) === 'D' ? (
-                <Tooltip title="配置 URL">
-                  <Button size="small" className="admin-icon-button" icon={<HardDrive size={14} />} onClick={() => openUrlBuilder(row)} />
-                </Tooltip>
-              ) : null}
-              <Tooltip title="取消">
-                <Button size="small" className="admin-icon-button" icon={<X size={14} />} onClick={cancelDatabaseEdit} />
-              </Tooltip>
-            </span>
-          ) : (
-            <span className="admin-table__actions">
-              <Tooltip title="修改资源库">
-                <Button size="small" className="admin-icon-button" icon={<Pencil size={14} />} disabled={Boolean(editingKey)} onClick={() => void startEditDatabase(row)} />
-              </Tooltip>
-              <Tooltip title="元数据">
-                <Button size="small" className="admin-icon-button" icon={<HardDrive size={14} />} disabled={Boolean(editingKey) || row.serviceType !== 'D'} onClick={() => openMetadata(row)} />
-              </Tooltip>
-              <Tooltip title="导出">
-                <Button size="small" className="admin-icon-button" icon={<Download size={14} />} disabled={Boolean(editingKey)} onClick={() => void exportDatabase(row)} />
-              </Tooltip>
-              <Tooltip title="删除资源库">
-                <Popconfirm title={`删除资源库（${row.serviceName || row.serviceId}）？`} onConfirm={() => void deleteDatabase(row)}>
-                  <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} disabled={Boolean(editingKey)} />
-                </Popconfirm>
-              </Tooltip>
-            </span>
-          ),
+        render: (_, row) => (
+          <span className="admin-table__actions">
+            <Tooltip title="导出">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                icon={<Download size={14} />}
+                onClick={() => void exportDatabase(row)}
+              />
+            </Tooltip>
+            <Tooltip title="删除资源库">
+              <Popconfirm title={`删除资源库（${row.serviceName || row.serviceId}）？`} onConfirm={() => void deleteDatabase(row)}>
+                <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} />
+              </Popconfirm>
+            </Tooltip>
+          </span>
+        ),
       },
     ],
-    [
-      cancelDatabaseEdit,
-      deleteDatabase,
-      editingKey,
-      exportDatabase,
-      fetchSoapNamespace,
-      openMetadata,
-      pluginContext,
-      saveDatabase,
-      startEditDatabase,
-      testDatabase,
-    ],
+    [deleteDatabase, exportDatabase],
   );
 
   const metadataColumns = useMemo<TableColumnsType<AdminDatabaseTableRow>>(
     () => [
-      { title: '表名', dataIndex: 'tableName', width: 180, render: (value) => value || '-' },
-      { title: '中文名', dataIndex: 'tableLabelName', width: 180, render: (value) => value || '-' },
-      { title: '类型', dataIndex: 'tableType', width: 100, render: (value) => formatTableType(String(value || '')) },
+      { title: '表名', dataIndex: 'tableName', render: (value) => value || '-' },
+      { title: '中文名', dataIndex: 'tableLabelName', render: (value) => value || '-' },
+      { title: '类型', dataIndex: 'tableType', render: (value) => formatTableType(String(value || '')) },
       {
         title: '状态',
         dataIndex: 'publishStatus',
-        width: 100,
         render: (value) => {
           const status = formatPublishStatus(String(value || ''));
           return <Tag color={status.color}>{status.text}</Tag>;
         },
       },
       { title: '描述', dataIndex: 'tableComment', render: (value) => value || '-' },
-      { title: '修改日期', dataIndex: 'lastUpdateTime', width: 170, render: (value) => value || '-' },
-      { title: '修改人', dataIndex: 'lastUpdator', width: 100, render: (value) => value || '-' },
+      { title: '修改日期', dataIndex: 'lastUpdateTime', render: (value) => value || '-' },
+      { title: '修改人', dataIndex: 'lastUpdator', render: (value) => value || '-' },
       {
         title: '操作',
         key: 'operation',
         fixed: 'right',
-        width: 130,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <span className="admin-table__actions">
@@ -1782,13 +1718,11 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '#',
         dataIndex: 'index',
-        width: 52,
         render: (_, __, index) => index + 1,
       },
       {
         title: '中文名',
         dataIndex: 'fieldLabelName',
-        width: 160,
         render: (value, row) => (
           <Input
             size="small"
@@ -1802,7 +1736,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '字段名',
         dataIndex: 'columnName',
-        width: 160,
         render: (value, row) => (
           <Input
             size="small"
@@ -1816,7 +1749,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '类型',
         dataIndex: 'fieldType',
-        width: 120,
         render: (value, row) => (
           <AdminDictsBlock
             pluginContext={pluginContext}
@@ -1830,7 +1762,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '长度',
         dataIndex: 'maxLength',
-        width: 90,
         render: (value, row) => (
           <InputNumber
             size="small"
@@ -1846,7 +1777,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '小数位',
         dataIndex: 'scale',
-        width: 90,
         render: (value, row) => (
           <InputNumber
             size="small"
@@ -1862,7 +1792,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '必填',
         dataIndex: 'mandatory',
-        width: 80,
         align: 'center',
         render: (value, row) => (
           <Switch
@@ -1876,7 +1805,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '主键',
         dataIndex: 'primaryKey',
-        width: 80,
         align: 'center',
         render: (value, row) => (
           <Switch
@@ -1907,7 +1835,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '操作',
         key: 'operation',
-        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <Tooltip title="删除字段">
@@ -1927,9 +1854,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
 
   const relationColumns = useMemo<TableColumnsType<AdminDatabaseRelationRow>>(
     () => [
-      { title: '名称', dataIndex: 'relationName', width: 160, render: (value) => value || '-' },
-      { title: '父表', dataIndex: 'parentTable', width: 140, render: (value, row) => value || row.parentTableId || '-' },
-      { title: '子表', dataIndex: 'childTable', width: 180, render: (value, row) => value || row.childTableId || '-' },
+      { title: '名称', dataIndex: 'relationName', render: (value) => value || '-' },
+      { title: '父表', dataIndex: 'parentTable', render: (value, row) => value || row.parentTableId || '-' },
+      { title: '子表', dataIndex: 'childTable', render: (value, row) => value || row.childTableId || '-' },
       {
         title: '映射',
         dataIndex: 'relationDetail',
@@ -1944,7 +1871,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '操作',
         key: 'operation',
-        width: 90,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <span className="admin-table__actions">
@@ -2007,7 +1933,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '操作',
         key: 'operation',
-        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <Tooltip title="删除映射">
@@ -2032,7 +1957,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
 
   const designerIndexColumns = useMemo<TableColumnsType<AdminDatabaseIndexRow>>(
     () => [
-      { title: '#', dataIndex: 'index', width: 52, render: (_, __, index) => index + 1 },
+      { title: '#', dataIndex: 'index', render: (_, __, index) => index + 1 },
       {
         title: '索引名',
         dataIndex: 'indexName',
@@ -2069,7 +1994,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '类型',
         dataIndex: 'indexType',
-        width: 130,
         render: (value, row) => (
           <AdminDictsBlock
             pluginContext={pluginContext}
@@ -2096,7 +2020,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       {
         title: '操作',
         key: 'operation',
-        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <Tooltip title="删除索引">
@@ -2115,219 +2038,76 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   );
 
   useEffect(() => {
-    void loadList(filters, pagination, true);
+    const viewKey = `${pageModule.hostNamespace}:${pageModule.viewId}`;
+    if (initializedListViewKeyRef.current === viewKey) return;
+    initializedListViewKeyRef.current = viewKey;
+    void loadList(filters, pagination);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageModule.hostNamespace, pageModule.viewId]);
 
+  useEffect(() => {
+    if (!rows.length) {
+      if (!editingKey) {
+        setActiveDatabase(null);
+      }
+      return;
+    }
+    if (editingKey) {
+      return;
+    }
+    if (!selectedDatabase || !rows.some((row) => row.key === selectedDatabase.key)) {
+      const firstDatabase = rows[0];
+      if (firstDatabase) {
+        void openDatabase(firstDatabase);
+      }
+    }
+  }, [editingKey, openDatabase, rows, selectedDatabase]);
+
+  useEffect(() => {
+    if (!selectedDatabase || editingKey) {
+      return;
+    }
+    databaseForm.setFieldsValue({ [selectedDatabase.key]: buildDatabaseValues(selectedDatabase) });
+  }, [databaseForm, editingKey, selectedDatabase]);
+
   return (
     <section className="admin-page admin-management-page admin-database-page">
-      <div className="admin-section-title">
-        <span>数据与服务</span>
-        <div className="admin-menu-tools">
-          <Tooltip title="新增资源库">
-            <Button
-              size="small"
-              className="admin-icon-button"
-              icon={<Plus size={14} />}
-              disabled={Boolean(editingKey)}
-              onClick={startCreateDatabase}
-            />
-          </Tooltip>
-          <Tooltip title="刷新">
-            <Button
-              size="small"
-              className="admin-icon-button"
-              icon={<RefreshCw size={14} />}
-              onClick={() => void loadList(filters, pagination, true)}
-            />
-          </Tooltip>
-        </div>
-      </div>
-      <div className="admin-params-list admin-database-page__filters">
-        <Input
-          allowClear
-          size="small"
-          placeholder="按名称搜索"
-          value={filtersDraft.serviceName}
-          onChange={(event) =>
-            setFiltersDraft((previous) => ({ ...previous, serviceName: event.target.value }))
-          }
-          onPressEnter={applyFilters}
-        />
-        <AdminDictsBlock
-          pluginContext={pluginContext}
-          catalogCode="serviceType"
-          size="small"
-          placeholder="类型"
-          value={filtersDraft.serviceType}
-          onChange={(value) =>
-            setFiltersDraft((previous) => ({ ...previous, serviceType: value }))
-          }
-        />
-        <div className="admin-params__actions">
-          <Tooltip title="搜索">
-            <Button
-              size="small"
-              type="primary"
-              className="admin-icon-button"
-              icon={<Search size={14} />}
-              onClick={applyFilters}
-            />
-          </Tooltip>
-          <Tooltip title="重置">
-            <Button
-              size="small"
-              className="admin-icon-button"
-              icon={<RotateCcw size={14} />}
-              onClick={resetFilters}
-            />
-          </Tooltip>
-        </div>
-      </div>
-
-      <AdminPaginatedBlock
-        paginationState={pagination}
-        total={total}
-        onPageChange={(nextPagination) => {
-          setPagination(nextPagination);
-          void loadList(filters, nextPagination, true);
-        }}
-      >
-        {(paginationConfig) => (
-          <Form form={databaseForm} component={false}>
-            <Table<AdminDatabaseRow>
-              className="admin-table--compact admin-database-page__table"
-              size="small"
-              rowKey="key"
-              columns={databaseColumns}
-              dataSource={tableData}
-              loading={loading}
-              pagination={paginationConfig}
-              tableLayout="fixed"
-              scroll={{ x: 1700, y: '100%' }}
-              locale={{ emptyText: loading ? '正在加载...' : '暂无数据与服务。' }}
-            />
-          </Form>
-        )}
-      </AdminPaginatedBlock>
-
-      <Modal
-        title={`数据库（${activeDatabase?.serviceName || activeDatabase?.serviceId || '-'}）元数据`}
-        open={metadataOpen}
-        centered
-        width="calc(100vw - 80px)"
-        footer={null}
-        className="admin-database-page__metadata-modal"
-        onCancel={() => {
-          setMetadataOpen(false);
-          setActiveDatabase(null);
-          setSelectedTableRows([]);
-        }}
-      >
-        <div className="admin-database-page__metadata">
+      <AdminSplitPane defaultLeftWidth={520}>
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>表清单</span>
+            <span>数据与服务</span>
             <div className="admin-menu-tools">
-              <Tooltip title="新建表">
+              <Tooltip title="新增资源库">
                 <Button
                   size="small"
                   className="admin-icon-button"
                   icon={<Plus size={14} />}
-                  onClick={startCreateTable}
-                />
-              </Tooltip>
-              <Tooltip title="批量修改表属性">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<HardDrive size={14} />}
-                  onClick={() => setBatchAttrOpen(true)}
-                />
-              </Tooltip>
-              <Tooltip title="批量新增字段">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Plus size={14} />}
-                  onClick={() => setBatchFieldCreateOpen(true)}
-                />
-              </Tooltip>
-              <Tooltip title="批量修改字段">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Pencil size={14} />}
-                  onClick={() => setBatchFieldUpdateOpen(true)}
-                />
-              </Tooltip>
-              <Tooltip title="批量删除字段">
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  icon={<Trash2 size={14} />}
-                  onClick={() => setBatchFieldRemoveOpen(true)}
-                />
-              </Tooltip>
-              <Tooltip title="反向工程">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void openRollback()}
-                />
-              </Tooltip>
-              <Tooltip title="批量发布全部表">
-                <Popconfirm title="批量发布全部表？" onConfirm={() => void publishDatabase()}>
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Database size={14} />}
-                  />
-                </Popconfirm>
-              </Tooltip>
-              <Tooltip title="刷新">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void loadTables(activeDatabase, tableFilters, tablePagination, true)}
+                  disabled={Boolean(editingKey)}
+                  onClick={startCreateDatabase}
                 />
               </Tooltip>
             </div>
           </div>
-          <div className="admin-params-list">
+          <div className="admin-params-list admin-database-page__filters">
             <Input
               allowClear
               size="small"
-              placeholder="按表名或中文名搜索"
-              value={tableFiltersDraft.likeTableNameOrLabel}
+              placeholder="按名称搜索"
+              value={filtersDraft.serviceName}
               onChange={(event) =>
-                setTableFiltersDraft((previous) => ({
-                  ...previous,
-                  likeTableNameOrLabel: event.target.value,
-                }))
+                setFiltersDraft((previous) => ({ ...previous, serviceName: event.target.value }))
               }
-              onPressEnter={applyTableFilters}
+              onPressEnter={applyFilters}
             />
             <Select
               allowClear
               size="small"
               placeholder="类型"
-              options={TABLE_TYPE_OPTIONS}
-              value={tableFiltersDraft.tableType || undefined}
+              options={SERVICE_TYPE_FILTER_OPTIONS}
+              value={filtersDraft.serviceType || undefined}
+              popupMatchSelectWidth={false}
               onChange={(value) =>
-                setTableFiltersDraft((previous) => ({ ...previous, tableType: value ?? '' }))
-              }
-            />
-            <Select
-              allowClear
-              size="small"
-              placeholder="状态"
-              options={TABLE_STATUS_OPTIONS}
-              value={tableFiltersDraft.publishStatus || undefined}
-              onChange={(value) =>
-                setTableFiltersDraft((previous) => ({ ...previous, publishStatus: value ?? '' }))
+                setFiltersDraft((previous) => ({ ...previous, serviceType: String(value ?? '') }))
               }
             />
             <div className="admin-params__actions">
@@ -2337,7 +2117,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                   type="primary"
                   className="admin-icon-button"
                   icon={<Search size={14} />}
-                  onClick={applyTableFilters}
+                  onClick={applyFilters}
                 />
               </Tooltip>
               <Tooltip title="重置">
@@ -2345,47 +2125,397 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                   size="small"
                   className="admin-icon-button"
                   icon={<RotateCcw size={14} />}
-                  onClick={resetTableFilters}
+                  onClick={resetFilters}
                 />
               </Tooltip>
             </div>
           </div>
+
           <AdminPaginatedBlock
-            paginationState={tablePagination}
-            total={tableTotal}
+            paginationState={pagination}
+            total={total}
             onPageChange={(nextPagination) => {
-              setTablePagination(nextPagination);
-              void loadTables(activeDatabase, tableFilters, nextPagination, true);
+              setPagination(nextPagination);
+              void loadList(filters, nextPagination, true);
             }}
           >
             {(paginationConfig) => (
-              <>
-                <div className="admin-database-page__selection-hint">
-                  {selectedTableRows.length
-                    ? `已选 ${selectedTableRows.length} 张表`
-                    : '未勾选时批量操作默认作用于当前资源库全部表'}
-                </div>
-                <Table<AdminDatabaseTableRow>
-                  className="admin-table--compact"
-                  size="small"
-                  rowKey="key"
-                  rowSelection={{
-                    selectedRowKeys: selectedTableRows.map((item) => item.key),
-                    onChange: (_keys, nextRows) => setSelectedTableRows(nextRows),
-                  }}
-                    columns={metadataColumns}
-                    dataSource={tableRows}
-                    loading={tableLoading}
-                    pagination={paginationConfig}
-                    tableLayout="fixed"
-                    scroll={{ x: 1120, y: 'calc(100vh - 360px)' }}
-                    locale={{ emptyText: tableLoading ? '正在加载...' : '暂无元数据表。' }}
-                  />
-              </>
+              <Table<AdminDatabaseRow>
+                className="admin-table--compact admin-database-page__table"
+                size="small"
+                rowKey="key"
+                rowClassName={(row) =>
+                  !isCreatingDatabase && row.key === selectedDatabase?.key
+                    ? 'admin-database-page__table-row--active'
+                    : ''
+                }
+                onRow={(row) => ({
+                  onClick: () => void openDatabase(row),
+                })}
+                columns={databaseColumns}
+                dataSource={rows}
+                loading={loading}
+                pagination={paginationConfig}
+                scroll={{ y: 'calc(100vh - 220px)' }}
+                locale={{ emptyText: loading ? '正在加载...' : '暂无数据与服务。' }}
+              />
             )}
           </AdminPaginatedBlock>
         </div>
-      </Modal>
+
+        <section className="admin-detail-panel admin-database-page__right">
+          <div className="admin-database-page__summary-bar">
+            {currentDatabase ? (
+              <div className="admin-database-page__summary-line">
+                <span className="admin-database-page__summary-title">
+                  {currentDatabase.serviceName ||
+                    (isCreatingDatabase ? '新建资源库' : currentDatabase.serviceId || '未命名资源库')}
+                </span>
+                <span className="admin-database-page__summary-type">
+                  {formatServiceType(currentDatabase.serviceType)}
+                </span>
+              </div>
+            ) : (
+              <span className="admin-database-page__summary-empty">请选择左侧资源库。</span>
+            )}
+            <div className="admin-database-page__summary-tools">
+              {editingKey ? (
+                <>
+                  <Tooltip title="保存">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Check size={14} />}
+                      onClick={() => void saveDatabase(currentDatabase ?? createEmptyDatabaseRow())}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      onClick={cancelDatabaseEdit}
+                    />
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Tooltip title="编辑">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      disabled={!selectedDatabase}
+                      onClick={() => selectedDatabase && void startEditDatabase(selectedDatabase)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="连接测试">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<CheckCircle2 size={14} />}
+                      disabled={!selectedDatabase}
+                      onClick={() => selectedDatabase && void testDatabase(selectedDatabase)}
+                    />
+                  </Tooltip>
+                </>
+              )}
+            </div>
+          </div>
+
+          {selectedDatabase || isCreatingDatabase ? (
+            <Form
+              form={databaseForm}
+              layout="vertical"
+              className={`admin-database-page__form${editingKey ? '' : ' admin-database-page__form--readonly'}`}
+            >
+              <div className="admin-database-page__form-grid">
+                <Form.Item
+                  name={[currentDatabaseKey, 'serviceName']}
+                  label="名称"
+                  rules={[{ required: true, message: '请输入名称' }]}
+                >
+                  <Input
+                    size="small"
+                    className={`admin-database-page__control${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                  />
+                </Form.Item>
+                {editingKey ? (
+                  <Form.Item
+                    name={[currentDatabaseKey, 'serviceType']}
+                    label="类型"
+                    rules={[{ required: true, message: '请选择类型' }]}
+                  >
+                    <Select
+                      size="small"
+                      options={SERVICE_TYPE_OPTIONS}
+                      popupMatchSelectWidth={false}
+                      className="admin-database-page__control"
+                    />
+                  </Form.Item>
+                ) : (
+                  <Form.Item label="类型">
+                    <Input
+                      size="small"
+                      className="admin-database-page__control admin-database-page__control--readonly"
+                      value={formatServiceType(currentDatabase?.serviceType)}
+                      readOnly
+                    />
+                  </Form.Item>
+                )}
+                <Form.Item
+                  name={[currentDatabaseKey, 'serviceUrl']}
+                  label="URL"
+                  rules={[{ required: true, message: '请输入 URL' }]}
+                  className="admin-database-page__form-item--wide"
+                >
+                  <Input
+                    size="small"
+                    className={`admin-database-page__control${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                    suffix={
+                      editingKey && currentDatabaseType === 'D' ? (
+                        <Tooltip title="配置 URL">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<HardDrive size={14} />}
+                            onClick={() =>
+                              openUrlBuilder(currentDatabase ?? createEmptyDatabaseRow())
+                            }
+                          />
+                        </Tooltip>
+                      ) : editingKey && currentDatabaseType === 'H' ? (
+                        <Tooltip title="设置为soap服务">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<RefreshCw size={14} />}
+                            onClick={openSoapConfig}
+                          />
+                        </Tooltip>
+                      ) : null
+                    }
+                  />
+                </Form.Item>
+                <Form.Item name={[currentDatabaseKey, 'username']} label="用户">
+                  <Input
+                    size="small"
+                    className={`admin-database-page__control${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                  />
+                </Form.Item>
+                <Form.Item name={[currentDatabaseKey, 'password']} label="密码">
+                  <Input.Password
+                    size="small"
+                    className={`admin-database-page__control${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                  />
+                </Form.Item>
+                <Form.Item name={[currentDatabaseKey, 'driverClassName']} label="驱动">
+                  <Input
+                    size="small"
+                    className={`admin-database-page__control${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                  />
+                </Form.Item>
+                <Form.Item name={[currentDatabaseKey, 'schema']} label="Schema">
+                  <Input
+                    size="small"
+                    className={`admin-database-page__control${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                  />
+                </Form.Item>
+                <Form.Item name={[currentDatabaseKey, 'soapNameSpace']} label="SOAP">
+                  <Input
+                    size="small"
+                    className={`admin-database-page__control${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name={[currentDatabaseKey, 'serviceDesc']}
+                  label="描述"
+                  className="admin-database-page__form-item--wide"
+                >
+                  <Input.TextArea
+                    rows={2}
+                    className={`admin-database-page__control admin-database-page__control--textarea${editingKey ? '' : ' admin-database-page__control--readonly'}`}
+                    readOnly={!editingKey}
+                  />
+                </Form.Item>
+              </div>
+            </Form>
+          ) : (
+            <Empty description="暂无资源库" />
+          )}
+
+          <div className="admin-database-page__content">
+            <div className="admin-section-title admin-database-page__metadata-title">
+              <span>表清单</span>
+              <div className="admin-menu-tools">
+                <Tooltip title="新建表">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Plus size={14} />}
+                    disabled={!metadataDatabase}
+                    onClick={startCreateTable}
+                  />
+                </Tooltip>
+                <Tooltip title="批量修改表属性">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<HardDrive size={14} />}
+                    disabled={!metadataDatabase}
+                    onClick={() => setBatchAttrOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="批量新增字段">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Plus size={14} />}
+                    disabled={!metadataDatabase}
+                    onClick={() => setBatchFieldCreateOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="批量修改字段">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Pencil size={14} />}
+                    disabled={!metadataDatabase}
+                    onClick={() => setBatchFieldUpdateOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="批量删除字段">
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                    icon={<Trash2 size={14} />}
+                    disabled={!metadataDatabase}
+                    onClick={() => setBatchFieldRemoveOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="反向工程">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<RefreshCw size={14} />}
+                    disabled={!metadataDatabase}
+                    onClick={() => void openRollback()}
+                  />
+                </Tooltip>
+                <Tooltip title="批量发布全部表">
+                  <Popconfirm title="批量发布全部表？" onConfirm={() => void publishDatabase()}>
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Database size={14} />}
+                      disabled={!metadataDatabase}
+                    />
+                  </Popconfirm>
+                </Tooltip>
+              </div>
+            </div>
+            <div className="admin-params-list">
+              <Input
+                allowClear
+                size="small"
+                placeholder="按表名或中文名搜索"
+                value={tableFiltersDraft.likeTableNameOrLabel}
+                onChange={(event) =>
+                  setTableFiltersDraft((previous) => ({
+                    ...previous,
+                    likeTableNameOrLabel: event.target.value,
+                  }))
+                }
+                onPressEnter={applyTableFilters}
+              />
+              <Select
+                allowClear
+                size="small"
+                placeholder="类型"
+                options={TABLE_TYPE_OPTIONS}
+                value={tableFiltersDraft.tableType || undefined}
+                onChange={(value) =>
+                  setTableFiltersDraft((previous) => ({ ...previous, tableType: value ?? '' }))
+                }
+              />
+              <Select
+                allowClear
+                size="small"
+                placeholder="状态"
+                options={TABLE_STATUS_OPTIONS}
+                value={tableFiltersDraft.publishStatus || undefined}
+                onChange={(value) =>
+                  setTableFiltersDraft((previous) => ({ ...previous, publishStatus: value ?? '' }))
+                }
+              />
+              <div className="admin-params__actions">
+                <Tooltip title="搜索">
+                  <Button
+                    size="small"
+                    type="primary"
+                    className="admin-icon-button"
+                    icon={<Search size={14} />}
+                    onClick={applyTableFilters}
+                  />
+                </Tooltip>
+                <Tooltip title="重置">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<RotateCcw size={14} />}
+                    onClick={resetTableFilters}
+                  />
+                </Tooltip>
+              </div>
+            </div>
+            <AdminPaginatedBlock
+              paginationState={tablePagination}
+              total={tableTotal}
+              onPageChange={(nextPagination) => {
+                setTablePagination(nextPagination);
+                void loadTables(metadataDatabase ?? undefined, tableFilters, nextPagination, true);
+              }}
+            >
+              {(paginationConfig) => (
+                metadataDatabase ? (
+                  <>
+                    <div className="admin-database-page__selection-hint">
+                      {selectedTableRows.length
+                        ? `已选 ${selectedTableRows.length} 张表`
+                        : '未勾选时批量操作默认作用于当前资源库全部表'}
+                    </div>
+                    <Table<AdminDatabaseTableRow>
+                      className="admin-table--compact"
+                      size="small"
+                      rowKey="key"
+                      rowSelection={{
+                        selectedRowKeys: selectedTableRows.map((item) => item.key),
+                        onChange: (_keys, nextRows) => setSelectedTableRows(nextRows),
+                      }}
+                      columns={metadataColumns}
+                      dataSource={tableRows}
+                      loading={tableLoading}
+                      pagination={paginationConfig}
+                      scroll={{ y: 'calc(100vh - 360px)' }}
+                      locale={{ emptyText: tableLoading ? '正在加载...' : '暂无元数据表。' }}
+                    />
+                  </>
+                ) : (
+                  <Empty description="请先选择资源库" />
+                )
+              )}
+            </AdminPaginatedBlock>
+          </div>
+        </section>
+      </AdminSplitPane>
 
       <Modal
         title={`${tableDesignerSource?.tableId ? '修改' : '新建'}表`}
@@ -2506,8 +2636,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                       dataSource={tableDesignerColumns}
                       loading={tableDesignerLoading}
                       pagination={false}
-                      tableLayout="fixed"
-                      scroll={{ x: 1080, y: 'calc(100vh - 480px)' }}
+                      scroll={{ y: 'calc(100vh - 480px)' }}
                       locale={{ emptyText: tableDesignerLoading ? '正在加载...' : '暂无字段。' }}
                     />
                   </>
@@ -2538,8 +2667,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                       columns={designerIndexColumns}
                       dataSource={tableDesignerIndexes}
                       pagination={false}
-                      tableLayout="fixed"
-                      scroll={{ x: 900, y: 'calc(100vh - 480px)' }}
+                      scroll={{ y: 'calc(100vh - 480px)' }}
                       locale={{ emptyText: '暂无索引。' }}
                     />
                   </>
@@ -2821,9 +2949,22 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
           <Form.Item
             name="resourceType"
             label="类型"
-            rules={[{ required: true, message: '请输入类型' }]}
+            rules={[{ required: true, message: '请选择类型' }]}
           >
-            <Input size="small" placeholder="例如 mysql" />
+            <Select
+              size="small"
+              options={URL_RESOURCE_TYPE_OPTIONS.map((item) => ({
+                value: item.value,
+                label: item.label,
+              }))}
+              popupMatchSelectWidth={false}
+              showSearch
+              optionFilterProp="label"
+              onChange={(value) => {
+                const resourceConfig = URL_RESOURCE_TYPE_OPTIONS.find((item) => item.value === value);
+                urlBuilderForm.setFieldValue('port', resourceConfig?.defaultPort ?? '');
+              }}
+            />
           </Form.Item>
           <Form.Item
             name="name"
@@ -2847,6 +2988,33 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
             <Input size="small" />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title="设置为 soap 服务"
+        open={soapConfigOpen}
+        centered
+        width={420}
+        okText="写入"
+        cancelText="取消"
+        onOk={() => {
+          setSoapConfigOpen(false);
+          if (currentDatabase) {
+            void fetchSoapNamespace(currentDatabase);
+          }
+        }}
+        onCancel={() => {
+          setSoapConfigOpen(false);
+        }}
+      >
+        <div className="admin-database-page__soap-modal">
+          <div className="admin-database-page__soap-modal-text">
+            点击写入后会根据当前 URL 获取 SOAP 命名空间，并写入扩展属性。
+          </div>
+          <div className="admin-database-page__soap-modal-url">
+            {currentDatabase?.serviceUrl || '-'}
+          </div>
+        </div>
       </Modal>
 
       <Modal
@@ -2874,14 +3042,6 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                   onClick={() => void openRelationEditor(null)}
                 />
               </Tooltip>
-              <Tooltip title="刷新">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => relationTable && void openRelationManager(relationTable)}
-                />
-              </Tooltip>
             </div>
           </div>
           <Table<AdminDatabaseRelationRow>
@@ -2892,8 +3052,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
             dataSource={relationRows}
             loading={relationLoading}
             pagination={false}
-            tableLayout="fixed"
-            scroll={{ x: 980, y: 'calc(100vh - 300px)' }}
+            scroll={{ y: 'calc(100vh - 300px)' }}
             locale={{ emptyText: relationLoading ? '正在加载...' : '暂无关联关系。' }}
           />
         </div>
@@ -2964,8 +3123,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
             dataSource={relationMapRows}
             loading={relationEditorLoading}
             pagination={false}
-            tableLayout="fixed"
-            scroll={{ x: 760, y: 300 }}
+            scroll={{ y: 300 }}
             locale={{ emptyText: relationEditorLoading ? '正在加载...' : '暂无字段映射。' }}
           />
         </div>

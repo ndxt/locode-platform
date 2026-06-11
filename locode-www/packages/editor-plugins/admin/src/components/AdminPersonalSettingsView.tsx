@@ -639,8 +639,8 @@ export function AdminPersonalSettingsView({
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={300} className="personal-settings-page__split">
-        <div className="admin-catalog-list personal-settings-page__left">
+      <AdminSplitPane defaultLeftWidth={300}>
+        <div className="admin-catalog-list" style={{padding: 20, overflow: 'auto'}}>
           <div className="personal-settings-page__profile-main">
             <div className="personal-settings-page__profile-side">
               <Avatar

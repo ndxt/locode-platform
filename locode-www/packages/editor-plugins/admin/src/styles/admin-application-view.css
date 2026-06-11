@@ -1,39 +1,7 @@
-.app-catalog-list,
-.app-detail-panel {
-  min-height: 0;
-}
-
 .app-catalog-table__logo {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-}
-
-.app-catalog-table__id-cell {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.app-catalog-table__id-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-catalog-table__copy-button {
-  width: 18px;
-  height: 18px;
-  border-radius: 3px;
-  color: var(--text-secondary);
-  flex: none;
-}
-
-.app-catalog-table__copy-button:hover {
-  color: var(--primary);
-  background: rgba(37, 99, 235, 0.08);
 }
 
 .app-resource-stack {

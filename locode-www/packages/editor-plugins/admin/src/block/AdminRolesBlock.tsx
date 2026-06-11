@@ -5,11 +5,10 @@ import { getAdminPageModule } from '../admin-page-modules';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { AdminPageModule } from '../types';
 
-interface AdminRolesBlockProps
-  extends Omit<
-    SelectProps<string>,
-    'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-  > {
+interface AdminRolesBlockProps extends Omit<
+  SelectProps<string>,
+  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+> {
   pluginContext: PluginContext;
   value?: string | undefined;
   onChange?: ((value: string) => void) | undefined;
@@ -83,9 +82,9 @@ export function AdminRolesBlock({
   ...props
 }: AdminRolesBlockProps) {
   const { message } = App.useApp();
-  const [options, setOptions] = useState<Array<{ value: string; label: string; disabled?: boolean }>>(
-    [],
-  );
+  const [options, setOptions] = useState<
+    Array<{ value: string; label: string; disabled?: boolean }>
+  >([]);
   const [loading, setLoading] = useState(false);
   const pageModule = useMemo(
     () => getAdminPageModule('admin.application.authorization') as AdminPageModule | undefined,
@@ -167,7 +166,7 @@ export function AdminRolesBlock({
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       placeholder={placeholder}
-      value={value ?? null}
+      value={value?.trim() ? value : null}
       options={mergedOptions}
       loading={loading}
       onOpenChange={(open) => {

@@ -1,21 +1,3 @@
-.admin-dept-unit-page,
-.admin-dept-user-page {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.admin-dept-unit-page__split,
-.admin-dept-user-page__split {
-  height: 100%;
-  min-height: 0;
-}
-
-.admin-dept-unit-page__tree,
-.admin-dept-user-page__tree-pane {
-  min-width: 0;
-  min-height: 0;
-}
-
 .admin-dept-unit-page__tree .admin-table-tree__title {
   grid-template-columns: minmax(auto, 1fr) 110px 70px 70px;
 }
@@ -25,18 +7,10 @@
   align-items: center;
 }
 
-.admin-dept-unit-page__detail,
-.admin-dept-user-page__detail {
-  min-width: 0;
-  min-height: 0;
-}
-
-.admin-dept-unit-page__content,
 .admin-dept-user-page__content {
   gap: 12px;
 }
 
-.admin-dept-unit-page__code,
 .admin-dept-user-page__code {
   color: var(--text-muted);
   font-size: 12px;
@@ -57,10 +31,4 @@
 
 .admin-dept-user-page__descriptions {
   margin-bottom: 4px;
-}
-
-.admin-dept-unit-page__relation-empty {
-  border: 1px dashed var(--border-ide);
-  border-radius: 8px;
-  background: var(--bg-canvas);
 }

@@ -659,9 +659,7 @@ function UnitTreeTitle({
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div
-      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
-    >
+    <div className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}>
       <div className="admin-table-tree__title-main">
         <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
@@ -676,7 +674,6 @@ function UnitTreeTitle({
             <Tooltip title={getAdminCopyTooltip('编码')}>
               <Button
                 size="small"
-                type="text"
                 className="admin-icon-button"
                 icon={<Copy size={14} />}
                 onClick={(event) => {
@@ -2329,7 +2326,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       {
         title: '操作',
         key: 'actions',
-        width: 120,
+        width: 100,
         className: 'admin-table__actions-cell',
         render: (_value, row) => {
           const directoryId = String(row.directoryId ?? row.id ?? '');
@@ -2344,30 +2341,34 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                   onClick={() => openEditLdapDirectory(row)}
                 />
               </Tooltip>
-              <Popconfirm
-                title={`同步（${row.directoryName || directoryId}）？`}
-                onConfirm={() => void syncLdapDirectory(row)}
-              >
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  loading={syncing}
-                  disabled={!directoryId}
-                />
-              </Popconfirm>
-              <Popconfirm
-                title={`删除（${row.directoryName || directoryId}）？`}
-                onConfirm={() => void removeLdapDirectory(row)}
-              >
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  icon={<Trash2 size={14} />}
-                  disabled={!directoryId}
-                />
-              </Popconfirm>
+              <Tooltip title="同步">
+                <Popconfirm
+                  title={`同步（${row.directoryName || directoryId}）？`}
+                  onConfirm={() => void syncLdapDirectory(row)}
+                >
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<RefreshCw size={14} />}
+                    loading={syncing}
+                    disabled={!directoryId}
+                  />
+                </Popconfirm>
+              </Tooltip>
+              <Tooltip title="删除">
+                <Popconfirm
+                  title={`删除（${row.directoryName || directoryId}）？`}
+                  onConfirm={() => void removeLdapDirectory(row)}
+                >
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                    icon={<Trash2 size={14} />}
+                    disabled={!directoryId}
+                  />
+                </Popconfirm>
+              </Tooltip>
             </span>
           );
         },
@@ -2412,8 +2413,8 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   ]);
 
   return (
-    <section className="admin-page admin-management-page admin-system-unit-page">
-      <AdminSplitPane className="admin-system-unit-page__split">
+    <section className="admin-page admin-management-page">
+      <AdminSplitPane>
         <div className="admin-catalog-list admin-system-unit-page__tree">
           <div className="admin-section-title">
             <span>机构维护</span>
@@ -2500,7 +2501,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           />
         </div>
 
-        <section className="admin-detail-panel admin-system-unit-page__detail">
+        <section className="admin-detail-panel">
           <div className="admin-detail-summary">
             {activeUnit ? (
               <div className="admin-detail-summary__line">
@@ -2567,7 +2568,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                 }}
               >
                 <div className="admin-form__grid">
-                  <div className="admin-form__grid__cols__3">
+                  <div className="admin-form__grid__cols__4">
                     {unitDraft ? (
                       <Form.Item
                         name="parentUnit"
@@ -2671,6 +2672,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
+                    <Form.Item name="unitDesc" label="描述">
+                      <Input.TextArea
+                        rows={2}
+                        className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入描述"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
                     {activeUnit.unitWord ? (
                       <Form.Item label="LDAP标识">
                         <Input
@@ -2681,17 +2690,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                         />
                       </Form.Item>
                     ) : null}
-                    <Form.Item name="unitDesc" label="描述">
-                      <Input.TextArea
-                        rows={2}
-                        className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入描述"
-                        readOnly={!unitDraft}
-                      />
-                    </Form.Item>
                     {unitDraft ? (
                       <Form.Item name="unitStatus" label="启用" valuePropName="checked">
-                        <Switch />
+                        <Switch size="small" />
                       </Form.Item>
                     ) : (
                       <Form.Item label="启用">
@@ -2711,7 +2712,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                     key: 'unitUsers',
                     label: '机构用户',
                     children: relationTabEditingUnit ? (
-                      <div className="admin-empty admin-system-unit-page__relation-empty">
+                      <div className="admin-empty">
                         请先保存或取消当前机构编辑，再维护机构用户。
                       </div>
                     ) : (

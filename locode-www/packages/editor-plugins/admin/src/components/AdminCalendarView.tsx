@@ -413,7 +413,7 @@ export function AdminCalendarView({
 
   return (
     <section className="admin-page admin-management-page admin-calendar-page" onWheel={handleWheel}>
-      <AdminSplitPane className="admin-calendar-page__split" defaultLeftWidth={980}>
+      <AdminSplitPane defaultLeftWidth={980}>
         <div className="admin-detail-panel admin-calendar-page__calendar-panel">
           <div className="admin-section-title">
             <span>企业日历</span>

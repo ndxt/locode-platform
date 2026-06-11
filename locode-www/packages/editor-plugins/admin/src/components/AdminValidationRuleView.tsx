@@ -27,7 +27,6 @@ import type {
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import '../styles/admin-split-pane.css';
-import '../styles/admin-validation-rule-view.css';
 
 const EMPTY_FILTERS: AdminValidationRuleFilters = {
   ruleName: '',
@@ -579,7 +578,6 @@ export function AdminValidationRuleView({
               <Tooltip title={getAdminCopyTooltip('规则编码')}>
                 <Button
                   size="small"
-                  type="text"
                   className="admin-icon-button"
                   icon={<Copy size={12} />}
                   onClick={(event) => {
@@ -645,9 +643,9 @@ export function AdminValidationRuleView({
   );
 
   return (
-    <section className="admin-page admin-management-page admin-validation-rule-page">
-      <AdminSplitPane defaultLeftWidth={650} className="admin-validation-rule-page__split">
-        <div className="admin-catalog-list admin-validation-rule-page__list">
+    <section className="admin-page admin-management-page">
+      <AdminSplitPane defaultLeftWidth={650}>
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>校验规则列表</span>
             <div className="admin-menu-tools">
@@ -739,7 +737,7 @@ export function AdminValidationRuleView({
           </AdminPaginatedBlock>
         </div>
 
-        <div className="admin-detail-panel admin-validation-rule-page__detail">
+        <div className="admin-detail-panel">
           <div className="admin-detail-summary">
             {activeRule ? (
               <>
@@ -919,7 +917,6 @@ export function AdminValidationRuleView({
                                         className="admin-icon-button admin-icon-button--danger"
                                         onClick={(event) => {
                                           event.stopPropagation();
-                                          removeParam(index);
                                         }}
                                       >
                                         <Trash2 size={14} />
@@ -933,7 +930,7 @@ export function AdminValidationRuleView({
                               </div>
                             ))
                           ) : (
-                            <div className="dictionary-empty">暂无参数。</div>
+                            <div style={{ textAlign: 'center' }}>暂无参数。</div>
                           )}
                         </div>
                       )}

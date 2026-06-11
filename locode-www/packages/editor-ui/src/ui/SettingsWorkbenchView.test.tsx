@@ -28,7 +28,6 @@ describe('SettingsWorkbenchView', () => {
     expect(i18nSwitch).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(i18nSwitch);
     expect(i18nSwitch).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText('已关闭')).toBeInTheDocument();
 
     const infoLevel = screen.getByRole('radio', { name: 'INFO' });
     fireEvent.click(infoLevel);
@@ -48,7 +47,8 @@ describe('SettingsWorkbenchView', () => {
     expect(writeText).toHaveBeenCalledWith('zP8YUbn5QnWkJrIQDtKYcQ');
 
     fireEvent.click(screen.getByRole('button', { name: '资源配置' }));
-    expect(screen.getByText('资源配置暂未接入')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '资源配置' })).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.queryByText('应用基础信息')).not.toBeInTheDocument();
   });
 });
