@@ -24,9 +24,23 @@ export {
   extractFlowAttrs,
 } from './flow-backend-format';
 export {
-  buildFlowExportFileName,
-  buildFlowJsonExportPayload,
-} from './flow-export';
+  FLOW_BRANCH_ELSE_CONDITION,
+  FLOW_BRANCH_ELSE_LABEL,
+  buildFlowBranchEdgeDefaults,
+  collectFlowBranchRouteIssues,
+  isFlowBranchElseCondition,
+  normalizeFlowBranchRoutes,
+  prepareFlowBranchRoutesForPersist,
+} from './flow-branch-routes';
+export {
+  FLOW_GROUP_ENTRY_HANDLE_ID,
+  FLOW_GROUP_EXIT_HANDLE_PREFIX,
+  buildFlowGroupExitHandleId,
+  collectFlowGroupRouteIssues,
+  compileFlowGroupsForPersist,
+  resolveFlowGroupExitId,
+} from './flow-groups';
+export { buildFlowExportFileName, buildFlowJsonExportPayload } from './flow-export';
 export { getFlowInspectorState } from './flow-store';
 export {
   validateFlowDocumentNode,
@@ -49,7 +63,11 @@ export type {
   BackendFlowTrans,
   FlowCanvasEdge,
   FlowCanvasNode,
+  FlowCanvasNodeType,
+  FlowDesignNodeType,
   FlowDocumentEdge,
+  FlowDocumentGroup,
+  FlowDocumentGroupExit,
   FlowDocumentNode,
   FlowDocumentSchema,
   FlowEditorMode,

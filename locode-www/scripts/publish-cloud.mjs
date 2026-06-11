@@ -228,6 +228,7 @@ const packageJson = readPackageJson();
 const version = readVersion(packageJson);
 const nextVersion = bumpPatchVersion(version);
 const tagName = `cloud-v${nextVersion}`;
+const releaseCommitMessage = `chore: 发布 ${tagName}`;
 const initialHead = getCurrentHead();
 
 let versionWritten = false;
@@ -249,7 +250,7 @@ try {
   ensureOnlyPackageJsonChanged('creating the cloud release commit');
 
   runGit(['add', packageJsonCwdPath], `git add ${packageJsonCwdPath}`);
-  runGit(['commit', '-m', `chore: release ${tagName}`], `git commit chore: release ${tagName}`);
+  runGit(['commit', '-m', releaseCommitMessage], `git commit ${releaseCommitMessage}`);
   releaseCommitCreated = true;
 
   runGit(['tag', '-a', tagName, '-m', tagName], `git tag -a ${tagName}`);

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "type-check": "tsc -p tsconfig.json --noEmit"
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "node ../../../node_modules/.pnpm/node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
     "@shenbi/engine": "workspace:*",

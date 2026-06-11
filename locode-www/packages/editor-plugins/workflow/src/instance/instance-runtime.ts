@@ -11,6 +11,7 @@ import type {
   FlowInstanceNodeRuntime,
   FlowInstanceNodeState,
   FlowInstanceNodeStateOption,
+  FlowNodeType,
   NodeStateConfig,
 } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
@@ -37,11 +38,11 @@ const NODE_STATE_BY_BACKEND: Record<string, FlowInstanceNodeState> = {
   '-1': 'skipped',
 };
 
-const PROGRESS_ENABLED_STATES = new Set<FlowInstanceNodeState>([
-  'waiting',
-  'complete',
-  'suspend',
-]);
+const PROGRESS_ENABLED_STATES = new Set<FlowInstanceNodeState>(['waiting', 'complete', 'suspend']);
+
+function isFlowNodeType(type: unknown): type is FlowNodeType {
+  return typeof type === 'string' && type in FLOW_NODE_DEFINITION_BY_TYPE;
+}
 
 export const FLOW_INSTANCE_NODE_STATE_OPTIONS: FlowInstanceNodeStateOption[] = [
   { value: 'N', label: '正常', color: 'blue' },
@@ -388,6 +389,9 @@ function isProgressEnabledState(state: FlowInstanceNodeState): boolean {
 }
 
 function isProgressNode(node: FlowCanvasNode): boolean {
+  if (!isFlowNodeType(node.data.nodeType)) {
+    return false;
+  }
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType];
   return (
     node.data.nodeType !== 'start' && node.data.nodeType !== 'end' && definition.group !== 'route'

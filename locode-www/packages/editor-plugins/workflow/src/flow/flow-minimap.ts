@@ -29,6 +29,13 @@ function getNodeHeight(node: FlowCanvasNode) {
   return measured?.height ?? node.height ?? DEFAULT_FLOW_NODE_HEIGHT;
 }
 
+function getNodeColor(node: FlowCanvasNode): string {
+  if (node.data.nodeType === 'group') {
+    return '#64748b';
+  }
+  return FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType].color;
+}
+
 export function buildFlowMinimapModel({
   nodes,
   viewport,
@@ -46,7 +53,6 @@ export function buildFlowMinimapModel({
   };
 
   const items = nodes.map((node) => {
-    const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType];
     return {
       id: node.id,
       kind: 'node' as const,
@@ -55,7 +61,7 @@ export function buildFlowMinimapModel({
       width: getNodeWidth(node),
       height: getNodeHeight(node),
       style: {
-        fill: definition.color,
+        fill: getNodeColor(node),
         stroke: 'var(--canvas-minimap-node-border)',
         strokeWidth: 1,
         radius: 3,

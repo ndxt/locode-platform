@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,
@@ -31,6 +32,10 @@ const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> =
   youli: Route,
 };
 
+function isFlowNodeType(type: unknown): type is FlowNodeType {
+  return typeof type === 'string' && type in FLOW_NODE_DEFINITION_BY_TYPE;
+}
+
 function shouldRenderTargetHandle(type: FlowNodeType): boolean {
   return type !== 'start';
 }
@@ -39,9 +44,42 @@ function shouldRenderSourceHandle(type: FlowNodeType): boolean {
   return type !== 'end';
 }
 
+function resolveSourceHandleOffset(index: number, count: number): string {
+  if (count <= 1) {
+    return '50%';
+  }
+  const min = 24;
+  const max = 76;
+  return `${min + ((max - min) * index) / (count - 1)}%`;
+}
+
+function renderSourceHandles(nodeType: FlowNodeType, sourceHandleIds: string[] | undefined) {
+  if (!shouldRenderSourceHandle(nodeType)) {
+    return null;
+  }
+  if (nodeType !== 'branch') {
+    return <Handle type="source" position={Position.Bottom} className="flow-node__handle" />;
+  }
+  const handleIds = sourceHandleIds?.length ? sourceHandleIds : [FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID];
+  return handleIds.map((handleId, index) => (
+    <Handle
+      key={handleId}
+      id={handleId}
+      type="source"
+      position={Position.Bottom}
+      className="flow-node__handle flow-node__handle--branch-source"
+      style={{ left: resolveSourceHandleOffset(index, handleIds.length) }}
+    />
+  ));
+}
+
 export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
-  const definition = FLOW_NODE_DEFINITION_BY_TYPE[data.nodeType];
-  const Icon = NODE_ICONS[data.nodeType];
+  if (!isFlowNodeType(data.nodeType)) {
+    return null;
+  }
+  const nodeType = data.nodeType;
+  const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
+  const Icon = NODE_ICONS[nodeType];
   const isRouteNode = definition.group === 'route';
   const nodeCode = data.properties.nodeCode;
   const customNodeName =
@@ -57,11 +95,11 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
 
   return (
     <div
-      className={`flow-node flow-node--${data.nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${instanceClass}${progressClass}`}
+      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${instanceClass}${progressClass}`}
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
       title={data.instance?.progressEnabled ? '点击查看节点办理进度' : undefined}
     >
-      {shouldRenderTargetHandle(data.nodeType) ? (
+      {shouldRenderTargetHandle(nodeType) ? (
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
       ) : null}
       <div className="flow-node__icon">
@@ -78,9 +116,7 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
           <div className="flow-node__code">{nodeCode}</div>
         ) : null}
       </div>
-      {shouldRenderSourceHandle(data.nodeType) ? (
-        <Handle type="source" position={Position.Bottom} className="flow-node__handle" />
-      ) : null}
+      {renderSourceHandles(nodeType, data.sourceHandleIds)}
       {instanceCount && instanceCount > 1 ? (
         <FloatingTooltip label={`节点办理次数：${instanceCount}`} placement="top">
           {(triggerProps) => (

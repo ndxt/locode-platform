@@ -1,17 +1,21 @@
 import React from 'react';
 import {
   Bot,
+  Box,
   Circle,
+  Columns3,
   CircleAlert,
   GitBranch,
   GitMerge,
   Link2,
   Milestone,
   Play,
+  Plus,
   Repeat2,
   Route,
   Split,
   TimerReset,
+  Trash2,
   UserRoundCheck,
   X,
 } from 'lucide-react';
@@ -20,8 +24,23 @@ import {
   validateFlowEdgeProperties,
   validateEdgeDeadlineProperties,
 } from '../flow-validation';
-import type { FlowDocumentSchema, FlowNodeType, FlowValidationIssue, FlowVariable } from '../types';
+import type {
+  FlowDocumentGroupExit,
+  FlowDocumentSchema,
+  FlowExprVar,
+  FlowCanvasNodeType,
+  FlowNodeType,
+  FlowValidationIssue,
+  FlowVariable,
+} from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import {
+  FLOW_BRANCH_ELSE_CONDITION,
+  FLOW_BRANCH_ELSE_LABEL,
+  collectFlowBranchRouteIssues,
+  isFlowBranchElseCondition,
+} from '../flow-branch-routes';
+import { getFlowStageLayoutDirection } from '../flow-stage-layout';
 import {
   Field,
   FlowExpressionVariablesProvider,
@@ -33,9 +52,12 @@ import { FlowBusinessField } from '../components/FlowBusinessField';
 import { FlowRoleField } from '../components/FlowRoleField';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { FlowMessageField } from '../components/FlowMessageField';
-import type { FlowNodeConfigPanelProps, FlowExprVar } from '../types';
+import type { FlowNodeConfigPanelProps } from '../types';
 
-const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number; color?: string }>> = {
+const NODE_ICONS: Record<
+  FlowCanvasNodeType | 'stage',
+  React.ComponentType<{ size?: number; color?: string }>
+> = {
   start: Play,
   commonly: UserRoundCheck,
   auto: Bot,
@@ -47,6 +69,8 @@ const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number; colo
   instance: Repeat2,
   converge: GitMerge,
   youli: Route,
+  group: Box,
+  stage: Columns3,
 };
 
 const OPT_RUN_TYPE_OPTIONS = [
@@ -79,10 +103,29 @@ const MULTI_INST_TYPE_OPTIONS = [
   { value: 'V', label: '按照变量' },
 ];
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+const EXPIRE_OPTIONS = [
+  { value: 'O', label: '不处理' },
+  { value: 'N', label: '仅通知' },
+  { value: 'C', label: '强制提交' },
+  { value: 'E', label: '终止流程' },
+  { value: 'A', label: '调用 API' },
+];
+
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: React.ReactNode | undefined;
+  children: React.ReactNode;
+}) {
   return (
     <section className="flow-config__section">
-      <div className="flow-config__section-title">{title}</div>
+      <div className="flow-config__section-heading">
+        <div className="flow-config__section-title">{title}</div>
+        {action ? <div className="flow-config__section-action">{action}</div> : null}
+      </div>
       <div className="flow-config__section-body">{children}</div>
     </section>
   );
@@ -117,8 +160,30 @@ function hasBusinessOperation(value: unknown): boolean {
   return typeof value === 'string' && Boolean(value.trim()) && value.trim() !== 'NO';
 }
 
-function toComponentName(type: FlowNodeType) {
+function toComponentName(type: FlowCanvasNodeType | 'stage') {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
+}
+
+function createGroupExitId(existingExits: FlowDocumentGroupExit[]): string {
+  const existingIds = new Set(existingExits.map((exit) => exit.id));
+  for (let index = existingExits.length + 1; index < existingExits.length + 100; index += 1) {
+    const id = `exit-${index}`;
+    if (!existingIds.has(id)) {
+      return id;
+    }
+  }
+  return `exit-${Date.now().toString(36)}`;
+}
+
+function buildFlowRealNodeOptions(document: FlowDocumentSchema | undefined) {
+  const nodes = document?.nodes ?? [];
+  return [
+    { value: '', label: '请选择节点' },
+    ...nodes.map((node) => ({
+      value: node.id,
+      label: `${getFlowNodeDisplayLabel(document, node.id)} (${node.id})`,
+    })),
+  ];
 }
 
 function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
@@ -232,6 +297,182 @@ function getFlowNodeMetaLabel(
         : undefined;
   return label ? `${label}\uFF08${nodeId}\uFF09` : nodeId;
 }
+
+function getFlowNodeDisplayLabel(
+  document: FlowDocumentSchema | undefined,
+  nodeId: string | undefined,
+): string {
+  if (!nodeId) {
+    return '-';
+  }
+  const node = document?.nodes.find((item) => item.id === nodeId);
+  if (!node) {
+    return nodeId;
+  }
+  const nodeName = node.properties.nodeName;
+  if (typeof nodeName === 'string' && nodeName.trim()) {
+    return nodeName.trim();
+  }
+  return FLOW_NODE_DEFINITION_BY_TYPE[node.type].label;
+}
+
+function getTrimmedText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function BranchRoutesSection({
+  branchNodeId,
+  document,
+  expressionVariables,
+  readOnly,
+  onEdgePropertiesChange,
+  onBranchRouteAdd,
+  onBranchRouteRemove,
+}: {
+  branchNodeId: string;
+  document: FlowDocumentSchema | undefined;
+  expressionVariables: FlowExprVar[];
+  readOnly?: boolean | undefined;
+  onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
+  onBranchRouteAdd?: ((branchNodeId: string) => void) | undefined;
+  onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
+}) {
+  const outgoingEdges = document?.edges.filter((edge) => edge.startNodeId === branchNodeId) ?? [];
+  const routeIssues = document
+    ? collectFlowBranchRouteIssues(document).filter((issue) => issue.branchNodeId === branchNodeId)
+    : [];
+  const sharedIssues = routeIssues
+    .filter((issue) => !issue.edgeId)
+    .map((issue) => ({ field: issue.field, message: issue.message }));
+  const getEdgeError = (edgeId: string) =>
+    routeIssues.find((issue) => issue.edgeId === edgeId)?.message;
+  const setElseRoute = (edgeId: string) => {
+    if (readOnly) {
+      return;
+    }
+    for (const edge of outgoingEdges) {
+      if (edge.id === edgeId) {
+        onEdgePropertiesChange(edge.id, {
+          transName: getTrimmedText(edge.properties.transName) || FLOW_BRANCH_ELSE_LABEL,
+          transCondition: FLOW_BRANCH_ELSE_CONDITION,
+        });
+      } else if (isFlowBranchElseCondition(edge.properties.transCondition)) {
+        onEdgePropertiesChange(edge.id, { transCondition: '' });
+      }
+    }
+  };
+
+  return (
+    <Section
+      title="分支出口"
+      action={
+        onBranchRouteAdd ? (
+          <button
+            type="button"
+            className="flow-branch-routes__add"
+            title="添加分支出口"
+            disabled={readOnly}
+            onClick={() => onBranchRouteAdd(branchNodeId)}
+          >
+            <Plus size={13} />
+            <span>添加</span>
+          </button>
+        ) : null
+      }
+    >
+      <IssueList issues={sharedIssues} />
+      {outgoingEdges.length === 0 ? (
+        <div className="flow-branch-routes__empty">暂无出口</div>
+      ) : (
+        <div className="flow-branch-routes">
+          {outgoingEdges.map((edge, index) => {
+            const isElseRoute = isFlowBranchElseCondition(edge.properties.transCondition);
+            const edgeError = getEdgeError(edge.id);
+            return (
+              <div key={edge.id} className="flow-branch-route">
+                <div className="flow-branch-route__header">
+                  <div className="flow-branch-route__target">
+                    <span>出口 {index + 1}</span>
+                    <strong>{getFlowNodeDisplayLabel(document, edge.endNodeId)}</strong>
+                  </div>
+                  {isElseRoute ? (
+                    <div className="flow-branch-route__actions">
+                      <span className="flow-branch-route__else">ELSE</span>
+                      {onBranchRouteRemove ? (
+                        <button
+                          type="button"
+                          className="flow-branch-route__delete"
+                          title="删除出口"
+                          aria-label={`删除出口 ${index + 1}`}
+                          disabled={readOnly}
+                          onClick={() => onBranchRouteRemove(edge.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="flow-branch-route__actions">
+                      <button
+                        type="button"
+                        className="flow-branch-route__else-button"
+                        disabled={readOnly}
+                        onClick={() => setElseRoute(edge.id)}
+                      >
+                        设为 ELSE
+                      </button>
+                      {onBranchRouteRemove ? (
+                        <button
+                          type="button"
+                          className="flow-branch-route__delete"
+                          title="删除出口"
+                          aria-label={`删除出口 ${index + 1}`}
+                          disabled={readOnly}
+                          onClick={() => onBranchRouteRemove(edge.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+                <Field
+                  label="出口名称"
+                  value={edge.properties.transName}
+                  placeholder={isElseRoute ? FLOW_BRANCH_ELSE_LABEL : '如：通过'}
+                  onChange={(value) => onEdgePropertiesChange(edge.id, { transName: value })}
+                />
+                {isElseRoute ? (
+                  <Field
+                    label="条件表达式"
+                    value={FLOW_BRANCH_ELSE_CONDITION}
+                    disabled
+                    onChange={() => undefined}
+                  />
+                ) : (
+                  <FlowExpressionVariablesProvider variables={expressionVariables}>
+                    <Field
+                      label="条件表达式"
+                      value={edge.properties.transCondition}
+                      textarea
+                      expression
+                      required
+                      error={edgeError}
+                      onChange={(value) =>
+                        onEdgePropertiesChange(edge.id, { transCondition: value })
+                      }
+                    />
+                  </FlowExpressionVariablesProvider>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function ConfigShell({
   title,
   subtitle,
@@ -295,10 +536,16 @@ function ConfigShell({
 export function FlowNodeConfigPanel({
   selectedNode,
   selectedEdge,
+  selectedStage,
   document,
   unitExpressionOptions,
+  readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
+  onStageChange,
+  onStageDelete,
+  onBranchRouteAdd,
+  onBranchRouteRemove,
   onClose,
   variant = 'floating',
 }: FlowNodeConfigPanelProps) {
@@ -307,12 +554,277 @@ export function FlowNodeConfigPanel({
     [document],
   );
 
+  if (selectedStage) {
+    const stageCode = getTrimmedText(selectedStage.stageCode);
+    const title = getTrimmedText(selectedStage.stageName) || '阶段';
+    const Icon = NODE_ICONS.stage;
+    const stageLayoutDirection = getFlowStageLayoutDirection(
+      document?.attrs.stageLayoutDirection,
+    );
+    const patchStage = (patch: Record<string, unknown>) => {
+      if (!stageCode || !onStageChange) {
+        return;
+      }
+      onStageChange(stageCode, patch);
+    };
+
+    return (
+      <ConfigShell
+        title={title}
+        subtitle="阶段"
+        icon={<Icon size={14} color="#fff" />}
+        iconColor="#2563eb"
+        ariaLabel="阶段属性配置"
+        meta={[`当前组件:${toComponentName('stage')}`, `ID:${stageCode || '-'}`]}
+        variant={variant}
+        onClose={onClose}
+      >
+        <Section
+          title="基础属性"
+          action={
+            onStageDelete ? (
+              <button
+                type="button"
+                className="flow-stage-config__delete"
+                title="删除阶段"
+                disabled={readOnly || !stageCode}
+                onClick={() => onStageDelete(stageCode)}
+              >
+                <Trash2 size={13} />
+              </button>
+            ) : null
+          }
+        >
+          <Field
+            label="阶段代码"
+            value={selectedStage.stageCode}
+            disabled={readOnly}
+            onChange={(value) => patchStage({ stageCode: value })}
+          />
+          <Field
+            label="阶段名称"
+            value={selectedStage.stageName}
+            disabled={readOnly}
+            onChange={(value) => patchStage({ stageName: value })}
+          />
+          <Field
+            label="阶段说明"
+            value={selectedStage.stageDesc}
+            textarea
+            disabled={readOnly}
+            onChange={(value) => patchStage({ stageDesc: value })}
+          />
+          <Field
+            label="颜色"
+            value={selectedStage.stageColor}
+            placeholder="#e0f2fe"
+            disabled={readOnly}
+            onChange={(value) => patchStage({ stageColor: value })}
+          />
+        </Section>
+        <Section title="泳道布局">
+          {stageLayoutDirection === 'horizontal' ? (
+            <>
+              <Field
+                label="横向位置"
+                value={selectedStage.laneX}
+                disabled={readOnly}
+                onChange={(value) => patchStage({ laneX: value })}
+              />
+              <Field
+                label="泳道宽度"
+                value={selectedStage.laneWidth}
+                disabled={readOnly}
+                onChange={(value) => patchStage({ laneWidth: value })}
+              />
+            </>
+          ) : (
+            <>
+              <Field
+                label="纵向位置"
+                value={selectedStage.laneY}
+                disabled={readOnly}
+                onChange={(value) => patchStage({ laneY: value })}
+              />
+              <Field
+                label="泳道高度"
+                value={selectedStage.laneHeight}
+                disabled={readOnly}
+                onChange={(value) => patchStage({ laneHeight: value })}
+              />
+            </>
+          )}
+        </Section>
+        <Section title="时间约束">
+          <Field
+            label="时限"
+            value={selectedStage.timeLimit}
+            placeholder="如 3D4H30M"
+            disabled={readOnly}
+            onChange={(value) => patchStage({ timeLimit: value })}
+          />
+          <SelectField
+            label="逾期处理"
+            value={selectedStage.expireOpt}
+            options={EXPIRE_OPTIONS}
+            disabled={readOnly}
+            onChange={(value) => patchStage({ expireOpt: value })}
+          />
+          <Field
+            label="预警时间"
+            value={selectedStage.warningParam}
+            disabled={readOnly}
+            onChange={(value) => patchStage({ warningParam: value })}
+          />
+          <Field
+            label="接口 API"
+            value={selectedStage.expireCallApi}
+            disabled={readOnly}
+            onChange={(value) => patchStage({ expireCallApi: value })}
+          />
+        </Section>
+      </ConfigShell>
+    );
+  }
+
   if (selectedNode) {
     const nodeType = selectedNode.data.nodeType;
-    const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
     const Icon = NODE_ICONS[nodeType];
     const properties = selectedNode.data.properties;
-    const issues = validateFlowNodeProperties(nodeType, properties);
+    const patchNode = (patch: Record<string, unknown>) => {
+      onNodePropertiesChange(selectedNode.id, patch);
+    };
+    if (nodeType === 'group') {
+      const exits = Array.isArray(properties.exits)
+        ? (properties.exits as FlowDocumentGroupExit[])
+        : [];
+      const nodeOptions = buildFlowRealNodeOptions(document);
+      const groupName =
+        typeof properties.name === 'string' && properties.name.trim()
+          ? properties.name.trim()
+          : selectedNode.data.label;
+      const updateExit = (exitId: string, patch: Partial<FlowDocumentGroupExit>) => {
+        patchNode({
+          exits: exits.map((exit) => (exit.id === exitId ? { ...exit, ...patch } : exit)),
+        });
+      };
+      const addExit = () => {
+        const nextExitId = createGroupExitId(exits);
+        patchNode({
+          exits: [
+            ...exits,
+            {
+              id: nextExitId,
+              name: `出口 ${exits.length + 1}`,
+              nodeId: '',
+            },
+          ],
+        });
+      };
+      const removeExit = (exitId: string) => {
+        patchNode({ exits: exits.filter((exit) => exit.id !== exitId) });
+      };
+
+      return (
+        <ConfigShell
+          title={groupName}
+          subtitle="分组"
+          icon={<Icon size={14} color="#fff" />}
+          iconColor="#64748b"
+          ariaLabel="分组属性配置"
+          meta={[`当前组件:${toComponentName(nodeType)}`, `ID:${selectedNode.id}`]}
+          variant={variant}
+          onClose={onClose}
+        >
+          <Section title="基础属性">
+            <Field
+              label="分组名称"
+              value={properties.name}
+              disabled={readOnly}
+              onChange={(value) => patchNode({ name: value, label: value || '分组' })}
+            />
+            <Field
+              label="分组说明"
+              value={properties.description}
+              textarea
+              disabled={readOnly}
+              onChange={(value) => patchNode({ description: value })}
+            />
+          </Section>
+          <Section title="入口出口">
+            <SelectField
+              label="内部入口节点"
+              value={properties.entryNodeId}
+              options={nodeOptions}
+              disabled={readOnly}
+              required
+              onChange={(value) => patchNode({ entryNodeId: value })}
+            />
+          </Section>
+          <Section
+            title="出口列表"
+            action={
+              <button
+                type="button"
+                className="flow-branch-routes__add"
+                title="添加出口"
+                disabled={readOnly}
+                onClick={addExit}
+              >
+                <Plus size={13} />
+                <span>添加</span>
+              </button>
+            }
+          >
+            {exits.length === 0 ? (
+              <div className="flow-branch-routes__empty">暂无出口</div>
+            ) : (
+              <div className="flow-group-exits">
+                {exits.map((exit, index) => (
+                  <div key={exit.id} className="flow-group-exit">
+                    <div className="flow-branch-route__header">
+                      <div className="flow-branch-route__target">
+                        <span>出口 {index + 1}</span>
+                        <strong>{exit.id}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="flow-branch-route__delete"
+                        title="删除出口"
+                        aria-label={`删除出口 ${index + 1}`}
+                        disabled={readOnly}
+                        onClick={() => removeExit(exit.id)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                    <Field
+                      label="出口名称"
+                      value={exit.name}
+                      placeholder={`出口 ${index + 1}`}
+                      disabled={readOnly}
+                      onChange={(value) => updateExit(exit.id, { name: value })}
+                    />
+                    <SelectField
+                      label="内部出口节点"
+                      value={exit.nodeId}
+                      options={nodeOptions}
+                      disabled={readOnly}
+                      required
+                      onChange={(value) => updateExit(exit.id, { nodeId: value })}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+        </ConfigShell>
+      );
+    }
+
+    const realNodeType = nodeType as FlowNodeType;
+    const definition = FLOW_NODE_DEFINITION_BY_TYPE[realNodeType];
+    const issues = validateFlowNodeProperties(realNodeType, properties);
     const flowStageOptions = buildFlowStageOptions(document);
     const unitExpOptions = unitExpressionOptions ?? [];
     const issueMap = buildIssueMap(issues);
@@ -321,15 +833,12 @@ export function FlowNodeConfigPanel({
       typeof properties.nodeName === 'string' && properties.nodeName.trim()
         ? properties.nodeName.trim()
         : selectedNode.data.label;
-    const patchNode = (patch: Record<string, unknown>) => {
-      onNodePropertiesChange(selectedNode.id, patch);
-    };
     const optType = typeof properties.optType === 'string' ? properties.optType : '';
     const convergeType = typeof properties.convergeType === 'string' ? properties.convergeType : '';
     const multiInstType =
       typeof properties.multiInstType === 'string' ? properties.multiInstType : '';
-    const hasNodeRuntimeConfig = ['commonly', 'child'].includes(nodeType);
-    const shouldShowMessageNotice = ['commonly', 'auto', 'child'].includes(nodeType);
+    const hasNodeRuntimeConfig = ['commonly', 'child'].includes(realNodeType);
+    const shouldShowMessageNotice = ['commonly', 'auto', 'child'].includes(realNodeType);
 
     return (
       <ConfigShell
@@ -338,7 +847,7 @@ export function FlowNodeConfigPanel({
         icon={<Icon size={14} color="#fff" />}
         iconColor={definition.color}
         ariaLabel="节点属性配置"
-        meta={[`当前节点:${toComponentName(nodeType)}`, `ID:${selectedNode.id}`]}
+        meta={[`当前节点:${toComponentName(realNodeType)}`, `ID:${selectedNode.id}`]}
         issues={issues}
         variant={variant}
         onClose={onClose}
@@ -362,6 +871,18 @@ export function FlowNodeConfigPanel({
             onChange={(value) => patchNode({ nodeDesc: value })}
           />
         </Section>
+
+        {nodeType === 'branch' ? (
+          <BranchRoutesSection
+            branchNodeId={selectedNode.id}
+            document={document}
+            expressionVariables={expressionVariables}
+            readOnly={readOnly}
+            onEdgePropertiesChange={onEdgePropertiesChange}
+            onBranchRouteAdd={onBranchRouteAdd}
+            onBranchRouteRemove={onBranchRouteRemove}
+          />
+        ) : null}
 
         {nodeType === 'commonly' ? (
           <Section title="业务设置">
@@ -473,9 +994,9 @@ export function FlowNodeConfigPanel({
               />
             ) : null}
             {optType &&
-              optType !== 'N' &&
-              optType !== 'S' &&
-              (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
+            optType !== 'N' &&
+            optType !== 'S' &&
+            (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
               <Field
                 label="操作参数"
                 value={properties.optParam}
@@ -669,7 +1190,8 @@ export function FlowNodeConfigPanel({
     };
     const sourceNode = document?.nodes.find((node) => node.id === selectedEdge.source);
     const sourceNodeType = sourceNode?.type;
-    const isBranchOrParallelEdge = sourceNodeType === 'branch' || sourceNodeType === 'parallel';
+    const isBranchEdge = sourceNodeType === 'branch';
+    const isParallelEdge = sourceNodeType === 'parallel';
     const baseEdgeIssues = validateFlowEdgeProperties(sourceNodeType, properties);
     const deadlineEdgeIssues = validateEdgeDeadlineProperties(properties);
     const edgeIssues = [...baseEdgeIssues, ...deadlineEdgeIssues];
@@ -691,27 +1213,54 @@ export function FlowNodeConfigPanel({
         issues={edgeIssues}
         onClose={onClose}
       >
-        <Section title="基础属性">
-          <Field
-            label="流转名称"
-            value={properties.transName}
-            onChange={(value) => patchEdge({ transName: value })}
-          />
-          <Field
-            label="条件表达式"
-            value={properties.transCondition}
-            textarea
-            required={isBranchOrParallelEdge}
-            error={edgeIssueMap.transCondition}
-            onChange={(value) => patchEdge({ transCondition: value })}
-          />
-          <Field
-            label="描述"
-            value={properties.transDesc}
-            textarea
-            onChange={(value) => patchEdge({ transDesc: value })}
-          />
-        </Section>
+        {isBranchEdge ? (
+          <Section title="分支出口">
+            <div className="flow-config__notice">
+              请在源分支节点的“分支出口”中维护出口名称和条件。
+            </div>
+            <Field
+              label="出口名称"
+              value={properties.transName}
+              disabled
+              onChange={() => undefined}
+            />
+            <Field
+              label="条件表达式"
+              value={properties.transCondition}
+              textarea
+              disabled
+              onChange={() => undefined}
+            />
+            <Field
+              label="描述"
+              value={properties.transDesc}
+              textarea
+              onChange={(value) => patchEdge({ transDesc: value })}
+            />
+          </Section>
+        ) : (
+          <Section title="基础属性">
+            <Field
+              label="流转名称"
+              value={properties.transName}
+              onChange={(value) => patchEdge({ transName: value })}
+            />
+            <Field
+              label="条件表达式"
+              value={properties.transCondition}
+              textarea
+              required={isParallelEdge}
+              error={edgeIssueMap.transCondition}
+              onChange={(value) => patchEdge({ transCondition: value })}
+            />
+            <Field
+              label="描述"
+              value={properties.transDesc}
+              textarea
+              onChange={(value) => patchEdge({ transDesc: value })}
+            />
+          </Section>
+        )}
 
         <Section title="目标节点时间约束">
           <FlowDeadlineField

@@ -36,6 +36,10 @@ const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
   youli: Route,
 };
 
+function isFlowNodeType(type: unknown): type is FlowNodeType {
+  return typeof type === 'string' && type in FLOW_NODE_DEFINITION_BY_TYPE;
+}
+
 function formatDate(value: unknown): string {
   const format = (date: Date) => {
     const pad = (part: number) => String(part).padStart(2, '0');
@@ -126,8 +130,9 @@ export function InstanceProgressPanel() {
   const loading = inspectorState.progressLoading;
   const error = inspectorState.progressError;
   const flowInstId = inspectorState.flowInstId;
-  const definition = node ? FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType] : undefined;
-  const Icon = node ? NODE_ICONS[node.data.nodeType] : undefined;
+  const nodeType = node && isFlowNodeType(node.data.nodeType) ? node.data.nodeType : undefined;
+  const definition = nodeType ? FLOW_NODE_DEFINITION_BY_TYPE[nodeType] : undefined;
+  const Icon = nodeType ? NODE_ICONS[nodeType] : undefined;
 
   if (!node || !definition || !Icon) {
     return (

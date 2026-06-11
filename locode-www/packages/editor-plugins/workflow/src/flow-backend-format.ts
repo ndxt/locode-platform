@@ -6,6 +6,8 @@ import type {
   BackendFlowNode,
   BackendFlowTrans,
 } from './types';
+import { prepareFlowBranchRoutesForPersist } from './flow-branch-routes';
+import { compileFlowGroupsForPersist } from './flow-groups';
 
 const NODE_TYPE_BY_FRONTEND: Record<FlowNodeType, string> = {
   start: 'A',
@@ -105,9 +107,12 @@ function buildBackendTrans(edge: FlowDocumentEdge): BackendFlowTrans {
 }
 
 export function flowDocumentToBackendFormat(document: FlowDocumentSchema): BackendFlowDocument {
+  const normalizedDocument = prepareFlowBranchRoutesForPersist(
+    compileFlowGroupsForPersist(document),
+  );
   return {
-    nodeList: document.nodes.map(buildBackendNode),
-    transList: document.edges.map(buildBackendTrans),
+    nodeList: normalizedDocument.nodes.map(buildBackendNode),
+    transList: normalizedDocument.edges.map(buildBackendTrans),
   };
 }
 
@@ -237,6 +242,7 @@ export function backendFormatToFlowDocument(
     },
     nodes: nodes.length > 0 ? nodes : createFallbackDocument(fallbackId, fallbackName).nodes,
     edges,
+    groups: [],
     variables: Array.isArray(data.variables) ? data.variables : [],
     stages: Array.isArray(data.stages) ? data.stages : [],
     roles: Array.isArray(data.roles) ? data.roles : [],
@@ -273,6 +279,7 @@ function createFallbackDocument(id: string, name: string): FlowDocumentSchema {
       },
     ],
     edges: [],
+    groups: [],
     variables: [],
     stages: [],
     roles: [],
