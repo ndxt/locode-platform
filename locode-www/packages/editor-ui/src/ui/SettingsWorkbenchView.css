@@ -185,6 +185,10 @@
   padding: 16px;
 }
 
+.settings-table-panel .ant-table-wrapper {
+  min-height: 0;
+}
+
 .settings-table-panel__header {
   min-height: 36px;
   display: flex;
@@ -192,6 +196,35 @@
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 12px;
+}
+
+.settings-filter-form {
+  margin-bottom: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.settings-filter-form .ant-form-item {
+  margin: 0;
+}
+
+.settings-filter-form .ant-input,
+.settings-filter-form .ant-select,
+.settings-filter-form .ant-picker {
+  min-width: 180px;
+  font-size: 12px;
+}
+
+.settings-filter-form__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-modal-form .ant-form-item-label > label,
+.settings-modal-form .ant-input,
+.settings-modal-form .ant-select {
+  font-size: 12px;
 }
 
 @media (max-width: 1100px) {
@@ -202,5 +235,10 @@
   .settings-workbench__tabs {
     gap: 14px;
     overflow-x: auto;
+  }
+
+  .settings-filter-form .ant-form-item,
+  .settings-filter-form__actions {
+    flex: 1 1 100%;
   }
 }

@@ -160,6 +160,35 @@
   gap: 5px;
 }
 
+.admin-table__drag-cell {
+  width: 42px;
+  text-align: center;
+}
+
+.admin-table__drag-handle {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.admin-table__drag-handle:hover {
+  color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.admin-table__sortable-row {
+  cursor: grab;
+}
+
+.admin-table__sortable-row--dragging {
+  opacity: 0.65;
+}
+
 .admin-list-code-cell {
   min-width: 0;
   display: flex;
@@ -401,12 +430,6 @@
 
 .admin-icon-button--danger {
   color: #dc2626;
-}
-
-.admin-relation-action-button {
-  width: 22px !important;
-  height: 22px !important;
-  border-radius: 4px;
 }
 
 .admin-form--compact {

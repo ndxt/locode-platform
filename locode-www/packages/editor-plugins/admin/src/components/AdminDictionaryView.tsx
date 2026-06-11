@@ -1034,7 +1034,6 @@ export function AdminDictionaryView({
         title: '字典编码',
         dataIndex: 'catalogCode',
         key: 'catalogCode',
-        width: '24%',
         ellipsis: true,
         render: (value: string, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
@@ -1075,7 +1074,6 @@ export function AdminDictionaryView({
         title: '字典名称',
         dataIndex: 'catalogName',
         key: 'catalogName',
-        width: '20%',
         ellipsis: true,
         render: (_value: string, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
@@ -1097,7 +1095,6 @@ export function AdminDictionaryView({
         title: '类别形式',
         dataIndex: 'catalogType',
         key: 'catalogType',
-        width: '12%',
         ellipsis: true,
         render: (value: DictCatalogType, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
@@ -1123,7 +1120,6 @@ export function AdminDictionaryView({
         title: '字典描述',
         dataIndex: 'catalogDesc',
         key: 'catalogDesc',
-        width: '22%',
         ellipsis: true,
         render: (_value: string, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
@@ -1809,7 +1805,7 @@ export function AdminDictionaryView({
       {
         title: '',
         key: 'sort',
-        width: 42,
+        width: 40,
         className: 'admin-table__drag-cell',
         render: () => null,
       },
@@ -1817,7 +1813,6 @@ export function AdminDictionaryView({
         title: '名称',
         dataIndex: 'dataValue',
         key: 'dataValue',
-        width: '28%',
         ellipsis: true,
         render: (_value, row) => {
           const { detail } = row;
@@ -1838,7 +1833,6 @@ export function AdminDictionaryView({
         title: '编码',
         dataIndex: 'dataCode',
         key: 'dataCode',
-        width: '17%',
         ellipsis: true,
         render: (_value, row) => {
           const { detail } = row;
@@ -1859,7 +1853,6 @@ export function AdminDictionaryView({
         title: '附加代码',
         dataIndex: 'extraCode',
         key: 'extraCode',
-        width: '16%',
         ellipsis: true,
         render: (_value, row) => {
           const { detail } = row;
@@ -1880,7 +1873,6 @@ export function AdminDictionaryView({
         title: '备注',
         dataIndex: 'dataDesc',
         key: 'dataDesc',
-        width: '22%',
         ellipsis: true,
         render: (_value, row) => {
           const { detail } = row;
@@ -1901,7 +1893,6 @@ export function AdminDictionaryView({
         title: '启用',
         dataIndex: 'dataStatus',
         key: 'dataStatus',
-        width: 88,
         align: 'center',
         className: 'dictionary-detail-table__status-cell',
         render: (_value, row) => {
@@ -2032,8 +2023,6 @@ export function AdminDictionaryView({
       updateDetailDraft,
     ],
   );
-
-  // ---------- Render ----------
 
   return (
     <section className="admin-page admin-management-page">

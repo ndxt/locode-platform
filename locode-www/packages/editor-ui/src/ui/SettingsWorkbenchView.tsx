@@ -1,5 +1,20 @@
 import React from 'react';
-import { Button, Form, Input, Radio, Space, Switch, Table, Tooltip, Upload } from 'antd';
+import {
+  Button,
+  DatePicker,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Radio,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Upload,
+} from 'antd';
 import type { TableColumnsType, TablePaginationConfig } from 'antd';
 import {
   BookOpen,
@@ -13,11 +28,15 @@ import {
   Languages,
   LayoutGrid,
   Link2,
+  Link2Off,
   ListChecks,
   Palette,
+  Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
+  Search,
   ShieldCheck,
   Trash2,
   Upload as UploadIcon,
@@ -67,11 +86,21 @@ type SettingsAction = {
 type SettingsResourceRow = {
   id: string;
   name: string;
-  type: string;
+  type?: string;
   url?: string;
   code?: string;
+  description?: string;
+  creator?: string;
+  mergeStatus?: 'B' | 'Y' | 'N';
   status: string;
   updatedAt: string;
+};
+
+type SettingsFilterValues = {
+  keyword?: string;
+  type?: string;
+  creator?: string;
+  dateRange?: [unknown, unknown];
 };
 
 type SettingsPagedData<T> = {
@@ -132,7 +161,7 @@ const SETTINGS_TABLE_DATA: Record<
       {
         id: 'svc-order',
         name: '订单数据库',
-        type: '数据库',
+        type: 'D',
         url: 'jdbc:mysql://localhost:3306/order',
         status: '已关联',
         updatedAt: '2026-06-01',
@@ -140,7 +169,7 @@ const SETTINGS_TABLE_DATA: Record<
       {
         id: 'svc-http',
         name: '用户中心服务',
-        type: 'HTTP 服务',
+        type: 'H',
         url: '/api/users',
         status: '已关联',
         updatedAt: '2026-06-03',
@@ -154,12 +183,22 @@ const SETTINGS_TABLE_DATA: Record<
         id: 'dict-status',
         code: 'order_status',
         name: '订单状态',
-        type: '列表',
+        type: 'L',
+        description: '订单流转状态字典',
         status: '已关联',
         updatedAt: '2026-06-02',
       },
+      {
+        id: 'dict-area',
+        code: 'area_tree',
+        name: '行政区划',
+        type: 'T',
+        description: '树形区域字典',
+        status: '已关联',
+        updatedAt: '2026-06-04',
+      },
     ],
-    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 1 },
+    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 2 },
   },
   rules: {
     rows: [
@@ -168,6 +207,7 @@ const SETTINGS_TABLE_DATA: Record<
         code: 'phone_required',
         name: '手机号校验',
         type: '校验规则',
+        description: '校验手机号格式',
         status: '启用',
         updatedAt: '2026-05-28',
       },
@@ -181,11 +221,21 @@ const SETTINGS_TABLE_DATA: Record<
         code: 'admin',
         name: '管理员',
         type: '应用角色',
+        description: '应用管理权限',
         status: '启用',
         updatedAt: '2026-05-26',
       },
+      {
+        id: 'role-viewer',
+        code: 'viewer',
+        name: '只读用户',
+        type: '应用角色',
+        description: '仅查看应用资源',
+        status: '启用',
+        updatedAt: '2026-05-27',
+      },
     ],
-    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 1 },
+    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 2 },
   },
   i18n: {
     rows: [
@@ -194,11 +244,21 @@ const SETTINGS_TABLE_DATA: Record<
         code: 'zh_CN',
         name: '简体中文',
         type: '语言包',
+        description: '默认语言',
         status: '默认',
         updatedAt: '2026-05-20',
       },
+      {
+        id: 'locale-en',
+        code: 'en_US',
+        name: 'English',
+        type: '语言包',
+        description: '英文语言包',
+        status: '启用',
+        updatedAt: '2026-05-21',
+      },
     ],
-    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 1 },
+    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 2 },
   },
   versions: {
     rows: [
@@ -207,12 +267,63 @@ const SETTINGS_TABLE_DATA: Record<
         code: '1.0.0',
         name: '初始版本',
         type: '发布版本',
+        creator: 'admin',
+        mergeStatus: 'Y',
         status: '当前',
         updatedAt: '2026-05-18',
       },
+      {
+        id: 'v-2',
+        code: '1.1.0',
+        name: '资源配置调整',
+        type: '开发版本',
+        creator: 'designer',
+        mergeStatus: 'N',
+        status: '待处理',
+        updatedAt: '2026-06-06',
+      },
     ],
-    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 1 },
+    pageDesc: { pageNo: 1, pageSize: 10, totalRows: 2 },
   },
+};
+
+const SERVICE_TYPE_LABELS: Record<string, string> = {
+  D: '数据库',
+  H: 'HTTP 服务',
+  S: 'SOAP 服务',
+};
+
+const DICTIONARY_TYPE_LABELS: Record<string, string> = {
+  L: '列表',
+  T: '树型',
+};
+
+const RULE_TYPE_LABELS: Record<string, string> = {
+  校验规则: '校验规则',
+};
+
+const MERGE_STATUS_LABELS: Record<string, { color: string; label: string }> = {
+  B: { color: 'processing', label: '合并中' },
+  Y: { color: 'success', label: '已合并' },
+  N: { color: 'default', label: '待处理' },
+};
+
+const TAB_FILTER_PLACEHOLDERS: Record<Exclude<SettingsTabId, 'basic'>, string> = {
+  resources: '按资源名称搜索',
+  dictionary: '按字典编码或名称搜索',
+  rules: '按规则名称搜索',
+  roles: '按角色名称搜索',
+  i18n: '按语言编码或名称搜索',
+  versions: '按版本标签搜索',
+};
+
+const TAB_CREATE_LABELS: Record<Exclude<SettingsTabId, 'basic'>, string> = {
+  resources: '引入资源',
+  dictionary: '引入字典',
+  rules: '引入规则',
+  roles: '新增角色',
+  i18n: '新增语言',
+  versions: '新建版本',
 };
 
 const TAB_ICON: Record<Exclude<SettingsTabId, 'basic'>, typeof Link2> = {
@@ -409,48 +520,73 @@ function BasicSettingsPanel() {
   );
 }
 
-function ResourceSettingsPanel({ activeTab }: { activeTab: Exclude<SettingsTabId, 'basic'> }) {
-  const [pagination, setPagination] = React.useState<TablePaginationConfig>({
-    current: SETTINGS_TABLE_DATA[activeTab].pageDesc.pageNo,
-    pageSize: SETTINGS_TABLE_DATA[activeTab].pageDesc.pageSize,
+function renderStatus(status: string) {
+  if (status === '启用' || status === '已关联' || status === '当前' || status === '默认') {
+    return <Tag color="success">{status}</Tag>;
+  }
+  if (status === '待处理') return <Tag color="default">{status}</Tag>;
+  return <Tag>{status || '-'}</Tag>;
+}
+
+function renderMergeStatus(value?: SettingsResourceRow['mergeStatus']) {
+  const status = value ? MERGE_STATUS_LABELS[value] : undefined;
+  const resolvedStatus = status ?? { color: 'default', label: '待处理' };
+  return <Tag color={resolvedStatus.color}>{resolvedStatus.label}</Tag>;
+}
+
+function getFilteredRows(
+  activeTab: Exclude<SettingsTabId, 'basic'>,
+  rows: SettingsResourceRow[],
+  filters: SettingsFilterValues,
+) {
+  const keyword = filters.keyword?.trim().toLowerCase();
+  const type = filters.type?.trim();
+  return rows.filter((row) => {
+    const mergeStatusLabel = row.mergeStatus ? MERGE_STATUS_LABELS[row.mergeStatus]?.label : '';
+    const keywordMatched =
+      !keyword ||
+      [row.name, row.code, row.url, row.description, row.creator]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(keyword));
+    const typeMatched =
+      !type || row.type === type || row.status === type || mergeStatusLabel === type;
+    const creatorMatched =
+      activeTab !== 'versions' || !filters.creator || row.creator?.includes(filters.creator);
+    return keywordMatched && typeMatched && creatorMatched;
   });
-  const Icon = TAB_ICON[activeTab];
-  const tabLabel = SETTINGS_TABS.find((tab) => tab.id === activeTab)?.label ?? '';
-  const data = SETTINGS_TABLE_DATA[activeTab];
+}
 
-  React.useEffect(() => {
-    setPagination({
-      current: data.pageDesc.pageNo,
-      pageSize: data.pageDesc.pageSize,
-      total: data.pageDesc.totalRows,
-    });
-  }, [data.pageDesc.pageNo, data.pageDesc.pageSize, data.pageDesc.totalRows]);
-
-  const columns = React.useMemo<TableColumnsType<SettingsResourceRow>>(
-    () => [
+function getTabColumns(
+  activeTab: Exclude<SettingsTabId, 'basic'>,
+): TableColumnsType<SettingsResourceRow> {
+  if (activeTab === 'resources') {
+    return [
       {
-        title: activeTab === 'resources' ? '资源名称' : '名称',
+        title: '资源名称',
         dataIndex: 'name',
         key: 'name',
         ellipsis: true,
       },
       {
-        title: activeTab === 'resources' ? '地址' : '编码',
-        key: 'codeOrUrl',
+        title: '地址',
+        dataIndex: 'url',
+        key: 'url',
         ellipsis: true,
-        render: (_: unknown, row: SettingsResourceRow) => row.url ?? row.code ?? '-',
+        render: (value: string) => value || '-',
       },
       {
-        title: '类型',
+        title: '资源类型',
         dataIndex: 'type',
         key: 'type',
-        width: 130,
+        width: 120,
+        render: (value: string) => SERVICE_TYPE_LABELS[value] ?? value ?? '-',
       },
       {
         title: '状态',
         dataIndex: 'status',
         key: 'status',
         width: 110,
+        render: renderStatus,
       },
       {
         title: '更新时间',
@@ -458,20 +594,292 @@ function ResourceSettingsPanel({ activeTab }: { activeTab: Exclude<SettingsTabId
         key: 'updatedAt',
         width: 130,
       },
+    ];
+  }
+
+  if (activeTab === 'dictionary') {
+    return [
       {
-        title: '操作',
-        key: 'actions',
-        width: 88,
-        render: () => (
-          <Space size={4}>
-            <IconButton key="refresh-row" icon={RefreshCw} label="刷新" />
-            <IconButton key="unlink-row" icon={Trash2} label="解除关联" danger />
-          </Space>
-        ),
+        title: '字典编码',
+        dataIndex: 'code',
+        key: 'code',
+        width: 180,
+        ellipsis: true,
       },
-    ],
+      {
+        title: '字典名称',
+        dataIndex: 'name',
+        key: 'name',
+        width: 180,
+        ellipsis: true,
+      },
+      {
+        title: '类型',
+        dataIndex: 'type',
+        key: 'type',
+        width: 110,
+        render: (value: string) => DICTIONARY_TYPE_LABELS[value] ?? value ?? '-',
+      },
+      {
+        title: '描述',
+        dataIndex: 'description',
+        key: 'description',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '更新时间',
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        width: 130,
+      },
+    ];
+  }
+
+  if (activeTab === 'rules') {
+    return [
+      {
+        title: '规则编码',
+        dataIndex: 'code',
+        key: 'code',
+        width: 180,
+        ellipsis: true,
+      },
+      {
+        title: '规则名称',
+        dataIndex: 'name',
+        key: 'name',
+        width: 180,
+        ellipsis: true,
+      },
+      {
+        title: '规则类型',
+        dataIndex: 'type',
+        key: 'type',
+        width: 130,
+        render: (value: string) => RULE_TYPE_LABELS[value] ?? value ?? '-',
+      },
+      {
+        title: '描述',
+        dataIndex: 'description',
+        key: 'description',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        key: 'status',
+        width: 100,
+        render: renderStatus,
+      },
+    ];
+  }
+
+  if (activeTab === 'roles') {
+    return [
+      {
+        title: '角色编码',
+        dataIndex: 'code',
+        key: 'code',
+        width: 180,
+        ellipsis: true,
+      },
+      {
+        title: '角色名称',
+        dataIndex: 'name',
+        key: 'name',
+        width: 180,
+        ellipsis: true,
+      },
+      {
+        title: '描述',
+        dataIndex: 'description',
+        key: 'description',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        key: 'status',
+        width: 100,
+        render: renderStatus,
+      },
+      {
+        title: '更新时间',
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        width: 130,
+      },
+    ];
+  }
+
+  if (activeTab === 'i18n') {
+    return [
+      {
+        title: '语言编码',
+        dataIndex: 'code',
+        key: 'code',
+        width: 180,
+        ellipsis: true,
+      },
+      {
+        title: '语言名称',
+        dataIndex: 'name',
+        key: 'name',
+        width: 180,
+        ellipsis: true,
+      },
+      {
+        title: '说明',
+        dataIndex: 'description',
+        key: 'description',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        key: 'status',
+        width: 100,
+        render: renderStatus,
+      },
+      {
+        title: '更新时间',
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        width: 130,
+      },
+    ];
+  }
+
+  return [
+    {
+      title: '版本号',
+      dataIndex: 'code',
+      key: 'code',
+      width: 140,
+      ellipsis: true,
+    },
+    {
+      title: '版本标签',
+      dataIndex: 'name',
+      key: 'name',
+      ellipsis: true,
+    },
+    {
+      title: '创建人',
+      dataIndex: 'creator',
+      key: 'creator',
+      width: 120,
+      render: (value: string) => value || '-',
+    },
+    {
+      title: '合并状态',
+      dataIndex: 'mergeStatus',
+      key: 'mergeStatus',
+      width: 110,
+      render: renderMergeStatus,
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'updatedAt',
+      key: 'updatedAt',
+      width: 130,
+    },
+  ];
+}
+
+function buildOperationColumn(
+  activeTab: Exclude<SettingsTabId, 'basic'>,
+): TableColumnsType<SettingsResourceRow>[number] {
+  return {
+    title: '操作',
+    key: 'actions',
+    width: activeTab === 'versions' ? 142 : 96,
+    render: (_, row) => (
+      <Space size={4}>
+        {activeTab === 'versions' ? (
+          <>
+            <IconButton key="download" icon={Download} label="下载版本" />
+            <IconButton key="import-draft" icon={Import} label="导入开发环境" />
+            <IconButton key="import-published" icon={UploadIcon} label="导入运行环境" />
+          </>
+        ) : (
+          <IconButton key="edit" icon={Pencil} label={`编辑${row.name}`} />
+        )}
+        <Popconfirm title={`删除（${row.name}）？`}>
+          <Tooltip title={activeTab === 'resources' ? '解除关联' : '删除'}>
+            <Button
+              aria-label={activeTab === 'resources' ? '解除关联' : '删除'}
+              className="settings-icon-button"
+              danger
+            >
+              {activeTab === 'resources' ? <Link2Off size={14} /> : <Trash2 size={14} />}
+            </Button>
+          </Tooltip>
+        </Popconfirm>
+      </Space>
+    ),
+  };
+}
+
+function ResourceSettingsPanel({ activeTab }: { activeTab: Exclude<SettingsTabId, 'basic'> }) {
+  const [filterForm] = Form.useForm<SettingsFilterValues>();
+  const [pagination, setPagination] = React.useState<TablePaginationConfig>({
+    current: SETTINGS_TABLE_DATA[activeTab].pageDesc.pageNo,
+    pageSize: SETTINGS_TABLE_DATA[activeTab].pageDesc.pageSize,
+  });
+  const [filters, setFilters] = React.useState<SettingsFilterValues>({});
+  const [modalOpen, setModalOpen] = React.useState(false);
+  const Icon = TAB_ICON[activeTab];
+  const tabLabel = SETTINGS_TABS.find((tab) => tab.id === activeTab)?.label ?? '';
+  const data = SETTINGS_TABLE_DATA[activeTab];
+  const filteredRows = React.useMemo(
+    () => getFilteredRows(activeTab, data.rows, filters),
+    [activeTab, data.rows, filters],
+  );
+
+  React.useEffect(() => {
+    filterForm.resetFields();
+    setFilters({});
+    setPagination({
+      current: data.pageDesc.pageNo,
+      pageSize: data.pageDesc.pageSize,
+      total: filteredRows.length,
+    });
+  }, [activeTab, data.pageDesc.pageNo, data.pageDesc.pageSize, filterForm]);
+
+  const columns = React.useMemo<TableColumnsType<SettingsResourceRow>>(
+    () => [...getTabColumns(activeTab), buildOperationColumn(activeTab)],
     [activeTab],
   );
+
+  const typeOptions = React.useMemo(() => {
+    if (activeTab === 'resources') {
+      return Object.entries(SERVICE_TYPE_LABELS).map(([value, label]) => ({ value, label }));
+    }
+    if (activeTab === 'dictionary') {
+      return Object.entries(DICTIONARY_TYPE_LABELS).map(([value, label]) => ({ value, label }));
+    }
+    if (activeTab === 'versions') {
+      return Object.values(MERGE_STATUS_LABELS).map(({ label }) => ({ value: label, label }));
+    }
+    return [];
+  }, [activeTab]);
+
+  const applyFilters = () => {
+    const nextFilters = filterForm.getFieldsValue();
+    setFilters(nextFilters);
+    setPagination((previous) => ({ ...previous, current: 1 }));
+  };
+
+  const resetFilters = () => {
+    filterForm.resetFields();
+    setFilters({});
+    setPagination((previous) => ({ ...previous, current: 1 }));
+  };
 
   return (
     <section className="settings-table-panel">
@@ -481,24 +889,98 @@ function ResourceSettingsPanel({ activeTab }: { activeTab: Exclude<SettingsTabId
           <h2>{tabLabel}</h2>
         </div>
         <Space size={6}>
-          <IconButton key="add" icon={Plus} label={`新增${tabLabel}`} />
+          <IconButton
+            key="add"
+            icon={Plus}
+            label={TAB_CREATE_LABELS[activeTab]}
+            onClick={() => setModalOpen(true)}
+          />
           <IconButton key="refresh" icon={RefreshCw} label="刷新" />
+          {activeTab === 'versions' ? (
+            <IconButton key="sync" icon={UploadIcon} label="Git 同步" />
+          ) : null}
         </Space>
       </div>
+
+      <Form form={filterForm} className="settings-filter-form" layout="inline">
+        <Form.Item name="keyword">
+          <Input allowClear placeholder={TAB_FILTER_PLACEHOLDERS[activeTab]} />
+        </Form.Item>
+        {typeOptions.length ? (
+          <Form.Item name="type">
+            <Select
+              allowClear
+              placeholder={activeTab === 'versions' ? '合并状态' : '类型'}
+              options={typeOptions}
+            />
+          </Form.Item>
+        ) : null}
+        {activeTab === 'versions' ? (
+          <>
+            <Form.Item name="creator">
+              <Input allowClear placeholder="创建人" />
+            </Form.Item>
+            <Form.Item name="dateRange">
+              <DatePicker.RangePicker />
+            </Form.Item>
+          </>
+        ) : null}
+        <div className="settings-filter-form__actions">
+          <IconButton key="search" icon={Search} label="搜索" onClick={applyFilters} />
+          <IconButton key="reset" icon={RotateCcw} label="重置" onClick={resetFilters} />
+        </div>
+      </Form>
+
       <Table
         rowKey="id"
         size="small"
         columns={columns}
-        dataSource={data.rows}
+        dataSource={filteredRows}
         pagination={{
           ...pagination,
-          total: data.pageDesc.totalRows,
+          total: filteredRows.length,
           showSizeChanger: true,
           showTotal: (total: number) => `共 ${total} 条`,
         }}
         tableLayout="fixed"
         onChange={(nextPagination: TablePaginationConfig) => setPagination(nextPagination)}
       />
+
+      <Modal
+        centered
+        destroyOnHidden
+        title={TAB_CREATE_LABELS[activeTab]}
+        open={modalOpen}
+        okText="确认"
+        onCancel={() => setModalOpen(false)}
+        onOk={() => setModalOpen(false)}
+      >
+        <Form layout="vertical" className="settings-modal-form">
+          <Form.Item label={activeTab === 'versions' ? '版本标签' : '名称'} required>
+            <Input
+              placeholder={activeTab === 'versions' ? '请输入版本标签' : `请输入${tabLabel}名称`}
+            />
+          </Form.Item>
+          {activeTab !== 'resources' ? (
+            <Form.Item label="编码">
+              <Input placeholder="请输入编码" />
+            </Form.Item>
+          ) : (
+            <Form.Item label="资源类型">
+              <Select
+                placeholder="请选择资源类型"
+                options={Object.entries(SERVICE_TYPE_LABELS).map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
+              />
+            </Form.Item>
+          )}
+          <Form.Item label="说明">
+            <Input.TextArea rows={3} placeholder="请输入说明" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </section>
   );
 }

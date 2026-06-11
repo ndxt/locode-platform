@@ -15,10 +15,22 @@ import {
   Tag,
   Tooltip,
 } from 'antd';
+import {
+  DndContext,
+  closestCenter,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
 import type { TableColumnsType } from 'antd';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import {
   Check,
   KeyRound,
+  GripVertical,
   Pencil,
   Plus,
   RefreshCw,
@@ -29,7 +41,17 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactElement,
+} from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
@@ -453,6 +475,50 @@ function randomPassword(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
+interface SortableTableRowProps extends HTMLAttributes<HTMLTableRowElement> {
+  'data-row-key': string;
+}
+
+function SortableTableRow({ children, ...props }: SortableTableRowProps) {
+  const rowKey = props['data-row-key'];
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: rowKey,
+  });
+  const style = {
+    ...props.style,
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <tr
+      {...props}
+      ref={setNodeRef}
+      style={style}
+      className={[
+        props.className,
+        isDragging ? 'admin-table__sortable-row admin-table__sortable-row--dragging' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      {Array.isArray(children)
+        ? children.map((child, index) =>
+            index === 0 && isValidElement(child)
+              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+                  children: (
+                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                      <GripVertical size={14} />
+                    </span>
+                  ),
+                })
+              : child,
+          )
+        : children}
+    </tr>
+  );
+}
+
 export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUserViewProps) {
   const { message } = App.useApp();
   const [activeLeft, setActiveLeft] = useState<AdminSystemUserLeftTab>('O');
@@ -474,6 +540,8 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const [editingUserKey, setEditingUserKey] = useState('');
   const [editingUnitKey, setEditingUnitKey] = useState('');
   const [editingRoleKey, setEditingRoleKey] = useState('');
+  const [unitDraft, setUnitDraft] = useState<AdminSystemUserUnitFormValues | null>(null);
+  const [roleDraft, setRoleDraft] = useState<AdminSystemUserRoleFormValues | null>(null);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [passwordUser, setPasswordUser] = useState<AdminSystemUserRow | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
@@ -482,8 +550,6 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const [auditSaving, setAuditSaving] = useState(false);
   const [userForm] = Form.useForm<AdminSystemUserFormValues>();
   const [auditForm] = Form.useForm<AdminSystemUserApplyFormValues>();
-  const [unitForm] = Form.useForm<Record<string, AdminSystemUserUnitFormValues>>();
-  const [roleForm] = Form.useForm<Record<string, AdminSystemUserRoleFormValues>>();
   const [passwordForm] = Form.useForm<AdminSystemUserPasswordFormValues>();
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -875,18 +941,16 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     }
     if (!selectedUser?.userCode) return;
     setEditingUnitKey(NEW_UNIT_KEY);
-    unitForm.setFieldsValue({
-      [NEW_UNIT_KEY]: {
-        unitCode: '',
-        userStation: '',
-        userRank: '',
-        postRank: '',
-        relType: '',
-        userOrder: undefined,
-        rankMemo: '',
-      },
+    setUnitDraft({
+      unitCode: '',
+      userStation: '',
+      userRank: '',
+      postRank: '',
+      relType: '',
+      userOrder: undefined,
+      rankMemo: '',
     });
-  }, [message, relationLocked, selectedUser?.userCode, unitForm]);
+  }, [message, relationLocked, selectedUser?.userCode]);
 
   const startEditUnit = useCallback(
     (row: AdminSystemUserUnitRow) => {
@@ -895,26 +959,28 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         return;
       }
       setEditingUnitKey(row.key);
-      unitForm.setFieldsValue({
-        [row.key]: {
-          unitCode: row.unitCode || '',
-          userStation: row.userStation || pickString(row.raw, 'userStation'),
-          userRank: row.userRank || pickString(row.raw, 'userRank'),
-          postRank: row.postRank || pickString(row.raw, 'postRank'),
-          relType: row.relType || pickString(row.raw, 'relType'),
-          userOrder: row.userOrder,
-          rankMemo: row.rankMemo || '',
-        },
+      setUnitDraft({
+        unitCode: row.unitCode || '',
+        userStation: row.userStation || pickString(row.raw, 'userStation'),
+        userRank: row.userRank || pickString(row.raw, 'userRank'),
+        postRank: row.postRank || pickString(row.raw, 'postRank'),
+        relType: row.relType || pickString(row.raw, 'relType'),
+        userOrder: row.userOrder,
+        rankMemo: row.rankMemo || '',
       });
     },
-    [message, relationLocked, unitForm],
+    [message, relationLocked],
   );
 
   const saveUnit = useCallback(
     async (row: AdminSystemUserUnitRow) => {
       if (!selectedUser?.userCode) return;
-      const values = (await unitForm.validateFields())[row.key];
+      const values = unitDraft;
       if (!values) return;
+      if (!values.unitCode) {
+        void message.warning('请选择机构。');
+        return;
+      }
       const result = await invoke(row.key === NEW_UNIT_KEY ? 'create' : 'update', {
         scope: 'userUnits',
         record: buildUnitPayload(
@@ -929,10 +995,10 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       }
       void message.success(result.reason ?? '保存成功');
       setEditingUnitKey('');
-      unitForm.resetFields();
+      setUnitDraft(null);
       await loadRelations(selectedUser.userCode, true);
     },
-    [invoke, loadRelations, message, selectedUser?.userCode, unitForm],
+    [invoke, loadRelations, message, selectedUser?.userCode, unitDraft],
   );
 
   const deleteUnit = useCallback(
@@ -956,10 +1022,13 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     }
     if (!selectedUser?.userCode) return;
     setEditingRoleKey(NEW_ROLE_KEY);
-    roleForm.setFieldsValue({
-      [NEW_ROLE_KEY]: { roleCode: '', obtainDate: '', secedeDate: '', changeDesc: '' },
+    setRoleDraft({
+      roleCode: '',
+      obtainDate: '',
+      secedeDate: '',
+      changeDesc: '',
     });
-  }, [message, relationLocked, roleForm, selectedUser?.userCode]);
+  }, [message, relationLocked, selectedUser?.userCode]);
 
   const startEditRole = useCallback(
     (row: AdminSystemUserRoleRow) => {
@@ -968,23 +1037,25 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         return;
       }
       setEditingRoleKey(row.key);
-      roleForm.setFieldsValue({
-        [row.key]: {
-          roleCode: row.roleCode,
-          obtainDate: row.obtainDate || '',
-          secedeDate: row.secedeDate || '',
-          changeDesc: row.changeDesc || '',
-        },
+      setRoleDraft({
+        roleCode: row.roleCode,
+        obtainDate: row.obtainDate || '',
+        secedeDate: row.secedeDate || '',
+        changeDesc: row.changeDesc || '',
       });
     },
-    [message, relationLocked, roleForm],
+    [message, relationLocked],
   );
 
   const saveRole = useCallback(
     async (row: AdminSystemUserRoleRow) => {
       if (!selectedUser?.userCode) return;
-      const values = (await roleForm.validateFields())[row.key];
+      const values = roleDraft;
       if (!values) return;
+      if (!values.roleCode) {
+        void message.warning('请选择角色。');
+        return;
+      }
       const result = await invoke(row.key === NEW_ROLE_KEY ? 'create' : 'update', {
         scope: 'userRoles',
         record: buildRolePayload(
@@ -999,10 +1070,10 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       }
       void message.success(result.reason ?? '保存成功');
       setEditingRoleKey('');
-      roleForm.resetFields();
+      setRoleDraft(null);
       await loadRelations(selectedUser.userCode, true);
     },
-    [invoke, loadRelations, message, roleForm, selectedUser?.userCode],
+    [invoke, loadRelations, message, roleDraft, selectedUser?.userCode],
   );
 
   const deleteRole = useCallback(
@@ -1184,6 +1255,97 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     return userUnits;
   }, [editingUnitKey, userUnits]);
 
+  const unitDragDisabled = useMemo(
+    () => Boolean(editingUnitKey) || userUnits.length < 2,
+    [editingUnitKey, userUnits.length],
+  );
+
+  const unitDragSensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+
+  const persistUnitOrder = useCallback(
+    async (orderedRows: AdminSystemUserUnitRow[]) => {
+      if (!selectedUser) return false;
+      try {
+        for (const [index, row] of orderedRows.entries()) {
+          const response = await invoke('update', {
+            scope: 'userUnits',
+            record: buildUnitPayload(
+              selectedUser.userCode,
+              {
+                unitCode: row.unitCode || '',
+                userStation: row.userStation,
+                userRank: row.userRank,
+                postRank: row.postRank,
+                relType: row.relType,
+                userOrder: index + 1,
+                rankMemo: row.rankMemo || '',
+              },
+              row,
+            ),
+          });
+          if (!response.ok) {
+            void message.warning(response.reason ?? '用户机构排序保存失败。');
+            return false;
+          }
+        }
+        setUserUnits(
+          orderedRows.map((row, index) => ({
+            ...row,
+            userOrder: index + 1,
+            raw: {
+              ...(row.raw ?? {}),
+              userOrder: index + 1,
+            },
+          })),
+        );
+        return true;
+      } catch (error) {
+        void message.error(error instanceof Error ? error.message : '用户机构排序保存失败。');
+        return false;
+      }
+    },
+    [invoke, message, selectedUser],
+  );
+
+  const handleUnitDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      if (unitDragDisabled) return;
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      const oldIndex = unitRows.findIndex((row) => row.key === String(active.id));
+      const newIndex = unitRows.findIndex((row) => row.key === String(over.id));
+      if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
+      const reorderedRows = arrayMove(unitRows, oldIndex, newIndex);
+      void persistUnitOrder(reorderedRows);
+    },
+    [persistUnitOrder, unitDragDisabled, unitRows],
+  );
+
+  const unitSortableIds = useMemo(() => unitRows.map((row) => row.key), [unitRows]);
+
+  const unitTableComponents = useMemo(() => {
+    if (unitDragDisabled) {
+      return undefined;
+    }
+    return {
+      body: {
+        wrapper: ({ children, ...props }: HTMLAttributes<HTMLTableSectionElement>) => (
+          <SortableContext items={unitSortableIds} strategy={verticalListSortingStrategy}>
+            <tbody {...props}>{children}</tbody>
+          </SortableContext>
+        ),
+        row: SortableTableRow,
+      },
+    };
+  }, [unitDragDisabled, unitSortableIds]);
+
   const roleRows = useMemo(() => {
     if (editingRoleKey === NEW_ROLE_KEY) {
       return [
@@ -1203,22 +1365,30 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const unitColumns = useMemo<TableColumnsType<AdminSystemUserUnitRow>>(
     () => [
       {
+        title: '',
+        key: 'sort',
+        width: 42,
+        className: 'admin-table__drag-cell',
+        render: () => null,
+      },
+      {
         title: '机构',
         dataIndex: 'unitName',
         ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
-            <Form.Item
-              name={[row.key, 'unitCode']}
-              rules={[{ required: true, message: '请选择机构' }]}
-            >
-              <AdminUnitsBlock
-                pluginContext={pluginContext}
-                pageModule={pageModule}
-                size="small"
-                disabled={row.key !== NEW_UNIT_KEY}
-              />
-            </Form.Item>
+            <AdminUnitsBlock
+              pluginContext={pluginContext}
+              pageModule={pageModule}
+              size="small"
+              value={unitDraft?.unitCode}
+              onChange={(nextValue) =>
+                setUnitDraft((previous) => ({
+                  ...(previous ?? { unitCode: '' }),
+                  unitCode: String(nextValue ?? ''),
+                }))
+              }
+            />
           ) : (
             value || row.unitCode || '-'
           ),
@@ -1229,9 +1399,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
-            <Form.Item name={[row.key, 'userStation']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" size="small" />
-            </Form.Item>
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="ST"
+              size="small"
+              value={unitDraft?.userStation}
+              onChange={(nextValue) =>
+                setUnitDraft((previous) => ({
+                  ...(previous ?? { unitCode: '' }),
+                  userStation: nextValue,
+                }))
+              }
+            />
           ) : (
             value || row.userStation || '-'
           ),
@@ -1242,9 +1421,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
-            <Form.Item name={[row.key, 'userRank']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" size="small" />
-            </Form.Item>
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="RT"
+              size="small"
+              value={unitDraft?.userRank}
+              onChange={(nextValue) =>
+                setUnitDraft((previous) => ({
+                  ...(previous ?? { unitCode: '' }),
+                  userRank: nextValue,
+                }))
+              }
+            />
           ) : (
             value || row.userRank || '-'
           ),
@@ -1255,9 +1443,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
-            <Form.Item name={[row.key, 'postRank']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" size="small" />
-            </Form.Item>
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="PR"
+              size="small"
+              value={unitDraft?.postRank}
+              onChange={(nextValue) =>
+                setUnitDraft((previous) => ({
+                  ...(previous ?? { unitCode: '' }),
+                  postRank: nextValue,
+                }))
+              }
+            />
           ) : (
             value || row.postRank || '-'
           ),
@@ -1268,24 +1465,40 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
-            <Form.Item name={[row.key, 'relType']}>
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" size="small" />
-            </Form.Item>
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="RL"
+              size="small"
+              value={unitDraft?.relType}
+              onChange={(nextValue) =>
+                setUnitDraft((previous) => ({
+                  ...(previous ?? { unitCode: '' }),
+                  relType: nextValue,
+                }))
+              }
+            />
           ) : (
             value || row.relType || '-'
           ),
       },
       {
-        title: '排序',
-        dataIndex: 'userOrder',
+        title: '描述',
+        dataIndex: 'rankMemo',
         ellipsis: true,
         render: (value, row) =>
           editingUnitKey === row.key ? (
-            <Form.Item name={[row.key, 'userOrder']}>
-              <InputNumber size="small" min={1} />
-            </Form.Item>
+            <Input
+              size="small"
+              value={unitDraft?.rankMemo}
+              onChange={(event) =>
+                setUnitDraft((previous) => ({
+                  ...(previous ?? { unitCode: '' }),
+                  rankMemo: event.target.value,
+                }))
+              }
+            />
           ) : (
-            (value ?? '-')
+            value || '-'
           ),
       },
       {
@@ -1296,20 +1509,23 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         render: (_, row) =>
           editingUnitKey === row.key ? (
             <span className="admin-table__actions">
-              <Tooltip title="保存">
+              <Tooltip title="保存机构关系">
                 <Button
                   size="small"
-                  className="admin-icon-button admin-relation-action-button"
-                  icon={<Save size={14} />}
+                  className="admin-icon-button"
+                  icon={<Check size={14} />}
                   onClick={() => void saveUnit(row)}
                 />
               </Tooltip>
-              <Tooltip title="取消">
+              <Tooltip title="取消编辑">
                 <Button
                   size="small"
-                  className="admin-icon-button admin-relation-action-button"
+                  className="admin-icon-button admin-icon-button--danger"
                   icon={<X size={14} />}
-                  onClick={() => setEditingUnitKey('')}
+                  onClick={() => {
+                    setEditingUnitKey('');
+                    setUnitDraft(null);
+                  }}
                 />
               </Tooltip>
             </span>
@@ -1361,16 +1577,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
-            <Form.Item
-              name={[row.key, 'roleCode']}
-              rules={[{ required: true, message: '请选择角色' }]}
-            >
-              <AdminRolesBlock
-                pluginContext={pluginContext}
-                size="small"
-                disabled={row.key !== NEW_ROLE_KEY}
-              />
-            </Form.Item>
+            <AdminRolesBlock
+              pluginContext={pluginContext}
+              size="small"
+              value={roleDraft?.roleCode}
+              disabled={row.key !== NEW_ROLE_KEY}
+              onChange={(nextValue) =>
+                setRoleDraft((previous) => ({
+                  ...(previous ?? { roleCode: '' }),
+                  roleCode: nextValue,
+                }))
+              }
+            />
           ) : (
             value || row.roleCode || '-'
           ),
@@ -1387,9 +1605,17 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
-            <Form.Item name={[row.key, 'obtainDate']}>
-              <Input size="small" type="date" />
-            </Form.Item>
+            <Input
+              size="small"
+              type="date"
+              value={roleDraft?.obtainDate}
+              onChange={(event) =>
+                setRoleDraft((previous) => ({
+                  ...(previous ?? { roleCode: '' }),
+                  obtainDate: event.target.value,
+                }))
+              }
+            />
           ) : (
             value || '-'
           ),
@@ -1400,9 +1626,17 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
-            <Form.Item name={[row.key, 'secedeDate']}>
-              <Input size="small" type="date" />
-            </Form.Item>
+            <Input
+              size="small"
+              type="date"
+              value={roleDraft?.secedeDate}
+              onChange={(event) =>
+                setRoleDraft((previous) => ({
+                  ...(previous ?? { roleCode: '' }),
+                  secedeDate: event.target.value,
+                }))
+              }
+            />
           ) : (
             value || '-'
           ),
@@ -1413,9 +1647,16 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         ellipsis: true,
         render: (value, row) =>
           editingRoleKey === row.key ? (
-            <Form.Item name={[row.key, 'changeDesc']}>
-              <Input size="small" />
-            </Form.Item>
+            <Input
+              size="small"
+              value={roleDraft?.changeDesc}
+              onChange={(event) =>
+                setRoleDraft((previous) => ({
+                  ...(previous ?? { roleCode: '' }),
+                  changeDesc: event.target.value,
+                }))
+              }
+            />
           ) : (
             value || '-'
           ),
@@ -1428,20 +1669,23 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         render: (_, row) =>
           editingRoleKey === row.key ? (
             <span className="admin-table__actions">
-              <Tooltip title="保存">
+              <Tooltip title="保存角色关系">
                 <Button
                   size="small"
-                  className="admin-icon-button admin-relation-action-button"
-                  icon={<Save size={14} />}
+                  className="admin-icon-button"
+                  icon={<Check size={14} />}
                   onClick={() => void saveRole(row)}
                 />
               </Tooltip>
-              <Tooltip title="取消">
+              <Tooltip title="取消编辑">
                 <Button
                   size="small"
-                  className="admin-icon-button admin-relation-action-button"
+                  className="admin-icon-button admin-icon-button--danger"
                   icon={<X size={14} />}
-                  onClick={() => setEditingRoleKey('')}
+                  onClick={() => {
+                    setEditingRoleKey('');
+                    setRoleDraft(null);
+                  }}
                 />
               </Tooltip>
             </span>
@@ -1684,7 +1928,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             {(paginationConfig) =>
               activeLeft === 'O' ? (
                 <Table<AdminSystemUserRow>
-                  className="admin-table--compact "
+                  className="admin-table--compact"
                   size="small"
                   rowKey="key"
                   columns={userColumns}
@@ -2030,7 +2274,11 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                           请先保存或取消当前用户编辑，再维护用户机构。
                         </div>
                       ) : (
-                        <Form form={unitForm} component={false}>
+                        <DndContext
+                          sensors={unitDragSensors}
+                          collisionDetection={closestCenter}
+                          onDragEnd={handleUnitDragEnd}
+                        >
                           <Table<AdminSystemUserUnitRow>
                             className="admin-table--compact"
                             size="small"
@@ -2041,9 +2289,10 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                             pagination={false}
                             tableLayout="fixed"
                             scroll={{ y: '100%' }}
+                            {...(unitTableComponents ? { components: unitTableComponents } : {})}
                             locale={{ emptyText: '当前用户还没有机构关系。' }}
                           />
-                        </Form>
+                        </DndContext>
                       ),
                     },
                     {
@@ -2054,20 +2303,18 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                           请先保存或取消当前用户编辑，再维护用户角色。
                         </div>
                       ) : (
-                        <Form form={roleForm} component={false}>
-                          <Table<AdminSystemUserRoleRow>
-                            className="admin-table--compact"
-                            size="small"
-                            rowKey="key"
-                            columns={roleColumns}
-                            dataSource={roleRows}
-                            loading={relationLoading}
-                            pagination={false}
-                            tableLayout="fixed"
-                            scroll={{ y: '100%' }}
-                            locale={{ emptyText: '当前用户还没有角色关系。' }}
-                          />
-                        </Form>
+                        <Table<AdminSystemUserRoleRow>
+                          className="admin-table--compact"
+                          size="small"
+                          rowKey="key"
+                          columns={roleColumns}
+                          dataSource={roleRows}
+                          loading={relationLoading}
+                          pagination={false}
+                          tableLayout="fixed"
+                          scroll={{ y: '100%' }}
+                          locale={{ emptyText: '当前用户还没有角色关系。' }}
+                        />
                       ),
                     },
                   ]}
