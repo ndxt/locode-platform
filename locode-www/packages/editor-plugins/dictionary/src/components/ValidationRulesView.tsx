@@ -25,7 +25,7 @@ import type {
   ValidationRuleCategory,
   ValidationRuleParameter,
 } from '../types';
-import { DictionarySplitPane } from './DictionarySplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 const VALIDATION_RULE_CATEGORIES: ValidationRuleCategory[] = [
   '业务类型',
@@ -380,7 +380,7 @@ export function ValidationRulesView() {
 
   return (
     <section className="dictionary-page dictionary-validation-page" data-testid="validation-rules">
-      <DictionarySplitPane
+      <ResizableSplitPane
         defaultLeftWidth={460}
         minLeftWidth={360}
         minRightWidth={620}
@@ -700,7 +700,7 @@ export function ValidationRulesView() {
             <div className="dictionary-empty dictionary-empty--large">暂无校验规则</div>
           )}
         </div>
-      </DictionarySplitPane>
+      </ResizableSplitPane>
       <ExpressionDialog
         open={expressionDialogOpen && isEditing && Boolean(ruleDraft)}
         value={ruleDraft?.expression ?? ''}

@@ -3,7 +3,7 @@ import { Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type { PermissionOrgUnit } from '../../types';
 import { usePermissionState } from '../permission-state';
-import { PermissionSplitPane } from '../shared/PermissionSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { OrgBasicInfoTab, orgFromForm, orgToForm, type OrgFormValues } from './OrgBasicInfoTab';
 import { OrgMembersTab } from './OrgMembersTab';
 import { OrgTreePanel } from './OrgTreePanel';
@@ -184,7 +184,7 @@ export function OrgManagementView({ context }: OrgManagementViewProps) {
 
   return (
     <section className="permission-page permission-menu-page">
-      <PermissionSplitPane
+      <ResizableSplitPane
         className="permission-org-workspace"
         defaultLeftWidth={420}
         minLeftWidth={320}

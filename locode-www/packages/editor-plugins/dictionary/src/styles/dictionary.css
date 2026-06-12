@@ -148,50 +148,6 @@
   padding: 8px 12px 12px;
 }
 
-.dictionary-split-pane {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns:
-    minmax(var(--dictionary-split-left-min, 380px), var(--dictionary-split-left-width, 520px))
-    12px minmax(var(--dictionary-split-right-min, 620px), 1fr);
-  gap: 0;
-}
-
-.dictionary-split-pane--resizing,
-.dictionary-split-pane--resizing * {
-  cursor: col-resize;
-}
-
-.dictionary-split-pane__resizer {
-  position: relative;
-  width: 12px;
-  min-height: 0;
-  cursor: col-resize;
-  outline: none;
-}
-
-.dictionary-split-pane__resizer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 5px;
-  width: 2px;
-  border-radius: 999px;
-  background: transparent;
-  transition:
-    background-color 0.12s ease,
-    box-shadow 0.12s ease;
-}
-
-.dictionary-split-pane__resizer:hover::before,
-.dictionary-split-pane__resizer:focus-visible::before,
-.dictionary-split-pane--resizing .dictionary-split-pane__resizer::before {
-  background: var(--primary);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
-}
-
 .dictionary-catalog-list,
 .dictionary-detail-panel {
   min-width: 0;
@@ -1097,15 +1053,4 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-@media (max-width: 1280px) {
-  .dictionary-split-pane {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .dictionary-split-pane__resizer {
-    display: none;
-  }
 }

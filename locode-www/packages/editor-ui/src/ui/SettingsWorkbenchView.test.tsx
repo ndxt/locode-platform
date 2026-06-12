@@ -11,13 +11,13 @@ describe('SettingsWorkbenchView', () => {
     expect(container.querySelector('main[aria-label="应用设置 - 资源配置"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="保存"]')).toBeInTheDocument();
     expect(container.querySelector('.settings-workbench__split')).toBeInTheDocument();
-    expect(text).toContain('应用基础信息');
     expect(text).toContain('品牌与外观');
     expect(text).toContain('访问与安全');
     expect(text).toContain('扩展脚本');
     expect(text).toContain('资源配置');
     expect(container.querySelector('[aria-label="导出应用"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="删除应用"]')).toBeInTheDocument();
+    expect(container.querySelector('.settings-table-panel__header')).not.toBeInTheDocument();
   }, 10000);
 
   it('updates local form controls without backend wiring', () => {
@@ -56,6 +56,6 @@ describe('SettingsWorkbenchView', () => {
     const text = container.textContent ?? '';
     expect(text).toContain('字典配置');
     expect(container.querySelector('.settings-table-panel')).toBeInTheDocument();
-    expect(text).toContain('应用基础信息');
+    expect(container.querySelector('[aria-label="引入字典"]')).toBeInTheDocument();
   }, 10000);
 });

@@ -23,7 +23,7 @@ import type {
   DictionaryDetail,
   DictionaryDetailStatus,
 } from '../types';
-import { DictionarySplitPane } from './DictionarySplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 const CATALOG_TYPE_LABELS: Record<DictionaryCatalogType, string> = {
   list: '列表',
@@ -728,7 +728,7 @@ export function DictionaryManagementView() {
       className="dictionary-page dictionary-management-page"
       data-testid="dictionary-management"
     >
-      <DictionarySplitPane
+      <ResizableSplitPane
         defaultLeftWidth={420}
         minLeftWidth={340}
         minRightWidth={620}
@@ -1227,7 +1227,7 @@ export function DictionaryManagementView() {
             <div className="dictionary-empty dictionary-empty--large">暂无数据字典。</div>
           )}
         </div>
-      </DictionarySplitPane>
+      </ResizableSplitPane>
     </section>
   );
 }

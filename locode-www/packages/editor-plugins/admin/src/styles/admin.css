@@ -545,8 +545,7 @@
 .admin-form--compact .admin-form__control--input.ant-input-affix-wrapper,
 .admin-form--compact .admin-form__control--select.ant-select .ant-select-selector,
 .admin-form--compact .admin-form__control--number.ant-input-number,
-.admin-form--compact .admin-form__control--textarea textarea.ant-input,
-.admin-form--compact .admin-form__display-value {
+.admin-form--compact .admin-form__control--textarea textarea.ant-input {
   padding-left: var(--admin-form-control-padding-x);
   padding-right: var(--admin-form-control-padding-x);
 }

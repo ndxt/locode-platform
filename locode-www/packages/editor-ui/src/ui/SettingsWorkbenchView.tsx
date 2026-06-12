@@ -18,25 +18,18 @@ import {
 } from 'antd';
 import type { TableColumnsType, TablePaginationConfig } from 'antd';
 import {
-  BookOpen,
   CloudUpload,
   Copy,
   Download,
-  History,
   Import,
-  Languages,
-  Link2,
   Link2Off,
-  ListChecks,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   Save,
   Search,
   Trash2,
   Upload as UploadIcon,
-  UserCog,
   Wand2,
 } from 'lucide-react';
 import { ResizableSplitPane } from './ResizableSplitPane';
@@ -73,6 +66,7 @@ type SettingsAction = {
   label: string;
   icon: typeof Download;
   danger?: boolean;
+  onClick?: () => void;
 };
 
 type SettingsResourceRow = {
@@ -314,15 +308,6 @@ const TAB_CREATE_LABELS: Record<SettingsResourceTabId, string> = {
   versions: '新建版本',
 };
 
-const TAB_ICON: Record<SettingsResourceTabId, typeof Link2> = {
-  resources: Link2,
-  dictionary: BookOpen,
-  rules: ListChecks,
-  roles: UserCog,
-  i18n: Languages,
-  versions: History,
-};
-
 function IconButton({
   label,
   icon: Icon,
@@ -384,118 +369,125 @@ function BasicSettingsPanel() {
     >
       <div className="settings-basic-form__header">
         <h2>基本信息</h2>
-        <Tooltip title="保存">
-          <Button aria-label="保存" type="primary" className="settings-save-button">
-            <Save size={14} />
-          </Button>
-        </Tooltip>
+        <div className="settings-basic-form__header-actions">
+          <Tooltip title="保存">
+            <Button aria-label="保存" type="primary" className="settings-save-button">
+              <Save size={14} />
+            </Button>
+          </Tooltip>
+          {BASIC_ACTIONS.map(({ key, ...action }) => (
+            <IconButton key={key} {...action} />
+          ))}
+        </div>
       </div>
 
       <div className="settings-basic-grid">
         <section className="settings-basic-section">
-          <Form.Item label="应用ID" name="applicationId">
-            <Input
-              readOnly
-              suffix={
-                <IconButton
-                  key="copy-id"
-                  icon={Copy}
-                  label="复制应用ID"
-                  onClick={copyApplicationId}
-                />
-              }
-            />
-          </Form.Item>
-          <Form.Item
-            label="应用名称"
-            name="appName"
-            rules={[{ required: true, message: '请输入应用名称' }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item label="国际化" name="i18nEnabled" valuePropName="checked">
-            <Switch checkedChildren="开" unCheckedChildren="关" />
-          </Form.Item>
-          <Form.Item label="应用外部标签" name="externalTag">
-            <Input placeholder="请输入应用外部标签" />
-          </Form.Item>
-          <Form.Item label="应用描述" name="applicationDesc">
-            <TextArea rows={6} />
-          </Form.Item>
+          <div className="settings-basic-fields settings-basic-fields--two-col">
+            <Form.Item label="应用ID" name="applicationId">
+              <Input
+                readOnly
+                suffix={
+                  <IconButton
+                    key="copy-id"
+                    icon={Copy}
+                    label="复制应用ID"
+                    onClick={copyApplicationId}
+                  />
+                }
+              />
+            </Form.Item>
+            <Form.Item
+              label="应用名称"
+              name="appName"
+              rules={[{ required: true, message: '请输入应用名称' }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item label="国际化" name="i18nEnabled" valuePropName="checked">
+              <Switch checkedChildren="开" unCheckedChildren="关" />
+            </Form.Item>
+            <Form.Item label="应用外部标签" name="externalTag">
+              <Input placeholder="请输入应用外部标签" />
+            </Form.Item>
+            <Form.Item className="settings-basic-fields__span-2" label="应用描述" name="applicationDesc">
+              <TextArea rows={6} />
+            </Form.Item>
+          </div>
         </section>
 
         <section className="settings-basic-section">
           <h3>品牌与外观</h3>
-          <Form.Item label="应用 Logo">
-            <UploadDropzone title="上传 Logo" hint="建议尺寸 192 x 192px" />
-          </Form.Item>
-          <Form.Item label="应用图标">
-            <UploadDropzone title="上传图标" hint="建议尺寸 64 x 64px" />
-          </Form.Item>
+          <div className="settings-basic-fields settings-basic-fields--two-col">
+            <Form.Item label="应用 Logo">
+              <UploadDropzone title="上传 Logo" hint="建议尺寸 192 x 192px" />
+            </Form.Item>
+            <Form.Item label="应用图标">
+              <UploadDropzone title="上传图标" hint="建议尺寸 64 x 64px" />
+            </Form.Item>
+          </div>
         </section>
 
         <section className="settings-basic-section">
           <h3>访问与安全</h3>
-          <Form.Item label="需要登录" name="needLogin" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Form.Item
-            label="限制登录权限"
-            name="limitLogin"
-            valuePropName="checked"
-            extra="需要显式配置权限的用户才能访问"
-          >
-            <Switch />
-          </Form.Item>
-          <Form.Item
-            label="禁用心跳"
-            name="disableHeartbeat"
-            valuePropName="checked"
-            extra="需要刷新页面生效"
-          >
-            <Switch />
-          </Form.Item>
-          <Form.Item label="日志级别" name="logLevel">
-            <Radio.Group>
-              <Radio value="default">默认</Radio>
-              <Radio value="ERROR">ERROR</Radio>
-              <Radio value="INFO">INFO</Radio>
-              <Radio value="DEBUG">DEBUG</Radio>
-            </Radio.Group>
-          </Form.Item>
+          <div className="settings-basic-fields settings-basic-fields--two-col">
+            <Form.Item label="需要登录" name="needLogin" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              label="限制登录权限"
+              name="limitLogin"
+              valuePropName="checked"
+              extra="需要显式配置权限的用户才能访问"
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              label="禁用心跳"
+              name="disableHeartbeat"
+              valuePropName="checked"
+              extra="需要刷新页面生效"
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item className="settings-basic-fields__span-2" label="日志级别" name="logLevel">
+              <Radio.Group>
+                <Radio value="default">默认</Radio>
+                <Radio value="ERROR">ERROR</Radio>
+                <Radio value="INFO">INFO</Radio>
+                <Radio value="DEBUG">DEBUG</Radio>
+              </Radio.Group>
+            </Form.Item>
+          </div>
         </section>
 
         <section className="settings-basic-section">
           <h3>扩展脚本</h3>
-          {SCRIPT_ITEMS.map((script) => {
-            const enabled = Boolean(scriptValues[script.name]);
-            return (
-              <Form.Item
-                key={script.name}
-                label={script.label}
-                name={script.name}
-                valuePropName="checked"
-              >
-                <Space size={10}>
-                  <Switch />
-                  <IconButton
-                    key={script.codeTitle}
-                    icon={Wand2}
-                    label={enabled ? script.codeTitle : '启用后可编辑'}
-                    disabled={!enabled}
-                  />
-                </Space>
-              </Form.Item>
-            );
-          })}
+          <div className="settings-basic-fields settings-basic-fields--two-col">
+            {SCRIPT_ITEMS.map((script) => {
+              const enabled = Boolean(scriptValues[script.name]);
+              return (
+                <Form.Item
+                  key={script.name}
+                  label={script.label}
+                  name={script.name}
+                  valuePropName="checked"
+                >
+                  <Space size={10}>
+                    <Switch />
+                    <IconButton
+                      key={script.codeTitle}
+                      icon={Wand2}
+                      label={enabled ? script.codeTitle : '启用后可编辑'}
+                      disabled={!enabled}
+                    />
+                  </Space>
+                </Form.Item>
+              );
+            })}
+          </div>
         </section>
       </div>
-
-      <section className="settings-actions">
-        {BASIC_ACTIONS.map(({ key, ...action }) => (
-          <IconButton key={key} {...action} />
-        ))}
-      </section>
     </Form>
   );
 }
@@ -803,15 +795,21 @@ function buildOperationColumn(
   };
 }
 
-function ResourceSettingsPanel({ activeTab }: { activeTab: SettingsResourceTabId }) {
+function ResourceSettingsPanel({
+  activeTab,
+  createModalOpen,
+  onCloseCreateModal,
+}: {
+  activeTab: SettingsResourceTabId;
+  createModalOpen: boolean;
+  onCloseCreateModal: () => void;
+}) {
   const [filterForm] = Form.useForm<SettingsFilterValues>();
   const [pagination, setPagination] = React.useState<TablePaginationConfig>({
     current: SETTINGS_TABLE_DATA[activeTab].pageDesc.pageNo,
     pageSize: SETTINGS_TABLE_DATA[activeTab].pageDesc.pageSize,
   });
   const [filters, setFilters] = React.useState<SettingsFilterValues>({});
-  const [modalOpen, setModalOpen] = React.useState(false);
-  const Icon = TAB_ICON[activeTab];
   const tabLabel = SETTINGS_RESOURCE_TABS.find((tab) => tab.id === activeTab)?.label ?? '';
   const data = SETTINGS_TABLE_DATA[activeTab];
   const filteredRows = React.useMemo(
@@ -861,25 +859,6 @@ function ResourceSettingsPanel({ activeTab }: { activeTab: SettingsResourceTabId
 
   return (
     <section className="settings-table-panel">
-      <div className="settings-table-panel__header">
-        <div className="settings-table-panel__title">
-          <Icon size={18} />
-          <h2>{tabLabel}</h2>
-        </div>
-        <Space size={6}>
-          <IconButton
-            key="add"
-            icon={Plus}
-            label={TAB_CREATE_LABELS[activeTab]}
-            onClick={() => setModalOpen(true)}
-          />
-          <IconButton key="refresh" icon={RefreshCw} label="刷新" />
-          {activeTab === 'versions' ? (
-            <IconButton key="sync" icon={UploadIcon} label="Git 同步" />
-          ) : null}
-        </Space>
-      </div>
-
       <Form form={filterForm} className="settings-filter-form" layout="inline">
         <Form.Item name="keyword">
           <Input allowClear placeholder={TAB_FILTER_PLACEHOLDERS[activeTab]} />
@@ -928,10 +907,10 @@ function ResourceSettingsPanel({ activeTab }: { activeTab: SettingsResourceTabId
         centered
         destroyOnHidden
         title={TAB_CREATE_LABELS[activeTab]}
-        open={modalOpen}
+        open={createModalOpen}
         okText="确认"
-        onCancel={() => setModalOpen(false)}
-        onOk={() => setModalOpen(false)}
+        onCancel={onCloseCreateModal}
+        onOk={onCloseCreateModal}
       >
         <Form layout="vertical" className="settings-modal-form">
           <Form.Item label={activeTab === 'versions' ? '版本标签' : '名称'} required>
@@ -966,6 +945,7 @@ function ResourceSettingsPanel({ activeTab }: { activeTab: SettingsResourceTabId
 export function SettingsWorkbenchView() {
   const [activeResourceTab, setActiveResourceTab] =
     React.useState<SettingsResourceTabId>('resources');
+  const [createModalOpen, setCreateModalOpen] = React.useState(false);
   const activeTabLabel =
     SETTINGS_RESOURCE_TABS.find((tab) => tab.id === activeResourceTab)?.label ?? '资源配置';
   const resourceTabItems = React.useMemo(
@@ -975,10 +955,14 @@ export function SettingsWorkbenchView() {
         label: tab.label,
         children:
           tab.id === activeResourceTab ? (
-            <ResourceSettingsPanel activeTab={activeResourceTab} />
+            <ResourceSettingsPanel
+              activeTab={activeResourceTab}
+              createModalOpen={createModalOpen}
+              onCloseCreateModal={() => setCreateModalOpen(false)}
+            />
           ) : null,
       })),
-    [activeResourceTab],
+    [activeResourceTab, createModalOpen],
   );
 
   return (
@@ -993,6 +977,18 @@ export function SettingsWorkbenchView() {
               activeKey={activeResourceTab}
               className="settings-resource-tabs"
               items={resourceTabItems}
+              tabBarExtraContent={{
+                right: (
+                  <Space size={6}>
+                    <IconButton
+                      key="add"
+                      icon={Plus}
+                      label={TAB_CREATE_LABELS[activeResourceTab]}
+                      onClick={() => setCreateModalOpen(true)}
+                    />
+                  </Space>
+                ),
+              }}
               size="small"
               onChange={(key) => setActiveResourceTab(key as SettingsResourceTabId)}
             />

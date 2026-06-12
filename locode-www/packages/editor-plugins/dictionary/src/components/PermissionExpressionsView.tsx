@@ -4,7 +4,7 @@ import type { FormulaExpressionValue } from '@shenbi/formula-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PermissionExpression } from '../types';
-import { DictionarySplitPane } from './DictionarySplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 interface PermissionExpressionFilters {
   name: string;
@@ -282,7 +282,7 @@ export function PermissionExpressionsView() {
       className="dictionary-page dictionary-permission-page"
       data-testid="permission-expressions"
     >
-      <DictionarySplitPane
+      <ResizableSplitPane
         defaultLeftWidth={460}
         minLeftWidth={360}
         minRightWidth={620}
@@ -534,7 +534,7 @@ export function PermissionExpressionsView() {
             <div className="dictionary-empty dictionary-empty--large">暂无权限表达式</div>
           )}
         </div>
-      </DictionarySplitPane>
+      </ResizableSplitPane>
       <FormulaDialog
         open={expressionDialogOpen && isEditing && Boolean(expressionDraft)}
         value={expressionDraft}

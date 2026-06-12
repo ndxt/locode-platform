@@ -3,7 +3,7 @@ import { Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type { PermissionUser } from '../../types';
 import { usePermissionState } from '../permission-state';
-import { PermissionSplitPane } from '../shared/PermissionSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { findOrgUnit } from '../org/org-utils';
 import { UserListPanel } from './UserListPanel';
 import {
@@ -236,7 +236,7 @@ export function UserManagementView({ context }: UserManagementViewProps) {
 
   return (
     <section className="permission-page permission-menu-page">
-      <PermissionSplitPane
+      <ResizableSplitPane
         className="permission-user-workspace"
         defaultLeftWidth={520}
         minLeftWidth={380}

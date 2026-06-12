@@ -49,7 +49,7 @@ import type {
   PermissionUser,
 } from '../types';
 import { usePermissionState } from './permission-state';
-import { PermissionSplitPane } from './shared/PermissionSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 const ROOT_PARENT_ID = '__root__';
 const MENU_PERMISSION_API_SUFFIX = 'show';
@@ -2911,7 +2911,7 @@ export function MenuManagementView({
 
   return (
     <section className="permission-page permission-menu-page">
-      <PermissionSplitPane
+      <ResizableSplitPane
         className="permission-menu-workspace"
         defaultLeftWidth={640}
         minLeftWidth={360}

@@ -8,7 +8,7 @@ import type {
   PermissionRoleDataScope,
 } from '../../types';
 import { usePermissionState } from '../permission-state';
-import { PermissionSplitPane } from '../shared/PermissionSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { RoleApiDataPermissionTab } from './RoleApiDataPermissionTab';
 import { RoleBasicInfoTab, roleToForm, type RoleFormValues } from './RoleBasicInfoTab';
 import { RoleListPanel } from './RoleListPanel';
@@ -313,7 +313,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
 
   return (
     <section className="permission-page permission-menu-page">
-      <PermissionSplitPane
+      <ResizableSplitPane
         className="permission-role-workspace"
         defaultLeftWidth={420}
         minLeftWidth={320}
