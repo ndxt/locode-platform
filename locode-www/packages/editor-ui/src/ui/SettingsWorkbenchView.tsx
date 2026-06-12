@@ -393,7 +393,6 @@ function BasicSettingsPanel() {
 
       <div className="settings-basic-grid">
         <section className="settings-basic-section">
-          <h3>应用基础信息</h3>
           <Form.Item label="应用ID" name="applicationId">
             <Input
               readOnly

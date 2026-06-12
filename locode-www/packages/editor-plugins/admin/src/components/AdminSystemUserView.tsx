@@ -2,6 +2,7 @@ import {
   App,
   Button,
   Checkbox,
+  DatePicker,
   Empty,
   Form,
   Input,
@@ -33,6 +34,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import dayjs from 'dayjs';
 import {
   Check,
   KeyRound,
@@ -201,6 +203,11 @@ function formatUserType(value?: string): { text: string; color: string } {
   if (value === 'R') return { text: '自行注册', color: 'green' };
   if (value === 'M') return { text: '系统创建', color: 'blue' };
   return { text: value || '系统创建', color: 'default' };
+}
+
+function formatDateRange(obtainDate?: string, secedeDate?: string): string {
+  if (obtainDate && secedeDate) return `${obtainDate} ~ ${secedeDate}`;
+  return obtainDate || secedeDate || '-';
 }
 
 function readUserBootstrapInvokeCache(
@@ -1662,45 +1669,31 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         render: (value) => value || '-',
       },
       {
-        title: '生效日期',
-        dataIndex: 'obtainDate',
+        title: '有效期',
+        key: 'dateRange',
         ellipsis: true,
-        render: (value, row) =>
+        render: (_, row) =>
           editingRoleKey === row.key ? (
-            <Input
+            <DatePicker.RangePicker
               size="small"
-              type="date"
-              value={roleDraft?.obtainDate}
-              onChange={(event) =>
+              value={
+                roleDraft?.obtainDate || roleDraft?.secedeDate
+                  ? [
+                      roleDraft.obtainDate ? dayjs(roleDraft.obtainDate) : null,
+                      roleDraft.secedeDate ? dayjs(roleDraft.secedeDate) : null,
+                    ]
+                  : null
+              }
+              onChange={(_, dateStrings) =>
                 setRoleDraft((previous) => ({
                   ...(previous ?? { roleCode: '' }),
-                  obtainDate: event.target.value,
+                  obtainDate: dateStrings[0] || '',
+                  secedeDate: dateStrings[1] || '',
                 }))
               }
             />
           ) : (
-            value || '-'
-          ),
-      },
-      {
-        title: '失效日期',
-        dataIndex: 'secedeDate',
-        ellipsis: true,
-        render: (value, row) =>
-          editingRoleKey === row.key ? (
-            <Input
-              size="small"
-              type="date"
-              value={roleDraft?.secedeDate}
-              onChange={(event) =>
-                setRoleDraft((previous) => ({
-                  ...(previous ?? { roleCode: '' }),
-                  secedeDate: event.target.value,
-                }))
-              }
-            />
-          ) : (
-            value || '-'
+            formatDateRange(row.obtainDate, row.secedeDate)
           ),
       },
       {

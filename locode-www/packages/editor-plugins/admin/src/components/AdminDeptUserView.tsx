@@ -1,5 +1,6 @@
-import { App, Button, Empty, Form, Input, Popconfirm, Table, Tabs, Tag, Tooltip } from 'antd';
+import { App, Button, DatePicker, Empty, Form, Input, Popconfirm, Table, Tabs, Tag, Tooltip } from 'antd';
 import type { TableColumnsType } from 'antd';
+import dayjs from 'dayjs';
 import {
   Check,
   Pencil,
@@ -105,6 +106,17 @@ function formatUserType(value?: string): { text: string; color: string } {
   if (value === 'R') return { text: '自行注册', color: 'green' };
   if (value === 'M') return { text: '系统创建', color: 'blue' };
   return { text: value || '未知', color: 'default' };
+}
+
+function formatUnitStatus(value?: string): { text: string; color: string } {
+  if (value === 'T') return { text: '启用', color: 'green' };
+  if (value === 'F') return { text: '停用', color: 'red' };
+  return { text: value || '未知', color: 'default' };
+}
+
+function formatDateRange(obtainDate?: string, secedeDate?: string): string {
+  if (obtainDate && secedeDate) return `${obtainDate} ~ ${secedeDate}`;
+  return obtainDate || secedeDate || '-';
 }
 
 function normalizeDeptUserRow(value: unknown): AdminDeptUserRow | undefined {
@@ -293,6 +305,8 @@ function buildUserRolePayload(
     ...(row?.userRoleId ? { userRoleId: row.userRoleId } : {}),
     userCode,
     roleCode: values.roleCode,
+    obtainDate: values.obtainDate || '',
+    secedeDate: values.secedeDate || '',
     changeDesc: values.changeDesc || '',
   };
 }
@@ -317,7 +331,13 @@ function UnitTreeTitle({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const status = node.nodeType === 'user' ? formatStatus(pickString(node.raw, 'userStatus')) : null;
+  const status =
+    node.nodeType === 'user'
+      ? formatStatus(pickString(node.raw, 'userStatus'))
+      : formatUnitStatus(pickString(node.raw, 'unitStatus'));
+  const name = node.nodeType === 'user' ? node.userName || node.loginName : node.unitName;
+  const code =
+    node.nodeType === 'user' ? node.loginName || node.userCode : node.unitCode || node.id;
   return (
     <div
       className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
@@ -327,16 +347,12 @@ function UnitTreeTitle({
       }}
     >
       <div className="admin-table-tree__title-main">
-        <span className="admin-table-tree__name">
-          {node.unitName || node.userName || node.loginName || '-'}
-        </span>
+        <span className="admin-table-tree__name">{name || '-'}</span>
       </div>
-      <span className="admin-table-tree__code">
-        {node.nodeType === 'unit' ? node.unitCode || '-' : node.loginName || node.userCode || '-'}
-      </span>
+      <span className="admin-table-tree__code">{code || '-'}</span>
       <span className="admin-table-tree__code">{node.nodeType === 'unit' ? '机构' : '用户'}</span>
       <span className="admin-table-tree__status">
-        {node.nodeType === 'user' && status ? <Tag color={status.color}>{status.text}</Tag> : '-'}
+        <Tag color={status.color}>{status.text}</Tag>
       </span>
     </div>
   );
@@ -645,6 +661,8 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     setEditingRoleKey(NEW_ROLE_KEY);
     setRoleDraft({
       roleCode: '',
+      obtainDate: '',
+      secedeDate: '',
       changeDesc: '',
     });
   }, [selectedUserNode?.userCode]);
@@ -653,6 +671,8 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     setEditingRoleKey(row.key);
     setRoleDraft({
       roleCode: row.roleCode,
+      obtainDate: row.obtainDate || '',
+      secedeDate: row.secedeDate || '',
       changeDesc: row.changeDesc || '',
     });
   }, []);
@@ -969,7 +989,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       {
         title: '操作',
         key: 'operation',
-        width: 80,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           editingUnitKey === row.key ? (
@@ -1065,18 +1085,32 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '生效日期',
-        dataIndex: 'obtainDate',
-        key: 'obtainDate',
+        title: '有效期',
+        key: 'dateRange',
         ellipsis: true,
-        render: (value: string | undefined) => value || '-',
-      },
-      {
-        title: '失效日期',
-        dataIndex: 'secedeDate',
-        key: 'secedeDate',
-        ellipsis: true,
-        render: (value: string | undefined) => value || '-',
+        render: (_, row) =>
+          editingRoleKey === row.key ? (
+            <DatePicker.RangePicker
+              size="small"
+              value={
+                roleDraft?.obtainDate || roleDraft?.secedeDate
+                  ? [
+                      roleDraft.obtainDate ? dayjs(roleDraft.obtainDate) : null,
+                      roleDraft.secedeDate ? dayjs(roleDraft.secedeDate) : null,
+                    ]
+                  : null
+              }
+              onChange={(_, dateStrings) =>
+                setRoleDraft((previous) => ({
+                  ...(previous ?? { roleCode: '' }),
+                  obtainDate: dateStrings[0] || '',
+                  secedeDate: dateStrings[1] || '',
+                }))
+              }
+            />
+          ) : (
+            formatDateRange(row.obtainDate, row.secedeDate)
+          ),
       },
       {
         title: '描述',
@@ -1102,7 +1136,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       {
         title: '操作',
         key: 'operation',
-        width: 80,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           editingRoleKey === row.key ? (

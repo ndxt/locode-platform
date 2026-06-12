@@ -1317,6 +1317,8 @@ export interface AdminDeptUserUnitFormValues {
 
 export interface AdminDeptUserRoleFormValues {
   roleCode: string;
+  obtainDate?: string | undefined;
+  secedeDate?: string | undefined;
   changeDesc?: string | undefined;
 }
 

@@ -7,6 +7,15 @@
   font-size: 12px;
 }
 
+
+.settings-workbench__body {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 20px;
+  display: flex;
+}
+
 .settings-workbench__split {
   gap: 5px !important;
 }
@@ -19,13 +28,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.settings-workbench__body {
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  padding: 24px;
 }
 
 .settings-workbench__left,
