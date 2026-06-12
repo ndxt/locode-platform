@@ -38,6 +38,7 @@ interface FlowRect {
 
 interface ApplyFlowDesignMembershipOptions {
   movedNodeIds?: Iterable<string> | undefined;
+  preserveStageCodes?: boolean | undefined;
 }
 
 export interface FlowDesignLayoutResult {
@@ -991,6 +992,7 @@ function applyFlowDesignMembershipNodes(
   const stageEntries = getSortedStageEntries(stages);
   const stageEntryByCode = getStageEntryByCode(stageEntries);
   const movedNodeIds = new Set(options.movedNodeIds ?? []);
+  const preserveStageCodes = options.preserveStageCodes === true;
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const groups = nodes.filter((node) => node.data.nodeType === 'group');
   const originalGroupById = new Map(groups.map((group) => [group.id, group]));
@@ -1088,13 +1090,26 @@ function applyFlowDesignMembershipNodes(
     } else if (movedBatch && movedNodeIds.has(node.id)) {
       nextNode = moveNodeByDelta(nextNode, movedBatchDelta);
     }
+    const currentStageCode = getNormalizedStageCode(nextNode.data.properties.stageCode);
     const stageEntry =
       groupStageCode || (movedBatch && movedNodeIds.has(node.id))
         ? undefined
-        : resolveStageEntryForNode(nextNode, stageEntries, stageEntryByCode, direction);
+        : preserveStageCodes
+          ? currentStageCode
+            ? stageEntryByCode.get(currentStageCode)
+            : undefined
+          : resolveStageEntryForNode(nextNode, stageEntries, stageEntryByCode, direction);
     if (!groupStageCode && !(movedBatch && movedNodeIds.has(node.id))) {
       nextNode = applyStagePositionConstraint(nextNode, stageEntry, stageEntries, direction, true);
     }
+    const nextStageCode = preserveStageCodes
+      ? groupStageCode || currentStageCode
+      : groupStageCode ||
+        (movedBatch && movedNodeIds.has(node.id)
+          ? movedBatchStageCode
+          : stageEntry
+            ? getFlowStageCode(stageEntry.stage)
+            : '');
     return {
       ...nextNode,
       data: {
@@ -1102,13 +1117,7 @@ function applyFlowDesignMembershipNodes(
         properties: {
           ...nextNode.data.properties,
           groupId: group?.id ?? '',
-          stageCode:
-            groupStageCode ||
-            (movedBatch && movedNodeIds.has(node.id)
-              ? movedBatchStageCode
-              : stageEntry
-                ? getFlowStageCode(stageEntry.stage)
-                : ''),
+          stageCode: nextStageCode,
         },
       },
     };

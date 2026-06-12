@@ -613,10 +613,12 @@ describe('workflow auto layout', () => {
     expect(start?.data.ports?.find((port) => port.id === 'source:edge-1')).toMatchObject({
       kind: 'source',
       side: 'bottom',
+      offset: 0.5,
     });
     expect(commonly?.data.ports?.find((port) => port.id === 'target:edge-1')).toMatchObject({
       kind: 'target',
       side: 'top',
+      offset: 0.5,
     });
   });
 
@@ -637,10 +639,12 @@ describe('workflow auto layout', () => {
     expect(start?.data.ports?.find((port) => port.id === 'source:edge-1')).toMatchObject({
       kind: 'source',
       side: 'right',
+      offset: 0.5,
     });
     expect(commonly?.data.ports?.find((port) => port.id === 'target:edge-1')).toMatchObject({
       kind: 'target',
       side: 'left',
+      offset: 0.5,
     });
   });
 
@@ -653,17 +657,29 @@ describe('workflow auto layout', () => {
       direction: 'vertical',
     });
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
-    const sourceOffsets =
+    const sourcePorts =
       branch?.data.ports
         ?.filter((port) => port.kind === 'source')
-        .map((port) => port.offset)
-        .sort((left, right) => left - right) ?? [];
+        .sort((left, right) =>
+          left.side === right.side
+            ? left.offset - right.offset
+            : left.side.localeCompare(right.side),
+        ) ?? [];
 
-    expect(sourceOffsets).toHaveLength(3);
-    expect(sourceOffsets[0]).toBeGreaterThanOrEqual(0.16);
-    expect(sourceOffsets[2]).toBeLessThanOrEqual(0.84);
-    expect(sourceOffsets[1]! - sourceOffsets[0]!).toBeGreaterThan(0.05);
-    expect(sourceOffsets[2]! - sourceOffsets[1]!).toBeGreaterThan(0.05);
+    expect(sourcePorts).toHaveLength(3);
+    for (const port of sourcePorts) {
+      expect(port.offset).toBeGreaterThanOrEqual(0.16);
+      expect(port.offset).toBeLessThanOrEqual(0.84);
+    }
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      const offsets = sourcePorts
+        .filter((port) => port.side === side)
+        .map((port) => port.offset)
+        .sort((left, right) => left - right);
+      for (let index = 1; index < offsets.length; index += 1) {
+        expect(offsets[index]! - offsets[index - 1]!).toBeGreaterThan(0.05);
+      }
+    }
   });
 
   it('recalculates connected manual ports when auto layout runs', async () => {
@@ -714,6 +730,51 @@ describe('workflow auto layout', () => {
     expect(secondRoute?.position.x ?? 0).toBeGreaterThan(branch?.position.x ?? 0);
   });
 
+  it('routes diagonal branch exits through relative convex waypoints', async () => {
+    const graph = flowDocumentToGraph(createBranchDocument(2));
+    const layout = await applyWorkflowAutoLayout({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      stages: [],
+      direction: 'vertical',
+    });
+    const leftEdge = layout.edges.find((candidate) => candidate.id === 'edge-branch-1');
+    const edge = layout.edges.find((candidate) => candidate.id === 'edge-branch-2');
+    const branch = layout.nodes.find((node) => node.id === 'branch-1');
+    const leftRoute = layout.nodes.find((node) => node.id === 'route-1');
+    const route = layout.nodes.find((node) => node.id === 'route-2');
+    const leftSourcePort = branch?.data.ports?.find((port) => port.id === leftEdge?.sourceHandle);
+    const leftTargetPort = leftRoute?.data.ports?.find(
+      (port) => port.id === leftEdge?.targetHandle,
+    );
+    const sourcePort = branch?.data.ports?.find((port) => port.id === edge?.sourceHandle);
+    const targetPort = route?.data.ports?.find((port) => port.id === edge?.targetHandle);
+    const leftPoints = leftEdge ? getTestEdgePoints(leftEdge, layout.nodes) : [];
+    const points = edge ? getTestEdgePoints(edge, layout.nodes) : [];
+    const leftSourceAnchor = leftPoints[0];
+    const leftFirstWaypoint = leftPoints[1];
+    const sourceAnchor = points[0];
+    const firstWaypoint = points[1];
+    const lastWaypoint = points[points.length - 2];
+    const targetAnchor = points[points.length - 1];
+
+    expect(leftSourcePort).toMatchObject({ mode: 'auto', side: 'left' });
+    expect(leftTargetPort).toMatchObject({ mode: 'auto', side: 'top' });
+    expect(sourcePort).toMatchObject({ mode: 'auto', side: 'right' });
+    expect(targetPort).toMatchObject({ mode: 'auto', side: 'top' });
+    expect(leftSourcePort?.offset).toBe(0.5);
+    expect(leftTargetPort?.offset).toBe(0.5);
+    expect(sourcePort?.offset).toBe(0.5);
+    expect(targetPort?.offset).toBe(0.5);
+    expect(
+      leftSourceAnchor && leftFirstWaypoint ? leftFirstWaypoint.x < leftSourceAnchor.x : false,
+    ).toBe(true);
+    expect(sourceAnchor && firstWaypoint ? firstWaypoint.x > sourceAnchor.x : false).toBe(true);
+    expect(lastWaypoint && targetAnchor ? lastWaypoint.y < targetAnchor.y : false).toBe(true);
+    expect(edge?.data?.waypoints?.length ?? 99).toBeLessThanOrEqual(4);
+    expect(edge ? edgeIntersectsNonEndpointNode(edge, layout.nodes) : true).toBe(false);
+  });
+
   it('balances branch targets around the branch in horizontal layout', async () => {
     const graph = flowDocumentToGraph(createBranchDocument(2));
     const layout = await applyWorkflowAutoLayout({
@@ -728,6 +789,24 @@ describe('workflow auto layout', () => {
 
     expect(firstRoute?.position.y ?? 0).toBeLessThan(branch?.position.y ?? 0);
     expect(secondRoute?.position.y ?? 0).toBeGreaterThan(branch?.position.y ?? 0);
+    const firstEdge = layout.edges.find((edge) => edge.id === 'edge-branch-1');
+    const secondEdge = layout.edges.find((edge) => edge.id === 'edge-branch-2');
+    expect(branch?.data.ports?.find((port) => port.id === firstEdge?.sourceHandle)).toMatchObject({
+      side: 'top',
+    });
+    expect(
+      firstRoute?.data.ports?.find((port) => port.id === firstEdge?.targetHandle),
+    ).toMatchObject({
+      side: 'left',
+    });
+    expect(branch?.data.ports?.find((port) => port.id === secondEdge?.sourceHandle)).toMatchObject({
+      side: 'bottom',
+    });
+    expect(
+      secondRoute?.data.ports?.find((port) => port.id === secondEdge?.targetHandle),
+    ).toMatchObject({
+      side: 'left',
+    });
   });
 
   it('keeps spine nodes centered and routes fork-join edges through separated waypoints', async () => {
@@ -898,6 +977,17 @@ describe('workflow auto layout', () => {
       expect(node.position.y).toBeGreaterThanOrEqual(minY);
       expect(node.position.y + 58).toBeLessThanOrEqual(maxY);
     }
+
+    const end = layout.nodes.find((node) => node.id === 'end-1');
+    const xianReview = layout.nodes.find((node) => node.id === 'xian-review');
+    const nandaReview = layout.nodes.find((node) => node.id === 'nanda-review');
+    const lowestRouteBottom = Math.max(
+      xianReview ? xianReview.position.y + 58 : 0,
+      nandaReview ? nandaReview.position.y + 58 : 0,
+    );
+
+    expect(end?.data.properties.stageCode ?? '').toBe('');
+    expect(end?.position.y ?? 0).toBeGreaterThanOrEqual(lowestRouteBottom + 40);
   });
 
   it('keeps edge waypoints out of document and backend payloads', async () => {

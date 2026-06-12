@@ -167,10 +167,16 @@ interface DebugEdgeDetail {
     source?: string | undefined;
     target?: string | undefined;
   };
+  relativePorts?: {
+    source?: string | undefined;
+    target?: string | undefined;
+  };
   sourceCandidates: DebugPortPoint[];
   targetCandidates: DebugPortPoint[];
   obstacles: DebugObstacle[];
   reservedSegmentsBefore: Array<Record<string, unknown>>;
+  centerlineConvex?: Record<string, unknown> | undefined;
+  relativeConvex?: Record<string, unknown> | undefined;
   candidates: DebugRouteCandidate[];
   selected?: Record<string, unknown> | undefined;
   fallback?: Record<string, unknown> | undefined;
@@ -1986,6 +1992,58 @@ function getCenterlinePortPosition(
   };
 }
 
+function getRelativePortPosition(
+  node: FlowCanvasNode,
+  peer: FlowCanvasNode,
+  kind: FlowNodePortKind,
+  direction: FlowStageLayoutDirection,
+): Pick<FlowNodePort, 'side' | 'offset'> {
+  const center = getNodeCenter(node);
+  const peerCenter = getNodeCenter(peer);
+  const deltaX = peerCenter.x - center.x;
+  const deltaY = peerCenter.y - center.y;
+  const absoluteX = Math.abs(deltaX);
+  const absoluteY = Math.abs(deltaY);
+  let side: FlowNodePortSide;
+
+  if (absoluteX <= 0.1 && absoluteY <= 0.1) {
+    side = kind === 'source' ? getMainSourcePortSide(direction) : getMainTargetPortSide(direction);
+  } else if (direction === 'vertical') {
+    if (absoluteY <= SAME_AXIS_TOLERANCE && absoluteX > SAME_AXIS_TOLERANCE) {
+      side = deltaX >= 0 ? 'right' : 'left';
+    } else if (kind === 'source') {
+      side =
+        deltaY > SAME_AXIS_TOLERANCE && absoluteX > SAME_AXIS_TOLERANCE
+          ? deltaX >= 0
+            ? 'right'
+            : 'left'
+          : deltaY >= 0
+            ? 'bottom'
+            : 'top';
+    } else {
+      side = deltaY <= 0 ? 'top' : 'bottom';
+    }
+  } else if (absoluteX <= SAME_AXIS_TOLERANCE && absoluteY > SAME_AXIS_TOLERANCE) {
+    side = deltaY >= 0 ? 'bottom' : 'top';
+  } else if (kind === 'source') {
+    side =
+      deltaX > SAME_AXIS_TOLERANCE && absoluteY > SAME_AXIS_TOLERANCE
+        ? deltaY >= 0
+          ? 'bottom'
+          : 'top'
+        : deltaX >= 0
+          ? 'right'
+          : 'left';
+  } else {
+    side = deltaX <= 0 ? 'left' : 'right';
+  }
+
+  return {
+    side,
+    offset: 0.5,
+  };
+}
+
 function getPortSideLength(node: FlowCanvasNode, side: FlowNodePortSide): number {
   return side === 'top' || side === 'bottom' ? getNodeWidth(node) : getNodeHeight(node);
 }
@@ -2004,20 +2062,9 @@ function spreadAutoPortsOnSameSide(node: FlowCanvasNode, ports: FlowNodePort[]):
       PORT_MIN_GAP_PX / sideLength,
       (PORT_OFFSET_MAX - PORT_OFFSET_MIN) / Math.max(1, sidePorts.length - 1),
     );
-    const adjustedOffsets = sidePorts.map((port) => clampPortOffset(port.offset));
-    for (let index = 1; index < adjustedOffsets.length; index += 1) {
-      adjustedOffsets[index] = Math.max(adjustedOffsets[index]!, adjustedOffsets[index - 1]! + gap);
-    }
-    for (let index = adjustedOffsets.length - 2; index >= 0; index -= 1) {
-      adjustedOffsets[index] = Math.min(adjustedOffsets[index]!, adjustedOffsets[index + 1]! - gap);
-    }
-    const minOffset = adjustedOffsets[0] ?? PORT_OFFSET_MIN;
-    const maxOffset = adjustedOffsets[adjustedOffsets.length - 1] ?? PORT_OFFSET_MAX;
-    const shiftDown = Math.max(0, PORT_OFFSET_MIN - minOffset);
-    const shiftUp = Math.max(0, maxOffset - PORT_OFFSET_MAX);
-    const shift = shiftDown || -shiftUp;
     sidePorts.forEach((port, index) => {
-      port.offset = clampPortOffset((adjustedOffsets[index] ?? port.offset) + shift);
+      const centeredOffset = 0.5 + (index - (sidePorts.length - 1) / 2) * gap;
+      port.offset = clampPortOffset(centeredOffset);
     });
   }
   return nextPorts;
@@ -2076,8 +2123,8 @@ function assignCenterlinePorts(
 
     for (const entry of connectedPortEntries) {
       const peer = nodeById.get(entry.kind === 'source' ? entry.edge.target : entry.edge.source);
-      const centerlinePort = peer
-        ? getCenterlinePortPosition(node, peer, entry.kind, direction)
+      const relativePort = peer
+        ? getRelativePortPosition(node, peer, entry.kind, direction)
         : {
             side:
               entry.kind === 'source'
@@ -2088,8 +2135,8 @@ function assignCenterlinePorts(
       portById.set(entry.id, {
         id: entry.id,
         kind: entry.kind,
-        side: centerlinePort.side,
-        offset: centerlinePort.offset,
+        side: relativePort.side,
+        offset: relativePort.offset,
         mode: 'auto',
       });
     }
@@ -2387,6 +2434,180 @@ function buildOrthogonalWaypoints(args: {
     { x: targetOutset.x, y: entryChannelY },
     targetOutset,
   ]);
+}
+
+function getRelativeRoutingPort(args: {
+  edge: FlowCanvasEdge;
+  node: FlowCanvasNode;
+  peer: FlowCanvasNode;
+  kind: FlowNodePortKind;
+  direction: FlowStageLayoutDirection;
+}): FlowNodePort | undefined {
+  const { edge, node, peer, kind, direction } = args;
+  const portId = getPortId(edge, node.id, kind);
+  if (!portId) {
+    return undefined;
+  }
+  const idealPort = getRelativePortPosition(node, peer, kind, direction);
+  return {
+    id: portId,
+    kind,
+    side: idealPort.side,
+    offset: idealPort.offset,
+    mode: 'auto',
+  };
+}
+
+function getConvexBridgeWaypoints(args: {
+  sourceAnchor: FlowEdgeWaypoint;
+  targetAnchor: FlowEdgeWaypoint;
+  sourcePort: FlowNodePort;
+  targetPort: FlowNodePort;
+}): FlowEdgeWaypoint[] {
+  const { sourceAnchor, targetAnchor, sourcePort, targetPort } = args;
+  const sourceOutset = getPortOutsetPoint(sourceAnchor, sourcePort.side);
+  const targetOutset = getPortOutsetPoint(targetAnchor, targetPort.side);
+  const sourceOrientation =
+    sourcePort.side === 'left' || sourcePort.side === 'right' ? 'horizontal' : 'vertical';
+  const targetOrientation =
+    targetPort.side === 'left' || targetPort.side === 'right' ? 'horizontal' : 'vertical';
+  const isAligned =
+    (sourceOrientation === 'horizontal' &&
+      targetOrientation === 'horizontal' &&
+      Math.abs(sourceOutset.y - targetOutset.y) <= SAME_AXIS_TOLERANCE) ||
+    (sourceOrientation === 'vertical' &&
+      targetOrientation === 'vertical' &&
+      Math.abs(sourceOutset.x - targetOutset.x) <= SAME_AXIS_TOLERANCE);
+  if (isAligned) {
+    return dedupeWaypoints([sourceOutset, targetOutset]);
+  }
+  if (sourceOrientation !== targetOrientation) {
+    return dedupeWaypoints(
+      sourceOrientation === 'horizontal'
+        ? [sourceOutset, { x: targetOutset.x, y: sourceOutset.y }, targetOutset]
+        : [sourceOutset, { x: sourceOutset.x, y: targetOutset.y }, targetOutset],
+    );
+  }
+  if (sourceOrientation === 'horizontal') {
+    const bridgeX =
+      sourcePort.side === targetPort.side
+        ? sourcePort.side === 'right'
+          ? Math.max(sourceOutset.x, targetOutset.x) + EDGE_NODE_CLEARANCE
+          : Math.min(sourceOutset.x, targetOutset.x) - EDGE_NODE_CLEARANCE
+        : Math.round((sourceOutset.x + targetOutset.x) / 2);
+    return dedupeWaypoints([
+      sourceOutset,
+      { x: bridgeX, y: sourceOutset.y },
+      { x: bridgeX, y: targetOutset.y },
+      targetOutset,
+    ]);
+  }
+  const bridgeY =
+    sourcePort.side === targetPort.side
+      ? sourcePort.side === 'bottom'
+        ? Math.max(sourceOutset.y, targetOutset.y) + EDGE_NODE_CLEARANCE
+        : Math.min(sourceOutset.y, targetOutset.y) - EDGE_NODE_CLEARANCE
+      : Math.round((sourceOutset.y + targetOutset.y) / 2);
+  return dedupeWaypoints([
+    sourceOutset,
+    { x: sourceOutset.x, y: bridgeY },
+    { x: targetOutset.x, y: bridgeY },
+    targetOutset,
+  ]);
+}
+
+function buildCenterlineConvexRouteAttempt(args: {
+  edge: FlowCanvasEdge;
+  sourceNode: FlowCanvasNode;
+  targetNode: FlowCanvasNode;
+  nodes: FlowCanvasNode[];
+  stageByCode: Map<string, FlowStage>;
+  nodeById: Map<string, FlowCanvasNode>;
+  analysis: WorkflowLayoutAnalysis;
+  direction: FlowStageLayoutDirection;
+  reservedSegments: RouteSegment[];
+}): { attempt?: RouteAttempt | undefined; failReason?: string | undefined } {
+  const {
+    edge,
+    sourceNode,
+    targetNode,
+    nodes,
+    stageByCode,
+    nodeById,
+    analysis,
+    direction,
+    reservedSegments,
+  } = args;
+  if (isTargetSharedDownstream({ edge, nodeById, analysis, direction })) {
+    return { failReason: 'shared-join-route-required' };
+  }
+  const sourcePort = getRelativeRoutingPort({
+    edge,
+    node: sourceNode,
+    peer: targetNode,
+    kind: 'source',
+    direction,
+  });
+  const targetPort = getRelativeRoutingPort({
+    edge,
+    node: targetNode,
+    peer: sourceNode,
+    kind: 'target',
+    direction,
+  });
+  if (!sourcePort || !targetPort) {
+    return { failReason: 'missing-port' };
+  }
+  const sourceAnchor = getPortAnchor(sourceNode, sourcePort);
+  const targetAnchor = getPortAnchor(targetNode, targetPort);
+  const waypoints = clampSameStageWaypoints({
+    waypoints: getConvexBridgeWaypoints({
+      sourceAnchor,
+      targetAnchor,
+      sourcePort,
+      targetPort,
+    }),
+    sourceNode,
+    targetNode,
+    stageByCode,
+    direction,
+  });
+  const attempt: RouteAttempt = {
+    sourcePort,
+    targetPort,
+    sourceAnchor,
+    targetAnchor,
+    waypoints,
+    score: 0,
+  };
+  const obstacles = getRoutingObstacleRects(nodes, sourceNode, targetNode);
+  const points = getCompleteRoutePoints(attempt);
+  for (const segment of getRouteSegments(edge.id, points)) {
+    if (doesSegmentIntersectAnyRect(segment.start, segment.end, obstacles)) {
+      return { failReason: 'blocked-by-node' };
+    }
+    if (scoreSegmentAgainstReserved(segment, reservedSegments) >= EDGE_CROSSING_PENALTY) {
+      return { failReason: 'crosses-reserved-edge' };
+    }
+  }
+  const score = scoreRouteAttempt({
+    edge,
+    attempt,
+    sourceNode,
+    targetNode,
+    nodes,
+    reservedSegments,
+    nodeById,
+    analysis,
+    direction,
+  });
+  return {
+    attempt: {
+      ...attempt,
+      score,
+    },
+    failReason: 'accepted',
+  };
 }
 
 function getStageByNode(
@@ -3635,6 +3856,8 @@ function routeEdgeGlobally(args: {
     (() => {
       const sourceIdeal = getCenterlinePortPosition(sourceNode, targetNode, 'source', direction);
       const targetIdeal = getCenterlinePortPosition(targetNode, sourceNode, 'target', direction);
+      const sourceRelative = getRelativePortPosition(sourceNode, targetNode, 'source', direction);
+      const targetRelative = getRelativePortPosition(targetNode, sourceNode, 'target', direction);
       const detail: DebugEdgeDetail = {
         edgeId: edge.id,
         relation: `${getDebugNodeLabel(sourceNode)} -> ${getDebugNodeLabel(targetNode)}`,
@@ -3648,6 +3871,10 @@ function routeEdgeGlobally(args: {
           source: `${sourceIdeal.side}:${formatDebugNumber(sourceIdeal.offset)}`,
           target: `${targetIdeal.side}:${formatDebugNumber(targetIdeal.offset)}`,
         },
+        relativePorts: {
+          source: `${sourceRelative.side}:${formatDebugNumber(sourceRelative.offset)}`,
+          target: `${targetRelative.side}:${formatDebugNumber(targetRelative.offset)}`,
+        },
         sourceCandidates: sourceCandidates.map(buildDebugPortPoint),
         targetCandidates: targetCandidates.map(buildDebugPortPoint),
         obstacles: buildDebugObstacleRows(nodes, sourceNode, targetNode),
@@ -3660,6 +3887,82 @@ function routeEdgeGlobally(args: {
     })();
 
   const debugEnabled = isWorkflowAutoLayoutDebugEnabled();
+  const convexRoute = buildCenterlineConvexRouteAttempt({
+    edge,
+    sourceNode,
+    targetNode,
+    nodes,
+    stageByCode,
+    nodeById,
+    analysis,
+    direction,
+    reservedSegments,
+  });
+  if (debugDetail) {
+    const convexAttempt = convexRoute.attempt;
+    debugDetail.relativeConvex = {
+      result: convexAttempt ? 'accepted' : 'rejected',
+      failReason: convexRoute.failReason,
+      ...(convexAttempt
+        ? {
+            ports: `${formatDebugPort(convexAttempt.sourcePort)} -> ${formatDebugPort(
+              convexAttempt.targetPort,
+            )}`,
+            sourceAnchor: formatDebugPoint(convexAttempt.sourceAnchor),
+            targetAnchor: formatDebugPoint(convexAttempt.targetAnchor),
+            score: formatDebugNumber(convexAttempt.score),
+            waypoints: formatDebugWaypoints(convexAttempt.waypoints),
+            visibleSegments: buildDebugVisibleSegmentRows({
+              edge,
+              points: getCompleteRoutePoints(convexAttempt),
+              obstacles: routeObstacles,
+              reservedSegments,
+            }),
+          }
+        : {}),
+    };
+  }
+  if (debugEnabled) {
+    debugAutoLayoutTable(
+      `[workflow:auto-layout] relative convex ${edge.id}: ${getDebugNodeLabel(
+        sourceNode,
+      )} -> ${getDebugNodeLabel(targetNode)}`,
+      [
+        {
+          result: convexRoute.attempt ? 'accepted' : 'rejected',
+          failReason: convexRoute.failReason,
+          ports: convexRoute.attempt
+            ? `${formatDebugPort(convexRoute.attempt.sourcePort)} -> ${formatDebugPort(
+                convexRoute.attempt.targetPort,
+              )}`
+            : '',
+          score: convexRoute.attempt ? formatDebugNumber(convexRoute.attempt.score) : '',
+          waypoints: convexRoute.attempt ? formatDebugWaypoints(convexRoute.attempt.waypoints) : '',
+        },
+      ],
+    );
+  }
+  if (convexRoute.attempt) {
+    if (debugDetail) {
+      debugDetail.selected = {
+        routeKind: 'relative-convex',
+        ports: `${formatDebugPort(convexRoute.attempt.sourcePort)} -> ${formatDebugPort(
+          convexRoute.attempt.targetPort,
+        )}`,
+        sourceAnchor: formatDebugPoint(convexRoute.attempt.sourceAnchor),
+        targetAnchor: formatDebugPoint(convexRoute.attempt.targetAnchor),
+        score: formatDebugNumber(convexRoute.attempt.score),
+        waypoints: formatDebugWaypoints(convexRoute.attempt.waypoints),
+        visibleSegments: buildDebugVisibleSegmentRows({
+          edge,
+          points: getCompleteRoutePoints(convexRoute.attempt),
+          obstacles: routeObstacles,
+          reservedSegments,
+        }),
+      };
+    }
+    return convexRoute.attempt;
+  }
   const debugCandidateRows: Array<Record<string, unknown>> = [];
   let bestAttempt: RouteAttempt | undefined;
   let bestDebugCandidate: DebugRouteCandidate | undefined;
@@ -4112,11 +4415,14 @@ function optimizeEdgeRoutesAfterLayout(
     for (const [portId, port] of selectedPortById) {
       portById.set(portId, port);
     }
+    const ports = spreadAutoPortsOnSameSide(node, [...portById.values()]).filter((port) =>
+      connectedPortIds.has(port.id),
+    );
     return {
       ...node,
       data: {
         ...node.data,
-        ports: [...portById.values()].filter((port) => connectedPortIds.has(port.id)),
+        ports,
       },
     };
   });
@@ -4161,7 +4467,9 @@ export async function applyWorkflowAutoLayout({
     layoutAnalysis,
   );
   const stageLayout = fitNodesIntoStages(balancedNodes, stages, direction);
-  const designLayout = applyFlowDesignLayout(stageLayout.nodes, stageLayout.stages, direction);
+  const designLayout = applyFlowDesignLayout(stageLayout.nodes, stageLayout.stages, direction, {
+    preserveStageCodes: true,
+  });
   if (debugRun) {
     debugRun.designNodes = buildDebugNodeRows(designLayout.nodes);
   }
