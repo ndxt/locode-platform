@@ -30,10 +30,10 @@ const DEFAULT_NODE_WIDTH = 136;
 const DEFAULT_NODE_HEIGHT = 58;
 const DEFAULT_GROUP_WIDTH = 360;
 const DEFAULT_GROUP_HEIGHT = 220;
-const DEFAULT_STAGE_SIZE = 260;
 const DEFAULT_LAYOUT_ORIGIN = 120;
 const ELK_SPACING = 96;
 const ELK_LAYER_SPACING = 128;
+const AUTO_LAYOUT_MAIN_AXIS_ROW_GAP = DEFAULT_NODE_HEIGHT + ELK_LAYER_SPACING;
 const ELK_PORT_SIZE = 6;
 const BRANCH_ROUTE_SPACING = 240;
 const EDGE_ROUTE_SPACING = 24;
@@ -918,6 +918,77 @@ function shiftNodeOnAxis(
   };
 }
 
+function getMainAxisRowGap(direction: FlowStageLayoutDirection): number {
+  return direction === 'horizontal'
+    ? DEFAULT_NODE_WIDTH + ELK_LAYER_SPACING
+    : AUTO_LAYOUT_MAIN_AXIS_ROW_GAP;
+}
+
+function clearEndNodeStageCodes(nodes: FlowCanvasNode[]): FlowCanvasNode[] {
+  return nodes.map((node) => {
+    if (node.data.nodeType !== 'end' || getStageCodeFromNode(node) === '') {
+      return node;
+    }
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        properties: {
+          ...node.data.properties,
+          stageCode: '',
+        },
+      },
+    };
+  });
+}
+
+function normalizeMainAxisRowSpacing(
+  nodes: FlowCanvasNode[],
+  direction: FlowStageLayoutDirection,
+): FlowCanvasNode[] {
+  const realNodes = nodes
+    .filter((node) => isRealFlowNodeType(node.data.nodeType))
+    .sort(
+      (left, right) => getNodeAxisCenter(left, direction) - getNodeAxisCenter(right, direction),
+    );
+  if (realNodes.length <= 1) {
+    return nodes;
+  }
+
+  const rows: FlowCanvasNode[][] = [];
+  for (const node of realNodes) {
+    const previousRow = rows[rows.length - 1];
+    const previousRowCenter = previousRow
+      ? previousRow.reduce((sum, rowNode) => sum + getNodeAxisCenter(rowNode, direction), 0) /
+        previousRow.length
+      : Number.NaN;
+    if (previousRow && Math.abs(getNodeAxisCenter(node, direction) - previousRowCenter) <= 1) {
+      previousRow.push(node);
+      continue;
+    }
+    rows.push([node]);
+  }
+  if (rows.length <= 1) {
+    return nodes;
+  }
+
+  const firstRowCenter =
+    rows[0]!.reduce((sum, node) => sum + getNodeAxisCenter(node, direction), 0) / rows[0]!.length;
+  const rowGap = getMainAxisRowGap(direction);
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  rows.forEach((row, index) => {
+    const currentCenter =
+      row.reduce((sum, node) => sum + getNodeAxisCenter(node, direction), 0) / row.length;
+    const targetCenter = Math.round(firstRowCenter + index * rowGap);
+    const delta = Math.round(targetCenter - currentCenter);
+    for (const node of row) {
+      nodeById.set(node.id, shiftNodeOnAxis(node, direction, delta));
+    }
+  });
+
+  return nodes.map((node) => nodeById.get(node.id) ?? node);
+}
+
 function getNodeCrossRange(
   node: FlowCanvasNode,
   direction: FlowStageLayoutDirection,
@@ -941,6 +1012,16 @@ function getNodeCrossSize(node: FlowCanvasNode, direction: FlowStageLayoutDirect
 function getNodeAxisCenter(node: FlowCanvasNode, direction: FlowStageLayoutDirection): number {
   const rect = getNodeRect(node);
   return direction === 'horizontal' ? rect.x + rect.width / 2 : rect.y + rect.height / 2;
+}
+
+function getNodeAxisStart(node: FlowCanvasNode, direction: FlowStageLayoutDirection): number {
+  const rect = getNodeRect(node);
+  return direction === 'horizontal' ? rect.x : rect.y;
+}
+
+function getNodeAxisEnd(node: FlowCanvasNode, direction: FlowStageLayoutDirection): number {
+  const rect = getNodeRect(node);
+  return direction === 'horizontal' ? rect.x + rect.width : rect.y + rect.height;
 }
 
 function getMinimumSameLayerCrossDistance(
@@ -1305,21 +1386,24 @@ function fitNodesIntoStages(
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const nextStageByCode = new Map<string, FlowStage>();
   let nextAxisStart: number | undefined;
+  const rowGap = getMainAxisRowGap(direction);
 
   for (const { stage, index } of sortedStages) {
     const stageCode = getFlowStageCode(stage);
     if (!stageCode) {
       continue;
     }
-    const stageNodes = nodes.filter(
+    const currentNodes = nodes.map((node) => nodeById.get(node.id) ?? node);
+    const realNodes = currentNodes.filter((node) => isRealFlowNodeType(node.data.nodeType));
+    const stageNodes = realNodes.filter(
       (node) => isRealFlowNodeType(node.data.nodeType) && getStageCodeFromNode(node) === stageCode,
     );
     const laneSize =
       direction === 'horizontal' ? getStageLaneWidth(stage) : getStageLaneHeight(stage);
-    const laneStart =
-      nextAxisStart ??
-      (direction === 'horizontal' ? getStageLaneX(stage, index) : getStageLaneY(stage, index));
+    const fallbackLaneStart =
+      direction === 'horizontal' ? getStageLaneX(stage, index) : getStageLaneY(stage, index);
     if (stageNodes.length === 0) {
+      const laneStart = nextAxisStart ?? fallbackLaneStart;
       nextStageByCode.set(stageCode, {
         ...stage,
         ...(direction === 'horizontal'
@@ -1329,24 +1413,70 @@ function fitNodesIntoStages(
       nextAxisStart = laneStart + laneSize;
       continue;
     }
-    const rects = stageNodes.map(getNodeRect);
-    const minAxis = Math.min(
-      ...rects.map((rect) => (direction === 'horizontal' ? rect.x : rect.y)),
+
+    const firstRowCenter = Math.min(
+      ...stageNodes.map((node) => getNodeAxisCenter(node, direction)),
     );
-    const maxAxis = Math.max(
-      ...rects.map((rect) =>
-        direction === 'horizontal' ? rect.x + rect.width : rect.y + rect.height,
-      ),
+    const lastRowCenter = Math.max(...stageNodes.map((node) => getNodeAxisCenter(node, direction)));
+    const firstRowNodes = stageNodes.filter(
+      (node) => Math.abs(getNodeAxisCenter(node, direction) - firstRowCenter) <= 1,
     );
-    const requiredLaneSize = Math.max(
-      DEFAULT_STAGE_SIZE,
-      laneSize,
-      Math.ceil(maxAxis - minAxis + FLOW_STAGE_INNER_PADDING * 2),
+    const lastRowNodes = stageNodes.filter(
+      (node) => Math.abs(getNodeAxisCenter(node, direction) - lastRowCenter) <= 1,
     );
-    const delta = laneStart + FLOW_STAGE_INNER_PADDING - minAxis;
+    const firstRowStart = Math.min(
+      ...firstRowNodes.map((node) => getNodeAxisStart(node, direction)),
+    );
+    const lastRowEnd = Math.max(...lastRowNodes.map((node) => getNodeAxisEnd(node, direction)));
+    const previousRowCenter = Math.max(
+      ...realNodes
+        .filter((node) => getStageCodeFromNode(node) !== stageCode)
+        .map((node) => getNodeAxisCenter(node, direction))
+        .filter((axisCenter) => axisCenter < firstRowCenter - 1),
+    );
+    const nextRowCenter = Math.min(
+      ...realNodes
+        .filter((node) => getStageCodeFromNode(node) !== stageCode)
+        .map((node) => getNodeAxisCenter(node, direction))
+        .filter((axisCenter) => axisCenter > lastRowCenter + 1),
+    );
+    const previousRowNodes = Number.isFinite(previousRowCenter)
+      ? realNodes.filter(
+          (node) =>
+            getStageCodeFromNode(node) !== stageCode &&
+            Math.abs(getNodeAxisCenter(node, direction) - previousRowCenter) <= 1,
+        )
+      : [];
+    const nextRowNodes = Number.isFinite(nextRowCenter)
+      ? realNodes.filter(
+          (node) =>
+            getStageCodeFromNode(node) !== stageCode &&
+            Math.abs(getNodeAxisCenter(node, direction) - nextRowCenter) <= 1,
+        )
+      : [];
+    const targetLaneStart =
+      previousRowNodes.length > 0
+        ? Math.round(
+            (Math.max(...previousRowNodes.map((node) => getNodeAxisEnd(node, direction))) +
+              firstRowStart) /
+              2,
+          )
+        : Math.round(firstRowCenter - rowGap / 2);
+    const targetLaneEnd =
+      nextRowNodes.length > 0
+        ? Math.round(
+            (lastRowEnd +
+              Math.min(...nextRowNodes.map((node) => getNodeAxisStart(node, direction)))) /
+              2,
+          )
+        : Math.round(lastRowCenter + rowGap / 2);
+    const laneStart =
+      nextAxisStart === undefined ? targetLaneStart : Math.max(nextAxisStart, targetLaneStart);
+    const delta = laneStart - targetLaneStart;
     for (const node of stageNodes) {
       nodeById.set(node.id, shiftNodeOnAxis(node, direction, delta));
     }
+    const requiredLaneSize = Math.max(80, Math.ceil(targetLaneEnd - targetLaneStart));
     nextStageByCode.set(stageCode, {
       ...stage,
       ...(direction === 'horizontal'
@@ -2050,22 +2180,63 @@ function getPortSideLength(node: FlowCanvasNode, side: FlowNodePortSide): number
 
 function spreadAutoPortsOnSameSide(node: FlowCanvasNode, ports: FlowNodePort[]): FlowNodePort[] {
   const nextPorts = ports.map((port) => ({ ...port, offset: clampPortOffset(port.offset) }));
-  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
-    const sidePorts = nextPorts
-      .filter((port) => port.side === side)
-      .sort((left, right) => left.offset - right.offset);
-    if (sidePorts.length <= 1) {
+  for (const kind of ['source', 'target'] as const) {
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      const sidePorts = nextPorts
+        .filter((port) => port.kind === kind && port.side === side)
+        .sort((left, right) => left.offset - right.offset);
+      if (sidePorts.length <= 1) {
+        continue;
+      }
+      const sideLength = Math.max(1, getPortSideLength(node, side));
+      const gap = Math.min(
+        PORT_MIN_GAP_PX / sideLength,
+        (PORT_OFFSET_MAX - PORT_OFFSET_MIN) / Math.max(1, sidePorts.length - 1),
+      );
+      sidePorts.forEach((port, index) => {
+        const centeredOffset = 0.5 + (index - (sidePorts.length - 1) / 2) * gap;
+        port.offset = clampPortOffset(centeredOffset);
+      });
+    }
+  }
+  return nextPorts;
+}
+
+function hasPortOffsetCollision(ports: FlowNodePort[]): boolean {
+  const sortedPorts = [...ports].sort((left, right) => left.offset - right.offset);
+  for (let index = 1; index < sortedPorts.length; index += 1) {
+    const previous = sortedPorts[index - 1];
+    const current = sortedPorts[index];
+    if (!previous || !current) {
       continue;
     }
-    const sideLength = Math.max(1, getPortSideLength(node, side));
-    const gap = Math.min(
-      PORT_MIN_GAP_PX / sideLength,
-      (PORT_OFFSET_MAX - PORT_OFFSET_MIN) / Math.max(1, sidePorts.length - 1),
-    );
-    sidePorts.forEach((port, index) => {
-      const centeredOffset = 0.5 + (index - (sidePorts.length - 1) / 2) * gap;
-      port.offset = clampPortOffset(centeredOffset);
-    });
+    if (Math.abs(current.offset - previous.offset) < 0.01) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function spreadOnlyCollidingAutoPorts(node: FlowCanvasNode, ports: FlowNodePort[]): FlowNodePort[] {
+  const nextPorts = ports.map((port) => ({ ...port, offset: clampPortOffset(port.offset) }));
+  for (const kind of ['source', 'target'] as const) {
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      const sidePorts = nextPorts
+        .filter((port) => port.kind === kind && port.side === side)
+        .sort((left, right) => left.offset - right.offset);
+      if (sidePorts.length <= 1 || !hasPortOffsetCollision(sidePorts)) {
+        continue;
+      }
+      const sideLength = Math.max(1, getPortSideLength(node, side));
+      const gap = Math.min(
+        PORT_MIN_GAP_PX / sideLength,
+        (PORT_OFFSET_MAX - PORT_OFFSET_MIN) / Math.max(1, sidePorts.length - 1),
+      );
+      sidePorts.forEach((port, index) => {
+        const centeredOffset = 0.5 + (index - (sidePorts.length - 1) / 2) * gap;
+        port.offset = clampPortOffset(centeredOffset);
+      });
+    }
   }
   return nextPorts;
 }
@@ -2142,7 +2313,7 @@ function assignCenterlinePorts(
     }
 
     const connectedPortIds = new Set(connectedPortEntries.map((entry) => entry.id));
-    const ports = spreadAutoPortsOnSameSide(node, [...portById.values()]).filter((port) =>
+    const ports = spreadOnlyCollidingAutoPorts(node, [...portById.values()]).filter((port) =>
       connectedPortIds.has(port.id),
     );
     return {
@@ -4050,10 +4221,11 @@ function routeEdgeGlobally(args: {
       analysis,
       direction,
     });
-    const portDeviationScore = isTargetSharedDownstream({ edge, nodeById, analysis, direction })
-      ? 0
-      : scoreAutoPortDeviation(sourceCandidate.port, sourceExistingPort) +
-        scoreAutoPortDeviation(targetCandidate.port, targetExistingPort);
+    const portDeviationScore =
+      scoreAutoPortDeviation(sourceCandidate.port, sourceExistingPort) +
+      (isTargetSharedDownstream({ edge, nodeById, analysis, direction })
+        ? 0
+        : scoreAutoPortDeviation(targetCandidate.port, targetExistingPort));
     const totalScore = score + portDeviationScore;
     if (debugCandidate) {
       debugCandidate.result = 'routed';
@@ -4453,7 +4625,8 @@ export async function applyWorkflowAutoLayout({
       buildDebugEdgeRows(nodes, edges, direction),
     );
   }
-  const initialPortsLayout = assignAutoPorts(nodes, edges, direction);
+  const stageCleanNodes = clearEndNodeStageCodes(nodes);
+  const initialPortsLayout = assignAutoPorts(stageCleanNodes, edges, direction);
   const graph = buildElkGraph(initialPortsLayout.nodes, initialPortsLayout.edges, direction);
   const elk = new ELK();
   const layoutedGraph = await elk.layout(graph);
@@ -4466,8 +4639,10 @@ export async function applyWorkflowAutoLayout({
     direction,
     layoutAnalysis,
   );
-  const stageLayout = fitNodesIntoStages(balancedNodes, stages, direction);
+  const rowAlignedNodes = normalizeMainAxisRowSpacing(balancedNodes, direction);
+  const stageLayout = fitNodesIntoStages(rowAlignedNodes, stages, direction);
   const designLayout = applyFlowDesignLayout(stageLayout.nodes, stageLayout.stages, direction, {
+    compactStages: true,
     preserveStageCodes: true,
   });
   if (debugRun) {

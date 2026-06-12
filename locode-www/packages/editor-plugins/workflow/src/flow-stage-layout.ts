@@ -39,6 +39,7 @@ interface FlowRect {
 interface ApplyFlowDesignMembershipOptions {
   movedNodeIds?: Iterable<string> | undefined;
   preserveStageCodes?: boolean | undefined;
+  compactStages?: boolean | undefined;
 }
 
 export interface FlowDesignLayoutResult {
@@ -1132,6 +1133,9 @@ export function applyFlowDesignLayout(
   options: ApplyFlowDesignMembershipOptions = {},
 ): FlowDesignLayoutResult {
   const nextNodes = applyFlowDesignMembershipNodes(nodes, stages, direction, options);
+  if (options.compactStages === true) {
+    return { nodes: nextNodes, stages };
+  }
   const nextStages = expandFlowStagesToFitNodes(stages, nextNodes, direction);
   if (nextStages === stages) {
     return { nodes: nextNodes, stages };

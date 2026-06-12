@@ -896,11 +896,20 @@ describe('workflow auto layout', () => {
         ? edgeIntersectsNonEndpointNode(budgetToDepartmentEdge, layout.nodes)
         : true,
     ).toBe(false);
+    const spineRows = [start, budgetBranch, departmentReview, areaBranch, xianReview, end]
+      .map((node) => (node ? Math.round(getNodeCenterY(node)) : Number.NaN))
+      .filter((value) => Number.isFinite(value))
+      .sort((left, right) => left - right);
+    const rowDeltas = spineRows.slice(1).map((row, index) => row - spineRows[index]!);
+    for (const delta of rowDeltas.slice(1)) {
+      expect(delta).toBe(rowDeltas[0]);
+    }
     for (const edgeId of ['edge-xian-end', 'edge-nanda-end']) {
       const edge = layout.edges.find((candidate) => candidate.id === edgeId);
       const sourceNode = edge?.source === 'xian-review' ? xianReview : nandaReview;
       expect(sourceNode?.data.ports?.find((port) => port.id === edge?.sourceHandle)).toMatchObject({
         side: 'bottom',
+        offset: 0.5,
       });
       expect(end?.data.ports?.find((port) => port.id === edge?.targetHandle)).toMatchObject({
         side: 'top',
@@ -950,12 +959,13 @@ describe('workflow auto layout', () => {
         node.properties.stageCode = 'approval';
       }
     }
+    document.nodes.find((node) => node.id === 'end-1')!.properties.stageCode = 'approval';
     document.stages = [
       {
         stageCode: 'approval',
         stageName: '审批阶段',
         laneY: 100,
-        laneHeight: 260,
+        laneHeight: 900,
         laneOrder: 1,
       },
     ];
@@ -968,16 +978,18 @@ describe('workflow auto layout', () => {
     });
     const stage = layout.stages.find((item) => item.stageCode === 'approval');
     expect(stage).toBeTruthy();
-    const minY = Number(stage?.laneY ?? 0) + 48;
-    const maxY = Number(stage?.laneY ?? 0) + Number(stage?.laneHeight ?? 0) - 48;
+    const stageY = Number(stage?.laneY ?? 0);
+    const stageHeight = Number(stage?.laneHeight ?? 0);
+    const minY = stageY;
+    const maxY = stageY + stageHeight;
 
-    for (const node of layout.nodes.filter(
-      (item) => item.data.properties.stageCode === 'approval',
-    )) {
+    const stageNodes = layout.nodes.filter((item) => item.data.properties.stageCode === 'approval');
+    for (const node of stageNodes) {
       expect(node.position.y).toBeGreaterThanOrEqual(minY);
-      expect(node.position.y + 58).toBeLessThanOrEqual(maxY);
+      expect(node.position.y + TEST_NODE_HEIGHT).toBeLessThanOrEqual(maxY);
     }
 
+    const start = layout.nodes.find((node) => node.id === 'start-1');
     const end = layout.nodes.find((node) => node.id === 'end-1');
     const xianReview = layout.nodes.find((node) => node.id === 'xian-review');
     const nandaReview = layout.nodes.find((node) => node.id === 'nanda-review');
@@ -988,6 +1000,19 @@ describe('workflow auto layout', () => {
 
     expect(end?.data.properties.stageCode ?? '').toBe('');
     expect(end?.position.y ?? 0).toBeGreaterThanOrEqual(lowestRouteBottom + 40);
+    expect(end?.position.y ?? 0).toBeGreaterThanOrEqual(stageY + stageHeight);
+    expect(stageHeight).toBeLessThan(900);
+
+    const firstStageTop = Math.min(...stageNodes.map((node) => node.position.y));
+    const lastStageBottom = Math.max(
+      ...stageNodes.map((node) => node.position.y + TEST_NODE_HEIGHT),
+    );
+    const topOuterGap = stageY - ((start?.position.y ?? 0) + TEST_NODE_HEIGHT);
+    const topInnerGap = firstStageTop - stageY;
+    const bottomInnerGap = stageY + stageHeight - lastStageBottom;
+    const bottomOuterGap = (end?.position.y ?? 0) - (stageY + stageHeight);
+    expect(Math.round(topOuterGap)).toBe(Math.round(topInnerGap));
+    expect(Math.round(bottomInnerGap)).toBe(Math.round(bottomOuterGap));
   });
 
   it('keeps edge waypoints out of document and backend payloads', async () => {
