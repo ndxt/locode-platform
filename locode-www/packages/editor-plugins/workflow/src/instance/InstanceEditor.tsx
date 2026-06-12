@@ -29,7 +29,10 @@ import { InstanceCanvas } from './InstanceCanvas';
 import '../styles/flow.css';
 import type { InstanceEditorProps } from '../types';
 
-type InstanceSelection = Exclude<FlowSelection, { kind: 'stage' }>;
+type InstanceSelection = Extract<
+  FlowSelection,
+  { kind: 'node' } | { kind: 'edge' } | { kind: 'document' }
+>;
 
 export function InstanceEditor({
   documentSchema,

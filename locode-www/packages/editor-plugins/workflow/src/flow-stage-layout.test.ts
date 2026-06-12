@@ -761,6 +761,42 @@ describe('flow stage layout helpers', () => {
     expect(nextGroup?.data.properties.height).toBe(220);
   });
 
+  it('assigns multi-selected moved nodes to the group hit by their batch center', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 260,
+      entryNodeId: '',
+      exits: [],
+    });
+    const firstNode = createFlowCanvasNode({
+      id: 'node-a',
+      type: 'commonly',
+      position: { x: 180, y: 160 },
+    });
+    const secondNode = createFlowCanvasNode({
+      id: 'node-b',
+      type: 'commonly',
+      position: { x: 320, y: 220 },
+    });
+
+    const nextNodes = applyFlowDesignMembership(
+      [groupNode, firstNode, secondNode],
+      [],
+      'vertical',
+      {
+        movedNodeIds: ['node-a', 'node-b'],
+      },
+    );
+
+    expect(nextNodes.find((node) => node.id === 'node-a')?.data.properties.groupId).toBe('group-1');
+    expect(nextNodes.find((node) => node.id === 'node-b')?.data.properties.groupId).toBe('group-1');
+  });
+
   it('persists automatically expanded group size when converting graph to document', () => {
     const groupNode = createFlowCanvasGroupNode({
       id: 'group-1',

@@ -102,11 +102,45 @@
   opacity: 1;
 }
 
+.flow-edge__path--connected {
+  stroke-dasharray: 10 8;
+  animation: flow-edge-connected-dash 0.9s linear infinite;
+  filter: drop-shadow(0 0 3px rgba(37, 99, 235, 0.22));
+}
+
 .flow-edge__arrow {
   opacity: 1;
   transition:
     fill 0.2s,
     stroke 0.2s;
+}
+
+.flow-edge__arrow--connected {
+  animation: flow-edge-connected-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes flow-edge-connected-dash {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@keyframes flow-edge-connected-pulse {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-edge__path--connected,
+  .flow-edge__arrow--connected {
+    animation: none;
+  }
 }
 
 .flow-edge__add-button {
@@ -171,6 +205,29 @@
 
 .flow-edge__add-button:hover .flow-edge__add-plus {
   opacity: 1;
+}
+
+.flow-multi-selection-panel {
+  margin: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-ide, #dbe3ef);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.flow-multi-selection-panel__title {
+  color: var(--color-text-primary, #142033);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.flow-multi-selection-panel__meta {
+  margin-top: 6px;
+  color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .flow-node-selector {
@@ -352,9 +409,10 @@
 .flow-node--selected {
   border-color: var(--flow-node-color, var(--color-primary, #2563eb));
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--flow-node-color) 24%, transparent),
-    0 2px 4px rgba(15, 23, 42, 0.12),
-    0 10px 22px rgba(15, 23, 42, 0.22);
+    0 0 0 2px #fff,
+    0 0 0 5px color-mix(in srgb, var(--flow-node-color) 52%, transparent),
+    0 3px 8px rgba(15, 23, 42, 0.16),
+    0 12px 26px rgba(15, 23, 42, 0.24);
 }
 
 .flow-node--error {

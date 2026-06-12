@@ -31,6 +31,7 @@ import {
   getFlowCreateInstanceContextWarning,
   getFlowSaveBlockReason,
 } from '../flow-save-validation';
+import { areFlowSelectionsEqual } from '../flow-selection';
 import {
   buildFlowBranchEdgeDefaults,
   buildFlowBranchRouteHandleId,
@@ -854,20 +855,36 @@ export function FlowEditor({
     validateSaveDocument,
   ]);
 
-  const selectedNode =
-    selectedElement.kind === 'node'
-      ? nodes.find((node) => node.id === selectedElement.id)
-      : undefined;
-  const selectedEdge =
-    selectedElement.kind === 'edge'
-      ? edges.find((edge) => edge.id === selectedElement.id)
-      : undefined;
-  const selectedStage =
-    selectedElement.kind === 'stage'
-      ? history.document.stages?.find(
-          (stage) => getFlowStageCode(stage) === selectedElement.stageCode,
-        )
-      : undefined;
+  const selectedNode = useMemo(
+    () =>
+      selectedElement.kind === 'node'
+        ? nodes.find((node) => node.id === selectedElement.id)
+        : undefined,
+    [nodes, selectedElement],
+  );
+  const selectedNodes = useMemo(() => {
+    if (selectedElement.kind !== 'nodes') {
+      return undefined;
+    }
+    const selectedIds = new Set(selectedElement.ids);
+    return nodes.filter((node) => selectedIds.has(node.id));
+  }, [nodes, selectedElement]);
+  const selectedEdge = useMemo(
+    () =>
+      selectedElement.kind === 'edge'
+        ? edges.find((edge) => edge.id === selectedElement.id)
+        : undefined,
+    [edges, selectedElement],
+  );
+  const selectedStage = useMemo(
+    () =>
+      selectedElement.kind === 'stage'
+        ? history.document.stages?.find(
+            (stage) => getFlowStageCode(stage) === selectedElement.stageCode,
+          )
+        : undefined,
+    [history.document.stages, selectedElement],
+  );
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
@@ -912,6 +929,7 @@ export function FlowEditor({
       fileId: flowStoreKey,
       document: history.document,
       selectedNode,
+      selectedNodes,
       selectedEdge,
       selectedStage,
       unitExpressionOptions,
@@ -948,6 +966,7 @@ export function FlowEditor({
     unitExpressionOptions,
     selectedEdge,
     selectedNode,
+    selectedNodes,
     selectedStage,
   ]);
 
@@ -966,7 +985,9 @@ export function FlowEditor({
 
   const handleSelectElement = useCallback(
     (selection: FlowSelection) => {
-      setSelectedElement(selection);
+      setSelectedElement((current) =>
+        areFlowSelectionsEqual(current, selection) ? current : selection,
+      );
       if (selection.kind === 'document') {
         renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
       }

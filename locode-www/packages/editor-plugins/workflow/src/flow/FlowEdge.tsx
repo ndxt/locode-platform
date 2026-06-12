@@ -87,10 +87,13 @@ export function FlowEdge({
       : [smoothLabelX, smoothLabelY];
 
   const hasLabel = typeof label === 'string' && label.trim();
+  const isConnectedToSelection = data?.selectionState === 'connected';
   const edgeStroke = selected
     ? 'var(--color-primary, #2563eb)'
+    : isConnectedToSelection
+      ? 'var(--color-primary, #2563eb)'
     : 'var(--color-text-secondary, #64748b)';
-  const edgeStrokeWidth = selected ? 3 : 2.25;
+  const edgeStrokeWidth = selected ? 3 : isConnectedToSelection ? 2.75 : 2.25;
   const edgeArrowPath = buildFlowEdgeArrowPath({ targetX, targetY, targetPosition });
 
   const handleLabelClick = (event: React.MouseEvent) => {
@@ -104,7 +107,12 @@ export function FlowEdge({
       <BaseEdge
         id={id}
         path={edgePath}
-        className="flow-edge__path"
+        className={[
+          'flow-edge__path',
+          isConnectedToSelection ? 'flow-edge__path--connected' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         style={{
           ...style,
           stroke: edgeStroke,
@@ -117,7 +125,12 @@ export function FlowEdge({
       />
       {edgeArrowPath ? (
         <path
-          className="flow-edge__arrow"
+          className={[
+            'flow-edge__arrow',
+            isConnectedToSelection ? 'flow-edge__arrow--connected' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           d={edgeArrowPath}
           fill={edgeStroke}
           stroke={edgeStroke}

@@ -152,7 +152,8 @@ function renderPortHandles(ports: FlowNodePort[]) {
 
 export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
   const nodeRef = useRef<HTMLDivElement>(null);
-  const { onNodePortChange, onNodePortPreviewChange, onNodePortReset } = useFlowCanvasCallbacks();
+  const { onNodePortChange, onNodePortPreviewChange, onNodePortReset, onSelectNode } =
+    useFlowCanvasCallbacks();
   if (!isFlowNodeType(data.nodeType)) {
     return null;
   }
@@ -178,6 +179,7 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
   );
   const targetPorts = ports.filter((port) => port.kind === 'target');
   const sourcePorts = ports.filter((port) => port.kind === 'source');
+  const visuallySelected = selected || data.selectionState === 'selected';
 
   const handlePortPointerDown = (event: React.PointerEvent, port: FlowNodePort) => {
     if (!editablePortIds.has(port.id) || !onNodePortChange || !nodeRef.current) {
@@ -249,11 +251,19 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
     });
   };
 
+  const handleNodeClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.shiftKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    onSelectNode?.(id);
+  };
+
   return (
     <div
       ref={nodeRef}
-      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
+      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${visuallySelected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
+      onClick={handleNodeClick}
     >
       {hasPorts ? renderPortHandles(ports) : null}
       {hasPorts && onNodePortChange

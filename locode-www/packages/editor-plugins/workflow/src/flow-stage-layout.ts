@@ -1027,8 +1027,15 @@ function applyFlowDesignMembershipNodes(
       Boolean(node && isRealFlowNodeType(node.data.nodeType)),
     );
   const movedBatch = movedRealNodes.length > 1 ? buildNodeBounds(movedRealNodes) : null;
+  const movedBatchCenter = movedBatch ? getRectCenter(movedBatch) : null;
+  const movedBatchGroup =
+    movedBatchCenter && movedBatch
+      ? groups.find((group) =>
+          pointInGroupBounds(movedBatchCenter, adjustedGroupById.get(group.id) ?? group),
+        )
+      : undefined;
   const movedBatchEntry = movedBatch
-    ? findStageEntryForPoint(stageEntries, getRectCenter(movedBatch), direction, true)
+    ? findStageEntryForPoint(stageEntries, movedBatchCenter!, direction, true)
     : undefined;
   const movedBatchCurrentStageCodes = new Set(
     movedRealNodes
@@ -1042,12 +1049,12 @@ function applyFlowDesignMembershipNodes(
   const movedBatchResolvedEntry =
     movedBatch &&
     movedBatchCurrentEntry &&
-    isPointInStageEntry(movedBatchCurrentEntry, getRectCenter(movedBatch), direction, false)
+    isPointInStageEntry(movedBatchCurrentEntry, movedBatchCenter!, direction, false)
       ? movedBatchCurrentEntry
       : movedBatchEntry;
   const movedBatchFullEntry =
     movedBatch && !movedBatchResolvedEntry
-      ? findStageEntryForPoint(stageEntries, getRectCenter(movedBatch), direction, false)
+      ? findStageEntryForPoint(stageEntries, movedBatchCenter!, direction, false)
       : undefined;
   const movedBatchDelta =
     movedBatch && movedBatchResolvedEntry
@@ -1060,6 +1067,11 @@ function applyFlowDesignMembershipNodes(
     : '';
 
   function resolveGroupForNode(node: FlowCanvasNode): FlowCanvasNode | undefined {
+    if (movedBatch && movedNodeIds.has(node.id)) {
+      return movedBatchGroup
+        ? (adjustedGroupById.get(movedBatchGroup.id) ?? movedBatchGroup)
+        : undefined;
+    }
     const explicitGroupId = getNormalizedStageCode(node.data.properties.groupId);
     if (explicitGroupId) {
       const explicitGroup =

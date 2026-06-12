@@ -116,6 +116,19 @@ describe('flow node port editing', () => {
     expect(untouchedEdge?.sourceHandle).toBeUndefined();
   });
 
+  it('does not show editable port controls for multi-selected nodes', () => {
+    const graph = flowDocumentToGraph(createLinearDocument());
+    const renderState = buildFlowNodePortRenderState({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      selectedElement: { kind: 'nodes', ids: ['start-1', 'commonly-1'] },
+      direction: 'vertical',
+    });
+
+    expect(renderState.nodes.every((node) => !node.data.editablePortIds?.length)).toBe(true);
+    expect(renderState.edges.every((edge) => !edge.sourceHandle && !edge.targetHandle)).toBe(true);
+  });
+
   it('persists one manual port and updates the matching edge handle', () => {
     const graph = flowDocumentToGraph(createLinearDocument());
     const port: FlowNodePort = {
