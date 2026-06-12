@@ -1,7 +1,10 @@
 import { App, Select } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { createAdminLocalCache, getAdminPluginContextCacheKey } from '../admin-utils';
 import type { AdminUserOption, AdminUsersBlockProps } from '../types';
+
+const userOptionsCache = createAdminLocalCache<AdminUserOption[]>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -51,6 +54,13 @@ function normalizeUsers(value: unknown): AdminUserOption[] {
     .filter((option): option is AdminUserOption => Boolean(option));
 }
 
+function getUserOptionsCacheKey(
+  pluginContext: AdminUsersBlockProps['pluginContext'],
+  pageModule: AdminUsersBlockProps['pageModule'],
+): string {
+  return `${getAdminPluginContextCacheKey(pluginContext)}::${pageModule.hostNamespace}`;
+}
+
 export function AdminUsersBlock({
   pluginContext,
   pageModule,
@@ -64,41 +74,52 @@ export function AdminUsersBlock({
   const { message } = App.useApp();
   const [options, setOptions] = useState<AdminUserOption[]>([]);
   const [loading, setLoading] = useState(false);
-  const loadedRef = useRef(false);
+  const loadedRef = useRef('');
   const loadingRef = useRef(false);
   const valueRef = useRef(value ?? '');
 
   valueRef.current = value ?? '';
 
+  const cacheKey = useMemo(
+    () => getUserOptionsCacheKey(pluginContext, pageModule),
+    [pageModule, pluginContext],
+  );
+
   const loadUsers = useCallback(async () => {
-    if (loadingRef.current || loadedRef.current) {
+    if (loadingRef.current || loadedRef.current === cacheKey) {
       return;
     }
     loadingRef.current = true;
     setLoading(true);
     try {
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', {
-        page: { pageNo: 1, pageSize: -1 },
-      });
-      if (!result.ok) {
-        void message.warning(result.reason ?? '用户列表读取失败。');
-        return;
-      }
-      const nextOptions = normalizeUsers(result.data);
-      const currentValue = valueRef.current.trim();
-      if (currentValue && !nextOptions.some((item) => item.value === currentValue)) {
-        nextOptions.unshift({
-          value: currentValue,
-          label: currentValue,
+      const nextOptions = await userOptionsCache.getOrLoad(cacheKey, async () => {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', {
+          page: { pageNo: 1, pageSize: -1 },
         });
-      }
-      setOptions(nextOptions);
-      loadedRef.current = true;
+        if (!result.ok) {
+          throw new Error(result.reason ?? '用户列表读取失败。');
+        }
+        return normalizeUsers(result.data);
+      });
+      const currentValue = valueRef.current.trim();
+      setOptions(
+        currentValue && !nextOptions.some((item) => item.value === currentValue)
+          ? [{ value: currentValue, label: currentValue }, ...nextOptions]
+          : nextOptions,
+      );
+      loadedRef.current = cacheKey;
+    } catch (error) {
+      void message.warning(error instanceof Error ? error.message : '用户列表读取失败。');
     } finally {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [message, pageModule, pluginContext]);
+  }, [cacheKey, message, pageModule, pluginContext]);
+
+  useEffect(() => {
+    loadedRef.current = '';
+    setOptions([]);
+  }, [cacheKey]);
 
   useEffect(() => {
     if (value) {

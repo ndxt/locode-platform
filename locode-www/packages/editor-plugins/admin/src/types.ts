@@ -367,6 +367,10 @@ export interface AdminDictionaryViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  selectionMode?: boolean | undefined;
+  selectedCatalogIds?: string[] | undefined;
+  disabledCatalogIds?: string[] | undefined;
+  onSelectionChange?: ((catalogs: AdminDictionaryCatalog[]) => void) | undefined;
 }
 
 // ---------- Admin Database View ----------
@@ -525,6 +529,10 @@ export interface AdminDatabaseViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  selectionMode?: boolean | undefined;
+  selectedServiceIds?: string[] | undefined;
+  disabledServiceIds?: string[] | undefined;
+  onSelectionChange?: ((databases: AdminDatabaseRow[]) => void) | undefined;
 }
 
 // ---------- Admin Application View ----------

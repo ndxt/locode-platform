@@ -1706,7 +1706,7 @@ export function SettingsWorkbenchView({ pluginContext }: SettingsWorkbenchViewPr
   return (
     <div className="settings-workbench">
       <main className="settings-workbench__body" aria-label={`应用设置 - ${activeTabLabel}`}>
-        <ResizableSplitPane defaultLeftWidth={700}>
+        <ResizableSplitPane>
           <section className="settings-workbench__left" aria-label="基本信息">
             <BasicSettingsPanel />
           </section>

@@ -17,12 +17,14 @@ import {
 import {
   AlertTriangle,
   Building2,
+  Check,
   Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
   UserRoundX,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
@@ -158,29 +160,33 @@ const INITIAL_ADMIN_PAGINATION: AdminListPaginationState = {
   pageSize: DEFAULT_ADMIN_PAGE_SIZE,
 };
 
+const NEW_ADMIN_ID = 'tenant-admin-new';
+
+type AdminTenantAdminDraft = AdminTenantAdminFormValues & {
+  id: string;
+  userName?: string | undefined;
+};
+
 export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurrentTenantViewProps) {
   const { message } = App.useApp();
   const [tenant, setTenant] = useState<AdminCurrentTenantRow | null>(null);
   const [admins, setAdmins] = useState<AdminTenantAdminRow[]>([]);
+  const [adminDrafts, setAdminDrafts] = useState<Record<string, AdminTenantAdminDraft>>({});
+  const [activeEditingAdminId, setActiveEditingAdminId] = useState('');
   const [adminPagination, setAdminPagination] =
     useState<AdminListPaginationState>(INITIAL_ADMIN_PAGINATION);
   const [adminTotal, setAdminTotal] = useState(0);
   const [tenantLoading, setTenantLoading] = useState(false);
   const [adminLoading, setAdminLoading] = useState(false);
-  const [adminModalOpen, setAdminModalOpen] = useState(false);
-  const [editingAdmin, setEditingAdmin] = useState<AdminTenantAdminRow | null>(null);
   const [adminSaving, setAdminSaving] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferSaving, setTransferSaving] = useState(false);
   const [blankOutOpen, setBlankOutOpen] = useState(false);
   const [blankOutSaving, setBlankOutSaving] = useState(false);
-  const [adminForm] = Form.useForm<AdminTenantAdminFormValues>();
   const [transferForm] = Form.useForm<AdminTenantTransferFormValues>();
   const [blankOutForm] = Form.useForm<AdminTenantBlankOutFormValues>();
   const didInitialLoadRef = useRef(false);
   const hasTenant = Boolean(tenant?.topUnit);
-  const adminRoleCode = Form.useWatch('roleCode', adminForm);
-  const isOrgAdmin = adminRoleCode === 'orgAdmin';
 
   const invoke = useCallback(
     (action: Parameters<typeof invokeAdminHostAction>[2], params?: Record<string, unknown>) =>
@@ -210,9 +216,13 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           .map(normalizeAdmin)
           .filter((row): row is AdminTenantAdminRow => Boolean(row));
         setAdmins(nextAdmins);
+        setAdminDrafts({});
+        setActiveEditingAdminId('');
         setAdminTotal(extractTotal(result.data, nextAdmins.length));
       } catch (error) {
         setAdmins([]);
+        setAdminDrafts({});
+        setActiveEditingAdminId('');
         setAdminTotal(0);
         message.error(error instanceof Error ? error.message : '管理员列表读取失败。');
       } finally {
@@ -267,61 +277,129 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     void loadTenant();
   }, [loadTenant]);
 
-  useEffect(() => {
-    if (adminRoleCode !== 'orgAdmin' && adminForm.getFieldValue('authParams')) {
-      adminForm.setFieldValue('authParams', []);
-    }
-  }, [adminForm, adminRoleCode]);
-
-  const openAdminModal = useCallback(
-    (row?: AdminTenantAdminRow) => {
-      setEditingAdmin(row ?? null);
-      adminForm.resetFields();
-      adminForm.setFieldsValue(
-        row
-          ? { ...row, authParams: splitAuthParams(row.authParams) }
-          : {
-              roleCode: 'tenantAdmin',
-            },
-      );
-      setAdminModalOpen(true);
+  const updateAdminDraft = useCallback(
+    (row: AdminTenantAdminRow, patch: Partial<AdminTenantAdminDraft>) => {
+      setAdminDrafts((current) => {
+        const draft = current[row.id] ?? {
+          id: row.id,
+          userCode: row.userCode,
+          userName: row.userName,
+          roleCode: row.roleCode || 'tenantAdmin',
+          authParams: splitAuthParams(row.authParams),
+          authDesc: row.authDesc,
+        };
+        const nextDraft = { ...draft, ...patch };
+        if (patch.roleCode && patch.roleCode !== 'orgAdmin') {
+          nextDraft.authParams = [];
+        }
+        return { ...current, [row.id]: nextDraft };
+      });
     },
-    [adminForm],
+    [],
   );
 
-  const closeAdminModal = useCallback(() => {
-    setAdminModalOpen(false);
-    setEditingAdmin(null);
-    adminForm.resetFields();
-  }, [adminForm]);
+  const openCreateAdmin = useCallback(() => {
+    if (
+      !tenant?.topUnit ||
+      activeEditingAdminId ||
+      admins.some((item) => item.id === NEW_ADMIN_ID)
+    ) {
+      return;
+    }
+    const newRow: AdminTenantAdminRow = {
+      id: NEW_ADMIN_ID,
+      userCode: '',
+      userName: '',
+      roleCode: 'tenantAdmin',
+      authParams: [],
+      authDesc: '',
+    };
+    setAdmins((current) => [newRow, ...current]);
+    setAdminDrafts({
+      [NEW_ADMIN_ID]: {
+        id: NEW_ADMIN_ID,
+        userCode: '',
+        userName: '',
+        roleCode: 'tenantAdmin',
+        authParams: [],
+        authDesc: '',
+      },
+    });
+    setActiveEditingAdminId(NEW_ADMIN_ID);
+  }, [activeEditingAdminId, admins, tenant?.topUnit]);
 
-  const submitAdmin = useCallback(async () => {
-    if (!tenant?.topUnit) return;
-    setAdminSaving(true);
-    try {
-      const values = await adminForm.validateFields();
-      const normalizedAuthParams = Array.isArray(values.authParams)
-        ? values.authParams.join(',')
-        : values.authParams;
-      const result = await invoke('setTenantAdmin', {
-        record: {
-          ...values,
-          topUnit: tenant.topUnit,
-          groupId: tenant.topUnit,
-          authParams: values.roleCode === 'orgAdmin' ? normalizedAuthParams : '',
+  const openEditAdmin = useCallback(
+    (row: AdminTenantAdminRow) => {
+      if (activeEditingAdminId) return;
+      setAdminDrafts({
+        [row.id]: {
+          id: row.id,
+          userCode: row.userCode,
+          userName: row.userName,
+          roleCode: row.roleCode || 'tenantAdmin',
+          authParams: splitAuthParams(row.authParams),
+          authDesc: row.authDesc,
         },
       });
-      if (!result.ok) {
-        message.error(result.reason ?? '保存失败。');
+      setActiveEditingAdminId(row.id);
+    },
+    [activeEditingAdminId],
+  );
+
+  const cancelAdminDraft = useCallback((row: AdminTenantAdminRow) => {
+    setAdminDrafts((current) => {
+      const next = { ...current };
+      delete next[row.id];
+      return next;
+    });
+    setActiveEditingAdminId('');
+    if (row.id === NEW_ADMIN_ID) {
+      setAdmins((current) => current.filter((item) => item.id !== NEW_ADMIN_ID));
+    }
+  }, []);
+
+  const saveAdmin = useCallback(
+    async (row: AdminTenantAdminRow) => {
+      if (!tenant?.topUnit) return;
+      const values = adminDrafts[row.id];
+      if (!values) return;
+      if (!values.userCode) {
+        message.warning('请选择用户。');
         return;
       }
-      message.success(result.reason ?? '保存成功。');
-      closeAdminModal();
-      await refreshAdmins();
-    } finally {
-      setAdminSaving(false);
-    }
-  }, [adminForm, closeAdminModal, invoke, message, refreshAdmins, tenant?.topUnit]);
+      if (!values.roleCode) {
+        message.warning('请选择角色。');
+        return;
+      }
+      if (values.roleCode === 'orgAdmin' && splitAuthParams(values.authParams).length === 0) {
+        message.warning('请选择部门。');
+        return;
+      }
+      setAdminSaving(true);
+      try {
+        const normalizedAuthParams = Array.isArray(values.authParams)
+          ? values.authParams.join(',')
+          : values.authParams;
+        const result = await invoke('setTenantAdmin', {
+          record: {
+            ...values,
+            topUnit: tenant.topUnit,
+            groupId: tenant.topUnit,
+            authParams: values.roleCode === 'orgAdmin' ? normalizedAuthParams : '',
+          },
+        });
+        if (!result.ok) {
+          message.error(result.reason ?? '保存失败。');
+          return;
+        }
+        message.success(result.reason ?? '保存成功。');
+        await refreshAdmins();
+      } finally {
+        setAdminSaving(false);
+      }
+    },
+    [adminDrafts, invoke, message, refreshAdmins, tenant?.topUnit],
+  );
 
   const removeAdmin = useCallback(
     async (row: AdminTenantAdminRow) => {
@@ -409,43 +487,172 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
 
   const columns = useMemo<TableColumnsType<AdminTenantAdminRow>>(
     () => [
-      { title: '用户代码', dataIndex: 'userCode' },
-      { title: '姓名', dataIndex: 'userName' },
-      { title: '角色', dataIndex: 'roleCode', render: (value) => roleName(String(value ?? '')) },
-      { title: '授权说明', dataIndex: 'authDesc' },
+      { title: '用户代码', dataIndex: 'userCode', ellipsis: true },
+      {
+        title: '姓名',
+        dataIndex: 'userName',
+        ellipsis: true,
+        render: (_value, row) => {
+          const draft = adminDrafts[row.id] ?? row;
+          const isEditing = Boolean(adminDrafts[row.id]);
+          const disabledValues = admins
+            .filter((item) => item.id !== row.id && item.id !== NEW_ADMIN_ID)
+            .map((item) => item.userCode);
+          return isEditing && row.id === NEW_ADMIN_ID ? (
+            <AdminUsersBlock
+              pageModule={pageModule}
+              pluginContext={pluginContext}
+              value={draft.userCode}
+              disabledValues={disabledValues}
+              allowClear={false}
+              popupMatchSelectWidth={false}
+              onChange={(value) => updateAdminDraft(row, { userCode: value })}
+            />
+          ) : (
+            draft.userName || draft.userCode || '-'
+          );
+        },
+      },
+      {
+        title: '角色',
+        dataIndex: 'roleCode',
+        ellipsis: true,
+        render: (_value, row) => {
+          const draft = adminDrafts[row.id] ?? row;
+          const isEditing = Boolean(adminDrafts[row.id]);
+          return isEditing ? (
+            <Select
+              size="small"
+              value={draft.roleCode}
+              placeholder="请选择角色"
+              options={ADMIN_TENANT_ROLE_OPTIONS as unknown as { label: string; value: string }[]}
+              onChange={(value) => updateAdminDraft(row, { roleCode: value })}
+            />
+          ) : (
+            roleName(String(draft.roleCode ?? ''))
+          );
+        },
+      },
+      {
+        title: '部门',
+        dataIndex: 'authParams',
+        ellipsis: true,
+        render: (_value, row) => {
+          const draft = adminDrafts[row.id] ?? row;
+          const isEditing = Boolean(adminDrafts[row.id]);
+          const value = splitAuthParams(draft.authParams);
+          if (isEditing && draft.roleCode === 'orgAdmin') {
+            return (
+              <AdminUnitsBlock
+                pageModule={pageModule}
+                pluginContext={pluginContext}
+                value={value}
+                multiple
+                allowClear={false}
+                popupMatchSelectWidth={false}
+                placeholder="请选择部门"
+                onChange={(nextValue) => updateAdminDraft(row, { authParams: nextValue })}
+              />
+            );
+          }
+          return value.length ? value.join('，') : '-';
+        },
+      },
+      {
+        title: '授权说明',
+        dataIndex: 'authDesc',
+        ellipsis: true,
+        render: (_value, row) => {
+          const draft = adminDrafts[row.id] ?? row;
+          const isEditing = Boolean(adminDrafts[row.id]);
+          return isEditing ? (
+            <Input
+              size="small"
+              value={draft.authDesc}
+              onChange={(event) => updateAdminDraft(row, { authDesc: event.target.value })}
+            />
+          ) : (
+            draft.authDesc || '-'
+          );
+        },
+      },
       {
         title: '操作',
         key: 'operation',
         width: 70,
         className: 'admin-table__actions-cell',
-        render: (_, row) =>
-          row.roleCode === 'tenantOwner' ? null : (
+        render: (_, row) => {
+          const isEditing = Boolean(adminDrafts[row.id]);
+          const rowLocked = Boolean(activeEditingAdminId) && !isEditing;
+          if (row.roleCode === 'tenantOwner') return null;
+          return (
             <div className="admin-table__actions">
-              <Tooltip title="修改管理员">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Pencil size={14} />}
-                  onClick={() => openAdminModal(row)}
-                />
-              </Tooltip>
-              <Popconfirm
-                title={`删除（${row.userName || row.userCode}）？`}
-                onConfirm={() => void removeAdmin(row)}
-              >
-                <Tooltip title="删除管理员">
-                  <Button
-                    size="small"
-                    className="admin-icon-button admin-icon-button--danger"
-                    icon={<Trash2 size={14} />}
-                  />
-                </Tooltip>
-              </Popconfirm>
+              {isEditing ? (
+                <>
+                  <Tooltip title="保存管理员">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      loading={adminSaving}
+                      icon={<Check size={14} />}
+                      onClick={() => void saveAdmin(row)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消编辑">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      disabled={adminSaving}
+                      onClick={() => cancelAdminDraft(row)}
+                    />
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Tooltip title="编辑管理员">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      disabled={rowLocked}
+                      onClick={() => openEditAdmin(row)}
+                    />
+                  </Tooltip>
+                  <Popconfirm
+                    title={`删除（${row.userName || row.userCode}）？`}
+                    disabled={rowLocked}
+                    onConfirm={() => void removeAdmin(row)}
+                  >
+                    <Tooltip title="删除管理员">
+                      <Button
+                        size="small"
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Trash2 size={14} />}
+                        disabled={rowLocked}
+                      />
+                    </Tooltip>
+                  </Popconfirm>
+                </>
+              )}
             </div>
-          ),
+          );
+        },
       },
     ],
-    [openAdminModal, removeAdmin],
+    [
+      activeEditingAdminId,
+      adminDrafts,
+      adminSaving,
+      admins,
+      cancelAdminDraft,
+      openEditAdmin,
+      pageModule,
+      pluginContext,
+      removeAdmin,
+      saveAdmin,
+      updateAdminDraft,
+    ],
   );
 
   const status = tenantStatus(tenant?.tenantStatus);
@@ -563,8 +770,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                   size="small"
                   className="admin-icon-button"
                   icon={<Plus size={14} />}
-                  onClick={() => openAdminModal()}
-                  disabled={!hasTenant || tenantLoading || adminLoading}
+                  onClick={openCreateAdmin}
+                  disabled={
+                    !hasTenant || tenantLoading || adminLoading || Boolean(activeEditingAdminId)
+                  }
                 />
               </Tooltip>
             </div>
@@ -599,68 +808,6 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           </AdminPaginatedBlock>
         </section>
       </ResizableSplitPane>
-
-      <Modal
-        title={`${editingAdmin ? '修改' : '新建'}管理员`}
-        open={adminModalOpen}
-        centered
-        mask={{ closable: false }}
-        destroyOnHidden
-        confirmLoading={adminSaving}
-        onCancel={closeAdminModal}
-        onOk={() => void submitAdmin()}
-      >
-        <Form<AdminTenantAdminFormValues>
-          form={adminForm}
-          layout="horizontal"
-          labelCol={{ span: 4 }}
-          className="admin-modal-form"
-        >
-          <Form.Item
-            name="userCode"
-            label="用户"
-            rules={editingAdmin ? [] : [{ required: true, message: '请选择用户' }]}
-          >
-            <AdminUsersBlock
-              pageModule={pageModule}
-              pluginContext={pluginContext}
-              disabled={Boolean(editingAdmin)}
-              allowClear={false}
-              popupMatchSelectWidth={false}
-              disabledValues={editingAdmin ? [] : admins.map((item) => item.userCode)}
-            />
-          </Form.Item>
-          <Form.Item
-            name="roleCode"
-            label="角色"
-            rules={[{ required: true, message: '请选择角色' }]}
-          >
-            <Select
-              placeholder="请选择角色"
-              options={ADMIN_TENANT_ROLE_OPTIONS as unknown as { label: string; value: string }[]}
-            />
-          </Form.Item>
-          {isOrgAdmin ? (
-            <Form.Item
-              name="authParams"
-              label="部门"
-              rules={[{ required: true, message: '请选择部门' }]}
-            >
-              <AdminUnitsBlock
-                pageModule={pageModule}
-                pluginContext={pluginContext}
-                multiple
-                allowClear={false}
-                popupMatchSelectWidth={false}
-                placeholder="请选择部门"
-              />
-            </Form.Item>
-          ) : null}
-          <Form.Item name="authDesc" label="授权说明">
-            <Input.TextArea rows={3} placeholder="请输入授权说明" />
-          </Form.Item>
-        </Form>
-      </Modal>
 
       <Modal
         title="转让归属人"

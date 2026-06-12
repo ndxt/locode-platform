@@ -536,7 +536,14 @@ function openDownloadUrl(value: unknown): void {
   anchor.click();
 }
 
-export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseViewProps) {
+export function AdminDatabaseView({
+  pageModule,
+  pluginContext,
+  selectionMode = false,
+  selectedServiceIds = [],
+  disabledServiceIds = [],
+  onSelectionChange,
+}: AdminDatabaseViewProps) {
   const { message } = App.useApp();
   const [rows, setRows] = useState<AdminDatabaseRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -655,6 +662,10 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const selectedTableIds = useMemo(
     () => buildSelectedTableIds(selectedTableRows),
     [selectedTableRows],
+  );
+  const disabledServiceIdSet = useMemo(
+    () => new Set(disabledServiceIds.filter(Boolean)),
+    [disabledServiceIds],
   );
 
   const batchAutoCreateRule = Form.useWatch('autoCreateRule', batchFieldUpdateForm) ?? '';
@@ -2232,8 +2243,24 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                     : ''
                 }
                 onRow={(row) => ({
-                  onClick: () => void openDatabase(row),
+                  onClick: () => {
+                    void openDatabase(row);
+                  },
                 })}
+                {...(selectionMode
+                  ? {
+                      rowSelection: {
+                        type: 'checkbox',
+                        selectedRowKeys: selectedServiceIds,
+                        getCheckboxProps: (row) => ({
+                          disabled: disabledServiceIdSet.has(row.serviceId),
+                        }),
+                        onChange: (_, selectedRows) => {
+                          onSelectionChange?.(selectedRows);
+                        },
+                      },
+                    }
+                  : {})}
                 columns={databaseColumns}
                 dataSource={rows}
                 loading={loading}

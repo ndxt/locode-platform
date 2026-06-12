@@ -6,10 +6,11 @@ import { getAdminPageModule } from '../admin-page-modules';
 import { createAdminLocalCache, getAdminPluginContextCacheKey } from '../admin-utils';
 import type { AdminPageModule } from '../types';
 
-interface AdminDictListBlockProps extends Omit<
-  SelectProps<string>,
-  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-> {
+interface AdminDictListBlockProps
+  extends Omit<
+    SelectProps<string>,
+    'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+  > {
   pluginContext: PluginContext;
   value?: string | undefined;
   onChange?: ((value: string) => void) | undefined;

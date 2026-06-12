@@ -9,9 +9,10 @@ import {
   type TableColumnsType,
   type UploadFile,
 } from 'antd';
-import { BookA, Copy, HardDrive, Link2Off, Plus, RefreshCw, Save, Search } from 'lucide-react';
+import { BookA, Copy, HardDrive, Link2Off, Plus, RefreshCw, UserRoundPen, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminPageModule } from '../admin-page-modules';
 import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import type {
   AdminApplicationFilters,
@@ -22,12 +23,14 @@ import type {
   AdminApplicationResourceRow,
   AdminApplicationRow,
   AdminApplicationViewProps,
+  AdminDatabaseRow,
+  AdminDictionaryCatalog,
   AdminHostAction,
   AdminPageListData,
   AdminListPaginationState,
 } from '../types';
-import { AdminDatabaseListBlock } from '../block/AdminDatabaseListBlock';
-import { AdminDictListBlock } from '../block/AdminDictListBlock';
+import { AdminDatabaseView } from './AdminDatabaseView';
+import { AdminDictionaryView } from './AdminDictionaryView';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
@@ -174,7 +177,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [createSaving, setCreateSaving] = useState(false);
   const [pullType, setPullType] = useState<AdminApplicationPullResourceType>('database');
   const [pullOpen, setPullOpen] = useState(false);
-  const [pullValue, setPullValue] = useState<string>();
+  const [selectedPullDatabases, setSelectedPullDatabases] = useState<AdminDatabaseRow[]>([]);
+  const [selectedPullDictionary, setSelectedPullDictionary] =
+    useState<AdminDictionaryCatalog[]>([]);
   const [serviceRows, setServiceRows] = useState<AdminApplicationResourceRow[]>([]);
   const [dictionaryRows, setDictionaryRows] = useState<AdminApplicationResourceRow[]>([]);
   const [managerDraft, setManagerDraft] = useState<AdminApplicationManagerDraft | null>(null);
@@ -198,6 +203,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     [applications, selectedId],
   );
   const selectedAppName = selectedApp?.appName || selectedApp?.applicationId || '';
+  const databasePageModule = useMemo(() => getAdminPageModule('admin.resource.database'), []);
+  const dictionaryPageModule = useMemo(() => getAdminPageModule('admin.resource.dictionary'), []);
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     return await invokeAdminHostAction(
@@ -527,33 +534,56 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         return;
       }
       setPullType(type);
-      setPullValue(undefined);
+      setSelectedPullDatabases([]);
+      setSelectedPullDictionary([]);
       setPullOpen(true);
     },
     [notifyWarning, selectedApp],
   );
 
   const submitPull = useCallback(async () => {
-    if (!selectedApp || !pullValue) return;
+    if (!selectedApp) return;
+    const resourceIds =
+      pullType === 'database'
+        ? selectedPullDatabases.map((item) => item.serviceId).filter(Boolean)
+        : selectedPullDictionary.map((item) => item.catalogCode).filter(Boolean);
+    if (resourceIds.length === 0) {
+      notifyWarning(pullType === 'database' ? '请选择资源。' : '请选择字典。');
+      return;
+    }
     setResourceSaving(true);
     try {
-      const result = await invoke('addDispense', {
-        applicationId: selectedApp.applicationId,
-        resourceId: pullValue,
-        resourceType: pullType === 'database' ? '1' : '2',
-        associationType: 'W',
-      });
-      if (!result.ok) {
-        notifyError(result.reason ?? '引入失败。');
-        return;
+      for (const resourceId of resourceIds) {
+        const result = await invoke('addDispense', {
+          applicationId: selectedApp.applicationId,
+          resourceId,
+          resourceType: pullType === 'database' ? '1' : '2',
+          associationType: 'W',
+        });
+        if (!result.ok) {
+          notifyError(result.reason ?? '引入失败。');
+          return;
+        }
       }
-      notifySuccess(result.reason ?? '引入成功。');
+      notifySuccess(`成功引入 ${resourceIds.length} 项。`);
       setPullOpen(false);
+      setSelectedPullDatabases([]);
+      setSelectedPullDictionary([]);
       await loadResources(selectedApp);
     } finally {
       setResourceSaving(false);
     }
-  }, [invoke, loadResources, notifyError, notifySuccess, pullType, pullValue, selectedApp]);
+  }, [
+    invoke,
+    loadResources,
+    notifyError,
+    notifySuccess,
+    notifyWarning,
+    pullType,
+    selectedApp,
+    selectedPullDatabases,
+    selectedPullDictionary,
+  ]);
 
   const removeDispense = useCallback(
     async (row: AdminApplicationResourceRow) => {
@@ -804,7 +834,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void saveManager()}
                     >
-                      <Save size={14} />
+                      <UserRoundPen size={14} />
                     </Button>
                   </Tooltip>
                 </div>
@@ -940,40 +970,45 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
       <Modal
         centered
-        title={pullType === 'database' ? '引入资源' : '引入字典'}
+        title={`${pullType === 'database' ? '引入资源' : '引入字典'}${selectedAppName ? `：${selectedAppName}` : ''}`}
         open={pullOpen}
         mask={{ closable: false }}
         okText="引入"
+        width="90vw"
+        styles={{ body: { height: '72vh', padding: 0 } }}
         confirmLoading={resourceSaving}
         onOk={() => void submitPull()}
-        onCancel={() => setPullOpen(false)}
+        onCancel={() => {
+          setPullOpen(false);
+          setSelectedPullDatabases([]);
+          setSelectedPullDictionary([]);
+        }}
       >
-        <Form layout="horizontal" labelCol={{ span: 4 }} className="admin-modal-form">
-          <Form.Item label="应用名称">
-            <Input value={selectedAppName} readOnly />
-          </Form.Item>
-          <Form.Item label={pullType === 'database' ? '资源' : '字典'}>
-            {pullType === 'database' ? (
-              <AdminDatabaseListBlock
-                className="app-pull-select"
+        <div className="app-pull-modal">
+          {pullType === 'database'
+            ? databasePageModule && (
+              <AdminDatabaseView
+                viewId="admin.resource.database"
+                pageModule={databasePageModule}
                 pluginContext={pluginContext}
-                placeholder="请选择资源"
-                value={pullValue}
-                disabledValues={serviceRows.map((row) => row.resourceId)}
-                onChange={setPullValue}
+                selectionMode
+                selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
+                disabledServiceIds={serviceRows.map((row) => row.resourceId)}
+                onSelectionChange={setSelectedPullDatabases}
               />
-            ) : (
-              <AdminDictListBlock
-                className="app-pull-select"
+            )
+            : dictionaryPageModule && (
+              <AdminDictionaryView
+                viewId="admin.resource.dictionary"
+                pageModule={dictionaryPageModule}
                 pluginContext={pluginContext}
-                placeholder="请选择字典"
-                value={pullValue}
-                disabledValues={dictionaryRows.map((row) => row.resourceId)}
-                onChange={setPullValue}
+                selectionMode
+                selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
+                disabledCatalogIds={dictionaryRows.map((row) => row.resourceId)}
+                onSelectionChange={setSelectedPullDictionary}
               />
             )}
-          </Form.Item>
-        </Form>
+        </div>
       </Modal>
     </section>
   );

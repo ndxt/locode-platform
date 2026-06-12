@@ -546,6 +546,10 @@ export function AdminDictionaryView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  selectionMode = false,
+  selectedCatalogIds = [],
+  disabledCatalogIds = [],
+  onSelectionChange,
 }: AdminDictionaryViewProps) {
   const { message: messageApi } = App.useApp();
   const [catalogs, setCatalogs] = useState<DictCatalog[]>([]);
@@ -585,6 +589,10 @@ export function AdminDictionaryView({
   // unstable callbacks and cause the loadCatalogs effect to fire repeatedly.
   const messageApiRef = useRef(messageApi);
   messageApiRef.current = messageApi;
+  const disabledCatalogIdSet = useMemo(
+    () => new Set(disabledCatalogIds.filter(Boolean)),
+    [disabledCatalogIds],
+  );
 
   // Same stabilization for pluginContext and pageModule — the parent render
   // function creates new objects each time.
@@ -2106,7 +2114,7 @@ export function AdminDictionaryView({
             }}
           >
             {(paginationConfig) => (
-              <Table
+              <Table<DictCatalog>
                 className="admin-table--compact"
                 size="small"
                 rowKey="id"
@@ -2122,8 +2130,24 @@ export function AdminDictionaryView({
                 rowClassName={(record) =>
                   record.id === selectedId ? 'admin-table__row--selected' : ''
                 }
+                {...(selectionMode
+                  ? {
+                      rowSelection: {
+                        type: 'checkbox',
+                        selectedRowKeys: selectedCatalogIds,
+                        getCheckboxProps: (record) => ({
+                          disabled: disabledCatalogIdSet.has(record.catalogCode),
+                        }),
+                        onChange: (_, selectedRows) => {
+                          onSelectionChange?.(selectedRows);
+                        },
+                      },
+                    }
+                  : {})}
                 onRow={(record) => ({
-                  onClick: () => setSelectedId(record.id),
+                  onClick: () => {
+                    setSelectedId(record.id);
+                  },
                 })}
               />
             )}
