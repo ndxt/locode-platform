@@ -50,8 +50,7 @@ import type {
   AdminViewId,
 } from '../types';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
-import { AdminSplitPane } from './AdminSplitPane';
-import '../styles/admin-split-pane.css';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import '../styles/admin-personal-settings-view.css';
 
 dayjs.extend(customParseFormat);
@@ -612,11 +611,7 @@ export function AdminPersonalSettingsView({
                   })
                 }
               >
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<XCircle size={16} />}
-                />
+                <Button size="small" className="admin-icon-button" icon={<XCircle size={16} />} />
               </Popconfirm>
             </Tooltip>
           ) : null}
@@ -639,8 +634,8 @@ export function AdminPersonalSettingsView({
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={300}>
-        <div className="admin-catalog-list" style={{padding: 20, overflow: 'auto'}}>
+      <ResizableSplitPane defaultLeftWidth={300}>
+        <div className="admin-catalog-list" style={{ padding: 20, overflow: 'auto' }}>
           <div className="personal-settings-page__profile-main">
             <div className="personal-settings-page__profile-side">
               <Avatar
@@ -898,7 +893,7 @@ export function AdminPersonalSettingsView({
             tableLayout="fixed"
           />
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
 
       <Modal
         title="修改基本信息"
@@ -1139,7 +1134,12 @@ export function AdminPersonalSettingsView({
         onOk={() => void submitPassword()}
         onCancel={() => setPasswordOpen(false)}
       >
-        <Form form={passwordForm} layout="horizontal" className="admin-modal-form" labelCol={{ span: 6 }}>
+        <Form
+          form={passwordForm}
+          layout="horizontal"
+          className="admin-modal-form"
+          labelCol={{ span: 6 }}
+        >
           <Form.Item
             label="旧密码"
             name="password"
@@ -1179,14 +1179,15 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`发送验证码 - ${!verifyRequest
-          ? ''
-          : verifyRequest.sendValue === 'P'
-            ? '手机'
-            : verifyRequest.sendValue === 'E'
-              ? '邮箱'
-              : verifyRequest.sendValue
-          }`}
+        title={`发送验证码 - ${
+          !verifyRequest
+            ? ''
+            : verifyRequest.sendValue === 'P'
+              ? '手机'
+              : verifyRequest.sendValue === 'E'
+                ? '邮箱'
+                : verifyRequest.sendValue
+        }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}

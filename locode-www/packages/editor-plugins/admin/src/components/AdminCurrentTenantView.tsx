@@ -36,10 +36,9 @@ import type {
   AdminTenantTransferFormValues,
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
-import '../styles/admin-split-pane.css';
 import '../styles/admin-current-tenant-view.css';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -190,7 +189,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   );
 
   const loadAdmins = useCallback(
-    async (topUnit: string, nextPagination: AdminListPaginationState = INITIAL_ADMIN_PAGINATION) => {
+    async (
+      topUnit: string,
+      nextPagination: AdminListPaginationState = INITIAL_ADMIN_PAGINATION,
+    ) => {
       setAdminPagination(nextPagination);
       setAdminLoading(true);
       try {
@@ -298,8 +300,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     setAdminSaving(true);
     try {
       const values = await adminForm.validateFields();
-      const normalizedAuthParams =
-        Array.isArray(values.authParams) ? values.authParams.join(',') : values.authParams;
+      const normalizedAuthParams = Array.isArray(values.authParams)
+        ? values.authParams.join(',')
+        : values.authParams;
       const result = await invoke('setTenantAdmin', {
         record: {
           ...values,
@@ -449,7 +452,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={320}>
+      <ResizableSplitPane defaultLeftWidth={320}>
         <div className="admin-catalog-list" style={{ padding: 20, overflow: 'auto' }}>
           {tenantLoading && !tenant ? (
             <div className="admin-current-tenant-page__loading">
@@ -595,7 +598,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             )}
           </AdminPaginatedBlock>
         </section>
-      </AdminSplitPane>
+      </ResizableSplitPane>
 
       <Modal
         title={`${editingAdmin ? '修改' : '新建'}管理员`}

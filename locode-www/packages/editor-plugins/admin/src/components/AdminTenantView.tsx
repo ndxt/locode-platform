@@ -25,12 +25,11 @@ import type {
   AdminTenantViewProps,
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import centitIcon from '../assets/centit_icon.png';
 import '../styles/admin-application-view.css';
-import '../styles/admin-split-pane.css';
 
 const EMPTY_FILTERS: AdminTenantFilters = { tenantName: '' };
 const DEFAULT_PAGE_SIZE = 20;
@@ -467,13 +466,13 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         setDraft((previous) =>
           previous
             ? {
-              ...previous,
-              logoFileId: nextFile.uid,
-              logoPreviewUrl:
-                (typeof nextFile.thumbUrl === 'string' && nextFile.thumbUrl) ||
-                (typeof nextFile.url === 'string' && nextFile.url) ||
-                previous.logoPreviewUrl,
-            }
+                ...previous,
+                logoFileId: nextFile.uid,
+                logoPreviewUrl:
+                  (typeof nextFile.thumbUrl === 'string' && nextFile.thumbUrl) ||
+                  (typeof nextFile.url === 'string' && nextFile.url) ||
+                  previous.logoPreviewUrl,
+              }
             : previous,
         );
         setLogoUploadState({ fileList: [nextFile], uploading: false });
@@ -495,14 +494,11 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     setLogoUploadState({ fileList: [], uploading: false });
   }, [detailForm]);
 
-  const copyTenantCode = useCallback(
-    async (topUnit: string) => {
-      await copyAdminText({
-        value: topUnit,
-      });
-    },
-    [],
-  );
+  const copyTenantCode = useCallback(async (topUnit: string) => {
+    await copyAdminText({
+      value: topUnit,
+    });
+  }, []);
 
   const deleteTenant = useCallback(
     async (tenant: AdminTenantRow) => {
@@ -622,7 +618,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane>
+      <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>租户列表</span>
@@ -771,7 +767,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         defaultFile={createLogoFile(activeTenant, !isEditing)}
                         fileList={logoUploadState.fileList}
                         uploading={isEditing ? logoUploadState.uploading : true}
-                        onUpload={isEditing ? uploadLogo : async () => { }}
+                        onUpload={isEditing ? uploadLogo : async () => {}}
                         onRemove={isEditing ? removeLogo : undefined}
                         variant="image"
                         maxSizeMb={5}
@@ -963,7 +959,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
             <div className="admin-empty">请选择左侧租户。</div>
           )}
         </div>
-      </AdminSplitPane >
-    </section >
+      </ResizableSplitPane>
+    </section>
   );
 }

@@ -36,7 +36,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
   AdminDatabaseBatchTableAttrFormValues,
   AdminDatabaseBatchTableFieldFormValues,
@@ -96,20 +96,48 @@ const SERVICE_TYPE_OPTIONS = [
   { value: 'I', label: 'IM服务' },
 ];
 
-const SERVICE_TYPE_FILTER_OPTIONS = [
-  { value: 'A', label: '全部' },
-  ...SERVICE_TYPE_OPTIONS,
-];
+const SERVICE_TYPE_FILTER_OPTIONS = [{ value: 'A', label: '全部' }, ...SERVICE_TYPE_OPTIONS];
 
 const URL_RESOURCE_TYPE_OPTIONS = [
-  { value: 'MySQL', label: 'MySQL', defaultPort: '3306', pattern: 'jdbc:mysql://%s:%s/%s?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC' },
-  { value: 'PostgreSQL', label: 'PostgreSQL', defaultPort: '5432', pattern: 'jdbc:postgresql://%s:%s/%s' },
+  {
+    value: 'MySQL',
+    label: 'MySQL',
+    defaultPort: '3306',
+    pattern:
+      'jdbc:mysql://%s:%s/%s?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC',
+  },
+  {
+    value: 'PostgreSQL',
+    label: 'PostgreSQL',
+    defaultPort: '5432',
+    pattern: 'jdbc:postgresql://%s:%s/%s',
+  },
   { value: 'ORACLE', label: 'ORACLE', defaultPort: '1521', pattern: 'jdbc:oracle:thin:@%s:%s:%s' },
   { value: 'DM', label: '达梦', defaultPort: '5236', pattern: 'jdbc:dm://%s:%s/%s' },
-  { value: 'SQLServer', label: 'SQLServer', defaultPort: '1433', pattern: 'jdbc:sqlserver://%s:%s;DatabaseName=%s' },
-  { value: 'ClickHouse', label: 'ClickHouse', defaultPort: '8123', pattern: 'jdbc:clickhouse://%s:%s/%s' },
-  { value: 'DB2', label: 'DB2', defaultPort: '5000', pattern: 'jdbc:db2://%s:%s/%s:progressiveStreaming=2' },
-  { value: 'kingbase', label: '人大金仓', defaultPort: '54321', pattern: 'jdbc:kingbase8://%s:%s/%s' },
+  {
+    value: 'SQLServer',
+    label: 'SQLServer',
+    defaultPort: '1433',
+    pattern: 'jdbc:sqlserver://%s:%s;DatabaseName=%s',
+  },
+  {
+    value: 'ClickHouse',
+    label: 'ClickHouse',
+    defaultPort: '8123',
+    pattern: 'jdbc:clickhouse://%s:%s/%s',
+  },
+  {
+    value: 'DB2',
+    label: 'DB2',
+    defaultPort: '5000',
+    pattern: 'jdbc:db2://%s:%s/%s:progressiveStreaming=2',
+  },
+  {
+    value: 'kingbase',
+    label: '人大金仓',
+    defaultPort: '54321',
+    pattern: 'jdbc:kingbase8://%s:%s/%s',
+  },
 ] as const;
 
 const TABLE_TYPE_OPTIONS = [
@@ -498,7 +526,8 @@ function buildRelationMapRows(detail?: Record<string, string>): AdminDatabaseRel
 
 function openDownloadUrl(value: unknown): void {
   const payload = unwrapPayload(value);
-  const url = typeof payload === 'string' ? payload : isRecord(payload) ? pickString(payload, 'url') : '';
+  const url =
+    typeof payload === 'string' ? payload : isRecord(payload) ? pickString(payload, 'url') : '';
   if (!url) return;
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -545,7 +574,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const [tableDesignerOpen, setTableDesignerOpen] = useState(false);
   const [tableDesignerLoading, setTableDesignerLoading] = useState(false);
   const [tableDesignerSubmitting, setTableDesignerSubmitting] = useState(false);
-  const [tableDesignerSource, setTableDesignerSource] = useState<AdminDatabaseTableRow | null>(null);
+  const [tableDesignerSource, setTableDesignerSource] = useState<AdminDatabaseTableRow | null>(
+    null,
+  );
   const [tableDesignerColumns, setTableDesignerColumns] = useState<AdminDatabaseColumnRow[]>([]);
   const [tableDesignerIndexes, setTableDesignerIndexes] = useState<AdminDatabaseIndexRow[]>([]);
   const [tableDesignerTab, setTableDesignerTab] = useState('fields');
@@ -567,7 +598,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const [relationEditorOpen, setRelationEditorOpen] = useState(false);
   const [relationEditorLoading, setRelationEditorLoading] = useState(false);
   const [relationEditorSubmitting, setRelationEditorSubmitting] = useState(false);
-  const [relationEditorSource, setRelationEditorSource] = useState<AdminDatabaseRelationRow | null>(null);
+  const [relationEditorSource, setRelationEditorSource] = useState<AdminDatabaseRelationRow | null>(
+    null,
+  );
   const [relationMapRows, setRelationMapRows] = useState<AdminDatabaseRelationMapRow[]>([]);
   const [relationParentFieldOptions, setRelationParentFieldOptions] = useState<
     { label: string; value: string }[]
@@ -792,7 +825,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const testDatabase = useCallback(
     async (row: AdminDatabaseRow) => {
       const values = editingKey === row.key ? (await databaseForm.validateFields())[row.key] : null;
-      const record = values ? buildDatabasePayload(values, row.key === NEW_DATABASE_KEY ? null : row) : row;
+      const record = values
+        ? buildDatabasePayload(values, row.key === NEW_DATABASE_KEY ? null : row)
+        : row;
       const result = await invoke('testConnection', { record });
       if (!result.ok) {
         void message.error(result.reason ?? '测试失败。');
@@ -819,16 +854,19 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
     [databaseForm, invoke, message],
   );
 
-  const openUrlBuilder = useCallback((row: AdminDatabaseRow) => {
-    setUrlBuilderRowKey(row.key);
-    urlBuilderForm.setFieldsValue({
-      resourceType: 'MySQL',
-      name: '',
-      address: '',
-      port: '3306',
-    });
-    setUrlBuilderOpen(true);
-  }, [urlBuilderForm]);
+  const openUrlBuilder = useCallback(
+    (row: AdminDatabaseRow) => {
+      setUrlBuilderRowKey(row.key);
+      urlBuilderForm.setFieldsValue({
+        resourceType: 'MySQL',
+        name: '',
+        address: '',
+        port: '3306',
+      });
+      setUrlBuilderOpen(true);
+    },
+    [urlBuilderForm],
+  );
 
   const openSoapConfig = useCallback(() => {
     setSoapConfigOpen(true);
@@ -836,7 +874,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
 
   const submitUrlBuilder = useCallback(async () => {
     const values = await urlBuilderForm.validateFields();
-    const resourceConfig = URL_RESOURCE_TYPE_OPTIONS.find((item) => item.value === values.resourceType);
+    const resourceConfig = URL_RESOURCE_TYPE_OPTIONS.find(
+      (item) => item.value === values.resourceType,
+    );
     const pattern = resourceConfig?.pattern ?? '%s:%s/%s';
     const url = pattern
       .replace(/%s/, String(values.address ?? ''))
@@ -872,10 +912,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const isCreatingDatabase = editingKey === NEW_DATABASE_KEY;
   const currentDatabase = isCreatingDatabase ? createEmptyDatabaseRow() : selectedDatabase;
   const currentDatabaseKey = currentDatabase?.key || NEW_DATABASE_KEY;
-  const currentDatabaseType = Form.useWatch(
-    [currentDatabaseKey, 'serviceType'],
-    databaseForm,
-  ) as string | undefined;
+  const currentDatabaseType = Form.useWatch([currentDatabaseKey, 'serviceType'], databaseForm) as
+    | string
+    | undefined;
   const metadataDatabase = isCreatingDatabase ? null : selectedDatabase;
 
   const exportDatabase = useCallback(
@@ -1051,7 +1090,8 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
         return;
       }
       const payload = unwrapPayload(result.data);
-      const metadataJson = isRecord(payload) && isRecord(payload.metadataJson) ? payload.metadataJson : undefined;
+      const metadataJson =
+        isRecord(payload) && isRecord(payload.metadataJson) ? payload.metadataJson : undefined;
       setTableDesignerColumns(normalizeColumns(metadataJson?.columns));
       setTableDesignerIndexes(normalizeIndexes(metadataJson?.indexes));
       setTableSqlImportOpen(false);
@@ -1438,13 +1478,17 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
     }, {});
     setRelationEditorSubmitting(true);
     try {
-      const action = relationEditorSource?.relationId ? 'updateTableRelation' : 'createTableRelation';
+      const action = relationEditorSource?.relationId
+        ? 'updateTableRelation'
+        : 'createTableRelation';
       const childTableLabel =
         relationChildTableOptions.find((item) => item.value === values.childTableId)?.label || '';
       const result = await invoke(action, {
         record: {
           ...(relationEditorSource?.raw ?? {}),
-          ...(relationEditorSource?.relationId ? { relationId: relationEditorSource.relationId } : {}),
+          ...(relationEditorSource?.relationId
+            ? { relationId: relationEditorSource.relationId }
+            : {}),
           serviceId: relationTable.serviceId,
           parentTableId: relationTable.tableId,
           parentTable: relationTable.tableName,
@@ -1480,7 +1524,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
 
   const deleteRelation = useCallback(
     async (row: AdminDatabaseRelationRow) => {
-      const result = await invoke('deleteTableRelation', { record: { relationId: row.relationId } });
+      const result = await invoke('deleteTableRelation', {
+        record: { relationId: row.relationId },
+      });
       if (!result.ok) {
         void message.error(result.reason ?? '删除失败。');
         return;
@@ -1575,7 +1621,11 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
     if (!activeDatabase?.serviceId) return;
     const values = await rollbackForm.validateFields();
     const tableNames =
-      values.tableMode === '1' ? '' : Array.isArray(values.tableNames) ? values.tableNames.join(',') : '';
+      values.tableMode === '1'
+        ? ''
+        : Array.isArray(values.tableNames)
+          ? values.tableNames.join(',')
+          : '';
     setRollbackSubmitting(true);
     try {
       const result = await invoke('reverseSyncDatabase', {
@@ -1597,15 +1647,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
     } finally {
       setRollbackSubmitting(false);
     }
-  }, [
-    activeDatabase,
-    invoke,
-    loadTables,
-    message,
-    rollbackForm,
-    tableFilters,
-    tablePagination,
-  ]);
+  }, [activeDatabase, invoke, loadTables, message, rollbackForm, tableFilters, tablePagination]);
 
   const publishDatabase = useCallback(async () => {
     if (!activeDatabase?.serviceId) return;
@@ -1652,8 +1694,16 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
               />
             </Tooltip>
             <Tooltip title="删除资源库">
-              <Popconfirm title={`删除资源库（${row.serviceName || row.serviceId}）？`} onConfirm={() => void deleteDatabase(row)}>
-                <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} />
+              <Popconfirm
+                title={`删除资源库（${row.serviceName || row.serviceId}）？`}
+                onConfirm={() => void deleteDatabase(row)}
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  icon={<Trash2 size={14} />}
+                />
               </Popconfirm>
             </Tooltip>
           </span>
@@ -1667,7 +1717,11 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
     () => [
       { title: '表名', dataIndex: 'tableName', render: (value) => value || '-' },
       { title: '中文名', dataIndex: 'tableLabelName', render: (value) => value || '-' },
-      { title: '类型', dataIndex: 'tableType', render: (value) => formatTableType(String(value || '')) },
+      {
+        title: '类型',
+        dataIndex: 'tableType',
+        render: (value) => formatTableType(String(value || '')),
+      },
       {
         title: '状态',
         dataIndex: 'publishStatus',
@@ -1687,7 +1741,12 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
         render: (_, row) => (
           <span className="admin-table__actions">
             <Tooltip title="修改表">
-              <Button size="small" className="admin-icon-button" icon={<Pencil size={14} />} onClick={() => void startEditTable(row)} />
+              <Button
+                size="small"
+                className="admin-icon-button"
+                icon={<Pencil size={14} />}
+                onClick={() => void startEditTable(row)}
+              />
             </Tooltip>
             <Tooltip title="关联关系">
               <Button
@@ -1699,11 +1758,26 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
               />
             </Tooltip>
             <Tooltip title="发布表">
-              <Button size="small" className="admin-icon-button" icon={<Database size={14} />} disabled={!['N', 'W'].includes(String(row.publishStatus || ''))} onClick={() => void publishTable(row)} />
+              <Button
+                size="small"
+                className="admin-icon-button"
+                icon={<Database size={14} />}
+                disabled={!['N', 'W'].includes(String(row.publishStatus || ''))}
+                onClick={() => void publishTable(row)}
+              />
             </Tooltip>
             <Tooltip title="删除表">
-              <Popconfirm title={`删除表（${row.tableLabelName || row.tableName}）？`} onConfirm={() => void deleteTable(row)}>
-                <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} disabled={row.publishStatus !== 'N'} />
+              <Popconfirm
+                title={`删除表（${row.tableLabelName || row.tableName}）？`}
+                onConfirm={() => void deleteTable(row)}
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  icon={<Trash2 size={14} />}
+                  disabled={row.publishStatus !== 'N'}
+                />
               </Popconfirm>
             </Tooltip>
           </span>
@@ -1740,9 +1814,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
           <Input
             size="small"
             value={value}
-            onChange={(event) =>
-              updateDesignerColumn(row.key, { columnName: event.target.value })
-            }
+            onChange={(event) => updateDesignerColumn(row.key, { columnName: event.target.value })}
           />
         ),
       },
@@ -1855,8 +1927,16 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
   const relationColumns = useMemo<TableColumnsType<AdminDatabaseRelationRow>>(
     () => [
       { title: '名称', dataIndex: 'relationName', render: (value) => value || '-' },
-      { title: '父表', dataIndex: 'parentTable', render: (value, row) => value || row.parentTableId || '-' },
-      { title: '子表', dataIndex: 'childTable', render: (value, row) => value || row.childTableId || '-' },
+      {
+        title: '父表',
+        dataIndex: 'parentTable',
+        render: (value, row) => value || row.parentTableId || '-',
+      },
+      {
+        title: '子表',
+        dataIndex: 'childTable',
+        render: (value, row) => value || row.childTableId || '-',
+      },
       {
         title: '映射',
         dataIndex: 'relationDetail',
@@ -1913,7 +1993,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
             value={value || undefined}
             options={relationParentFieldOptions}
             popupMatchSelectWidth={false}
-            onChange={(nextValue) => updateRelationMapRow(row.key, { parentColumn: String(nextValue ?? '') })}
+            onChange={(nextValue) =>
+              updateRelationMapRow(row.key, { parentColumn: String(nextValue ?? '') })
+            }
           />
         ),
       },
@@ -1926,7 +2008,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
             value={value || undefined}
             options={relationChildFieldOptions}
             popupMatchSelectWidth={false}
-            onChange={(nextValue) => updateRelationMapRow(row.key, { childColumn: String(nextValue ?? '') })}
+            onChange={(nextValue) =>
+              updateRelationMapRow(row.key, { childColumn: String(nextValue ?? '') })
+            }
           />
         ),
       },
@@ -2011,9 +2095,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
           <Input
             size="small"
             value={value}
-            onChange={(event) =>
-              updateDesignerIndex(row.key, { indexComment: event.target.value })
-            }
+            onChange={(event) => updateDesignerIndex(row.key, { indexComment: event.target.value })}
           />
         ),
       },
@@ -2072,7 +2154,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
 
   return (
     <section className="admin-page admin-management-page admin-database-page">
-      <AdminSplitPane defaultLeftWidth={520}>
+      <ResizableSplitPane defaultLeftWidth={520}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>数据与服务</span>
@@ -2169,7 +2251,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
               <div className="admin-database-page__summary-line">
                 <span className="admin-database-page__summary-title">
                   {currentDatabase.serviceName ||
-                    (isCreatingDatabase ? '新建资源库' : currentDatabase.serviceId || '未命名资源库')}
+                    (isCreatingDatabase
+                      ? '新建资源库'
+                      : currentDatabase.serviceId || '未命名资源库')}
                 </span>
                 <span className="admin-database-page__summary-type">
                   {formatServiceType(currentDatabase.serviceType)}
@@ -2484,7 +2568,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                 void loadTables(metadataDatabase ?? undefined, tableFilters, nextPagination, true);
               }}
             >
-              {(paginationConfig) => (
+              {(paginationConfig) =>
                 metadataDatabase ? (
                   <>
                     <div className="admin-database-page__selection-hint">
@@ -2511,11 +2595,11 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
                 ) : (
                   <Empty description="请先选择资源库" />
                 )
-              )}
+              }
             </AdminPaginatedBlock>
           </div>
         </section>
-      </AdminSplitPane>
+      </ResizableSplitPane>
 
       <Modal
         title={`${tableDesignerSource?.tableId ? '修改' : '新建'}表`}
@@ -2857,31 +2941,45 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
           >
             <Input size="small" />
           </Form.Item>
-            <div className="admin-database-page__designer-grid">
-              <Form.Item name="autoCreateRule" label="生成规则">
-                <AdminDictsBlock pluginContext={pluginContext} catalogCode="AUTO_RULE_TYPE" size="small" />
-              </Form.Item>
-              <Form.Item name="autoCreateParam" label="生成参数">
-                {batchAutoCreateRule === 'F' ? (
-                  <ExpressionDialog
-                    value={String(batchFieldUpdateForm.getFieldValue('autoCreateParam') ?? '')}
-                    trigger={({ value, openDialog }) => (
-                      <Input.TextArea value={value} rows={3} readOnly onClick={openDialog} />
-                    )}
-                    onConfirm={(formula) => batchFieldUpdateForm.setFieldValue('autoCreateParam', formula)}
-                  />
-                ) : (
-                  <Input size="small" />
-                )}
-              </Form.Item>
+          <div className="admin-database-page__designer-grid">
+            <Form.Item name="autoCreateRule" label="生成规则">
+              <AdminDictsBlock
+                pluginContext={pluginContext}
+                catalogCode="AUTO_RULE_TYPE"
+                size="small"
+              />
+            </Form.Item>
+            <Form.Item name="autoCreateParam" label="生成参数">
+              {batchAutoCreateRule === 'F' ? (
+                <ExpressionDialog
+                  value={String(batchFieldUpdateForm.getFieldValue('autoCreateParam') ?? '')}
+                  trigger={({ value, openDialog }) => (
+                    <Input.TextArea value={value} rows={3} readOnly onClick={openDialog} />
+                  )}
+                  onConfirm={(formula) =>
+                    batchFieldUpdateForm.setFieldValue('autoCreateParam', formula)
+                  }
+                />
+              ) : (
+                <Input size="small" />
+              )}
+            </Form.Item>
             <Form.Item name="sensitiveType" label="脱敏操作">
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="SENSITIVE_TYPE" size="small" />
+              <AdminDictsBlock
+                pluginContext={pluginContext}
+                catalogCode="SENSITIVE_TYPE"
+                size="small"
+              />
             </Form.Item>
             <Form.Item name="checkRuleId" label="校验规则">
               <Input size="small" />
             </Form.Item>
             <Form.Item name="referenceType" label="引用类型">
-              <AdminDictsBlock pluginContext={pluginContext} catalogCode="QUOTE_TYPE" size="small" />
+              <AdminDictsBlock
+                pluginContext={pluginContext}
+                catalogCode="QUOTE_TYPE"
+                size="small"
+              />
             </Form.Item>
             <Form.Item name="referenceData" label="引用数据">
               <Input size="small" />
@@ -2961,16 +3059,14 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
               showSearch
               optionFilterProp="label"
               onChange={(value) => {
-                const resourceConfig = URL_RESOURCE_TYPE_OPTIONS.find((item) => item.value === value);
+                const resourceConfig = URL_RESOURCE_TYPE_OPTIONS.find(
+                  (item) => item.value === value,
+                );
                 urlBuilderForm.setFieldValue('port', resourceConfig?.defaultPort ?? '');
               }}
             />
           </Form.Item>
-          <Form.Item
-            name="name"
-            label="名称"
-            rules={[{ required: true, message: '请输入名称' }]}
-          >
+          <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
             <Input size="small" />
           </Form.Item>
           <Form.Item
@@ -2980,11 +3076,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
           >
             <Input size="small" />
           </Form.Item>
-          <Form.Item
-            name="port"
-            label="端口"
-            rules={[{ required: true, message: '请输入端口' }]}
-          >
+          <Form.Item name="port" label="端口" rules={[{ required: true, message: '请输入端口' }]}>
             <Input size="small" />
           </Form.Item>
         </Form>
@@ -3018,7 +3110,7 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
       </Modal>
 
       <Modal
-        title={`关联关系（${relationTable?.tableName || relationTable?.tableLabelName || '-' }）`}
+        title={`关联关系（${relationTable?.tableName || relationTable?.tableLabelName || '-'}）`}
         open={relationOpen}
         centered
         width="calc(100vw - 180px)"
@@ -3180,7 +3272,11 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
           }}
           className="admin-database-page__rollback-form"
         >
-          <Form.Item name="tableMode" label="同步范围" rules={[{ required: true, message: '请选择同步范围' }]}>
+          <Form.Item
+            name="tableMode"
+            label="同步范围"
+            rules={[{ required: true, message: '请选择同步范围' }]}
+          >
             <Select
               size="small"
               options={[
@@ -3193,7 +3289,11 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
             {({ getFieldValue }) =>
               getFieldValue('tableMode') === '2' ? (
                 <>
-                  <Form.Item name="tableType" label="表类型" rules={[{ required: true, message: '请选择表类型' }]}>
+                  <Form.Item
+                    name="tableType"
+                    label="表类型"
+                    rules={[{ required: true, message: '请选择表类型' }]}
+                  >
                     <Select size="small" options={TABLE_TYPE_OPTIONS} />
                   </Form.Item>
                   <Form.Item
@@ -3221,7 +3321,9 @@ export function AdminDatabaseView({ pageModule, pluginContext }: AdminDatabaseVi
             }
           </Form.Item>
         </Form>
-        {rollbackLoading ? <div className="admin-database-page__rollback-loading">正在读取库表...</div> : null}
+        {rollbackLoading ? (
+          <div className="admin-database-page__rollback-loading">正在读取库表...</div>
+        ) : null}
       </Modal>
     </section>
   );

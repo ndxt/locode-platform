@@ -12,7 +12,7 @@ import {
   Tooltip,
 } from 'antd';
 import type { TableColumnsType, TreeProps } from 'antd';
-import { Check, Copy, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import {
@@ -37,8 +37,7 @@ import type {
   AdminListPaginationState,
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import { AdminSplitPane } from './AdminSplitPane';
-import '../styles/admin-split-pane.css';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import '../styles/admin-dept-view.css';
 
 const EMPTY_TREE_FILTER = '';
@@ -1223,7 +1222,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
       { title: '机构名称', key: 'unitName' },
       { title: '编码', key: 'unitCode', width: 136 },
       { title: '状态', key: 'unitStatus', width: 72 },
-      { title: '操作', key: 'actions', width: 80 },
+      { title: '操作', key: 'actions', width: 70 },
     ],
     [],
   );
@@ -1489,16 +1488,11 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         </Tooltip>
       </div>
     );
-  }, [
-    hasUnsavedDraft,
-    openCreateUnitUser,
-    relationTabEditingUnit,
-    selectedUnitView?.unitCode,
-  ]);
+  }, [hasUnsavedDraft, openCreateUnitUser, relationTabEditingUnit, selectedUnitView?.unitCode]);
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane>
+      <ResizableSplitPane>
         <div className="admin-catalog-list admin-dept-unit-page__tree">
           <div className="admin-section-title">
             <span>部门机构</span>
@@ -1510,15 +1504,6 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   icon={<Plus size={14} />}
                   disabled={treeLoading}
                   onClick={() => openCreateUnit(selectedUnitView)}
-                />
-              </Tooltip>
-              <Tooltip title="刷新机构树">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  disabled={treeLoading}
-                  onClick={() => void reloadTree()}
                 />
               </Tooltip>
             </div>
@@ -1672,14 +1657,6 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                         />
                       </Form.Item>
                     )}
-                    <Form.Item name="depNo" label="编码">
-                      <Input
-                        size="small"
-                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入编码"
-                        readOnly={!unitDraft}
-                      />
-                    </Form.Item>
                     <Form.Item
                       name="unitName"
                       label="名称"
@@ -1689,6 +1666,14 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
                         placeholder="请输入机构名称"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    <Form.Item name="depNo" label="编码">
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入编码"
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
@@ -1763,7 +1748,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                     </Form.Item>
                     {unitDraft ? (
                       <Form.Item name="unitStatus" label="启用" valuePropName="checked">
-                        <Switch />
+                        <Switch size="small" />
                       </Form.Item>
                     ) : (
                       <Form.Item label="启用">
@@ -1780,9 +1765,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   {relationTabExtraContent}
                 </div>
                 {relationTabEditingUnit ? (
-                  <div className="admin-empty">
-                    请先保存或取消当前机构编辑，再维护机构用户。
-                  </div>
+                  <div className="admin-empty">请先保存或取消当前机构编辑，再维护机构用户。</div>
                 ) : (
                   <>
                     <div className="admin-params-list">
@@ -1856,7 +1839,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             <Empty className="admin-empty" />
           )}
         </section>
-      </AdminSplitPane>
+      </ResizableSplitPane>
     </section>
   );
 }

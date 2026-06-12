@@ -4,7 +4,7 @@ import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
   AdminHostAction,
   AdminPermissionExpressionDraft,
@@ -15,7 +15,6 @@ import type {
   AdminListPaginationState,
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import '../styles/admin-split-pane.css';
 
 const EMPTY_FILTERS: AdminPermissionExpressionFilters = {
   formulaName: '',
@@ -136,8 +135,7 @@ export function AdminPermissionExpressionView({
   const [selectedId, setSelectedId] = useState('');
   const [filtersDraft, setFiltersDraft] = useState<AdminPermissionExpressionFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminPermissionExpressionFilters>(EMPTY_FILTERS);
-  const [pagination, setPagination] =
-    useState<AdminListPaginationState>(INITIAL_PAGINATION);
+  const [pagination, setPagination] = useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [draft, setDraft] = useState<AdminPermissionExpressionDraft | null>(null);
   const [detailForm] = Form.useForm<AdminPermissionExpressionFormValues>();
   const pageModuleRef = useRef(pageModule);
@@ -243,11 +241,11 @@ export function AdminPermissionExpressionView({
     ? draft
       ? toFormValues(draft)
       : {
-        formulaCode: activeExpression.formulaCode,
-        formulaName: activeExpression.formulaName,
-        roleFormula: activeExpression.roleFormula,
-        formulaDesc: activeExpression.formulaDesc,
-      }
+          formulaCode: activeExpression.formulaCode,
+          formulaName: activeExpression.formulaName,
+          roleFormula: activeExpression.roleFormula,
+          formulaDesc: activeExpression.formulaDesc,
+        }
     : undefined;
   const activeFormSourceKey = draft?.id ?? selectedExpression?.id ?? '';
 
@@ -326,11 +324,23 @@ export function AdminPermissionExpressionView({
       await loadExpressions(filters, pagination, true);
       setDraft(null);
       setSelectedId(payload.formulaCode);
-      notifySuccess(draft.id.startsWith('formula-new-') ? '已新增权限表达式。' : '已更新权限表达式。');
+      notifySuccess(
+        draft.id.startsWith('formula-new-') ? '已新增权限表达式。' : '已更新权限表达式。',
+      );
     } finally {
       setSaving(false);
     }
-  }, [detailForm, draft, filters, invoke, loadExpressions, notifySuccess, notifyWarning, pagination, saving]);
+  }, [
+    detailForm,
+    draft,
+    filters,
+    invoke,
+    loadExpressions,
+    notifySuccess,
+    notifyWarning,
+    pagination,
+    saving,
+  ]);
 
   const removeExpression = useCallback(
     async (row: AdminPermissionExpressionRow) => {
@@ -351,25 +361,28 @@ export function AdminPermissionExpressionView({
     setSelectedId(selectedExpression?.id ?? expressions[0]?.id ?? '');
   }, [resetDraft, expressions, selectedExpression?.id]);
 
-  const updateFormulaDraft = useCallback((value: FormulaExpressionValue) => {
-    detailForm.setFieldsValue({
-      formulaName: value.name,
-      roleFormula: value.expression,
-      formulaDesc: value.description,
-    });
-    setDraft((previous) =>
-      previous
-        ? {
-          ...previous,
-          formulaCode: value.id,
-          formulaName: value.name,
-          roleFormula: value.expression,
-          formulaDesc: value.description,
-          topUnit: value.topUnit ?? previous.topUnit,
-        }
-        : previous,
-    );
-  }, [detailForm]);
+  const updateFormulaDraft = useCallback(
+    (value: FormulaExpressionValue) => {
+      detailForm.setFieldsValue({
+        formulaName: value.name,
+        roleFormula: value.expression,
+        formulaDesc: value.description,
+      });
+      setDraft((previous) =>
+        previous
+          ? {
+              ...previous,
+              formulaCode: value.id,
+              formulaName: value.name,
+              roleFormula: value.expression,
+              formulaDesc: value.description,
+              topUnit: value.topUnit ?? previous.topUnit,
+            }
+          : previous,
+      );
+    },
+    [detailForm],
+  );
 
   const copyFormulaCode = useCallback(async (formulaCode: string) => {
     await copyAdminText({
@@ -457,7 +470,7 @@ export function AdminPermissionExpressionView({
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={650}>
+      <ResizableSplitPane defaultLeftWidth={650}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>权限表达式列表</span>
@@ -521,9 +534,7 @@ export function AdminPermissionExpressionView({
                   emptyText: loading ? '正在加载...' : '暂无数据。',
                 }}
                 rowClassName={(record) =>
-                  !draft && selectedExpression?.id === record.id
-                    ? 'admin-table__row--selected'
-                    : ''
+                  !draft && selectedExpression?.id === record.id ? 'admin-table__row--selected' : ''
                 }
                 onRow={(record) => ({
                   onClick: () => {
@@ -565,11 +576,7 @@ export function AdminPermissionExpressionView({
                           </Button>
                         </Tooltip>
                         <Tooltip title="取消编辑">
-                          <Button
-                            size="small"
-                            className="admin-icon-button"
-                            onClick={cancelDraft}
-                          >
+                          <Button size="small" className="admin-icon-button" onClick={cancelDraft}>
                             <X size={14} />
                           </Button>
                         </Tooltip>
@@ -577,11 +584,7 @@ export function AdminPermissionExpressionView({
                     ) : (
                       <>
                         <Tooltip title="编辑表达式">
-                          <Button
-                            size="small"
-                            className="admin-icon-button"
-                            onClick={openEdit}
-                          >
+                          <Button size="small" className="admin-icon-button" onClick={openEdit}>
                             <Pencil size={14} />
                           </Button>
                         </Tooltip>
@@ -602,7 +605,10 @@ export function AdminPermissionExpressionView({
                 layout="vertical"
                 className={`admin-form--compact${isEditing ? '' : ' admin-form--readonly'}`}
                 {...(activeFormValues ? { initialValues: activeFormValues } : {})}
-                onValuesChange={(_changedValues, allValues: AdminPermissionExpressionFormValues) => {
+                onValuesChange={(
+                  _changedValues,
+                  allValues: AdminPermissionExpressionFormValues,
+                ) => {
                   if (!draft) return;
                   const nextDraft: AdminPermissionExpressionDraft = {
                     ...draft,
@@ -625,11 +631,19 @@ export function AdminPermissionExpressionView({
                     />
                   </Form.Item>
 
-                  <Form.Item name="formulaName" hidden rules={[{ required: true, message: '请输入表达式名称' }]}>
+                  <Form.Item
+                    name="formulaName"
+                    hidden
+                    rules={[{ required: true, message: '请输入表达式名称' }]}
+                  >
                     <Input />
                   </Form.Item>
 
-                  <Form.Item name="roleFormula" hidden rules={[{ required: true, message: '请输入表达式' }]}>
+                  <Form.Item
+                    name="roleFormula"
+                    hidden
+                    rules={[{ required: true, message: '请输入表达式' }]}
+                  >
                     <Input />
                   </Form.Item>
 
@@ -674,7 +688,7 @@ export function AdminPermissionExpressionView({
             <div className="admin-empty">请选择左侧表达式。</div>
           )}
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
     </section>
   );
 }

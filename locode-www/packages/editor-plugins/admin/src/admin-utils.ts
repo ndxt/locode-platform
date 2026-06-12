@@ -1,4 +1,5 @@
 import { message } from 'antd';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 
 type AdminCopyTextOptions = {
   value: string;
@@ -22,6 +23,85 @@ export async function copyAdminText({ value }: AdminCopyTextOptions): Promise<bo
     void message.warning(ADMIN_COPY_UNSUPPORTED_MESSAGE);
     return false;
   }
+}
+
+export const ADMIN_LOCAL_CACHE_TTL_MS = 5 * 60 * 1000;
+
+type AdminLocalCacheEntry<T> = {
+  expiresAt: number;
+  value?: T | undefined;
+  promise?: Promise<T> | undefined;
+};
+
+export type AdminLocalCache<T> = {
+  getOrLoad: (key: string, loader: () => Promise<T>) => Promise<T>;
+  get: (key: string) => T | undefined;
+  delete: (key: string) => void;
+  clear: () => void;
+};
+
+export function createAdminLocalCache<T>(
+  ttlMs: number = ADMIN_LOCAL_CACHE_TTL_MS,
+): AdminLocalCache<T> {
+  const cache = new Map<string, AdminLocalCacheEntry<T>>();
+
+  return {
+    async getOrLoad(key, loader) {
+      const now = Date.now();
+      const cachedEntry = cache.get(key);
+      if (cachedEntry?.value !== undefined && cachedEntry.expiresAt > now) {
+        return cachedEntry.value;
+      }
+
+      let valuePromise = cachedEntry?.promise;
+      if (!valuePromise) {
+        valuePromise = loader().catch((error) => {
+          cache.delete(key);
+          throw error;
+        });
+        cache.set(key, {
+          expiresAt: now + ttlMs,
+          promise: valuePromise,
+        });
+      }
+
+      const value = await valuePromise;
+      cache.set(key, {
+        expiresAt: Date.now() + ttlMs,
+        value,
+      });
+      return value;
+    },
+    get(key) {
+      const cachedEntry = cache.get(key);
+      if (cachedEntry?.value === undefined || cachedEntry.expiresAt <= Date.now()) {
+        return undefined;
+      }
+      return cachedEntry.value;
+    },
+    delete(key) {
+      cache.delete(key);
+    },
+    clear() {
+      cache.clear();
+    },
+  };
+}
+
+export function getAdminPluginContextCacheKey(pluginContext: PluginContext): string {
+  const contextRecord = pluginContext as unknown as Record<string, unknown>;
+  const candidates = [
+    contextRecord.hostNamespace,
+    contextRecord.namespace,
+    contextRecord.pluginId,
+    contextRecord.id,
+  ];
+  return (
+    candidates
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter(Boolean)
+      .join(':') || 'default'
+  );
 }
 
 export interface AdminTreeNode extends Record<string, unknown> {

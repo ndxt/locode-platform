@@ -74,8 +74,7 @@ import type {
   AdminPageListData,
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import { AdminSplitPane } from './AdminSplitPane';
-import '../styles/admin-split-pane.css';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import '../styles/admin-dictionary-view.css';
 
 // ---------- Constants ----------
@@ -526,16 +525,16 @@ function SortableTableRow({ children, ...props }: SortableTableRowProps) {
     >
       {Array.isArray(children)
         ? children.map((child, index) =>
-          index === 0 && isValidElement(child)
-            ? cloneElement(child as ReactElement<{ children?: unknown }>, {
-              children: (
-                <span className="admin-table__drag-handle" {...attributes} {...listeners}>
-                  <GripVertical size={14} />
-                </span>
-              ),
-            })
-            : child,
-        )
+            index === 0 && isValidElement(child)
+              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+                  children: (
+                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                      <GripVertical size={14} />
+                    </span>
+                  ),
+                })
+              : child,
+          )
         : children}
     </tr>
   );
@@ -826,31 +825,28 @@ export function AdminDictionaryView({
     notifySuccess('已新增字典，请保存后写入后台。');
   }, [notifySuccess, pagination.current, pagination.pageSize]);
 
-  const cancelCatalogEdit = useCallback(
-    (catalog: DictCatalog) => {
-      if (isDraftCatalog(catalog)) {
-        setCatalogs((previous) => {
-          const nextCatalogs = previous.filter((item) => item.id !== catalog.id);
-          setSelectedId((current) =>
-            current === catalog.id ? getDefaultSelectedId(nextCatalogs) : current,
-          );
-          return nextCatalogs;
-        });
-        setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
-        setDetailDrafts((previous) => {
-          const rest = { ...previous };
-          for (const [detailId, detail] of Object.entries(previous)) {
-            if (detail.dictionaryId === catalog.id) {
-              delete rest[detailId];
-            }
+  const cancelCatalogEdit = useCallback((catalog: DictCatalog) => {
+    if (isDraftCatalog(catalog)) {
+      setCatalogs((previous) => {
+        const nextCatalogs = previous.filter((item) => item.id !== catalog.id);
+        setSelectedId((current) =>
+          current === catalog.id ? getDefaultSelectedId(nextCatalogs) : current,
+        );
+        return nextCatalogs;
+      });
+      setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
+      setDetailDrafts((previous) => {
+        const rest = { ...previous };
+        for (const [detailId, detail] of Object.entries(previous)) {
+          if (detail.dictionaryId === catalog.id) {
+            delete rest[detailId];
           }
-          return rest;
-        });
-      }
-      setCatalogDraft(null);
-    },
-    [],
-  );
+        }
+        return rest;
+      });
+    }
+    setCatalogDraft(null);
+  }, []);
 
   const persistCatalog = useCallback(
     async (catalog: DictCatalog, nextDetails: DictDetail[], action: AdminHostAction) => {
@@ -968,14 +964,11 @@ export function AdminDictionaryView({
     selectedDetails,
   ]);
 
-  const copyCatalogCode = useCallback(
-    async (catalogCode: string) => {
-      await copyAdminText({
-        value: catalogCode,
-      });
-    },
-    [],
-  );
+  const copyCatalogCode = useCallback(async (catalogCode: string) => {
+    await copyAdminText({
+      value: catalogCode,
+    });
+  }, []);
 
   const deleteCatalog = useCallback(
     async (catalog: DictCatalog) => {
@@ -2026,7 +2019,7 @@ export function AdminDictionaryView({
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane>
+      <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>数据字典列表</span>
@@ -2218,6 +2211,7 @@ export function AdminDictionaryView({
                   {...(detailTableComponents ? { components: detailTableComponents } : {})}
                   pagination={false}
                   tableLayout="fixed"
+                  scroll={{ y: '100%' }}
                   locale={{ emptyText: '暂无明细' }}
                 />
               </DndContext>
@@ -2226,7 +2220,7 @@ export function AdminDictionaryView({
             <div className="admin-empty">暂无数据字典。</div>
           )}
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
       <input
         ref={importInputRef}
         className="dictionary-hidden-file-input"

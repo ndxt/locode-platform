@@ -1046,6 +1046,11 @@ export interface AdminSystemUserRow extends Record<string, unknown> {
   raw?: Record<string, unknown> | undefined;
 }
 
+export interface AdminSystemUserEditingDraft extends AdminSystemUserRow {
+  draftId: string;
+  isNew: boolean;
+}
+
 export interface AdminSystemUserFormValues {
   loginName: string;
   userName: string;

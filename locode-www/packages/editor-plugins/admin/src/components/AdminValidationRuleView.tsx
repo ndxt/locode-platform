@@ -14,7 +14,7 @@ import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
   AdminHostAction,
   AdminValidationRuleDraft,
@@ -26,7 +26,6 @@ import type {
   AdminListPaginationState,
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import '../styles/admin-split-pane.css';
 
 const EMPTY_FILTERS: AdminValidationRuleFilters = {
   ruleName: '',
@@ -352,14 +351,14 @@ export function AdminValidationRuleView({
     ? draft
       ? toFormValues(draft)
       : {
-        ruleId: activeRule.ruleId,
-        ruleName: activeRule.ruleName,
-        ruleType: activeRule.ruleType,
-        faultMessage: activeRule.faultMessage,
-        ruleFormula: activeRule.ruleFormula,
-        ruleDesc: activeRule.ruleDesc,
-        params: activeParams,
-      }
+          ruleId: activeRule.ruleId,
+          ruleName: activeRule.ruleName,
+          ruleType: activeRule.ruleType,
+          faultMessage: activeRule.faultMessage,
+          ruleFormula: activeRule.ruleFormula,
+          ruleDesc: activeRule.ruleDesc,
+          params: activeParams,
+        }
     : undefined;
   const isEditing = Boolean(draft);
   const activeFormSourceKey = draft?.draftId ?? selectedRule?.id ?? '';
@@ -517,12 +516,12 @@ export function AdminValidationRuleView({
     setDraft((previous) =>
       previous
         ? {
-          ...previous,
-          params: [
-            ...previous.params,
-            { key: `param${previous.params.length + 1}`, name: '', type: '' },
-          ],
-        }
+            ...previous,
+            params: [
+              ...previous.params,
+              { key: `param${previous.params.length + 1}`, name: '', type: '' },
+            ],
+          }
         : previous,
     );
     const currentParams = detailForm.getFieldValue('params') as
@@ -553,14 +552,11 @@ export function AdminValidationRuleView({
     [activeParams, detailForm],
   );
 
-  const copyRuleId = useCallback(
-    async (ruleId: string) => {
-      await copyAdminText({
-        value: ruleId,
-      });
-    },
-    [],
-  );
+  const copyRuleId = useCallback(async (ruleId: string) => {
+    await copyAdminText({
+      value: ruleId,
+    });
+  }, []);
 
   const validationRuleTableColumns = useMemo<TableColumnsType<AdminValidationRuleRow>>(
     () => [
@@ -644,7 +640,7 @@ export function AdminValidationRuleView({
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={650}>
+      <ResizableSplitPane defaultLeftWidth={650}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>校验规则列表</span>
@@ -990,7 +986,7 @@ export function AdminValidationRuleView({
             <div className="admin-empty">请选择左侧规则。</div>
           )}
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
     </section>
   );
 }

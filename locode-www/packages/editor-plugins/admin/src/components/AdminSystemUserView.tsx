@@ -25,7 +25,13 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import type { TableColumnsType } from 'antd';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   Check,
@@ -61,6 +67,7 @@ import type {
   AdminHostAction,
   AdminListPaginationState,
   AdminSystemUserApplyFormValues,
+  AdminSystemUserEditingDraft,
   AdminSystemUserFilters,
   AdminSystemUserFormValues,
   AdminSystemUserLeftTab,
@@ -74,11 +81,9 @@ import type {
   AdminSystemUserUnitRow,
   AdminSystemUserViewProps,
 } from '../types';
-import { AdminSplitPane } from './AdminSplitPane';
-import '../styles/admin-split-pane.css';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 const DEFAULT_PAGE_SIZE = 20;
-const RELATION_PAGE_SIZE = 10;
 const NEW_USER_KEY = '__new_user__';
 const NEW_UNIT_KEY = '__new_unit__';
 const NEW_ROLE_KEY = '__new_role__';
@@ -195,14 +200,7 @@ function formatUserStatus(value?: string): { text: string; color: string } {
 function formatUserType(value?: string): { text: string; color: string } {
   if (value === 'R') return { text: '自行注册', color: 'green' };
   if (value === 'M') return { text: '系统创建', color: 'blue' };
-  return { text: value || '未知', color: 'default' };
-}
-
-function formatApplyState(value?: string): { text: string; color: string } {
-  if (value === 'A') return { text: '待确认', color: 'processing' };
-  if (value === 'R') return { text: '已拒绝', color: 'red' };
-  if (value === 'T') return { text: '已确认', color: 'green' };
-  return { text: value || '未知', color: 'default' };
+  return { text: value || '系统创建', color: 'default' };
 }
 
 function readUserBootstrapInvokeCache(
@@ -412,6 +410,36 @@ function buildUserValues(user?: AdminSystemUserRow | null): AdminSystemUserFormV
   };
 }
 
+function createUserDraft(): AdminSystemUserEditingDraft {
+  const suffix = Date.now().toString(36);
+  return {
+    draftId: `system-user-draft-new-${suffix}`,
+    isNew: true,
+    id: `system-user-new-${suffix}`,
+    key: `system-user-new-${suffix}`,
+    userCode: '',
+    loginName: '',
+    userName: '',
+    phoneNumber: '',
+    emailId: '',
+    userType: '',
+    userStatus: 'T',
+    jobNumber: '',
+    userOrder: undefined,
+    userTag: '',
+    userWord: '',
+    raw: {},
+  };
+}
+
+function cloneUserForEdit(user: AdminSystemUserRow): AdminSystemUserEditingDraft {
+  return {
+    ...user,
+    draftId: `system-user-draft-edit-${user.id}`,
+    isNew: false,
+  };
+}
+
 function buildUserPayload(
   values: AdminSystemUserFormValues,
   base?: AdminSystemUserRow | null,
@@ -533,6 +561,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const [total, setTotal] = useState(0);
   const [listLoading, setListLoading] = useState(false);
   const [selectedUser, setSelectedUser] = useState<AdminSystemUserRow | null>(null);
+  const [userDraft, setUserDraft] = useState<AdminSystemUserEditingDraft | null>(null);
   const [userUnits, setUserUnits] = useState<AdminSystemUserUnitRow[]>([]);
   const [userRoles, setUserRoles] = useState<AdminSystemUserRoleRow[]>([]);
   const [relationTab, setRelationTab] = useState('userUnits');
@@ -570,15 +599,16 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   }, []);
 
   const selectedStatus = useMemo(
-    () => formatUserStatus(selectedUser?.userStatus),
-    [selectedUser?.userStatus],
+    () => formatUserStatus((userDraft ?? selectedUser)?.userStatus),
+    [selectedUser?.userStatus, userDraft?.userStatus],
   );
   const selectedType = useMemo(
-    () => formatUserType(selectedUser?.userType),
-    [selectedUser?.userType],
+    () => formatUserType((userDraft ?? selectedUser)?.userType),
+    [selectedUser?.userType, userDraft?.userType],
   );
-  const isUserEditing = Boolean(editingUserKey);
-  const isCreatingUser = editingUserKey === NEW_USER_KEY;
+  const activeUser = userDraft ?? selectedUser;
+  const isUserEditing = Boolean(userDraft);
+  const isCreatingUser = Boolean(userDraft?.isNew);
   const relationLocked = isUserEditing;
   const showUserRelations = activeLeft === 'O' && Boolean(selectedUser);
 
@@ -780,9 +810,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
 
   const startCreateUser = useCallback(() => {
     setEditingUserKey(NEW_USER_KEY);
-    setSelectedUser(null);
-    setUserUnits([]);
-    setUserRoles([]);
+    setUserDraft(createUserDraft());
     userForm.setFieldsValue({
       loginName: '',
       userName: '',
@@ -803,6 +831,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const startEditUser = useCallback(
     (row: AdminSystemUserRow) => {
       setEditingUserKey(row.key);
+      setUserDraft(cloneUserForEdit(row));
       userForm.setFieldsValue(buildUserValues(row));
     },
     [userForm],
@@ -810,6 +839,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
 
   const cancelUserEdit = useCallback(() => {
     setEditingUserKey('');
+    setUserDraft(null);
     userForm.resetFields();
     if (selectedUser) {
       userForm.setFieldsValue(buildUserValues(selectedUser));
@@ -821,26 +851,58 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const saveUser = useCallback(
     async (baseUser: AdminSystemUserRow | null) => {
       const values = await userForm.validateFields();
-      const result = await invoke(editingUserKey === NEW_USER_KEY ? 'create' : 'update', {
-        record: buildUserPayload(values, editingUserKey === NEW_USER_KEY ? null : baseUser),
+      const result = await invoke(isCreatingUser ? 'create' : 'update', {
+        record: buildUserPayload(values, isCreatingUser ? null : baseUser),
       });
       if (!result.ok) {
         void message.error(result.reason ?? '用户保存失败。');
         return;
       }
+      const savedUser =
+        normalizeUser(unwrapPayload(result.data)) ??
+        (isRecord(result.data) ? normalizeUser(result.data) : undefined);
+      const savedUserCode = savedUser?.userCode || baseUser?.userCode || '';
+      const savedUserName = savedUser?.userName || values.userName.trim();
+      const savedLoginName = savedUser?.loginName || values.loginName.trim();
+      const savedUserRow: AdminSystemUserRow | null = savedUserCode
+        ? {
+            id: savedUserCode,
+            key: savedUserCode,
+            userCode: savedUserCode,
+            loginName: savedLoginName,
+            userName: savedUserName,
+            phoneNumber: savedUser?.phoneNumber,
+            emailId: savedUser?.emailId,
+            userType: savedUser?.userType,
+            userStatus: savedUser?.userStatus,
+            jobNumber: savedUser?.jobNumber,
+            userOrder: savedUser?.userOrder,
+            userTag: savedUser?.userTag,
+            userWord: savedUser?.userWord,
+            raw: savedUser?.raw ?? {},
+          }
+        : null;
+      setEditingUserKey('');
+      setUserDraft(null);
       void message.success(result.reason ?? '保存成功');
-      cancelUserEdit();
       await loadList(activeLeft, filters, pagination, true);
+      if (savedUserRow) {
+        setSelectedUser(savedUserRow);
+        if (activeLeft === 'O') {
+          await loadRelations(savedUserRow.userCode, true);
+        }
+      }
     },
     [
       activeLeft,
-      cancelUserEdit,
       editingUserKey,
       filters,
       invoke,
       loadList,
       message,
       pagination,
+      isCreatingUser,
+      loadRelations,
       userForm,
     ],
   );
@@ -1725,6 +1787,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     const nextPagination = { current: 1, pageSize: DEFAULT_PAGE_SIZE };
     setPagination(nextPagination);
     setSelectedUser(null);
+    setUserDraft(null);
     setUserUnits([]);
     setUserRoles([]);
     setEditingUserKey('');
@@ -1744,7 +1807,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   ]);
 
   useEffect(() => {
-    if (editingUserKey === NEW_USER_KEY) {
+    if (userDraft?.isNew) {
       userForm.setFieldsValue({
         loginName: '',
         userName: '',
@@ -1762,12 +1825,12 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       });
       return;
     }
-    if (selectedUser) {
-      userForm.setFieldsValue(buildUserValues(selectedUser));
+    if (userDraft || selectedUser) {
+      userForm.setFieldsValue(buildUserValues(userDraft ?? selectedUser));
       return;
     }
     userForm.resetFields();
-  }, [editingUserKey, selectedUser, userForm]);
+  }, [selectedUser, userDraft, userForm]);
 
   const relationExtra = showUserRelations ? (
     <div className="admin-menu-tools">
@@ -1797,7 +1860,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane>
+      <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>用户管理</span>
@@ -1976,15 +2039,15 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
 
         <section className="admin-detail-panel">
           <div className="admin-detail-summary">
-            {selectedUser || isUserEditing ? (
+            {activeUser ? (
               <div className="admin-detail-summary__line">
                 <span className="admin-detail-summary__title">
                   {isCreatingUser
                     ? '新建用户'
-                    : selectedUser?.userName ||
-                    selectedUser?.loginName ||
-                    selectedUser?.userCode ||
-                    '未命名用户'}
+                    : activeUser?.userName ||
+                      activeUser?.loginName ||
+                      activeUser?.userCode ||
+                      '未命名用户'}
                 </span>
               </div>
             ) : (
@@ -2023,7 +2086,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             </div>
           </div>
 
-          {selectedUser ? (
+          {activeUser ? (
             <div className="admin-detail-content">
               <Form
                 form={userForm}
@@ -2036,7 +2099,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                       <Input
                         size="small"
                         className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                        value={selectedUser?.userCode || '-'}
+                        value={activeUser?.userCode || '系统创建'}
                         readOnly
                       />
                     </Form.Item>
@@ -2048,13 +2111,25 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         readOnly
                       />
                     </Form.Item>
-                    <Form.Item label="登录名">
-                      <Input
-                        size="small"
-                        className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                        value={selectedUser?.loginName || '-'}
-                        readOnly
-                      />
+                    <Form.Item
+                      name="loginName"
+                      label="登录名"
+                      rules={[{ required: true, message: '请输入登录名' }]}
+                    >
+                      {isUserEditing ? (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input"
+                          placeholder="请输入登录名"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeUser?.loginName || '-'}
+                          readOnly
+                        />
+                      )}
                     </Form.Item>
                     <Form.Item name="jobNumber" label="工号">
                       {isUserEditing ? (
@@ -2067,7 +2142,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={selectedUser?.jobNumber || '-'}
+                          value={activeUser?.jobNumber || '-'}
                           readOnly
                         />
                       )}
@@ -2087,7 +2162,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={selectedUser?.userName || '-'}
+                          value={activeUser?.userName || '-'}
                           readOnly
                         />
                       )}
@@ -2103,7 +2178,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={selectedUser?.phoneNumber || '-'}
+                          value={activeUser?.phoneNumber || '-'}
                           readOnly
                         />
                       )}
@@ -2119,7 +2194,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={selectedUser?.emailId || '-'}
+                          value={activeUser?.emailId || '-'}
                           readOnly
                         />
                       )}
@@ -2139,7 +2214,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={pickString(selectedUser?.raw, 'userStationText') || '-'}
+                          value={pickString(activeUser?.raw, 'userStationText') || '-'}
                           readOnly
                         />
                       </Form.Item>
@@ -2159,7 +2234,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={pickString(selectedUser?.raw, 'userRankText') || '-'}
+                          value={pickString(activeUser?.raw, 'userRankText') || '-'}
                           readOnly
                         />
                       </Form.Item>
@@ -2179,7 +2254,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={pickString(selectedUser?.raw, 'postRankText') || '-'}
+                          value={pickString(activeUser?.raw, 'postRankText') || '-'}
                           readOnly
                         />
                       </Form.Item>
@@ -2199,7 +2274,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={pickString(selectedUser?.raw, 'relTypeText') || '-'}
+                          value={pickString(activeUser?.raw, 'relTypeText') || '-'}
                           readOnly
                         />
                       </Form.Item>
@@ -2216,7 +2291,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={selectedUser?.userOrder ?? '-'}
+                          value={activeUser?.userOrder ?? '-'}
                           readOnly
                         />
                       )}
@@ -2232,17 +2307,17 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={selectedUser?.userTag || '-'}
+                          value={activeUser?.userTag || '-'}
                           readOnly
                         />
                       )}
                     </Form.Item>
-                    {selectedUser?.userWord ? (
+                    {activeUser?.userWord ? (
                       <Form.Item label="LDAP标识">
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={selectedUser.userWord}
+                          value={activeUser.userWord}
                           readOnly
                         />
                       </Form.Item>
@@ -2325,7 +2400,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             <Empty className="admin-empty" />
           )}
         </section>
-      </AdminSplitPane>
+      </ResizableSplitPane>
 
       <Modal
         title="重置密码"
@@ -2351,8 +2426,9 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             <Input
               value={
                 passwordUser
-                  ? `${passwordUser.userName || passwordUser.loginName || passwordUser.userCode || '-'}${passwordUser.loginName ? `（${passwordUser.loginName}）` : ''
-                  }`
+                  ? `${passwordUser.userName || passwordUser.loginName || passwordUser.userCode || '-'}${
+                      passwordUser.loginName ? `（${passwordUser.loginName}）` : ''
+                    }`
                   : '-'
               }
               readOnly

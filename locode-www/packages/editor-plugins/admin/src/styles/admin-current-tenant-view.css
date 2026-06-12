@@ -74,7 +74,7 @@
 }
 
 @media (max-width: 1280px) {
-  .admin-split-pane {
+  .resizable-split-pane {
     display: flex;
     flex-direction: column;
   }

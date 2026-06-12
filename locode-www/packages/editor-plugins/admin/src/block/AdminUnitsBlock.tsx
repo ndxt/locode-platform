@@ -1,6 +1,7 @@
 import { App, TreeSelect, type TreeSelectProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { createAdminLocalCache, getAdminPluginContextCacheKey } from '../admin-utils';
 import type { AdminUnitOption, AdminUnitsBlockProps } from '../types';
 
 interface AdminUnitRow {
@@ -11,6 +12,8 @@ interface AdminUnitRow {
   parentUnit: string;
   raw: Record<string, unknown>;
 }
+
+const unitOptionsCache = createAdminLocalCache<AdminUnitRow[]>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -41,6 +44,13 @@ function pickString(record: Record<string, unknown> | undefined, key: string): s
     : value === undefined || value === null
       ? ''
       : String(value);
+}
+
+function getUnitOptionsCacheKey(
+  pluginContext: AdminUnitsBlockProps['pluginContext'],
+  pageModule: AdminUnitsBlockProps['pageModule'],
+): string {
+  return `${getAdminPluginContextCacheKey(pluginContext)}::${pageModule.hostNamespace}`;
 }
 
 function buildUnitLabel(unitCode: string, unitName: string): string {
@@ -198,6 +208,10 @@ export function AdminUnitsBlock({
     () => `${pageModule.hostNamespace}::${disabledKey}`,
     [disabledKey, pageModule.hostNamespace],
   );
+  const cacheKey = useMemo(
+    () => getUnitOptionsCacheKey(pluginContext, pageModule),
+    [pageModule, pluginContext],
+  );
 
   const loadUnits = useCallback(async () => {
     if (loadingRef.current || loadedRef.current === requestKey) {
@@ -206,25 +220,24 @@ export function AdminUnitsBlock({
     loadingRef.current = true;
     setLoading(true);
     try {
-      const result = await invokeAdminHostAction(
-        pluginContext,
-        pageModule,
-        'listUnitOptions',
-        {
+      const cachedRows = await unitOptionsCache.getOrLoad(cacheKey, async () => {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUnitOptions', {
           page: { pageNo: 1, pageSize: -1 },
-        },
-      );
-      if (!result.ok) {
-        void message.warning(result.reason ?? '机构列表读取失败。');
-        return;
-      }
-      setRows(normalizeUnits(result.data));
+        });
+        if (!result.ok) {
+          throw new Error(result.reason ?? '机构列表读取失败。');
+        }
+        return normalizeUnits(result.data);
+      });
+      setRows(cachedRows);
       loadedRef.current = requestKey;
+    } catch (error) {
+      void message.warning(error instanceof Error ? error.message : '机构列表读取失败。');
     } finally {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [message, pageModule, pluginContext, requestKey]);
+  }, [cacheKey, message, pageModule, pluginContext, requestKey]);
 
   useEffect(() => {
     loadedRef.current = '';

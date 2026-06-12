@@ -31,9 +31,8 @@ import type {
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import centitIcon from '../assets/centit_icon.png';
-import '../styles/admin-split-pane.css';
 import '../styles/admin-application-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
@@ -184,8 +183,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
-  const [pagination, setPagination] =
-    useState<AdminListPaginationState>(INITIAL_PAGINATION);
+  const [pagination, setPagination] = useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [applications, setApplications] = useState<AdminApplicationRow[]>([]);
   const [total, setTotal] = useState(0);
   const [selectedId, setSelectedId] = useState('');
@@ -381,24 +379,13 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     } finally {
       setCreateSaving(false);
     }
-  }, [
-    filters,
-    invoke,
-    loadApplications,
-    notifyError,
-    notifySuccess,
-    pagination,
-    resetCreateModal,
-  ]);
+  }, [filters, invoke, loadApplications, notifyError, notifySuccess, pagination, resetCreateModal]);
 
-  const copyApplicationId = useCallback(
-    async (applicationId: string) => {
-      await copyAdminText({
-        value: applicationId,
-      });
-    },
-    [],
-  );
+  const copyApplicationId = useCallback(async (applicationId: string) => {
+    await copyAdminText({
+      value: applicationId,
+    });
+  }, []);
 
   const applyFilters = useCallback(() => {
     const nextPagination = { current: 1, pageSize: pagination.pageSize };
@@ -755,7 +742,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane >
+      <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>我的应用列表</span>
@@ -794,11 +781,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               >
                 搜索
               </Button>
-              <Button
-                size="small"
-                icon={<RefreshCw size={14} />}
-                onClick={resetFilters}
-              >
+              <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
                 重置
               </Button>
             </div>
@@ -943,7 +926,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             <div className="admin-empty">请选择左侧应用。</div>
           )}
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
 
       <Modal
         title="新建应用"

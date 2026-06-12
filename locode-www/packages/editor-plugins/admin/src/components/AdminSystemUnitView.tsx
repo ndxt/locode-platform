@@ -62,8 +62,7 @@ import type {
   AdminSystemUnitViewProps,
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
-import { AdminSplitPane } from './AdminSplitPane';
-import '../styles/admin-split-pane.css';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import '../styles/admin-system-unit-view.css';
 
 const EMPTY_TREE_FILTER = '';
@@ -659,7 +658,9 @@ function UnitTreeTitle({
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}>
+    <div
+      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
+    >
       <div className="admin-table-tree__title-main">
         <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
@@ -1896,7 +1897,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       { title: '机构名称', key: 'unitName' },
       { title: '编码', key: 'unitCode', width: 136 },
       { title: '状态', key: 'unitStatus', width: 72 },
-      { title: '操作', key: 'actions', width: 80 },
+      { title: '操作', key: 'actions', width: 70 },
     ],
     [],
   );
@@ -2414,7 +2415,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane>
+      <ResizableSplitPane>
         <div className="admin-catalog-list admin-system-unit-page__tree">
           <div className="admin-section-title">
             <span>机构维护</span>
@@ -2591,14 +2592,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                         />
                       </Form.Item>
                     )}
-                    <Form.Item name="depNo" label="编码">
-                      <Input
-                        size="small"
-                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入编码"
-                        readOnly={!unitDraft}
-                      />
-                    </Form.Item>
                     <Form.Item
                       name="unitName"
                       label="名称"
@@ -2608,6 +2601,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
                         placeholder="请输入机构名称"
+                        readOnly={!unitDraft}
+                      />
+                    </Form.Item>
+                    <Form.Item name="depNo" label="编码">
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入编码"
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
@@ -2847,9 +2848,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               tableLayout="fixed"
                               scroll={{ y: '100%' }}
                               locale={{
-                                emptyText: pendingLoading
-                                  ? '正在加载...'
-                                  : '暂无待用户确认数据。',
+                                emptyText: pendingLoading ? '正在加载...' : '暂无待用户确认数据。',
                               }}
                             />
                           )}
@@ -2864,7 +2863,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <Empty className="admin-empty" />
           )}
         </section>
-      </AdminSplitPane>
+      </ResizableSplitPane>
       <Modal
         centered
         title="同步用户和机构"

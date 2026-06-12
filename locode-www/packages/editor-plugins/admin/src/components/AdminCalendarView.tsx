@@ -16,14 +16,13 @@ import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
   AdminCalendarFlag,
   AdminCalendarFlagFormValues,
   AdminCalendarViewProps,
   AdminHostAction,
 } from '../types';
-import '../styles/admin-split-pane.css';
 import '../styles/admin-calendar-view.css';
 
 type CalendarDayjs = Dayjs;
@@ -413,7 +412,7 @@ export function AdminCalendarView({
 
   return (
     <section className="admin-page admin-management-page admin-calendar-page" onWheel={handleWheel}>
-      <AdminSplitPane defaultLeftWidth={980}>
+      <ResizableSplitPane defaultLeftWidth={980}>
         <div className="admin-detail-panel admin-calendar-page__calendar-panel">
           <div className="admin-section-title">
             <span>企业日历</span>
@@ -467,7 +466,7 @@ export function AdminCalendarView({
             />
           </div>
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
 
       <SetFlagModal
         open={flagModalOpen}

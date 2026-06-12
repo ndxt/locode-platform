@@ -11,6 +11,7 @@ import {
   Space,
   Switch,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Upload,
@@ -19,41 +20,32 @@ import type { TableColumnsType, TablePaginationConfig } from 'antd';
 import {
   BookOpen,
   CloudUpload,
-  Code2,
   Copy,
   Download,
-  FileText,
   History,
   Import,
   Languages,
-  LayoutGrid,
   Link2,
   Link2Off,
   ListChecks,
-  Palette,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
-  ShieldCheck,
   Trash2,
   Upload as UploadIcon,
   UserCog,
   Wand2,
 } from 'lucide-react';
+import { ResizableSplitPane } from './ResizableSplitPane';
 import './SettingsWorkbenchView.css';
 
 const { TextArea } = Input;
 const { Dragger } = Upload;
 
-type SettingsTabId = 'basic' | 'resources' | 'dictionary' | 'rules' | 'roles' | 'i18n' | 'versions';
-
-type SettingsTab = {
-  id: SettingsTabId;
-  label: string;
-};
+type SettingsResourceTabId = 'resources' | 'dictionary' | 'rules' | 'roles' | 'i18n' | 'versions';
 
 type SettingsBasicFormValues = {
   applicationId: string;
@@ -112,8 +104,7 @@ type SettingsPagedData<T> = {
   };
 };
 
-const SETTINGS_TABS: SettingsTab[] = [
-  { id: 'basic', label: '基本信息' },
+const SETTINGS_RESOURCE_TABS: Array<{ id: SettingsResourceTabId; label: string }> = [
   { id: 'resources', label: '资源配置' },
   { id: 'dictionary', label: '字典配置' },
   { id: 'rules', label: '规则配置' },
@@ -152,10 +143,7 @@ const BASIC_ACTIONS: SettingsAction[] = [
   { key: 'delete-app', label: '删除应用', icon: Trash2, danger: true },
 ];
 
-const SETTINGS_TABLE_DATA: Record<
-  Exclude<SettingsTabId, 'basic'>,
-  SettingsPagedData<SettingsResourceRow>
-> = {
+const SETTINGS_TABLE_DATA: Record<SettingsResourceTabId, SettingsPagedData<SettingsResourceRow>> = {
   resources: {
     rows: [
       {
@@ -308,7 +296,7 @@ const MERGE_STATUS_LABELS: Record<string, { color: string; label: string }> = {
   N: { color: 'default', label: '待处理' },
 };
 
-const TAB_FILTER_PLACEHOLDERS: Record<Exclude<SettingsTabId, 'basic'>, string> = {
+const TAB_FILTER_PLACEHOLDERS: Record<SettingsResourceTabId, string> = {
   resources: '按资源名称搜索',
   dictionary: '按字典编码或名称搜索',
   rules: '按规则名称搜索',
@@ -317,7 +305,7 @@ const TAB_FILTER_PLACEHOLDERS: Record<Exclude<SettingsTabId, 'basic'>, string> =
   versions: '按版本标签搜索',
 };
 
-const TAB_CREATE_LABELS: Record<Exclude<SettingsTabId, 'basic'>, string> = {
+const TAB_CREATE_LABELS: Record<SettingsResourceTabId, string> = {
   resources: '引入资源',
   dictionary: '引入字典',
   rules: '引入规则',
@@ -326,7 +314,7 @@ const TAB_CREATE_LABELS: Record<Exclude<SettingsTabId, 'basic'>, string> = {
   versions: '新建版本',
 };
 
-const TAB_ICON: Record<Exclude<SettingsTabId, 'basic'>, typeof Link2> = {
+const TAB_ICON: Record<SettingsResourceTabId, typeof Link2> = {
   resources: Link2,
   dictionary: BookOpen,
   rules: ListChecks,
@@ -357,26 +345,6 @@ function IconButton({
         <Icon size={14} />
       </Button>
     </Tooltip>
-  );
-}
-
-function SettingsCard({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: typeof FileText;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="settings-card">
-      <div className="settings-card__title">
-        <Icon size={20} />
-        <h2>{title}</h2>
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -414,8 +382,18 @@ function BasicSettingsPanel() {
       labelCol={{ flex: '150px' }}
       wrapperCol={{ flex: 'auto' }}
     >
+      <div className="settings-basic-form__header">
+        <h2>基本信息</h2>
+        <Tooltip title="保存">
+          <Button aria-label="保存" type="primary" className="settings-save-button">
+            <Save size={14} />
+          </Button>
+        </Tooltip>
+      </div>
+
       <div className="settings-basic-grid">
-        <SettingsCard icon={FileText} title="应用基础信息">
+        <section className="settings-basic-section">
+          <h3>应用基础信息</h3>
           <Form.Item label="应用ID" name="applicationId">
             <Input
               readOnly
@@ -445,18 +423,20 @@ function BasicSettingsPanel() {
           <Form.Item label="应用描述" name="applicationDesc">
             <TextArea rows={6} />
           </Form.Item>
-        </SettingsCard>
+        </section>
 
-        <SettingsCard icon={Palette} title="品牌与外观">
+        <section className="settings-basic-section">
+          <h3>品牌与外观</h3>
           <Form.Item label="应用 Logo">
             <UploadDropzone title="上传 Logo" hint="建议尺寸 192 x 192px" />
           </Form.Item>
           <Form.Item label="应用图标">
             <UploadDropzone title="上传图标" hint="建议尺寸 64 x 64px" />
           </Form.Item>
-        </SettingsCard>
+        </section>
 
-        <SettingsCard icon={ShieldCheck} title="访问与安全">
+        <section className="settings-basic-section">
+          <h3>访问与安全</h3>
           <Form.Item label="需要登录" name="needLogin" valuePropName="checked">
             <Switch />
           </Form.Item>
@@ -484,9 +464,10 @@ function BasicSettingsPanel() {
               <Radio value="DEBUG">DEBUG</Radio>
             </Radio.Group>
           </Form.Item>
-        </SettingsCard>
+        </section>
 
-        <SettingsCard icon={Code2} title="扩展脚本">
+        <section className="settings-basic-section">
+          <h3>扩展脚本</h3>
           {SCRIPT_ITEMS.map((script) => {
             const enabled = Boolean(scriptValues[script.name]);
             return (
@@ -508,7 +489,7 @@ function BasicSettingsPanel() {
               </Form.Item>
             );
           })}
-        </SettingsCard>
+        </section>
       </div>
 
       <section className="settings-actions">
@@ -535,7 +516,7 @@ function renderMergeStatus(value?: SettingsResourceRow['mergeStatus']) {
 }
 
 function getFilteredRows(
-  activeTab: Exclude<SettingsTabId, 'basic'>,
+  activeTab: SettingsResourceTabId,
   rows: SettingsResourceRow[],
   filters: SettingsFilterValues,
 ) {
@@ -556,9 +537,7 @@ function getFilteredRows(
   });
 }
 
-function getTabColumns(
-  activeTab: Exclude<SettingsTabId, 'basic'>,
-): TableColumnsType<SettingsResourceRow> {
+function getTabColumns(activeTab: SettingsResourceTabId): TableColumnsType<SettingsResourceRow> {
   if (activeTab === 'resources') {
     return [
       {
@@ -792,7 +771,7 @@ function getTabColumns(
 }
 
 function buildOperationColumn(
-  activeTab: Exclude<SettingsTabId, 'basic'>,
+  activeTab: SettingsResourceTabId,
 ): TableColumnsType<SettingsResourceRow>[number] {
   return {
     title: '操作',
@@ -825,7 +804,7 @@ function buildOperationColumn(
   };
 }
 
-function ResourceSettingsPanel({ activeTab }: { activeTab: Exclude<SettingsTabId, 'basic'> }) {
+function ResourceSettingsPanel({ activeTab }: { activeTab: SettingsResourceTabId }) {
   const [filterForm] = Form.useForm<SettingsFilterValues>();
   const [pagination, setPagination] = React.useState<TablePaginationConfig>({
     current: SETTINGS_TABLE_DATA[activeTab].pageDesc.pageNo,
@@ -834,7 +813,7 @@ function ResourceSettingsPanel({ activeTab }: { activeTab: Exclude<SettingsTabId
   const [filters, setFilters] = React.useState<SettingsFilterValues>({});
   const [modalOpen, setModalOpen] = React.useState(false);
   const Icon = TAB_ICON[activeTab];
-  const tabLabel = SETTINGS_TABS.find((tab) => tab.id === activeTab)?.label ?? '';
+  const tabLabel = SETTINGS_RESOURCE_TABS.find((tab) => tab.id === activeTab)?.label ?? '';
   const data = SETTINGS_TABLE_DATA[activeTab];
   const filteredRows = React.useMemo(
     () => getFilteredRows(activeTab, data.rows, filters),
@@ -986,42 +965,40 @@ function ResourceSettingsPanel({ activeTab }: { activeTab: Exclude<SettingsTabId
 }
 
 export function SettingsWorkbenchView() {
-  const [activeTab, setActiveTab] = React.useState<SettingsTabId>('basic');
-  const activeTabLabel = SETTINGS_TABS.find((tab) => tab.id === activeTab)?.label ?? '基本信息';
+  const [activeResourceTab, setActiveResourceTab] =
+    React.useState<SettingsResourceTabId>('resources');
+  const activeTabLabel =
+    SETTINGS_RESOURCE_TABS.find((tab) => tab.id === activeResourceTab)?.label ?? '资源配置';
+  const resourceTabItems = React.useMemo(
+    () =>
+      SETTINGS_RESOURCE_TABS.map((tab) => ({
+        key: tab.id,
+        label: tab.label,
+        children:
+          tab.id === activeResourceTab ? (
+            <ResourceSettingsPanel activeTab={activeResourceTab} />
+          ) : null,
+      })),
+    [activeResourceTab],
+  );
 
   return (
     <div className="settings-workbench">
-      <header className="settings-workbench__header">
-        <div className="settings-workbench__brand">
-          <LayoutGrid size={30} fill="currentColor" />
-          <h1>应用设置</h1>
-        </div>
-        <nav aria-label="应用设置标签页" className="settings-workbench__tabs">
-          {SETTINGS_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              aria-current={tab.id === activeTab ? 'page' : undefined}
-              className={tab.id === activeTab ? 'is-active' : undefined}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-        <Tooltip title="保存">
-          <Button aria-label="保存" type="primary" className="settings-save-button">
-            <Save size={14} />
-          </Button>
-        </Tooltip>
-      </header>
-
-      <main className="settings-workbench__body" aria-label={activeTabLabel}>
-        {activeTab === 'basic' ? (
-          <BasicSettingsPanel />
-        ) : (
-          <ResourceSettingsPanel activeTab={activeTab} />
-        )}
+      <main className="settings-workbench__body" aria-label={`应用设置 - ${activeTabLabel}`}>
+        <ResizableSplitPane className="settings-workbench__split">
+          <section className="settings-workbench__left" aria-label="基本信息">
+            <BasicSettingsPanel />
+          </section>
+          <section className="settings-workbench__right" aria-label="配置项">
+            <Tabs
+              activeKey={activeResourceTab}
+              className="settings-resource-tabs"
+              items={resourceTabItems}
+              size="small"
+              onChange={(key) => setActiveResourceTab(key as SettingsResourceTabId)}
+            />
+          </section>
+        </ResizableSplitPane>
       </main>
     </div>
   );

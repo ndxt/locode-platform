@@ -1,5 +1,5 @@
 .admin-dept-unit-page__tree .admin-table-tree__title {
-  grid-template-columns: minmax(auto, 1fr) 110px 70px 70px;
+  grid-template-columns: minmax(auto, 1fr) 110px 60px 60px;
 }
 
 .admin-dept-unit-page__tree .admin-table-tree__code {
@@ -7,28 +7,6 @@
   align-items: center;
 }
 
-.admin-dept-user-page__content {
-  gap: 12px;
-}
-
-.admin-dept-user-page__code {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.admin-dept-user-page__tree-table-wrap {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.admin-dept-user-page__tree-table-wrap .admin-table--compact {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.admin-dept-user-page__descriptions {
-  margin-bottom: 4px;
+.admin-dept-user-page__tree .admin-table-tree__title {
+  grid-template-columns: minmax(140px, 1fr) 150px 80px 80px;
 }

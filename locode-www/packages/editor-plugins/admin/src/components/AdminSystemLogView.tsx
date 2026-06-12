@@ -17,7 +17,7 @@ import type { Dayjs } from 'dayjs';
 import { RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import { AdminSplitPane } from './AdminSplitPane';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import type {
@@ -27,7 +27,6 @@ import type {
   AdminSystemLogRow,
   AdminSystemLogViewProps,
 } from '../types';
-import '../styles/admin-split-pane.css';
 import '../styles/admin-system-log-view.css';
 
 const LOG_LEVEL_OPTIONS = [
@@ -164,17 +163,14 @@ export function AdminSystemLogView({
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
 
-  const invoke = useCallback(
-    async (action: AdminHostAction, params?: Record<string, unknown>) => {
-      return await invokeAdminHostAction(
-        pluginContextRef.current,
-        pageModuleRef.current,
-        action,
-        params,
-      );
-    },
-    [],
-  );
+  const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
+    return await invokeAdminHostAction(
+      pluginContextRef.current,
+      pageModuleRef.current,
+      action,
+      params,
+    );
+  }, []);
 
   const notifySuccess = useCallback(
     (content: string) => {
@@ -227,7 +223,7 @@ export function AdminSystemLogView({
         setLogs(rows);
         setTotal(extractTotal(result.data, rows.length));
         setSelectedId((current) =>
-          rows.some((item) => item.id === current) ? current : rows[0]?.id ?? '',
+          rows.some((item) => item.id === current) ? current : (rows[0]?.id ?? ''),
         );
         loadedListKeyRef.current = requestKey;
       } finally {
@@ -413,7 +409,7 @@ export function AdminSystemLogView({
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane>
+      <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>系统日志</span>
@@ -444,18 +440,12 @@ export function AdminSystemLogView({
                     </div>
                     {batchDate ? (
                       <div className="admin-system-log-page__batch-info">
-                        <span>
-                          共 {batchLoading ? '...' : batchSum} 条日志
-                        </span>
+                        <span>共 {batchLoading ? '...' : batchSum} 条日志</span>
                         <Popconfirm
                           title={`确认删除 ${batchDate.format('YYYY-MM-DD')} 之前的所有日志？`}
                           onConfirm={() => void handleBatchDelete()}
                         >
-                          <Button
-                            size="small"
-                            danger
-                            disabled={batchSum === 0 || batchLoading}
-                          >
+                          <Button size="small" danger disabled={batchSum === 0 || batchLoading}>
                             删除
                           </Button>
                         </Popconfirm>
@@ -522,9 +512,7 @@ export function AdminSystemLogView({
               size="small"
               format="YYYY-MM-DD"
               value={dateRange}
-              onChange={(dates) =>
-                setDateRange(dates as [Dayjs | null, Dayjs | null] | null)
-              }
+              onChange={(dates) => setDateRange(dates as [Dayjs | null, Dayjs | null] | null)}
               style={{ gridColumn: '1 / -1' }}
             />
             <div className="admin-params__actions">
@@ -654,7 +642,7 @@ export function AdminSystemLogView({
             <div className="admin-empty">请选择左侧日志。</div>
           )}
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
     </section>
   );
 }

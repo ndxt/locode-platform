@@ -1,8 +1,10 @@
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
-interface AdminSplitPaneProps {
-  children: ReactNode;
+export interface ResizableSplitPaneProps {
+  children?: ReactNode;
+  left?: ReactNode;
+  right?: ReactNode;
   defaultLeftWidth?: number;
   minLeftWidth?: number;
   minRightWidth?: number;
@@ -10,18 +12,20 @@ interface AdminSplitPaneProps {
   resizerLabel?: string;
 }
 
-export function AdminSplitPane({
+export function ResizableSplitPane({
   children,
+  left,
+  right,
   defaultLeftWidth,
   minLeftWidth = 400,
   minRightWidth = 500,
   className,
   resizerLabel = '调整左右区域宽度',
-}: AdminSplitPaneProps) {
+}: ResizableSplitPaneProps) {
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const [leftWidth, setLeftWidth] = useState(defaultLeftWidth ?? minLeftWidth);
   const [isResizing, setIsResizing] = useState(false);
-  const panes = Children.toArray(children);
+  const panes = children ? Children.toArray(children) : [left, right];
 
   const clampLeftWidth = useCallback(
     (width: number) => {
@@ -92,20 +96,20 @@ export function AdminSplitPane({
   return (
     <div
       ref={workspaceRef}
-      className={`admin-split-pane ${
-        isResizing ? 'admin-split-pane--resizing' : ''
+      className={`resizable-split-pane ${
+        isResizing ? 'resizable-split-pane--resizing' : ''
       } ${className ?? ''}`}
       style={
         {
-          '--admin-split-left-width': `${leftWidth}px`,
-          '--admin-split-left-min': `${minLeftWidth}px`,
-          '--admin-split-right-min': `${minRightWidth}px`,
+          '--resizable-split-left-width': `${leftWidth}px`,
+          '--resizable-split-left-min': `${minLeftWidth}px`,
+          '--resizable-split-right-min': `${minRightWidth}px`,
         } as CSSProperties
       }
     >
       {panes[0]}
       <div
-        className="admin-split-pane__resizer"
+        className="resizable-split-pane__resizer"
         role="separator"
         aria-label={resizerLabel}
         aria-orientation="vertical"
