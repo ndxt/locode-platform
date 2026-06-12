@@ -28,7 +28,6 @@ import type {
   AdminDeptUserViewProps,
   AdminHostAction,
 } from '../types';
-import '../styles/admin-dept-view.css';
 
 type RelationTabKey = 'userUnits' | 'userRoles';
 const NEW_UNIT_KEY = '__new_unit__';
@@ -801,16 +800,16 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
   const treeColumns = useMemo<TableColumnsType<AdminDeptUserTreeRow>>(
     () => [
       { title: '机构/用户', dataIndex: 'unitName', key: 'name', ellipsis: true },
-      { title: '编码/登录名', dataIndex: 'unitCode', key: 'code', width: 170 },
+      { title: '编码/登录名', dataIndex: 'unitCode', key: 'code', width: 100 },
       {
         title: '类型',
         dataIndex: 'nodeType',
         key: 'nodeType',
-        width: 96,
+        width: 70,
         align: 'center',
         render: (value: AdminDeptUserTreeRow['nodeType']) => (value === 'unit' ? '机构' : '用户'),
       },
-      { title: '状态', dataIndex: 'raw', key: 'status', width: 96, align: 'center' },
+      { title: '状态', dataIndex: 'raw', key: 'status', width: 70, align: 'center' },
     ],
     [],
   );
@@ -1281,7 +1280,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           </div>
 
           <AdminTableTreeBlock<AdminDeptUserTreeRow>
-            className="admin-dept-user-page__tree"
             columns={treeColumns}
             rowKey="key"
             loading={treeLoading}

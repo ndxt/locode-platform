@@ -38,7 +38,6 @@ import type {
 } from '../types';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
-import '../styles/admin-dept-view.css';
 
 const EMPTY_TREE_FILTER = '';
 const EMPTY_RELATION_FILTERS = {
@@ -1220,8 +1219,8 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   const unitTreeHeaderColumns = useMemo<TableColumnsType<AdminDeptUnitRow>>(
     () => [
       { title: '机构名称', key: 'unitName' },
-      { title: '编码', key: 'unitCode', width: 136 },
-      { title: '状态', key: 'unitStatus', width: 72 },
+      { title: '编码', key: 'unitCode', width: 100 },
+      { title: '状态', key: 'unitStatus', width: 70 },
       { title: '操作', key: 'actions', width: 70 },
     ],
     [],
@@ -1493,7 +1492,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   return (
     <section className="admin-page admin-management-page">
       <ResizableSplitPane>
-        <div className="admin-catalog-list admin-dept-unit-page__tree">
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>部门机构</span>
             <div className="admin-menu-tools">

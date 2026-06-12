@@ -1,8 +1,0 @@
-.admin-system-unit-page__tree .admin-table-tree__title {
-  grid-template-columns: minmax(auto, 1fr) 110px 60px 60px;
-}
-
-.admin-system-unit-page__tree .admin-table-tree__code {
-  display: flex;
-  align-items: center;
-}

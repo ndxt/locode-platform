@@ -1099,7 +1099,7 @@
 
 .admin-table-tree__title {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) 112px 72px 116px;
+  grid-template-columns: minmax(auto, 1fr) 90px 55px 55px;
   align-items: center;
   gap: 12px;
   width: 100%;
