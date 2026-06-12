@@ -9,6 +9,8 @@
   - 定义 `PluginContext`、manifest、contributions、快捷键与命令贡献类型
 - `files`
   - 文件面板与文件工作流插件
+- `app-settings`
+  - Locode 应用设置工作台插件
 - `setter`
   - 属性面板与 inspector tabs 插件
 - `ai-chat`

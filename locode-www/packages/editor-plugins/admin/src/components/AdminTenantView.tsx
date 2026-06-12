@@ -11,7 +11,7 @@ import {
   type TableColumnsType,
   type UploadFile,
 } from 'antd';
-import { Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, RefreshCw, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
@@ -466,13 +466,13 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         setDraft((previous) =>
           previous
             ? {
-                ...previous,
-                logoFileId: nextFile.uid,
-                logoPreviewUrl:
-                  (typeof nextFile.thumbUrl === 'string' && nextFile.thumbUrl) ||
-                  (typeof nextFile.url === 'string' && nextFile.url) ||
-                  previous.logoPreviewUrl,
-              }
+              ...previous,
+              logoFileId: nextFile.uid,
+              logoPreviewUrl:
+                (typeof nextFile.thumbUrl === 'string' && nextFile.thumbUrl) ||
+                (typeof nextFile.url === 'string' && nextFile.url) ||
+                previous.logoPreviewUrl,
+            }
             : previous,
         );
         setLogoUploadState({ fileList: [nextFile], uploading: false });
@@ -649,7 +649,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               >
                 搜索
               </Button>
-              <Button size="small" icon={<X size={14} />} onClick={resetFilters}>
+              <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
                 重置
               </Button>
             </div>
@@ -712,7 +712,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                       <Tooltip title="取消编辑">
                         <Button
                           size="small"
-                          className="admin-icon-button"
+                          className="admin-icon-button admin-icon-button--danger"
                           onClick={cancelDraft}
                           disabled={formSaving}
                         >
@@ -767,7 +767,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         defaultFile={createLogoFile(activeTenant, !isEditing)}
                         fileList={logoUploadState.fileList}
                         uploading={isEditing ? logoUploadState.uploading : true}
-                        onUpload={isEditing ? uploadLogo : async () => {}}
+                        onUpload={isEditing ? uploadLogo : async () => { }}
                         onRemove={isEditing ? removeLogo : undefined}
                         variant="image"
                         maxSizeMb={5}
@@ -819,8 +819,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         />
                       </Form.Item>
                     )}
-                  </div>
-                  <div className="admin-form__grid__cols__3">
                     <Form.Item
                       name="appNumberLimit"
                       label="应用数量"
@@ -942,7 +940,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                       )}
                     </Form.Item>
                   </div>
-
                   <Form.Item name="tenantDesc" label="描述">
                     <Input.TextArea
                       className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}

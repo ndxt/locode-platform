@@ -48,6 +48,10 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/admin/src/index.ts',
       ),
+      '@shenbi/editor-plugin-app-settings': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/app-settings/src/index.ts',
+      ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',
@@ -64,14 +68,8 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/expression-tools/src/index.ts',
       ),
-      '@shenbi/formula-tools': path.resolve(
-        __dirname,
-        '../../packages/formula-tools/src/index.ts',
-      ),
-      '@shenbi/monaco-tools': path.resolve(
-        __dirname,
-        '../../packages/monaco-tools/src/index.ts',
-      ),
+      '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
+      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
       '@shenbi/expression-input': path.resolve(
         __dirname,
         '../../packages/expression-input/src/index.ts',

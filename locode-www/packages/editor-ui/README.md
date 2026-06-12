@@ -34,6 +34,7 @@
 以下内容不应再新增到这里作为主实现：
 
 - Files 业务逻辑
+- 应用设置 / Locode settings 业务工作台
 - Setter 业务逻辑
 - AI Chat 业务逻辑
 

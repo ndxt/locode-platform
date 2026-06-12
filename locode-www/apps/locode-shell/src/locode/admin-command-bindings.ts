@@ -54,6 +54,7 @@ import {
   LOCODE_ADMIN_RULE_COMMAND_IDS as LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST,
   LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
+import { LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings';
 import type {
   LocodeExpressionCalculateInput,
   LocodeDatabaseResourceApi,
@@ -317,6 +318,7 @@ export function createLocodeAdminCommandBindings({
   locodeDatabaseCommandContext,
   locodeFlowCommandContext,
 }: LocodeAdminCommandBindingsInput): LocodeAdminCommandBindings {
+  const databaseHostApplicationId = locodeDatabaseHost?.applicationId ?? '';
   const databaseHostTopUnit = locodeDatabaseHost?.topUnit ?? '';
   const flowTopUnit = locodeFlowCommandContext?.topUnit ?? '';
   const flowApplicationId = locodeFlowCommandContext?.applicationId ?? '';
@@ -604,45 +606,35 @@ export function createLocodeAdminCommandBindings({
         body: payload,
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.updateTableColumnsFromSql]: (
-      payload: unknown,
-    ) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.updateTableColumnsFromSql]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/res/table/updateFromSql', {
         method: 'POST',
         body: payload,
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableAttrs]: (
-      payload: unknown,
-    ) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableAttrs]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/res/meta/batchUpdateTable', {
         method: 'PUT',
         body: payload,
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchCreateTableColumn]: (
-      payload: unknown,
-    ) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchCreateTableColumn]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/res/meta/batchCreateColumn', {
         method: 'POST',
         body: payload,
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableField]: (
-      payload: unknown,
-    ) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableField]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/res/meta/batchUpdateColumn', {
         method: 'PUT',
         body: payload,
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchRemoveTableField]: (
-      payload: unknown,
-    ) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchRemoveTableField]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/res/meta/batchRemoveColumn', {
         method: 'PUT',
@@ -1476,6 +1468,16 @@ export function createLocodeAdminCommandBindings({
         query: p as Record<string, unknown>,
       });
     },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.listRules]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(
+        String(p.applicationId ?? databaseHostApplicationId ?? ''),
+      );
+      return locodeDatabaseApiClient.request(`/app/info/resources/checkRules/${applicationId}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listResourceOptions]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
@@ -1539,6 +1541,134 @@ export function createLocodeAdminCommandBindings({
       const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
       const resourceId = encodeURIComponent(String(p.resourceId ?? ''));
       return locodeDatabaseApiClient.request(`/app/info/resources/${applicationId}/${resourceId}`, {
+        method: 'DELETE',
+      });
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.listRoles]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return [];
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(
+        String(p.applicationId ?? databaseHostApplicationId ?? ''),
+      );
+      return locodeDatabaseApiClient.request(`/sys/power/appRole/${applicationId}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.listVersions]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(
+        String(p.applicationId ?? databaseHostApplicationId ?? ''),
+      );
+      return locodeDatabaseApiClient.request(`/app/version/list/${applicationId}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.createDraftVersion]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = pickCommandRecord(payload);
+      const applicationId = encodeURIComponent(
+        pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+      );
+      return locodeDatabaseApiClient.request(`/app/version/draft/${applicationId}`, {
+        method: 'POST',
+        body: {
+          ...p,
+          applicationId: pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+        },
+      });
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.createPublishedVersion]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = pickCommandRecord(payload);
+      const applicationId = encodeURIComponent(
+        pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+      );
+      return locodeDatabaseApiClient.request(`/app/version/published/${applicationId}`, {
+        method: 'POST',
+        body: {
+          ...p,
+          applicationId: pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+        },
+      });
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.createGitVersion]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = pickCommandRecord(payload);
+      const applicationId = encodeURIComponent(
+        pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+      );
+      return locodeDatabaseApiClient.request(`/app/version/pull/${applicationId}`, {
+        method: 'POST',
+        body: {
+          ...p,
+          applicationId: pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+        },
+      });
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.syncVersions]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = pickCommandRecord(payload);
+      const applicationId = encodeURIComponent(
+        pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+      );
+      return locodeDatabaseApiClient.request(`/app/version/sync/${applicationId}`, {
+        method: 'POST',
+        body: {
+          ...p,
+          applicationId: pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+        },
+      });
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.importDraftVersion]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = pickCommandRecord(payload);
+      const applicationId = encodeURIComponent(
+        pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+      );
+      const versionId = encodeURIComponent(pickCommandString(p, 'versionId'));
+      return locodeDatabaseApiClient.request(
+        `/app/version/import/draft/${applicationId}/${versionId}`,
+        {
+          method: 'POST',
+          body: {
+            ...p,
+            applicationId: pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+          },
+        },
+      );
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.importPublishedVersion]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = pickCommandRecord(payload);
+      const applicationId = encodeURIComponent(
+        pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+      );
+      const versionId = encodeURIComponent(pickCommandString(p, 'versionId'));
+      return locodeDatabaseApiClient.request(
+        `/app/version/import/published/${applicationId}/${versionId}`,
+        {
+          method: 'POST',
+          body: {
+            ...p,
+            applicationId: pickCommandString(p, 'applicationId') || databaseHostApplicationId,
+          },
+        },
+      );
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.downloadVersion]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { url: '' };
+      const p = pickCommandRecord(payload);
+      const versionId = encodeURIComponent(pickCommandString(p, 'versionId'));
+      return locodeDatabaseApiClient
+        .request<string>(`/app/version/download/${versionId}`)
+        .then((url) => ({ url }));
+    },
+    [LOCODE_SETTINGS_WORKBENCH_COMMAND_IDS.deleteVersion]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = pickCommandRecord(payload);
+      const versionId = encodeURIComponent(pickCommandString(p, 'versionId'));
+      return locodeDatabaseApiClient.request(`/app/version/${versionId}`, {
         method: 'DELETE',
       });
     },

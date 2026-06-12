@@ -3,7 +3,6 @@ import {
   Database,
   Package,
   Search,
-  Settings,
   Map,
   Network,
   BookText,
@@ -93,14 +92,6 @@ function createBuiltinActivityItems(): ActivityBarItemContribution[] {
       order: 50,
       section: 'main',
       target: { type: 'action' },
-    },
-    {
-      id: 'settings',
-      label: i18n.t('workbench.settings', { ns: 'editorUi', defaultValue: '设置' }),
-      icon: Settings,
-      order: 10,
-      section: 'bottom',
-      target: { type: 'workbenchView', viewId: 'settings' },
     },
   ];
 }

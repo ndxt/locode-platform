@@ -7,17 +7,12 @@
   font-size: 12px;
 }
 
-
 .settings-workbench__body {
   height: 100%;
   min-height: 0;
   overflow: hidden;
   padding: 20px;
   display: flex;
-}
-
-.settings-workbench__split {
-  gap: 5px !important;
 }
 
 .settings-save-button,
@@ -32,6 +27,11 @@
 
 .settings-workbench__left,
 .settings-workbench__right {
+  overflow: hidden;
+}
+
+.settings-workbench__left .ant-form {
+  height: 100%;
   overflow: auto;
 }
 
@@ -124,12 +124,10 @@
   margin-bottom: 14px;
 }
 
-.settings-basic-form .ant-form-item-label > label,
-.settings-table-panel .ant-table,
-.settings-basic-form .ant-input,
-.settings-basic-form .ant-radio-wrapper,
-.settings-basic-form .ant-form-item-extra {
-  font-size: 12px;
+.settings-basic-section .ant-upload-drag-container {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
 }
 
 .settings-basic-form .ant-form-item {
@@ -200,6 +198,7 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
+  overflow: auto;
 }
 
 .settings-table-panel .ant-table-wrapper {
@@ -229,15 +228,21 @@
   gap: 6px;
 }
 
-.settings-modal-form .ant-form-item-label > label,
-.settings-modal-form .ant-input,
-.settings-modal-form .ant-select {
-  font-size: 12px;
+.settings-modal-form {
+  padding-top: 8px;
 }
 
-@media (max-width: 1100px) {
-  .settings-filter-form .ant-form-item,
-  .settings-filter-form__actions {
-    flex: 1 1 100%;
+.settings-modal-form .ant-form-item {
+  margin-bottom: 18px;
+}
+
+.settings-modal-form .ant-form-item:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 1280px) {
+  .settings-workbench__left,
+  .settings-workbench__right {
+    flex: 1;
   }
 }

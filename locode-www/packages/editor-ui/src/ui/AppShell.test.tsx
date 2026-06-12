@@ -120,6 +120,39 @@ function createSettingsWorkbenchTab() {
   };
 }
 
+function createSettingsWorkbenchPlugin() {
+  return defineEditorPlugin({
+    id: 'plugin.settings',
+    name: 'Settings Plugin',
+    contributes: {
+      activityBarItems: [
+        {
+          id: 'settings',
+          label: 'Settings',
+          icon: MockIcon,
+          order: 10,
+          section: 'bottom',
+          target: { type: 'workbenchView', viewId: 'settings' },
+        },
+      ],
+      workbenchViews: [
+        {
+          id: 'settings',
+          label: 'Settings',
+          icon: MockIcon,
+          render: () => (
+            <div>
+              <h1>应用设置</h1>
+              <div>应用基础信息</div>
+              <div>品牌与外观</div>
+            </div>
+          ),
+        },
+      ],
+    },
+  });
+}
+
 function createTestPointerEvent(
   type: string,
   init: {
@@ -611,9 +644,13 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
   });
 
-  it('renders the builtin settings workbench view inside the main workspace area', () => {
+  it('renders a plugin-contributed settings workbench view inside the main workspace area', () => {
     render(
-      <AppShell tabs={[createSettingsWorkbenchTab()]} activeTabId="workbench:settings">
+      <AppShell
+        tabs={[createSettingsWorkbenchTab()]}
+        activeTabId="workbench:settings"
+        plugins={[createSettingsWorkbenchPlugin()]}
+      >
         <div>Content</div>
       </AppShell>,
     );
@@ -1308,7 +1345,7 @@ describe('AppShell', () => {
     expect(screen.getByText('Regular Assistant Body')).toBeInTheDocument();
   });
 
-  it('clicking the builtin settings activity item opens a workbench tab and hides the sidebar', async () => {
+  it('clicking a plugin-contributed settings activity item opens a workbench tab and hides the sidebar', async () => {
     const execute = vi.fn();
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
@@ -1327,6 +1364,7 @@ describe('AppShell', () => {
             execute,
           },
         }}
+        plugins={[createSettingsWorkbenchPlugin()]}
       >
         <div>Content</div>
       </AppShell>,

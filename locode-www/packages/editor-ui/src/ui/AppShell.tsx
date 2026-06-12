@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2, Settings } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
@@ -22,7 +22,6 @@ import {
   type PluginContext,
   type WorkbenchModeId,
   type WorkbenchViewDocumentContext,
-  type WorkbenchViewContribution,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
 import {
@@ -45,7 +44,6 @@ import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
-import { SettingsWorkbenchView } from './SettingsWorkbenchView';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
 import '../styles/editor-ui.css';
 import { useResize } from '../hooks/useResize';
@@ -834,21 +832,9 @@ export function AppShell({
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
   const pluginContributes = React.useMemo(() => collectPluginContributes(plugins), [plugins]);
-  const builtinWorkbenchViews = React.useMemo<WorkbenchViewContribution[]>(
-    () => [
-      {
-        id: 'settings',
-        label: t('workbench.settings'),
-        icon: Settings,
-        order: 10,
-        render: () => <SettingsWorkbenchView />,
-      },
-    ],
-    [t],
-  );
   const workbenchViews = React.useMemo(() => {
-    return mergeContributions(builtinWorkbenchViews, pluginContributes.workbenchViews);
-  }, [builtinWorkbenchViews, pluginContributes.workbenchViews]);
+    return mergeContributions([], pluginContributes.workbenchViews);
+  }, [pluginContributes.workbenchViews]);
   const diagnosticProviders = React.useMemo(
     () =>
       mergeContributions(

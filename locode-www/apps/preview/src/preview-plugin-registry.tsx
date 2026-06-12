@@ -23,6 +23,7 @@ import {
   listAiRequestLogs,
   type WebAiRequestLogRecord,
 } from '@local/claude-code-agent-web';
+import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
@@ -457,6 +458,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
         hostAdapters: context.adapters.adminHost,
         runtimeContext: context.adapters.adminRuntimeContext,
       }),
+  },
+  {
+    id: 'shenbi.plugin.app-settings',
+    order: 56.4,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createAppSettingsPlugin(),
   },
   {
     id: 'shenbi.plugin.dictionary',
