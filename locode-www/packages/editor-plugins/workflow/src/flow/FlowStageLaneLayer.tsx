@@ -398,7 +398,7 @@ export function FlowStageLaneLayer({
           </div>
         );
       })}
-      {layer === 'controls' && !readOnly
+      {!readOnly
         ? Array.from({ length: orderedStages.length + 1 }, (_, dividerIndex) => {
             const previousStage = orderedStages[dividerIndex - 1];
             const nextStage = orderedStages[dividerIndex];
@@ -420,7 +420,7 @@ export function FlowStageLaneLayer({
               direction === 'horizontal'
                 ? viewport.x + dividerAxis * zoom
                 : viewport.y + dividerAxis * zoom;
-            const style =
+            const visualStyle =
               direction === 'horizontal'
                 ? ({
                     left: screenAxis - 6,
@@ -434,15 +434,43 @@ export function FlowStageLaneLayer({
                     width: viewportWidth,
                     height: 12,
                   } as React.CSSProperties);
+            const hitboxStyle =
+              direction === 'horizontal'
+                ? ({
+                    left: screenAxis - 12,
+                    top: Math.max(0, viewportHeight / 2 - 44),
+                    width: 24,
+                    height: 88,
+                  } as React.CSSProperties)
+                : ({
+                    left: Math.max(0, viewportWidth / 2 - 44),
+                    top: screenAxis - 12,
+                    width: 88,
+                    height: 24,
+                  } as React.CSSProperties);
+
+            if (layer === 'body') {
+              return (
+                <div
+                  key={`divider-${dividerIndex}`}
+                  className={`flow-stage-lane__divider flow-stage-lane__divider--visual flow-stage-lane__divider--${direction}`}
+                  style={visualStyle}
+                  aria-hidden="true"
+                >
+                  <span className="flow-stage-lane__divider-line" aria-hidden="true" />
+                  <span className="flow-stage-lane__divider-handle" aria-hidden="true" />
+                </div>
+              );
+            }
 
             return (
               <button
                 key={`divider-${dividerIndex}`}
                 type="button"
-                className={`flow-stage-lane__divider flow-stage-lane__divider--${direction} nopan`}
+                className={`flow-stage-lane__divider flow-stage-lane__divider--hitbox flow-stage-lane__divider--${direction} nopan`}
                 title={direction === 'vertical' ? '拖拽调整阶段高度' : '拖拽调整阶段宽度'}
                 aria-label={direction === 'vertical' ? '拖拽调整阶段高度' : '拖拽调整阶段宽度'}
-                style={style}
+                style={hitboxStyle}
                 onPointerDown={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -469,10 +497,7 @@ export function FlowStageLaneLayer({
                   setGlobalStageDragging(true);
                   event.currentTarget.setPointerCapture(event.pointerId);
                 }}
-              >
-                <span className="flow-stage-lane__divider-line" aria-hidden="true" />
-                <span className="flow-stage-lane__divider-handle" aria-hidden="true" />
-              </button>
+              />
             );
           })
         : null}

@@ -102,6 +102,13 @@
   opacity: 1;
 }
 
+.flow-edge__arrow {
+  opacity: 1;
+  transition:
+    fill 0.2s,
+    stroke 0.2s;
+}
+
 .flow-edge__add-button {
   display: inline-flex;
   width: 18px;
@@ -650,14 +657,14 @@
 .flow-stage-lane__body {
   position: absolute;
   inset: 0;
-  border: 1px solid color-mix(in srgb, var(--flow-stage-accent, #2563eb) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--flow-stage-accent, #2563eb) 58%, transparent);
   background:
     linear-gradient(
       135deg,
-      color-mix(in srgb, var(--flow-stage-color, #2563eb) 36%, transparent),
-      color-mix(in srgb, var(--flow-stage-color, #2563eb) 20%, transparent)
+      color-mix(in srgb, var(--flow-stage-color, #2563eb) 14%, transparent),
+      color-mix(in srgb, var(--flow-stage-color, #2563eb) 7%, transparent)
     ),
-    color-mix(in srgb, var(--flow-stage-color, #2563eb) 16%, transparent);
+    color-mix(in srgb, var(--flow-stage-color, #2563eb) 5%, transparent);
 }
 
 .flow-stage-lane--selected .flow-stage-lane__body {
@@ -665,11 +672,11 @@
   background:
     linear-gradient(
       135deg,
-      color-mix(in srgb, var(--flow-stage-color, #2563eb) 46%, transparent),
-      color-mix(in srgb, var(--flow-stage-color, #2563eb) 28%, transparent)
+      color-mix(in srgb, var(--flow-stage-color, #2563eb) 18%, transparent),
+      color-mix(in srgb, var(--flow-stage-color, #2563eb) 9%, transparent)
     ),
-    color-mix(in srgb, var(--flow-stage-color, #2563eb) 22%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--flow-stage-accent, #2563eb) 34%, transparent);
+    color-mix(in srgb, var(--flow-stage-color, #2563eb) 7%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--flow-stage-accent, #2563eb) 22%, transparent);
 }
 
 .flow-stage-lane__header {
@@ -802,14 +809,18 @@
   border: 0;
   background: transparent;
   padding: 0;
+  pointer-events: none;
+}
+
+.flow-stage-lane__divider--hitbox {
   pointer-events: auto;
 }
 
-.flow-stage-lane__divider--vertical {
+.flow-stage-lane__divider--hitbox.flow-stage-lane__divider--vertical {
   cursor: ns-resize;
 }
 
-.flow-stage-lane__divider--horizontal {
+.flow-stage-lane__divider--hitbox.flow-stage-lane__divider--horizontal {
   cursor: ew-resize;
 }
 
@@ -857,7 +868,7 @@
   transform: translate(-50%, -50%);
 }
 
-.flow-stage-lane__divider:hover .flow-stage-lane__divider-line,
+.flow-stage-dragging .flow-stage-lane__divider-line,
 .flow-stage-layer--dragging .flow-stage-lane__divider-line {
   opacity: 1;
   background: var(--flow-stage-accent, #2563eb);

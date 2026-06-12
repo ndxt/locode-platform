@@ -1,6 +1,7 @@
 import React from 'react';
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
 import { useFlowCanvasCallbacks } from './FlowCanvasContext';
+import { buildFlowEdgeArrowPath } from '../flow-edge-arrow';
 import type { FlowEdgeProps, FlowEdgeWaypoint } from '../types';
 
 function dedupeEdgePoints(points: FlowEdgeWaypoint[]): FlowEdgeWaypoint[] {
@@ -61,15 +62,14 @@ export function FlowEdge({
   sourcePosition,
   targetPosition,
   style,
-  markerEnd,
   selected,
   label,
   data,
 }: FlowEdgeProps) {
   const { onAddNodeFromEdge, onSelectEdge } = useFlowCanvasCallbacks();
-  const routePoints =
-    data?.waypoints?.length &&
-    dedupeEdgePoints([{ x: sourceX, y: sourceY }, ...data.waypoints, { x: targetX, y: targetY }]);
+  const routePoints = data?.waypoints?.length
+    ? dedupeEdgePoints([{ x: sourceX, y: sourceY }, ...data.waypoints, { x: targetX, y: targetY }])
+    : undefined;
   const [smoothEdgePath, smoothLabelX, smoothLabelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -91,6 +91,7 @@ export function FlowEdge({
     ? 'var(--color-primary, #2563eb)'
     : 'var(--color-text-secondary, #64748b)';
   const edgeStrokeWidth = selected ? 3 : 2.25;
+  const edgeArrowPath = buildFlowEdgeArrowPath({ targetX, targetY, targetPosition });
 
   const handleLabelClick = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -104,7 +105,6 @@ export function FlowEdge({
         id={id}
         path={edgePath}
         className="flow-edge__path"
-        {...(markerEnd ? { markerEnd } : {})}
         style={{
           ...style,
           stroke: edgeStroke,
@@ -115,6 +115,16 @@ export function FlowEdge({
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
       />
+      {edgeArrowPath ? (
+        <path
+          className="flow-edge__arrow"
+          d={edgeArrowPath}
+          fill={edgeStroke}
+          stroke={edgeStroke}
+          strokeWidth={1}
+          pointerEvents="none"
+        />
+      ) : null}
       {(hasLabel || (onAddNodeFromEdge && source && target)) && (
         <EdgeLabelRenderer>
           <div
