@@ -42,7 +42,7 @@ import {
 } from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminRolesBlock } from '../block/AdminRolesBlock';
-import { AdminTableTreeBlock } from '../block/AdminTableTreeBlock';
+import { AdminTreeBlock } from '../block/AdminTreeBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import type {
@@ -50,12 +50,16 @@ import type {
   AdminHostInvokeResult,
   AdminListPaginationState,
   AdminPageModule,
+  AdminSystemUnitBootstrapCacheEntry,
+  AdminSystemUnitEditingDraft,
   AdminSystemUnitLdapDirectoryFormValues,
   AdminSystemUnitLdapDirectoryRow,
   AdminSystemUnitFormValues,
   AdminSystemUnitInviteFormValues,
+  AdminSystemUnitInviteQueryRow,
   AdminSystemUnitPendingRow,
   AdminSystemUnitRow,
+  AdminSystemUnitRelationTabKey as RelationTabKey,
   AdminSystemUnitUserFormValues,
   AdminSystemUnitUserRow,
   AdminSystemUnitViewProps,
@@ -80,20 +84,7 @@ const INITIAL_RELATION_PAGINATION: AdminListPaginationState = {
 };
 const STRICT_MODE_LIST_CACHE_TTL_MS = 1200;
 
-type SystemUnitBootstrapCacheEntry = {
-  expiresAt: number;
-  promise?: Promise<AdminHostInvokeResult>;
-  result?: AdminHostInvokeResult;
-};
-
-const systemUnitBootstrapInvokeCache = new Map<string, SystemUnitBootstrapCacheEntry>();
-
-type RelationTabKey = 'basicInfo' | 'unitUsers' | 'pendingUsers';
-
-type AdminSystemUnitEditingDraft = AdminSystemUnitRow & {
-  draftId: string;
-  isNew?: boolean | undefined;
-};
+const systemUnitBootstrapInvokeCache = new Map<string, AdminSystemUnitBootstrapCacheEntry>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -351,17 +342,6 @@ function normalizePendingUsers(value: unknown): AdminSystemUnitPendingRow[] {
     })
     .filter((row): row is AdminSystemUnitPendingRow => Boolean(row));
 }
-
-type AdminSystemUnitInviteQueryRow = {
-  id: string;
-  key: string;
-  userCode: string;
-  userName: string;
-  loginName?: string | undefined;
-  phoneNumber?: string | undefined;
-  emailId?: string | undefined;
-  raw?: Record<string, unknown> | undefined;
-};
 
 function normalizeInviteQueryUsers(value: unknown): AdminSystemUnitInviteQueryRow[] {
   return extractRows(value)
@@ -657,14 +637,14 @@ function UnitTreeTitle({
   const status = formatUnitStatus(node.unitStatus);
   return (
     <div
-      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
+      className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}
     >
-      <div className="admin-table-tree__title-main">
-        <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
+      <div className="admin-tree__title-main">
+        <span className="admin-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
         </span>
       </div>
-      <span className="admin-table-tree__code">
+      <span className="admin-tree__code">
         <span className="admin-list-code-cell">
           <span className="admin-list-code-text" title={node.unitCode || '-'}>
             {node.unitCode || '-'}
@@ -684,11 +664,11 @@ function UnitTreeTitle({
           ) : null}
         </span>
       </span>
-      <span className="admin-table-tree__status">
+      <span className="admin-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
       <div
-        className="admin-table__actions admin-table-tree__actions"
+        className="admin-table__actions admin-tree__actions"
         onClick={(event) => event.stopPropagation()}
       >
         <Tooltip title="新建子机构">
@@ -2472,7 +2452,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             </div>
           </div>
 
-          <AdminTableTreeBlock<AdminSystemUnitRow>
+          <AdminTreeBlock<AdminSystemUnitRow>
             columns={unitTreeHeaderColumns}
             rowKey="unitCode"
             loading={treeLoading}
@@ -3132,3 +3112,4 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     </section>
   );
 }
+

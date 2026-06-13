@@ -1,0 +1,445 @@
+.admin-page .admin-paginated-block {
+  display: flex;
+  overflow: hidden;
+}
+
+.admin-page .admin-paginated-block .ant-spin-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-page .admin-paginated-block .ant-table {
+  flex: auto;
+  overflow: hidden;
+}
+
+.admin-page .admin-paginated-block .ant-pagination {
+  font-size: 12px;
+  margin: 10px;
+  color: var(--text-secondary);
+}
+
+.admin-page .admin-paginated-block .ant-select {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.admin-table--compact {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.admin-table--compact :where(.ant-table) {
+  width: 100%;
+  height: 100%;
+}
+
+.admin-table--compact :where(.ant-table-container) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.admin-table--compact :where(.ant-table-body) {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.admin-table--compact :where(.ant-table table) {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.admin-table--compact .ant-table-cell-scrollbar {
+  padding: 0 !important;
+  width: 10px;
+}
+
+.admin-table--compact .ant-table-measure-row {
+  display: none;
+}
+
+.admin-table--compact :where(.ant-table-thead > tr > th) {
+  padding: 6px 8px !important;
+  background: var(--bg-canvas) !important;
+  color: var(--text-secondary) !important;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650 !important;
+  vertical-align: middle;
+}
+
+.admin-table--compact :where(.ant-table-tbody > tr) {
+  cursor: pointer;
+}
+
+.admin-table--compact :where(.ant-table-tbody > tr > td) {
+  padding: 5px 8px !important;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  vertical-align: middle;
+  transition: background-color 0.12s ease;
+}
+
+.admin-table--compact :where(.ant-table-tbody > tr:hover > td) {
+  background: var(--hover-bg);
+}
+
+.admin-table--compact :where(.ant-table-tbody > tr.admin-table__row--selected > td) {
+  background: var(--primary-bg);
+  color: var(--text-primary);
+}
+
+.admin-table--compact :where(.ant-table-cell.admin-table__actions-cell) {
+  text-align: center;
+}
+
+.admin-table--compact :where(.ant-table-cell.admin-table__actions-cell > .admin-table__actions) {
+  width: 100%;
+}
+
+.admin-table__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.admin-table__drag-handle {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.admin-table__drag-handle:hover {
+  color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.admin-table__sortable-row {
+  cursor: grab;
+}
+
+.admin-table__sortable-row--dragging {
+  opacity: 0.65;
+}
+
+.admin-list-code-cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+}
+
+.admin-list-code-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 22px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-table--compact .ant-input,
+.admin-table--compact .ant-select {
+  font-size: 12px;
+  height: 24px;
+  line-height: 24px;
+}
+
+.admin-tree-block .ant-table-wrapper {
+  height: auto;
+  flex: none;
+}
+
+.admin-tree-block .ant-table-tbody {
+  display: none;
+}
+
+.admin-tree-block {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-tree-block__tree {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.admin-tree__loading,
+.admin-tree__empty {
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-tree__title {
+  display: grid;
+  grid-template-columns: minmax(auto, 1fr) 90px 55px 55px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.admin-tree__title--selected {
+  color: var(--primary);
+}
+
+.admin-tree__title-main {
+  min-width: 0;
+}
+
+.admin-tree__name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-tree__code {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-tree__status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-tree__status :where(.ant-tag) {
+  margin-inline-end: 0;
+}
+
+.admin-tree__actions {
+  justify-content: center;
+}
+
+.admin-table-tree-block {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-ide);
+  background: var(--panel-bg);
+}
+
+.admin-table-tree-block__head,
+.admin-table-tree-block__row {
+  display: grid;
+  align-items: center;
+  gap: 0;
+}
+
+.admin-table-tree-block__head {
+  flex: 0 0 auto;
+  min-height: 34px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-ide);
+}
+
+.admin-table-tree-block__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.admin-table-tree-block__row {
+  position: relative;
+  min-height: 36px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  border-bottom: 1px solid var(--border-ide);
+}
+
+.admin-table-tree-block__row:hover {
+  background: var(--hover-bg);
+}
+
+.admin-table-tree-block__row--dragging {
+  background: var(--primary-bg);
+  opacity: 0.58;
+}
+
+.admin-table-tree-block__row--drop-inside {
+  background: var(--primary-bg);
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.admin-table-tree-block__row--drop-before {
+  box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.admin-table-tree-block__row--drop-after {
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.admin-table-tree-block__cell {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 100%;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  line-height: 18px;
+}
+
+.admin-table-tree-block__cell.admin-table__drag-cell {
+  padding: 0 5px;
+  justify-content: center;
+}
+
+.admin-table-tree-block__cell.admin-table__actions-cell {
+  justify-content: center;
+}
+
+.admin-table-tree-block__cell--center {
+  justify-content: center;
+  text-align: center;
+}
+
+.admin-table-tree-block__cell--right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.admin-table-tree-block__cell--ellipsis {
+  overflow: hidden;
+}
+
+.admin-table-tree-block__cell--ellipsis > * {
+  min-width: 0;
+}
+
+.admin-table-tree-block__empty {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-table-tree-block__drag-handle {
+  width: 100%;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.admin-table-tree-block__drag-handle:hover {
+  color: var(--primary);
+}
+
+.admin-table-tree-block__indent {
+  min-width: 0;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+}
+
+.admin-table-tree-block__indent .ant-input {
+  min-width: 0;
+}
+
+.admin-params-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 8px 10px 10px;
+}
+
+.admin-params__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.admin-params__actions button {
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.admin-params__actions button:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--hover-bg);
+}
+
+.admin-params__actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.admin-params-list > :not(.admin-params__actions) {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.admin-params-list .ant-btn {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  width: 100px !important;
+  height: 24px !important;
+}
+
+@media (max-width: 900px) {
+  .admin-params-list {
+    align-items: stretch;
+  }
+
+  .admin-params-list > :not(.admin-params__actions) {
+    flex-basis: 100%;
+  }
+
+  .admin-params__actions {
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .admin-params__actions .ant-btn {
+    flex-basis: 0;
+  }
+}

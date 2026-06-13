@@ -4,19 +4,8 @@ import type {
   AdminHostAdapterRegistry,
   AdminHostInvokeResult,
   AdminHostRuntimeContext,
+  CreateAdminHostAdapterRegistryOptions,
 } from './types';
-
-export type {
-  AdminHostAdapter,
-  AdminHostAdapterContext,
-  AdminHostAdapterRegistry,
-  AdminHostRuntimeContext,
-};
-
-interface CreateAdminHostAdapterRegistryOptions {
-  adapters?: AdminHostAdapter[] | undefined;
-  runtimeContext?: AdminHostRuntimeContext | undefined;
-}
 
 function normalizeAdapterResult(value: unknown): AdminHostInvokeResult {
   if (value && typeof value === 'object' && !Array.isArray(value)) {

@@ -12,6 +12,7 @@ import {
 import { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
 import type { AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
+import './styles/admin-block.css';
 
 const ADMIN_MY_APPLICATIONS_VIEW_ID = 'admin.myApplications';
 const ADMIN_PERSONAL_SETTINGS_VIEW_ID = 'admin.personalSettings';

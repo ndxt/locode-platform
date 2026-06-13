@@ -1,31 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { App, Image, Upload, type UploadFile, type UploadProps } from 'antd';
-
-type AdminUploadVariant = 'file' | 'image' | 'avatar';
-
-interface AdminUploadVariantConfig {
-  accept?: string | undefined;
-  fileType?: string | undefined;
-  maxSizeMb: number;
-  showUploadList: NonNullable<UploadProps['showUploadList']>;
-  triggerLabel: string;
-  uploadKind: 'image' | 'other';
-  useCardStyle: boolean;
-}
-
-interface AdminUploadBlockProps {
-  fileList: UploadFile[];
-  uploading: boolean;
-  onUpload: (file: File) => Promise<void>;
-  onRemove?: (() => void) | undefined;
-  defaultFile?: UploadFile | undefined;
-  variant?: AdminUploadVariant | undefined;
-  accept?: string | undefined;
-  triggerLabel?: string | undefined;
-  children?: ReactNode;
-  maxSizeMb?: number | undefined;
-}
+import type { AdminUploadBlockProps, AdminUploadVariant, AdminUploadVariantConfig } from '../types';
 
 const DEFAULT_VARIANT: AdminUploadVariant = 'file';
 

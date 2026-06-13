@@ -3,23 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import type { AdminPageModule } from '../types';
-
-interface AdminRolesBlockProps extends Omit<
-  SelectProps<string>,
-  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-> {
-  pluginContext: PluginContext;
-  value?: string | undefined;
-  onChange?: ((value: string) => void) | undefined;
-  disabledValues?: string[] | undefined;
-}
-
-interface AdminRoleRow {
-  roleCode: string;
-  roleName: string;
-  raw: Record<string, unknown>;
-}
+import type { AdminPageModule, AdminRoleRow, AdminRolesBlockProps } from '../types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);

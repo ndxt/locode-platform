@@ -2,16 +2,7 @@ import { App, TreeSelect, type TreeSelectProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { createAdminLocalCache, getAdminPluginContextCacheKey } from '../admin-utils';
-import type { AdminUnitOption, AdminUnitsBlockProps } from '../types';
-
-interface AdminUnitRow {
-  value: string;
-  label: string;
-  unitCode: string;
-  unitName: string;
-  parentUnit: string;
-  raw: Record<string, unknown>;
-}
+import type { AdminUnitOption, AdminUnitRow, AdminUnitsBlockProps } from '../types';
 
 const unitOptionsCache = createAdminLocalCache<AdminUnitRow[]>();
 

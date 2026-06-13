@@ -4,25 +4,7 @@ import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import { createAdminLocalCache, getAdminPluginContextCacheKey } from '../admin-utils';
-import type { AdminPageModule } from '../types';
-
-interface AdminDictsBlockProps extends Omit<
-  SelectProps<string>,
-  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-> {
-  pluginContext: PluginContext;
-  catalogCode: string;
-  topUnit?: string | undefined;
-  value?: string | undefined;
-  onChange?: ((value: string) => void) | undefined;
-  disabledValues?: string[] | undefined;
-}
-
-interface AdminDictionaryOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-}
+import type { AdminDictsBlockProps, AdminDictionaryOption, AdminPageModule } from '../types';
 
 const TENANT_PREFIX_DICT_CODES = new Set(['UT', 'DT', 'RT', 'ST', 'PR', 'RL']);
 

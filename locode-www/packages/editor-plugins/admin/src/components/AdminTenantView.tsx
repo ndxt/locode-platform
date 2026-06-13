@@ -21,6 +21,7 @@ import type {
   AdminPageListData,
   AdminTenantFilters,
   AdminTenantFormValues,
+  AdminTenantDraft,
   AdminTenantRow,
   AdminTenantViewProps,
 } from '../types';
@@ -29,16 +30,12 @@ import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import centitIcon from '../assets/centit_icon.png';
-import '../styles/admin-application-view.css';
+import '../styles/admin-view.css';
 
 const EMPTY_FILTERS: AdminTenantFilters = { tenantName: '' };
 const DEFAULT_PAGE_SIZE = 20;
 const INITIAL_PAGINATION: AdminListPaginationState = { current: 1, pageSize: DEFAULT_PAGE_SIZE };
 
-type AdminTenantDraft = AdminTenantRow & {
-  draftId: string;
-  isNew?: boolean | undefined;
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -960,3 +957,4 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     </section>
   );
 }
+

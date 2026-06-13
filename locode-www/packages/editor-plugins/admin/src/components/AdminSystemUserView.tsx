@@ -82,6 +82,9 @@ import type {
   AdminSystemUserUnitFormValues,
   AdminSystemUserUnitRow,
   AdminSystemUserViewProps,
+  TimedInvokeCacheEntry,
+  UserBootstrapCacheEntry,
+  SortableTableRowProps,
 } from '../types';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 
@@ -102,17 +105,6 @@ const EMPTY_FILTERS: AdminSystemUserFilters = {
   subUnit: false,
 };
 
-type UserBootstrapCacheEntry = {
-  expiresAt: number;
-  promise?: Promise<AdminHostInvokeResult>;
-  result?: AdminHostInvokeResult;
-};
-
-type TimedInvokeCacheEntry = {
-  expiresAt: number;
-  promise?: Promise<AdminHostInvokeResult>;
-  result?: AdminHostInvokeResult;
-};
 
 const userBootstrapInvokeCache = new Map<string, UserBootstrapCacheEntry>();
 const userDetailInvokeCache = new Map<string, TimedInvokeCacheEntry>();
@@ -508,10 +500,6 @@ function buildRolePayload(
 
 function randomPassword(): string {
   return Math.random().toString(36).slice(2, 10);
-}
-
-interface SortableTableRowProps extends HTMLAttributes<HTMLTableRowElement> {
-  'data-row-key': string;
 }
 
 function SortableTableRow({ children, ...props }: SortableTableRowProps) {
@@ -2527,3 +2515,4 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     </section>
   );
 }
+

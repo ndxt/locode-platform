@@ -33,6 +33,7 @@ import type {
   AdminListPaginationState,
   AdminCurrentTenantViewProps,
   AdminTenantAdminFormValues,
+  AdminTenantAdminDraft,
   AdminTenantAdminRow,
   AdminTenantBlankOutFormValues,
   AdminTenantTransferFormValues,
@@ -41,7 +42,7 @@ import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
-import '../styles/admin-current-tenant-view.css';
+import '../styles/admin-view.css';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -162,10 +163,6 @@ const INITIAL_ADMIN_PAGINATION: AdminListPaginationState = {
 
 const NEW_ADMIN_ID = 'tenant-admin-new';
 
-type AdminTenantAdminDraft = AdminTenantAdminFormValues & {
-  id: string;
-  userName?: string | undefined;
-};
 
 export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurrentTenantViewProps) {
   const { message } = App.useApp();
@@ -287,6 +284,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           roleCode: row.roleCode || 'tenantAdmin',
           authParams: splitAuthParams(row.authParams),
           authDesc: row.authDesc,
+          draftId: row.id,
         };
         const nextDraft = { ...draft, ...patch };
         if (patch.roleCode && patch.roleCode !== 'orgAdmin') {
@@ -323,6 +321,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         roleCode: 'tenantAdmin',
         authParams: [],
         authDesc: '',
+        draftId: NEW_ADMIN_ID,
       },
     });
     setActiveEditingAdminId(NEW_ADMIN_ID);
@@ -339,6 +338,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           roleCode: row.roleCode || 'tenantAdmin',
           authParams: splitAuthParams(row.authParams),
           authDesc: row.authDesc,
+          draftId: row.id,
         },
       });
       setActiveEditingAdminId(row.id);
@@ -893,3 +893,5 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     </section>
   );
 }
+
+

@@ -51,7 +51,7 @@ import type {
 } from '../types';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
-import '../styles/admin-personal-settings-view.css';
+import '../styles/admin-view.css';
 
 dayjs.extend(customParseFormat);
 dayjs.locale('zh-cn');

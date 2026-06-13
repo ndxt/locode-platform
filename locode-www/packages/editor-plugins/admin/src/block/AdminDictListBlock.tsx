@@ -4,25 +4,7 @@ import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import { createAdminLocalCache, getAdminPluginContextCacheKey } from '../admin-utils';
-import type { AdminPageModule } from '../types';
-
-interface AdminDictListBlockProps
-  extends Omit<
-    SelectProps<string>,
-    'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-  > {
-  pluginContext: PluginContext;
-  value?: string | undefined;
-  onChange?: ((value: string) => void) | undefined;
-  disabledValues?: string[] | undefined;
-}
-
-interface AdminDictListOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-  raw?: Record<string, unknown> | undefined;
-}
+import type { AdminDictListBlockProps, AdminDictListOption, AdminPageModule } from '../types';
 
 const dictListOptionsCache = createAdminLocalCache<AdminDictListOption[]>();
 

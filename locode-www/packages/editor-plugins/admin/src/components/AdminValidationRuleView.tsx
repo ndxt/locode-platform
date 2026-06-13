@@ -20,6 +20,7 @@ import type {
   AdminValidationRuleDraft,
   AdminValidationRuleFormValues,
   AdminValidationRuleFilters,
+  AdminValidationRuleEditingDraft,
   AdminValidationRuleParameter,
   AdminValidationRuleRow,
   AdminValidationRuleViewProps,
@@ -37,9 +38,6 @@ const INITIAL_PAGINATION: AdminListPaginationState = {
   pageSize: DEFAULT_PAGE_SIZE,
 };
 
-type AdminValidationRuleEditingDraft = AdminValidationRuleDraft & {
-  draftId: string;
-};
 
 const PARAM_TYPES = [
   '日期型',
@@ -990,3 +988,4 @@ export function AdminValidationRuleView({
     </section>
   );
 }
+

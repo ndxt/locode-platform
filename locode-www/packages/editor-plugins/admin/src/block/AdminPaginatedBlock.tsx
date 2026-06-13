@@ -1,15 +1,8 @@
 import type { TablePaginationConfig } from 'antd';
 import { useMemo, type ReactNode } from 'react';
-import type { AdminListPaginationState } from '../types';
+import type { AdminPaginatedBlockProps } from '../types';
 
 const DEFAULT_PAGE_SIZE_OPTIONS = ['10', '20', '50'];
-
-export interface AdminPaginatedBlockProps {
-  paginationState: AdminListPaginationState;
-  total: number;
-  onPageChange: (pagination: AdminListPaginationState) => void;
-  children: (pagination: TablePaginationConfig) => ReactNode;
-}
 
 export function AdminPaginatedBlock({
   paginationState,

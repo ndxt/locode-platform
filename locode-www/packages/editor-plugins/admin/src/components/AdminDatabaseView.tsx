@@ -56,7 +56,7 @@ import type {
   AdminHostAction,
   AdminListPaginationState,
 } from '../types';
-import '../styles/admin-database-view.css';
+import '../styles/admin-view.css';
 
 const DEFAULT_PAGE_SIZE = 20;
 const TABLE_PAGE_SIZE = 20;

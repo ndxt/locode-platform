@@ -1,7 +1,26 @@
-﻿import type { LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
-import type { SelectProps, TreeSelectProps, UploadFile } from 'antd';
+import type { HTMLAttributes, ReactNode } from 'react';
+
+import type {
+  SelectProps,
+  TableColumnsType,
+  TreeProps,
+  TreeSelectProps,
+  UploadFile,
+  UploadProps,
+} from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
+
+export type AdminCopyTextOptions = {
+  value: string;
+};
+
+export type AdminLocalCacheEntry<T> = {
+  expiresAt: number;
+  value?: T | undefined;
+  promise?: Promise<T> | undefined;
+};
 
 export type AdminAuthorizationScope = 'admin' | 'application';
 
@@ -38,6 +57,11 @@ export interface AdminNavigationGroup {
   label: string;
   icon: LucideIcon;
   items: AdminNavigationItem[];
+}
+
+export interface AdminTreeNode extends Record<string, unknown> {
+  key: string;
+  children?: AdminTreeNode[] | undefined;
 }
 
 export type AdminHostAction =
@@ -181,6 +205,83 @@ export interface AdminPageModule {
   boundaryNotes: string[];
 }
 
+export interface AdminPageModuleConfig {
+  businessDomain: AdminPageModule['businessDomain'];
+  hostNamespace: string;
+  capabilityActions: AdminHostAction[];
+  boundaryNotes: string[];
+  primaryKey?: string | undefined;
+  queryFields?: AdminPageQueryField[] | undefined;
+  columns?: AdminPageListColumn[] | undefined;
+}
+
+export interface AdminPaginatedBlockProps {
+  paginationState: AdminListPaginationState;
+  total: number;
+  onPageChange: (pagination: AdminListPaginationState) => void;
+  children: (pagination: import('antd').TablePaginationConfig) => ReactNode;
+}
+
+export interface AdminTreeBlockProps<Row extends object> {
+  columns: TableColumnsType<Row>;
+  treeData: Row[];
+  rowKey: string;
+  loading?: boolean | undefined;
+  selectedKeys?: import('react').Key[] | undefined;
+  draggable?: boolean | undefined;
+  defaultExpandAll?: boolean | undefined;
+  className?: string | undefined;
+  onDrop?: TreeProps<Row>['onDrop'] | undefined;
+  onSelect?: TreeProps<Row>['onSelect'] | undefined;
+  titleRender: NonNullable<TreeProps<Row>['titleRender']>;
+}
+
+export type AdminTableTreeDropPosition = 'before' | 'inside' | 'after';
+
+export interface AdminTableTreeRow<T> {
+  record: T;
+  depth: number;
+  displayOrder: number;
+}
+
+export interface AdminTableTreeBlockProps<T> {
+  className?: string | undefined;
+  columns: AdminTableTreeColumn<T>[];
+  dataSource: T[];
+  disabled?: boolean | undefined;
+  emptyText?: string | undefined;
+  getKey: (record: T) => string;
+  getParentKey: (record: T) => string;
+  getSortValue: (record: T) => number;
+  isTree?: boolean | undefined;
+  loading?: boolean | undefined;
+  onInvalidDrop?: ((reason: 'cycle') => void) | undefined;
+  onReorder?: ((records: T[]) => void | Promise<void>) | undefined;
+  scroll?: { y?: number | string | undefined } | undefined;
+  setParentKey: (record: T, parentKey: string) => T;
+  setSortValue: (record: T, sortValue: number) => T;
+}
+
+export interface AdminTableTreeColumn<T> {
+  align?: 'left' | 'right' | 'center' | undefined;
+  className?: string | undefined;
+  dataIndex?: string | number | readonly (string | number)[] | undefined;
+  ellipsis?: boolean | undefined;
+  key?: import('react').Key | undefined;
+  render?: ((value: unknown, row: AdminTableTreeRow<T>, index: number) => ReactNode) | undefined;
+  title?: ReactNode | (() => ReactNode);
+  width?: number | string | undefined;
+}
+
+export interface AdminTableTreeIndentProps {
+  children: ReactNode;
+  depth: number;
+}
+
+export interface AdminTableTreeDragHandleProps {
+  depth?: number | undefined;
+}
+
 export interface AdminHostInvokeRequest {
   viewId: AdminViewId;
   action: AdminHostAction;
@@ -255,6 +356,11 @@ export interface AdminHostAdapterRegistry {
     request: AdminHostInvokeRequest,
     pageModule: AdminPageModule,
   ) => Promise<AdminHostInvokeResult>;
+}
+
+export interface CreateAdminHostAdapterRegistryOptions {
+  adapters?: AdminHostAdapter[] | undefined;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
 // ---------- Admin Host Invoke Parse Result ----------
@@ -650,6 +756,12 @@ export interface AdminApplicationManagerDraft {
 
 export type AdminApplicationPullResourceType = 'database' | 'dictionary';
 
+export interface AdminWorkbenchViewProps {
+  viewId: AdminViewId;
+  pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
+}
+
 // ---------- Admin Apk View ----------
 
 export interface AdminApkRow {
@@ -747,6 +859,108 @@ export interface AdminCurrentTenantViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+}
+
+export type AdminUploadVariant = 'file' | 'image' | 'avatar';
+
+export interface AdminUploadVariantConfig {
+  accept?: string | undefined;
+  fileType?: string | undefined;
+  maxSizeMb: number;
+  showUploadList: NonNullable<UploadProps['showUploadList']>;
+  triggerLabel: string;
+  uploadKind: 'image' | 'other';
+  useCardStyle: boolean;
+}
+
+export interface AdminUploadBlockProps {
+  fileList: UploadFile[];
+  uploading: boolean;
+  onUpload: (file: File) => Promise<void>;
+  onRemove?: (() => void) | undefined;
+  defaultFile?: UploadFile | undefined;
+  variant?: AdminUploadVariant | undefined;
+  accept?: string | undefined;
+  triggerLabel?: string | undefined;
+  children?: ReactNode;
+  maxSizeMb?: number | undefined;
+}
+
+export interface AdminDatabaseListBlockProps extends Omit<
+  SelectProps<string>,
+  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+> {
+  pluginContext: PluginContext;
+  value?: string | undefined;
+  onChange?: ((value: string) => void) | undefined;
+  disabledValues?: string[] | undefined;
+}
+
+export interface AdminDatabaseOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDictsBlockProps extends Omit<
+  SelectProps<string>,
+  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+> {
+  pluginContext: PluginContext;
+  catalogCode: string;
+  topUnit?: string | undefined;
+  value?: string | undefined;
+  onChange?: ((value: string) => void) | undefined;
+  disabledValues?: string[] | undefined;
+}
+
+export interface AdminDictListBlockProps extends Omit<
+  SelectProps<string>,
+  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+> {
+  pluginContext: PluginContext;
+  value?: string | undefined;
+  onChange?: ((value: string) => void) | undefined;
+  disabledValues?: string[] | undefined;
+}
+
+export interface AdminDictListOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDictionaryOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface AdminRolesBlockProps extends Omit<
+  SelectProps<string>,
+  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+> {
+  pluginContext: PluginContext;
+  value?: string | undefined;
+  onChange?: ((value: string) => void) | undefined;
+  disabledValues?: string[] | undefined;
+}
+
+export interface AdminRoleRow {
+  roleCode: string;
+  roleName: string;
+  raw: Record<string, unknown>;
+}
+
+export interface AdminUnitRow {
+  value: string;
+  label: string;
+  unitCode: string;
+  unitName: string;
+  parentUnit: string;
+  raw: Record<string, unknown>;
 }
 
 // ---------- Admin Tenant View ----------
@@ -1422,4 +1636,100 @@ export interface AdminCalendarViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+}
+
+export type AdminCalendarDayjs = import('dayjs').Dayjs;
+
+export interface AdminCalendarHeaderRenderProps {
+  value: AdminCalendarDayjs;
+  type: 'month' | 'year';
+  onChange: (value: AdminCalendarDayjs) => void;
+  onTypeChange: (value: 'month' | 'year') => void;
+}
+
+export type AdminDeptUnitRelationTabKey = 'basicInfo' | 'unitUsers';
+
+export interface AdminDeptUnitEditingDraft extends AdminDeptUnitRow {
+  draftId: string;
+  isNew?: boolean | undefined;
+}
+
+export interface AdminDeptUnitEditableUserRow extends AdminDeptUnitUserRow {
+  id: string;
+  key: string;
+  userUnitId?: string | undefined;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  userStation?: string | undefined;
+  userStationText?: string | undefined;
+  userRank?: string | undefined;
+  userRankText?: string | undefined;
+  postRank?: string | undefined;
+  userPostText?: string | undefined;
+  relType?: string | undefined;
+  relTypeText?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export type AdminDeptUserRelationTabKey = 'userUnits' | 'userRoles';
+
+export interface AdminTenantAdminDraft extends AdminTenantAdminFormValues {
+  id: string;
+  userName?: string | undefined;
+  draftId: string;
+  isNew?: boolean | undefined;
+}
+
+export type AdminSystemUnitRelationTabKey = 'basicInfo' | 'unitUsers' | 'pendingUsers';
+
+export interface AdminSystemUnitEditingDraft extends AdminSystemUnitRow {
+  id: string;
+  draftId: string;
+  isNew?: boolean | undefined;
+}
+
+export interface AdminSystemUnitInviteQueryRow {
+  id: string;
+  key: string;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  phoneNumber?: string | undefined;
+  emailId?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminTenantDraft extends AdminTenantRow {
+  draftId: string;
+  isNew?: boolean | undefined;
+}
+
+export interface AdminValidationRuleEditingDraft extends AdminValidationRuleDraft {
+  draftId: string;
+  isNew?: boolean | undefined;
+}
+
+export interface AdminSystemUnitBootstrapCacheEntry {
+  expiresAt: number;
+  promise?: Promise<AdminHostInvokeResult> | undefined;
+  result?: AdminHostInvokeResult | undefined;
+}
+
+export interface UserBootstrapCacheEntry {
+  expiresAt: number;
+  promise?: Promise<AdminHostInvokeResult> | undefined;
+  result?: AdminHostInvokeResult | undefined;
+}
+
+export interface TimedInvokeCacheEntry {
+  expiresAt: number;
+  promise?: Promise<AdminHostInvokeResult> | undefined;
+  result?: AdminHostInvokeResult | undefined;
+}
+
+export interface SortableTableRowProps extends HTMLAttributes<HTMLTableRowElement> {
+  'data-row-key': string;
 }

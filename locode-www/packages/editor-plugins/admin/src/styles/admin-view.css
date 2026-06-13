@@ -1,0 +1,832 @@
+.app-catalog-table__logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.app-resource-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.app-resource-section {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-resource-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+}
+
+.app-resource-section__header > span {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.app-pull-modal {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-editor);
+  flex: 1 1 auto;
+}
+
+.admin-calendar-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-calendar-page__calendar-panel,
+.admin-calendar-page__info-panel {
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-calendar-page__calendar {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.admin-calendar-page__calendar .ant-picker-calendar {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.admin-calendar-page__calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 8px 12px 10px;
+  gap: 12px;
+}
+
+.admin-calendar-page__calendar-header-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.admin-calendar-page__calendar-mode-switch {
+  flex: 0 0 auto;
+}
+
+.admin-calendar-page__calendar-mode-switch .ant-radio-button-wrapper {
+  min-width: 0;
+  padding-inline: 12px;
+}
+
+.admin-calendar-page__calendar-header .ant-select-selector {
+  height: 30px !important;
+}
+
+.admin-calendar-page__calendar-header .ant-picker {
+  height: 30px;
+}
+
+.admin-calendar-page__calendar-header .ant-picker-input > input {
+  font-size: 13px;
+}
+
+.admin-calendar-page__calendar-header .ant-select-selection-item,
+.admin-calendar-page__calendar-header .ant-select-selection-placeholder {
+  line-height: 28px !important;
+}
+
+.admin-calendar-page__calendar .ant-picker-panel,
+.admin-calendar-page__calendar .ant-picker-date-panel,
+.admin-calendar-page__calendar .ant-picker-body {
+  display: flex !important;
+  flex: auto;
+  min-height: 0;
+}
+
+.admin-calendar-page__calendar .ant-picker-content {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.admin-calendar-page__calendar .ant-spin,
+.admin-calendar-page__calendar .ant-spin-nested-loading,
+.admin-calendar-page__calendar .ant-spin-container {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.admin-calendar-page__calendar table {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  table-layout: fixed;
+}
+
+.admin-calendar-page__calendar table tbody {
+  display: flex;
+  flex-direction: column;
+  flex: auto;
+}
+
+.admin-calendar-page__calendar table tr {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.admin-calendar-page__calendar table tr th,
+.admin-calendar-page__calendar table tr td {
+  border: 1px solid var(--border-ide);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.admin-calendar-page__calendar .ant-picker-cell-in-view .admin-calendar-view__cell-header * {
+  font-weight: bold;
+}
+
+.admin-calendar-page__calendar .ant-picker-cell-selected {
+  border: 1px solid var(--primary) !important;
+  border-radius: 5px;
+}
+
+.admin-calendar-page__calendar .ant-picker-cell-selected * {
+  color: var(--primary);
+}
+
+.admin-calendar-view__cell {
+  position: relative;
+  height: 100%;
+  padding: 4px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+  cursor: default;
+  overflow: hidden;
+}
+
+.admin-calendar-view__cell:hover {
+  background: var(--hover-bg);
+}
+
+.admin-calendar-view__cell > b {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-style: italic;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  opacity: 0.025;
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
+.admin-calendar-view__cell-header {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 4px;
+}
+
+.admin-calendar-view__cell-header .ant-badge {
+  min-width: 0;
+  margin-right: 4px;
+}
+
+.admin-calendar-view__cell-header > span {
+  flex: 0 0 auto;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.admin-calendar-view__cell-flag {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 20px;
+  color: var(--text-primary);
+  padding: 1px 6px;
+  text-align: left;
+  border-radius: 5px;
+  margin: 0;
+  overflow: visible;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.admin-calendar-page__info-content {
+  gap: 0;
+}
+
+.admin-calendar-page__info-content .ant-descriptions {
+  background: var(--bg-panel);
+}
+
+.admin-calendar-page__info-content .ant-descriptions-item-label {
+  width: 72px;
+}
+
+@media (max-width: 1280px) {
+  .admin-calendar-page__calendar-panel,
+  .admin-calendar-page__info-panel {
+    min-height: 320px;
+  }
+}
+
+.admin-current-tenant-page__loading {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-current-tenant-page__alert {
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #dc2626;
+  font-size: 13px;
+}
+
+.admin-current-tenant-page__profile-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.admin-current-tenant-page__profile-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: center;
+}
+
+.admin-current-tenant-page__profile-head-text {
+  text-align: center;
+}
+
+.admin-current-tenant-page__name {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-current-tenant-page__profile-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-current-tenant-page__profile-content {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.admin-current-tenant-page__profile-desc {
+  min-width: 0;
+  width: 100%;
+}
+
+.admin-current-tenant-page__profile-desc :where(.ant-descriptions-item-label) {
+  width: 88px;
+  white-space: nowrap;
+}
+
+.admin-current-tenant-page__actions {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 1280px) {
+  .resizable-split-pane {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .admin-current-tenant-page__profile-main {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .admin-current-tenant-page__profile-side {
+    width: 144px;
+    flex-shrink: 0;
+  }
+
+  .admin-current-tenant-page__profile-content {
+    width: auto;
+  }
+
+  .admin-current-tenant-page__actions {
+    justify-content: flex-start;
+  }
+}
+
+.admin-database-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-database-page__right {
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-database-page__filters {
+  margin-bottom: 10px;
+}
+
+.admin-database-page__filters > :not(.admin-params__actions) {
+  min-width: 180px;
+}
+
+.admin-database-page__table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-database-page__table-row--active > td {
+  background: rgba(22, 119, 255, 0.06) !important;
+}
+
+.admin-database-page__table .ant-form-item,
+.admin-database-page__metadata .ant-form-item {
+  margin-bottom: 0;
+}
+
+.admin-database-page__right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-database-page__summary-bar {
+  flex: 0 0 auto;
+  min-height: 42px;
+  border-bottom: 1px solid var(--border-ide);
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-database-page__summary-line {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-database-page__summary-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 720;
+}
+
+.admin-database-page__summary-type {
+  flex: none;
+  border: 1px solid var(--border-ide);
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.admin-database-page__summary-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-database-page__summary-tools {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.admin-database-page__form {
+  --admin-database-control-bg: rgba(37, 99, 235, 0.03);
+  --admin-database-control-bg-readonly: rgba(37, 99, 235, 0.04);
+  --admin-database-control-border: var(--border-ide);
+  --admin-database-control-radius: 6px;
+  flex: none;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.admin-database-page__form .ant-form-item {
+  margin-bottom: 0;
+}
+
+.admin-database-page__form .ant-form-item-label {
+  padding-bottom: 4px;
+}
+
+.admin-database-page__form .ant-form-item-label > label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 18px;
+}
+
+.admin-database-page__form--readonly .ant-form-item-label > label.ant-form-item-required::before,
+.admin-database-page__form--readonly
+  .ant-form-item-label
+  > label.ant-form-item-required:not(.ant-form-item-required-mark-optional)::before {
+  display: none;
+}
+
+.admin-database-page__form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.admin-database-page__form-item--wide {
+  grid-column: span 2;
+}
+
+.admin-database-page__control,
+.admin-database-page__control.ant-input,
+.admin-database-page__control.ant-input-affix-wrapper,
+.admin-database-page__control.ant-input-password,
+.admin-database-page__control.ant-select {
+  width: 100%;
+  min-height: 28px;
+  border-color: var(--admin-database-control-border);
+  border-radius: var(--admin-database-control-radius);
+  background: var(--admin-database-control-bg);
+  font-size: 12px;
+}
+
+.admin-database-page__control--readonly,
+.admin-database-page__control--readonly.ant-input,
+.admin-database-page__control--readonly.ant-input-affix-wrapper,
+.admin-database-page__control--readonly.ant-input-password {
+  cursor: default;
+  background: var(--admin-database-control-bg-readonly);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+.admin-database-page__control--textarea {
+  min-height: 56px;
+}
+
+.admin-database-page__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-database-page__metadata-title {
+  height: 32px;
+  border: 0;
+  padding: 0;
+}
+
+.admin-database-page__selection-hint,
+.admin-database-page__batch-target {
+  margin-bottom: 10px;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 12px;
+}
+
+.admin-database-page__soap-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-database-page__soap-modal-text {
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 12px;
+}
+
+.admin-database-page__soap-modal-url {
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-ide);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  word-break: break-all;
+}
+
+.admin-database-page__designer-modal .ant-modal-body {
+  padding-top: 12px;
+}
+
+.admin-database-page__designer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-database-page__designer-form .ant-form-item {
+  margin-bottom: 12px;
+}
+
+.admin-database-page__designer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.admin-database-page__batch-switches {
+  display: flex;
+  gap: 16px;
+}
+
+.admin-database-page__relation-panel,
+.admin-database-page__relation-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-database-page__rollback-form .ant-form-item {
+  margin-bottom: 12px;
+}
+
+.admin-database-page__rollback-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.admin-database-page__rollback-loading {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.admin-dictionary-detail-table__status-cell {
+  text-align: center;
+}
+
+.admin-dictionary-detail-table__status-value {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-dictionary-detail-toolbar {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.admin-dictionary-detail-toolbar > span {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.admin-dictionary-detail-toolbar .ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+}
+
+.dictionary-hidden-file-input {
+  display: none;
+}
+
+.personal-settings-page__right {
+  overflow-y: auto !important;
+  padding: 20px;
+  gap: 10px;
+}
+
+.personal-settings-page__profile-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.personal-settings-page__profile-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: center;
+}
+
+.personal-settings-page__profile-head-text {
+  text-align: center;
+}
+
+.personal-settings-page__name {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.personal-settings-page__profile-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.personal-settings-page__profile-content {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.personal-settings-page__profile-desc {
+  min-width: 0;
+  width: 100%;
+}
+
+.personal-settings-page__profile-desc :where(.ant-descriptions-item-label) {
+  width: 70px;
+  white-space: nowrap;
+}
+
+.personal-settings-page__actions {
+  margin-top: 16px;
+  gap: 10px;
+  justify-content: flex-end;
+  display: flex;
+}
+
+.personal-settings-page__loading {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.personal-settings-page__tenant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.personal-settings-page__tenant-item .ant-card-body {
+  padding: 14px;
+}
+
+.personal-settings-page__tenant-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.personal-settings-page__tenant-desc {
+  margin-top: 6px;
+  min-height: 40px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.personal-settings-page__tenant-actions {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.personal-settings-page__login-table.ant-table-wrapper {
+  display: block;
+  flex: none;
+  height: auto;
+  overflow: visible;
+}
+
+.personal-settings-page__login-table.admin-table--compact {
+  flex: none !important;
+  height: auto;
+}
+
+.personal-settings-page__login-table :where(.ant-spin-nested-loading),
+.personal-settings-page__login-table :where(.ant-spin) {
+  display: block;
+  flex: none !important;
+  height: auto;
+  overflow: visible;
+}
+
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-content),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-spin-container),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-container),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-body) {
+  display: block;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+@media (max-width: 1280px) {
+  .personal-settings-page__profile-main {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .personal-settings-page__profile-side {
+    width: 144px;
+    flex-shrink: 0;
+  }
+
+  .personal-settings-page__profile-content {
+    width: auto;
+  }
+
+  .personal-settings-page__actions {
+    justify-content: flex-start;
+  }
+}
+
+.admin-system-log-page__batch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.admin-system-log-page__batch-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 15px;
+}

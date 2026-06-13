@@ -1,7 +1,8 @@
-﻿import type {
+import type {
   AdminHostAction,
   AdminPageCapability,
   AdminPageListColumn,
+  AdminPageModuleConfig,
   AdminPageModule,
   AdminPageQueryField,
   AdminPageTableLayout,
@@ -607,16 +608,6 @@ const APPLICATION_BOUNDARY_NOTES = [
   '应用鉴权与后台鉴权在页面模块上显式区分。',
 ];
 
-interface AdminPageModuleConfig {
-  businessDomain: AdminPageModule['businessDomain'];
-  hostNamespace: string;
-  capabilityActions: AdminHostAction[];
-  boundaryNotes: string[];
-  primaryKey?: string | undefined;
-  queryFields?: AdminPageQueryField[] | undefined;
-  columns?: AdminPageListColumn[] | undefined;
-}
-
 function pickCapabilities(actions: AdminHostAction[]): AdminPageCapability[] {
   return actions.map((action) => CAPABILITIES[action]);
 }
@@ -971,3 +962,4 @@ export function listAdminPageModules(): AdminPageModule[] {
     group.items.map((item) => getAdminPageModule(item.id)).filter(Boolean),
   ) as AdminPageModule[];
 }
+

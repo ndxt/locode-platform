@@ -36,7 +36,7 @@ import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import centitIcon from '../assets/centit_icon.png';
-import '../styles/admin-application-view.css';
+import '../styles/admin-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
 const DEFAULT_PAGE_SIZE = 20;

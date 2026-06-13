@@ -6,7 +6,7 @@ import {
   findAdminNavigationItem,
 } from '../admin-navigation';
 import { canAccessAdminView } from '../admin-permissions';
-import type { AdminHostRuntimeContext, AdminViewId } from '../types';
+import type { AdminHostRuntimeContext, AdminViewId, AdminWorkbenchViewProps } from '../types';
 import { AdminApplicationView } from './AdminApplicationView';
 import { AdminApkView } from './AdminApkView';
 import { AdminCalendarView } from './AdminCalendarView';
@@ -22,12 +22,6 @@ import { AdminSystemUnitView } from './AdminSystemUnitView';
 import { AdminSystemUserView } from './AdminSystemUserView';
 import { AdminTenantView } from './AdminTenantView';
 import { AdminValidationRuleView } from './AdminValidationRuleView';
-
-interface AdminWorkbenchViewProps {
-  viewId: AdminViewId;
-  pluginContext: PluginContext;
-  runtimeContext?: AdminHostRuntimeContext | undefined;
-}
 
 export function AdminWorkbenchView({
   viewId,

@@ -27,7 +27,7 @@ import type {
   AdminSystemLogRow,
   AdminSystemLogViewProps,
 } from '../types';
-import '../styles/admin-system-log-view.css';
+import '../styles/admin-view.css';
 
 const LOG_LEVEL_OPTIONS = [
   { label: '全部', value: '' },

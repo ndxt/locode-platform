@@ -16,7 +16,7 @@ import { invokeAdminHostAction } from '../admin-host';
 import { buildTree, findTreeNode, searchTree } from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminRolesBlock } from '../block/AdminRolesBlock';
-import { AdminTableTreeBlock } from '../block/AdminTableTreeBlock';
+import { AdminTreeBlock } from '../block/AdminTreeBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import type {
   AdminDeptUserRoleFormValues,
@@ -25,11 +25,11 @@ import type {
   AdminDeptUserTreeRow,
   AdminDeptUserUnitFormValues,
   AdminDeptUserUnitRow,
+  AdminDeptUserRelationTabKey as RelationTabKey,
   AdminDeptUserViewProps,
   AdminHostAction,
 } from '../types';
 
-type RelationTabKey = 'userUnits' | 'userRoles';
 const NEW_UNIT_KEY = '__new_unit__';
 const NEW_ROLE_KEY = '__new_role__';
 
@@ -339,18 +339,18 @@ function UnitTreeTitle({
     node.nodeType === 'user' ? node.loginName || node.userCode : node.unitCode || node.id;
   return (
     <div
-      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
+      className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
       }}
     >
-      <div className="admin-table-tree__title-main">
-        <span className="admin-table-tree__name">{name || '-'}</span>
+      <div className="admin-tree__title-main">
+        <span className="admin-tree__name">{name || '-'}</span>
       </div>
-      <span className="admin-table-tree__code">{code || '-'}</span>
-      <span className="admin-table-tree__code">{node.nodeType === 'unit' ? '机构' : '用户'}</span>
-      <span className="admin-table-tree__status">
+      <span className="admin-tree__code">{code || '-'}</span>
+      <span className="admin-tree__code">{node.nodeType === 'unit' ? '机构' : '用户'}</span>
+      <span className="admin-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
     </div>
@@ -1279,7 +1279,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             </div>
           </div>
 
-          <AdminTableTreeBlock<AdminDeptUserTreeRow>
+          <AdminTreeBlock<AdminDeptUserTreeRow>
             columns={treeColumns}
             rowKey="key"
             loading={treeLoading}
@@ -1475,3 +1475,4 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     </section>
   );
 }
+

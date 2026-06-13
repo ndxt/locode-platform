@@ -13,25 +13,18 @@ import {
   Spin,
 } from 'antd';
 import dayjs from 'dayjs';
-import type { Dayjs } from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
+  AdminCalendarDayjs,
   AdminCalendarFlag,
   AdminCalendarFlagFormValues,
+  AdminCalendarHeaderRenderProps,
   AdminCalendarViewProps,
   AdminHostAction,
 } from '../types';
-import '../styles/admin-calendar-view.css';
-
-type CalendarDayjs = Dayjs;
-type CalendarHeaderRenderProps = {
-  value: CalendarDayjs;
-  type: 'month' | 'year';
-  onChange: (value: CalendarDayjs) => void;
-  onTypeChange: (value: 'month' | 'year') => void;
-};
+import '../styles/admin-view.css';
 
 const DAY_TYPE_OPTIONS = [
   { value: 'C', label: '正常上班' },
@@ -75,7 +68,7 @@ function extractFlags(value: unknown): AdminCalendarFlag[] {
   return [];
 }
 
-function normalDayType(current: CalendarDayjs): { status: 'success' | 'warning'; dayType: string } {
+function normalDayType(current: AdminCalendarDayjs): { status: 'success' | 'warning'; dayType: string } {
   return [6, 0].includes(current.day())
     ? { status: 'success', dayType: '休' }
     : { status: 'warning', dayType: '班' };
@@ -99,7 +92,7 @@ function SetFlagModal({
   onSubmit,
 }: {
   open: boolean;
-  current: CalendarDayjs | null;
+  current: AdminCalendarDayjs | null;
   onClose: () => void;
   onSubmit: (values: AdminCalendarFlagFormValues) => Promise<boolean>;
 }) {
@@ -176,7 +169,7 @@ export function AdminCalendarView({
   const [flags, setFlags] = useState<AdminCalendarFlag[]>([]);
   const [loading, setLoading] = useState(false);
   const [flagModalOpen, setFlagModalOpen] = useState(false);
-  const [flagTarget, setFlagTarget] = useState<CalendarDayjs | null>(null);
+  const [flagTarget, setFlagTarget] = useState<AdminCalendarDayjs | null>(null);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const calendarHeaderRef = useRef<HTMLDivElement | null>(null);
@@ -210,7 +203,7 @@ export function AdminCalendarView({
   );
 
   const loadMonth = useCallback(
-    async (target: Dayjs, force = false) => {
+    async (target: AdminCalendarDayjs, force = false) => {
       const requestKey = target.format('YYYY-MM');
       if (
         !force &&
@@ -247,13 +240,13 @@ export function AdminCalendarView({
   );
 
   const getFlag = useCallback(
-    (current: CalendarDayjs): AdminCalendarFlag | undefined =>
+    (current: AdminCalendarDayjs): AdminCalendarFlag | undefined =>
       flags.find((item) => item.workDay === current.format('YYYYMMDD')),
     [flags],
   );
 
   const handleRemoveFlag = useCallback(
-    async (current: CalendarDayjs) => {
+    async (current: AdminCalendarDayjs) => {
       const item = getFlag(current);
       if (!item) return;
       const result = await invoke('delete', {
@@ -291,11 +284,11 @@ export function AdminCalendarView({
     void loadMonth(currentMonth);
   }, [currentMonth, loadMonth]);
 
-  const handleSelectDate = useCallback((value: CalendarDayjs) => {
+  const handleSelectDate = useCallback((value: AdminCalendarDayjs) => {
     setSelectedDate(value);
   }, []);
 
-  const handlePanelChange = useCallback((value: CalendarDayjs) => {
+  const handlePanelChange = useCallback((value: AdminCalendarDayjs) => {
     setCurrentMonth(value);
     setSelectedDate(value);
   }, []);
@@ -309,13 +302,13 @@ export function AdminCalendarView({
     };
   }, [flags, selectedDate]);
 
-  const openFlagModal = useCallback((current: CalendarDayjs) => {
+  const openFlagModal = useCallback((current: AdminCalendarDayjs) => {
     setFlagTarget(current);
     setFlagModalOpen(true);
   }, []);
 
   const renderDateCell = useCallback(
-    (current: CalendarDayjs) => {
+    (current: AdminCalendarDayjs) => {
       const data = getFlag(current);
       const day = normalDayType(current);
 
@@ -376,7 +369,7 @@ export function AdminCalendarView({
   );
 
   const renderCalendarHeader = useCallback(
-    ({ value, type, onChange, onTypeChange }: CalendarHeaderRenderProps) => {
+    ({ value, type, onChange, onTypeChange }: AdminCalendarHeaderRenderProps) => {
       return (
         <div className="admin-calendar-page__calendar-header" ref={calendarHeaderRef}>
           <div className="admin-calendar-page__calendar-header-main">
@@ -480,3 +473,6 @@ export function AdminCalendarView({
     </section>
   );
 }
+
+
+

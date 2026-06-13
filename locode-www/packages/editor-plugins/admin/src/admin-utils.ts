@@ -1,9 +1,7 @@
 import { message } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 
-type AdminCopyTextOptions = {
-  value: string;
-};
+import type { AdminCopyTextOptions, AdminLocalCacheEntry, AdminTreeNode } from './types';
 
 export const ADMIN_COPY_UNSUPPORTED_MESSAGE = '当前环境不支持复制。';
 
@@ -26,12 +24,6 @@ export async function copyAdminText({ value }: AdminCopyTextOptions): Promise<bo
 }
 
 export const ADMIN_LOCAL_CACHE_TTL_MS = 5 * 60 * 1000;
-
-type AdminLocalCacheEntry<T> = {
-  expiresAt: number;
-  value?: T | undefined;
-  promise?: Promise<T> | undefined;
-};
 
 export type AdminLocalCache<T> = {
   getOrLoad: (key: string, loader: () => Promise<T>) => Promise<T>;
@@ -102,11 +94,6 @@ export function getAdminPluginContextCacheKey(pluginContext: PluginContext): str
       .filter(Boolean)
       .join(':') || 'default'
   );
-}
-
-export interface AdminTreeNode extends Record<string, unknown> {
-  key: string;
-  children?: AdminTreeNode[] | undefined;
 }
 
 function cloneNode<T extends AdminTreeNode>(node: T, childrenKey: string): T {

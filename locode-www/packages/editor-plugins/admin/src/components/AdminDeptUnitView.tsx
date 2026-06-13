@@ -24,11 +24,14 @@ import {
   searchTree,
 } from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
-import { AdminTableTreeBlock } from '../block/AdminTableTreeBlock';
+import { AdminTreeBlock } from '../block/AdminTreeBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import type {
   AdminDeptUnitFormValues,
+  AdminDeptUnitEditingDraft,
+  AdminDeptUnitEditableUserRow,
+  AdminDeptUnitRelationTabKey as RelationTabKey,
   AdminDeptUnitRow,
   AdminDeptUnitUserFormValues,
   AdminDeptUnitUserRow,
@@ -49,19 +52,6 @@ const INITIAL_RELATION_PAGINATION: AdminListPaginationState = {
   pageSize: RELATION_PAGE_SIZE,
 };
 
-type RelationTabKey = 'basicInfo' | 'unitUsers';
-
-type AdminDeptUnitEditingDraft = AdminDeptUnitRow & {
-  draftId: string;
-  isNew?: boolean | undefined;
-};
-
-type AdminDeptUnitEditableUserRow = AdminDeptUnitUserRow & {
-  userStation?: string | undefined;
-  userRank?: string | undefined;
-  postRank?: string | undefined;
-  relType?: string | undefined;
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -461,14 +451,14 @@ function UnitTreeTitle({
   const status = formatUnitStatus(node.unitStatus);
   return (
     <div
-      className={`admin-table-tree__title${selected ? ' admin-table-tree__title--selected' : ''}`}
+      className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}
     >
-      <div className="admin-table-tree__title-main">
-        <span className="admin-table-tree__name" title={node.unitName || node.unitCode || '-'}>
+      <div className="admin-tree__title-main">
+        <span className="admin-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
         </span>
       </div>
-      <span className="admin-table-tree__code">
+      <span className="admin-tree__code">
         <span className="admin-list-code-cell">
           <span className="admin-list-code-text" title={node.unitCode || '-'}>
             {node.unitCode || '-'}
@@ -488,11 +478,11 @@ function UnitTreeTitle({
           ) : null}
         </span>
       </span>
-      <span className="admin-table-tree__status">
+      <span className="admin-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
       <div
-        className="admin-table__actions admin-table-tree__actions"
+        className="admin-table__actions admin-tree__actions"
         onClick={(event) => event.stopPropagation()}
       >
         <Tooltip title="新建子机构">
@@ -1541,7 +1531,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             </div>
           </div>
 
-          <AdminTableTreeBlock<AdminDeptUnitRow>
+          <AdminTreeBlock<AdminDeptUnitRow>
             columns={unitTreeHeaderColumns}
             rowKey="unitCode"
             loading={treeLoading}
@@ -1842,3 +1832,4 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     </section>
   );
 }
+
