@@ -67,6 +67,9 @@ public class ModuleManagerImpl implements ModuleManager {
         dbModuleInfo.setIsInToolbar(moduleInfo.getIsInToolbar());
         dbModuleInfo.setOrderInd(moduleInfo.getOrderInd());
         dbModuleInfo.setIconUri(moduleInfo.getIconUri());
+        if (moduleInfo.getModuleConfig() != null) {
+            dbModuleInfo.setModuleConfig(moduleInfo.getModuleConfig());
+        }
         dbModuleInfo.setLastUpdator(currentUser.getUserCode());
         dbModuleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         moduleInfoDao.updateModuleInfo(dbModuleInfo);

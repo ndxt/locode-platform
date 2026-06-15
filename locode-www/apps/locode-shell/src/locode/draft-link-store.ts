@@ -14,6 +14,8 @@ export interface LocodeDraftLink {
   syncStatus: LocodeDraftSyncStatus;
   lastSyncedDigest?: string | undefined;
   lastPublishedDigest?: string | undefined;
+  lastRemoteUpdateTime?: string | undefined;
+  lastRemoteUpdatedAt?: number | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
 }
@@ -81,6 +83,12 @@ function normalizeLink(link: StoredLocodeDraftLink | undefined): LocodeDraftLink
     syncStatus: link.syncStatus,
     ...(link.lastSyncedDigest ? { lastSyncedDigest: link.lastSyncedDigest } : {}),
     ...(link.lastPublishedDigest ? { lastPublishedDigest: link.lastPublishedDigest } : {}),
+    ...(typeof link.lastRemoteUpdateTime === 'string' && link.lastRemoteUpdateTime.trim()
+      ? { lastRemoteUpdateTime: link.lastRemoteUpdateTime.trim() }
+      : {}),
+    ...(typeof link.lastRemoteUpdatedAt === 'number' && Number.isFinite(link.lastRemoteUpdatedAt)
+      ? { lastRemoteUpdatedAt: link.lastRemoteUpdatedAt }
+      : {}),
     ...(link.createdAt ? { createdAt: link.createdAt } : {}),
     ...(link.updatedAt ? { updatedAt: link.updatedAt } : {}),
   };
@@ -91,32 +99,23 @@ export async function loadLocodeDraftLink(
   fileId: string,
 ): Promise<LocodeDraftLink | undefined> {
   const db = await openDB();
-  const stored = await tx<StoredLocodeDraftLink | undefined>(
-    db,
-    'readonly',
-    (store) => store.get(createKey(projectId, fileId)),
+  const stored = await tx<StoredLocodeDraftLink | undefined>(db, 'readonly', (store) =>
+    store.get(createKey(projectId, fileId)),
   );
   return normalizeLink(stored);
 }
 
 export async function saveLocodeDraftLink(link: LocodeDraftLink): Promise<void> {
   const db = await openDB();
-  await tx<IDBValidKey>(
-    db,
-    'readwrite',
-    (store) =>
-      store.put({
-        key: createKey(link.projectId, link.fileId),
-        ...link,
-      } satisfies StoredLocodeDraftLink),
+  await tx<IDBValidKey>(db, 'readwrite', (store) =>
+    store.put({
+      key: createKey(link.projectId, link.fileId),
+      ...link,
+    } satisfies StoredLocodeDraftLink),
   );
 }
 
 export async function removeLocodeDraftLink(projectId: string, fileId: string): Promise<void> {
   const db = await openDB();
-  await tx<undefined>(
-    db,
-    'readwrite',
-    (store) => store.delete(createKey(projectId, fileId)),
-  );
+  await tx<undefined>(db, 'readwrite', (store) => store.delete(createKey(projectId, fileId)));
 }
