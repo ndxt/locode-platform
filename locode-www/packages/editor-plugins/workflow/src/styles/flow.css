@@ -230,6 +230,32 @@
   line-height: 1.5;
 }
 
+.flow-multi-selection-panel__delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-top: 12px;
+  padding: 0 10px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 6px;
+  background: #fff;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.flow-multi-selection-panel__delete:hover:not(:disabled) {
+  border-color: rgba(220, 38, 38, 0.65);
+  background: #fef2f2;
+}
+
+.flow-multi-selection-panel__delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .flow-node-selector {
   position: fixed;
   z-index: 1000;

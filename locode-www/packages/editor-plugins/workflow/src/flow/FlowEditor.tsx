@@ -31,7 +31,7 @@ import {
   getFlowCreateInstanceContextWarning,
   getFlowSaveBlockReason,
 } from '../flow-save-validation';
-import { areFlowSelectionsEqual } from '../flow-selection';
+import { areFlowSelectionsEqual, deleteFlowSelectedNodes } from '../flow-selection';
 import {
   buildFlowBranchEdgeDefaults,
   buildFlowBranchRouteHandleId,
@@ -412,6 +412,29 @@ export function FlowEditor({
       persistDocument(buildDocument(nextNodes, nextEdges, history.document.attrs));
     },
     [buildDocument, history.document.attrs, persistDocument],
+  );
+
+  const handleSelectedNodesDelete = useCallback(
+    (nodeIds: readonly string[]) => {
+      if (effectiveReadOnly) {
+        return;
+      }
+      const result = deleteFlowSelectedNodes({
+        nodes: nodesRef.current,
+        edges: edgesRef.current,
+        selectedNodeIds: nodeIds,
+      });
+      if (result.deletedNodeIds.length === 0) {
+        return;
+      }
+      nodesRef.current = result.nodes;
+      edgesRef.current = result.edges;
+      setNodes(result.nodes);
+      setEdges(result.edges);
+      setSelectedElement({ kind: 'document' });
+      persistDocument(buildDocument(result.nodes, result.edges, history.document.attrs));
+    },
+    [buildDocument, effectiveReadOnly, history.document.attrs, persistDocument],
   );
 
   const handleAttrsChange = useCallback(
@@ -944,6 +967,7 @@ export function FlowEditor({
       onEdgePropertiesChange: handleEdgePropertiesChange,
       onStageChange: handleStageChange,
       onStageDelete: handleStageDelete,
+      onSelectedNodesDelete: handleSelectedNodesDelete,
       onBranchRouteAdd: handleBranchRouteAdd,
       onBranchRouteRemove: handleBranchRouteRemove,
     });
@@ -958,6 +982,7 @@ export function FlowEditor({
     handleExportFlowImage,
     handleExportFlowJson,
     handleNodePropertiesChange,
+    handleSelectedNodesDelete,
     handleStageChange,
     handleStageDelete,
     history.document,
