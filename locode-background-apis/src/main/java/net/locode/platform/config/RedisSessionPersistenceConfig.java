@@ -31,7 +31,6 @@ public class RedisSessionPersistenceConfig {
         return new SmartHttpSessionResolver(
                 sessionConfig.isCookieFist(),
                 sessionConfig.getCookiePath(),
-                sessionConfig.isAddAccessToken(),
                 sessionConfig.isCookieHttpOnly(),
                 sessionConfig.isCookieSecure(),
                 sessionConfig.getCookieSameSite());

@@ -18,7 +18,6 @@ public abstract class LoginInfoUtil {
                 ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE : loginSource);
         logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE);
         logInfo.setAuthLevel(1);
-        logInfo.setAccessToken(request.getSession().getId());
         logInfo.setTopUnit(topUnit);
         logInfo.setApplicationId(applicationId);
         logInfo.setLoginIp(WebOptUtils.getRequestAddr(request));

@@ -1,6 +1,5 @@
 package net.locode.platform.framework.session;
 
-import com.centit.support.algorithm.CollectionsOpt;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -14,26 +13,16 @@ import java.util.List;
 
 /**
  * Http request/response 映射 session 策略
- * 同时支持cookie和header的session映射策略
+ * 同时支持 Cookie 和 Header（x-auth-token）两种方式，不支持 URL 参数（防止 token 泄露到日志和浏览器历史）
  */
 public class SmartHttpSessionResolver implements HttpSessionIdResolver {
 
-    private final CookieHttpSessionIdResolver browser;//= new CookieHttpSessionStrategy();
-    private final HeaderHttpSessionIdResolver api; // = new HeaderHttpSessionStrategy();
+    private final CookieHttpSessionIdResolver browser;
+    private final HeaderHttpSessionIdResolver api;
 
     private final boolean cookieFirst;
-    private final boolean addAccessToken;
 
-    public List<String> resolveAccessTokenSessionId(HttpServletRequest request) {
-        if(addAccessToken) {
-            String sessionId = request.getParameter(ConstValueRepo.SESSION_ID_TOKEN);
-            if(StringUtils.isNotBlank(sessionId))
-                return CollectionsOpt.createList(sessionId);
-        }
-        return CollectionsOpt.createList();
-    }
-
-    public SmartHttpSessionResolver(boolean cookieFirst, String cookiePath, boolean addAccessToken,
+    public SmartHttpSessionResolver(boolean cookieFirst, String cookiePath,
                                     boolean httpOnly, boolean secure, String sameSite) {
         DefaultCookieSerializer cookieSerializer = new DefaultCookieSerializer();
         cookieSerializer.setCookiePath(cookiePath);
@@ -46,7 +35,6 @@ public class SmartHttpSessionResolver implements HttpSessionIdResolver {
         browser.setCookieSerializer(cookieSerializer);
         api = new HeaderHttpSessionIdResolver(ConstValueRepo.SESSION_ID_TOKEN);
         this.cookieFirst = cookieFirst;
-        this.addAccessToken = addAccessToken;
     }
 
     /**
@@ -62,15 +50,9 @@ public class SmartHttpSessionResolver implements HttpSessionIdResolver {
             List<String> sessionIds = browser.resolveSessionIds(request);
             if(sessionIds!=null && !sessionIds.isEmpty())
                 return sessionIds;
-            sessionIds = api.resolveSessionIds(request);
-            if(sessionIds!=null && !sessionIds.isEmpty())
-                return sessionIds;
-            return resolveAccessTokenSessionId(request);
+            return api.resolveSessionIds(request);
         }else {
             List<String> sessionIds = api.resolveSessionIds(request);
-            if(sessionIds!=null && !sessionIds.isEmpty())
-                return sessionIds;
-            sessionIds = resolveAccessTokenSessionId(request);
             if(sessionIds!=null && !sessionIds.isEmpty())
                 return sessionIds;
             return browser.resolveSessionIds(request);

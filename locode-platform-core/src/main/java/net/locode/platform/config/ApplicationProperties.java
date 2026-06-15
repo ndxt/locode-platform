@@ -73,7 +73,6 @@ public class ApplicationProperties {
     public static class SessionConfig{
         private boolean cookieFist;
         private String cookiePath;
-        private boolean addAccessToken;
         private int webMaxConcurrentLogin;
         private int mobileMaxConcurrentLogin;
         private String exceedStrategy = "kick-oldest"; // 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
@@ -85,7 +84,6 @@ public class ApplicationProperties {
         public SessionConfig(){
             cookieFist = false;
             cookiePath = "/";
-            addAccessToken = true;
             webMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
             mobileMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
             exceedStrategy = "kick-oldest";
