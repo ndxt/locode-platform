@@ -627,6 +627,17 @@ export function createLocodeAdminCommandBindings({
         body: payload,
       });
     },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.setTableField]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/meta/column/${encodeURIComponent(String(p.tableId ?? ''))}/${encodeURIComponent(String(p.columnName ?? ''))}`,
+        {
+          method: 'PUT',
+          body: payload,
+        },
+      );
+    },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableField]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/res/meta/batchUpdateColumn', {
@@ -640,6 +651,24 @@ export function createLocodeAdminCommandBindings({
         method: 'PUT',
         body: payload,
       });
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.getMetaTable]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/meta/table/${encodeURIComponent(String(p.tableId ?? ''))}`,
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.setMetaTable]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/res/meta/table/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        {
+          method: 'PUT',
+          body: payload,
+        },
+      );
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTableFields]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };

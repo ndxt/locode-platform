@@ -43,8 +43,11 @@ export const LOCODE_ADMIN_DATABASE_COMMAND_IDS = {
   updateTableColumnsFromSql: 'locode.admin.database.updateTableColumnsFromSql',
   batchUpdateTableAttrs: 'locode.admin.database.batchUpdateTableAttrs',
   batchCreateTableColumn: 'locode.admin.database.batchCreateTableColumn',
+  setTableField: 'locode.admin.database.setTableField',
   batchUpdateTableField: 'locode.admin.database.batchUpdateTableField',
   batchRemoveTableField: 'locode.admin.database.batchRemoveTableField',
+  getMetaTable: 'locode.admin.database.getMetaTable',
+  setMetaTable: 'locode.admin.database.setMetaTable',
   listTableFields: 'locode.admin.database.listTableFields',
   listTableRelations: 'locode.admin.database.listTableRelations',
   createTableRelation: 'locode.admin.database.createTableRelation',
@@ -77,8 +80,11 @@ function supportsDatabaseAction(context: AdminHostAdapterContext): boolean {
       'updateTableColumnsFromSql',
       'batchUpdateTableAttrs',
       'batchCreateTableColumn',
+      'setTableField',
       'batchUpdateTableField',
       'batchRemoveTableField',
+      'getMetaTable',
+      'setMetaTable',
       'listTableFields',
       'listTableRelations',
       'createTableRelation',
@@ -193,10 +199,10 @@ export function createLocodeDatabaseAdminHostAdapter({
               data: buildListData(pageModule, request, runtimeContext, result),
             };
           }
-          const payload = await executeCommand(
-            LOCODE_ADMIN_DATABASE_COMMAND_IDS.list,
-            { ...buildListQuery(params), topUnit },
-          );
+          const payload = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.list, {
+            ...buildListQuery(params),
+            topUnit,
+          });
           const result = normalizeDatabaseListResult(payload);
           result.rows = result.rows.map(normalizeDatabaseRow).filter(Boolean) as Record<
             string,
@@ -325,6 +331,7 @@ export function createLocodeDatabaseAdminHostAdapter({
 
         case 'batchUpdateTableAttrs':
         case 'batchCreateTableColumn':
+        case 'setTableField':
         case 'batchUpdateTableField':
         case 'batchRemoveTableField': {
           const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
@@ -332,6 +339,7 @@ export function createLocodeDatabaseAdminHostAdapter({
           const commandMap = {
             batchUpdateTableAttrs: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchUpdateTableAttrs,
             batchCreateTableColumn: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchCreateTableColumn,
+            setTableField: LOCODE_ADMIN_DATABASE_COMMAND_IDS.setTableField,
             batchUpdateTableField: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchUpdateTableField,
             batchRemoveTableField: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchRemoveTableField,
           } as const;
@@ -341,6 +349,28 @@ export function createLocodeDatabaseAdminHostAdapter({
             ...record,
           });
           return { ok: true, reason: '操作成功', data: result };
+        }
+
+        case 'getMetaTable': {
+          const tableId = pickString(record, 'tableId');
+          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.getMetaTable, {
+            topUnit,
+            tableId,
+            ...record,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'setMetaTable': {
+          const tableId = pickString(record, 'tableId');
+          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.setMetaTable, {
+            topUnit,
+            tableId,
+            ...record,
+          });
+          return { ok: true, reason: '更新成功', data: result };
         }
 
         case 'listTableFields': {

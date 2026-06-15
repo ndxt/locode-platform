@@ -1503,6 +1503,39 @@ export function AdminDatabaseView({
           setTableDesignerIndexes([]);
           return;
         }
+        if (mode === 'edit') {
+          const [detailResult, fieldResult] = await Promise.all([
+            invoke('getMetaTable', {
+              record: { tableId: row.tableId },
+            }),
+            invoke('listTableFields', {
+              record: { tableId: row.tableId },
+            }),
+          ]);
+          if (!detailResult.ok) {
+            void message.error(detailResult.reason ?? '表详情读取失败。');
+            return;
+          }
+          if (!fieldResult.ok) {
+            void message.error(fieldResult.reason ?? '字段读取失败。');
+            return;
+          }
+          const detail = isRecord(unwrapPayload(detailResult.data))
+            ? (unwrapPayload(detailResult.data) as Record<string, unknown>)
+            : {};
+          tableDesignerForm.setFieldsValue(
+            buildTableValues(
+              normalizeTable({
+                ...(row.raw ?? {}),
+                ...row,
+                ...detail,
+              }) ?? row,
+            ),
+          );
+          setTableDesignerColumns(normalizeColumns(unwrapPayload(fieldResult.data)));
+          setTableDesignerIndexes([]);
+          return;
+        }
         const result = await invoke('detail', {
           scope: 'tables',
           record: { tableId: row.tableId },
@@ -1720,6 +1753,24 @@ export function AdminDatabaseView({
     }
     setTableDesignerSubmitting(true);
     try {
+      if (isEditing) {
+        const result = await invoke('setMetaTable', {
+          record: buildTablePayload(activeDatabase.serviceId, values, tableDesignerSource),
+        });
+        if (!result.ok) {
+          void message.error(result.reason ?? '表保存失败。');
+          return;
+        }
+        void message.success(result.reason ?? '保存成功');
+        setTableDesignerOpen(false);
+        setTableDesignerMode('create');
+        setTableDesignerSource(null);
+        setTableDesignerColumns([]);
+        setTableDesignerIndexes([]);
+        tableDesignerForm.resetFields();
+        await loadTables(activeDatabase, tableFilters, tablePagination, true);
+        return;
+      }
       const result = await invoke(isEditing || isRebuild ? 'update' : 'create', {
         scope: 'tables',
         record: {
@@ -1861,12 +1912,23 @@ export function AdminDatabaseView({
     nextValues.checkRuleParams = checkRuleParams;
     setBatchSubmitting(true);
     try {
-      const result = await invoke('batchUpdateTableField', {
-        record: {
-          filter,
-          props: nextValues,
-        },
-      });
+      const result =
+        fieldUpdateSource && tableDesignerSource?.tableId && activeDatabase?.serviceId
+          ? await invoke('setTableField', {
+              record: {
+                ...(fieldUpdateSource.raw ?? {}),
+                ...nextValues,
+                serviceId: activeDatabase.serviceId,
+                tableId: tableDesignerSource.tableId,
+                columnName: String(nextValues.columnName ?? fieldUpdateSource.columnName ?? ''),
+              },
+            })
+          : await invoke('batchUpdateTableField', {
+              record: {
+                filter,
+                props: nextValues,
+              },
+            });
       if (!result.ok) {
         void message.error(
           result.reason ?? (fieldUpdateSource ? '修改字段失败。' : '批量修改字段失败。'),

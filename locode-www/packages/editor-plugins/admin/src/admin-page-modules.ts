@@ -106,6 +106,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '批量加字段',
     description: '通过宿主命令批量为表新增字段',
   },
+  setTableField: {
+    action: 'setTableField',
+    label: '改字段',
+    description: '通过宿主命令修改单个表字段属性',
+  },
   batchUpdateTableField: {
     action: 'batchUpdateTableField',
     label: '批量改字段',
@@ -115,6 +120,16 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     action: 'batchRemoveTableField',
     label: '批量删字段',
     description: '通过宿主命令批量删除字段',
+  },
+  getMetaTable: {
+    action: 'getMetaTable',
+    label: '读取物理表',
+    description: '通过宿主命令读取物理表元数据详情',
+  },
+  setMetaTable: {
+    action: 'setMetaTable',
+    label: '更新物理表',
+    description: '通过宿主命令更新物理表元数据',
   },
   listTableFields: {
     action: 'listTableFields',
@@ -866,8 +881,11 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'updateTableColumnsFromSql',
       'batchUpdateTableAttrs',
       'batchCreateTableColumn',
+      'setTableField',
       'batchUpdateTableField',
       'batchRemoveTableField',
+      'getMetaTable',
+      'setMetaTable',
       'listTableFields',
       'listTableRelations',
       'createTableRelation',
