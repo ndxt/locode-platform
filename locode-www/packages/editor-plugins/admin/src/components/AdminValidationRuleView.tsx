@@ -13,7 +13,7 @@ import { ExpressionContent } from '@shenbi/expression-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
+import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
   AdminHostAction,
@@ -37,7 +37,6 @@ const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,
 };
-
 
 const PARAM_TYPES = [
   '日期型',
@@ -658,7 +657,10 @@ export function AdminValidationRuleView({
               placeholder="请输入规则名称"
               value={filtersDraft.ruleName}
               onChange={(event) =>
-                setFiltersDraft((previous) => ({ ...previous, ruleName: event.target.value }))
+                setFiltersDraft((previous) => ({
+                  ...previous,
+                  ruleName: getAdminInputEventValue(event),
+                }))
               }
               onPressEnter={() => {
                 applyFilters();
@@ -988,4 +990,3 @@ export function AdminValidationRuleView({
     </section>
   );
 }
-

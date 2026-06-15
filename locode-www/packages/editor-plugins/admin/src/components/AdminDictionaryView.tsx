@@ -29,7 +29,13 @@ import {
 import type { ChangeEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
+import {
+  copyAdminText,
+  getAdminCopyTooltip,
+  getAdminInputEventValue,
+  resetAdminFileInputValue,
+  resetAndOpenAdminFileInput,
+} from '../admin-utils';
 import type {
   AdminDictionaryCatalog as DictCatalog,
   AdminDictionaryCatalogType as DictCatalogType,
@@ -961,7 +967,9 @@ export function AdminDictionaryView({
                 value={catalogDraft.catalogCode}
                 placeholder="请输入字典编码"
                 onClick={(event) => event.stopPropagation()}
-                onChange={(event) => updateCatalogDraft({ catalogCode: event.target.value })}
+                onChange={(event) =>
+                  updateCatalogDraft({ catalogCode: getAdminInputEventValue(event) })
+                }
               />
             );
           }
@@ -1001,7 +1009,9 @@ export function AdminDictionaryView({
                 value={catalogDraft.catalogName}
                 placeholder="请输入字典名称"
                 onClick={(event) => event.stopPropagation()}
-                onChange={(event) => updateCatalogDraft({ catalogName: event.target.value })}
+                onChange={(event) =>
+                  updateCatalogDraft({ catalogName: getAdminInputEventValue(event) })
+                }
               />
             );
           }
@@ -1047,7 +1057,9 @@ export function AdminDictionaryView({
                 value={catalogDraft.catalogDesc}
                 placeholder="请输入字典描述"
                 onClick={(event) => event.stopPropagation()}
-                onChange={(event) => updateCatalogDraft({ catalogDesc: event.target.value })}
+                onChange={(event) =>
+                  updateCatalogDraft({ catalogDesc: getAdminInputEventValue(event) })
+                }
               />
             );
           }
@@ -1198,17 +1210,14 @@ export function AdminDictionaryView({
       notifyWarning('请先保存字典信息。');
       return;
     }
-    if (importInputRef.current) {
-      importInputRef.current.value = '';
-      importInputRef.current.click();
-    }
+    resetAndOpenAdminFileInput(importInputRef.current);
   }, [catalogDraft, notifyWarning, selectedCatalog]);
 
   const importExcel = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
       const input = event.currentTarget;
       const file = input.files?.[0];
-      input.value = '';
+      resetAdminFileInputValue(input);
       if (!file || !selectedCatalog) return;
       setSaving(true);
       try {
@@ -1688,7 +1697,9 @@ export function AdminDictionaryView({
             <Input
               size="small"
               value={draft.dataValue}
-              onChange={(event) => updateDetailDraft(detail, { dataValue: event.target.value })}
+              onChange={(event) =>
+                updateDetailDraft(detail, { dataValue: getAdminInputEventValue(event) })
+              }
             />
           ) : (
             draft.dataValue || '-'
@@ -1708,7 +1719,9 @@ export function AdminDictionaryView({
             <Input
               size="small"
               value={draft.dataCode}
-              onChange={(event) => updateDetailDraft(detail, { dataCode: event.target.value })}
+              onChange={(event) =>
+                updateDetailDraft(detail, { dataCode: getAdminInputEventValue(event) })
+              }
             />
           ) : (
             draft.dataCode || '-'
@@ -1731,7 +1744,7 @@ export function AdminDictionaryView({
                     size="small"
                     value={draft.parentCode}
                     onChange={(event) =>
-                      updateDetailDraft(detail, { parentCode: event.target.value })
+                      updateDetailDraft(detail, { parentCode: getAdminInputEventValue(event) })
                     }
                   />
                 ) : (
@@ -1754,7 +1767,9 @@ export function AdminDictionaryView({
             <Input
               size="small"
               value={draft.extraCode}
-              onChange={(event) => updateDetailDraft(detail, { extraCode: event.target.value })}
+              onChange={(event) =>
+                updateDetailDraft(detail, { extraCode: getAdminInputEventValue(event) })
+              }
             />
           ) : (
             draft.extraCode || '-'
@@ -1774,7 +1789,9 @@ export function AdminDictionaryView({
             <Input
               size="small"
               value={draft.dataDesc}
-              onChange={(event) => updateDetailDraft(detail, { dataDesc: event.target.value })}
+              onChange={(event) =>
+                updateDetailDraft(detail, { dataDesc: getAdminInputEventValue(event) })
+              }
             />
           ) : (
             draft.dataDesc || '-'
@@ -1943,7 +1960,7 @@ export function AdminDictionaryView({
               onChange={(event) =>
                 setDraftFilters((previous) => ({
                   ...previous,
-                  catalogCode: event.target.value,
+                  catalogCode: getAdminInputEventValue(event),
                 }))
               }
             />
@@ -1955,7 +1972,7 @@ export function AdminDictionaryView({
               onChange={(event) =>
                 setDraftFilters((previous) => ({
                   ...previous,
-                  catalogName: event.target.value,
+                  catalogName: getAdminInputEventValue(event),
                 }))
               }
             />

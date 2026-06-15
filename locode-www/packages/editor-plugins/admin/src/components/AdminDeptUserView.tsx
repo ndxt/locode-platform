@@ -1,19 +1,23 @@
-import { App, Button, DatePicker, Empty, Form, Input, Popconfirm, Table, Tabs, Tag, Tooltip } from 'antd';
+import {
+  App,
+  Button,
+  DatePicker,
+  Empty,
+  Form,
+  Input,
+  Popconfirm,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+} from 'antd';
 import type { TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
-import {
-  Check,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { invokeAdminHostAction } from '../admin-host';
-import { buildTree, findTreeNode, searchTree } from '../admin-utils';
+import { buildTree, findTreeNode, getAdminInputEventValue, searchTree } from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminRolesBlock } from '../block/AdminRolesBlock';
 import { AdminTreeBlock } from '../block/AdminTreeBlock';
@@ -384,9 +388,9 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
   const userRolesLoadInFlightKeyRef = useRef('');
   const userRolesLoadedKeyRef = useRef('');
   const initialLoadKeyRef = useRef('');
-  const loadTreeRef = useRef<((preferredUserCode?: string, force?: boolean) => Promise<void>) | null>(
-    null,
-  );
+  const loadTreeRef = useRef<
+    ((preferredUserCode?: string, force?: boolean) => Promise<void>) | null
+  >(null);
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
 
@@ -534,8 +538,9 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       setSelectedUnitCode(treeNode?.parentUnit || treeNode?.unitCode || '');
       if (treeNode?.parentUnit) {
         setSelectedUnit(
-          (findTreeNode(sourceTree, treeNode.parentUnit)?.node as AdminDeptUserTreeRow | undefined) ??
-          null,
+          (findTreeNode(sourceTree, treeNode.parentUnit)?.node as
+            | AdminDeptUserTreeRow
+            | undefined) ?? null,
         );
       }
       setSelectedUser(fallback);
@@ -758,23 +763,23 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         const firstUnit = findFirstUnitNode(normalizedTree);
         const preferredUserNode = preferredUserCode
           ? (findTreeNode(normalizedTree, preferredUserCode)?.node as
-            | AdminDeptUserTreeRow
-            | undefined)
+              | AdminDeptUserTreeRow
+              | undefined)
           : undefined;
         const nextUserNode =
           preferredUserNode?.nodeType === 'user' && preferredUserNode.userCode
             ? preferredUserNode
             : ((firstUnit?.children ?? []).find(
-              (item) => item.nodeType === 'user' && item.userCode,
-            ) ?? null);
+                (item) => item.nodeType === 'user' && item.userCode,
+              ) ?? null);
         const nextUnitCode =
           nextUserNode?.parentUnit || nextUserNode?.unitCode || firstUnit?.unitCode || '';
         setSelectedUnitCode(nextUnitCode);
         setSelectedUnit(
           nextUnitCode
             ? ((findTreeNode(normalizedTree, nextUnitCode)?.node as
-              | AdminDeptUserTreeRow
-              | undefined) ?? firstUnit)
+                | AdminDeptUserTreeRow
+                | undefined) ?? firstUnit)
             : firstUnit,
         );
         if (nextUserNode?.userCode) {
@@ -977,7 +982,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
               onChange={(event) =>
                 setUnitDraft((previous) => ({
                   ...(previous ?? { unitCode: '' }),
-                  rankMemo: event.target.value,
+                  rankMemo: getAdminInputEventValue(event),
                 }))
               }
             />
@@ -1124,7 +1129,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
               onChange={(event) =>
                 setRoleDraft((previous) => ({
                   ...(previous ?? { roleCode: '' }),
-                  changeDesc: event.target.value,
+                  changeDesc: getAdminInputEventValue(event),
                 }))
               }
             />
@@ -1186,15 +1191,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
     ],
-    [
-      cancelRoleEdit,
-      deleteRole,
-      editingRoleKey,
-      pluginContext,
-      roleDraft,
-      saveRole,
-      startEditRole,
-    ],
+    [cancelRoleEdit, deleteRole, editingRoleKey, pluginContext, roleDraft, saveRole, startEditRole],
   );
 
   useEffect(() => {
@@ -1252,7 +1249,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
               size="small"
               placeholder="请输入机构或用户名称"
               value={treeKeyword}
-              onChange={(event) => setTreeKeyword(event.target.value)}
+              onChange={(event) => setTreeKeyword(getAdminInputEventValue(event))}
               onPressEnter={() => void loadTree(selectedUserCode, true)}
             />
             <div className="admin-params__actions">
@@ -1475,4 +1472,3 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     </section>
   );
 }
-

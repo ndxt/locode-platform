@@ -3,6 +3,7 @@ import { FormulaContent, type FormulaExpressionValue } from '@shenbi/formula-too
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
@@ -490,7 +491,10 @@ export function AdminPermissionExpressionView({
               placeholder="请输入表达式名称"
               value={filtersDraft.formulaName}
               onChange={(event) =>
-                setFiltersDraft((previous) => ({ ...previous, formulaName: event.target.value }))
+                setFiltersDraft((previous) => ({
+                  ...previous,
+                  formulaName: getAdminInputEventValue(event),
+                }))
               }
               onPressEnter={() => {
                 applyFilters();

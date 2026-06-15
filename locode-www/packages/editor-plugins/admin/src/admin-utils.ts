@@ -1,5 +1,6 @@
 import { message } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { ChangeEvent } from 'react';
 
 import type { AdminCopyTextOptions, AdminLocalCacheEntry, AdminTreeNode } from './types';
 
@@ -21,6 +22,59 @@ export async function copyAdminText({ value }: AdminCopyTextOptions): Promise<bo
     void message.warning(ADMIN_COPY_UNSUPPORTED_MESSAGE);
     return false;
   }
+}
+
+export function getAdminInputEventValue(
+  event:
+    | ChangeEvent<HTMLInputElement>
+    | {
+        target?: unknown;
+        currentTarget?: unknown;
+      },
+): string {
+  const source =
+    event && typeof event === 'object' && 'currentTarget' in event
+      ? event.currentTarget
+      : undefined;
+  const fallback =
+    event && typeof event === 'object' && 'target' in event ? event.target : undefined;
+  const target = (source ?? fallback) as { value?: unknown } | undefined;
+  return typeof target?.value === 'string' ? target.value : String(target?.value ?? '');
+}
+
+export function resetAdminFileInputValue(
+  input:
+    | HTMLInputElement
+    | {
+        value?: unknown;
+        click?: (() => void) | undefined;
+      }
+    | null
+    | undefined,
+): void {
+  if (!input) {
+    return;
+  }
+  const target = input as { value?: unknown; click?: (() => void) | undefined };
+  target.value = '';
+}
+
+export function resetAndOpenAdminFileInput(
+  input:
+    | HTMLInputElement
+    | {
+        value?: unknown;
+        click?: (() => void) | undefined;
+      }
+    | null
+    | undefined,
+): void {
+  if (!input) {
+    return;
+  }
+  const target = input as { value?: unknown; click?: (() => void) | undefined };
+  resetAdminFileInputValue(target);
+  target.click?.();
 }
 
 export const ADMIN_LOCAL_CACHE_TTL_MS = 5 * 60 * 1000;

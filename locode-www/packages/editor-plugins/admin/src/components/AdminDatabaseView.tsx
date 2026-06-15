@@ -62,6 +62,7 @@ import {
   type ReactElement,
 } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminDictListBlock } from '../block/AdminDictListBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
@@ -304,9 +305,9 @@ function parseRuleParamRecord(value: unknown): Record<string, string> {
     const parsed = JSON.parse(value) as unknown;
     return isRecord(parsed)
       ? Object.entries(parsed).reduce<Record<string, string>>((result, [key, nextValue]) => {
-        result[key] = nextValue === undefined || nextValue === null ? '' : String(nextValue);
-        return result;
-      }, {})
+          result[key] = nextValue === undefined || nextValue === null ? '' : String(nextValue);
+          return result;
+        }, {})
       : {};
   } catch {
     return {};
@@ -783,9 +784,9 @@ function normalizeRelationRow(value: unknown): AdminDatabaseRelationRow | undefi
   if (!relationId && !relationName) return undefined;
   const relationDetail = isRecord(value.relationDetail)
     ? Object.entries(value.relationDetail).reduce<Record<string, string>>((result, [key, item]) => {
-      result[key] = item === undefined || item === null ? '' : String(item);
-      return result;
-    }, {})
+        result[key] = item === undefined || item === null ? '' : String(item);
+        return result;
+      }, {})
     : {};
   return {
     key: relationId || relationName,
@@ -850,16 +851,16 @@ function SortableColumnRow({ children, ...props }: SortableTableRowProps) {
     >
       {Array.isArray(children)
         ? children.map((child, index) =>
-          index === 0 && isValidElement(child)
-            ? cloneElement(child as ReactElement<{ children?: unknown }>, {
-              children: (
-                <span className="admin-table__drag-handle" {...attributes} {...listeners}>
-                  <GripVertical size={14} />
-                </span>
-              ),
-            })
-            : child,
-        )
+            index === 0 && isValidElement(child)
+              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+                  children: (
+                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                      <GripVertical size={14} />
+                    </span>
+                  ),
+                })
+              : child,
+          )
         : children}
     </tr>
   );
@@ -1339,8 +1340,8 @@ export function AdminDatabaseView({
         [row.key, 'extProps'],
         exists
           ? extProps.map((item) =>
-            item.key === 'soapNameSpace' ? { ...item, value: namespace } : item,
-          )
+              item.key === 'soapNameSpace' ? { ...item, value: namespace } : item,
+            )
           : [...extProps, { key: 'soapNameSpace', value: namespace }],
       );
       void message.success('SOAP 命名空间已写入扩展属性');
@@ -1567,10 +1568,10 @@ export function AdminDatabaseView({
         previous.map((item) =>
           item.key === key
             ? {
-              ...item,
-              ...patch,
-              mandatory: patch.primaryKey ? true : (patch.mandatory ?? item.mandatory),
-            }
+                ...item,
+                ...patch,
+                mandatory: patch.primaryKey ? true : (patch.mandatory ?? item.mandatory),
+              }
             : item,
         ),
       );
@@ -1802,10 +1803,10 @@ export function AdminDatabaseView({
     const filter =
       fieldUpdateSource && tableDesignerSource?.tableId && activeDatabase?.serviceId
         ? {
-          databaseId: activeDatabase.serviceId,
-          filterType: 'select',
-          tableIds: [tableDesignerSource.tableId],
-        }
+            databaseId: activeDatabase.serviceId,
+            filterType: 'select',
+            tableIds: [tableDesignerSource.tableId],
+          }
         : buildBatchFilter();
     if (!filter) return;
     const values = await batchFieldUpdateForm.validateFields();
@@ -1839,10 +1840,10 @@ export function AdminDatabaseView({
         const nextColumns = tableDesignerColumns.map((item) =>
           item.key === fieldUpdateSource.key
             ? {
-              ...(normalizeColumn({ ...(item.raw ?? {}), ...nextValues }, item.index - 1) ??
-                item),
-              key: item.key,
-            }
+                ...(normalizeColumn({ ...(item.raw ?? {}), ...nextValues }, item.index - 1) ??
+                  item),
+                key: item.key,
+              }
             : item,
         );
         setTableDesignerColumns(nextColumns);
@@ -2436,7 +2437,7 @@ export function AdminDatabaseView({
             size="small"
             value={value}
             onChange={(event) =>
-              updateDesignerColumn(row.key, { fieldLabelName: event.target.value })
+              updateDesignerColumn(row.key, { fieldLabelName: getAdminInputEventValue(event) })
             }
           />
         ),
@@ -2449,7 +2450,9 @@ export function AdminDatabaseView({
           <Input
             size="small"
             value={value}
-            onChange={(event) => updateDesignerColumn(row.key, { columnName: event.target.value })}
+            onChange={(event) =>
+              updateDesignerColumn(row.key, { columnName: getAdminInputEventValue(event) })
+            }
           />
         ),
       },
@@ -2540,7 +2543,7 @@ export function AdminDatabaseView({
             size="small"
             value={value}
             onChange={(event) =>
-              updateDesignerColumn(row.key, { columnComment: event.target.value })
+              updateDesignerColumn(row.key, { columnComment: getAdminInputEventValue(event) })
             }
           />
         ),
@@ -2676,8 +2679,8 @@ export function AdminDatabaseView({
         render: (value) =>
           isRecord(value)
             ? Object.entries(value)
-              .map(([key, nextValue]) => `${key} -> ${String(nextValue)}`)
-              .join('；')
+                .map(([key, nextValue]) => `${key} -> ${String(nextValue)}`)
+                .join('；')
             : '-',
       },
       {
@@ -2793,7 +2796,9 @@ export function AdminDatabaseView({
           <Input
             size="small"
             value={value}
-            onChange={(event) => updateDesignerIndex(row.key, { indexName: event.target.value })}
+            onChange={(event) =>
+              updateDesignerIndex(row.key, { indexName: getAdminInputEventValue(event) })
+            }
           />
         ),
       },
@@ -2844,7 +2849,9 @@ export function AdminDatabaseView({
           <Input
             size="small"
             value={value}
-            onChange={(event) => updateDesignerIndex(row.key, { indexComment: event.target.value })}
+            onChange={(event) =>
+              updateDesignerIndex(row.key, { indexComment: getAdminInputEventValue(event) })
+            }
           />
         ),
       },
@@ -2929,7 +2936,7 @@ export function AdminDatabaseView({
               onChange={(event) =>
                 setFiltersDraft((previous) => ({
                   ...previous,
-                  serviceName: event.target.value,
+                  serviceName: getAdminInputEventValue(event),
                 }))
               }
               onPressEnter={applyFilters}
@@ -2991,17 +2998,17 @@ export function AdminDatabaseView({
                 })}
                 {...(selectionMode
                   ? {
-                    rowSelection: {
-                      type: 'checkbox',
-                      selectedRowKeys: selectedServiceIds,
-                      getCheckboxProps: (row) => ({
-                        disabled: disabledServiceIdSet.has(row.serviceId),
-                      }),
-                      onChange: (_, selectedRows) => {
-                        onSelectionChange?.(selectedRows);
+                      rowSelection: {
+                        type: 'checkbox',
+                        selectedRowKeys: selectedServiceIds,
+                        getCheckboxProps: (row) => ({
+                          disabled: disabledServiceIdSet.has(row.serviceId),
+                        }),
+                        onChange: (_, selectedRows) => {
+                          onSelectionChange?.(selectedRows);
+                        },
                       },
-                    },
-                  }
+                    }
                   : {})}
                 columns={databaseColumns}
                 dataSource={rows}
@@ -3111,7 +3118,7 @@ export function AdminDatabaseView({
                   onChange={(event) =>
                     setTableFiltersDraft((previous) => ({
                       ...previous,
-                      likeTableNameOrLabel: event.target.value,
+                      likeTableNameOrLabel: getAdminInputEventValue(event),
                     }))
                   }
                   onPressEnter={applyTableFilters}
@@ -3531,7 +3538,7 @@ export function AdminDatabaseView({
                       value={tableDesignerDdlType}
                       style={{ marginBottom: 10 }}
                       options={tableDesignerDdlTypeOptions}
-                      onChange={(event) => setTableDesignerDdlType(String(event.target.value))}
+                      onChange={(event) => setTableDesignerDdlType(getAdminInputEventValue(event))}
                     />
                     <MonacoContent
                       value={tableDesignerDdlPreview}
@@ -4122,7 +4129,7 @@ export function AdminDatabaseView({
         <Input.TextArea
           value={publishSql}
           autoSize={{ minRows: 10, maxRows: 24 }}
-          onChange={(event) => setPublishSql(event.target.value)}
+          onChange={(event) => setPublishSql(getAdminInputEventValue(event))}
         />
       </Modal>
 

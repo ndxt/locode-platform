@@ -20,6 +20,7 @@ import {
   copyAdminText,
   findTreeNode,
   getAdminCopyTooltip,
+  getAdminInputEventValue,
   moveTreeNode,
   searchTree,
 } from '../admin-utils';
@@ -51,7 +52,6 @@ const INITIAL_RELATION_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: RELATION_PAGE_SIZE,
 };
-
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -157,12 +157,12 @@ function normalizeUnitRow(value: unknown): AdminDeptUnitRow | undefined {
   if (!unitCode) return undefined;
   const children = Array.isArray(value.children)
     ? value.children
-      .map((child) => normalizeUnitRow(child))
-      .filter((child): child is AdminDeptUnitRow => Boolean(child))
-    : Array.isArray(value.subUnits)
-      ? value.subUnits
         .map((child) => normalizeUnitRow(child))
         .filter((child): child is AdminDeptUnitRow => Boolean(child))
+    : Array.isArray(value.subUnits)
+      ? value.subUnits
+          .map((child) => normalizeUnitRow(child))
+          .filter((child): child is AdminDeptUnitRow => Boolean(child))
       : undefined;
   return {
     id: unitCode || unitName,
@@ -450,9 +450,7 @@ function UnitTreeTitle({
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div
-      className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}
-    >
+    <div className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}>
       <div className="admin-tree__title-main">
         <span className="admin-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
@@ -1376,7 +1374,9 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             <Input
               size="small"
               value={draft.rankMemo}
-              onChange={(event) => updateUnitUserDraft(row, { rankMemo: event.target.value })}
+              onChange={(event) =>
+                updateUnitUserDraft(row, { rankMemo: getAdminInputEventValue(event) })
+              }
             />
           ) : (
             draft.rankMemo || '-'
@@ -1504,7 +1504,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               size="small"
               placeholder="请输入机构名称或编码"
               value={treeKeyword}
-              onChange={(event) => setTreeKeyword(event.target.value)}
+              onChange={(event) => setTreeKeyword(getAdminInputEventValue(event))}
               onPressEnter={() => void reloadTree()}
             />
             <div className="admin-params__actions">
@@ -1765,7 +1765,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                         value={unitUserFiltersDraft.userName}
                         disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                         onChange={(event) =>
-                          setUnitUserFiltersDraft({ userName: event.target.value })
+                          setUnitUserFiltersDraft({ userName: getAdminInputEventValue(event) })
                         }
                         onPressEnter={() => applyUnitUserFilters()}
                       />
@@ -1832,4 +1832,3 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     </section>
   );
 }
-

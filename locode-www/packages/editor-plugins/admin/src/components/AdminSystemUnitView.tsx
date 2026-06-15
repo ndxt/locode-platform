@@ -37,6 +37,7 @@ import {
   copyAdminText,
   findTreeNode,
   getAdminCopyTooltip,
+  getAdminInputEventValue,
   moveTreeNode,
   searchTree,
 } from '../admin-utils';
@@ -2038,7 +2039,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <Input
               size="small"
               value={draft.rankMemo}
-              onChange={(event) => updateUnitUserDraft(row, { rankMemo: event.target.value })}
+              onChange={(event) =>
+                updateUnitUserDraft(row, { rankMemo: getAdminInputEventValue(event) })
+              }
             />
           ) : (
             draft.rankMemo || '-'
@@ -2423,7 +2426,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
               size="small"
               placeholder="请输入机构名称或编码"
               value={treeKeyword}
-              onChange={(event) => setTreeKeyword(event.target.value)}
+              onChange={(event) => setTreeKeyword(getAdminInputEventValue(event))}
               onPressEnter={() => void reloadTree(treeKeyword, true)}
             />
             <div className="admin-params__actions">
@@ -2702,7 +2705,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                             value={unitUserFiltersDraft.userName}
                             disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                             onChange={(event) =>
-                              setUnitUserFiltersDraft({ userName: event.target.value })
+                              setUnitUserFiltersDraft({
+                                userName: getAdminInputEventValue(event),
+                              })
                             }
                             onPressEnter={() => applyUnitUserFilters()}
                           />
@@ -2778,7 +2783,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                             value={pendingFiltersDraft.userName}
                             disabled={relationLocked}
                             onChange={(event) =>
-                              setPendingFiltersDraft({ userName: event.target.value })
+                              setPendingFiltersDraft({
+                                userName: getAdminInputEventValue(event),
+                              })
                             }
                             onPressEnter={() => applyPendingFilters()}
                           />
@@ -2961,7 +2968,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
                 ...previous,
-                userName: event.target.value,
+                userName: getAdminInputEventValue(event),
               }))
             }
             onPressEnter={() => applyInviteQueryFilters()}
@@ -2974,7 +2981,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
                 ...previous,
-                loginName: event.target.value,
+                loginName: getAdminInputEventValue(event),
               }))
             }
             onPressEnter={() => applyInviteQueryFilters()}
@@ -2987,7 +2994,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
                 ...previous,
-                phoneNumber: event.target.value,
+                phoneNumber: getAdminInputEventValue(event),
               }))
             }
             onPressEnter={() => applyInviteQueryFilters()}
@@ -3000,7 +3007,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
                 ...previous,
-                emailId: event.target.value,
+                emailId: getAdminInputEventValue(event),
               }))
             }
             onPressEnter={() => applyInviteQueryFilters()}

@@ -41,6 +41,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { validateAdminRule } from '../admin-validation';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminHostAction,
   AdminPageModule,
@@ -1171,14 +1172,15 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`发送验证码 - ${!verifyRequest
+        title={`发送验证码 - ${
+          !verifyRequest
             ? ''
             : verifyRequest.sendValue === 'P'
               ? '手机'
               : verifyRequest.sendValue === 'E'
                 ? '邮箱'
                 : verifyRequest.sendValue
-          }`}
+        }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}
@@ -1253,7 +1255,7 @@ export function AdminPersonalSettingsView({
             allowClear
             placeholder="请输入租户名称"
             value={joinTenantQuery}
-            onChange={(event) => setJoinTenantQuery(event.target.value)}
+            onChange={(event) => setJoinTenantQuery(getAdminInputEventValue(event))}
             onPressEnter={() => void openJoinTenant()}
           />
           <Button type="primary" onClick={() => void openJoinTenant()}>

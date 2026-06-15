@@ -14,7 +14,7 @@ import {
 import { Check, RefreshCw, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
-import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
+import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminHostAction,
   AdminListPaginationState,
@@ -35,7 +35,6 @@ import '../styles/admin-view.css';
 const EMPTY_FILTERS: AdminTenantFilters = { tenantName: '' };
 const DEFAULT_PAGE_SIZE = 20;
 const INITIAL_PAGINATION: AdminListPaginationState = { current: 1, pageSize: DEFAULT_PAGE_SIZE };
-
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -463,13 +462,13 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         setDraft((previous) =>
           previous
             ? {
-              ...previous,
-              logoFileId: nextFile.uid,
-              logoPreviewUrl:
-                (typeof nextFile.thumbUrl === 'string' && nextFile.thumbUrl) ||
-                (typeof nextFile.url === 'string' && nextFile.url) ||
-                previous.logoPreviewUrl,
-            }
+                ...previous,
+                logoFileId: nextFile.uid,
+                logoPreviewUrl:
+                  (typeof nextFile.thumbUrl === 'string' && nextFile.thumbUrl) ||
+                  (typeof nextFile.url === 'string' && nextFile.url) ||
+                  previous.logoPreviewUrl,
+              }
             : previous,
         );
         setLogoUploadState({ fileList: [nextFile], uploading: false });
@@ -634,7 +633,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               size="small"
               placeholder="请输入租户名称"
               value={draftFilters.tenantName}
-              onChange={(e) => setDraftFilters({ tenantName: e.target.value })}
+              onChange={(event) => setDraftFilters({ tenantName: getAdminInputEventValue(event) })}
               onPressEnter={applyFilters}
             />
             <div className="admin-params__actions">
@@ -764,7 +763,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         defaultFile={createLogoFile(activeTenant, !isEditing)}
                         fileList={logoUploadState.fileList}
                         uploading={isEditing ? logoUploadState.uploading : true}
-                        onUpload={isEditing ? uploadLogo : async () => { }}
+                        onUpload={isEditing ? uploadLogo : async () => {}}
                         onRemove={isEditing ? removeLogo : undefined}
                         variant="image"
                         maxSizeMb={5}
@@ -957,4 +956,3 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     </section>
   );
 }
-

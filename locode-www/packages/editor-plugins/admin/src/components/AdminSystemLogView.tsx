@@ -17,6 +17,7 @@ import type { Dayjs } from 'dayjs';
 import { RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
@@ -482,7 +483,10 @@ export function AdminSystemLogView({
               placeholder="操作方法"
               value={filtersDraft.optMethod}
               onChange={(event) =>
-                setFiltersDraft((prev) => ({ ...prev, optMethod: event.target.value }))
+                setFiltersDraft((prev) => ({
+                  ...prev,
+                  optMethod: getAdminInputEventValue(event),
+                }))
               }
               onPressEnter={applyFilters}
             />
@@ -492,7 +496,10 @@ export function AdminSystemLogView({
               placeholder="操作模块"
               value={filtersDraft.moduleId}
               onChange={(event) =>
-                setFiltersDraft((prev) => ({ ...prev, moduleId: event.target.value }))
+                setFiltersDraft((prev) => ({
+                  ...prev,
+                  moduleId: getAdminInputEventValue(event),
+                }))
               }
               onPressEnter={applyFilters}
             />

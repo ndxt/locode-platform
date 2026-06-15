@@ -22,7 +22,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
-import { copyAdminText, getAdminCopyTooltip } from '../admin-utils';
+import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminApplicationFilters,
   AdminApplicationFormValues,
@@ -761,7 +761,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               size="small"
               placeholder="请输入应用名称"
               value={draftFilters.appName}
-              onChange={(event) => setDraftFilters({ appName: event.target.value })}
+              onChange={(event) => setDraftFilters({ appName: getAdminInputEventValue(event) })}
               onPressEnter={applyFilters}
             />
             <div className="admin-params__actions">

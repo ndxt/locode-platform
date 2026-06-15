@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminCurrentTenantRow,
   AdminListPaginationState,
@@ -568,7 +569,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             <Input
               size="small"
               value={draft.authDesc}
-              onChange={(event) => updateAdminDraft(row, { authDesc: event.target.value })}
+              onChange={(event) =>
+                updateAdminDraft(row, { authDesc: getAdminInputEventValue(event) })
+              }
             />
           ) : (
             draft.authDesc || '-'

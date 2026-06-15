@@ -15,6 +15,7 @@ import {
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
   AdminCalendarDayjs,
@@ -68,7 +69,10 @@ function extractFlags(value: unknown): AdminCalendarFlag[] {
   return [];
 }
 
-function normalDayType(current: AdminCalendarDayjs): { status: 'success' | 'warning'; dayType: string } {
+function normalDayType(current: AdminCalendarDayjs): {
+  status: 'success' | 'warning';
+  dayType: string;
+} {
   return [6, 0].includes(current.day())
     ? { status: 'success', dayType: '休' }
     : { status: 'warning', dayType: '班' };
@@ -390,7 +394,7 @@ export function AdminCalendarView({
               className="admin-calendar-page__calendar-mode-switch"
               value={type}
               onChange={(event) => {
-                onTypeChange(event.target.value as 'month' | 'year');
+                onTypeChange(getAdminInputEventValue(event) as 'month' | 'year');
               }}
             >
               <Radio.Button value="month">月</Radio.Button>
@@ -473,6 +477,3 @@ export function AdminCalendarView({
     </section>
   );
 }
-
-
-

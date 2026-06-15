@@ -17,6 +17,7 @@ import dayjs from 'dayjs';
 import { Download, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminApkFilters,
   AdminApkFormValues,
@@ -344,7 +345,10 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
             value={filtersDraft.appName}
             onPressEnter={search}
             onChange={(event) =>
-              setFiltersDraft((previous) => ({ ...previous, appName: event.target.value }))
+              setFiltersDraft((previous) => ({
+                ...previous,
+                appName: getAdminInputEventValue(event),
+              }))
             }
           />
           <Input
@@ -354,7 +358,10 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
             value={filtersDraft.apkVersion}
             onPressEnter={search}
             onChange={(event) =>
-              setFiltersDraft((previous) => ({ ...previous, apkVersion: event.target.value }))
+              setFiltersDraft((previous) => ({
+                ...previous,
+                apkVersion: getAdminInputEventValue(event),
+              }))
             }
           />
           <Select

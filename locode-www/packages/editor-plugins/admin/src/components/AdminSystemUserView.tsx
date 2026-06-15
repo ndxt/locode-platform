@@ -60,6 +60,7 @@ import {
   type HTMLAttributes,
   type ReactElement,
 } from 'react';
+import { getAdminInputEventValue } from '../admin-utils';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
@@ -1549,7 +1550,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               onChange={(event) =>
                 setUnitDraft((previous) => ({
                   ...(previous ?? { unitCode: '' }),
-                  rankMemo: event.target.value,
+                  rankMemo: getAdminInputEventValue(event),
                 }))
               }
             />
@@ -1695,7 +1696,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               onChange={(event) =>
                 setRoleDraft((previous) => ({
                   ...(previous ?? { roleCode: '' }),
-                  changeDesc: event.target.value,
+                  changeDesc: getAdminInputEventValue(event),
                 }))
               }
             />
@@ -1872,7 +1873,10 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               placeholder="按姓名搜索"
               value={filtersDraft.userName}
               onChange={(event) =>
-                setFiltersDraft((previous) => ({ ...previous, userName: event.target.value }))
+                setFiltersDraft((previous) => ({
+                  ...previous,
+                  userName: getAdminInputEventValue(event),
+                }))
               }
               onPressEnter={applyFilters}
             />
@@ -1882,7 +1886,10 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               placeholder="按登录名搜索"
               value={filtersDraft.loginName}
               onChange={(event) =>
-                setFiltersDraft((previous) => ({ ...previous, loginName: event.target.value }))
+                setFiltersDraft((previous) => ({
+                  ...previous,
+                  loginName: getAdminInputEventValue(event),
+                }))
               }
               onPressEnter={applyFilters}
             />
@@ -1892,7 +1899,10 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               placeholder="按手机搜索"
               value={filtersDraft.phoneNumber}
               onChange={(event) =>
-                setFiltersDraft((previous) => ({ ...previous, phoneNumber: event.target.value }))
+                setFiltersDraft((previous) => ({
+                  ...previous,
+                  phoneNumber: getAdminInputEventValue(event),
+                }))
               }
               onPressEnter={applyFilters}
             />
