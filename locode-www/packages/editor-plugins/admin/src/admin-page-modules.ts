@@ -391,6 +391,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '注销租户',
     description: '通过宿主命令注销当前租户',
   },
+  configTenantQuota: {
+    action: 'configTenantQuota',
+    label: '资源配额',
+    description: '通过宿主命令设置租户资源配额',
+  },
   listApplicationOptions: {
     action: 'listApplicationOptions',
     label: '应用选项',
@@ -851,12 +856,14 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     hostNamespace: 'admin.tenant',
     capabilityActions: [
       'list',
+      'detail',
       'create',
       'update',
       'delete',
       'export',
       'listUserOptions',
       'uploadLogo',
+      'configTenantQuota',
     ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'topUnit',
@@ -925,7 +932,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.resource.validationRule': {
     businessDomain: 'resource',
     hostNamespace: 'admin.resource.validationRule',
-    capabilityActions: ['list', 'listAll', 'refresh', 'create', 'update', 'delete'],
+    capabilityActions: ['list', 'listAll', 'refresh', 'detail', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'ruleId',
     queryFields: RULE_QUERY_FIELDS,

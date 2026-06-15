@@ -333,6 +333,23 @@ export function AdminValidationRuleView({
     void loadRules(filters, pagination);
   }, [filters, loadRules, pagination]);
 
+  const loadRuleDetail = useCallback(
+    async (ruleId: string) => {
+      if (!ruleId) return;
+      const result = await invoke('detail', { record: { ruleId } });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '校验规则详情读取失败。');
+        return;
+      }
+      const detail = normalizeRule(unwrapPayload(result.data));
+      if (!detail) return;
+      setRules((previous) =>
+        previous.map((rule) => (rule.ruleId === ruleId ? { ...rule, ...detail } : rule)),
+      );
+    },
+    [invoke, notifyWarning],
+  );
+
   const selectedRule = useMemo(
     () => rules.find((item) => item.id === selectedId) ?? null,
     [rules, selectedId],
@@ -359,6 +376,11 @@ export function AdminValidationRuleView({
     : undefined;
   const isEditing = Boolean(draft);
   const activeFormSourceKey = draft?.draftId ?? selectedRule?.id ?? '';
+
+  useEffect(() => {
+    if (draft || !selectedRule?.ruleId) return;
+    void loadRuleDetail(selectedRule.ruleId);
+  }, [draft, loadRuleDetail, selectedRule?.ruleId]);
 
   useEffect(() => {
     if (!activeFormSourceKey) {

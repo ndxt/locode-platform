@@ -37,6 +37,7 @@ import {
 export const LOCODE_ADMIN_RULE_COMMAND_IDS = {
   list: 'locode.admin.validationRule.list',
   listAll: 'locode.admin.validationRule.listAll',
+  detail: 'locode.admin.validationRule.detail',
   create: 'locode.admin.validationRule.create',
   update: 'locode.admin.validationRule.update',
   delete: 'locode.admin.validationRule.delete',
@@ -87,7 +88,9 @@ function clearListCaches(
 function supportsRuleAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.resource.validationRule' &&
-    ['list', 'listAll', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    ['list', 'listAll', 'refresh', 'detail', 'create', 'update', 'delete'].includes(
+      context.request.action,
+    )
   );
 }
 
@@ -236,6 +239,16 @@ export function createLocodeRuleAdminHostAdapter({
           const result = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.create, body);
           clearListCaches(ruleListCache, ruleListInflight);
           return { ok: true, reason: '创建成功', data: result };
+        }
+
+        case 'detail': {
+          const ruleId = pickString(
+            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
+            pageModule.layout.primaryKey,
+          );
+          if (!ruleId) return { ok: false, reason: '缺少主键 ruleId' };
+          const result = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.detail, { ruleId });
+          return { ok: true, data: result };
         }
 
         case 'update': {

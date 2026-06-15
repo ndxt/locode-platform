@@ -41,6 +41,7 @@ export const LOCODE_ADMIN_TENANT_COMMAND_IDS = {
   setAdmin: 'locode.admin.tenant.setAdmin',
   removeAdmin: 'locode.admin.tenant.removeAdmin',
   transferOwner: 'locode.admin.tenant.transferOwner',
+  configQuota: 'locode.admin.tenant.configQuota',
 } as const;
 
 function supportsTenantAction(context: AdminHostAdapterContext): boolean {
@@ -50,6 +51,7 @@ function supportsTenantAction(context: AdminHostAdapterContext): boolean {
     [
       'list',
       'refresh',
+      'detail',
       'create',
       'update',
       'delete',
@@ -59,6 +61,7 @@ function supportsTenantAction(context: AdminHostAdapterContext): boolean {
       'removeTenantAdmin',
       'transferTenantOwner',
       'blankOutTenant',
+      'configTenantQuota',
       'listUserOptions',
       'listUnitOptions',
       'uploadLogo',
@@ -136,6 +139,20 @@ export function createLocodeTenantAdminHostAdapter({
           return { ok: true, data: result };
         }
 
+        case 'detail': {
+          const targetTopUnit =
+            pickString(
+              (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
+              'topUnit',
+            ) ?? topUnit;
+          if (!targetTopUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, {
+            topUnit: targetTopUnit,
+          });
+          return { ok: true, data: result };
+        }
+
         case 'listTenantAdmins': {
           const targetTopUnit =
             pickString((request.params ?? {}) as Record<string, unknown>, 'topUnit') ?? topUnit;
@@ -184,6 +201,12 @@ export function createLocodeTenantAdminHostAdapter({
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.delete, body);
           return { ok: true, reason: '注销成功', data: result };
+        }
+
+        case 'configTenantQuota': {
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.configQuota, body);
+          return { ok: true, reason: '保存成功', data: result };
         }
 
         case 'listUserOptions': {

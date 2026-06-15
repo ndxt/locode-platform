@@ -1341,6 +1341,13 @@ export function createLocodeAdminCommandBindings({
         body: payload,
       });
     },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.configQuota]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/tenant/configResources', {
+        method: 'POST',
+        body: payload,
+      });
+    },
 
     // Authorization
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
@@ -1904,6 +1911,11 @@ export function createLocodeAdminCommandBindings({
       return locodeDatabaseApiClient.request('/res/check/listAll', {
         query: p as Record<string, unknown>,
       });
+    },
+    [LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/res/check/${encodeURIComponent(String(p.ruleId))}`);
     },
     [LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};

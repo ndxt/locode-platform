@@ -146,6 +146,7 @@ export type AdminHostAction =
   | 'removeTenantAdmin'
   | 'transferTenantOwner'
   | 'blankOutTenant'
+  | 'configTenantQuota'
   | 'listApplicationOptions'
   | 'uploadApk'
   | 'downloadApk';

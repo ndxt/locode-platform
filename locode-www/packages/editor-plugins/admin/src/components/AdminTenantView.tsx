@@ -351,6 +351,23 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     void loadTenants(EMPTY_FILTERS, INITIAL_PAGINATION);
   }, [loadTenants]);
 
+  const loadTenantDetail = useCallback(
+    async (topUnit: string) => {
+      if (!topUnit) return;
+      const result = await invoke('detail', { record: { topUnit } });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '租户详情读取失败。');
+        return;
+      }
+      const detail = normalizeTenant(unwrapPayload(result.data));
+      if (!detail) return;
+      setTenants((previous) =>
+        previous.map((tenant) => (tenant.topUnit === topUnit ? { ...tenant, ...detail } : tenant)),
+      );
+    },
+    [invoke, notifyWarning],
+  );
+
   useEffect(() => {
     const previewUrls = tenants
       .map((tenant) => tenant.logoPreviewUrl)
@@ -379,6 +396,11 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     if (isEditing) return;
     setLogoUploadState({ fileList: [], uploading: false });
   }, [isEditing, selectedId]);
+
+  useEffect(() => {
+    if (draft || !selectedId) return;
+    void loadTenantDetail(selectedId);
+  }, [draft, loadTenantDetail, selectedId]);
 
   const openCreate = useCallback(() => {
     setDraft(createDraftTenant());
@@ -419,6 +441,13 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
       if (!result.ok) {
         notifyError(result.reason ?? (draft.isNew ? '新建租户失败。' : '修改租户失败。'));
         return;
+      }
+      if (!draft.isNew) {
+        const quotaResult = await invoke('configTenantQuota', { record });
+        if (!quotaResult.ok) {
+          notifyError(quotaResult.reason ?? '资源配额保存失败。');
+          return;
+        }
       }
       notifySuccess(result.reason ?? (draft.isNew ? '新建租户成功。' : '修改成功。'));
       setLogoUploadState({ fileList: [], uploading: false });

@@ -12,6 +12,7 @@ import {
 import {
   BookA,
   Copy,
+  ExternalLink,
   HardDrive,
   Link2Off,
   Plus,
@@ -384,6 +385,30 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     });
   }, []);
 
+  const openApplicationUrl = useCallback(
+    async (action: 'preview' | 'openIde', application: AdminApplicationRow) => {
+      const result = await invoke(action, {
+        applicationId: application.applicationId,
+        topUnit: application.topUnit,
+        record: application.raw ?? application,
+      });
+      if (!result.ok) {
+        notifyWarning(
+          result.reason ?? (action === 'preview' ? '应用运行地址获取失败。' : 'IDE 地址获取失败。'),
+        );
+        return;
+      }
+      const payload = unwrapPayload(result.data);
+      const url = isRecord(payload) ? pickString(payload, 'url') : String(payload ?? '');
+      if (!url) {
+        notifyWarning(action === 'preview' ? '应用运行地址为空。' : 'IDE 地址为空。');
+        return;
+      }
+      window.open(url, '_blank');
+    },
+    [invoke, notifyWarning],
+  );
+
   const applyFilters = useCallback(() => {
     const nextPagination = { current: 1, pageSize: pagination.pageSize };
     setFilters(draftFilters);
@@ -450,7 +475,23 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         dataIndex: 'appName',
         key: 'appName',
         ellipsis: true,
-        render: (_, application) => application.appName || application.applicationId || '-',
+        render: (_, application) => {
+          const name = application.appName || application.applicationId || '-';
+          return (
+            <Tooltip title="运行">
+              <Button
+                type="link"
+                size="small"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void openApplicationUrl('preview', application);
+                }}
+              >
+                {name}
+              </Button>
+            </Tooltip>
+          );
+        },
       },
       {
         title: '项目经理',
@@ -473,8 +514,30 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         ellipsis: true,
         render: (value: string) => value || '-',
       },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 50,
+        className: 'admin-table__actions-cell',
+        render: (_, application) => (
+          <span className="admin-table__actions">
+            <Tooltip title="进入 IDE">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void openApplicationUrl('openIde', application);
+                }}
+              >
+                <ExternalLink size={14} />
+              </Button>
+            </Tooltip>
+          </span>
+        ),
+      },
     ],
-    [copyApplicationId],
+    [copyApplicationId, openApplicationUrl],
   );
 
   const saveManager = useCallback(async () => {

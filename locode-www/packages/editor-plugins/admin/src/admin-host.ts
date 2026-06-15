@@ -94,6 +94,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'removeTenantAdmin',
   'transferTenantOwner',
   'blankOutTenant',
+  'configTenantQuota',
   'listApplicationOptions',
   'uploadApk',
   'downloadApk',
