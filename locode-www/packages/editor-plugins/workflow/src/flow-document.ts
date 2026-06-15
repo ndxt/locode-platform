@@ -7,6 +7,7 @@ import type {
   FlowDocumentGroupExit,
   FlowDocumentNode,
   FlowDocumentSchema,
+  FlowNodePort,
   FlowNodeType,
   FlowOrganize,
   FlowRole,
@@ -55,6 +56,38 @@ function readFiniteNumber(value: unknown, fallback: number): number {
     }
   }
   return fallback;
+}
+
+function normalizePortSide(value: unknown): FlowNodePort['side'] {
+  return value === 'top' || value === 'right' || value === 'bottom' || value === 'left'
+    ? value
+    : 'bottom';
+}
+
+function normalizePortKind(value: unknown): FlowNodePort['kind'] {
+  return value === 'target' ? 'target' : 'source';
+}
+
+function normalizePortOffset(value: unknown): number {
+  const numberValue = readFiniteNumber(value, 0.5);
+  return Math.max(0, Math.min(1, numberValue));
+}
+
+function normalizeNodePorts(value: unknown): FlowNodePort[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const ports = value.filter(isRecord).map((port, index) => {
+    const id = typeof port.id === 'string' && port.id.trim() ? port.id.trim() : `port-${index + 1}`;
+    return {
+      id,
+      kind: normalizePortKind(port.kind),
+      side: normalizePortSide(port.side),
+      offset: normalizePortOffset(port.offset),
+      mode: port.mode === 'manual' ? 'manual' : 'auto',
+    } satisfies FlowNodePort;
+  });
+  return ports.length > 0 ? ports : undefined;
 }
 
 function resolveNodeType(value: unknown): FlowNodeType {
@@ -114,6 +147,7 @@ export function createDefaultFlowDocument(id = 'flow', name = '工作流程'): F
       flowName: name,
       expireOpt: 'O',
       flowDesc: '',
+      layoutDirection: 'vertical' as const,
       stageLayoutDirection: 'vertical' as const,
     },
     nodes: [
@@ -177,6 +211,7 @@ function normalizeDocumentNode(rawNode: unknown, index: number): FlowDocumentNod
     type,
     x,
     y,
+    ports: normalizeNodePorts(rawNode.ports),
     properties,
   };
 }
@@ -284,6 +319,52 @@ function normalizeFlowStage(rawStage: FlowStage, index: number): FlowStage {
   };
 }
 
+function hasNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function hasLayoutValue(value: unknown): boolean {
+  return typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
+}
+
+function readStageCode(rawStage: FlowStage): string {
+  return typeof rawStage.stageCode === 'string' ? rawStage.stageCode.trim() : '';
+}
+
+export function mergeFlowStageContext(
+  localStages: FlowStage[] | undefined,
+  contextStages: FlowStage[] | undefined,
+): FlowStage[] {
+  const localStageByCode = new Map<string, FlowStage>();
+  for (const localStage of localStages ?? []) {
+    const stageCode = readStageCode(localStage);
+    if (stageCode) {
+      localStageByCode.set(stageCode, localStage);
+    }
+  }
+
+  return (contextStages ?? []).map((contextStage, index) => {
+    const stageCode = readStageCode(contextStage);
+    const localStage = stageCode ? localStageByCode.get(stageCode) : undefined;
+    const mergedStage: FlowStage = {
+      ...(localStage ?? {}),
+      ...contextStage,
+    };
+    if (!hasNonEmptyString(contextStage.stageColor) && hasNonEmptyString(localStage?.stageColor)) {
+      mergedStage.stageColor = localStage.stageColor;
+    }
+    if (!hasNonEmptyString(contextStage.stageDesc) && hasNonEmptyString(localStage?.stageDesc)) {
+      mergedStage.stageDesc = localStage.stageDesc;
+    }
+    for (const key of ['laneX', 'laneWidth', 'laneY', 'laneHeight', 'laneOrder'] as const) {
+      if (!hasLayoutValue(contextStage[key]) && hasLayoutValue(localStage?.[key])) {
+        mergedStage[key] = localStage?.[key];
+      }
+    }
+    return normalizeFlowStage(mergedStage, index);
+  });
+}
+
 function normalizeViewport(value: unknown): FlowViewport | undefined {
   if (!isRecord(value)) {
     return undefined;
@@ -308,11 +389,20 @@ export function normalizeFlowDocument(
   const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : fallbackId;
   const name =
     typeof input.name === 'string' && input.name.trim() ? input.name.trim() : fallbackName;
-  const attrs = {
+  const rawAttrs = cloneRecord(input.attrs);
+  const layoutDirection =
+    rawAttrs.layoutDirection === 'horizontal' || rawAttrs.stageLayoutDirection === 'horizontal'
+      ? 'horizontal'
+      : 'vertical';
+  const attrs: FlowDocumentSchema['attrs'] = {
     flowName: name,
     expireOpt: 'O',
-    stageLayoutDirection: 'vertical' as const,
-    ...cloneRecord(input.attrs),
+    ...rawAttrs,
+    layoutDirection,
+    stageLayoutDirection:
+      rawAttrs.stageLayoutDirection === 'horizontal' || rawAttrs.layoutDirection === 'horizontal'
+        ? 'horizontal'
+        : 'vertical',
   };
   const rawNodes = Array.isArray(input.nodes) ? input.nodes : [];
   const nodes = rawNodes
@@ -369,7 +459,7 @@ export function createFlowCanvasGroupNode(group: FlowDocumentGroup): FlowCanvasN
         exits: group.exits.map((exit) => ({ ...exit })),
       },
     },
-    zIndex: 1,
+    zIndex: 0,
   };
 }
 
@@ -377,6 +467,7 @@ export function createFlowCanvasNode(args: {
   id: string;
   type: FlowNodeType;
   position: { x: number; y: number };
+  ports?: FlowNodePort[] | undefined;
   properties?: Record<string, unknown> | undefined;
 }): FlowCanvasNode {
   const properties = buildNodeProperties(args.type, args.properties);
@@ -388,7 +479,9 @@ export function createFlowCanvasNode(args: {
       nodeType: args.type,
       label: getNodeLabel(args.type, properties),
       properties,
+      ...(args.ports ? { ports: args.ports.map((port) => ({ ...port })) } : {}),
     },
+    zIndex: 10,
   };
 }
 
@@ -409,6 +502,7 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
           id: node.id,
           type: node.type,
           position: { x: node.x, y: node.y },
+          ports: node.ports,
           properties: node.properties,
         });
         if (node.type !== 'branch') {
@@ -490,6 +584,7 @@ export function flowGraphToDocument({
       type: node.data.nodeType as FlowNodeType,
       x: Math.round(node.position.x),
       y: Math.round(node.position.y),
+      ...(node.data.ports?.length ? { ports: node.data.ports.map((port) => ({ ...port })) } : {}),
       properties: {
         ...node.data.properties,
         label: node.data.label,

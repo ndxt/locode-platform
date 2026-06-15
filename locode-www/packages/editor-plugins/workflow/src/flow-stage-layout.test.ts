@@ -4,15 +4,19 @@ import {
   createFlowCanvasNode,
   flowDocumentToGraph,
   flowGraphToDocument,
+  mergeFlowStageContext,
 } from './flow-document';
 import { flowDocumentToBackendFormat } from './flow-backend-format';
 import {
+  FLOW_GROUP_INNER_PADDING,
   FLOW_STAGE_INNER_PADDING,
   FLOW_STAGE_LANE_GAP,
+  applyFlowDesignLayout,
   applyFlowDesignMembership,
   moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
   reorderFlowStageLayouts,
+  resizeFlowStageDividerLayout,
   resizeFlowStageLayout,
 } from './flow-stage-layout';
 import { buildFlowMinimapModel } from './flow/flow-minimap';
@@ -309,6 +313,95 @@ describe('flow stage layout helpers', () => {
     expect(nextStages[1]?.laneX).toBe(80 + 280 + FLOW_STAGE_LANE_GAP);
   });
 
+  it('resizes a vertical stage divider by sharing height between adjacent lanes', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 160, laneOrder: 2 },
+      ],
+      1,
+      40,
+      'vertical',
+    );
+
+    expect(nextStages[0]?.laneY).toBe(80);
+    expect(nextStages[0]?.laneHeight).toBe(200);
+    expect(nextStages[1]?.laneY).toBe(280);
+    expect(nextStages[1]?.laneHeight).toBe(120);
+  });
+
+  it('clamps a vertical stage divider so adjacent lanes keep minimum height', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 120, laneOrder: 2 },
+      ],
+      1,
+      80,
+      'vertical',
+    );
+
+    expect(nextStages[0]?.laneHeight).toBe(200);
+    expect(nextStages[1]?.laneY).toBe(280);
+    expect(nextStages[1]?.laneHeight).toBe(80);
+  });
+
+  it('resizes the leading and trailing outer vertical stage edges', () => {
+    const leadingStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 160, laneOrder: 2 },
+      ],
+      0,
+      30,
+      'vertical',
+    );
+    const trailingStages = resizeFlowStageDividerLayout(leadingStages, 2, 50, 'vertical');
+
+    expect(leadingStages[0]?.laneY).toBe(110);
+    expect(leadingStages[0]?.laneHeight).toBe(130);
+    expect(leadingStages[1]?.laneY).toBe(240);
+    expect(trailingStages[1]?.laneHeight).toBe(210);
+  });
+
+  it('resizes a horizontal stage divider by sharing width between adjacent lanes', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneX: 80, laneWidth: 180, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneX: 260, laneWidth: 140, laneOrder: 2 },
+      ],
+      1,
+      -40,
+      'horizontal',
+    );
+
+    expect(nextStages[0]?.laneX).toBe(80);
+    expect(nextStages[0]?.laneWidth).toBe(140);
+    expect(nextStages[1]?.laneX).toBe(220);
+    expect(nextStages[1]?.laneWidth).toBe(180);
+  });
+
+  it('resizes dividers by visual order without changing the original stage array order', () => {
+    const nextStages = resizeFlowStageDividerLayout(
+      [
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 260, laneHeight: 140, laneOrder: 1 },
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 180, laneOrder: 2 },
+      ],
+      1,
+      30,
+      'vertical',
+    );
+
+    const stageA = nextStages.find((stage) => stage.stageCode === 'stage_a');
+    const stageB = nextStages.find((stage) => stage.stageCode === 'stage_b');
+    expect(nextStages.map((stage) => stage.stageCode)).toEqual(['stage_b', 'stage_a']);
+    expect(stageA?.laneOrder).toBe(1);
+    expect(stageB?.laneOrder).toBe(2);
+    expect(stageA?.laneHeight).toBe(210);
+    expect(stageB?.laneY).toBe(290);
+    expect(stageB?.laneHeight).toBe(110);
+  });
+
   it('keeps stages outside React Flow nodes and preserves them when saving documents', () => {
     const document = createStageDocument();
     const graph = flowDocumentToGraph(document);
@@ -334,6 +427,44 @@ describe('flow stage layout helpers', () => {
       laneY: 80,
       laneHeight: 260,
       laneOrder: 1,
+    });
+  });
+
+  it('fills default stage colors when host context stages do not provide visual fields', () => {
+    const stages = mergeFlowStageContext(
+      [],
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', stageOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', stageOrder: 2 },
+      ],
+    );
+
+    expect(stages.map((stage) => stage.stageColor)).toEqual(['#2563eb', '#059669']);
+  });
+
+  it('preserves local stage color and lane layout when merging host context stages', () => {
+    const stages = mergeFlowStageContext(
+      [
+        {
+          stageCode: 'stage_a',
+          stageName: '本地阶段 A',
+          stageColor: '#db2777',
+          laneY: 120,
+          laneHeight: 320,
+          laneOrder: 2,
+        },
+      ],
+      [{ stageCode: 'stage_a', stageName: '远端阶段 A', stageOrder: 1 }],
+    );
+
+    expect(stages[0]).toMatchObject({
+      stageCode: 'stage_a',
+      stageName: '远端阶段 A',
+      stageColor: '#db2777',
+      laneY: 120,
+      laneHeight: 320,
+      laneOrder: 2,
+      stageOrder: 1,
     });
   });
 
@@ -386,9 +517,63 @@ describe('flow stage layout helpers', () => {
     expect(nextNode?.position.y).toBe(80 + FLOW_STAGE_INNER_PADDING);
   });
 
-  it('moves an unstaged node out of a vertical lane body', () => {
+  it('expands a vertical stage to keep padding around staged content', () => {
+    const firstNode = createFlowCanvasNode({
+      id: 'node-a',
+      type: 'commonly',
+      position: { x: 240, y: 190 },
+      properties: { stageCode: 'stage_a' },
+    });
+    const secondNode = createFlowCanvasNode({
+      id: 'node-b',
+      type: 'commonly',
+      position: { x: 240, y: 280 },
+      properties: { stageCode: 'stage_b' },
+    });
+
+    const layout = applyFlowDesignLayout(
+      [firstNode, secondNode],
+      [
+        { stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 160, laneOrder: 1 },
+        { stageCode: 'stage_b', stageName: '阶段 B', laneY: 240, laneHeight: 160, laneOrder: 2 },
+      ],
+      'vertical',
+    );
+    const firstStage = layout.stages.find((stage) => stage.stageCode === 'stage_a');
+    const secondStage = layout.stages.find((stage) => stage.stageCode === 'stage_b');
+
+    expect(firstStage?.laneHeight).toBe(190 + 58 + FLOW_STAGE_INNER_PADDING - 80);
+    expect(secondStage?.laneY).toBe(
+      80 + (190 + 58 + FLOW_STAGE_INNER_PADDING - 80) + FLOW_STAGE_LANE_GAP,
+    );
+    expect(layout.nodes.find((node) => node.id === 'node-a')?.position.y).toBe(190);
+    expect(layout.nodes.find((node) => node.id === 'node-b')?.position.y).toBe(
+      (secondStage?.laneY ?? 240) + FLOW_STAGE_INNER_PADDING,
+    );
+  });
+
+  it('expands a horizontal stage to keep padding around staged content', () => {
     const node = createFlowCanvasNode({
-      id: 'outside',
+      id: 'node-a',
+      type: 'commonly',
+      position: { x: 230, y: 120 },
+      properties: { stageCode: 'stage_a' },
+    });
+
+    const layout = applyFlowDesignLayout(
+      [node],
+      [{ stageCode: 'stage_a', stageName: '阶段 A', laneX: 80, laneWidth: 220, laneOrder: 1 }],
+      'horizontal',
+    );
+    const stage = layout.stages.find((item) => item.stageCode === 'stage_a');
+
+    expect(stage?.laneWidth).toBe(230 + 136 + FLOW_STAGE_INNER_PADDING - 80);
+    expect(layout.nodes.find((item) => item.id === 'node-a')?.position.x).toBe(230);
+  });
+
+  it('assigns an unstaged node inside a vertical lane body and keeps leading padding', () => {
+    const node = createFlowCanvasNode({
+      id: 'inside',
       type: 'commonly',
       position: { x: 520, y: 84 },
     });
@@ -398,8 +583,8 @@ describe('flow stage layout helpers', () => {
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 260, laneOrder: 1 }],
     );
 
-    expect(nextNode?.data.properties.stageCode).toBe('');
-    expect(nextNode?.position.y).toBeLessThan(80);
+    expect(nextNode?.data.properties.stageCode).toBe('stage_a');
+    expect(nextNode?.position.y).toBe(80 + FLOW_STAGE_INNER_PADDING);
   });
 
   it('assigns and clears node stageCode by horizontal lane membership when configured', () => {
@@ -486,6 +671,165 @@ describe('flow stage layout helpers', () => {
     );
   });
 
+  it('expands a group to keep inner padding around a newly added member', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 380, y: 260 },
+    });
+
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+    const nextGroup = nextNodes.find((node) => node.id === 'group-1');
+
+    expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.groupId).toBe('group-1');
+    expect(nextGroup?.data.properties.width).toBe(380 + 136 + FLOW_GROUP_INNER_PADDING - 100);
+    expect(nextGroup?.data.properties.height).toBe(260 + 58 + FLOW_GROUP_INNER_PADDING - 100);
+  });
+
+  it('expands a group outward when a member violates left or top padding', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 120,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 130, y: 110 },
+    });
+
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+    const nextGroup = nextNodes.find((node) => node.id === 'group-1');
+
+    expect(nextGroup?.position).toEqual({
+      x: 130 - FLOW_GROUP_INNER_PADDING,
+      y: 110 - FLOW_GROUP_INNER_PADDING,
+    });
+    expect(nextGroup?.data.properties.width).toBe(120 + 360 - (130 - FLOW_GROUP_INNER_PADDING));
+    expect(nextGroup?.data.properties.height).toBe(100 + 220 - (110 - FLOW_GROUP_INNER_PADDING));
+    expect(nextNodes.find((node) => node.id === 'inside')?.position).toEqual({ x: 130, y: 110 });
+  });
+
+  it('clears groupId when a moved member leaves its group instead of expanding forever', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 520, y: 120 },
+      properties: { groupId: 'group-1' },
+    });
+
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+    const nextGroup = nextNodes.find((node) => node.id === 'group-1');
+
+    expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.groupId).toBe('');
+    expect(nextGroup?.position).toEqual({ x: 100, y: 100 });
+    expect(nextGroup?.data.properties.width).toBe(360);
+    expect(nextGroup?.data.properties.height).toBe(220);
+  });
+
+  it('assigns multi-selected moved nodes to the group hit by their batch center', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 260,
+      entryNodeId: '',
+      exits: [],
+    });
+    const firstNode = createFlowCanvasNode({
+      id: 'node-a',
+      type: 'commonly',
+      position: { x: 180, y: 160 },
+    });
+    const secondNode = createFlowCanvasNode({
+      id: 'node-b',
+      type: 'commonly',
+      position: { x: 320, y: 220 },
+    });
+
+    const nextNodes = applyFlowDesignMembership(
+      [groupNode, firstNode, secondNode],
+      [],
+      'vertical',
+      {
+        movedNodeIds: ['node-a', 'node-b'],
+      },
+    );
+
+    expect(nextNodes.find((node) => node.id === 'node-a')?.data.properties.groupId).toBe('group-1');
+    expect(nextNodes.find((node) => node.id === 'node-b')?.data.properties.groupId).toBe('group-1');
+  });
+
+  it('persists automatically expanded group size when converting graph to document', () => {
+    const groupNode = createFlowCanvasGroupNode({
+      id: 'group-1',
+      name: '分组',
+      description: '',
+      x: 100,
+      y: 100,
+      width: 360,
+      height: 220,
+      entryNodeId: '',
+      exits: [],
+    });
+    const insideNode = createFlowCanvasNode({
+      id: 'inside',
+      type: 'commonly',
+      position: { x: 380, y: 260 },
+    });
+    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+      movedNodeIds: ['inside'],
+    });
+
+    const nextDocument = flowGraphToDocument({
+      id: 'flow-group-size',
+      name: '分组尺寸',
+      attrs: { flowName: '分组尺寸' },
+      nodes: nextNodes,
+      edges: [],
+    });
+
+    expect(nextDocument.groups?.[0]?.width).toBe(380 + 136 + FLOW_GROUP_INNER_PADDING - 100);
+    expect(nextDocument.groups?.[0]?.height).toBe(260 + 58 + FLOW_GROUP_INNER_PADDING - 100);
+  });
+
   it('moves staged nodes by the stage delta after reordering lanes', () => {
     const node = createFlowCanvasNode({
       id: 'node-a',
@@ -536,7 +880,7 @@ describe('flow stage layout helpers', () => {
       'vertical',
     );
 
-    expect(nextNodes.find((node) => node.id === 'group-1')?.position.y).toBe(110);
+    expect(nextNodes.find((node) => node.id === 'group-1')?.position.y).toBe(98);
     expect(nextNodes.find((node) => node.id === 'inside-a')?.position.y).toBe(146);
     expect(nextNodes.find((node) => node.id === 'inside-a')?.data.properties.stageCode).toBe(
       'stage_b',

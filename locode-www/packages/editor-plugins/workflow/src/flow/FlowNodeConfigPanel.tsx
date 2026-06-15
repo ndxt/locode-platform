@@ -559,7 +559,7 @@ export function FlowNodeConfigPanel({
     const title = getTrimmedText(selectedStage.stageName) || '阶段';
     const Icon = NODE_ICONS.stage;
     const stageLayoutDirection = getFlowStageLayoutDirection(
-      document?.attrs.stageLayoutDirection,
+      document?.attrs.layoutDirection ?? document?.attrs.stageLayoutDirection,
     );
     const patchStage = (patch: Record<string, unknown>) => {
       if (!stageCode || !onStageChange) {

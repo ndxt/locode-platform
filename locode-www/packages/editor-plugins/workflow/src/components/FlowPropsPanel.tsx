@@ -50,6 +50,16 @@ export function FlowPropsPanel({
       currentFlowId={currentFlowId}
       currentFlowDocumentId={currentFlowDocumentId}
     >
+      {inspectorState.selectedNodes?.length ? (
+        <section className="flow-multi-selection-panel" aria-label="多选节点">
+          <div className="flow-multi-selection-panel__title">
+            已选 {inspectorState.selectedNodes.length} 个节点
+          </div>
+          <div className="flow-multi-selection-panel__meta">
+            可整体拖动、放入分组或按 Delete 删除。
+          </div>
+        </section>
+      ) : null}
       {inspectorState.selectedNode ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
           <FlowNodeConfigPanel
@@ -114,6 +124,7 @@ export function FlowPropsPanel({
         </FlowRoleOptionsProvider>
       ) : null}
       {!inspectorState.selectedNode &&
+      !inspectorState.selectedNodes?.length &&
       !inspectorState.selectedEdge &&
       !inspectorState.selectedStage ? (
         <FlowConfigPanel

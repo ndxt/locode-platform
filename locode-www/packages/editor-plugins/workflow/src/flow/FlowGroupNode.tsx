@@ -3,6 +3,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Box } from 'lucide-react';
 import { FLOW_GROUP_ENTRY_HANDLE_ID, buildFlowGroupExitHandleId } from '../flow-groups';
 import type { FlowCanvasNode, FlowDocumentGroupExit } from '../types';
+import { useFlowCanvasCallbacks } from './FlowCanvasContext';
 
 function readNumber(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -34,7 +35,8 @@ function resolveExitOffset(index: number, count: number): string {
   return `${min + ((max - min) * index) / (count - 1)}%`;
 }
 
-export function FlowGroupNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
+export function FlowGroupNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
+  const { onSelectNode } = useFlowCanvasCallbacks();
   const width = readNumber(data.properties.width, 360);
   const height = readNumber(data.properties.height, 220);
   const name =
@@ -44,11 +46,19 @@ export function FlowGroupNodeView({ data, selected }: NodeProps<FlowCanvasNode>)
   const description =
     typeof data.properties.description === 'string' ? data.properties.description.trim() : '';
   const exits = readExits(data.properties.exits);
+  const visuallySelected = selected || data.selectionState === 'selected';
+  const handleNodeClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.shiftKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    onSelectNode?.(id);
+  };
 
   return (
     <div
-      className={`flow-group-node${selected ? ' flow-group-node--selected' : ''}`}
+      className={`flow-group-node${visuallySelected ? ' flow-group-node--selected' : ''}`}
       style={{ width, height }}
+      onClick={handleNodeClick}
     >
       <Handle
         id={FLOW_GROUP_ENTRY_HANDLE_ID}

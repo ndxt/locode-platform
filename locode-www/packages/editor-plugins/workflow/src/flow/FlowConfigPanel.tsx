@@ -11,9 +11,9 @@ interface FlowConfigPanelProps {
   hasDocument: boolean;
 }
 
-const STAGE_LAYOUT_OPTIONS = [
-  { value: 'vertical', label: '垂直排列' },
-  { value: 'horizontal', label: '水平排列' },
+const FLOW_LAYOUT_OPTIONS = [
+  { value: 'vertical', label: '垂直布局' },
+  { value: 'horizontal', label: '水平布局' },
 ];
 
 function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
@@ -85,12 +85,18 @@ export function FlowConfigPanel({
         />
       </div>
       <div className="flow-inspector__section">
-        <div className="flow-inspector__section-title">阶段布局</div>
+        <div className="flow-inspector__section-title">流程布局</div>
         <SelectField
           label="排列方式"
-          value={attrs.stageLayoutDirection ?? 'vertical'}
-          options={STAGE_LAYOUT_OPTIONS}
-          onChange={(value) => onAttrsChange({ stageLayoutDirection: value || 'vertical' })}
+          value={attrs.layoutDirection ?? attrs.stageLayoutDirection ?? 'vertical'}
+          options={FLOW_LAYOUT_OPTIONS}
+          onChange={(value) => {
+            const nextDirection = value || 'vertical';
+            onAttrsChange({
+              layoutDirection: nextDirection,
+              stageLayoutDirection: nextDirection,
+            });
+          }}
         />
       </div>
     </div>

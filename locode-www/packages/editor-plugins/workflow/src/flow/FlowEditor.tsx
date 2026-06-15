@@ -6,6 +6,7 @@ import {
   flowDocumentToGraph,
   flowGraphToDocument,
   isFlowDocumentSchema,
+  mergeFlowStageContext,
   normalizeFlowDocument,
 } from '../flow-document';
 import {
@@ -30,13 +31,14 @@ import {
   getFlowCreateInstanceContextWarning,
   getFlowSaveBlockReason,
 } from '../flow-save-validation';
+import { areFlowSelectionsEqual } from '../flow-selection';
 import {
   buildFlowBranchEdgeDefaults,
   buildFlowBranchRouteHandleId,
   prepareFlowBranchRoutesForPersist,
 } from '../flow-branch-routes';
 import {
-  applyFlowDesignMembership,
+  applyFlowDesignLayout,
   clearFlowStageCodeFromNodes,
   getFlowStageCode,
   getFlowStageLayoutDirection,
@@ -159,10 +161,11 @@ function mergeFlowContext(
   document: FlowDocumentSchema,
   context: Pick<FlowDocumentSchema, 'variables' | 'stages' | 'roles' | 'organizes'>,
 ): FlowDocumentSchema {
+  const stages = mergeFlowStageContext(document.stages, context.stages);
   return stripVolatileFlowFields({
     ...document,
     variables: context.variables ?? [],
-    stages: context.stages ?? [],
+    stages,
     roles: context.roles ?? [],
     organizes: context.organizes ?? [],
   });
@@ -184,6 +187,10 @@ function buildStageHostPayload(stage: FlowStage): Omit<FlowStage, 'moduleId'> {
   };
 
   return payload;
+}
+
+function resolveFlowDocumentLayoutDirection(attrs: Record<string, unknown>) {
+  return getFlowStageLayoutDirection(attrs.layoutDirection ?? attrs.stageLayoutDirection);
 }
 
 export function FlowEditor({
@@ -351,8 +358,11 @@ export function FlowEditor({
 
   const applyRemoteContextSnapshot = useCallback(
     (nextContext: FlowContextSnapshot) => {
-      remoteContextRef.current = nextContext;
       const nextDocument = mergeFlowContext(historyDocumentRef.current, nextContext);
+      remoteContextRef.current = {
+        ...nextContext,
+        stages: nextDocument.stages ?? [],
+      };
       if (!historyDirtyRef.current) {
         lastLocalDocumentRef.current = nextDocument;
         replaceRemoteSnapshotRef.current(nextDocument);
@@ -410,24 +420,25 @@ export function FlowEditor({
         ...history.document.attrs,
         ...patch,
       };
-      const shouldNormalizeStages = Object.prototype.hasOwnProperty.call(
-        patch,
-        'stageLayoutDirection',
-      );
+      const shouldNormalizeStages =
+        Object.prototype.hasOwnProperty.call(patch, 'stageLayoutDirection') ||
+        Object.prototype.hasOwnProperty.call(patch, 'layoutDirection');
       if (!shouldNormalizeStages) {
         persistDocument(buildDocument(nodesRef.current, edgesRef.current, nextAttrs));
         return;
       }
-      const nextStageDirection = getFlowStageLayoutDirection(nextAttrs.stageLayoutDirection);
+      const nextStageDirection = resolveFlowDocumentLayoutDirection(nextAttrs);
       const nextStages = normalizeFlowStageLayouts(
         historyDocumentRef.current.stages ?? [],
         nextStageDirection,
       );
-      const nextNodes = applyFlowDesignMembership(nodesRef.current, nextStages, nextStageDirection);
+      const layout = applyFlowDesignLayout(nodesRef.current, nextStages, nextStageDirection);
+      const finalStages = layout.stages;
+      const nextNodes = layout.nodes;
       nodesRef.current = nextNodes;
       setNodes(nextNodes);
       persistDocument(
-        buildDocument(nextNodes, edgesRef.current, nextAttrs, history.document, nextStages),
+        buildDocument(nextNodes, edgesRef.current, nextAttrs, history.document, finalStages),
       );
     },
     [buildDocument, history.document, history.document.attrs, persistDocument],
@@ -543,20 +554,16 @@ export function FlowEditor({
         });
       }
       if (hasLanePatch) {
-        const stageDirection = getFlowStageLayoutDirection(
-          historyDocumentRef.current.attrs.stageLayoutDirection,
-        );
+        const stageDirection = resolveFlowDocumentLayoutDirection(historyDocumentRef.current.attrs);
         nextStages = resizeFlowStageLayout(
           historyDocumentRef.current.stages ?? [],
           oldStageCode,
           patch,
           stageDirection,
         );
-        nextNodes = applyFlowDesignMembership(
-          nextNodes,
-          nextStages,
-          stageDirection,
-        );
+        const layout = applyFlowDesignLayout(nextNodes, nextStages, stageDirection);
+        nextStages = layout.stages;
+        nextNodes = layout.nodes;
       }
       nodesRef.current = nextNodes;
       setNodes(nextNodes);
@@ -589,14 +596,16 @@ export function FlowEditor({
       );
       const normalizedStages = normalizeFlowStageLayouts(
         nextStages,
-        getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+        resolveFlowDocumentLayoutDirection(historyDocumentRef.current.attrs),
       );
       const clearedNodes = clearFlowStageCodeFromNodes(nodesRef.current, normalizedStageCode);
-      const nextNodes = applyFlowDesignMembership(
+      const layout = applyFlowDesignLayout(
         clearedNodes,
         normalizedStages,
-        getFlowStageLayoutDirection(historyDocumentRef.current.attrs.stageLayoutDirection),
+        resolveFlowDocumentLayoutDirection(historyDocumentRef.current.attrs),
       );
+      const nextNodes = layout.nodes;
+      const finalStages = layout.stages;
       nodesRef.current = nextNodes;
       setNodes(nextNodes);
       setSelectedElement({ kind: 'document' });
@@ -606,7 +615,7 @@ export function FlowEditor({
           edgesRef.current,
           history.document.attrs,
           history.document,
-          normalizedStages,
+          finalStages,
         ),
       );
     },
@@ -846,20 +855,36 @@ export function FlowEditor({
     validateSaveDocument,
   ]);
 
-  const selectedNode =
-    selectedElement.kind === 'node'
-      ? nodes.find((node) => node.id === selectedElement.id)
-      : undefined;
-  const selectedEdge =
-    selectedElement.kind === 'edge'
-      ? edges.find((edge) => edge.id === selectedElement.id)
-      : undefined;
-  const selectedStage =
-    selectedElement.kind === 'stage'
-      ? history.document.stages?.find(
-          (stage) => getFlowStageCode(stage) === selectedElement.stageCode,
-        )
-      : undefined;
+  const selectedNode = useMemo(
+    () =>
+      selectedElement.kind === 'node'
+        ? nodes.find((node) => node.id === selectedElement.id)
+        : undefined,
+    [nodes, selectedElement],
+  );
+  const selectedNodes = useMemo(() => {
+    if (selectedElement.kind !== 'nodes') {
+      return undefined;
+    }
+    const selectedIds = new Set(selectedElement.ids);
+    return nodes.filter((node) => selectedIds.has(node.id));
+  }, [nodes, selectedElement]);
+  const selectedEdge = useMemo(
+    () =>
+      selectedElement.kind === 'edge'
+        ? edges.find((edge) => edge.id === selectedElement.id)
+        : undefined,
+    [edges, selectedElement],
+  );
+  const selectedStage = useMemo(
+    () =>
+      selectedElement.kind === 'stage'
+        ? history.document.stages?.find(
+            (stage) => getFlowStageCode(stage) === selectedElement.stageCode,
+          )
+        : undefined,
+    [history.document.stages, selectedElement],
+  );
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
@@ -904,6 +929,7 @@ export function FlowEditor({
       fileId: flowStoreKey,
       document: history.document,
       selectedNode,
+      selectedNodes,
       selectedEdge,
       selectedStage,
       unitExpressionOptions,
@@ -940,6 +966,7 @@ export function FlowEditor({
     unitExpressionOptions,
     selectedEdge,
     selectedNode,
+    selectedNodes,
     selectedStage,
   ]);
 
@@ -958,7 +985,9 @@ export function FlowEditor({
 
   const handleSelectElement = useCallback(
     (selection: FlowSelection) => {
-      setSelectedElement(selection);
+      setSelectedElement((current) =>
+        areFlowSelectionsEqual(current, selection) ? current : selection,
+      );
       if (selection.kind === 'document') {
         renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
       }
@@ -972,9 +1001,7 @@ export function FlowEditor({
         nodes={nodes}
         edges={edges}
         stages={history.document.stages ?? []}
-        stageLayoutDirection={getFlowStageLayoutDirection(
-          history.document.attrs.stageLayoutDirection,
-        )}
+        stageLayoutDirection={resolveFlowDocumentLayoutDirection(history.document.attrs)}
         selectedElement={selectedElement}
         focusNodeRequest={focusRequest}
         readOnly={effectiveReadOnly}
