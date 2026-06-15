@@ -474,7 +474,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       ],
       tombstones: [],
     };
-    const request = vi.fn(async (path: string) => {
+    const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
+      void options;
       if (path === '/app/module/app-1_files') {
         return {
           moduleId: 'app-1_files',
@@ -549,7 +550,8 @@ describe('LocodeSyncedVfsAdapter', () => {
 
   it('writes the shared manifest after local directory creation', async () => {
     const { vfs } = createStatefulBaseVfs();
-    const request = vi.fn(async (path: string) => {
+    const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
+      void options;
       if (path === '/app/module/app-1_files') {
         return {
           moduleId: 'app-1_files',
@@ -592,6 +594,150 @@ describe('LocodeSyncedVfsAdapter', () => {
           }),
         }),
       }),
+    );
+  });
+
+  it('uses a short hydrate cache for repeated shared file tree reads', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+      const { vfs } = createStatefulBaseVfs();
+      const fileTree = {
+        version: 1,
+        applicationId: 'app-1',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        nodes: [],
+        tombstones: [],
+      };
+      const request = vi.fn(async (path: string) => {
+        if (path === '/app/module/app-1_files') {
+          return {
+            moduleId: 'app-1_files',
+            applicationId: 'app-1',
+            moduleName: '内部文件模块（勿删）',
+            moduleType: 'C',
+            isInToolbar: 'F',
+            moduleConfig: { locodeIde: { fileTree } },
+          };
+        }
+        return {};
+      });
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: 'app-1',
+        baseVfs: vfs,
+        client: { request } as never,
+      });
+
+      await adapter.listTree('app-1');
+      await adapter.listTree('app-1');
+
+      expect(
+        request.mock.calls.filter(([path]) => path === '/app/module/app-1_files'),
+      ).toHaveLength(1);
+
+      vi.setSystemTime(new Date('2026-01-01T00:00:01.001Z'));
+      await adapter.listTree('app-1');
+
+      expect(
+        request.mock.calls.filter(([path]) => path === '/app/module/app-1_files'),
+      ).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps agent runtime files out of shared file tree sync', async () => {
+    const agentRoot: FSNodeMetadata = {
+      id: 'agent-root',
+      name: '.agent-runtime',
+      type: 'directory',
+      parentId: null,
+      path: '/.agent-runtime',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const agentFile: FSNodeMetadata = {
+      id: 'agent-session-1',
+      name: 'session_1.md',
+      type: 'file',
+      fileType: 'db',
+      parentId: 'agent-root',
+      path: '/.agent-runtime/plans/session_1.md',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const { vfs } = createStatefulBaseVfs([agentRoot, agentFile]);
+    const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
+      void options;
+      if (path === '/app/module/app-1_files') {
+        return {
+          moduleId: 'app-1_files',
+          applicationId: 'app-1',
+          moduleName: '内部文件模块（勿删）',
+          moduleType: 'C',
+          isInToolbar: 'F',
+          moduleConfig: {
+            locodeIde: {
+              fileTree: {
+                version: 1,
+                applicationId: 'app-1',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+                nodes: [
+                  {
+                    id: 'agent-root',
+                    type: 'directory',
+                    name: '.agent-runtime',
+                    parentId: null,
+                    createdAt: 1,
+                    updatedAt: 1,
+                  },
+                  {
+                    id: 'agent-session-1',
+                    type: 'file',
+                    fileType: 'page',
+                    name: 'session_1',
+                    parentId: 'agent-root',
+                    remoteId: 'agent-session-1',
+                    remoteModuleId: 'app-1_files',
+                    createdAt: 1,
+                    updatedAt: 1,
+                  },
+                ],
+                tombstones: [],
+              },
+            },
+          },
+        };
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.createDirectory('app-1', null, '.agent-runtime', { id: 'agent-root-2' });
+    await adapter.deleteFile('app-1', 'agent-session-1');
+
+    expect(request).not.toHaveBeenCalled();
+
+    await adapter.createDirectory('app-1', null, 'Visible', { id: 'visible-dir' });
+
+    const putCall = request.mock.calls.find(([path]) => path === '/app/module');
+    const body = putCall?.[1] as
+      | { body?: { moduleConfig?: { locodeIde?: { fileTree?: unknown } } } }
+      | undefined;
+    const fileTree = body?.body?.moduleConfig?.locodeIde?.fileTree as
+      | { nodes?: Array<{ id: string; name: string }> }
+      | undefined;
+
+    expect(fileTree?.nodes).toEqual([expect.objectContaining({ id: 'visible-dir' })]);
+    expect(fileTree?.nodes).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'agent-root' })]),
+    );
+    expect(fileTree?.nodes).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'agent-session-1' })]),
     );
   });
 
@@ -863,7 +1009,13 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
 
     request.mockClear();
-    await adapter.listTree('app-1');
+    const cacheExpiredAt = Date.now() + 1001;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(cacheExpiredAt);
+    try {
+      await adapter.listTree('app-1');
+    } finally {
+      dateNowSpy.mockRestore();
+    }
 
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith('/app/module/app-1_files');
@@ -1001,7 +1153,13 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.initialize('app-1');
     request.mockClear();
-    await adapter.listTree('app-1');
+    const cacheExpiredAt = Date.now() + 1001;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(cacheExpiredAt);
+    try {
+      await adapter.listTree('app-1');
+    } finally {
+      dateNowSpy.mockRestore();
+    }
 
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith('/app/module/app-1_files');
@@ -1813,7 +1971,13 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
 
     request.mockClear();
-    await adapter.listTree('app-1');
+    const cacheExpiredAt = Date.now() + 1001;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(cacheExpiredAt);
+    try {
+      await adapter.listTree('app-1');
+    } finally {
+      dateNowSpy.mockRestore();
+    }
 
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith('/app/module/app-1_files');

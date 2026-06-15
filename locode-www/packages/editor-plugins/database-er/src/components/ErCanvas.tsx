@@ -170,8 +170,10 @@ function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[
 function mergeRuntimeNodes(
   nextNodes: InteractiveTableNode[],
   previousNodes: InteractiveTableNode[],
+  options: { preserveRemoteProjectionPosition?: boolean } = {},
 ): InteractiveTableNode[] {
   const previousNodeMap = new Map(previousNodes.map((node) => [node.id, node]));
+  const preserveRemoteProjectionPosition = options.preserveRemoteProjectionPosition ?? true;
   return nextNodes.map((node) => {
     const previousNode = previousNodeMap.get(node.id);
     if (!previousNode) {
@@ -180,7 +182,9 @@ function mergeRuntimeNodes(
 
     return {
       ...node,
-      ...(node.data.isRemoteProjection ? { position: previousNode.position } : {}),
+      ...(preserveRemoteProjectionPosition && node.data.isRemoteProjection
+        ? { position: previousNode.position }
+        : {}),
       ...(previousNode.width ? { width: previousNode.width } : {}),
       ...(previousNode.height ? { height: previousNode.height } : {}),
       ...(previousNode.measured ? { measured: previousNode.measured } : {}),
@@ -191,6 +195,10 @@ function mergeRuntimeNodes(
 
 function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
   return changes.some((change) => change.type !== 'select');
+}
+
+function areTemporarySearchNodeChanges(changes: readonly { type: string }[]) {
+  return changes.every((change) => change.type === 'position' || change.type === 'dimensions');
 }
 
 function isSameTableName(first: string, second: string) {
@@ -355,6 +363,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const minimapModelRef = useRef<MinimapModel | undefined>(undefined);
   const hasPendingNodePositionCommitRef = useRef(false);
   const canvasBusyTokenRef = useRef(0);
+  const wasTableSearchActiveRef = useRef(false);
+  const tableSearchViewportSnapshotRef = useRef<Viewport | null>(null);
 
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -380,6 +390,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isNodeDragging, setIsNodeDragging] = useState(false);
   const [isLocodeResourceFile, setIsLocodeResourceFile] = useState(false);
   const [tableSearchText, setTableSearchText] = useState('');
+  const [temporarySearchPositions, setTemporarySearchPositions] = useState<
+    Map<string, { x: number; y: number }>
+  >(new Map());
   const [canvasBusyState, setCanvasBusyState] = useState<CanvasBusyState | null>(null);
   const [syncingTableName, setSyncingTableName] = useState<string | null>(null);
   const [publishingTableName, setPublishingTableName] = useState<string | null>(null);
@@ -613,13 +626,73 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => normalizeTableSearchText(tableSearchText),
     [tableSearchText],
   );
-  const visibleGraph = useMemo(
+  const filteredVisibleGraph = useMemo(
     () => filterDatabaseGraphByTableSearch(groupedVisibleGraph, normalizedTableSearchText),
     [groupedVisibleGraph, normalizedTableSearchText],
   );
   const isTableSearchActive = normalizedTableSearchText.length > 0;
-  const tableSearchResultCount = visibleGraph.nodes.length;
+  const searchRenderPositions = useMemo(() => {
+    if (!isTableSearchActive) {
+      return undefined;
+    }
+    if (filteredVisibleGraph.nodes.length === 0) {
+      return new Map<string, { x: number; y: number }>();
+    }
+
+    const renderPositions = new Map<string, { x: number; y: number }>();
+    const missingNodes: typeof filteredVisibleGraph.nodes = [];
+    filteredVisibleGraph.nodes.forEach((node) => {
+      const temporaryPosition = temporarySearchPositions.get(node.id);
+      if (temporaryPosition) {
+        renderPositions.set(node.id, temporaryPosition);
+        return;
+      }
+      missingNodes.push(node);
+    });
+
+    if (missingNodes.length > 0) {
+      const layoutResult = buildErAutoLayout(filteredVisibleGraph.nodes, { viewportSize });
+      filteredVisibleGraph.nodes.forEach((node) => {
+        if (!renderPositions.has(node.id)) {
+          const position = layoutResult.positions.get(node.id);
+          if (position) {
+            renderPositions.set(node.id, position);
+          }
+        }
+      });
+    }
+
+    return renderPositions;
+  }, [filteredVisibleGraph.nodes, isTableSearchActive, temporarySearchPositions, viewportSize]);
+  const visibleGraph = useMemo(() => {
+    if (!isTableSearchActive || !searchRenderPositions) {
+      return filteredVisibleGraph;
+    }
+
+    return {
+      ...filteredVisibleGraph,
+      nodes: filteredVisibleGraph.nodes.map((node) => {
+        const temporaryPosition = searchRenderPositions.get(node.id);
+        return temporaryPosition
+          ? {
+              ...node,
+              position: { ...temporaryPosition },
+            }
+          : node;
+      }),
+    };
+  }, [filteredVisibleGraph, isTableSearchActive, searchRenderPositions]);
+  const tableSearchResultCount = filteredVisibleGraph.nodes.length;
   const tableSearchTotalCount = groupedVisibleGraph.nodes.length;
+  const tableSearchLayoutKey = useMemo(
+    () =>
+      isTableSearchActive
+        ? filteredVisibleGraph.nodes
+            .map((node) => `${node.id}:${node.data.columns?.length ?? 0}`)
+            .join('|')
+        : '',
+    [filteredVisibleGraph.nodes, isTableSearchActive],
+  );
   const visibleNodeIds = useMemo(
     () => new Set(visibleGraph.nodes.map((node) => node.id)),
     [visibleGraph.nodes],
@@ -1470,15 +1543,95 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
   useEffect(() => {
     setCanvasNodes((previousNodes) => {
-      const nextNodes = mergeRuntimeNodes(interactiveNodes, previousNodes);
+      const nextNodes = mergeRuntimeNodes(interactiveNodes, previousNodes, {
+        preserveRemoteProjectionPosition: !isTableSearchActive,
+      });
       latestCanvasNodesRef.current = nextNodes;
       return nextNodes;
     });
-  }, [interactiveNodes]);
+  }, [interactiveNodes, isTableSearchActive]);
+
+  const fitTemporarySearchLayout = useCallback(
+    (
+      layoutResult: ReturnType<typeof buildErAutoLayout>,
+      nodes: typeof filteredVisibleGraph.nodes,
+      duration = 180,
+    ) => {
+      requestAnimationFrame(() => {
+        const nextViewport = buildErAutoLayoutViewport({
+          bounds: layoutResult.bounds,
+          viewportSize,
+          safeMargins: layoutResult.safeMargins,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
+        });
+
+        if (nextViewport) {
+          void reactFlowInstance.current?.setViewport(nextViewport, { duration });
+          setViewportImmediately(nextViewport);
+          return;
+        }
+
+        void reactFlowInstance.current?.fitView({
+          nodes: nodes.map((node) => ({ id: node.id })),
+          padding: 0.2,
+          duration,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
+        });
+      });
+    },
+    [setViewportImmediately, viewportSize],
+  );
+
+  const applyTemporarySearchLayout = useCallback(
+    (options: { duration?: number; hasBottomDrawer?: boolean } = {}) => {
+      if (!isTableSearchActive || filteredVisibleGraph.nodes.length === 0) {
+        setTemporarySearchPositions(new Map());
+        return;
+      }
+
+      const layoutResult = buildErAutoLayout(filteredVisibleGraph.nodes, {
+        measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
+        viewportSize,
+        hasBottomDrawer: Boolean(options.hasBottomDrawer),
+      });
+      setTemporarySearchPositions(new Map(layoutResult.positions));
+      fitTemporarySearchLayout(layoutResult, filteredVisibleGraph.nodes, options.duration);
+    },
+    [filteredVisibleGraph.nodes, fitTemporarySearchLayout, isTableSearchActive, viewportSize],
+  );
+
+  useEffect(() => {
+    const wasTableSearchActive = wasTableSearchActiveRef.current;
+    if (isTableSearchActive && !wasTableSearchActive) {
+      tableSearchViewportSnapshotRef.current = viewportRef.current;
+    }
+
+    if (!isTableSearchActive && wasTableSearchActive) {
+      setTemporarySearchPositions(new Map());
+      const snapshot =
+        tableSearchViewportSnapshotRef.current ??
+        (document.viewport ? capInitialViewportZoom(document.viewport) : null);
+      tableSearchViewportSnapshotRef.current = null;
+      if (snapshot) {
+        void reactFlowInstance.current?.setViewport(snapshot, { duration: 0 });
+        setViewportImmediately(snapshot);
+      }
+    }
+
+    wasTableSearchActiveRef.current = isTableSearchActive;
+  }, [document.viewport, isTableSearchActive, setViewportImmediately]);
+
+  useEffect(() => {
+    if (!isTableSearchActive) {
+      return;
+    }
+
+    applyTemporarySearchLayout({ duration: 180 });
+  }, [applyTemporarySearchLayout, isTableSearchActive, tableSearchLayoutKey]);
 
   useEffect(() => {
     const instance = reactFlowInstance.current;
-    if (!instance || !document.viewport) {
+    if (!instance || !document.viewport || isTableSearchActive) {
       return;
     }
 
@@ -1494,7 +1647,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
     void instance.setViewport(nextViewport, { duration: 0 });
     setViewportImmediately(nextViewport);
-  }, [document.viewport, fileId, setViewportImmediately]);
+  }, [document.viewport, fileId, isTableSearchActive, setViewportImmediately]);
 
   useEffect(() => {
     const element = reactFlowWrapper.current;
@@ -1648,7 +1801,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return;
       }
 
-      if (isTableSearchActive && hasPersistentCanvasNodeChanges(nonSelectionChanges)) {
+      if (isTableSearchActive && !areTemporarySearchNodeChanges(nonSelectionChanges)) {
         return;
       }
 
@@ -1658,6 +1811,20 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       ) as InteractiveTableNode[];
       latestCanvasNodesRef.current = nextCanvasNodes;
       setCanvasNodes(nextCanvasNodes);
+
+      if (isTableSearchActive) {
+        setTemporarySearchPositions((current) => {
+          const nextPositions = new Map(current);
+          const visibleIds = new Set(visibleGraph.nodes.map((node) => node.id));
+          nextCanvasNodes.forEach((node) => {
+            if (visibleIds.has(node.id)) {
+              nextPositions.set(node.id, { ...node.position });
+            }
+          });
+          return nextPositions;
+        });
+        return;
+      }
 
       if (!hasPersistentCanvasNodeChanges(nonSelectionChanges)) {
         return;
@@ -1669,20 +1836,17 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
       commitCanvasNodePositions(nextCanvasNodes);
     },
-    [commitCanvasNodePositions, isTableSearchActive],
+    [commitCanvasNodePositions, isTableSearchActive, visibleGraph.nodes],
   );
 
   const onNodeDragStart: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
-    if (isTableSearchActive) {
-      return;
-    }
     isNodeDraggingRef.current = true;
     isCanvasInteractingRef.current = true;
     hasPendingNodePositionCommitRef.current = false;
     setHoveredColumn(null);
     setHoveredEdgeId(null);
     setIsNodeDragging(true);
-  }, [isTableSearchActive]);
+  }, []);
 
   const onNodeDragStop: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
     const nextCanvasNodes = latestCanvasNodesRef.current;
@@ -1692,6 +1856,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
     if (isTableSearchActive) {
       hasPendingNodePositionCommitRef.current = false;
+      setTemporarySearchPositions((current) => {
+        const nextPositions = new Map(current);
+        const visibleIds = new Set(visibleGraph.nodes.map((node) => node.id));
+        nextCanvasNodes.forEach((node) => {
+          if (visibleIds.has(node.id)) {
+            nextPositions.set(node.id, { ...node.position });
+          }
+        });
+        return nextPositions;
+      });
       return;
     }
 
@@ -1699,7 +1873,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       hasPendingNodePositionCommitRef.current = false;
       commitCanvasNodePositions(nextCanvasNodes);
     }
-  }, [commitCanvasNodePositions, isTableSearchActive]);
+  }, [commitCanvasNodePositions, isTableSearchActive, visibleGraph.nodes]);
 
   const onEdgesChange: OnEdgesChange<InteractiveRelationEdge> = useCallback(
     (changes) => {
@@ -2141,7 +2315,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   );
 
   const handleAutoLayout = useCallback(() => {
-    if (isTableSearchActive || editableVisibleGraph.nodes.length === 0) {
+    if (isTableSearchActive) {
+      applyTemporarySearchLayout({
+        duration: 220,
+        hasBottomDrawer: Boolean(selectedNodeId),
+      });
+      return;
+    }
+
+    if (editableVisibleGraph.nodes.length === 0) {
       return;
     }
 
@@ -2185,6 +2367,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       });
     });
   }, [
+    applyTemporarySearchLayout,
     document,
     editableVisibleGraph.nodes,
     isTableSearchActive,
@@ -2198,9 +2381,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => [
       {
         id: 'auto-layout',
-        title: '自动布局',
+        title: isTableSearchActive ? '整理当前搜索结果' : '自动布局',
         icon: <LayoutDashboard size={14} />,
-        disabled: isTableSearchActive || editableVisibleGraph.nodes.length === 0,
+        disabled: isTableSearchActive
+          ? tableSearchResultCount === 0
+          : editableVisibleGraph.nodes.length === 0,
         onClick: handleAutoLayout,
       },
       {
@@ -2231,6 +2416,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       isTableSearchActive,
       selectedVisibleNodes.length,
       editableVisibleGraph.nodes.length,
+      tableSearchResultCount,
     ],
   );
 
@@ -2605,7 +2791,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         deleteKeyCode={isTableSearchActive ? null : ['Backspace', 'Delete']}
         multiSelectionKeyCode="Shift"
         proOptions={{ hideAttribution: true }}
-        nodesDraggable={!effectivePan && !isTableSearchActive}
+        nodesDraggable={!effectivePan}
         nodesConnectable={!isTableSearchActive}
         elementsSelectable={!effectivePan}
         selectionOnDrag={!effectivePan}

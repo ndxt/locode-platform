@@ -210,15 +210,35 @@ afterEach(() => {
 });
 
 describe('ER canvas search guard', () => {
-  it('disables auto layout and keeps the document unchanged while search is active', async () => {
+  it('uses a temporary search layout and keeps the document unchanged while search is active', async () => {
     const { document, markDirty, replaceDocument } = renderCanvas();
+    act(() => {
+      (reactFlowMockState.props?.onInit as (instance: unknown) => void)?.(
+        reactFlowMockState.instance,
+      );
+    });
 
     await activateSearch();
+
+    await waitFor(() => {
+      const nodes = reactFlowMockState.props?.nodes as Array<{
+        id: string;
+        position: { x: number; y: number };
+      }>;
+      expect(nodes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'table-blank-cert',
+            position: { x: 128, y: 112 },
+          }),
+        ]),
+      );
+    });
 
     const autoLayoutAction = toolRailMockState.props?.actions?.find(
       (action) => action.id === 'auto-layout',
     );
-    expect(autoLayoutAction?.disabled).toBe(true);
+    expect(autoLayoutAction?.disabled).toBe(false);
 
     act(() => {
       autoLayoutAction?.onClick?.();
@@ -233,13 +253,13 @@ describe('ER canvas search guard', () => {
     ]);
   });
 
-  it('does not persist node moves, edge deletes, connections, or viewport while search is active', async () => {
+  it('keeps search drags temporary and does not persist structural changes or viewport', async () => {
     const commands = { execute: vi.fn() };
     const { markDirty, replaceDocument } = renderCanvas({ commands });
 
     await activateSearch();
 
-    expect(reactFlowMockState.props?.nodesDraggable).toBe(false);
+    expect(reactFlowMockState.props?.nodesDraggable).toBe(true);
     expect(reactFlowMockState.props?.nodesConnectable).toBe(false);
     expect(reactFlowMockState.props?.deleteKeyCode).toBeNull();
 
@@ -260,12 +280,64 @@ describe('ER canvas search guard', () => {
       );
     });
 
+    await waitFor(() => {
+      const nodes = reactFlowMockState.props?.nodes as Array<{
+        id: string;
+        position: { x: number; y: number };
+      }>;
+      expect(nodes.find((node) => node.id === 'table-blank-cert')?.position).toEqual({
+        x: 999,
+        y: 999,
+      });
+    });
+
     expect(replaceDocument).not.toHaveBeenCalled();
     expect(markDirty).not.toHaveBeenCalled();
     expect(commands.execute).not.toHaveBeenCalledWith(
       'locode.database.persistProjectionPositions',
       expect.anything(),
     );
+  });
+
+  it('restores persisted positions and viewport after clearing search', async () => {
+    const { replaceDocument } = renderCanvas();
+    act(() => {
+      (reactFlowMockState.props?.onInit as (instance: unknown) => void)?.(
+        reactFlowMockState.instance,
+      );
+    });
+
+    await activateSearch();
+
+    act(() => {
+      (reactFlowMockState.props?.onMoveEnd as (event: unknown, viewport: unknown) => void)?.(
+        undefined,
+        { x: -240, y: -120, zoom: 0.5 },
+      );
+      (reactFlowMockState.props?.onNodesChange as (changes: unknown[]) => void)?.([
+        { id: 'table-blank-cert', type: 'position', position: { x: 999, y: 999 } },
+      ]);
+    });
+
+    fireEvent.change(screen.getByLabelText('搜索表'), { target: { value: '' } });
+
+    await waitFor(() => {
+      const nodes = reactFlowMockState.props?.nodes as Array<{
+        id: string;
+        position: { x: number; y: number };
+      }>;
+      expect(nodes.map((node) => node.position)).toEqual([
+        { x: 100, y: 200 },
+        { x: 420, y: 200 },
+        { x: 760, y: 200 },
+      ]);
+    });
+
+    expect(reactFlowMockState.instance.setViewport).toHaveBeenLastCalledWith(
+      { x: 0, y: 0, zoom: 1 },
+      { duration: 0 },
+    );
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 
   it('fits only the filtered table nodes while search is active', async () => {
