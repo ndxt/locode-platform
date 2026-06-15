@@ -105,7 +105,6 @@ const EMPTY_FILTERS: AdminSystemUserFilters = {
   subUnit: false,
 };
 
-
 const userBootstrapInvokeCache = new Map<string, UserBootstrapCacheEntry>();
 const userDetailInvokeCache = new Map<string, TimedInvokeCacheEntry>();
 const userRelationInvokeCache = new Map<string, TimedInvokeCacheEntry>();
@@ -2399,7 +2398,6 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       >
         <Form<AdminSystemUserPasswordFormValues>
           form={passwordForm}
-          layout="horizontal"
           labelCol={{ span: 6 }}
           className="admin-modal-form"
         >
@@ -2515,4 +2513,3 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     </section>
   );
 }
-

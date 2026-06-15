@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
+import { Button, Modal } from 'antd';
 import { MonacoContent } from './MonacoContent';
 import type { MonacoDialogProps, MonacoDialogTriggerRenderProps } from './types';
 
@@ -26,16 +27,14 @@ function renderTrigger(
 export function MonacoDialog({
   value,
   defaultValue = '',
-  height = 260,
+  width = 800,
+  height = 300,
   open,
   defaultOpen = false,
   disabled = false,
   trigger,
   showTrigger = true,
   title = 'Monaco 编辑器',
-  description,
-  confirmText = '确定',
-  cancelText = '取消',
   readonly,
   readOnly,
   language = 'javascript',
@@ -54,6 +53,7 @@ export function MonacoDialog({
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const visible = open ?? internalOpen;
   const [draftValue, setDraftValue] = useState(currentValue);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     if (!visible) {
@@ -82,86 +82,55 @@ export function MonacoDialog({
   };
 
   const handleConfirm = async () => {
-    if (!controlledValue) {
-      setInternalValue(draftValue);
+    setConfirming(true);
+    try {
+      if (!controlledValue) {
+        setInternalValue(draftValue);
+      }
+      onChange?.(draftValue);
+      await onConfirm?.(draftValue);
+      setVisible(false);
+    } finally {
+      setConfirming(false);
     }
-    onChange?.(draftValue);
-    await onConfirm?.(draftValue);
-    setVisible(false);
   };
 
   const triggerNode = showTrigger
     ? renderTrigger(trigger, {
-        value: currentValue,
-        disabled,
-        readOnly: resolvedReadOnly,
-        openDialog: handleOpen,
-      })
+      value: currentValue,
+      disabled,
+      readOnly: resolvedReadOnly,
+      openDialog: handleOpen,
+    })
     : null;
 
   return (
     <>
       {triggerNode}
-      {visible ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="monaco-dialog"
-          onClick={handleCancel}
-        >
-          <div
-            className="monaco-dialog__panel"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="monaco-dialog__header">
-              <div className="monaco-dialog__title">
-                <strong>{title}</strong>
-                {description ? <span>{description}</span> : null}
-              </div>
-              <button
-                type="button"
-                aria-label="关闭"
-                className="monaco-dialog__close"
-                onClick={handleCancel}
-              >
-                ×
-              </button>
-            </div>
-            <div className="monaco-dialog__body">
-              <MonacoContent
-                value={draftValue}
-                onChange={(nextValue) => {
-                  setDraftValue(nextValue);
-                  onChange?.(nextValue);
-                }}
-                language={language}
-                height={height}
-                readOnly={resolvedReadOnly}
-                className={className}
-                style={style}
-                theme={theme}
-              />
-            </div>
-            <div className="monaco-dialog__footer">
-              <button
-                type="button"
-                className="monaco-dialog__button monaco-dialog__button--cancel"
-                onClick={handleCancel}
-              >
-                {cancelText}
-              </button>
-              <button
-                type="button"
-                className="monaco-dialog__button monaco-dialog__button--confirm"
-                disabled={resolvedReadOnly}
-                onClick={() => void handleConfirm()}
-              >
-                {confirmText}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <Modal
+        mask={{ blur: true, closable: false }}
+        width={width}
+        centered
+        title={title}
+        open={visible}
+        confirmLoading={confirming}
+        onOk={() => void handleConfirm()}
+        onCancel={handleCancel}
+      >
+        <MonacoContent
+          value={draftValue}
+          onChange={(nextValue) => {
+            setDraftValue(nextValue);
+            onChange?.(nextValue);
+          }}
+          language={language}
+          height={height}
+          readOnly={resolvedReadOnly}
+          className={className}
+          style={style}
+          theme={theme}
+        />
+      </Modal>
     </>
   );
 }

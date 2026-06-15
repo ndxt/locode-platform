@@ -3,6 +3,7 @@
  *
  * ValidationRule endpoints:
  *   list:    GET  /apis/res/check/list
+ *   listAll: GET  /apis/res/check/listAll
  *   create:  POST /apis/res/check
  *   update:  PUT  /apis/res/check
  *   delete:  DELETE /apis/res/check/{ruleId}
@@ -35,6 +36,7 @@ import {
 
 export const LOCODE_ADMIN_RULE_COMMAND_IDS = {
   list: 'locode.admin.validationRule.list',
+  listAll: 'locode.admin.validationRule.listAll',
   create: 'locode.admin.validationRule.create',
   update: 'locode.admin.validationRule.update',
   delete: 'locode.admin.validationRule.delete',
@@ -85,7 +87,7 @@ function clearListCaches(
 function supportsRuleAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.resource.validationRule' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    ['list', 'listAll', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
   );
 }
 
@@ -180,9 +182,7 @@ async function loadFormulaListResult(
   const promise = (async () => {
     const payload = await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.list, query);
     const result = normalizeListResult(payload);
-    result.rows = result.rows
-      .map(normalizeFormulaRow)
-      .filter(Boolean) as Record<string, unknown>[];
+    result.rows = result.rows.map(normalizeFormulaRow).filter(Boolean) as Record<string, unknown>[];
     formulaListCache.set(cacheKey, { cachedAt: Date.now(), result });
     return result;
   })();
@@ -206,11 +206,25 @@ export function createLocodeRuleAdminHostAdapter({
     async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
       switch (request.action) {
         case 'list':
+        case 'listAll':
         case 'refresh': {
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const result = await loadRuleListResult(executeCommand, params);
+          const result =
+            request.action === 'listAll'
+              ? await (async () => {
+                  const payload = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.listAll, {
+                    topUnit: params.topUnit,
+                  });
+                  const normalized = normalizeListResult(payload);
+                  normalized.rows = normalized.rows.map(normalizeRuleRow).filter(Boolean) as Record<
+                    string,
+                    unknown
+                  >[];
+                  return normalized;
+                })()
+              : await loadRuleListResult(executeCommand, params);
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),

@@ -66,6 +66,7 @@ export interface AdminTreeNode extends Record<string, unknown> {
 
 export type AdminHostAction =
   | 'list'
+  | 'listAll'
   | 'refresh'
   | 'detail'
   | 'create'
@@ -509,9 +510,7 @@ export interface AdminDatabaseFormValues {
   username?: string | undefined;
   password?: string | undefined;
   serviceDesc?: string | undefined;
-  driverClassName?: string | undefined;
-  schema?: string | undefined;
-  soapNameSpace?: string | undefined;
+  extProps: { key?: string | undefined; value?: string | undefined }[];
 }
 
 export interface AdminDatabaseTableFilters {
@@ -623,9 +622,11 @@ export interface AdminDatabaseBatchTableFieldFormValues {
   primaryKey?: boolean | undefined;
   columnComment?: string | undefined;
   autoCreateRule?: string | undefined;
+  autoCreateCondition?: string | undefined;
   autoCreateParam?: string | undefined;
   sensitiveType?: string | undefined;
   checkRuleId?: string | undefined;
+  checkRuleParams?: Record<string, string> | string | undefined;
   referenceType?: string | undefined;
   referenceData?: string | undefined;
   lazyFetch?: boolean | undefined;

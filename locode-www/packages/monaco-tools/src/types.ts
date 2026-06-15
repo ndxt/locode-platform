@@ -30,6 +30,7 @@ export interface MonacoDialogProps
   extends Omit<MonacoContentProps, 'value' | 'onChange' | 'height'> {
   value?: string | undefined;
   defaultValue?: string | undefined;
+  width?: number | string | undefined;
   height?: number | string | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
@@ -37,9 +38,6 @@ export interface MonacoDialogProps
   trigger?: ReactNode | ((props: MonacoDialogTriggerRenderProps) => ReactNode);
   showTrigger?: boolean | undefined;
   title?: ReactNode | undefined;
-  description?: ReactNode | undefined;
-  confirmText?: string | undefined;
-  cancelText?: string | undefined;
   onOpenChange?: (open: boolean) => void;
   onChange?: (value: string) => void;
   onConfirm?: (value: string) => void | Promise<void>;

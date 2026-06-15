@@ -114,7 +114,7 @@ function getGridTemplate<T>(columns: AdminTableTreeColumn<T>[]): string {
   return columns
     .map((column) => {
       if (typeof column.width === 'number') {
-        return `auto`;
+        return `${column.width}px`;
       }
       if (typeof column.width === 'string') {
         return column.width;

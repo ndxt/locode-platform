@@ -1,4 +1,4 @@
-﻿import {
+import {
   App,
   Button,
   Form,
@@ -1671,7 +1671,7 @@ export function AdminDictionaryView({
       {
         title: '',
         key: 'sort',
-        width: 76,
+        width: 'auto',
         className: 'admin-table__drag-cell',
         render: (_value, row) => <AdminTableTreeDragHandle depth={row.depth} />,
       },
@@ -2047,10 +2047,63 @@ export function AdminDictionaryView({
         <div className="admin-detail-panel">
           <div className="admin-detail-summary">
             {selectedCatalogView ? (
-              <div className="admin-detail-summary__line">
+              <div className="admin-detail-summary__headline">
                 <span className="admin-detail-summary__title">
                   {selectedCatalogView.catalogName || '未命名字典'}
                 </span>
+                {selectedCatalog ? (
+                  <div className="admin-detail-summary__tools">
+                    <Tooltip title="新增明细">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Plus size={14} />}
+                        loading={saving}
+                        disabled={detailToolbarDisabled}
+                        onClick={createDetail}
+                      />
+                    </Tooltip>
+                    <Tooltip title="字段说明">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<FileText size={14} />}
+                        disabled={detailToolbarDisabled}
+                        onClick={openFieldDescModal}
+                      />
+                    </Tooltip>
+                    <Tooltip title="导入">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Download size={14} />}
+                        loading={saving}
+                        disabled={detailToolbarDisabled}
+                        onClick={openImportPicker}
+                      />
+                    </Tooltip>
+                    <Tooltip title="导出">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Upload size={14} />}
+                        loading={exporting}
+                        disabled={detailToolbarDisabled}
+                        onClick={exportExcel}
+                      />
+                    </Tooltip>
+                    <Tooltip title="同步">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<RefreshCw size={14} />}
+                        loading={syncLoading}
+                        disabled={detailToolbarDisabled}
+                        onClick={openSyncModal}
+                      />
+                    </Tooltip>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <span className="admin-detail-summary__empty">暂无选中字典</span>
@@ -2059,57 +2112,6 @@ export function AdminDictionaryView({
 
           {selectedCatalog ? (
             <>
-              <div className="admin-dictionary-detail-toolbar">
-                <Tooltip title="新增明细">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Plus size={14} />}
-                    loading={saving}
-                    disabled={detailToolbarDisabled}
-                    onClick={createDetail}
-                  />
-                </Tooltip>
-                <Tooltip title="导入">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Download size={14} />}
-                    loading={saving}
-                    disabled={detailToolbarDisabled}
-                    onClick={openImportPicker}
-                  />
-                </Tooltip>
-                <Tooltip title="导出">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Upload size={14} />}
-                    loading={exporting}
-                    disabled={detailToolbarDisabled}
-                    onClick={exportExcel}
-                  />
-                </Tooltip>
-                <Tooltip title="同步">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<RefreshCw size={14} />}
-                    loading={syncLoading}
-                    disabled={detailToolbarDisabled}
-                    onClick={openSyncModal}
-                  />
-                </Tooltip>
-                <Tooltip title="字段说明">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<FileText size={14} />}
-                    disabled={detailToolbarDisabled}
-                    onClick={openFieldDescModal}
-                  />
-                </Tooltip>
-              </div>
               <AdminTableTreeBlock<DictDetail>
                 loading={detailLoading}
                 dataSource={selectedDetails}
@@ -2264,11 +2266,7 @@ export function AdminDictionaryView({
         onOk={saveFieldDesc}
         onCancel={() => setFieldDescOpen(false)}
       >
-        <Form
-          form={fieldDescForm}
-          layout="vertical"
-          className="admin-modal-form admin-modal-form--two-column"
-        >
+        <Form form={fieldDescForm} labelCol={{ span: 4 }} className="admin-modal-form">
           {DEFAULT_FIELD_DESC_KEYS.map((key) => (
             <Form.Item key={key} label={FIELD_DESC_LABELS[key]} name={key}>
               <Input placeholder={key} disabled={saving} />

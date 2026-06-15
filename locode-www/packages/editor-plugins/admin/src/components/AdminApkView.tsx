@@ -415,12 +415,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
         onCancel={() => setModalOpen(false)}
         onOk={() => void submit()}
       >
-        <Form<AdminApkFormValues>
-          form={form}
-          className="admin-modal-form"
-          layout="horizontal"
-          labelCol={{ span: 4 }}
-        >
+        <Form<AdminApkFormValues> form={form} className="admin-modal-form" labelCol={{ span: 4 }}>
           <Form.Item
             name="applicationId"
             label="所属应用"

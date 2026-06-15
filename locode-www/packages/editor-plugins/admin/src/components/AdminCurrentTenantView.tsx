@@ -163,7 +163,6 @@ const INITIAL_ADMIN_PAGINATION: AdminListPaginationState = {
 
 const NEW_ADMIN_ID = 'tenant-admin-new';
 
-
 export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurrentTenantViewProps) {
   const { message } = App.useApp();
   const [tenant, setTenant] = useState<AdminCurrentTenantRow | null>(null);
@@ -756,15 +755,6 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           <div className="admin-section-title" style={{ marginBottom: 10 }}>
             <span>管理员</span>
             <div className="admin-menu-tools">
-              <Tooltip title="刷新管理员">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void refreshAdmins()}
-                  disabled={!hasTenant || tenantLoading || adminLoading}
-                />
-              </Tooltip>
               <Tooltip title="新建管理员">
                 <Button
                   size="small"
@@ -774,6 +764,15 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                   disabled={
                     !hasTenant || tenantLoading || adminLoading || Boolean(activeEditingAdminId)
                   }
+                />
+              </Tooltip>
+              <Tooltip title="刷新管理员">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<RefreshCw size={14} />}
+                  onClick={() => void refreshAdmins()}
+                  disabled={!hasTenant || tenantLoading || adminLoading}
                 />
               </Tooltip>
             </div>
@@ -821,7 +820,6 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       >
         <Form<AdminTenantTransferFormValues>
           form={transferForm}
-          layout="horizontal"
           labelCol={{ span: 4 }}
           className="admin-modal-form"
         >
@@ -865,7 +863,6 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       >
         <Form<AdminTenantBlankOutFormValues>
           form={blankOutForm}
-          layout="horizontal"
           labelCol={{ span: 4 }}
           className="admin-modal-form"
         >
@@ -893,5 +890,3 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     </section>
   );
 }
-
-

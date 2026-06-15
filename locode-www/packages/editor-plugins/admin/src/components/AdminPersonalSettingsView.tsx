@@ -595,7 +595,7 @@ export function AdminPersonalSettingsView({
     {
       title: '操作',
       dataIndex: 'operation',
-      width: 90,
+      width: 70,
       className: 'admin-table__actions-cell',
       render: (_: unknown, row: AdminPersonalLoginInfoRow) => (
         <span className="admin-table__actions">
@@ -744,20 +744,20 @@ export function AdminPersonalSettingsView({
             tabBarExtraContent={{
               right: (
                 <div className="admin-menu-tools">
-                  <Tooltip title="刷新租户信息">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<RefreshCw size={16} />}
-                      onClick={() => void refreshTenants(tenantMode)}
-                    />
-                  </Tooltip>
                   <Tooltip title="加入租户">
                     <Button
                       size="small"
                       className="admin-icon-button"
                       icon={<UserPlus size={16} />}
                       onClick={() => void openJoinTenant()}
+                    />
+                  </Tooltip>
+                  <Tooltip title="刷新租户信息">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<RefreshCw size={16} />}
+                      onClick={() => void refreshTenants(tenantMode)}
                     />
                   </Tooltip>
                 </div>
@@ -883,7 +883,7 @@ export function AdminPersonalSettingsView({
             <div className="admin-empty">暂无数据。</div>
           )}
           <Table
-            className="admin-table--compact personal-settings-page__login-table"
+            className="admin-table--compact"
             size="small"
             rowKey={(row) => String(row.loginSource ?? row.loginTime ?? Math.random())}
             loading={loginLoading}
@@ -891,6 +891,7 @@ export function AdminPersonalSettingsView({
             columns={loginColumns}
             pagination={false}
             tableLayout="fixed"
+            style={{ overflow: 'visible', display: 'block', marginTop: 10 }}
           />
         </div>
       </ResizableSplitPane>
@@ -907,7 +908,6 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={profileForm}
-          layout="horizontal"
           className="admin-modal-form"
           labelCol={{ span: 4 }}
           initialValues={{
@@ -953,7 +953,6 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={phoneForm}
-          layout="horizontal"
           className="admin-modal-form"
           labelCol={{ span: 5 }}
           initialValues={{ phoneNumber: profile.phoneNumber }}
@@ -1011,7 +1010,6 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={emailForm}
-          layout="horizontal"
           className="admin-modal-form"
           labelCol={{ span: 5 }}
           initialValues={{ emailId: profile.emailId }}
@@ -1066,7 +1064,6 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={loginNameForm}
-          layout="horizontal"
           className="admin-modal-form"
           labelCol={{ span: 6 }}
           initialValues={{ loginName: profile.loginName, verifyChannel: 'P' }}
@@ -1134,12 +1131,7 @@ export function AdminPersonalSettingsView({
         onOk={() => void submitPassword()}
         onCancel={() => setPasswordOpen(false)}
       >
-        <Form
-          form={passwordForm}
-          layout="horizontal"
-          className="admin-modal-form"
-          labelCol={{ span: 6 }}
-        >
+        <Form form={passwordForm} className="admin-modal-form" labelCol={{ span: 6 }}>
           <Form.Item
             label="旧密码"
             name="password"
@@ -1179,15 +1171,14 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`发送验证码 - ${
-          !verifyRequest
+        title={`发送验证码 - ${!verifyRequest
             ? ''
             : verifyRequest.sendValue === 'P'
               ? '手机'
               : verifyRequest.sendValue === 'E'
                 ? '邮箱'
                 : verifyRequest.sendValue
-        }`}
+          }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}
@@ -1279,7 +1270,6 @@ export function AdminPersonalSettingsView({
             rowKey={(row) => String(row.topUnit ?? Math.random())}
             dataSource={joinTenantRows}
             tableLayout="fixed"
-            scroll={{ y: 300 }}
             columns={[
               { title: '名称', dataIndex: 'tenantName' },
               { title: '描述', dataIndex: 'tenantDesc' },

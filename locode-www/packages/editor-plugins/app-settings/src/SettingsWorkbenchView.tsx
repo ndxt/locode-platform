@@ -624,7 +624,6 @@ function BasicSettingsPanel() {
       form={form}
       className="settings-basic-form"
       initialValues={INITIAL_VALUES}
-      layout="horizontal"
       labelCol={{ span: 6 }}
       wrapperCol={{ flex: 'auto' }}
     >
@@ -1597,7 +1596,6 @@ function ResourceSettingsPanel({
       >
         <Form
           form={createForm}
-          layout="horizontal"
           labelCol={{ span: 5 }}
           className="settings-modal-form"
         >

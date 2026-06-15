@@ -1,6 +1,5 @@
 .monaco-content,
-.monaco-dialog-trigger-textarea,
-.monaco-dialog {
+.monaco-dialog-trigger-textarea {
   --monaco-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
   --monaco-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));
   --monaco-bg-editor: var(--color-bg-editor, var(--bg-editor, #ffffff));
@@ -17,16 +16,12 @@
 
 .theme-dark .monaco-content,
 .theme-dark .monaco-dialog-trigger-textarea,
-.theme-dark .monaco-dialog,
 .theme-cursor .monaco-content,
 .theme-cursor .monaco-dialog-trigger-textarea,
-.theme-cursor .monaco-dialog,
 .theme-webstorm-dark .monaco-content,
 .theme-webstorm-dark .monaco-dialog-trigger-textarea,
-.theme-webstorm-dark .monaco-dialog,
 [data-theme='dark'] .monaco-content,
-[data-theme='dark'] .monaco-dialog-trigger-textarea,
-[data-theme='dark'] .monaco-dialog {
+[data-theme='dark'] .monaco-dialog-trigger-textarea {
   --monaco-bg-panel: var(--color-bg-panel, var(--bg-panel, #1f1f1f));
   --monaco-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #141414));
   --monaco-bg-editor: var(--color-bg-editor, var(--bg-editor, #1f1f1f));
@@ -85,111 +80,4 @@
   border-radius: 8px;
   overflow: hidden;
   background: var(--monaco-bg-panel);
-}
-
-.monaco-dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(15, 23, 42, 0.45);
-}
-
-.monaco-dialog__panel {
-  width: min(1160px, 100%);
-  max-height: calc(100vh - 48px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 10px;
-  color: var(--monaco-text);
-  background: var(--monaco-bg-panel);
-  box-shadow: 0 24px 64px var(--monaco-shadow);
-}
-
-.monaco-dialog__header {
-  flex: 0 0 auto;
-  padding: 20px 24px 14px;
-  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.monaco-dialog__title {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.monaco-dialog__title strong {
-  color: var(--monaco-text);
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 780;
-}
-
-.monaco-dialog__title span {
-  color: var(--monaco-text-muted);
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.monaco-dialog__close {
-  border: 0;
-  border-radius: 6px;
-  padding: 6px 10px;
-  color: var(--monaco-text-muted);
-  background: transparent;
-  cursor: pointer;
-}
-
-.monaco-dialog__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 20px;
-  overflow: hidden;
-}
-
-.monaco-dialog__footer {
-  flex: 0 0 auto;
-  padding: 0 24px 20px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.monaco-dialog__button {
-  min-width: 96px;
-  height: 38px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0 16px;
-  font: inherit;
-  cursor: pointer;
-}
-
-.monaco-dialog__button--cancel {
-  border-color: var(--monaco-border);
-  color: var(--monaco-text);
-  background: #fff;
-}
-
-.monaco-dialog__button--confirm {
-  color: #fff;
-  background: var(--monaco-primary);
-}
-
-.monaco-dialog__button--confirm:not(:disabled):hover {
-  background: var(--monaco-primary-hover);
-}
-
-.monaco-dialog__button--confirm:disabled {
-  background: #94a3b8;
-  cursor: not-allowed;
 }

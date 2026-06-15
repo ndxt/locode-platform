@@ -9,7 +9,16 @@ import {
   type TableColumnsType,
   type UploadFile,
 } from 'antd';
-import { BookA, Copy, HardDrive, Link2Off, Plus, RefreshCw, UserRoundPen, Search } from 'lucide-react';
+import {
+  BookA,
+  Copy,
+  HardDrive,
+  Link2Off,
+  Plus,
+  RefreshCw,
+  UserRoundPen,
+  Search,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
@@ -178,8 +187,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [pullType, setPullType] = useState<AdminApplicationPullResourceType>('database');
   const [pullOpen, setPullOpen] = useState(false);
   const [selectedPullDatabases, setSelectedPullDatabases] = useState<AdminDatabaseRow[]>([]);
-  const [selectedPullDictionary, setSelectedPullDictionary] =
-    useState<AdminDictionaryCatalog[]>([]);
+  const [selectedPullDictionary, setSelectedPullDictionary] = useState<AdminDictionaryCatalog[]>(
+    [],
+  );
   const [serviceRows, setServiceRows] = useState<AdminApplicationResourceRow[]>([]);
   const [dictionaryRows, setDictionaryRows] = useState<AdminApplicationResourceRow[]>([]);
   const [managerDraft, setManagerDraft] = useState<AdminApplicationManagerDraft | null>(null);
@@ -924,12 +934,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           resetCreateModal();
         }}
       >
-        <Form
-          form={createForm}
-          layout="horizontal"
-          labelCol={{ span: 5 }}
-          className="admin-modal-form"
-        >
+        <Form form={createForm} labelCol={{ span: 5 }} className="admin-modal-form">
           <Form.Item
             label="应用名称"
             name="appName"
@@ -987,27 +992,27 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         <div className="app-pull-modal">
           {pullType === 'database'
             ? databasePageModule && (
-              <AdminDatabaseView
-                viewId="admin.resource.database"
-                pageModule={databasePageModule}
-                pluginContext={pluginContext}
-                selectionMode
-                selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
-                disabledServiceIds={serviceRows.map((row) => row.resourceId)}
-                onSelectionChange={setSelectedPullDatabases}
-              />
-            )
+                <AdminDatabaseView
+                  viewId="admin.resource.database"
+                  pageModule={databasePageModule}
+                  pluginContext={pluginContext}
+                  selectionMode
+                  selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
+                  disabledServiceIds={serviceRows.map((row) => row.resourceId)}
+                  onSelectionChange={setSelectedPullDatabases}
+                />
+              )
             : dictionaryPageModule && (
-              <AdminDictionaryView
-                viewId="admin.resource.dictionary"
-                pageModule={dictionaryPageModule}
-                pluginContext={pluginContext}
-                selectionMode
-                selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
-                disabledCatalogIds={dictionaryRows.map((row) => row.resourceId)}
-                onSelectionChange={setSelectedPullDictionary}
-              />
-            )}
+                <AdminDictionaryView
+                  viewId="admin.resource.dictionary"
+                  pageModule={dictionaryPageModule}
+                  pluginContext={pluginContext}
+                  selectionMode
+                  selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
+                  disabledCatalogIds={dictionaryRows.map((row) => row.resourceId)}
+                  onSelectionChange={setSelectedPullDictionary}
+                />
+              )}
         </div>
       </Modal>
     </section>

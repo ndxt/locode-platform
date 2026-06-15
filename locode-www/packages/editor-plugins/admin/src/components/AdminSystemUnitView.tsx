@@ -235,12 +235,12 @@ function normalizeUnitRow(value: unknown): AdminSystemUnitRow | undefined {
   if (!unitCode) return undefined;
   const children = Array.isArray(value.children)
     ? value.children
-      .map((child) => normalizeUnitRow(child))
-      .filter((child): child is AdminSystemUnitRow => Boolean(child))
-    : Array.isArray(value.subUnits)
-      ? value.subUnits
         .map((child) => normalizeUnitRow(child))
         .filter((child): child is AdminSystemUnitRow => Boolean(child))
+    : Array.isArray(value.subUnits)
+      ? value.subUnits
+          .map((child) => normalizeUnitRow(child))
+          .filter((child): child is AdminSystemUnitRow => Boolean(child))
       : undefined;
   return {
     id: unitCode || unitName,
@@ -636,9 +636,7 @@ function UnitTreeTitle({
 }) {
   const status = formatUnitStatus(node.unitStatus);
   return (
-    <div
-      className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}
-    >
+    <div className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}>
       <div className="admin-tree__title-main">
         <span className="admin-tree__name" title={node.unitName || node.unitCode || '-'}>
           {node.unitName || node.unitCode || '-'}
@@ -2890,7 +2888,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       >
         <Form<AdminSystemUnitLdapDirectoryFormValues>
           form={ldapForm}
-          layout="horizontal"
           labelCol={{ span: 6 }}
           className="admin-modal-form admin-modal-form--two-column"
         >
@@ -3060,7 +3057,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       >
         <Form<AdminSystemUnitInviteFormValues>
           form={inviteForm}
-          layout="horizontal"
           labelCol={{ span: 3 }}
           className="admin-modal-form"
         >
@@ -3076,8 +3072,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
               className="admin-form__control admin-form__control--input admin-form__control--readonly"
               value={
                 inviteTargetUser
-                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${inviteTargetUser.loginName || inviteTargetUser.userCode
-                  }）`
+                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${
+                      inviteTargetUser.loginName || inviteTargetUser.userCode
+                    }）`
                   : '-'
               }
               readOnly
@@ -3112,4 +3109,3 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     </section>
   );
 }
-

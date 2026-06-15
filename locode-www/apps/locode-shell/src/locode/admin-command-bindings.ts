@@ -365,7 +365,7 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const catalogCode = encodeURIComponent(String(p.catalogCode ?? ''));
-      return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
+      return locodeDatabaseApiClient.request(`/res/dict/details/${catalogCode}`, {
         query: { topUnit: p.topUnit },
       });
     },
@@ -1866,6 +1866,13 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request('/res/check/list', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST.listAll]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/check/listAll', {
         query: p as Record<string, unknown>,
       });
     },

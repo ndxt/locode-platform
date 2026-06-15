@@ -16,6 +16,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '查询',
     description: '通过 IDE 宿主命令读取列表或详情数据',
   },
+  listAll: {
+    action: 'listAll',
+    label: '全部查询',
+    description: '通过 IDE 宿主命令读取当前租户下的全部列表数据',
+  },
   refresh: {
     action: 'refresh',
     label: '刷新',
@@ -902,7 +907,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.resource.validationRule': {
     businessDomain: 'resource',
     hostNamespace: 'admin.resource.validationRule',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
+    capabilityActions: ['list', 'listAll', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'ruleId',
     queryFields: RULE_QUERY_FIELDS,
@@ -962,4 +967,3 @@ export function listAdminPageModules(): AdminPageModule[] {
     group.items.map((item) => getAdminPageModule(item.id)).filter(Boolean),
   ) as AdminPageModule[];
 }
-
