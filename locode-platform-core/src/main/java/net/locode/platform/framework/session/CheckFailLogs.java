@@ -68,12 +68,11 @@ public class CheckFailLogs {
 
     public static void plusCheckFail(String checkKey){
         if(maxTryTimes == -1) return;
-        CheckFailLog failLog = failLogs.get(checkKey);
-        if(failLog!=null)
-            failLog.plusCheckFail();
-        else
-            failLog = new CheckFailLog();
-        failLogs.put(checkKey, failLog);
+        failLogs.compute(checkKey, (k, v) -> {
+            if (v == null) return new CheckFailLog();
+            v.plusCheckFail();
+            return v;
+        });
     }
 
     public static boolean isLocked(String userCode){

@@ -83,13 +83,14 @@ public class SessionDataManagerImpl implements SessionDataManager {
 
     @Override
     public void setSessionData(HttpServletRequest request, UserInfo userInfo, LoginInfo loginInfo) {
-        String sessionId = request.getSession().getId();
         String userCode = userInfo.getUserCode();
-        // 1. 执行并发检查
-        checkConcurrentLogin(userCode, sessionId, loginInfo.getLoginSource());
-        // 2. 写入 userInfo 和 Redis 索引
+        // 1. 执行并发检查（使用登录前的 session ID）
+        checkConcurrentLogin(userCode, request.getSession().getId(), loginInfo.getLoginSource());
+        // 2. 防止 session 固定攻击：登录成功后轮换 session ID
+        request.changeSessionId();
+        // 3. 写入 userInfo 和 Redis 索引
         SessionDataUtils.setSessionUser(request, userInfo);
-        // 3. 写入 loginInfo
+        // 4. 写入 loginInfo（使用轮换后的新 session ID）
         loginInfo.setAccessToken(request.getSession().getId());
         request.getSession().setAttribute("loginInfo", loginInfo);
     }
