@@ -50,6 +50,7 @@ import {
   Send,
   SquarePen,
   ListRestart,
+  X,
 } from 'lucide-react';
 import {
   cloneElement,
@@ -809,12 +810,56 @@ function normalizeRelationRows(value: unknown): AdminDatabaseRelationRow[] {
 }
 
 function buildRelationMapRows(detail?: Record<string, string>): AdminDatabaseRelationMapRow[] {
-  return Object.entries(detail ?? {}).map(([parentColumn, childColumn], index) => ({
-    key: `${parentColumn}-${index + 1}`,
-    index: index + 1,
-    parentColumn,
-    childColumn,
-  }));
+  const entries = Object.entries(detail ?? {});
+  return [
+    {
+      key: 'relation-map-1',
+      index: 1,
+      parentColumn: entries.map(([parentColumn]) => parentColumn.trim()).filter(Boolean),
+      childColumn: entries.map(([, childColumn]) => String(childColumn).trim()).filter(Boolean),
+    },
+  ];
+}
+
+function formatRelationColumns(value: string | string[] | undefined): string {
+  const rows = Array.isArray(value) ? value : String(value ?? '').split(',');
+  return rows
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .join('，');
+}
+
+function buildRelationDetailPayload(rows: AdminDatabaseRelationMapRow[]): Record<string, string> {
+  return rows.reduce<Record<string, string>>((result, item) => {
+    const parentColumns = item.parentColumn.map((value) => value.trim()).filter(Boolean);
+    const childColumns = item.childColumn.map((value) => value.trim()).filter(Boolean);
+    parentColumns.forEach((parentColumn, index) => {
+      const childColumn = childColumns[index];
+      if (parentColumn && childColumn) {
+        result[parentColumn] = childColumn;
+      }
+    });
+    if (parentColumns.length && childColumns.length) {
+      return result;
+    }
+    return result;
+  }, {});
+}
+
+function ensureEditableRelationMapRows(
+  rows: AdminDatabaseRelationMapRow[],
+): AdminDatabaseRelationMapRow[] {
+  const firstRow = rows[0];
+  return [
+    {
+      key: 'relation-map-1',
+      index: 1,
+      parentColumn: Array.isArray(firstRow?.parentColumn)
+        ? firstRow.parentColumn.filter(Boolean)
+        : [],
+      childColumn: Array.isArray(firstRow?.childColumn) ? firstRow.childColumn.filter(Boolean) : [],
+    },
+  ];
 }
 
 function openDownloadUrl(value: unknown): void {
@@ -934,13 +979,14 @@ export function AdminDatabaseView({
   const [relationLoading, setRelationLoading] = useState(false);
   const [relationTable, setRelationTable] = useState<AdminDatabaseTableRow | null>(null);
   const [relationRows, setRelationRows] = useState<AdminDatabaseRelationRow[]>([]);
-  const [relationEditorOpen, setRelationEditorOpen] = useState(false);
   const [relationEditorLoading, setRelationEditorLoading] = useState(false);
   const [relationEditorSubmitting, setRelationEditorSubmitting] = useState(false);
-  const [relationEditorSource, setRelationEditorSource] = useState<AdminDatabaseRelationRow | null>(
-    null,
-  );
   const [relationMapRows, setRelationMapRows] = useState<AdminDatabaseRelationMapRow[]>([]);
+  const [relationEditingKey, setRelationEditingKey] = useState('');
+  const [relationEditingSnapshot, setRelationEditingSnapshot] = useState<{
+    row: AdminDatabaseRelationRow | null;
+    relationMapRows: AdminDatabaseRelationMapRow[];
+  } | null>(null);
   const [relationParentFieldOptions, setRelationParentFieldOptions] = useState<
     { label: string; value: string }[]
   >([]);
@@ -956,11 +1002,6 @@ export function AdminDatabaseView({
   const [batchFieldRemoveForm] = Form.useForm<{ columnName: string }>();
   const [validationRuleOptions, setValidationRuleOptions] = useState<DefaultOptionType[]>([]);
   const [validationRules, setValidationRules] = useState<AdminValidationRuleRow[]>([]);
-  const [relationEditorForm] = Form.useForm<{
-    relationName: string;
-    childTableId: string;
-    relationComment?: string;
-  }>();
   const [urlBuilderOpen, setUrlBuilderOpen] = useState(false);
   const [urlBuilderRowKey, setUrlBuilderRowKey] = useState('');
   const [urlBuilderForm] = Form.useForm<{
@@ -1950,22 +1991,59 @@ export function AdminDatabaseView({
     [invoke, loadTableFieldOptions, message],
   );
 
-  const openRelationEditor = useCallback(
-    async (row?: AdminDatabaseRelationRow | null) => {
-      if (!relationTable?.tableId) return;
-      setRelationEditorOpen(true);
-      setRelationEditorLoading(true);
-      setRelationEditorSource(row ?? null);
-      relationEditorForm.setFieldsValue({
-        relationName: row?.relationName || '',
-        childTableId: row?.childTableId || '',
-        relationComment: row?.relationComment || '',
+  const startCreateRelation = useCallback(async () => {
+    if (!relationTable?.tableId) return;
+    if (relationEditingKey) {
+      void message.warning('请先保存或取消当前正在编辑的关系。');
+      return;
+    }
+    const key = '__new_relation__';
+    const nextRow: AdminDatabaseRelationRow = {
+      key,
+      relationName: '',
+      parentTableId: relationTable.tableId,
+      parentTable: relationTable.tableName || relationTable.tableLabelName || '',
+      childTableId: '',
+      childTable: '',
+      relationComment: '',
+      relationDetail: {},
+      raw: {},
+    };
+    setRelationRows((previous) => [nextRow, ...previous]);
+    setRelationEditingKey(key);
+    setRelationEditingSnapshot({
+      row: null,
+      relationMapRows: ensureEditableRelationMapRows([]),
+    });
+    setRelationMapRows(ensureEditableRelationMapRows([]));
+    setRelationChildFieldOptions([]);
+  }, [message, relationEditingKey, relationTable]);
+
+  const startEditRelation = useCallback(
+    async (row: AdminDatabaseRelationRow) => {
+      if (relationEditingKey && relationEditingKey !== row.key) {
+        void message.warning('请先保存或取消当前正在编辑的关系。');
+        return;
+      }
+      setRelationEditingKey(row.key);
+      const nextMapRows = buildRelationMapRows(row.relationDetail);
+      setRelationEditingSnapshot({
+        row: {
+          ...row,
+          relationDetail: { ...(row.relationDetail ?? {}) },
+          raw: { ...(row.raw ?? {}) },
+        },
+        relationMapRows: nextMapRows.map((item) => ({
+          ...item,
+          parentColumn: [...item.parentColumn],
+          childColumn: [...item.childColumn],
+        })),
       });
-      setRelationMapRows(buildRelationMapRows(row?.relationDetail));
+      setRelationMapRows(ensureEditableRelationMapRows(nextMapRows));
+      setRelationEditorLoading(true);
       try {
-        const childTableId = row?.childTableId || '';
-        if (childTableId) {
-          setRelationChildFieldOptions(await loadTableFieldOptions(childTableId));
+        if (row.childTableId) {
+          setRelationChildFieldOptions(await loadTableFieldOptions(row.childTableId));
         } else {
           setRelationChildFieldOptions([]);
         }
@@ -1976,14 +2054,26 @@ export function AdminDatabaseView({
         setRelationEditorLoading(false);
       }
     },
-    [loadTableFieldOptions, message, relationEditorForm, relationTable?.tableId],
+    [loadTableFieldOptions, message, relationEditingKey],
   );
 
   const changeRelationChildTable = useCallback(
-    async (tableId: string) => {
-      relationEditorForm.setFieldValue('childTableId', tableId);
+    async (rowKey: string, tableId: string) => {
+      setRelationRows((previous) =>
+        previous.map((item) =>
+          item.key === rowKey
+            ? {
+                ...item,
+                childTableId: tableId,
+                childTable:
+                  relationChildTableOptions.find((option) => option.value === tableId)?.label || '',
+                relationDetail: {},
+              }
+            : item,
+        ),
+      );
       setRelationChildFieldOptions([]);
-      setRelationMapRows([]);
+      setRelationMapRows(ensureEditableRelationMapRows([]));
       if (!tableId) return;
       try {
         setRelationChildFieldOptions(await loadTableFieldOptions(tableId));
@@ -1991,25 +2081,19 @@ export function AdminDatabaseView({
         void message.error(error instanceof Error ? error.message : '子表字段读取失败。');
       }
     },
-    [loadTableFieldOptions, message, relationEditorForm],
+    [loadTableFieldOptions, message, relationChildTableOptions],
   );
 
   const addRelationMapRow = useCallback(() => {
-    setRelationMapRows((previous) => [
-      ...previous,
-      {
-        key: `relation-map-${previous.length + 1}`,
-        index: previous.length + 1,
-        parentColumn: '',
-        childColumn: '',
-      },
-    ]);
+    setRelationMapRows((previous) => ensureEditableRelationMapRows(previous));
   }, []);
 
   const updateRelationMapRow = useCallback(
     (key: string, patch: Partial<AdminDatabaseRelationMapRow>) => {
       setRelationMapRows((previous) =>
-        previous.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+        ensureEditableRelationMapRows(
+          previous.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+        ),
       );
     },
     [],
@@ -2017,27 +2101,61 @@ export function AdminDatabaseView({
 
   const removeRelationMapRow = useCallback((key: string) => {
     setRelationMapRows((previous) =>
-      previous
-        .filter((item) => item.key !== key)
-        .map((item, index) => ({ ...item, index: index + 1 })),
+      ensureEditableRelationMapRows(previous.filter((item) => item.key !== key)),
     );
   }, []);
 
+  const cancelRelationEdit = useCallback(() => {
+    const editingKey = relationEditingKey;
+    if (!editingKey) return;
+    if (!relationEditingSnapshot?.row) {
+      setRelationRows((previous) => previous.filter((item) => item.key !== editingKey));
+    } else {
+      setRelationRows((previous) =>
+        previous.map((item) => (item.key === editingKey ? relationEditingSnapshot.row! : item)),
+      );
+    }
+    setRelationMapRows([]);
+    setRelationChildFieldOptions([]);
+    setRelationEditingKey('');
+    setRelationEditingSnapshot(null);
+  }, [relationEditingKey, relationEditingSnapshot]);
+
   const submitRelationEditor = useCallback(async () => {
-    if (!relationTable?.tableId) return;
-    const values = await relationEditorForm.validateFields();
-    if (!relationMapRows.length) {
+    if (!relationTable?.tableId || !relationEditingKey) return;
+    const currentRow = relationRows.find((item) => item.key === relationEditingKey);
+    if (!currentRow?.relationName.trim()) {
+      void message.error('请输入关系名称。');
+      return;
+    }
+    if (!currentRow.childTableId) {
+      void message.error('请选择子表。');
+      return;
+    }
+    const validRelationMapRows = relationMapRows.filter(
+      (item) => item.parentColumn.length > 0 || item.childColumn.length > 0,
+    );
+    if (!validRelationMapRows.length) {
       void message.error('请至少配置一条字段映射。');
       return;
     }
-    const hasInvalidRow = relationMapRows.some((item) => !item.parentColumn || !item.childColumn);
+    const hasInvalidRow = validRelationMapRows.some(
+      (item) => item.parentColumn.length === 0 || item.childColumn.length === 0,
+    );
     if (hasInvalidRow) {
       void message.error('字段映射存在未填写项。');
       return;
     }
+    const hasUnmatchedCount = validRelationMapRows.some(
+      (item) => item.parentColumn.length !== item.childColumn.length,
+    );
+    if (hasUnmatchedCount) {
+      void message.error('父表字段与子表字段数量需要一一对应。');
+      return;
+    }
     const duplicateKeys = new Set<string>();
-    const hasDuplicate = relationMapRows.some((item) => {
-      const nextKey = `${item.parentColumn}__${item.childColumn}`;
+    const hasDuplicate = validRelationMapRows.some((item) => {
+      const nextKey = `${item.parentColumn.join(',')}__${item.childColumn.join(',')}`;
       if (duplicateKeys.has(nextKey)) return true;
       duplicateKeys.add(nextKey);
       return false;
@@ -2046,30 +2164,25 @@ export function AdminDatabaseView({
       void message.error('字段映射存在重复项。');
       return;
     }
-    const relationDetail = relationMapRows.reduce<Record<string, string>>((result, item) => {
-      result[item.parentColumn] = item.childColumn;
-      return result;
-    }, {});
+    const relationDetail = buildRelationDetailPayload(validRelationMapRows);
     setRelationEditorSubmitting(true);
     try {
-      const action = relationEditorSource?.relationId
-        ? 'updateTableRelation'
-        : 'createTableRelation';
+      const action = currentRow.relationId ? 'updateTableRelation' : 'createTableRelation';
       const childTableLabel =
-        relationChildTableOptions.find((item) => item.value === values.childTableId)?.label || '';
+        relationChildTableOptions.find((item) => item.value === currentRow.childTableId)?.label ||
+        currentRow.childTable ||
+        '';
       const result = await invoke(action, {
         record: {
-          ...(relationEditorSource?.raw ?? {}),
-          ...(relationEditorSource?.relationId
-            ? { relationId: relationEditorSource.relationId }
-            : {}),
+          ...(currentRow.raw ?? {}),
+          ...(currentRow.relationId ? { relationId: currentRow.relationId } : {}),
           serviceId: relationTable.serviceId,
           parentTableId: relationTable.tableId,
           parentTable: relationTable.tableName,
-          relationName: values.relationName,
-          childTableId: values.childTableId,
+          relationName: currentRow.relationName,
+          childTableId: currentRow.childTableId,
           childTable: childTableLabel,
-          relationComment: values.relationComment || '',
+          relationComment: currentRow.relationComment || '',
           relationDetail,
         },
       });
@@ -2078,7 +2191,9 @@ export function AdminDatabaseView({
         return;
       }
       void message.success(result.reason ?? '保存成功');
-      setRelationEditorOpen(false);
+      setRelationEditingKey('');
+      setRelationEditingSnapshot(null);
+      setRelationMapRows([]);
       if (relationTable) {
         await openRelationManager(relationTable);
       }
@@ -2090,9 +2205,9 @@ export function AdminDatabaseView({
     message,
     openRelationManager,
     relationChildTableOptions,
-    relationEditorForm,
-    relationEditorSource,
+    relationEditingKey,
     relationMapRows,
+    relationRows,
     relationTable,
   ]);
 
@@ -2659,35 +2774,149 @@ export function AdminDatabaseView({
 
   const relationColumns = useMemo<TableColumnsType<AdminDatabaseRelationRow>>(
     () => [
-      { title: '名称', dataIndex: 'relationName', ellipsis: true, render: (value) => value || '-' },
       {
-        title: '父表',
-        dataIndex: 'parentTable',
+        title: '名称',
+        dataIndex: 'relationName',
         ellipsis: true,
-        render: (value, row) => value || row.parentTableId || '-',
+        render: (value, row) => {
+          const isEditing = row.key === relationEditingKey;
+          if (isEditing) {
+            return (
+              <Input
+                size="small"
+                value={value}
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) =>
+                  setRelationRows((previous) =>
+                    previous.map((item) =>
+                      item.key === row.key
+                        ? { ...item, relationName: getAdminInputEventValue(event) }
+                        : item,
+                    ),
+                  )
+                }
+              />
+            );
+          }
+          return value || '-';
+        },
       },
       {
-        title: '子表',
+        title: '父/子表',
         dataIndex: 'childTable',
         ellipsis: true,
-        render: (value, row) => value || row.childTableId || '-',
+        render: (value, row) => {
+          const isEditing = row.key === relationEditingKey;
+          if (isEditing) {
+            return (
+              <div
+                onClick={(event) => event.stopPropagation()}
+                style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+              >
+                <div>{`父表：${row.parentTable || row.parentTableId || '-'}`}</div>
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  <span>子表：</span>
+                  <Select
+                    size="small"
+                    value={row.childTableId || undefined}
+                    options={relationChildTableOptions}
+                    popupMatchSelectWidth={false}
+                    showSearch
+                    optionFilterProp="label"
+                    style={{ flex: 1, minWidth: 0 }}
+                    onChange={(nextValue) =>
+                      void changeRelationChildTable(row.key, String(nextValue ?? ''))
+                    }
+                  />
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div>{`父表：${row.parentTable || row.parentTableId || '-'}`}</div>
+              <div>{`子表：${value || row.childTableId || '-'}`}</div>
+            </div>
+          );
+        },
       },
       {
         title: '映射',
         dataIndex: 'relationDetail',
         ellipsis: true,
-        render: (value) =>
-          isRecord(value)
+        render: (value, row) => {
+          const isEditing = row.key === relationEditingKey;
+          if (isEditing) {
+            return (
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Select
+                  mode="multiple"
+                  size="small"
+                  value={relationMapRows[0]?.parentColumn ?? []}
+                  options={relationParentFieldOptions}
+                  popupMatchSelectWidth={false}
+                  style={{ height: '100%' }}
+                  onChange={(nextValue) =>
+                    updateRelationMapRow('relation-map-1', {
+                      parentColumn: Array.isArray(nextValue) ? nextValue.map(String) : [],
+                    })
+                  }
+                />
+                <Select
+                  mode="multiple"
+                  size="small"
+                  value={relationMapRows[0]?.childColumn ?? []}
+                  options={relationChildFieldOptions}
+                  popupMatchSelectWidth={false}
+                  style={{ height: '100%' }}
+                  onChange={(nextValue) =>
+                    updateRelationMapRow('relation-map-1', {
+                      childColumn: Array.isArray(nextValue) ? nextValue.map(String) : [],
+                    })
+                  }
+                />
+              </div>
+            );
+          }
+          return isRecord(value)
             ? Object.entries(value)
-                .map(([key, nextValue]) => `${key} -> ${String(nextValue)}`)
+                .map(
+                  ([key, nextValue]) =>
+                    `${formatRelationColumns(key)} > ${formatRelationColumns(String(nextValue))}`,
+                )
                 .join('；')
-            : '-',
+            : '-';
+        },
       },
       {
         title: '描述',
         dataIndex: 'relationComment',
         ellipsis: true,
-        render: (value) => value || '-',
+        render: (value, row) => {
+          const isEditing = row.key === relationEditingKey;
+          if (isEditing) {
+            return (
+              <Input
+                size="small"
+                value={value}
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) =>
+                  setRelationRows((previous) =>
+                    previous.map((item) =>
+                      item.key === row.key
+                        ? { ...item, relationComment: getAdminInputEventValue(event) }
+                        : item,
+                    ),
+                  )
+                }
+              />
+            );
+          }
+          return value || '-';
+        },
       },
       {
         title: '操作',
@@ -2695,93 +2924,86 @@ export function AdminDatabaseView({
         ellipsis: true,
         width: 70,
         className: 'admin-table__actions-cell',
-        render: (_, row) => (
-          <span className="admin-table__actions">
-            <Tooltip title="修改关系">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<Pencil size={14} />}
-                onClick={() => void openRelationEditor(row)}
-              />
-            </Tooltip>
-            <Tooltip title="删除关系">
-              <Popconfirm
-                title={`删除关系（${row.relationName || row.relationId}）？`}
-                onConfirm={() => void deleteRelation(row)}
-              >
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  icon={<Trash2 size={14} />}
-                />
-              </Popconfirm>
-            </Tooltip>
-          </span>
-        ),
-      },
-    ],
-    [deleteRelation, openRelationEditor],
-  );
-
-  const relationMapColumns = useMemo<TableColumnsType<AdminDatabaseRelationMapRow>>(
-    () => [
-      {
-        title: '父表字段',
-        dataIndex: 'parentColumn',
-        ellipsis: true,
-        render: (value, row) => (
-          <Select
-            size="small"
-            value={value || undefined}
-            options={relationParentFieldOptions}
-            popupMatchSelectWidth={false}
-            onChange={(nextValue) =>
-              updateRelationMapRow(row.key, { parentColumn: String(nextValue ?? '') })
-            }
-          />
-        ),
-      },
-      {
-        title: '子表字段',
-        dataIndex: 'childColumn',
-        ellipsis: true,
-        render: (value, row) => (
-          <Select
-            size="small"
-            value={value || undefined}
-            options={relationChildFieldOptions}
-            popupMatchSelectWidth={false}
-            onChange={(nextValue) =>
-              updateRelationMapRow(row.key, { childColumn: String(nextValue ?? '') })
-            }
-          />
-        ),
-      },
-      {
-        title: '操作',
-        key: 'operation',
-        ellipsis: true,
-        width: 50,
-        className: 'admin-table__actions-cell',
-        render: (_, row) => (
-          <Tooltip title="删除映射">
-            <Button
-              size="small"
-              danger
-              className="admin-icon-button admin-icon-button--danger"
-              icon={<Trash2 size={14} />}
-              onClick={() => removeRelationMapRow(row.key)}
-            />
-          </Tooltip>
-        ),
+        render: (_, row) => {
+          const isEditing = row.key === relationEditingKey;
+          const rowDisabled =
+            relationEditorSubmitting || (Boolean(relationEditingKey) && !isEditing);
+          return (
+            <span className="admin-table__actions">
+              {isEditing ? (
+                <>
+                  <Tooltip title="保存关系">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Check size={14} />}
+                      disabled={relationEditorSubmitting}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void submitRelationEditor();
+                      }}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消编辑">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      disabled={relationEditorSubmitting}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        cancelRelationEdit();
+                      }}
+                    />
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Tooltip title="修改关系">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      disabled={rowDisabled}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void startEditRelation(row);
+                      }}
+                    />
+                  </Tooltip>
+                  <Tooltip title="删除关系">
+                    <Popconfirm
+                      title={`删除关系（${row.relationName || row.relationId}）？`}
+                      onConfirm={() => void deleteRelation(row)}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Trash2 size={14} />}
+                        disabled={rowDisabled}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                </>
+              )}
+            </span>
+          );
+        },
       },
     ],
     [
+      cancelRelationEdit,
+      changeRelationChildTable,
+      deleteRelation,
       relationChildFieldOptions,
+      relationChildTableOptions,
+      relationEditingKey,
+      relationMapRows,
       relationParentFieldOptions,
-      removeRelationMapRow,
+      setRelationRows,
+      startEditRelation,
+      submitRelationEditor,
       updateRelationMapRow,
     ],
   );
@@ -3979,16 +4201,22 @@ export function AdminDatabaseView({
       </Modal>
 
       <Modal
-        title={`关联关系（${relationTable?.tableName || relationTable?.tableLabelName || '-'}）`}
+        title={`${buildMetadataModalTitle('关联关系')}（${relationTable?.tableName || relationTable?.tableLabelName || '-'}）`}
         open={relationOpen}
         centered
-        width={1200}
+        width={1300}
         mask={{ closable: false }}
         footer={null}
         onCancel={() => {
           setRelationOpen(false);
           setRelationTable(null);
           setRelationRows([]);
+          setRelationEditingKey('');
+          setRelationEditingSnapshot(null);
+          setRelationMapRows([]);
+          setRelationChildFieldOptions([]);
+          setRelationEditorLoading(false);
+          setRelationEditorSubmitting(false);
         }}
       >
         <div className="admin-section-title">
@@ -3999,7 +4227,8 @@ export function AdminDatabaseView({
                 size="small"
                 className="admin-icon-button"
                 icon={<Plus size={14} />}
-                onClick={() => void openRelationEditor(null)}
+                disabled={relationEditorSubmitting || Boolean(relationEditingKey)}
+                onClick={() => void startCreateRelation()}
               />
             </Tooltip>
           </div>
@@ -4015,95 +4244,6 @@ export function AdminDatabaseView({
           tableLayout="fixed"
           locale={{ emptyText: relationLoading ? '正在加载...' : '暂无关联关系。' }}
         />
-      </Modal>
-
-      <Modal
-        title={`${relationEditorSource?.relationId ? '修改' : '新建'}引用关系`}
-        open={relationEditorOpen}
-        centered
-        width={1100}
-        mask={{ closable: false }}
-        confirmLoading={relationEditorSubmitting}
-        onOk={() => void submitRelationEditor()}
-        onCancel={() => {
-          setRelationEditorOpen(false);
-          setRelationEditorSource(null);
-          setRelationMapRows([]);
-          setRelationChildFieldOptions([]);
-          relationEditorForm.resetFields();
-        }}
-      >
-        <ResizableSplitPane defaultLeftWidth={300}>
-          <Form form={relationEditorForm} labelCol={{ span: 3 }} className="admin-modal-form">
-            <Form.Item label="父表">
-              <Input
-                className="admin-form__control admin-form__control--input"
-                readOnly
-                value={
-                  relationTable?.tableName
-                    ? relationTable.tableLabelName &&
-                      relationTable.tableLabelName !== relationTable.tableName
-                      ? `${relationTable.tableName}（${relationTable.tableLabelName}）`
-                      : relationTable.tableName
-                    : relationTable?.tableLabelName || '-'
-                }
-              />
-            </Form.Item>
-            <Form.Item
-              name="childTableId"
-              label="子表"
-              rules={[{ required: true, message: '请选择子表' }]}
-            >
-              <Select
-                className="admin-form__control admin-form__control--select"
-                options={relationChildTableOptions}
-                popupMatchSelectWidth={false}
-                showSearch
-                optionFilterProp="label"
-                onChange={(value) => void changeRelationChildTable(String(value ?? ''))}
-              />
-            </Form.Item>
-            <Form.Item
-              name="relationName"
-              label="名称"
-              rules={[{ required: true, message: '请输入关系名称' }]}
-            >
-              <Input className="admin-form__control admin-form__control--input" />
-            </Form.Item>
-            <Form.Item name="relationComment" label="描述">
-              <Input.TextArea
-                rows={4}
-                className="admin-form__control admin-form__control--textarea"
-              />
-            </Form.Item>
-          </Form>
-          <div style={{ display: 'flex', minHeight: 0, flexDirection: 'column' }}>
-            <div className="admin-section-title">
-              <span>字段映射</span>
-              <div className="admin-menu-tools">
-                <Tooltip title="新增映射">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Plus size={14} />}
-                    onClick={addRelationMapRow}
-                  />
-                </Tooltip>
-              </div>
-            </div>
-            <Table<AdminDatabaseRelationMapRow>
-              className="admin-table--compact"
-              size="small"
-              rowKey="key"
-              columns={relationMapColumns}
-              dataSource={relationMapRows}
-              loading={relationEditorLoading}
-              pagination={false}
-              tableLayout="fixed"
-              locale={{ emptyText: relationEditorLoading ? '正在加载...' : '暂无字段映射。' }}
-            />
-          </div>
-        </ResizableSplitPane>
       </Modal>
 
       <Modal

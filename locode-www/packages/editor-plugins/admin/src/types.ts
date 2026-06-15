@@ -587,8 +587,8 @@ export interface AdminDatabaseRelationRow extends Record<string, unknown> {
 export interface AdminDatabaseRelationMapRow extends Record<string, unknown> {
   key: string;
   index: number;
-  parentColumn: string;
-  childColumn: string;
+  parentColumn: string[];
+  childColumn: string[];
 }
 
 export interface AdminDatabaseReverseTableOption {
