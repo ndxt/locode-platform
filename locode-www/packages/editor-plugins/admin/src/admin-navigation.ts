@@ -9,7 +9,7 @@ import {
   ListChecks,
   Building2,
   ScrollText,
-  Shield,
+  SquareCheck,
   ShieldCheck,
   Cog,
   Users,
@@ -106,14 +106,14 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
   {
     id: 'application',
     label: '权限管理',
-    icon: Shield,
+    icon: ShieldCheck,
     items: [
       {
         id: 'admin.application.authorization',
         label: ADMIN_VIEW_LABELS['admin.application.authorization'],
         description: '应用授权关系与授权范围管理',
         authorizationScope: 'application',
-        icon: ShieldCheck,
+        icon: SquareCheck,
       },
       {
         id: 'admin.application.apk',

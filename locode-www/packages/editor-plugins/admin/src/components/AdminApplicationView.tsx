@@ -4,6 +4,7 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Table,
   Tooltip,
   type TableColumnsType,
@@ -132,13 +133,13 @@ function normalizeApplication(value: unknown): AdminApplicationRow | undefined {
 
 function normalizeResource(value: unknown, index: number): AdminApplicationResourceRow | undefined {
   if (!isRecord(value)) return undefined;
-  const serviceId = pickString(value, 'serviceId');
-  const catalogCode = pickString(value, 'catalogCode');
-  const resourceId = pickString(value, 'resourceId') || serviceId || catalogCode;
+  const serviceId = pickString(value, 'serviceId').trim();
+  const catalogCode = pickString(value, 'catalogCode').trim();
+  const resourceId = (pickString(value, 'resourceId') || serviceId || catalogCode).trim();
   if (!resourceId) return undefined;
   return {
     id: resourceId || `resource-${index}`,
-    applicationId: pickString(value, 'applicationId'),
+    applicationId: pickString(value, 'applicationId').trim(),
     resourceId,
     serviceId,
     serviceName: pickString(value, 'serviceName'),
@@ -151,6 +152,16 @@ function normalizeResource(value: unknown, index: number): AdminApplicationResou
     allotUser: pickString(value, 'allotUser'),
     raw: { ...value },
   };
+}
+
+function getApplicationResourceId(
+  row: AdminApplicationResourceRow,
+  type: AdminApplicationPullResourceType,
+): string {
+  return (type === 'database'
+    ? row.serviceId || row.resourceId || row.catalogCode
+    : row.catalogCode || row.resourceId || row.serviceId
+  ).trim();
 }
 
 function buildListQuery(filters: AdminApplicationFilters): Record<string, string> {
@@ -659,14 +670,23 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   ]);
 
   const removeDispense = useCallback(
-    async (row: AdminApplicationResourceRow) => {
+    async (row: AdminApplicationResourceRow, type: AdminApplicationPullResourceType) => {
       if (!selectedApp) return;
+      const resourceId = getApplicationResourceId(row, type);
+      if (!selectedApp.applicationId || !resourceId) {
+        notifyWarning('缺少资源关联信息。');
+        return;
+      }
       setResourceSaving(true);
       try {
         const result = await invoke('removeDispense', {
           applicationId: selectedApp.applicationId,
-          resourceId: row.resourceId,
-          record: row.raw ?? row,
+          resourceId,
+          record: {
+            ...(row.raw ?? row),
+            applicationId: selectedApp.applicationId,
+            resourceId,
+          },
         });
         if (!result.ok) {
           notifyError(result.reason ?? '解除关联失败。');
@@ -678,7 +698,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         setResourceSaving(false);
       }
     },
-    [invoke, loadResources, notifyError, notifySuccess, selectedApp],
+    [invoke, loadResources, notifyError, notifySuccess, notifyWarning, selectedApp],
   );
 
   const serviceTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
@@ -726,17 +746,29 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         render: (_, row) => (
           <span className="admin-table__actions">
             <Tooltip title="解除关联">
-              <Button
-                size="small"
-                danger
-                className="admin-icon-button admin-icon-button--danger"
+              <span
                 onClick={(event) => {
                   event.stopPropagation();
-                  void removeDispense(row);
                 }}
               >
-                <Link2Off size={14} />
-              </Button>
+                <Popconfirm
+                  title={`解除资源关联（${row.serviceName || row.serviceId || row.resourceId || '-'}）？`}
+                  okText="解除"
+                  cancelText="取消"
+                  onConfirm={(event) => {
+                    event?.stopPropagation();
+                    void removeDispense(row, 'database');
+                  }}
+                >
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                  >
+                    <Link2Off size={14} />
+                  </Button>
+                </Popconfirm>
+              </span>
             </Tooltip>
           </span>
         ),
@@ -776,17 +808,29 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         render: (_, row) => (
           <span className="admin-table__actions">
             <Tooltip title="解除关联">
-              <Button
-                size="small"
-                danger
-                className="admin-icon-button admin-icon-button--danger"
+              <span
                 onClick={(event) => {
                   event.stopPropagation();
-                  void removeDispense(row);
                 }}
               >
-                <Link2Off size={14} />
-              </Button>
+                <Popconfirm
+                  title={`解除字典关联（${row.catalogName || row.catalogCode || row.resourceId || '-'}）？`}
+                  okText="解除"
+                  cancelText="取消"
+                  onConfirm={(event) => {
+                    event?.stopPropagation();
+                    void removeDispense(row, 'dictionary');
+                  }}
+                >
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                  >
+                    <Link2Off size={14} />
+                  </Button>
+                </Popconfirm>
+              </span>
             </Tooltip>
           </span>
         ),
@@ -895,8 +939,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                     disabled={resourceLoading}
                     onChange={(nextValue) =>
                       setManagerDraft((previous) => ({
-                        projectManager: String(nextValue ?? ''),
                         ...(previous ?? {}),
+                        projectManager: String(nextValue ?? ''),
                       }))
                     }
                   />
@@ -1061,7 +1105,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   pluginContext={pluginContext}
                   selectionMode
                   selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
-                  disabledServiceIds={serviceRows.map((row) => row.resourceId)}
+                  disabledServiceIds={serviceRows.map((row) =>
+                    getApplicationResourceId(row, 'database'),
+                  )}
                   onSelectionChange={setSelectedPullDatabases}
                 />
               )
@@ -1072,7 +1118,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   pluginContext={pluginContext}
                   selectionMode
                   selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
-                  disabledCatalogIds={dictionaryRows.map((row) => row.resourceId)}
+                  disabledCatalogIds={dictionaryRows.map((row) =>
+                    getApplicationResourceId(row, 'dictionary'),
+                  )}
                   onSelectionChange={setSelectedPullDictionary}
                 />
               )}

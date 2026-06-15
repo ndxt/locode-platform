@@ -1357,6 +1357,13 @@ export function createLocodeAdminCommandBindings({
         query: p as Record<string, unknown>,
       });
     },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/power/role/${p.roleCode ?? ''}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/sys/power/role', {
@@ -1374,6 +1381,56 @@ export function createLocodeAdminCommandBindings({
       return locodeDatabaseApiClient.request(`/sys/power/role/${p.roleCode}`, {
         method: 'DELETE',
       });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.listRoleUsers]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return [];
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/power/roleUser/${p.roleCode ?? ''}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.addRoleUser]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/power/userRole', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.removeRoleUser]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/sys/power/userRole/${p.userCode ?? ''}/${p.roleCode ?? ''}`,
+        { method: 'DELETE' },
+      );
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.listRolePowers]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return [];
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/power/rolePower/${p.roleCode ?? ''}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.addRolePower]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/power/rolePower', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.removeRolePower]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/sys/power/rolePower/${p.roleCode ?? ''}/${p.optApiId ?? ''}`,
+        { method: 'DELETE' },
+      );
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.listPermissionTree]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return [];
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/dde/apiTree/${p.topUnit ?? ''}`);
     },
 
     // Apk

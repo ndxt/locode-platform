@@ -16,7 +16,7 @@ export const dictionaryPlugin = defineEditorPlugin({
       {
         id: 'dict',
         order: 32,
-        label: '数据字典',
+        label: '资源',
         icon: BookText,
         section: 'main',
         target: { type: 'panel', panelId: 'dictionary' },
@@ -25,7 +25,7 @@ export const dictionaryPlugin = defineEditorPlugin({
     primaryPanels: [
       {
         id: 'dictionary',
-        label: '数据字典',
+        label: '数据字典2',
         render: (context) => <DictionarySidebarPanel context={context} />,
       },
     ],

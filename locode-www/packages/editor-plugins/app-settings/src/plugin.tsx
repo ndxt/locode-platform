@@ -6,7 +6,7 @@ import { SettingsWorkbenchView } from './SettingsWorkbenchView';
 export const APP_SETTINGS_WORKBENCH_VIEW_ID = 'settings';
 
 function getSettingsLabel() {
-  return i18n.t('workbench.settings', { ns: 'editorUi', defaultValue: '设置' });
+  return i18n.t('workbench.settings', { ns: 'editorUi', defaultValue: '应用设置' });
 }
 
 export const appSettingsPlugin = defineEditorPlugin({

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { BookText, Braces, KeyRound, ListChecks, ShieldCheck } from 'lucide-react';
+import { BookA, Braces, FileTerminal, ListChecks } from 'lucide-react';
 import type { DictionaryViewId } from '../types';
 
 interface DictionarySidebarPanelProps {
@@ -11,7 +11,7 @@ interface DictionaryNavigationItem {
   id: DictionaryViewId;
   label: string;
   description: string;
-  icon: typeof BookText;
+  icon: typeof BookA;
 }
 
 const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
@@ -19,7 +19,7 @@ const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
     id: 'dictionary.dict',
     label: '数据字典',
     description: '业务枚举、字段值和显示文本',
-    icon: BookText,
+    icon: BookA,
   },
   {
     id: 'dictionary.validation',
@@ -31,7 +31,7 @@ const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
     id: 'dictionary.permissionExpression',
     label: '权限表达式',
     description: '权限判断和访问控制表达式',
-    icon: KeyRound,
+    icon: FileTerminal,
   },
   {
     id: 'dictionary.constant',
@@ -83,7 +83,7 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
     <div className="dictionary-sidebar">
       <div className="dictionary-sidebar__brand">
         <div className="dictionary-sidebar__brand-icon">
-          <BookText size={18} />
+          <BookA size={18} />
         </div>
         <div>
           <div className="dictionary-sidebar__brand-title">数据字典</div>

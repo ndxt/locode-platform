@@ -1,14 +1,12 @@
 import { useCallback, useMemo } from 'react';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { getAdminPageModule } from '../admin-page-modules';
-import {
-  findAdminNavigationGroupByViewId,
-  findAdminNavigationItem,
-} from '../admin-navigation';
+import { findAdminNavigationGroupByViewId, findAdminNavigationItem } from '../admin-navigation';
 import { canAccessAdminView } from '../admin-permissions';
 import type { AdminHostRuntimeContext, AdminViewId, AdminWorkbenchViewProps } from '../types';
 import { AdminApplicationView } from './AdminApplicationView';
 import { AdminApkView } from './AdminApkView';
+import { AdminAuthorizationView } from './AdminAuthorizationView';
 import { AdminCalendarView } from './AdminCalendarView';
 import { AdminCurrentTenantView } from './AdminCurrentTenantView';
 import { AdminDatabaseView } from './AdminDatabaseView';
@@ -68,6 +66,10 @@ export function AdminWorkbenchView({
 
     if (viewId === 'admin.myApplications') {
       return <AdminApplicationView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.application.authorization') {
+      return <AdminAuthorizationView {...viewProps} />;
     }
 
     if (viewId === 'admin.personalSettings') {

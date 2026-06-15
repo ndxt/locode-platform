@@ -338,9 +338,8 @@ function createSyncOption(
   const value = valueKeys.map((key) => pickString(row, key).trim()).find(Boolean);
   if (!value) return undefined;
   const label = labelKeys.map((key) => pickString(row, key).trim()).find(Boolean) ?? value;
-  const suffix = suffixKeys.map((key) => pickString(row, key).trim()).find(Boolean);
   return {
-    label: suffix && suffix !== label ? label + '（' + suffix + '）' : label,
+    label,
     value,
     raw: row,
   };
@@ -2164,15 +2163,14 @@ export function AdminDictionaryView({
         mask={{ closable: false }}
         forceRender
         okText={'同步并保存'}
-        width={640}
         confirmLoading={syncLoading || saving}
         onOk={submitSyncDetails}
         onCancel={() => setSyncOpen(false)}
       >
         <Form
           form={syncForm}
-          layout="vertical"
-          className="admin-modal-form admin-modal-form--two-column"
+          labelCol={{ span: 5 }}
+          className="admin-modal-form"
           initialValues={EMPTY_SYNC_FORM}
           onValuesChange={handleSyncValuesChange}
         >

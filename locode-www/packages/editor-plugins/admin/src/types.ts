@@ -108,6 +108,13 @@ export type AdminHostAction =
   | 'changeManager'
   | 'listServices'
   | 'listDictionaries'
+  | 'listRoleUsers'
+  | 'addRoleUser'
+  | 'removeRoleUser'
+  | 'listRolePowers'
+  | 'addRolePower'
+  | 'removeRolePower'
+  | 'listPermissionTree'
   | 'listUserOptions'
   | 'listUnitOptions'
   | 'listResourceOptions'
@@ -765,6 +772,73 @@ export interface AdminWorkbenchViewProps {
   viewId: AdminViewId;
   pluginContext: PluginContext;
   runtimeContext?: AdminHostRuntimeContext | undefined;
+}
+
+export interface AdminAuthorizationViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+export interface AdminAuthorizationFilters {
+  roleName: string;
+  applicationId: string;
+}
+
+export interface AdminAuthorizationAppOption {
+  value: string;
+  label: string;
+}
+
+export interface AdminAuthorizationRoleRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  roleCode: string;
+  roleName: string;
+  applicationId: string;
+  appName: string;
+  roleDesc: string;
+  roleType: string;
+  raw: Record<string, unknown>;
+}
+
+export interface AdminAuthorizationRoleDraftValues {
+  roleCode: string;
+  roleName: string;
+  applicationId: string;
+  roleDesc: string;
+}
+
+export interface AdminAuthorizationRoleUserRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userCode: string;
+  userName: string;
+  loginName: string;
+  obtainDate?: string | undefined;
+  secedeDate?: string | undefined;
+  changeDesc?: string | undefined;
+  createTime?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
+export interface AdminAuthorizationRoleUserDraftValues {
+  userCode: string;
+  userName: string;
+  loginName: string;
+  obtainDate: string;
+  secedeDate: string;
+  changeDesc: string;
+}
+
+export interface AdminAuthorizationPowerNode extends AdminTreeNode {
+  title: string;
+  checkable?: boolean | undefined;
+  optApiId?: string | undefined;
+  moduleId?: string | undefined;
+  applicationId?: string | undefined;
+  isBlue?: boolean | undefined;
+  children?: AdminAuthorizationPowerNode[] | undefined;
 }
 
 // ---------- Admin Apk View ----------

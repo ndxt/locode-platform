@@ -3,7 +3,7 @@ import {
   getPluginBackendAccess,
   getPluginStorageAccess,
 } from '@shenbi/editor-plugin-api';
-import { Building2, KeyRound, Menu, UserCog, Users } from 'lucide-react';
+import { Building2, KeyRound, Menu, ShieldCheck, UserCog, Users } from 'lucide-react';
 import {
   MenuManagementView,
   buildPageFileOptions,
@@ -75,7 +75,7 @@ export const permissionPlugin = defineEditorPlugin({
         id: 'permission',
         order: 38,
         label: '权限管理',
-        icon: UserCog,
+        icon: ShieldCheck,
         section: 'main',
         target: { type: 'panel', panelId: 'permission' },
       },
@@ -100,7 +100,7 @@ export const permissionPlugin = defineEditorPlugin({
             fileId={typeof tab.params?.fileId === 'string' ? tab.params.fileId : undefined}
             refreshKey={
               typeof tab.params?.refreshKey === 'string' ||
-              typeof tab.params?.refreshKey === 'number'
+                typeof tab.params?.refreshKey === 'number'
                 ? tab.params.refreshKey
                 : undefined
             }
