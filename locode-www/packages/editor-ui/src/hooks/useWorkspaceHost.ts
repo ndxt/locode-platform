@@ -427,15 +427,49 @@ export function useWorkspaceHost({
   }, [activeProjectId, consumePendingMigration, vfs]);
 
   const recycleBinSupported = Boolean(vfs.listRecycleFiles);
+  const fsTreeRefreshInFlightRef = useRef(false);
+  const fsTreeRefreshQueuedRef = useRef(false);
+  const fsTreeRefreshGenerationRef = useRef(0);
 
   const refreshFsTree = useCallback(() => {
     if (!vfsInitialized) {
       return;
     }
-    void vfs.listTree(activeProjectId).then((nodes) => {
-      setFsTree(buildFSTree(nodes));
-    });
+    if (fsTreeRefreshInFlightRef.current) {
+      fsTreeRefreshQueuedRef.current = true;
+      return;
+    }
+
+    const runRefresh = (generation: number) => {
+      fsTreeRefreshInFlightRef.current = true;
+      void vfs
+        .listTree(activeProjectId)
+        .then((nodes) => {
+          if (fsTreeRefreshGenerationRef.current === generation) {
+            setFsTree(buildFSTree(nodes));
+          }
+        })
+        .finally(() => {
+          if (fsTreeRefreshGenerationRef.current !== generation) {
+            return;
+          }
+          if (fsTreeRefreshQueuedRef.current) {
+            fsTreeRefreshQueuedRef.current = false;
+            runRefresh(generation);
+            return;
+          }
+          fsTreeRefreshInFlightRef.current = false;
+        });
+    };
+
+    runRefresh(fsTreeRefreshGenerationRef.current);
   }, [activeProjectId, vfs, vfsInitialized]);
+
+  useEffect(() => {
+    fsTreeRefreshGenerationRef.current += 1;
+    fsTreeRefreshInFlightRef.current = false;
+    fsTreeRefreshQueuedRef.current = false;
+  }, [activeProjectId, vfs]);
 
   const refreshRecycleBin = useCallback(() => {
     if (!vfsInitialized || !recycleBinSupported) {
@@ -683,7 +717,7 @@ export function useWorkspaceHost({
         fileType: string,
         content: Record<string, unknown>,
         parentId?: string,
-        options?: { id?: string | undefined },
+        options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
       ) => {
         const node = await vfs.createFile(
           activeProjectId,
@@ -693,7 +727,9 @@ export function useWorkspaceHost({
           content,
           options?.id ? { id: options.id } : undefined,
         );
-        refreshFsTree();
+        if (!options?.suppressFileTreeRefresh) {
+          refreshFsTree();
+        }
         return node.id;
       },
       readFile: async (fileId: string) => {
@@ -708,9 +744,14 @@ export function useWorkspaceHost({
           force: true,
         });
       },
-      deleteFile: async (fileId: string) => {
+      deleteFile: async (
+        fileId: string,
+        options?: { suppressFileTreeRefresh?: boolean | undefined },
+      ) => {
         await vfs.deleteFile(activeProjectId, fileId);
-        refreshFsTree();
+        if (!options?.suppressFileTreeRefresh) {
+          refreshFsTree();
+        }
       },
       ...(vfs.executeFile
         ? {

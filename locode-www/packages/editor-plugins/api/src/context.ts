@@ -100,11 +100,14 @@ export interface PluginFileSystemService {
     fileType: string,
     content: Record<string, unknown>,
     parentId?: string,
-    options?: { id?: string | undefined },
+    options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
   ): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
-  deleteFile(fileId: string): Promise<void>;
+  deleteFile(
+    fileId: string,
+    options?: { suppressFileTreeRefresh?: boolean | undefined },
+  ): Promise<void>;
   executeFile?:
     | ((
         fileId: string,
