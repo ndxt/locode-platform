@@ -12,6 +12,7 @@ const translations: Record<string, string> = {
   'toolbar.saving': '保存中...',
   'toolbar.importJSON': '导入 JSON 文件',
   'toolbar.downloadMarkdown': '下载 Markdown 文件',
+  'toolbar.codexMcpSetup': 'Codex MCP 配置',
   'toolbar.undo': '撤销 (Ctrl+Z)',
   'toolbar.redo': '重做 (Ctrl+Shift+Z)',
 };
@@ -100,5 +101,14 @@ describe('PreviewToolbar', () => {
     renderToolbar();
 
     expect(screen.queryByRole('button', { name: '下载 Markdown 文件' })).not.toBeInTheDocument();
+  });
+
+  it('opens Codex MCP setup when the optional action is provided', () => {
+    const onOpenCodexMcpSetup = vi.fn();
+    renderToolbar({ onOpenCodexMcpSetup });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Codex MCP 配置' }));
+
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
 });

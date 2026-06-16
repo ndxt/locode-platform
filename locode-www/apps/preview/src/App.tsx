@@ -61,6 +61,7 @@ import type { RuntimeProjectListItem } from './project-catalog';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
+import { CodexMcpSetupDialog } from './locode/CodexMcpSetupDialog';
 import {
   canSchemaNodeAcceptCanvasChildren,
   cloneSchema,
@@ -104,7 +105,11 @@ import type {
   LocodeApplicationListItem,
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
-import { getAccessToken, LocodeApiClient } from '../../locode-shell/src/locode/client';
+import {
+  getAccessToken,
+  LocodeApiClient,
+  resolveLocodeApiPrefix,
+} from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
   type LocodeDatabaseResourceApi,
@@ -310,6 +315,7 @@ export interface PreviewShellAppProps {
   onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
   documentsUrl?: string | undefined;
   onOpenDocuments?: (() => void) | undefined;
+  showCodexMcpSetup?: boolean | undefined;
   locodeDatabaseHost?:
     | {
         applicationId?: string;
@@ -343,6 +349,7 @@ function PreviewShellAppContent({
   onSelectTenant,
   documentsUrl,
   onOpenDocuments,
+  showCodexMcpSetup = false,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
@@ -380,6 +387,7 @@ function PreviewShellAppContent({
   const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
+  const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
   const [welcomeInitialMode, setWelcomeInitialMode] = useState<
@@ -440,6 +448,7 @@ function PreviewShellAppContent({
   const workspaceProjectId = isExplicitAdminEntry
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
+  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(runtimeProjectId);
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -1501,6 +1510,9 @@ function PreviewShellAppContent({
             onSave={workspaceState.handleSaveGuarded}
             onUndo={workspaceState.handleUndoGuarded}
             onRedo={workspaceState.handleRedoGuarded}
+            onOpenCodexMcpSetup={
+              canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
+            }
           />
         }
       >
@@ -1541,36 +1553,44 @@ function PreviewShellAppContent({
         )}
       </AppShell>
 
+      <CodexMcpSetupDialog
+        open={showCodexMcpSetupDialog}
+        onClose={() => setShowCodexMcpSetupDialog(false)}
+        baseUrl={window.location.origin}
+        apiPrefix={resolveLocodeApiPrefix()}
+        authToken={getAccessToken()}
+        applicationId={runtimeProjectId || undefined}
+      />
       {DialogPortal}
       {!disableProjectChrome &&
         !isExplicitAdminEntry &&
         (projectState.isFirstLaunch || showWelcomeOverride) && (
-        <WelcomeScreen
-          projects={recentProjects}
-          tenantApplications={tenantApplications}
-          tenantOptions={tenantOptions}
-          selectedTopUnit={selectedTopUnit}
-          tenantApplicationsLoading={tenantApplicationsLoading}
-          onSelectTenant={onSelectTenant}
-          gitlabUser={projectState.gitlabUser}
-          gitlabService={services.gitlab}
-          onCreateProject={onCreateProject}
-          onSelectProject={(config) => {
-            projectState.handleSelectProject(config);
-            setShowWelcomeOverride(false);
-            setWelcomeInitialMode(undefined);
-          }}
-          initialMode={welcomeInitialMode}
-          onClose={
-            showWelcomeOverride
-              ? () => {
-                  setShowWelcomeOverride(false);
-                  setWelcomeInitialMode(undefined);
-                }
-              : undefined
-          }
-        />
-      )}
+          <WelcomeScreen
+            projects={recentProjects}
+            tenantApplications={tenantApplications}
+            tenantOptions={tenantOptions}
+            selectedTopUnit={selectedTopUnit}
+            tenantApplicationsLoading={tenantApplicationsLoading}
+            onSelectTenant={onSelectTenant}
+            gitlabUser={projectState.gitlabUser}
+            gitlabService={services.gitlab}
+            onCreateProject={onCreateProject}
+            onSelectProject={(config) => {
+              projectState.handleSelectProject(config);
+              setShowWelcomeOverride(false);
+              setWelcomeInitialMode(undefined);
+            }}
+            initialMode={welcomeInitialMode}
+            onClose={
+              showWelcomeOverride
+                ? () => {
+                    setShowWelcomeOverride(false);
+                    setWelcomeInitialMode(undefined);
+                  }
+                : undefined
+            }
+          />
+        )}
     </>
   );
 }
@@ -1676,6 +1696,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
     onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost,
+    showCodexMcpSetup: true,
   } satisfies PreviewShellAppProps;
 
   return (

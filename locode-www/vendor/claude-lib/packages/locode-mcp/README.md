@@ -12,7 +12,19 @@ confirmed draft commits.
 - `LOCODE_AUTH_TOKEN`: Existing Locode `x-auth-token`.
 - `LOCODE_APPLICATION_ID`: Current application id.
 
-## Run
+## Recommended Setup
+
+In the Locode shell, open an application and click the `Codex MCP` button in the top toolbar. The
+setup dialog reads the current origin, API prefix, login token, and application id, then generates:
+
+- a `~/.codex/config.toml` snippet
+- a PowerShell `codex mcp add locode ...` command
+
+The browser does not write `~/.codex/config.toml` directly. Copy one of the generated outputs into
+your local Codex configuration flow. The displayed token is masked, but copied configuration includes
+the real token.
+
+## Manual Run
 
 Build the package first:
 
@@ -31,7 +43,7 @@ For local Codex configuration, this is usually more stable as an explicit `node`
 ```toml
 [mcp_servers.locode]
 command = "node"
-args = ["C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\bin\\locode-mcp-server.mjs"]
+args = ["vendor/claude-lib/packages/locode-mcp/bin/locode-mcp-server.mjs"]
 cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"
 startup_timeout_sec = 20
 tool_timeout_sec = 120

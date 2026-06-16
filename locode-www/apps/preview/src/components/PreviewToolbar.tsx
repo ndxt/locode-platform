@@ -1,4 +1,4 @@
-import { FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
+import { FileDown, FileUp, KeyRound, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
 import { TooltipButton } from '@shenbi/editor-ui';
 import type { ChangeEvent, RefObject } from 'react';
 import type { AppMode, ScenarioKey } from '../preview-types';
@@ -23,6 +23,7 @@ interface PreviewToolbarProps {
   showExportJSON?: boolean | undefined;
   showDownloadMarkdown?: boolean | undefined;
   showHistoryActions?: boolean | undefined;
+  onOpenCodexMcpSetup?: (() => void) | undefined;
   isDirty: boolean;
   isSaving: boolean;
   canUndo: boolean;
@@ -48,6 +49,7 @@ export function PreviewToolbar({
   showExportJSON = true,
   showDownloadMarkdown = false,
   showHistoryActions = true,
+  onOpenCodexMcpSetup,
   isDirty: _isDirty,
   isSaving,
   canUndo,
@@ -146,6 +148,15 @@ export function PreviewToolbar({
               onClick={onDownloadMarkdown}
             >
               <FileDown size={15} />
+            </TooltipButton>
+          ) : null}
+          {onOpenCodexMcpSetup ? (
+            <TooltipButton
+              label={previewT('toolbar.codexMcpSetup')}
+              className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+              onClick={onOpenCodexMcpSetup}
+            >
+              <KeyRound size={15} />
             </TooltipButton>
           ) : null}
           {showExportJSON ? (

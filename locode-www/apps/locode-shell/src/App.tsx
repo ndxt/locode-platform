@@ -136,6 +136,7 @@ export function App() {
     onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost,
     documentsUrl: resolveDocumentsUrl(),
+    showCodexMcpSetup: true,
   } satisfies React.ComponentProps<typeof PreviewShellApp>;
 
   return (
