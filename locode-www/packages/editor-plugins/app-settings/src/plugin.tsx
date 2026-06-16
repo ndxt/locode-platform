@@ -1,6 +1,6 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n';
-import { Settings } from 'lucide-react';
+import { Cog } from 'lucide-react';
 import { SettingsWorkbenchView } from './SettingsWorkbenchView';
 
 export const APP_SETTINGS_WORKBENCH_VIEW_ID = 'settings';
@@ -18,7 +18,7 @@ export const appSettingsPlugin = defineEditorPlugin({
       {
         id: APP_SETTINGS_WORKBENCH_VIEW_ID,
         label: getSettingsLabel(),
-        icon: Settings,
+        icon: Cog,
         order: 10,
         section: 'bottom',
         target: { type: 'workbenchView', viewId: APP_SETTINGS_WORKBENCH_VIEW_ID },
@@ -28,7 +28,7 @@ export const appSettingsPlugin = defineEditorPlugin({
       {
         id: APP_SETTINGS_WORKBENCH_VIEW_ID,
         label: getSettingsLabel(),
-        icon: Settings,
+        icon: Cog,
         order: 10,
         render: (context) => <SettingsWorkbenchView pluginContext={context} />,
       },

@@ -242,9 +242,14 @@ export function createLocodeAuthorizationAdminHostAdapter({
           if (!pickString(record, 'roleCode') || !pickString(record, 'optApiId')) {
             return { ok: false, reason: '缺少角色或权限编码' };
           }
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const result = await executeCommand(
             LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS[request.action],
-            record,
+            {
+              ...record,
+              topUnit,
+            },
           );
           return { ok: true, reason: '设置成功', data: result };
         }

@@ -15,10 +15,16 @@ import {
 } from 'antd';
 import { Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import dayjs from 'dayjs';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { invokeAdminHostAction } from '../admin-host';
-import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
+import {
+  copyAdminText,
+  createAdminLocalCache,
+  getAdminCopyTooltip,
+  getAdminInputEventValue,
+  getAdminPluginContextCacheKey,
+} from '../admin-utils';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import type {
   AdminAuthorizationAppOption,
@@ -40,6 +46,20 @@ const INITIAL_FILTERS: AdminAuthorizationFilters = {
   roleName: '',
   applicationId: '',
 };
+const STRICT_MODE_BOOTSTRAP_CACHE_TTL_MS = 1200;
+
+const authorizationAppOptionsCache = createAdminLocalCache<AdminAuthorizationAppOption[]>(
+  STRICT_MODE_BOOTSTRAP_CACHE_TTL_MS,
+);
+const authorizationUserOptionsCache = createAdminLocalCache<AdminUserOption[]>(
+  STRICT_MODE_BOOTSTRAP_CACHE_TTL_MS,
+);
+const authorizationRoleListCache = createAdminLocalCache<Record<string, unknown>[]>(
+  STRICT_MODE_BOOTSTRAP_CACHE_TTL_MS,
+);
+const authorizationPermissionTreeCache = createAdminLocalCache<AdminAuthorizationPowerNode[]>(
+  STRICT_MODE_BOOTSTRAP_CACHE_TTL_MS,
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -110,8 +130,6 @@ function normalizeRoleUsers(value: unknown): AdminAuthorizationRoleUserRow[] {
         obtainDate: pickString(row, 'obtainDate').trim() || undefined,
         secedeDate: pickString(row, 'secedeDate').trim() || undefined,
         changeDesc: pickString(row, 'changeDesc').trim() || undefined,
-        createTime: pickString(row, 'createTime').trim() || undefined,
-        raw: { ...row },
       };
     })
     .filter((row): row is AdminAuthorizationRoleUserRow => Boolean(row));
@@ -242,6 +260,20 @@ function buildRolePayload(
   };
 }
 
+function getAuthorizationCacheScope(
+  pluginContext: AdminAuthorizationViewProps['pluginContext'],
+  pageModule: AdminAuthorizationViewProps['pageModule'],
+): string {
+  return `${getAdminPluginContextCacheKey(pluginContext)}::${pageModule.hostNamespace}`;
+}
+
+function getAuthorizationRoleListCacheKey(
+  cacheScope: string,
+  filters: AdminAuthorizationFilters,
+): string {
+  return `${cacheScope}::roles::${filters.roleName.trim()}::${filters.applicationId.trim()}`;
+}
+
 export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAuthorizationViewProps) {
   const { message } = App.useApp();
   const [filters, setFilters] = useState<AdminAuthorizationFilters>(INITIAL_FILTERS);
@@ -267,11 +299,16 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
   const [loading, setLoading] = useState(false);
   const [userLoading, setUserLoading] = useState(false);
   const [permissionLoading, setPermissionLoading] = useState(false);
+  const cacheScope = useMemo(
+    () => getAuthorizationCacheScope(pluginContext, pageModule),
+    [pageModule, pluginContext],
+  );
 
   const appMap = useMemo(
     () => new Map(appOptions.map((item) => [item.value, item.label])),
     [appOptions],
   );
+  const appMapRef = useRef(appMap);
   const userOptionMap = useMemo(
     () => new Map(userOptions.map((item) => [item.value, item])),
     [userOptions],
@@ -316,7 +353,6 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
             obtainDate: '',
             secedeDate: '',
             changeDesc: '',
-            raw: {},
           },
           ...roleUsers,
         ]
@@ -325,71 +361,96 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
   );
 
   const loadApplicationOptions = useCallback(async () => {
-    const result = await invokeAdminHostAction(
-      pluginContext,
-      pageModule,
-      'listApplicationOptions',
-      {
-        page: { pageNo: 1, pageSize: -1 },
-      },
-    );
-    if (!result.ok) {
-      void message.warning(result.reason ?? '应用列表读取失败。');
-      return;
+    try {
+      const nextOptions = await authorizationAppOptionsCache.getOrLoad(
+        `${cacheScope}::application-options`,
+        async () => {
+          const result = await invokeAdminHostAction(
+            pluginContext,
+            pageModule,
+            'listApplicationOptions',
+            {
+              page: { pageNo: 1, pageSize: -1 },
+            },
+          );
+          if (!result.ok) {
+            throw new Error(result.reason ?? '应用列表读取失败。');
+          }
+          return extractRows(result.data)
+            .map((row) => {
+              const value = pickString(row, 'applicationId').trim();
+              if (!value) return undefined;
+              return {
+                value,
+                label: pickString(row, 'appName').trim() || value,
+              };
+            })
+            .filter((item): item is AdminAuthorizationAppOption => Boolean(item));
+        },
+      );
+      setAppOptions([
+        { value: TENANT_ROLE_APPLICATION_ID, label: '租户角色' },
+        ...nextOptions.filter((item) => item.value !== TENANT_ROLE_APPLICATION_ID),
+      ]);
+    } catch (error) {
+      void message.warning(error instanceof Error ? error.message : '应用列表读取失败。');
     }
-    const nextOptions = extractRows(result.data)
-      .map((row) => {
-        const value = pickString(row, 'applicationId').trim();
-        if (!value) return undefined;
-        return {
-          value,
-          label: pickString(row, 'appName').trim() || value,
-        };
-      })
-      .filter((item): item is AdminAuthorizationAppOption => Boolean(item));
-    setAppOptions([
-      { value: TENANT_ROLE_APPLICATION_ID, label: '租户角色' },
-      ...nextOptions.filter((item) => item.value !== TENANT_ROLE_APPLICATION_ID),
-    ]);
-  }, [message, pageModule, pluginContext]);
+  }, [cacheScope, message, pageModule, pluginContext]);
 
   const loadUserOptions = useCallback(async () => {
-    const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', {
-      page: { pageNo: 1, pageSize: -1 },
-    });
-    if (!result.ok) {
-      void message.warning(result.reason ?? '用户列表读取失败。');
-      return;
+    try {
+      const nextOptions = await authorizationUserOptionsCache.getOrLoad(
+        `${cacheScope}::user-options`,
+        async () => {
+          const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', {
+            page: { pageNo: 1, pageSize: -1 },
+          });
+          if (!result.ok) {
+            throw new Error(result.reason ?? '用户列表读取失败。');
+          }
+          const options: AdminUserOption[] = [];
+          for (const row of extractRows(result.data)) {
+            const value = pickString(row, 'userCode').trim();
+            if (!value) continue;
+            options.push({
+              value,
+              label: buildRoleUserOptionLabel(row),
+              raw: { ...row },
+            });
+          }
+          return options;
+        },
+      );
+      setUserOptions(nextOptions);
+    } catch (error) {
+      void message.warning(error instanceof Error ? error.message : '用户列表读取失败。');
     }
-    const nextOptions: AdminUserOption[] = [];
-    for (const row of extractRows(result.data)) {
-      const value = pickString(row, 'userCode').trim();
-      if (!value) continue;
-      nextOptions.push({
-        value,
-        label: buildRoleUserOptionLabel(row),
-        raw: { ...row },
-      });
-    }
-    setUserOptions(nextOptions);
-  }, [message, pageModule, pluginContext]);
+  }, [cacheScope, message, pageModule, pluginContext]);
 
   const loadRoles = useCallback(
-    async (nextFilters: AdminAuthorizationFilters, keepSelection = true) => {
+    async (
+      nextFilters: AdminAuthorizationFilters,
+      keepSelection = true,
+      options?: { forceReload?: boolean },
+    ) => {
+      const cacheKey = getAuthorizationRoleListCacheKey(cacheScope, nextFilters);
+      if (options?.forceReload) {
+        authorizationRoleListCache.delete(cacheKey);
+      }
       setLoading(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'list', {
-          query: nextFilters,
-          page: { pageNo: 1, pageSize: -1 },
+        const nextRoleRows = await authorizationRoleListCache.getOrLoad(cacheKey, async () => {
+          const result = await invokeAdminHostAction(pluginContext, pageModule, 'list', {
+            query: nextFilters,
+            page: { pageNo: 1, pageSize: -1 },
+          });
+          if (!result.ok) {
+            throw new Error(result.reason ?? '角色列表读取失败。');
+          }
+          return extractRows(result.data).map((row) => ({ ...row }));
         });
-        if (!result.ok) {
-          setRoles([]);
-          setSelectedRoleCode('');
-          void message.error(result.reason ?? '角色列表读取失败。');
-          return;
-        }
-        const nextRoles = extractRows(result.data)
-          .map((row) => normalizeRole(row, appMap))
+        const nextRoles = nextRoleRows
+          .map((row) => normalizeRole(row, appMapRef.current))
           .filter((row): row is AdminAuthorizationRoleRow => Boolean(row));
         setRoles(nextRoles);
         setSelectedRoleCode((current) => {
@@ -398,11 +459,15 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
           }
           return nextRoles[0]?.roleCode ?? '';
         });
+      } catch (error) {
+        setRoles([]);
+        setSelectedRoleCode('');
+        void message.error(error instanceof Error ? error.message : '角色列表读取失败。');
       } finally {
         setLoading(false);
       }
     },
-    [appMap, message, pageModule, pluginContext],
+    [cacheScope, message, pageModule, pluginContext],
   );
 
   const loadRoleUsers = useCallback(
@@ -432,17 +497,24 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
   const loadPermissionTree = useCallback(async () => {
     setPermissionLoading(true);
     try {
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'listPermissionTree');
-      if (!result.ok) {
-        setPermissionTree([]);
-        void message.warning(result.reason ?? '业务权限树读取失败。');
-        return;
-      }
-      setPermissionTree(normalizePermissionTree(result.data));
+      const nextTree = await authorizationPermissionTreeCache.getOrLoad(
+        `${cacheScope}::permission-tree`,
+        async () => {
+          const result = await invokeAdminHostAction(pluginContext, pageModule, 'listPermissionTree');
+          if (!result.ok) {
+            throw new Error(result.reason ?? '业务权限树读取失败。');
+          }
+          return normalizePermissionTree(result.data);
+        },
+      );
+      setPermissionTree(nextTree);
+    } catch (error) {
+      setPermissionTree([]);
+      void message.warning(error instanceof Error ? error.message : '业务权限树读取失败。');
     } finally {
       setPermissionLoading(false);
     }
-  }, [message, pageModule, pluginContext]);
+  }, [cacheScope, message, pageModule, pluginContext]);
 
   const loadCheckedPermissions = useCallback(
     async (roleCode: string) => {
@@ -488,6 +560,15 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
   useEffect(() => {
     void loadPermissionTree();
   }, [loadPermissionTree]);
+
+  useEffect(() => {
+    appMapRef.current = appMap;
+    setRoles((current) =>
+      current
+        .map((row) => normalizeRole(row.raw, appMap))
+        .filter((row): row is AdminAuthorizationRoleRow => Boolean(row)),
+    );
+  }, [appMap]);
 
   const decoratedPermissionTree = useMemo(
     () => markPermissionParents(permissionTree, new Set(checkedPermissionKeys.map(String))),
@@ -550,12 +631,9 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     [editingRoleKey],
   );
 
-  const cancelRoleEdit = useCallback((row: AdminAuthorizationRoleRow) => {
+  const cancelRoleEdit = useCallback(() => {
     setRoleDrafts({});
     setEditingRoleKey('');
-    if (row.key === NEW_ROLE_KEY) {
-      return;
-    }
   }, []);
 
   const saveRole = useCallback(
@@ -577,9 +655,8 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
       setRoleDrafts({});
       setEditingRoleKey('');
       void message.success(result.reason ?? '保存成功。');
-      setFilters((current) => ({ ...current }));
       setSelectedRoleCode(values.roleCode.trim());
-      await loadRoles(filters, false);
+      await loadRoles(filters, false, { forceReload: true });
     },
     [filters, loadRoles, message, pageModule, pluginContext, roleDrafts],
   );
@@ -594,7 +671,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
         return;
       }
       void message.success(result.reason ?? '删除成功。');
-      await loadRoles(filters, false);
+      await loadRoles(filters, false, { forceReload: true });
     },
     [filters, loadRoles, message, pageModule, pluginContext],
   );
@@ -675,7 +752,6 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
         record: {
           roleCode: selectedRole.roleCode,
           optApiId: node.optApiId,
-          topUnit: selectedRole.raw.topUnit,
         },
       });
       if (!result.ok) {
@@ -790,59 +866,56 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
         render: (_, row) => {
           const isEditing = editingRoleKey === row.key;
           const disabledReason = getRoleOperationDisabledReason(row, editingRoleKey);
-          if (isEditing) {
-            return (
-              <div className="admin-table__actions">
-                <Tooltip title="保存">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Check size={14} />}
-                    onClick={() => void saveRole(row)}
-                  />
-                </Tooltip>
-                <Tooltip title="取消">
-                  <Button
-                    size="small"
-                    className="admin-icon-button admin-icon-button--danger"
-                    icon={<X size={14} />}
-                    onClick={() => cancelRoleEdit(row)}
-                  />
-                </Tooltip>
-              </div>
-            );
-          }
           return (
             <div className="admin-table__actions">
-              <Tooltip title={disabledReason ?? '编辑角色'}>
-                <span>
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Pencil size={14} />}
-                    disabled={Boolean(disabledReason)}
-                    onClick={() => startEditRole(row)}
-                  />
-                </span>
-              </Tooltip>
-              <Tooltip title={disabledReason ?? '删除角色'}>
-                <span>
-                  <Popconfirm
-                    title={`删除角色（${row.roleName || row.roleCode}）？`}
-                    onConfirm={() => void deleteRole(row)}
-                    disabled={Boolean(disabledReason)}
-                  >
+              {isEditing ? (
+                <>
+                  <Tooltip title="保存角色">
                     <Button
                       size="small"
-                      danger
-                      icon={<Trash2 size={14} />}
-                      disabled={Boolean(disabledReason)}
+                      className="admin-icon-button"
+                      icon={<Check size={14} />}
+                      onClick={() => void saveRole(row)}
                     />
-                  </Popconfirm>
-                </span>
-              </Tooltip>
+                  </Tooltip>
+                  <Tooltip title="取消编辑">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      onClick={cancelRoleEdit}
+                    />
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Tooltip title={disabledReason ?? '编辑角色'}>
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      disabled={Boolean(disabledReason)}
+                      onClick={() => startEditRole(row)}
+                    />
+                  </Tooltip>
+                  <Tooltip title={disabledReason ?? '删除角色'}>
+                    <Popconfirm
+                      title={`删除角色（${row.roleName || row.roleCode}）？`}
+                      onConfirm={() => void deleteRole(row)}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        icon={<Trash2 size={14} />}
+                        disabled={Boolean(disabledReason)}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                </>
+              )}
             </div>
-          );
+          )
         },
       },
     ],
@@ -861,8 +934,19 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
   const roleUserColumns = useMemo<TableColumnsType<AdminAuthorizationRoleUserRow>>(
     () => [
       {
-        title: '用户代码',
+        title: '代码',
         dataIndex: 'userCode',
+        ellipsis: true,
+        render: (value, row) =>
+          editingRoleUserKey === row.key ? (
+            roleUserDrafts[row.key]?.userCode ?? value ?? '-'
+          ) : (
+            value || '-'
+          ),
+      },
+      {
+        title: '用户',
+        dataIndex: 'userName',
         ellipsis: true,
         render: (value, row) =>
           editingRoleUserKey === row.key ? (
@@ -879,45 +963,11 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
               }
             />
           ) : (
-            value || '-'
-          ),
-      },
-      {
-        title: '姓名',
-        dataIndex: 'userName',
-        ellipsis: true,
-        render: (value, row) =>
-          editingRoleUserKey === row.key ? (
-            <Input
-              size="small"
-              value={roleUserDrafts[row.key]?.userName ?? value ?? ''}
-              onChange={(event) =>
-                updateRoleUserDraft(row, {
-                  userName: getAdminInputEventValue(event),
-                })
-              }
-            />
-          ) : (
-            value || '-'
-          ),
-      },
-      {
-        title: '登录名',
-        dataIndex: 'loginName',
-        ellipsis: true,
-        render: (value, row) =>
-          editingRoleUserKey === row.key ? (
-            <Input
-              size="small"
-              value={roleUserDrafts[row.key]?.loginName ?? value ?? ''}
-              onChange={(event) =>
-                updateRoleUserDraft(row, {
-                  loginName: getAdminInputEventValue(event),
-                })
-              }
-            />
-          ) : (
-            value || '-'
+            buildRoleUserOptionLabel({
+              userCode: row.userCode,
+              userName: value,
+              loginName: row.loginName,
+            })
           ),
       },
       {
@@ -932,13 +982,13 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
               value={
                 roleUserDrafts[row.key]?.obtainDate || roleUserDrafts[row.key]?.secedeDate
                   ? [
-                      roleUserDrafts[row.key]?.obtainDate
-                        ? dayjs(roleUserDrafts[row.key]?.obtainDate)
-                        : null,
-                      roleUserDrafts[row.key]?.secedeDate
-                        ? dayjs(roleUserDrafts[row.key]?.secedeDate)
-                        : null,
-                    ]
+                    roleUserDrafts[row.key]?.obtainDate
+                      ? dayjs(roleUserDrafts[row.key]?.obtainDate)
+                      : null,
+                    roleUserDrafts[row.key]?.secedeDate
+                      ? dayjs(roleUserDrafts[row.key]?.secedeDate)
+                      : null,
+                  ]
                   : null
               }
               onChange={(_, dateStrings) =>
@@ -1003,7 +1053,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
                 title={`从角色中移除用户（${row.userName || row.userCode}）？`}
                 onConfirm={() => void deleteRoleUser(row)}
               >
-                <Button size="small" danger icon={<Trash2 size={14} />} />
+                <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} />
               </Popconfirm>
             </Tooltip>
           ),
@@ -1184,12 +1234,12 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
                           const record = node as unknown as AdminAuthorizationPowerNode;
                           return (
                             <span
-                              className={
+                              style={
                                 record.optApiId
-                                  ? 'admin-authorization-tree__leaf'
+                                  ? { color: '#e89a3c' }
                                   : record.isBlue
-                                    ? 'admin-authorization-tree__branch'
-                                    : ''
+                                    ? { color: '#2db7f5' }
+                                    : undefined
                               }
                             >
                               {record.title}

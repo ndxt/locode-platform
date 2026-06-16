@@ -4,4 +4,3 @@ export {
   createAppSettingsPlugin,
 } from './plugin';
 export { SettingsWorkbenchView } from './SettingsWorkbenchView';
-export * from './settings-workbench-commands';

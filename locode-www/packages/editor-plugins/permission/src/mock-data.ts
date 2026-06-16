@@ -1,8 +1,6 @@
 import type {
   PermissionApiResource,
-  PermissionOrgMember,
   PermissionOrgOption,
-  PermissionOrgUnit,
   PermissionRoleApiGrant,
   PermissionRoleDataScope,
   PermissionMenuItem,
@@ -239,24 +237,6 @@ export const INITIAL_PERMISSION_API_RESOURCES: PermissionApiResource[] = [
     description: '删除普通角色。',
   },
   {
-    id: 'api-user-list',
-    group: '组织人员',
-    name: '查询人员',
-    method: 'GET',
-    path: '/apis/system/user/list',
-    permission: 'system:user:list',
-    description: '查询人员账号列表。',
-  },
-  {
-    id: 'api-org-tree',
-    group: '组织人员',
-    name: '查询机构树',
-    method: 'GET',
-    path: '/apis/system/org/tree',
-    permission: 'system:org:list',
-    description: '查询组织机构树。',
-  },
-  {
     id: 'api-log-operate',
     group: '日志中心',
     name: '查询操作日志',
@@ -328,18 +308,11 @@ export const INITIAL_PERMISSION_ROLE_API_GRANTS: PermissionRoleApiGrant[] = [
   },
   {
     roleId: 'role-system-config',
-    apiIds: [
-      'api-menu-list',
-      'api-menu-save',
-      'api-role-list',
-      'api-user-list',
-      'api-org-tree',
-      'api-resource-api',
-    ],
+    apiIds: ['api-menu-list', 'api-menu-save', 'api-role-list', 'api-resource-api'],
   },
   {
     roleId: 'role-auditor',
-    apiIds: ['api-role-list', 'api-user-list', 'api-log-operate', 'api-log-alert'],
+    apiIds: ['api-role-list', 'api-log-operate', 'api-log-alert'],
   },
   {
     roleId: 'role-operator',
@@ -363,228 +336,8 @@ export const INITIAL_PERMISSION_ORG_OPTIONS: PermissionOrgOption[] = [
   { id: 'org-integration', name: '集成能力中心', parentId: null },
 ];
 
-export const INITIAL_PERMISSION_ORG_UNITS: PermissionOrgUnit[] = [
-  {
-    id: 'org-platform',
-    parentId: null,
-    name: '平台管理部',
-    code: 'platform',
-    shortName: '平台',
-    category: 'department',
-    status: 'enabled',
-    order: 1,
-    tags: ['CN=Platform', 'DC=centit', 'DC=com'],
-    description: '平台管理与全局权限维护部门。',
-    children: [
-      {
-        id: 'org-config',
-        parentId: 'org-platform',
-        name: '系统配置部',
-        code: 'config',
-        shortName: '配置',
-        category: 'department',
-        status: 'enabled',
-        order: 1,
-        tags: ['CN=Config', 'CN=Users', 'DC=centit', 'DC=com'],
-        description: '菜单、角色、字典等系统配置维护。',
-      },
-      {
-        id: 'org-security',
-        parentId: 'org-platform',
-        name: '安全管理部',
-        code: 'security',
-        shortName: '安全',
-        category: 'department',
-        status: 'enabled',
-        order: 2,
-        tags: ['CN=Security', 'CN=Users', 'DC=centit', 'DC=com'],
-        description: '安全策略、审计和权限风险管理。',
-      },
-    ],
-  },
-  {
-    id: 'org-ops',
-    parentId: null,
-    name: '运维中心',
-    code: 'ops',
-    shortName: '运维',
-    category: 'department',
-    status: 'enabled',
-    order: 2,
-    tags: ['CN=Ops', 'DC=centit', 'DC=com'],
-    description: '系统运行、监控和任务调度维护。',
-    children: [
-      {
-        id: 'org-monitor',
-        parentId: 'org-ops',
-        name: '监控平台组',
-        code: 'monitor',
-        shortName: '监控',
-        category: 'team',
-        status: 'enabled',
-        order: 1,
-        tags: ['CN=Monitor', 'CN=Users', 'DC=centit', 'DC=com'],
-        description: '服务监控、告警和链路追踪。',
-      },
-      {
-        id: 'org-job',
-        parentId: 'org-ops',
-        name: '任务调度组',
-        code: 'job',
-        shortName: '调度',
-        category: 'team',
-        status: 'enabled',
-        order: 2,
-        tags: ['CN=Job', 'CN=Users', 'DC=centit', 'DC=com'],
-        description: '定时任务和批处理运行维护。',
-      },
-    ],
-  },
-  {
-    id: 'org-data',
-    parentId: null,
-    name: '数据治理部',
-    code: 'data',
-    shortName: '数据',
-    category: 'department',
-    status: 'enabled',
-    order: 3,
-    tags: ['CN=Data', 'DC=centit', 'DC=com'],
-    description: '数据资源、数据质量和数据权限治理。',
-  },
-  {
-    id: 'org-integration',
-    parentId: null,
-    name: '集成能力中心',
-    code: 'integration',
-    shortName: '集成',
-    category: 'department',
-    status: 'enabled',
-    order: 4,
-    tags: ['CN=Integration', 'DC=centit', 'DC=com'],
-    description: '外部服务、连接器和知识资料能力建设。',
-    children: [
-      {
-        id: 'org-knowledge',
-        parentId: 'org-integration',
-        name: '知识运营组',
-        code: 'knowledge',
-        shortName: '知识',
-        category: 'team',
-        status: 'enabled',
-        order: 1,
-        tags: ['CN=Knowledge', 'CN=Users', 'DC=centit', 'DC=com'],
-        description: '知识库内容维护和提示词运营。',
-      },
-    ],
-  },
-];
-
-export const INITIAL_PERMISSION_ORG_MEMBERS: PermissionOrgMember[] = [
-  {
-    id: 'org-member-platform-admin',
-    orgId: 'org-platform',
-    userId: 'user-admin',
-    duty: '总经理',
-    position: '领导岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 1,
-    description: '平台管理部门负责人。',
-  },
-  {
-    id: 'org-member-platform-admin-owner',
-    orgId: 'org-platform',
-    userId: 'user-admin',
-    duty: '分管高层',
-    position: '领导岗位',
-    relation: '归属部门',
-    rank: '普通级别',
-    order: 2,
-    description: '同一人员在同一机构下的归属关系。',
-  },
-  {
-    id: 'org-member-config-admin',
-    orgId: 'org-config',
-    userId: 'user-config',
-    duty: '部门经理',
-    position: '领导岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 1,
-    description: '系统配置负责人。',
-  },
-  {
-    id: 'org-member-config-dict',
-    orgId: 'org-config',
-    userId: 'user-dict',
-    duty: '普通员工',
-    position: '业务岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 2,
-    description: '字典和枚举配置维护。',
-  },
-  {
-    id: 'org-member-security-audit',
-    orgId: 'org-security',
-    userId: 'user-audit',
-    duty: '审计员',
-    position: '业务岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 1,
-    description: '安全审计执行人员。',
-  },
-  {
-    id: 'org-member-ops-admin',
-    orgId: 'org-ops',
-    userId: 'user-ops',
-    duty: '部门经理',
-    position: '领导岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 1,
-    description: '运维中心负责人。',
-  },
-  {
-    id: 'org-member-monitor-user',
-    orgId: 'org-monitor',
-    userId: 'user-monitor',
-    duty: '普通员工',
-    position: '业务岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 1,
-    description: '监控平台维护。',
-  },
-  {
-    id: 'org-member-data-user',
-    orgId: 'org-data',
-    userId: 'user-data',
-    duty: '部门经理',
-    position: '领导岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 1,
-    description: '数据治理负责人。',
-  },
-  {
-    id: 'org-member-integration-user',
-    orgId: 'org-integration',
-    userId: 'user-integration',
-    duty: '部门经理',
-    position: '领导岗位',
-    relation: '工作部门',
-    rank: '普通级别',
-    order: 1,
-    description: '集成能力建设负责人。',
-  },
-];
-
 export const INITIAL_PERMISSION_ROLE_DATA_SCOPES: PermissionRoleDataScope[] = [
   { roleId: 'role-admin', apiId: 'api-menu-list', mode: 'all', orgIds: [] },
-  { roleId: 'role-admin', apiId: 'api-user-list', mode: 'org-and-children', orgIds: [] },
   { roleId: 'role-system-config', apiId: 'api-menu-list', mode: 'org-and-children', orgIds: [] },
   {
     roleId: 'role-auditor',
@@ -603,8 +356,6 @@ export const INITIAL_PERMISSION_ROLE_DATA_SCOPES: PermissionRoleDataScope[] = [
 export const INITIAL_PERMISSION_MENU_ROLE_GRANTS: PermissionMenuRoleGrant[] = [
   { menuId: 'system-menu', roleIds: ['role-admin', 'role-system-config'] },
   { menuId: 'system-role', roleIds: ['role-admin'] },
-  { menuId: 'system-org', roleIds: ['role-admin', 'role-system-config'] },
-  { menuId: 'system-user', roleIds: ['role-admin', 'role-system-config'] },
   { menuId: 'log-operate', roleIds: ['role-admin', 'role-auditor'] },
   { menuId: 'log-login', roleIds: ['role-admin', 'role-auditor'] },
   { menuId: 'monitor-service', roleIds: ['role-operator'] },
@@ -666,44 +417,10 @@ export const INITIAL_PERMISSION_MENUS: PermissionMenuItem[] = [
         remark: '角色与权限授权入口',
       },
       {
-        id: 'system-org',
-        parentId: 'system',
-        name: '机构管理',
-        order: 3,
-        status: 'enabled',
-        route: '/system/org',
-        component: 'views/system/org/index.vue',
-        permission: 'system:org:list',
-        icon: 'icon-org',
-        visible: true,
-        cache: true,
-        external: false,
-        externalUrl: '',
-        openMode: 'internal',
-        remark: '机构树与部门维护入口',
-      },
-      {
-        id: 'system-user',
-        parentId: 'system',
-        name: '人员管理',
-        order: 4,
-        status: 'enabled',
-        route: '/system/user',
-        component: 'views/system/user/index.vue',
-        permission: 'system:user:list',
-        icon: 'icon-user',
-        visible: true,
-        cache: true,
-        external: false,
-        externalUrl: '',
-        openMode: 'internal',
-        remark: '用户账号与人员资料维护入口',
-      },
-      {
         id: 'system-dict',
         parentId: 'system',
         name: '字典管理',
-        order: 5,
+        order: 3,
         status: 'enabled',
         route: '/system/dict',
         component: 'views/system/dict/index.vue',
@@ -1121,38 +838,8 @@ export function clonePermissionRoles(roles = INITIAL_PERMISSION_ROLES): Permissi
   }));
 }
 
-function flattenPermissionOrgUnits(items: PermissionOrgUnit[]): PermissionOrgUnit[] {
-  return items.flatMap((item) => [
-    item,
-    ...(item.children ? flattenPermissionOrgUnits(item.children) : []),
-  ]);
-}
-
-function resolveUserPrimaryOrgId(user: PermissionUser): string {
-  return (
-    user.primaryOrgId ??
-    flattenPermissionOrgUnits(INITIAL_PERMISSION_ORG_UNITS).find((org) => org.name === user.org)
-      ?.id ??
-    INITIAL_PERMISSION_ORG_UNITS[0]?.id ??
-    ''
-  );
-}
-
 export function clonePermissionUsers(users = INITIAL_PERMISSION_USERS): PermissionUser[] {
-  return users.map((user, index) => {
-    const primaryOrgId = resolveUserPrimaryOrgId(user);
-    const accountAlias = user.account.replaceAll('.', '_');
-    return {
-      ...user,
-      primaryOrgId,
-      phone: user.phone ?? (user.status === 'disabled' ? '' : `1885604${String(5900 + index)}`),
-      email: user.email ?? `${accountAlias}@centit.com`,
-      userType: user.userType ?? 'normal',
-      employeeNo: user.employeeNo ?? `U${String(index + 1).padStart(4, '0')}`,
-      order: user.order ?? index + 1,
-      tags: [...(user.tags ?? [])],
-    };
-  });
+  return users.map((user) => ({ ...user }));
 }
 
 export function cloneEditablePermissionRoles(): PermissionRole[] {
@@ -1187,20 +874,6 @@ export function clonePermissionOrgOptions(
   orgs = INITIAL_PERMISSION_ORG_OPTIONS,
 ): PermissionOrgOption[] {
   return orgs.map((org) => ({ ...org }));
-}
-
-export function clonePermissionOrgUnits(items = INITIAL_PERMISSION_ORG_UNITS): PermissionOrgUnit[] {
-  return items.map(({ children, tags, ...item }) => ({
-    ...item,
-    tags: [...tags],
-    ...(children ? { children: clonePermissionOrgUnits(children) } : {}),
-  }));
-}
-
-export function clonePermissionOrgMembers(
-  members = INITIAL_PERMISSION_ORG_MEMBERS,
-): PermissionOrgMember[] {
-  return members.map((member) => ({ ...member }));
 }
 
 export function flattenPermissionMenus(items: PermissionMenuItem[]): PermissionMenuItem[] {

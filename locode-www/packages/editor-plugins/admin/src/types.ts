@@ -818,8 +818,6 @@ export interface AdminAuthorizationRoleUserRow extends Record<string, unknown> {
   obtainDate?: string | undefined;
   secedeDate?: string | undefined;
   changeDesc?: string | undefined;
-  createTime?: string | undefined;
-  raw: Record<string, unknown>;
 }
 
 export interface AdminAuthorizationRoleUserDraftValues {

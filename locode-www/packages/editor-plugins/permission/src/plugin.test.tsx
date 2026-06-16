@@ -19,8 +19,6 @@ describe('createPermissionPlugin', () => {
       'permission.menu',
       'permission.role',
       'permission.grant',
-      'permission.org',
-      'permission.user',
     ]);
   });
 });

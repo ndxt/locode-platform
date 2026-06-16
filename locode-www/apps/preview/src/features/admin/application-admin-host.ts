@@ -4,6 +4,8 @@
  * Endpoints:
  *   list:             GET    /apis/app/info
  *   create:           POST   /apis/app/info
+ *   set:              PUT    /apis/app/info
+ *   remove:           DELETE /apis/app/info/{applicationId}
  *   detail:           GET    /apis/app/info/manager/{applicationId}
  *   changeManager:    PUT    /apis/app/info/chgPM/{applicationId}
  *   listServices:     GET    /apis/app/info/resources/services/{applicationId}
@@ -34,6 +36,8 @@ import {
 export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   list: 'locode.admin.application.list',
   create: 'locode.admin.application.create',
+  set: 'locode.admin.application.set',
+  remove: 'locode.admin.application.remove',
   detail: 'locode.admin.application.detail',
   preview: 'locode.admin.application.preview',
   openIde: 'locode.admin.application.openIde',

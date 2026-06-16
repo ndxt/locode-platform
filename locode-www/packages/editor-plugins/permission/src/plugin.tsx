@@ -3,7 +3,7 @@ import {
   getPluginBackendAccess,
   getPluginStorageAccess,
 } from '@shenbi/editor-plugin-api';
-import { Building2, KeyRound, Menu, ShieldCheck, UserCog, Users } from 'lucide-react';
+import { KeyRound, Menu, ShieldCheck, UserCog } from 'lucide-react';
 import {
   MenuManagementView,
   buildPageFileOptions,
@@ -14,9 +14,7 @@ import {
 } from './components/MenuManagementView';
 import { PermissionSidebarPanel } from './components/PermissionSidebarPanel';
 import { PermissionGrantMatrixView } from './components/grant/PermissionGrantMatrixView';
-import { OrgManagementView } from './components/org/OrgManagementView';
 import { RoleManagementView } from './components/role/RoleManagementView';
-import { UserManagementView } from './components/user/UserManagementView';
 import './styles/permission.css';
 
 export const permissionPlugin = defineEditorPlugin({
@@ -120,20 +118,6 @@ export const permissionPlugin = defineEditorPlugin({
         label: '权限管理',
         icon: KeyRound,
         render: (context) => <PermissionGrantMatrixView context={context} />,
-      },
-      {
-        id: 'permission.org',
-        order: 40,
-        label: '机构管理',
-        icon: Building2,
-        render: (context) => <OrgManagementView context={context} />,
-      },
-      {
-        id: 'permission.user',
-        order: 50,
-        label: '人员管理',
-        icon: Users,
-        render: (context) => <UserManagementView context={context} />,
       },
     ],
   },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { Building2, Menu, SquareCheck, ShieldCheck, UserCog, Users } from 'lucide-react';
+import { Menu, SquareCheck, ShieldCheck, UserCog } from 'lucide-react';
 import type { PermissionViewId as PermissionCenterViewId } from '../types';
 
 interface PermissionSidebarPanelProps {
@@ -33,26 +33,12 @@ const NAVIGATION_ITEMS: PermissionNavigationItem[] = [
     description: '角色与资源授权矩阵',
     icon: SquareCheck,
   },
-  {
-    id: 'permission.org',
-    label: '机构管理',
-    description: '组织架构与层级关系',
-    icon: Building2,
-  },
-  {
-    id: 'permission.user',
-    label: '人员管理',
-    description: '人员账号与角色分配',
-    icon: Users,
-  },
 ];
 
 const VIEW_LABELS: Record<PermissionCenterViewId, string> = {
   'permission.menu': '菜单配置',
   'permission.role': '角色管理',
   'permission.grant': '权限管理',
-  'permission.org': '机构管理',
-  'permission.user': '人员管理',
 };
 
 export function PermissionSidebarPanel({ context }: PermissionSidebarPanelProps) {
@@ -106,8 +92,9 @@ export function PermissionSidebarPanel({ context }: PermissionSidebarPanelProps)
             <button
               key={item.id}
               type="button"
-              className={`permission-sidebar__nav-item ${isActive ? 'permission-sidebar__nav-item--active' : ''
-                }`}
+              className={`permission-sidebar__nav-item ${
+                isActive ? 'permission-sidebar__nav-item--active' : ''
+              }`}
               onClick={() => openView(item.id)}
             >
               <span className="permission-sidebar__nav-icon">
