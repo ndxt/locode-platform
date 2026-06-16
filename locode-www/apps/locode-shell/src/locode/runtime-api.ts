@@ -166,8 +166,13 @@ export async function loadLocodeRuntimePageDetail(
   pageId: string,
   client = new LocodeApiClient(),
 ): Promise<LocodeRuntimePageDetail> {
-  const page = await client.request<LocodePageDraft>(`/page/info/definition/${pageId}`);
-  const raw = isRecord(page) ? page : {};
+  const page = await client.request<LocodePageDraft | null | undefined>(
+    `/page/info/definition/${pageId}`,
+  );
+  if (!isRecord(page)) {
+    throw new Error('页面定义不存在或尚未发布');
+  }
+  const raw = page;
   const schema = mergeLocodePageDraftToSchema(page);
   const resolvedPageId =
     firstString(raw, ['pageId']) ?? (typeof schema.id === 'string' ? schema.id : pageId);

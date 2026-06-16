@@ -204,6 +204,16 @@ describe('locode runtime page loader', () => {
     });
   });
 
+  it('throws a Chinese runtime error when published page definition is empty', async () => {
+    const request = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      loadLocodeRuntimePageDetail('missing-page', createClient(request)),
+    ).rejects.toThrow('页面定义不存在或尚未发布');
+
+    expect(request).toHaveBeenCalledWith('/page/info/definition/missing-page');
+  });
+
   it('loads page detail with applicationId and topUnit metadata', async () => {
     const request = vi.fn().mockResolvedValue({
       pageId: 'page-detail',
