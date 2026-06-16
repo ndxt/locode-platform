@@ -858,7 +858,6 @@ describe('AppShell', () => {
       label: '数据与服务',
     });
   });
-
   it('hides the primary panel for workbench mode activity items without panel targets', async () => {
     const execute = vi.fn();
     const plugins = [

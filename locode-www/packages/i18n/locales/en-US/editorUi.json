@@ -363,6 +363,7 @@
     "cloneRepository": "Clone Repository...",
     "openTenantApplication": "Open Other Tenant Applications...",
     "openProjects": "Recent Projects",
+    "tenants": "Tenants",
     "tenantApplications": "Tenant Applications",
     "themeOption": {
       "dark": "Locode Dark",

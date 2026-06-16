@@ -363,6 +363,7 @@
     "cloneRepository": "克隆仓库...",
     "openTenantApplication": "打开其他租户应用...",
     "openProjects": "最近项目",
+    "tenants": "租户",
     "tenantApplications": "租户应用",
     "themeOption": {
       "dark": "Locode 深色",

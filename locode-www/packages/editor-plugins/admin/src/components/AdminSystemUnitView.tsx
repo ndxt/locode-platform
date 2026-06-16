@@ -2652,7 +2652,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="unitDesc" label="描述">
+                    <Form.Item name="unitDesc" label="描述" className="admin-form--compact__span-2">
                       <Input.TextArea
                         rows={2}
                         className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}

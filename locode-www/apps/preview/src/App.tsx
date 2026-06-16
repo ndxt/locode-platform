@@ -218,9 +218,10 @@ export function buildApplicationsRuntimePageUrl(input: {
   if (input.unit) {
     params.set('unit', input.unit);
   }
-  const path = !input.direct && input.applicationId
-    ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
-    : `/page/${encodeURIComponent(input.pageId)}`;
+  const path =
+    !input.direct && input.applicationId
+      ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
+      : `/page/${encodeURIComponent(input.pageId)}`;
   const query = params.toString();
   if (input.direct) {
     url.pathname = `${url.pathname.replace(/\/+$/g, '')}${path}`;
@@ -1230,6 +1231,9 @@ function PreviewShellAppContent({
         }
         gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
         onOpenProjectManager={disableProjectChrome ? undefined : handleOpenTenantApplications}
+        tenantOptions={tenantOptions}
+        selectedTopUnit={selectedTopUnit}
+        onSelectTenant={onSelectTenant}
         projectList={disableProjectChrome ? undefined : projectList}
         tenantApplications={disableProjectChrome ? undefined : titleBarTenantApplications}
         activeProjectId={runtimeProjectId}
@@ -1470,7 +1474,8 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     }
   }, []);
 
-  const resolvedHostTopUnit = previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+  const resolvedHostTopUnit =
+    previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
   const previewProps = {
     workspaceId: 'shenbi-locode-shell',
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
@@ -1506,7 +1511,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
       ...(resolvedHostTopUnit !== undefined ? { topUnit: resolvedHostTopUnit } : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
-      ...(previewShellProps.resolvedTenantRole ? { tenantRole: previewShellProps.resolvedTenantRole } : {}),
+      ...(previewShellProps.resolvedTenantRole
+        ? { tenantRole: previewShellProps.resolvedTenantRole }
+        : {}),
     },
   } satisfies PreviewShellAppProps;
 

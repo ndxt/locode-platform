@@ -97,7 +97,7 @@ import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs, type SidebarTabContribution } from './sidebar-tabs';
 import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
-import type { ProjectDropdownItem } from './TitleBar';
+import type { ProjectDropdownItem, TenantDropdownItem, TitleBarSwitcherVariant } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
@@ -194,6 +194,12 @@ interface AppShellProps {
   tenantName?: string | undefined;
   /** Tenant code fallback for backend application projects. */
   topUnit?: string | undefined;
+  /** Available tenants for the admin-mode title bar switcher. */
+  tenantOptions?: TenantDropdownItem[] | undefined;
+  /** Currently selected tenant code for the admin-mode title bar switcher. */
+  selectedTopUnit?: string | undefined;
+  /** Switches the active tenant from the admin-mode title bar switcher. */
+  onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
   /** User avatar URL to show in title bar */
   userAvatarUrl?: string | undefined;
   /** Username to show in title bar */
@@ -655,6 +661,9 @@ export function AppShell({
   subtitle,
   tenantName,
   topUnit,
+  tenantOptions,
+  selectedTopUnit,
+  onSelectTenant,
   userAvatarUrl,
   userName,
   branches,
@@ -3358,6 +3367,8 @@ export function AppShell({
     () => getAvailableInspectorTabs(resolvedInspectorTabs, inspectorAvailabilityContext).length > 0,
     [inspectorAvailabilityContext, inspectorTabAvailabilityVersion, resolvedInspectorTabs],
   );
+  const titleBarSwitcherVariant: TitleBarSwitcherVariant =
+    activeWorkbenchModeId === 'admin' ? 'tenant' : 'project';
 
   return (
     <div
@@ -3412,6 +3423,10 @@ export function AppShell({
         subtitle={subtitle}
         tenantName={tenantName}
         topUnit={topUnit}
+        switcherVariant={titleBarSwitcherVariant}
+        tenantOptions={tenantOptions}
+        selectedTopUnit={selectedTopUnit}
+        onSelectTenant={onSelectTenant}
         userAvatarUrl={userAvatarUrl}
         userName={userName}
         branches={branches}

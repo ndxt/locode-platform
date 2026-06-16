@@ -134,4 +134,52 @@ describe('TitleBar', () => {
     expect(screen.getByText('租户应用 5')).toBeInTheDocument();
     expect(screen.queryByText('租户应用 6')).toBeNull();
   });
+
+  it('uses tenant switching instead of project switching in the admin variant', () => {
+    const onSelectTenant = vi.fn();
+    renderTitleBar({
+      switcherVariant: 'tenant',
+      tenantName: '南大先腾',
+      topUnit: 'tenant-1',
+      tenantOptions: [
+        { topUnit: 'tenant-1', tenantName: '南大先腾', creator: '张三' },
+        { topUnit: 'tenant-2', tenantName: '华东租户', creator: '李四' },
+      ],
+      selectedTopUnit: 'tenant-1',
+      onSelectTenant,
+      onNewProject: vi.fn(),
+      onCloneRepository: vi.fn(),
+      onOpenProjectManager: vi.fn(),
+      projectList: [
+        {
+          id: 'recent-1',
+          name: '考勤管理系统',
+          applicationId: 'recent-1',
+          tenantName: '南大先腾',
+          syncStatus: 'normal',
+        },
+      ],
+      tenantApplications: [
+        {
+          id: 'tenant-app-1',
+          name: '商机管理系统',
+          applicationId: 'tenant-app-1',
+          tenantName: '南大先腾',
+          syncStatus: 'cloud',
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /南大先腾/ }));
+
+    expect(screen.getByText('租户')).toBeInTheDocument();
+    expect(screen.queryByText('新建项目...')).toBeNull();
+    expect(screen.queryByText('最近项目')).toBeNull();
+    expect(screen.getByText('张三')).toBeInTheDocument();
+    expect(screen.getByText('李四')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('华东租户'));
+
+    expect(onSelectTenant).toHaveBeenCalledWith('tenant-2');
+  });
 });

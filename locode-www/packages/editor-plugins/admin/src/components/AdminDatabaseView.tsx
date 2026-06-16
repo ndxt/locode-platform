@@ -43,7 +43,7 @@ import {
   Link2,
   Pencil,
   Plus,
-  Upload,
+  CodeXml,
   RotateCcw,
   Search,
   Trash2,
@@ -105,6 +105,7 @@ const EMPTY_TABLE_FILTERS: AdminDatabaseTableFilters = {
   tableType: '',
   publishStatus: '',
 };
+const DEFAULT_TABLE_DESIGNER_DDL_TYPE = 'MySQL';
 
 const SERVICE_TYPE_OPTIONS = [
   { value: 'D', label: '关系型数据库' },
@@ -306,9 +307,9 @@ function parseRuleParamRecord(value: unknown): Record<string, string> {
     const parsed = JSON.parse(value) as unknown;
     return isRecord(parsed)
       ? Object.entries(parsed).reduce<Record<string, string>>((result, [key, nextValue]) => {
-          result[key] = nextValue === undefined || nextValue === null ? '' : String(nextValue);
-          return result;
-        }, {})
+        result[key] = nextValue === undefined || nextValue === null ? '' : String(nextValue);
+        return result;
+      }, {})
       : {};
   } catch {
     return {};
@@ -785,9 +786,9 @@ function normalizeRelationRow(value: unknown): AdminDatabaseRelationRow | undefi
   if (!relationId && !relationName) return undefined;
   const relationDetail = isRecord(value.relationDetail)
     ? Object.entries(value.relationDetail).reduce<Record<string, string>>((result, [key, item]) => {
-        result[key] = item === undefined || item === null ? '' : String(item);
-        return result;
-      }, {})
+      result[key] = item === undefined || item === null ? '' : String(item);
+      return result;
+    }, {})
     : {};
   return {
     key: relationId || relationName,
@@ -896,16 +897,16 @@ function SortableColumnRow({ children, ...props }: SortableTableRowProps) {
     >
       {Array.isArray(children)
         ? children.map((child, index) =>
-            index === 0 && isValidElement(child)
-              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
-                  children: (
-                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
-                      <GripVertical size={14} />
-                    </span>
-                  ),
-                })
-              : child,
-          )
+          index === 0 && isValidElement(child)
+            ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+              children: (
+                <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                  <GripVertical size={14} />
+                </span>
+              ),
+            })
+            : child,
+        )
         : children}
     </tr>
   );
@@ -964,7 +965,9 @@ export function AdminDatabaseView({
   const [tableDesignerColumns, setTableDesignerColumns] = useState<AdminDatabaseColumnRow[]>([]);
   const [tableDesignerIndexes, setTableDesignerIndexes] = useState<AdminDatabaseIndexRow[]>([]);
   const [tableDesignerTab, setTableDesignerTab] = useState('fields');
-  const [tableDesignerDdlType, setTableDesignerDdlType] = useState('ClickHouse');
+  const [tableDesignerDdlType, setTableDesignerDdlType] = useState(DEFAULT_TABLE_DESIGNER_DDL_TYPE);
+  const [tableDesignerDdlPreview, setTableDesignerDdlPreview] = useState('');
+  const [tableDesignerDdlLoading, setTableDesignerDdlLoading] = useState(false);
   const [tableSqlImportOpen, setTableSqlImportOpen] = useState(false);
   const [tableSqlImportLoading, setTableSqlImportLoading] = useState(false);
   const [tableSqlValue, setTableSqlValue] = useState('');
@@ -1015,6 +1018,7 @@ export function AdminDatabaseView({
   const listInFlightKeyRef = useRef('');
   const tableInFlightKeyRef = useRef('');
   const initializedListViewKeyRef = useRef('');
+  const tableDesignerDdlRequestIdRef = useRef(0);
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
 
@@ -1145,7 +1149,7 @@ export function AdminDatabaseView({
     () => parseRuleParamDefinitions(selectedBatchRule?.ruleParamDesc),
     [selectedBatchRule?.ruleParamDesc],
   );
-  const tableDesignerDdlPreview = useMemo(
+  const tableDesignerLocalDdlPreview = useMemo(
     () =>
       buildCreateTableDdl(
         {
@@ -1157,6 +1161,12 @@ export function AdminDatabaseView({
       ),
     [tableDesignerColumns, tableDesignerIndexes, tableDesignerTableComment, tableDesignerTableName],
   );
+  const tableDesignerResolvedDdlPreview = useMemo(() => {
+    if (!tableDesignerSource?.tableId) {
+      return tableDesignerLocalDdlPreview;
+    }
+    return tableDesignerDdlPreview || tableDesignerLocalDdlPreview;
+  }, [tableDesignerDdlPreview, tableDesignerLocalDdlPreview, tableDesignerSource?.tableId]);
   const tableDesignerDdlTypeOptions = useMemo(
     () =>
       URL_RESOURCE_TYPE_OPTIONS.map((item) => ({
@@ -1178,6 +1188,47 @@ export function AdminDatabaseView({
     [relationTable?.tableId, tableRows],
   );
 
+  const resetTableDesignerDdlPreview = useCallback(() => {
+    tableDesignerDdlRequestIdRef.current += 1;
+    setTableDesignerDdlPreview('');
+    setTableDesignerDdlLoading(false);
+  }, []);
+
+  const reloadTableDesignerDdlPreview = useCallback(async () => {
+    const tableId = tableDesignerSource?.tableId;
+    if (!tableId) {
+      resetTableDesignerDdlPreview();
+      return;
+    }
+    const requestId = tableDesignerDdlRequestIdRef.current + 1;
+    tableDesignerDdlRequestIdRef.current = requestId;
+    setTableDesignerDdlLoading(true);
+    const result = await invoke('previewTableSql', {
+      record: {
+        tableId,
+        dbtype: tableDesignerDdlType,
+        serviceType: tableDesignerDdlType,
+      },
+    });
+    if (tableDesignerDdlRequestIdRef.current !== requestId) {
+      return;
+    }
+    if (!result.ok) {
+      setTableDesignerDdlPreview('');
+      setTableDesignerDdlLoading(false);
+      void message.error(result.reason ?? 'DDL 预览读取失败。');
+      return;
+    }
+    setTableDesignerDdlPreview(String(unwrapPayload(result.data) ?? ''));
+    setTableDesignerDdlLoading(false);
+  }, [
+    invoke,
+    message,
+    resetTableDesignerDdlPreview,
+    tableDesignerDdlType,
+    tableDesignerSource?.tableId,
+  ]);
+
   useEffect(() => {
     void loadValidationRules();
   }, [loadValidationRules]);
@@ -1185,6 +1236,23 @@ export function AdminDatabaseView({
   useEffect(() => {
     void loadFieldTypeLabels();
   }, [loadFieldTypeLabels]);
+
+  useEffect(() => {
+    if (!tableDesignerOpen || tableDesignerMode === 'create') {
+      resetTableDesignerDdlPreview();
+      return;
+    }
+    if (tableDesignerTab !== 'ddl') {
+      return;
+    }
+    void reloadTableDesignerDdlPreview();
+  }, [
+    reloadTableDesignerDdlPreview,
+    resetTableDesignerDdlPreview,
+    tableDesignerMode,
+    tableDesignerOpen,
+    tableDesignerTab,
+  ]);
 
   useEffect(() => {
     if (!batchCreatePrimaryKey) {
@@ -1381,8 +1449,8 @@ export function AdminDatabaseView({
         [row.key, 'extProps'],
         exists
           ? extProps.map((item) =>
-              item.key === 'soapNameSpace' ? { ...item, value: namespace } : item,
-            )
+            item.key === 'soapNameSpace' ? { ...item, value: namespace } : item,
+          )
           : [...extProps, { key: 'soapNameSpace', value: namespace }],
       );
       void message.success('SOAP 命名空间已写入扩展属性');
@@ -1490,12 +1558,13 @@ export function AdminDatabaseView({
   const openTableDesigner = useCallback(
     async (mode: 'create' | 'rebuild' | 'edit', row?: AdminDatabaseTableRow | null) => {
       if (!activeDatabase?.serviceId) return;
+      resetTableDesignerDdlPreview();
       setTableDesignerOpen(true);
       setTableDesignerLoading(true);
       setTableDesignerMode(mode);
       setTableDesignerSource(row ?? null);
       setTableDesignerTab('fields');
-      setTableDesignerDdlType('ClickHouse');
+      setTableDesignerDdlType(DEFAULT_TABLE_DESIGNER_DDL_TYPE);
       try {
         if (!row?.tableId) {
           tableDesignerForm.setFieldsValue(buildTableValues(null));
@@ -1561,7 +1630,7 @@ export function AdminDatabaseView({
         setTableDesignerLoading(false);
       }
     },
-    [activeDatabase?.serviceId, invoke, message, tableDesignerForm],
+    [activeDatabase?.serviceId, invoke, message, resetTableDesignerDdlPreview, tableDesignerForm],
   );
 
   const startEditTable = useCallback(
@@ -1583,19 +1652,24 @@ export function AdminDatabaseView({
   );
 
   const addDesignerColumn = useCallback(() => {
-    setTableDesignerColumns((previous) => [
-      ...previous,
-      {
-        key: `column-${previous.length + 1}`,
-        index: previous.length + 1,
-        columnName: '',
-        fieldLabelName: '',
-        fieldType: 'string',
-        mandatory: false,
-        primaryKey: false,
-        columnComment: '',
-      },
-    ]);
+    setTableDesignerColumns((previous) =>
+      [
+        {
+          key: `column-${previous.length + 1}`,
+          index: 1,
+          columnName: '',
+          fieldLabelName: '',
+          fieldType: 'string',
+          mandatory: false,
+          primaryKey: false,
+          columnComment: '',
+        },
+        ...previous,
+      ].map((item, index) => ({
+        ...item,
+        index: index + 1,
+      })),
+    );
   }, []);
 
   const addDesignerIndex = useCallback(() => {
@@ -1623,12 +1697,14 @@ export function AdminDatabaseView({
           {rows.map((item) => {
             const tableName = item.tableName || item.tableLabelName || '-';
             const tableLabelName = item.tableLabelName?.trim();
+            const displayName =
+              tableLabelName && tableLabelName !== tableName
+                ? `${tableName}（${tableLabelName}）`
+                : tableName;
             return (
-              <div key={item.key || item.tableId || `${item.tableName}-${item.tableLabelName}`}>
-                {tableLabelName && tableLabelName !== tableName
-                  ? `${tableName}（${tableLabelName}）`
-                  : tableName}
-              </div>
+              <span key={item.key || item.tableId || `${item.tableName}-${item.tableLabelName}`}>
+                {`⌈${displayName}⌋`}
+              </span>
             );
           })}
         </div>
@@ -1642,10 +1718,10 @@ export function AdminDatabaseView({
         previous.map((item) =>
           item.key === key
             ? {
-                ...item,
-                ...patch,
-                mandatory: patch.primaryKey ? true : (patch.mandatory ?? item.mandatory),
-              }
+              ...item,
+              ...patch,
+              mandatory: patch.primaryKey ? true : (patch.mandatory ?? item.mandatory),
+            }
             : item,
         ),
       );
@@ -1767,6 +1843,7 @@ export function AdminDatabaseView({
         setTableDesignerSource(null);
         setTableDesignerColumns([]);
         setTableDesignerIndexes([]);
+        resetTableDesignerDdlPreview();
         tableDesignerForm.resetFields();
         await loadTables(activeDatabase, tableFilters, tablePagination, true);
         return;
@@ -1791,6 +1868,7 @@ export function AdminDatabaseView({
       setTableDesignerSource(null);
       setTableDesignerColumns([]);
       setTableDesignerIndexes([]);
+      resetTableDesignerDdlPreview();
       tableDesignerForm.resetFields();
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
     } finally {
@@ -1805,6 +1883,7 @@ export function AdminDatabaseView({
     tableDesignerIndexes,
     tableDesignerForm,
     tableDesignerMode,
+    resetTableDesignerDdlPreview,
     tableDesignerSource,
     tableFilters,
     tablePagination,
@@ -1895,10 +1974,10 @@ export function AdminDatabaseView({
     const filter =
       fieldUpdateSource && tableDesignerSource?.tableId && activeDatabase?.serviceId
         ? {
-            databaseId: activeDatabase.serviceId,
-            filterType: 'select',
-            tableIds: [tableDesignerSource.tableId],
-          }
+          databaseId: activeDatabase.serviceId,
+          filterType: 'select',
+          tableIds: [tableDesignerSource.tableId],
+        }
         : buildBatchFilter();
     if (!filter) return;
     const values = await batchFieldUpdateForm.validateFields();
@@ -1915,20 +1994,20 @@ export function AdminDatabaseView({
       const result =
         fieldUpdateSource && tableDesignerSource?.tableId && activeDatabase?.serviceId
           ? await invoke('setTableField', {
-              record: {
-                ...(fieldUpdateSource.raw ?? {}),
-                ...nextValues,
-                serviceId: activeDatabase.serviceId,
-                tableId: tableDesignerSource.tableId,
-                columnName: String(nextValues.columnName ?? fieldUpdateSource.columnName ?? ''),
-              },
-            })
+            record: {
+              ...(fieldUpdateSource.raw ?? {}),
+              ...nextValues,
+              serviceId: activeDatabase.serviceId,
+              tableId: tableDesignerSource.tableId,
+              columnName: String(nextValues.columnName ?? fieldUpdateSource.columnName ?? ''),
+            },
+          })
           : await invoke('batchUpdateTableField', {
-              record: {
-                filter,
-                props: nextValues,
-              },
-            });
+            record: {
+              filter,
+              props: nextValues,
+            },
+          });
       if (!result.ok) {
         void message.error(
           result.reason ?? (fieldUpdateSource ? '修改字段失败。' : '批量修改字段失败。'),
@@ -1943,10 +2022,10 @@ export function AdminDatabaseView({
         const nextColumns = tableDesignerColumns.map((item) =>
           item.key === fieldUpdateSource.key
             ? {
-                ...(normalizeColumn({ ...(item.raw ?? {}), ...nextValues }, item.index - 1) ??
-                  item),
-                key: item.key,
-              }
+              ...(normalizeColumn({ ...(item.raw ?? {}), ...nextValues }, item.index - 1) ??
+                item),
+              key: item.key,
+            }
             : item,
         );
         setTableDesignerColumns(nextColumns);
@@ -2125,12 +2204,12 @@ export function AdminDatabaseView({
         previous.map((item) =>
           item.key === rowKey
             ? {
-                ...item,
-                childTableId: tableId,
-                childTable:
-                  relationChildTableOptions.find((option) => option.value === tableId)?.label || '',
-                relationDetail: {},
-              }
+              ...item,
+              childTableId: tableId,
+              childTable:
+                relationChildTableOptions.find((option) => option.value === tableId)?.label || '',
+              relationDetail: {},
+            }
             : item,
         ),
       );
@@ -2945,11 +3024,11 @@ export function AdminDatabaseView({
           }
           return isRecord(value)
             ? Object.entries(value)
-                .map(
-                  ([key, nextValue]) =>
-                    `${formatRelationColumns(key)} > ${formatRelationColumns(String(nextValue))}`,
-                )
-                .join('；')
+              .map(
+                ([key, nextValue]) =>
+                  `${formatRelationColumns(key)} > ${formatRelationColumns(String(nextValue))}`,
+              )
+              .join('；')
             : '-';
         },
       },
@@ -3282,17 +3361,17 @@ export function AdminDatabaseView({
                 })}
                 {...(selectionMode
                   ? {
-                      rowSelection: {
-                        type: 'checkbox',
-                        selectedRowKeys: selectedServiceIds,
-                        getCheckboxProps: (row) => ({
-                          disabled: disabledServiceIdSet.has(row.serviceId),
-                        }),
-                        onChange: (_, selectedRows) => {
-                          onSelectionChange?.(selectedRows);
-                        },
+                    rowSelection: {
+                      type: 'checkbox',
+                      selectedRowKeys: selectedServiceIds,
+                      getCheckboxProps: (row) => ({
+                        disabled: disabledServiceIdSet.has(row.serviceId),
+                      }),
+                      onChange: (_, selectedRows) => {
+                        onSelectionChange?.(selectedRows);
                       },
-                    }
+                    },
+                  }
                   : {})}
                 columns={databaseColumns}
                 dataSource={rows}
@@ -3680,6 +3759,7 @@ export function AdminDatabaseView({
           setTableDesignerSource(null);
           setTableDesignerColumns([]);
           setTableDesignerIndexes([]);
+          resetTableDesignerDdlPreview();
           tableDesignerForm.resetFields();
           setTableSqlImportOpen(false);
           setTableSqlValue('');
@@ -3724,33 +3804,33 @@ export function AdminDatabaseView({
                       onClick={addDesignerColumn}
                     />
                   </Tooltip>
-                  <Tooltip title="从SQL导入字段">
-                    <MonacoDialog
-                      open={tableSqlImportOpen}
-                      onOpenChange={(open) => {
-                        setTableSqlImportOpen(open);
-                        if (!open) {
-                          setTableSqlValue('');
-                        }
-                      }}
-                      title="从SQL导入字段"
-                      value={tableSqlValue}
-                      language="sql"
-                      onChange={setTableSqlValue}
-                      onConfirm={async (value) => {
-                        await importDesignerColumnsFromSql(value);
-                      }}
-                      trigger={({ openDialog }) => (
+                  <MonacoDialog
+                    open={tableSqlImportOpen}
+                    onOpenChange={(open) => {
+                      setTableSqlImportOpen(open);
+                      if (!open) {
+                        setTableSqlValue('');
+                      }
+                    }}
+                    title="从SQL导入字段"
+                    value={tableSqlValue}
+                    language="sql"
+                    onChange={setTableSqlValue}
+                    onConfirm={async (value) => {
+                      await importDesignerColumnsFromSql(value);
+                    }}
+                    trigger={({ openDialog }) => (
+                      <Tooltip title="从SQL导入字段">
                         <Button
                           size="small"
                           className="admin-icon-button"
-                          icon={<Upload size={14} />}
+                          icon={<CodeXml size={14} />}
                           loading={tableSqlImportLoading}
                           onClick={openDialog}
                         />
-                      )}
-                    />
-                  </Tooltip>
+                      </Tooltip>
+                    )}
+                  />
                 </div>
               ) : tableDesignerTab === 'indexes' ? (
                 <div className="admin-menu-tools">
@@ -3822,10 +3902,11 @@ export function AdminDatabaseView({
                       value={tableDesignerDdlType}
                       style={{ marginBottom: 10 }}
                       options={tableDesignerDdlTypeOptions}
+                      disabled={tableDesignerDdlLoading}
                       onChange={(event) => setTableDesignerDdlType(getAdminInputEventValue(event))}
                     />
                     <MonacoContent
-                      value={tableDesignerDdlPreview}
+                      value={tableDesignerResolvedDdlPreview}
                       language="sql"
                       height={420}
                       readOnly
@@ -3852,6 +3933,7 @@ export function AdminDatabaseView({
           setTableDesignerSource(null);
           setTableDesignerColumns([]);
           setTableDesignerIndexes([]);
+          resetTableDesignerDdlPreview();
           tableDesignerForm.resetFields();
           setTableSqlImportOpen(false);
           setTableSqlValue('');

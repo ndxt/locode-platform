@@ -51,6 +51,12 @@ export function App() {
     disableProjectChrome: false,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
+    ...(previewShellProps.resolvedTenantName !== undefined
+      ? { tenantName: previewShellProps.resolvedTenantName }
+      : {}),
+    ...(previewShellProps.resolvedTopUnit !== undefined
+      ? { topUnit: previewShellProps.resolvedTopUnit }
+      : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
@@ -61,11 +67,19 @@ export function App() {
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
+    tenantOptions: previewShellProps.tenantOptions,
+    ...(previewShellProps.selectedTopUnit !== undefined
+      ? { selectedTopUnit: previewShellProps.selectedTopUnit }
+      : {}),
+    tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
+    onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
       ...(resolvedTopUnit !== undefined ? { topUnit: resolvedTopUnit } : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
-      ...(previewShellProps.resolvedTenantRole ? { tenantRole: previewShellProps.resolvedTenantRole } : {}),
+      ...(previewShellProps.resolvedTenantRole
+        ? { tenantRole: previewShellProps.resolvedTenantRole }
+        : {}),
     },
     documentsUrl: resolveDocumentsUrl(),
   } satisfies React.ComponentProps<typeof PreviewShellApp>;

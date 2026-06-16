@@ -385,6 +385,22 @@
   display: flex;
   gap: 10px;
   margin: 5px 0;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.admin-database-page-form__note div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.admin-database-page-form__note div span {
+  display: inline-flex;
+  max-width: 100%;
+  word-break: break-all;
 }
 
 .admin-dictionary-detail-table__status-cell {
