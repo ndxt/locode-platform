@@ -1221,6 +1221,57 @@ describe('database resource host helpers', () => {
     expect(nextAiContext.tables.map((table) => table.tableName)).toEqual(['USERS']);
     expect(filesystem.files.has(staleFileId)).toBe(false);
     expect(filesystem.files.size).toBe(2);
+    expect(filesystem.deleteFile).toHaveBeenCalledWith(staleFileId, {
+      suppressFileTreeRefresh: true,
+    });
+  });
+
+  it('suppresses visible tree refreshes while writing hidden AI context files for table bundles', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-hidden-context-batch-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-hidden-context-batch-1',
+      serviceName: '批量上下文库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        { id: 'physical-users', tableName: 'USERS', position: { x: 10, y: 10 }, columns: [] },
+        { id: 'physical-orders', tableName: 'ORDERS', position: { x: 20, y: 20 }, columns: [] },
+        { id: 'physical-logs', tableName: 'AI_LOGS', position: { x: 30, y: 30 }, columns: [] },
+      ],
+    });
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () => schemaBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    vi.mocked(filesystem.createFile).mockClear();
+
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    const createCalls = vi.mocked(filesystem.createFile).mock.calls;
+    const tableContextCreateCalls = createCalls.filter(([name]) =>
+      String(name).includes('__table__'),
+    );
+    const contextCreateCalls = createCalls.filter(([name]) => String(name).includes('__context'));
+
+    expect(tableContextCreateCalls).toHaveLength(3);
+    expect(contextCreateCalls.length).toBeGreaterThan(0);
+    expect(tableContextCreateCalls.every((call) => call[4]?.suppressFileTreeRefresh)).toBe(true);
+    expect(contextCreateCalls.every((call) => call[4]?.suppressFileTreeRefresh)).toBe(true);
   });
 
   it('reuses hidden AI context files from draft binding when file options hide them', async () => {
@@ -1273,7 +1324,7 @@ describe('database resource host helpers', () => {
       'db',
       expect.objectContaining({ type: 'database-er-ai-context' }),
       undefined,
-      { id: 'hidden-context-id' },
+      { id: 'hidden-context-id', suppressFileTreeRefresh: true },
     );
     expect(filesystem.writeFile).toHaveBeenCalledWith(
       'hidden-context-id',

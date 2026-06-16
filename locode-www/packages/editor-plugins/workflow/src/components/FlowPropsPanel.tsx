@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react';
 import type { FlowPropsPanelProps } from '../types';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { validateFlowDocumentAttrs } from '../flow-validation';
@@ -43,6 +44,7 @@ export function FlowPropsPanel({
     }
     return record;
   }, {});
+  const selectedNodeIds = inspectorState.selectedNodes?.map((node) => node.id) ?? [];
 
   return (
     <FlowBusinessOptionsProvider
@@ -56,8 +58,17 @@ export function FlowPropsPanel({
             已选 {inspectorState.selectedNodes.length} 个节点
           </div>
           <div className="flow-multi-selection-panel__meta">
-            可整体拖动、放入分组或按 Delete 删除。
+            可整体拖动、放入分组，或按 Delete / Backspace 删除。
           </div>
+          <button
+            type="button"
+            className="flow-multi-selection-panel__delete"
+            disabled={inspectorState.readOnly || selectedNodeIds.length === 0}
+            onClick={() => inspectorState.onSelectedNodesDelete?.(selectedNodeIds)}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            删除所选
+          </button>
         </section>
       ) : null}
       {inspectorState.selectedNode ? (

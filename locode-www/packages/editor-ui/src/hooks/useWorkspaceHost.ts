@@ -30,6 +30,9 @@ import { useFileWorkspace } from '@shenbi/editor-plugin-files';
 import type { PageSchema } from '@shenbi/schema';
 import { useTabManager } from './useTabManager';
 
+const FS_TREE_REFRESH_DEBOUNCE_MS = 150;
+const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
+
 function areStringArraysEqual(left: string[], right: string[]): boolean {
   if (left.length !== right.length) {
     return false;
@@ -74,6 +77,26 @@ function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {
       },
     ];
   });
+}
+
+function normalizeTreePath(path: string | undefined): string {
+  if (!path) {
+    return '';
+  }
+  const normalizedPath = path.replace(/\\/g, '/');
+  return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+}
+
+function isAgentRuntimeTreePath(path: string | undefined): boolean {
+  const normalizedPath = normalizeTreePath(path);
+  return (
+    normalizedPath === AGENT_RUNTIME_ROOT_PATH ||
+    normalizedPath.startsWith(`${AGENT_RUNTIME_ROOT_PATH}/`)
+  );
+}
+
+function shouldSuppressFileTreeRefreshForNode(node: { path?: string; name?: string } | undefined) {
+  return Boolean(node && (isAgentRuntimeTreePath(node.path) || node.name === '.agent-runtime'));
 }
 
 function findNodeAncestors(
@@ -427,15 +450,80 @@ export function useWorkspaceHost({
   }, [activeProjectId, consumePendingMigration, vfs]);
 
   const recycleBinSupported = Boolean(vfs.listRecycleFiles);
+  const fsTreeRefreshInFlightRef = useRef(false);
+  const fsTreeRefreshQueuedRef = useRef(false);
+  const fsTreeRefreshGenerationRef = useRef(0);
+  const fsTreeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refreshFsTree = useCallback(() => {
     if (!vfsInitialized) {
       return;
     }
-    void vfs.listTree(activeProjectId).then((nodes) => {
-      setFsTree(buildFSTree(nodes));
-    });
+
+    const clearScheduledRefresh = () => {
+      if (fsTreeRefreshTimerRef.current !== null) {
+        clearTimeout(fsTreeRefreshTimerRef.current);
+        fsTreeRefreshTimerRef.current = null;
+      }
+    };
+
+    if (fsTreeRefreshInFlightRef.current) {
+      fsTreeRefreshQueuedRef.current = true;
+      return;
+    }
+
+    const runRefresh = (generation: number) => {
+      fsTreeRefreshInFlightRef.current = true;
+      void vfs
+        .listTree(activeProjectId)
+        .then((nodes) => {
+          if (fsTreeRefreshGenerationRef.current === generation) {
+            setFsTree(buildFSTree(nodes));
+          }
+        })
+        .finally(() => {
+          if (fsTreeRefreshGenerationRef.current !== generation) {
+            return;
+          }
+          if (fsTreeRefreshQueuedRef.current) {
+            fsTreeRefreshQueuedRef.current = false;
+            runRefresh(generation);
+            return;
+          }
+          fsTreeRefreshInFlightRef.current = false;
+        });
+    };
+
+    clearScheduledRefresh();
+    const generation = fsTreeRefreshGenerationRef.current;
+    fsTreeRefreshTimerRef.current = setTimeout(() => {
+      fsTreeRefreshTimerRef.current = null;
+      if (fsTreeRefreshGenerationRef.current !== generation) {
+        return;
+      }
+      if (fsTreeRefreshInFlightRef.current) {
+        fsTreeRefreshQueuedRef.current = true;
+        return;
+      }
+      runRefresh(generation);
+    }, FS_TREE_REFRESH_DEBOUNCE_MS);
   }, [activeProjectId, vfs, vfsInitialized]);
+
+  useEffect(() => {
+    fsTreeRefreshGenerationRef.current += 1;
+    fsTreeRefreshInFlightRef.current = false;
+    fsTreeRefreshQueuedRef.current = false;
+    if (fsTreeRefreshTimerRef.current !== null) {
+      clearTimeout(fsTreeRefreshTimerRef.current);
+      fsTreeRefreshTimerRef.current = null;
+    }
+    return () => {
+      if (fsTreeRefreshTimerRef.current !== null) {
+        clearTimeout(fsTreeRefreshTimerRef.current);
+        fsTreeRefreshTimerRef.current = null;
+      }
+    };
+  }, [activeProjectId, vfs]);
 
   const refreshRecycleBin = useCallback(() => {
     if (!vfsInitialized || !recycleBinSupported) {
@@ -683,7 +771,7 @@ export function useWorkspaceHost({
         fileType: string,
         content: Record<string, unknown>,
         parentId?: string,
-        options?: { id?: string | undefined },
+        options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
       ) => {
         const node = await vfs.createFile(
           activeProjectId,
@@ -693,7 +781,15 @@ export function useWorkspaceHost({
           content,
           options?.id ? { id: options.id } : undefined,
         );
-        refreshFsTree();
+        if (
+          !options?.suppressFileTreeRefresh &&
+          !shouldSuppressFileTreeRefreshForNode({
+            name: node.name,
+            path: node.path,
+          })
+        ) {
+          refreshFsTree();
+        }
         return node.id;
       },
       readFile: async (fileId: string) => {
@@ -708,9 +804,25 @@ export function useWorkspaceHost({
           force: true,
         });
       },
-      deleteFile: async (fileId: string) => {
+      deleteFile: async (
+        fileId: string,
+        options?: { suppressFileTreeRefresh?: boolean | undefined },
+      ) => {
+        const node = await vfs.getNode(activeProjectId, fileId).catch(() => undefined);
         await vfs.deleteFile(activeProjectId, fileId);
-        refreshFsTree();
+        if (
+          !options?.suppressFileTreeRefresh &&
+          !shouldSuppressFileTreeRefreshForNode(
+            node
+              ? {
+                  name: node.name,
+                  path: node.path,
+                }
+              : undefined,
+          )
+        ) {
+          refreshFsTree();
+        }
       },
       ...(vfs.executeFile
         ? {

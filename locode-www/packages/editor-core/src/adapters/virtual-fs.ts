@@ -4,6 +4,10 @@ export interface CreateFileOptions {
   id?: string | undefined;
 }
 
+export interface CreateDirectoryOptions {
+  id?: string | undefined;
+}
+
 export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
 
 export interface RecycleFileTarget {
@@ -41,6 +45,7 @@ export interface VirtualFileSystemAdapter {
     projectId: string,
     parentId: string | null,
     name: string,
+    options?: CreateDirectoryOptions,
   ): Promise<FSNodeMetadata>;
   deleteDirectory(projectId: string, dirId: string, recursive?: boolean): Promise<void>;
 

@@ -907,6 +907,7 @@ export type FlowNodeSelectorState =
 export interface FlowNodeContextMenuState {
   nodeId: string;
   nodeType: FlowNodeType;
+  selectedNodeIds?: string[] | undefined;
   position: { x: number; y: number };
 }
 
@@ -1090,6 +1091,7 @@ export type FlowNodeMenuAction = 'change' | 'duplicate' | 'delete';
 export interface FlowNodeContextMenuProps {
   nodeId: string;
   nodeType: FlowNodeType;
+  selectedNodeIds?: readonly string[] | undefined;
   position: { x: number; y: number };
   readOnly?: boolean | undefined;
   onAction: (nodeId: string, action: FlowNodeMenuAction) => void;
@@ -1463,6 +1465,7 @@ export interface FlowInspectorState {
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
   onStageChange?: ((stageCode: string, patch: Record<string, unknown>) => void) | undefined;
   onStageDelete?: ((stageCode: string) => void) | undefined;
+  onSelectedNodesDelete?: ((nodeIds: readonly string[]) => void) | undefined;
   onBranchRouteAdd?: ((branchNodeId: string) => void) | undefined;
   onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
 }

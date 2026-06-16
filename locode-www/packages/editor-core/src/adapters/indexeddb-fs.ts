@@ -1,6 +1,10 @@
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
-import type { CreateFileOptions, VirtualFileSystemAdapter } from './virtual-fs';
+import type {
+  CreateDirectoryOptions,
+  CreateFileOptions,
+  VirtualFileSystemAdapter,
+} from './virtual-fs';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -308,10 +312,18 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     parentId: string | null,
     name: string,
+    options?: CreateDirectoryOptions,
   ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
     const now = Date.now();
-    const nodeId = generateId();
+    const requestedId = normalizeRequestedNodeId(options?.id);
+    let nodeId = requestedId ?? generateId();
+    while (!requestedId && (await this.getNode(projectId, nodeId))) {
+      nodeId = generateId();
+    }
+    if (requestedId && (await this.getNode(projectId, requestedId))) {
+      throw new Error(`Directory id already exists: ${requestedId}`);
+    }
     const parentPath = parentId ? await this.getNodePath(db, parentId) : '';
     const path = `${parentPath}/${name}`;
 

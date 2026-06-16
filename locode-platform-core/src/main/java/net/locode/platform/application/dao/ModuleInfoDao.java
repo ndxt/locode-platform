@@ -30,7 +30,7 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
     public void updateModuleInfo(ModuleInfo moduleInfo) {
         super.updateObject(new String[]{
                 "preModuleId", "moduleName", "moduleType", "pageCode",
-                "isInToolbar", "orderInd", "iconUri", "lastUpdator", "lastUpdateTime"
+                "isInToolbar", "orderInd", "iconUri", "moduleConfig", "lastUpdator", "lastUpdateTime"
         }, moduleInfo);
     }
 

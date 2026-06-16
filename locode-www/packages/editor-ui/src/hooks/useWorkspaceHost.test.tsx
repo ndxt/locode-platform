@@ -1171,6 +1171,225 @@ describe('useWorkspaceHost', () => {
     });
   });
 
+  it('coalesces overlapping filesystem tree refresh requests', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.filesystemService).toBeDefined();
+    });
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    let resolveFirstRefresh!: (nodes: []) => void;
+    vfs.listTree.mockClear();
+    vfs.listTree
+      .mockImplementationOnce(
+        () =>
+          new Promise<[]>((resolve) => {
+            resolveFirstRefresh = resolve;
+          }),
+      )
+      .mockImplementationOnce(async () => []);
+
+    act(() => {
+      result.current.refreshFsTree();
+      result.current.refreshFsTree();
+      result.current.refreshFsTree();
+    });
+
+    expect(vfs.listTree).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      result.current.refreshFsTree();
+      result.current.refreshFsTree();
+      result.current.refreshFsTree();
+    });
+
+    expect(vfs.listTree).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirstRefresh([]);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('allows plugin filesystem callers to suppress visible tree refreshes', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.filesystemService).toBeDefined();
+    });
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    vfs.listTree.mockClear();
+    await act(async () => {
+      await result.current.filesystemService!.createFile('__hidden', 'db', {}, undefined, {
+        suppressFileTreeRefresh: true,
+      });
+      await result.current.filesystemService!.deleteFile('__hidden', {
+        suppressFileTreeRefresh: true,
+      });
+    });
+
+    expect(vfs.listTree).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.filesystemService!.createFile('Visible Page', 'page', {});
+    });
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('suppresses agent runtime file tree refreshes by default', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+    const agentNode = {
+      id: 'agent-session-1',
+      name: 'session_1.md',
+      type: 'file' as const,
+      fileType: 'db' as const,
+      parentId: 'agent-plans',
+      path: '/.agent-runtime/plans/session_1.md',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.filesystemService).toBeDefined();
+    });
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalled();
+    });
+
+    vfs.listTree.mockClear();
+    vfs.createFile.mockResolvedValueOnce(agentNode);
+    vfs.getNode.mockResolvedValueOnce(agentNode as never);
+
+    await act(async () => {
+      await result.current.filesystemService!.createFile('session_1', 'db', {});
+      await result.current.filesystemService!.deleteFile('agent-session-1');
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+
+    expect(vfs.listTree).not.toHaveBeenCalled();
+  });
+
   it('loads recycle bin files when the workspace VFS supports recycle operations', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

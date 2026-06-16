@@ -1237,7 +1237,15 @@ function FlowCanvasInner({
       }
       switch (action) {
         case 'delete':
-          handleDeleteNode(nodeId);
+          if (
+            contextMenu?.nodeId === nodeId &&
+            contextMenu.selectedNodeIds &&
+            contextMenu.selectedNodeIds.length > 1
+          ) {
+            handleDeleteNodes(contextMenu.selectedNodeIds);
+          } else {
+            handleDeleteNode(nodeId);
+          }
           break;
         case 'duplicate':
           handleDuplicateNode(nodeId);
@@ -1257,7 +1265,7 @@ function FlowCanvasInner({
         }
       }
     },
-    [handleDeleteNode, handleDuplicateNode, onSelectElement],
+    [contextMenu, handleDeleteNode, handleDeleteNodes, handleDuplicateNode, onSelectElement],
   );
 
   const handleDeleteEdge = useCallback(
@@ -1410,40 +1418,36 @@ function FlowCanvasInner({
 
   const renderedNodes = useMemo(
     () =>
-      renderedPortState.nodes.map(
-        (node) => {
-          const { selected: _selected, ...nodeWithoutSelection } = node;
-          const selected = selectedNodeIdSet.has(node.id);
-          return {
-            ...nodeWithoutSelection,
-            data: {
-              ...node.data,
-              selectionState: selected ? 'selected' : undefined,
-            },
-            className: stageTransitionNodeIds.has(node.id)
-              ? [node.className, 'flow-node-stage-transition'].filter(Boolean).join(' ')
-              : node.className,
-          } as FlowCanvasNode;
-        },
-      ),
+      renderedPortState.nodes.map((node) => {
+        const { selected: _selected, ...nodeWithoutSelection } = node;
+        const selected = selectedNodeIdSet.has(node.id);
+        return {
+          ...nodeWithoutSelection,
+          data: {
+            ...node.data,
+            selectionState: selected ? 'selected' : undefined,
+          },
+          className: stageTransitionNodeIds.has(node.id)
+            ? [node.className, 'flow-node-stage-transition'].filter(Boolean).join(' ')
+            : node.className,
+        } as FlowCanvasNode;
+      }),
     [renderedPortState.nodes, selectedNodeIdSet, stageTransitionNodeIds],
   );
 
   const renderedEdges = useMemo(
     () =>
-      renderedPortState.edges.map(
-        (edge) => {
-          const selected = selectedElement.kind === 'edge' && selectedElement.id === edge.id;
-          return {
-            ...edge,
-            selected,
-            data: {
-              ...(edge.data ?? { properties: {} }),
-              selectionState: !selected && connectedEdgeIds.has(edge.id) ? 'connected' : undefined,
-            },
-          } as FlowCanvasEdge;
-        },
-      ),
+      renderedPortState.edges.map((edge) => {
+        const selected = selectedElement.kind === 'edge' && selectedElement.id === edge.id;
+        return {
+          ...edge,
+          selected,
+          data: {
+            ...(edge.data ?? { properties: {} }),
+            selectionState: !selected && connectedEdgeIds.has(edge.id) ? 'connected' : undefined,
+          },
+        } as FlowCanvasEdge;
+      }),
     [connectedEdgeIds, renderedPortState.edges, selectedElement],
   );
 
@@ -1839,14 +1843,25 @@ function FlowCanvasInner({
             setEdgeContextMenu(null);
             setSelectorPanel(null);
             if (!readOnly && isRealFlowNodeType(node.data.nodeType)) {
+              const selectedNodeIds = getFlowSelectedNodeIds(selectedElement, nodesRef.current);
+              const contextNodeIds = selectedNodeIds.includes(node.id)
+                ? normalizeFlowSelectedNodeIds(nodesRef.current, selectedNodeIds)
+                : [node.id];
               setContextMenu({
                 nodeId: node.id,
                 nodeType: node.data.nodeType,
+                selectedNodeIds: contextNodeIds,
                 position: clampContextMenuPosition({
                   x: event.clientX,
                   y: event.clientY,
                 }),
               });
+              if (contextNodeIds.length > 1) {
+                onSelectElement({ kind: 'nodes', ids: contextNodeIds });
+              } else {
+                onSelectElement({ kind: 'node', id: node.id });
+              }
+              return;
             }
             onSelectElement({ kind: 'node', id: node.id });
           }}
@@ -1922,6 +1937,7 @@ function FlowCanvasInner({
         <FlowNodeContextMenu
           nodeId={contextMenu.nodeId}
           nodeType={contextMenu.nodeType}
+          selectedNodeIds={contextMenu.selectedNodeIds}
           position={contextMenu.position}
           readOnly={readOnly}
           onAction={handleNodeMenuAction}

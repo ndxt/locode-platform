@@ -1239,10 +1239,17 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!isRecord(args) || typeof args.name !== 'string') {
-        throw new Error('fs.createDirectory expects args: { name, parentId? }');
+        throw new Error('fs.createDirectory expects args: { name, parentId?, id? }');
       }
       const parentId = typeof args.parentId === 'string' ? args.parentId : null;
-      const node = await vfs.createDirectory(projectId, parentId, args.name);
+      const requestedId =
+        typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
+      const node = await vfs.createDirectory(
+        projectId,
+        parentId,
+        args.name,
+        requestedId ? { id: requestedId } : undefined,
+      );
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);
       return node;

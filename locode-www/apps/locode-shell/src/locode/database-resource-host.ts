@@ -738,7 +738,7 @@ async function writeOrCreateSnapshotFile(
       'db',
       content as unknown as Record<string, unknown>,
       undefined,
-      { id: requestedFileId },
+      { id: requestedFileId, suppressFileTreeRefresh: true },
     );
 
   if (fileId) {
@@ -947,7 +947,7 @@ async function writeSchemaBundleContext(
   if (filesystem.deleteFile) {
     await Promise.all(
       Array.from(staleTableFileIds).map((fileId) =>
-        filesystem.deleteFile!(fileId).catch(() => undefined),
+        filesystem.deleteFile!(fileId, { suppressFileTreeRefresh: true }).catch(() => undefined),
       ),
     );
   }
