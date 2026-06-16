@@ -48,6 +48,8 @@ document ids in model text.
   `form-submit.md`, and/or `detail-load.md`.
 - Route-jump form/detail pages: add `form-submit.md` and/or `detail-load.md`; use `navigate` with
   the real primary key in `to.query` and `to.params`.
+- Form pages with editable detail rows, line items, or child-table add/remove: add
+  `editable-detail-table.md`.
 - Explicit batch/multi-select only: add `batch-selection.md`.
 - Runtime expressions or callback values: add `runtime-context.md`.
 - Params/state/method typing: add `context-schema.md`.
@@ -84,6 +86,16 @@ document ids in model text.
   `defaultValue` first; use current timestamps only for audit datetime fields.
 - Every value `Form.Item` has `props.name`. Use `props.required: true` for simple required fields;
   reserve `rules` for complex validation.
+- Editable Table cells must render SchemaNode content. Do not use stringified column render
+  functions such as `"{{ function(...) { ... } }}"`; the engine ignores them. Any table-cell value
+  control (`Input`, `InputNumber`, `Select`, etc.) must be wrapped by a named `Form.Item`.
+- Select option values are primitive strings/numbers/booleans by default. Do not use objects as
+  option values unless `labelInValue` is intentionally enabled and all consumers handle object
+  values.
+- Select `onChange` has multiple runtime arguments. In ActionChains use `event[0]` for the selected
+  value and `event[1]` for the option; do not read `event.value`.
+- Do not use unsupported action types such as `return` to stop an ActionChain. Use `condition`
+  branches and `throw` for failure paths.
 - Detail/form pages that load existing records must query by the real primary key and write loaded
   values into state and the Form instance so edit values are visible.
 - Use `callGateway` for API calls. Set `method` for POST/PUT/DELETE/PATCH APIs.

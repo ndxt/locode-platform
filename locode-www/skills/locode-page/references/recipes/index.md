@@ -22,6 +22,8 @@ then assemble one complete PageSchema JSON file.
 
 - `form-submit.md`: reusable form page with real primary key params, detail loading, and submit.
 - `detail-load.md`: reusable detail page with real primary key watcher or lifecycle loading.
+- `editable-detail-table.md`: form-owned editable Table detail rows, add/remove rows, disabled
+  selected options, quantity validation, and submit value merging.
 
 ## Context and schema helpers
 
@@ -37,6 +39,8 @@ then assemble one complete PageSchema JSON file.
 - Add/edit through an embedded child page: add `dialog-model-form.md` and `form-submit.md`.
 - Add/edit/detail through visible page route jumps: use `navigate` with the real primary key query param and read `form-submit.md` / `detail-load.md`.
 - Detail through an embedded child page: add `drawer-model-detail.md` and `detail-load.md`.
+- Form pages with editable detail rows, line items, child-table rows, or "新增明细/申请详情":
+  add `editable-detail-table.md`.
 - Delete: add `delete-confirm.md`.
 - Batch operations: add `batch-selection.md` and the relevant request recipe only when explicitly requested.
 - Expressions or callbacks: add `runtime-context.md`.

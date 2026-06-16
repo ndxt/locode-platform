@@ -87,6 +87,10 @@ function isDynamicRef(value) {
   return typeof value === 'string' && value.includes('{{');
 }
 
+function isSchemaNode(value) {
+  return isObject(value) && typeof value.component === 'string' && value.component.trim();
+}
+
 function normalizeHttpMethod(value) {
   if (typeof value !== 'string' || !value.trim()) return undefined;
   const method = value.trim().toUpperCase();
@@ -827,6 +831,127 @@ function validateOperationColumns(filePath, doc) {
   }
 }
 
+function tableColumnLabel(column, index) {
+  const title = typeof column?.title === 'string' ? column.title.trim() : '';
+  const field = columnFieldName(column);
+  return title || field || `#${index}`;
+}
+
+function validateTableCellRenderValueControls(filePath, table, column, render, columnIndex) {
+  function walk(value, ancestors) {
+    if (Array.isArray(value)) {
+      value.forEach((item) => walk(item, ancestors));
+      return;
+    }
+    if (!isObject(value)) return;
+
+    if (FORM_VALUE_CONTROL_COMPONENTS.has(value.component)) {
+      const hasNamedAncestor = ancestors.some(
+        (ancestor) => ancestor.component === 'Form.Item' && hasFormItemName(ancestor),
+      );
+      if (!hasNamedAncestor) {
+        errors.push(
+          `${filePath}: Table ${table.id ?? '<unknown>'} column ${tableColumnLabel(column, columnIndex)} renders ${value.component} without a named Form.Item ancestor; editable table cells must use Form.Item.props.name so submit validation receives the value`,
+        );
+      }
+    }
+
+    const nextAncestors =
+      typeof value.component === 'string' ? [...ancestors, value] : ancestors;
+    for (const child of childrenOf(value)) walk(child, nextAncestors);
+  }
+
+  walk(render, []);
+}
+
+function validateTableColumnRenders(filePath, doc) {
+  for (const table of findComponents(doc, 'Table')) {
+    const columns = table.props?.columns;
+    if (!Array.isArray(columns)) continue;
+    columns.forEach((column, index) => {
+      if (!isObject(column) || !Object.prototype.hasOwnProperty.call(column, 'render')) return;
+      const { render } = column;
+      if (!isSchemaNode(render)) {
+        const detail =
+          typeof render === 'string'
+            ? 'a string/function expression'
+            : `${Array.isArray(render) ? 'an array' : typeof render}`;
+        errors.push(
+          `${filePath}: Table ${table.id ?? '<unknown>'} column ${tableColumnLabel(column, index)} render must be a SchemaNode object, not ${detail}; stringified render functions are ignored by the engine`,
+        );
+        return;
+      }
+      validateTableCellRenderValueControls(filePath, table, column, render, index);
+    });
+  }
+}
+
+function validateSelectUsage(filePath, doc) {
+  for (const select of findComponents(doc, 'Select')) {
+    const onChangeText = getText(select.events?.onChange);
+    if (/\bevent\s*\.\s*value\b/.test(onChangeText)) {
+      errors.push(
+        `${filePath}: Select ${select.id ?? '<unknown>'} events.onChange reads event.value; Select exposes multi-argument events as event[0] (value) and event[1] (option)`,
+      );
+    }
+
+    if (select.props?.labelInValue === true) continue;
+    const options = select.props?.options;
+    if (!Array.isArray(options)) continue;
+
+    function validateOptions(items) {
+      items.forEach((option, index) => {
+        if (!isObject(option)) return;
+        if (Object.prototype.hasOwnProperty.call(option, 'value')) {
+          const value = option.value;
+          if (isObject(value) || Array.isArray(value)) {
+            errors.push(
+              `${filePath}: Select ${select.id ?? '<unknown>'} static options[${index}].value must be a primitive value; object values can render as React children and crash table/detail cells`,
+            );
+          }
+        }
+        if (Array.isArray(option.options)) validateOptions(option.options);
+      });
+    }
+
+    validateOptions(options);
+  }
+}
+
+function validateFormItemRuleDuplicates(filePath, doc) {
+  for (const formItem of findComponents(doc, 'Form.Item')) {
+    const props = formItem.props;
+    if (!isObject(props) || !Array.isArray(props.rules) || props.validateFirst === true) continue;
+
+    const requiredRules = props.rules.filter((rule) => isObject(rule) && rule.required === true);
+    if (requiredRules.length === 0) continue;
+    const validatorRules = props.rules.filter((rule) => isObject(rule) && rule.validator !== undefined);
+    if (validatorRules.length === 0) continue;
+
+    for (const requiredRule of requiredRules) {
+      if (typeof requiredRule.message !== 'string' || !requiredRule.message.trim()) continue;
+      const requiredMessage = requiredRule.message.trim();
+      const duplicatesRequiredMessage = validatorRules.some((rule) =>
+        getText(rule.validator ?? rule).includes(requiredMessage),
+      );
+      if (!duplicatesRequiredMessage) continue;
+      errors.push(
+        `${filePath}: Form.Item ${formItem.id ?? '<unknown>'} has a required rule and a custom validator that can reject with the same "${requiredMessage}" message; let required handle empty values or set validateFirst: true`,
+      );
+      break;
+    }
+  }
+}
+
+function validateUnsupportedActionTypes(filePath, doc) {
+  const returnActions = findActions(doc, 'return');
+  for (let index = 0; index < returnActions.length; index += 1) {
+    errors.push(
+      `${filePath}: unsupported ActionChain type "return" is ignored by the runtime; use condition branches or throw to stop failure paths`,
+    );
+  }
+}
+
 function childrenOf(node) {
   return Array.isArray(node?.children) ? node.children.filter(isObject) : [];
 }
@@ -1346,6 +1471,10 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateAntdCompatibility(filePath, doc);
   validateCallModuleMethodTargets(filePath, doc);
   validateFormItemCollectionNames(filePath, doc);
+  validateTableColumnRenders(filePath, doc);
+  validateSelectUsage(filePath, doc);
+  validateFormItemRuleDuplicates(filePath, doc);
+  validateUnsupportedActionTypes(filePath, doc);
   validateFormActionRefs(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);

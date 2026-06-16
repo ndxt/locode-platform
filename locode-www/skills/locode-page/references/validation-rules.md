@@ -57,9 +57,14 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - List page table region must use `flex: "1 1 0%"`, set `minHeight: 0`, and hide overflow so it fills remaining height without content-basis shrink issues.
 - List page Table must set `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, and `props.scroll.y` for internal body scrolling.
 - Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
+- Any `Table.props.columns[].render` that is present must be a SchemaNode object. Stringified
+  render functions are invalid because the engine ignores non-node renders.
+- Table column renderers with editable value controls must wrap each control in a named `Form.Item`.
 - Form pages should have `handleSubmit`.
 - Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
 - Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
+- A `Form.Item.rules` custom validator must not reject the same empty value already handled by a
+  required rule unless `validateFirst: true` is intentionally set.
 - When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, primary key route/query params, and Gateway payload fields must use column `propertyName`, not raw physical column names.
 - Metadata-backed form/detail pages should accept the real primary key param, for example `params.userCode`; `params.id` is correct only when the metadata primary key is actually `id`.
 - Route-jump CRUD row actions must pass the real primary key through both `navigate.to.query` and `navigate.to.params`, and target form/detail pages must use that same key in top-level `params` and their detail `callGateway.params`.
@@ -70,6 +75,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.
 - Detail `Descriptions` should bind `props.dataSource` once and use `Descriptions.Item.props.name` for simple fields.
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
+- Select `onChange` ActionChains must read `event[0]` for the selected value; `event.value` is invalid.
+- Select static `options[].value` values must be primitive strings, numbers, or booleans unless
+  `labelInValue` is intentionally enabled and handled everywhere.
 - `Card.props.bordered` is deprecated; generated Card nodes must use `props.variant: "outlined"` or `"borderless"` instead.
 - `Space.props.direction` and `Space.Compact.props.direction` are deprecated; generated nodes must use `props.orientation` instead.
 - `Skeleton.Button.props.size` and `Skeleton.Input.props.size` must not be `"default"`; use `"medium"`.
@@ -77,6 +85,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Modal.props.destroyOnClose` and `Drawer.props.destroyOnClose` are deprecated; generated nodes must use `props.destroyOnHidden`.
 - `Drawer.props.width` and `Drawer.props.height` are deprecated; generated nodes must use `props.size`.
 - Component ActionChain arrays must not be placed in event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`. Put them in `events`, using dotted event names such as `events["rowSelection.onChange"]` for nested callbacks.
+- Unsupported ActionChain types such as `{ "type": "return" }` are invalid; use `condition`
+  branches or `throw` for failure paths.
 
 ## Known Limits
 

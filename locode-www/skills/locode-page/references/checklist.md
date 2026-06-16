@@ -17,6 +17,7 @@ Use this checklist before finalizing page JSON.
 - Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
 - Methods use action chains and avoid duplicated inline logic.
 - Component ActionChains are stored only in `events`. Nested callbacks use dotted event keys such as `rowSelection.onChange`; do not put ActionChain arrays under `props.onXxx` or `props.rowSelection.onChange`.
+- ActionChains do not use unsupported `{ "type": "return" }`; use `condition` branches or `throw` for failure paths.
 - Watchers are arrays, and each watcher uses a valid `watch`/`sourcePath` plus `methodName` or a non-empty `handler` array.
 - `callGateway` actions include `gatewayFileId`.
 - `callGateway` actions targeting POST/PUT/DELETE/PATCH APIs include the matching `method`; any action using `data` has an explicit method, usually `"POST"`.
@@ -37,10 +38,14 @@ Use this checklist before finalizing page JSON.
 - List page height chain is complete: root has `height: "100%"` and `overflow: "hidden"`, search Card uses `flex: "0 0 auto"`, table Card is `display: "flex"` / `flexDirection: "column"` with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table region uses `flex: "1 1 0%"` and `minHeight: 0`, and Table sets `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, plus `props.scroll.y`.
 - List page Table uses dense management settings such as `size: "small"`, `tableLayout: "fixed"`, and internal horizontal scroll when needed.
 - List page Tables that expose row operations have an operation column in `Table.props.columns[]` with a `render` node, `fixed: "right"`, and a stable `width`. Do not leave an empty column titled `操作`.
+- Every `Table.props.columns[].render` is a SchemaNode object, not a stringified function expression.
+- Editable controls inside Table column renderers are wrapped by named `Form.Item` fields; direct table-cell `Input`, `InputNumber`, `Select`, `DatePicker`, etc. controls are not generated.
 - Row operation buttons appear inside the operation column render node, usually ordered `详情` / `编辑` / `删除`, with destructive actions last.
 - Visible row delete controls use `Popconfirm.events.onConfirm` by default; delete methods execute the request after confirmation and do not include a second nested `confirm`.
 - Ordinary CRUD does not include batch delete. `rowSelection`, `selectedRowKeys`, `selectedRows`, `handleBatchDelete`, and `批量删除` appear only when the user explicitly asked for batch/bulk/multi-select operations.
 - Table `pagination.showTotal` is omitted or a `JSFunction`, never `true` or `false`.
+- Select `onChange` handlers use `event[0]` for the selected value and never `event.value`.
+- Select option values are primitive strings, numbers, or booleans unless `labelInValue` is explicitly intended and all render/submit paths handle object values.
 - List page opens form/detail through `dialogs`, or uses `navigate` when the user explicitly requested page route jumps. Route jumps must put the real primary key in both `navigate.to.query` and `navigate.to.params`, using the same key the target page declares in `params`.
 - Dialog children use `component: "Model"`.
 - `Model.props.fileId` references the child page id.
@@ -48,6 +53,8 @@ Use this checklist before finalizing page JSON.
 - Form page accepts the real primary key param, for example `params.userCode`, and has `handleSubmit`.
 - Form `onFinish` calls `handleSubmit`.
 - Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
+- Form-owned editable detail tables submit editable cell values from `params.values`, for example `params.values.details`, and merge them with row metadata from state.
+- `Form.Item.rules` does not reject the same empty value twice. If a required rule handles empty values, custom validators return `Promise.resolve()` for empty values and only check extra constraints such as quantity not exceeding remaining count.
 - Edit form detail success updates `state.formValues` and writes visible fields with `setFormField` or an equivalent supported form action so values appear after async loading.
 - Hidden metadata required/not-null fields have submit defaults when safe: metadata `defaultValue` first, current timestamp for hidden create/update audit datetime fields, and no guessed values for other hidden required fields.
 - Simple required fields use `Form.Item.props.required: true`; runtime converts it to AntD required validation unless explicit `rules` are present.
