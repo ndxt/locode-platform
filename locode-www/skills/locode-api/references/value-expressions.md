@@ -22,6 +22,8 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 ## Supported Expression Syntax
 
 - Field paths: `__request_params.userName`, `__request_body.id`, `node_query.objList`.
+- Session fields: `__session_user.userCode`, `__session_user.userName`,
+  `__session_login.topUnit`. These roots are already in the Gateway runtime context.
 - Arithmetic/string operators: `+`, `-`, `*`, `/`, `%`.
 - Comparisons: `>`, `>=`, `<`, `<=`, `==`, `!=`.
 - Boolean operators: `&&`, `||`, `!`.
@@ -33,6 +35,9 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 - Do not use `{{ ... }}`. It is not a backend template syntax here.
 - Do not use `{ "__type__": "constant" }`; constants are raw literal values.
 - Do not use legacy aliases like `request.query` or `request.body`.
+- Do not use legacy `__session.*`; use `__session_user.*` or `__session_login.*` directly.
+- Do not add a `session-data` node just to read the current user or login. That node changes
+  session state; normal reads use the session context roots above.
 - Do not use JavaScript fallback such as `__request_params.pageNo || 1`; use `if(...)`.
 - Do not use JavaScript ternary `condition ? a : b`; use `if(condition, a, b)`.
 - For metadata query filters, prefer `template` values unless the field must preserve a non-string

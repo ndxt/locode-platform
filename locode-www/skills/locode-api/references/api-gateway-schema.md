@@ -51,6 +51,11 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
   `rows`, not `result`.
 - Branch editor JSON stores conditions on the branch node. Branch outgoing edges set
   `sourceHandle` to a condition id or `else`; do not put `expression` on edges.
+- Except for `branch`, a node has at most one outgoing edge. For normal multi-step logic, connect
+  nodes serially, for example `start -> sql-run -> script -> sql-run -> end`.
+- Do not connect multiple edges to the same `target + targetHandle`. If two upstream values are
+  needed, merge them in an upstream `script` or data-building node and connect one edge to the
+  downstream input handle.
 - When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 
 ## Context Root Access
@@ -59,6 +64,9 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
 - POST/PUT object payloads (`"P"` / `"U"` with `meta.requestBodyType: "obj"`): read payload fields from `__request_body`.
 - POST/PUT file payloads (`"P"` / `"U"` with `meta.requestBodyType: "file"`): read upload data from `__request_file`.
 - HTTP metadata roots `__request_url_params`, `__request_headers`, and `__request_cookies` are available for HTTP task types.
+- Current login context is already present: read current user fields from `__session_user` and
+  login metadata such as the top unit from `__session_login`. Do not use legacy `__session.*`, and
+  do not add `session-data` just to read session fields.
 - Timer (`"T"`): read default params from `__request_params`.
 - Message trigger (`"M"`): read message content from `__queue_message`.
 - Sub route (`"S"`): read call parameters from `__module_params`; inherited `__request_params`, headers, cookies, and session may also be present.

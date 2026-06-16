@@ -73,6 +73,15 @@ document ids in model text.
   `queryParams`, and `update.data`. Keep physical names only in `.db.json` and raw SQL.
 - Backend context roots are fixed: GET/DELETE read `__request_params`; POST/PUT object payloads
   read `__request_body`; POST/PUT file payloads read `__request_file`.
+- Backend session roots are fixed: read the current user from `__session_user` and login metadata
+  from `__session_login`. Do not generate legacy `__session.*` references.
+- Do not generate a `session-data` node to read the current login context. `session-data` is only
+  for login, logout, kickOthers, or modifying session data; normal APIs read session fields through
+  `__session_user` / `__session_login`.
+- Except for `branch`, a node has at most one outgoing edge. Chain normal multi-step Gateway APIs
+  as `A -> B -> C`; do not fan out from a normal node and merge later.
+- Do not connect multiple edges to the same `target + targetHandle`. If a node needs combined
+  input, merge or build the data in an upstream `script` node, then connect one edge to that input.
 - Use backend value syntax: variable values are direct expressions such as
   `__request_params.userName`; template values use `=expression` or `${expression}`. Do not
   generate `{{ ... }}`, `request.query`, `request.body`, JavaScript fallback, or JavaScript ternary

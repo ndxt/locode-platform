@@ -28,6 +28,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
   every `targetHandle` must match one input port id from the target node contract. Do not use
   generic handles. Example: `sql-query` uses `sourceHandle: "rows"` when connected to `end`, not
   `sourceHandle: "result"`.
+- Except for `branch`, a node must not have multiple outgoing edges. Use serial execution such as
+  `A -> B -> C`, or add an explicit `branch` node when the flow must split by condition.
+- Multiple edges must not connect to the same `target + targetHandle`; a downstream input handle
+  receives one upstream edge, with any merge/build logic done before it.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, should set
   `meta.exitWhenError: true`. Use `false` only when continuing after node errors is intentional.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like
@@ -47,6 +51,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Constant values must be stored directly. Do not write `{ "__type__": "constant" }`.
 - Legacy context aliases `request.query` and `request.body` are invalid; use `__request_params`
   and `__request_body`.
+- Legacy session alias `__session.*` is invalid; use `__session_user.*` or `__session_login.*`.
+- `session-data` nodes are not current-session readers. They must have explicit `config.optType`;
+  when `config.optType` is `sessionData`, `config.sessionData` must be non-empty.
 - Metadata query filters use backend suffixes such as `_lk`, not `_like`; list queries should set
   `isAppendRequestParams: false`, keep sorting and pagination out of `queryParams`, bind sorting in
   node `sort/order` with request-with-default templates unless fixed sorting was explicitly

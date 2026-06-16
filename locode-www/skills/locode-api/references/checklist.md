@@ -17,6 +17,15 @@ Use this checklist before finalizing Gateway API JSON.
 - Every edge references existing source and target node ids.
 - Every edge handle matches the selected node contracts: source handles use output port ids,
   target handles use input port ids, and `sql-query` outgoing edges use `sourceHandle: "rows"`.
+- Except for `branch`, no node has more than one outgoing edge; normal multi-step logic is
+  connected serially.
+- No two edges connect into the same `target + targetHandle`; data is merged upstream before a
+  single downstream input edge.
+- Current session fields use `__session_user` / `__session_login` directly; no legacy
+  `__session.*` references remain.
+- No `session-data` node is used merely to read the current login context; any real `session-data`
+  node has an explicit `config.optType` and, for `optType=sessionData`, non-empty
+  `config.sessionData`.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, set
   `meta.exitWhenError: true` unless the user explicitly requested best-effort continuation.
 - Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.

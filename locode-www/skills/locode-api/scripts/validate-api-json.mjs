@@ -39,18 +39,19 @@ const RESERVED_CONTEXT_PATTERN = new RegExp(
   'g',
 );
 const LEGACY_CONTEXT_PATTERN = /\brequest\.(query|body)\b/;
+const INVALID_SESSION_CONTEXT_PATTERN = /\b__session(?:\.[A-Za-z_][A-Za-z0-9_]*)+\b/g;
 const METADATA_FILTER_SUFFIX_PATTERN = /_(gt|ge|lt|le|ne|nv|nn|in|ni|lk|nk|ft|eq)$/;
 const REQUEST_PARAM_REFERENCE_PATTERN = /__request_params\.([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_QUERY_CONTEXT_PATTERN =
-  /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.]*/g;
+  /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__session_user|__session_login|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.]*/g;
 const SQL_TEXT_CONTEXT_PATTERN =
-  /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)(?:\.[A-Za-z_][A-Za-z0-9_.]*)?/g;
+  /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__session_user|__session_login|__module_params|__queue_message)(?:\.[A-Za-z_][A-Za-z0-9_.]*)?/g;
 const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
 const SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN = /\[[^\]]+\|[^\]]*\]/;
 const SQL_CAMEL_RESULT_ALIAS_PATTERN = /\bas\s+([A-Za-z_][A-Za-z0-9]*[A-Z][A-Za-z0-9_]*)\b/g;
 const DIRECT_CONTEXT_TEMPLATE_PATTERN =
-  /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
+  /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__session_user|__session_login|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
 const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
 
 if (!root) {
@@ -176,6 +177,23 @@ function unwrapVariableReference(value) {
     return value.trim();
   }
   return '';
+}
+
+function unwrapStringConfig(value) {
+  if (typeof value === 'string') return value.trim();
+  if (isObject(value) && typeof value.value === 'string') return value.value.trim();
+  return '';
+}
+
+function hasNonEmptyConfigValue(value) {
+  if (value === undefined || value === null) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  if (isObject(value)) {
+    if (typeof value.value === 'string') return value.value.trim().length > 0;
+    return Object.keys(value).length > 0;
+  }
+  return true;
 }
 
 function stringifyValue(value) {
@@ -758,6 +776,77 @@ function validatePublicParams(filePath, doc) {
   }
 }
 
+function validateSessionDataConfig(filePath, node) {
+  if (node.kind !== 'session-data') return;
+  if (!isObject(node.config)) {
+    errors.push(
+      `${filePath}: session-data node ${node.id} must include config.optType; it is not a current-session getter`,
+    );
+    return;
+  }
+
+  const optType = unwrapStringConfig(node.config.optType);
+  if (!optType) {
+    errors.push(
+      `${filePath}: session-data node ${node.id} must include config.optType; use __session_user or __session_login to read the current login context instead of adding this node`,
+    );
+    return;
+  }
+
+  if (!['login', 'logout', 'kickOthers', 'sessionData'].includes(optType)) {
+    errors.push(
+      `${filePath}: session-data node ${node.id} config.optType "${optType}" is invalid; expected login, logout, kickOthers, or sessionData`,
+    );
+    return;
+  }
+
+  if (optType === 'sessionData' && !hasNonEmptyConfigValue(node.config.sessionData)) {
+    errors.push(
+      `${filePath}: session-data node ${node.id} with optType=sessionData must include non-empty config.sessionData; read current session fields from __session_user or __session_login instead`,
+    );
+  }
+}
+
+function validateEdgeGraphShape(filePath, edges, nodesById) {
+  const outgoingBySource = new Map();
+  const incomingByTargetHandle = new Map();
+
+  for (const edge of edges) {
+    if (!isObject(edge) || typeof edge.source !== 'string' || typeof edge.target !== 'string') {
+      continue;
+    }
+
+    if (!outgoingBySource.has(edge.source)) outgoingBySource.set(edge.source, []);
+    outgoingBySource.get(edge.source).push(edge);
+
+    const targetHandle =
+      typeof edge.targetHandle === 'string' && edge.targetHandle.trim()
+        ? edge.targetHandle.trim()
+        : '<default>';
+    const targetKey = `${edge.target}:${targetHandle}`;
+    if (!incomingByTargetHandle.has(targetKey)) incomingByTargetHandle.set(targetKey, []);
+    incomingByTargetHandle.get(targetKey).push(edge);
+  }
+
+  for (const [source, outgoingEdges] of outgoingBySource.entries()) {
+    const sourceNode = nodesById.get(source);
+    if (!sourceNode || sourceNode.kind === 'branch' || outgoingEdges.length <= 1) continue;
+    const edgeIds = outgoingEdges.map((edge) => edge.id ?? '<unknown>').join(', ');
+    errors.push(
+      `${filePath}: non-branch ${sourceNode.kind} node ${source} has multiple outgoing edges (${edgeIds}); connect normal steps serially or use a branch node`,
+    );
+  }
+
+  for (const [targetKey, incomingEdges] of incomingByTargetHandle.entries()) {
+    if (incomingEdges.length <= 1) continue;
+    const [target, targetHandle] = targetKey.split(':');
+    const edgeIds = incomingEdges.map((edge) => edge.id ?? '<unknown>').join(', ');
+    errors.push(
+      `${filePath}: target handle ${target}.${targetHandle} has multiple incoming edges (${edgeIds}); merge data upstream or connect nodes serially`,
+    );
+  }
+}
+
 function formatHandleList(handles) {
   return [...handles].sort().join(', ') || '<none>';
 }
@@ -910,6 +999,11 @@ function validateApi(filePath, doc) {
         `${filePath}: ${stringValue.path} uses legacy request.query/request.body context; use __request_params or __request_body`,
       );
     }
+    for (const match of stringValue.value.matchAll(INVALID_SESSION_CONTEXT_PATTERN)) {
+      errors.push(
+        `${filePath}: ${stringValue.path} uses invalid session context "${match[0]}"; use __session_user or __session_login`,
+      );
+    }
   }
   for (const constantObjectPath of collectConstantTypeObjects(doc)) {
     errors.push(
@@ -953,6 +1047,7 @@ function validateApi(filePath, doc) {
     if (node.kind === 'sql-query') validateSqlQueryConfig(filePath, node);
     if (node.kind === 'sql-run') validateSqlRunConfig(filePath, node);
     if (node.kind === 'check') validateCheckConfig(filePath, node);
+    if (node.kind === 'session-data') validateSessionDataConfig(filePath, node);
   }
 
   const startNode = doc.nodes.find((node) => node.kind === 'start');
@@ -1027,6 +1122,8 @@ function validateApi(filePath, doc) {
     const targetNode = nodesById.get(edge.target);
     validateEdgePortHandles(filePath, edge, sourceNode, targetNode);
   }
+
+  validateEdgeGraphShape(filePath, doc.edges, nodesById);
 
   const text = documentText;
   const routePath = startNode?.config?.path ?? '';
