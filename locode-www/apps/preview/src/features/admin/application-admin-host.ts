@@ -6,7 +6,7 @@
  *   create:           POST   /apis/app/info
  *   set:              PUT    /apis/app/info
  *   remove:           DELETE /apis/app/info/{applicationId}
- *   detail:           GET    /apis/app/info/manager/{applicationId}
+ *   detail:           GET    /apis/app/info/detail/{applicationId} + /apis/app/info/manager/{applicationId}
  *   changeManager:    PUT    /apis/app/info/chgPM/{applicationId}
  *   listServices:     GET    /apis/app/info/resources/services/{applicationId}
  *   listDictionaries: GET    /apis/app/info/resources/dictionaries/{applicationId}

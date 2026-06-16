@@ -116,6 +116,48 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('reads application detail from /app/info/detail/{applicationId} and merges manager info', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/info/detail/app-1') {
+        return {
+          applicationId: 'app-1',
+          appName: 'Demo App',
+        };
+      }
+      if (path === '/app/info/manager/app-1') {
+        return {
+          userCode: 'manager-1',
+        };
+      }
+      return {};
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const detailApplication = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.detail]!;
+
+    const result = await detailApplication({
+      applicationId: 'app-1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/app/info/detail/app-1');
+    expect(request).toHaveBeenCalledWith('/app/info/manager/app-1');
+    expect(result).toEqual({
+      applicationId: 'app-1',
+      appName: 'Demo App',
+      logoPreviewUrl: '',
+      userCode: 'manager-1',
+    });
+  });
+
   it('removes an application through DELETE /app/info/{applicationId}', async () => {
     const request = vi.fn(async () => ({}));
     const bindings = createLocodeAdminCommandBindings({

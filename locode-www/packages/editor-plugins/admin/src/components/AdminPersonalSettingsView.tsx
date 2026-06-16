@@ -673,21 +673,21 @@ export function AdminPersonalSettingsView({
                 ]}
               />
               <Space wrap className="personal-settings-page__actions">
-                <Tooltip title="更换头像">
-                  <AdminUploadBlock
-                    fileList={[]}
-                    uploading={avatarUploading}
-                    onUpload={uploadAvatar}
-                    variant="avatar"
-                  >
+                <AdminUploadBlock
+                  fileList={[]}
+                  uploading={avatarUploading}
+                  onUpload={uploadAvatar}
+                  variant="avatar"
+                >
+                  <Tooltip title="更换头像">
                     <Button
                       size="small"
                       className="admin-icon-button"
                       icon={<Camera size={16} />}
                       loading={avatarUploading}
                     />
-                  </AdminUploadBlock>
-                </Tooltip>
+                  </Tooltip>
+                </AdminUploadBlock>
                 <Tooltip title="修改基本信息">
                   <Button
                     size="small"
@@ -1172,15 +1172,14 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`发送验证码 - ${
-          !verifyRequest
+        title={`发送验证码 - ${!verifyRequest
             ? ''
             : verifyRequest.sendValue === 'P'
               ? '手机'
               : verifyRequest.sendValue === 'E'
                 ? '邮箱'
                 : verifyRequest.sendValue
-        }`}
+          }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}

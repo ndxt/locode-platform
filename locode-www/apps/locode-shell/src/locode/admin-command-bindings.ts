@@ -1544,10 +1544,24 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.detail]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      const result = await locodeDatabaseApiClient.request(
-        `/app/info/manager/${encodeURIComponent(String(p.applicationId ?? ''))}`,
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      const detailResult = await locodeDatabaseApiClient.request(
+        `/app/info/detail/${applicationId}`,
       );
-      return attachLogoPreviewUrl(result, locodeDatabaseApiClient);
+      let managerResult: unknown = {};
+      try {
+        managerResult = await locodeDatabaseApiClient.request(`/app/info/manager/${applicationId}`);
+      } catch {
+        managerResult = {};
+      }
+      const mergedResult =
+        isPlainRecord(detailResult) || isPlainRecord(managerResult)
+          ? {
+              ...(isPlainRecord(detailResult) ? detailResult : {}),
+              ...(isPlainRecord(managerResult) ? managerResult : {}),
+            }
+          : detailResult;
+      return attachLogoPreviewUrl(mergedResult, locodeDatabaseApiClient);
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.preview]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;

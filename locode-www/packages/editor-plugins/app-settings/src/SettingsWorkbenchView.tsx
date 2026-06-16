@@ -15,16 +15,7 @@ import {
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
 import { MonacoDialog } from '@shenbi/monaco-tools';
-import {
-  CloudUpload,
-  Code2,
-  Copy,
-  Info,
-  Save,
-  Shield,
-  Trash2,
-  SquareFunction,
-} from 'lucide-react';
+import { CloudUpload, Code2, Copy, Info, Save, Shield, Trash2, SquareFunction } from 'lucide-react';
 import { APP_SETTINGS_APPLICATION_COMMAND_IDS } from './settings-workbench-commands';
 import './style.css';
 
@@ -123,6 +114,55 @@ const DEFAULT_LOGIN_PAGE_OPTIONS = [
   { value: '', label: '无需登录' },
   { value: 'default', label: '通用登录页' },
 ];
+
+const SETTINGS_DETAIL_CACHE_TTL_MS = 1500;
+const settingsDetailInflight = new Map<string, Promise<unknown>>();
+const settingsDetailCache = new Map<string, { expiresAt: number; value: unknown }>();
+
+async function loadCachedSettingsDetail(
+  applicationId: string,
+  loader: () => Promise<unknown>,
+  options?: { force?: boolean },
+): Promise<unknown> {
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) {
+    return await loader();
+  }
+  if (!options?.force) {
+    const cached = settingsDetailCache.get(normalizedApplicationId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+    const inflight = settingsDetailInflight.get(normalizedApplicationId);
+    if (inflight) {
+      return await inflight;
+    }
+  }
+  const request = loader()
+    .then((result) => {
+      settingsDetailCache.set(normalizedApplicationId, {
+        expiresAt: Date.now() + SETTINGS_DETAIL_CACHE_TTL_MS,
+        value: result,
+      });
+      return result;
+    })
+    .finally(() => {
+      if (settingsDetailInflight.get(normalizedApplicationId) === request) {
+        settingsDetailInflight.delete(normalizedApplicationId);
+      }
+    });
+  settingsDetailInflight.set(normalizedApplicationId, request);
+  return await request;
+}
+
+function invalidateCachedSettingsDetail(applicationId: string): void {
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) {
+    return;
+  }
+  settingsDetailInflight.delete(normalizedApplicationId);
+  settingsDetailCache.delete(normalizedApplicationId);
+}
 
 function dedupeSelectOptions(options: Array<{ value: string; label: string }>) {
   const seen = new Set<string>();
@@ -394,29 +434,34 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     [commandAccess],
   );
 
-  const loadSettings = React.useCallback(async () => {
-    if (!applicationId) {
-      setSettingsState(null);
-      form.setFieldsValue(DEFAULT_FORM_VALUES);
-      return;
-    }
-    setLoading(true);
-    try {
-      const result = await executeHostCommand<unknown>(
-        APP_SETTINGS_APPLICATION_COMMAND_IDS.detail,
-        {
+  const loadSettings = React.useCallback(
+    async (options?: { force?: boolean }) => {
+      if (!applicationId) {
+        setSettingsState(null);
+        form.setFieldsValue(DEFAULT_FORM_VALUES);
+        return;
+      }
+      setLoading(true);
+      try {
+        const result = await loadCachedSettingsDetail(
           applicationId,
-        },
-      );
-      const normalized = normalizeSettingsState(result, applicationId, fallbackTopUnit);
-      setSettingsState(normalized);
-      form.setFieldsValue(normalized);
-    } catch (error) {
-      notifyError(error instanceof Error ? error.message : '应用设置读取失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [applicationId, executeHostCommand, fallbackTopUnit, form, notifyError]);
+          async () =>
+            await executeHostCommand<unknown>(APP_SETTINGS_APPLICATION_COMMAND_IDS.detail, {
+              applicationId,
+            }),
+          options,
+        );
+        const normalized = normalizeSettingsState(result, applicationId, fallbackTopUnit);
+        setSettingsState(normalized);
+        form.setFieldsValue(normalized);
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '应用设置读取失败');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applicationId, executeHostCommand, fallbackTopUnit, form, notifyError],
+  );
 
   React.useEffect(() => {
     void loadSettings();
@@ -508,8 +553,9 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         APP_SETTINGS_APPLICATION_COMMAND_IDS.set,
         buildSavePayload(nextValues, topUnit),
       );
+      invalidateCachedSettingsDetail(nextValues.applicationId);
       notifySuccess('保存成功');
-      await loadSettings();
+      await loadSettings({ force: true });
     } catch (error) {
       if (error instanceof Error && error.message) {
         notifyError(error.message);
