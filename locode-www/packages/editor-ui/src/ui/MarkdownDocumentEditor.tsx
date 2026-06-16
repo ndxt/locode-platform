@@ -15,6 +15,7 @@ export interface MarkdownDocumentEditorProps {
 }
 
 const HISTORY_LIMIT = 200;
+const GENERATING_PREVIEW_THROTTLE_MS = 1000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -238,12 +239,16 @@ export function MarkdownDocumentEditor({
 }: MarkdownDocumentEditorProps) {
   const initialContent = useMemo(() => coerceMarkdownContent(content), [content]);
   const [source, setSource] = useState(initialContent);
+  const [previewSource, setPreviewSource] = useState(initialContent);
   const [viewMode, setViewMode] = useState<MarkdownViewMode>('split');
   const sourceRef = useRef(source);
+  const previewSourceRef = useRef(previewSource);
   const sourceElementRef = useRef<HTMLTextAreaElement | null>(null);
   const previewElementRef = useRef<HTMLDivElement | null>(null);
   const sourcePinnedToBottomRef = useRef(true);
   const previewPinnedToBottomRef = useRef(true);
+  const previewUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPreviewUpdateAtRef = useRef(0);
   const savedContentRef = useRef(initialContent);
   const dirtyRef = useRef(isDirty);
   const historyRef = useRef<string[]>([initialContent]);
@@ -299,6 +304,22 @@ export function MarkdownDocumentEditor({
     [pushHistory, syncDocumentContent],
   );
 
+  const clearPreviewUpdateTimer = useCallback(() => {
+    if (previewUpdateTimerRef.current !== null) {
+      clearTimeout(previewUpdateTimerRef.current);
+      previewUpdateTimerRef.current = null;
+    }
+  }, []);
+
+  const syncPreviewSource = useCallback((nextSource: string) => {
+    if (previewSourceRef.current === nextSource) {
+      return;
+    }
+    previewSourceRef.current = nextSource;
+    lastPreviewUpdateAtRef.current = Date.now();
+    setPreviewSource(nextSource);
+  }, []);
+
   useEffect(() => {
     const documentChanged = documentRef.current !== document;
     documentRef.current = document;
@@ -310,6 +331,7 @@ export function MarkdownDocumentEditor({
     if (initialContent !== sourceRef.current) {
       sourceRef.current = initialContent;
       setSource(initialContent);
+      syncPreviewSource(initialContent);
       resetHistory(initialContent);
       if (!nextDirty) {
         savedContentRef.current = initialContent;
@@ -320,7 +342,31 @@ export function MarkdownDocumentEditor({
     if (documentChanged) {
       syncDocumentContent(sourceRef.current, nextDirty);
     }
-  }, [document, initialContent, isDirty, resetHistory, syncDocumentContent]);
+  }, [document, initialContent, isDirty, resetHistory, syncDocumentContent, syncPreviewSource]);
+
+  useEffect(() => {
+    if (!isGenerating) {
+      clearPreviewUpdateTimer();
+      syncPreviewSource(source);
+      return undefined;
+    }
+
+    const elapsed = Date.now() - lastPreviewUpdateAtRef.current;
+    if (elapsed >= GENERATING_PREVIEW_THROTTLE_MS) {
+      clearPreviewUpdateTimer();
+      syncPreviewSource(source);
+      return undefined;
+    }
+    if (previewUpdateTimerRef.current === null) {
+      previewUpdateTimerRef.current = setTimeout(() => {
+        previewUpdateTimerRef.current = null;
+        syncPreviewSource(sourceRef.current);
+      }, GENERATING_PREVIEW_THROTTLE_MS - elapsed);
+    }
+    return undefined;
+  }, [clearPreviewUpdateTimer, isGenerating, source, syncPreviewSource]);
+
+  useEffect(() => clearPreviewUpdateTimer, [clearPreviewUpdateTimer]);
 
   useEffect(() => {
     if (!document) {
@@ -364,7 +410,7 @@ export function MarkdownDocumentEditor({
     };
   }, [document, reportUndoRedoState, syncDocumentContent]);
 
-  const preview = useMemo(() => renderMarkdownBlocks(source), [source]);
+  const preview = useMemo(() => renderMarkdownBlocks(previewSource), [previewSource]);
   const showSource = viewMode === 'source' || viewMode === 'split';
   const showPreview = viewMode === 'preview' || viewMode === 'split';
   const statusText = readOnlyReason ?? (isGenerating ? 'AI 正在写入' : undefined);

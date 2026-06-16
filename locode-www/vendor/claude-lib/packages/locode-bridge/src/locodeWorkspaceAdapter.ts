@@ -148,13 +148,12 @@ export function createLocodeWorkspaceAdapter({
     if (!createDirs) throw new Error(`Directory does not exist: ${nodePath}`);
 
     const parts = normalized.split('/').filter(Boolean);
+    const nodesByPath = new Map(nodes.map((node) => [normalizeNodePath(node.path), node]));
     let parentId: string | null = null;
     let currentPath = '';
     for (const part of parts) {
       currentPath = `${currentPath}/${part}`;
-      const current = (await listNodes()).find(
-        (node) => normalizeNodePath(node.path) === currentPath,
-      );
+      const current = nodesByPath.get(currentPath);
       if (current) {
         if (current.type !== 'directory')
           throw new Error(`Path is not a directory: ${currentPath}`);
@@ -162,6 +161,7 @@ export function createLocodeWorkspaceAdapter({
         continue;
       }
       const created = await vfs.createDirectory(projectId, parentId, part);
+      nodesByPath.set(normalizeNodePath(created.path), created);
       parentId = created.id;
     }
     onDidChange?.();

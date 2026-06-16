@@ -86,6 +86,7 @@ const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
+const PLAN_FILE_PATH_METADATA_KEY = 'locodeAgentPlanFilePath';
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
@@ -112,7 +113,10 @@ const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
 const LOCODE_AGENT_MAX_INPUT_TOKENS = 200_000;
 const DEFAULT_AUTO_COMPACT_BUFFER_TOKENS = 13_000;
-const DOCUMENT_STREAM_FLUSH_INTERVAL_MS = 160;
+const DOCUMENT_STREAM_FLUSH_INTERVAL_MS = 800;
+const DOCUMENT_STREAM_MAX_STALE_MS = 2400;
+const DOCUMENT_STREAM_MIN_DELTA_CHARS = 96;
+const DESIGN_PLAN_FILE_NAME_MAX_LENGTH = 64;
 
 type ThinkingEffort = 'low' | 'medium' | 'high';
 
@@ -179,6 +183,7 @@ interface StreamingDocumentState {
   flushing: boolean;
   needsFlush: boolean;
   lastFlushAt: number;
+  lastFlushedContent: string;
   timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -587,7 +592,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   async function refreshWorkspaceFiles(nextHost = hostRef.current) {
     if (!nextHost) return;
-    setWorkspaceFiles(await nextHost.workspace.listFiles());
+    const files = await nextHost.workspace.listFiles();
+    setWorkspaceFiles(files.filter((file) => !isAgentRuntimeWorkspacePath(file.path)));
   }
 
   async function autoHydrateDefaultDatabaseContext(
@@ -679,6 +685,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         flushing: false,
         needsFlush: false,
         lastFlushAt: 0,
+        lastFlushedContent: '',
       };
       streamingDocumentsRef.current.set(event.toolUseId, state);
     } else {
@@ -713,6 +720,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     state.needsFlush = false;
     const generationUpdatedAt = Date.now();
     try {
+      if (shouldSkipStreamingDocumentFlush(state, generationUpdatedAt)) {
+        return;
+      }
       const readOnlyReason = state.complete ? 'AI 正在保存文档' : 'AI 正在写入文档';
       if (!state.opened) {
         if (state.transient) {
@@ -754,12 +764,28 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         });
       }
       state.lastFlushAt = Date.now();
+      state.lastFlushedContent = state.content;
     } finally {
       state.flushing = false;
       if (state.needsFlush) {
         scheduleStreamingDocumentFlush(state, false);
       }
     }
+  }
+
+  function shouldSkipStreamingDocumentFlush(
+    state: StreamingDocumentState,
+    now: number,
+  ): boolean {
+    if (!state.opened || state.complete) {
+      return false;
+    }
+    if (state.content === state.lastFlushedContent) {
+      return true;
+    }
+    const changedChars = Math.abs(state.content.length - state.lastFlushedContent.length);
+    const staleMs = now - state.lastFlushAt;
+    return changedChars < DOCUMENT_STREAM_MIN_DELTA_CHARS && staleMs < DOCUMENT_STREAM_MAX_STALE_MS;
   }
 
   async function completeStreamingDocument(event: AgentStreamEvent) {
@@ -979,6 +1005,60 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
   }
 
+  async function ensureDesignPlanFilePath(
+    nextHost: LocodeRuntimeHost,
+    userPrompt: string,
+  ): Promise<string> {
+    const sessionId = nextHost.session.id;
+    const record = await nextHost.db.sessions.get(sessionId);
+    const storedPath = normalizeStoredPlanFilePath(record?.metadata?.[PLAN_FILE_PATH_METADATA_KEY]);
+    const targetPath = storedPath ?? (await resolveNewDesignPlanFilePath(nextHost, userPrompt));
+    const resolvedPath = await nextHost.session.updatePlanFilePath(targetPath);
+    if (storedPath === resolvedPath) {
+      return resolvedPath;
+    }
+    await nextHost.db.sessions.update(sessionId, {
+      updatedAt: new Date().toISOString(),
+      metadata: {
+        ...(record?.metadata ?? {}),
+        [PLAN_FILE_PATH_METADATA_KEY]: resolvedPath,
+      },
+    });
+    await refreshSessions(nextHost);
+    return resolvedPath;
+  }
+
+  async function resolveNewDesignPlanFilePath(
+    nextHost: LocodeRuntimeHost,
+    userPrompt: string,
+  ): Promise<string> {
+    const activeFile = optionsRef.current.getActiveFile?.();
+    const locode = optionsRef.current.getLocodeContext?.();
+    const baseName = buildDesignPlanBaseName({
+      userPrompt,
+      activeFileName: activeFile?.fileName,
+      activeFilePath: activeFile?.filePath,
+      applicationName: locode?.applicationName,
+      projectName: optionsRef.current.getProjectName?.(),
+    });
+    return await resolveUniqueRootMarkdownPath(nextHost, baseName);
+  }
+
+  async function resolveUniqueRootMarkdownPath(
+    nextHost: LocodeRuntimeHost,
+    baseName: string,
+  ): Promise<string> {
+    for (let index = 0; index < 100; index += 1) {
+      const suffix = index === 0 ? '' : `_${index + 1}`;
+      const path = `/${baseName}${suffix}.md`;
+      const existing = await nextHost.workspace.readTextWithMetadata(path).catch(() => undefined);
+      if (!existing?.exists) {
+        return path;
+      }
+    }
+    return `/${baseName}_${Date.now()}.md`;
+  }
+
   async function handleWebUiEvent(event: WebUiEvent) {
     switch (event.type) {
       case 'chat.prompt.change':
@@ -1164,12 +1244,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     const runtimeChatMode = appliedRuntimeConfig?.chatMode ?? chatMode;
     try {
+      const designPlanFilePath =
+        runtimeChatMode === 'design' ? await ensureDesignPlanFilePath(nextHost, text) : undefined;
       const inputText = buildLocodePrompt(
         text,
         optionsRef.current,
         pluginContextRef.current,
         autoHydratedDatabaseContextRef.current,
         runtimeChatMode,
+        designPlanFilePath,
       );
       const inputMetadata = { source: 'locode', chatMode: runtimeChatMode };
       const input =
@@ -1184,11 +1267,26 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           await handleFileWriteStream(nextHost, event);
         }
         if (isWorkspaceChangeEvent(event)) {
-          await syncWorkspaceEventToEditor(nextHost, event);
+          const streamingState =
+            event.type === 'file_write_applied'
+              ? streamingDocumentsRef.current.get(event.toolUseId)
+              : undefined;
+          const streamedMarkdownWrite = Boolean(
+            event.type === 'file_write_applied' &&
+              streamingState &&
+              isMarkdownDocumentPath(event.filePath),
+          );
+          if (!streamedMarkdownWrite || streamingState?.transient) {
+            await syncWorkspaceEventToEditor(nextHost, event);
+          }
           await completeStreamingDocument(event);
-          await refreshWorkspaceFiles(nextHost);
-          optionsRef.current.refreshWorkspace?.();
-          scheduleResourceOpen(event);
+          if (!streamedMarkdownWrite) {
+            await refreshWorkspaceFiles(nextHost);
+            optionsRef.current.refreshWorkspace?.();
+          }
+          if (!streamedMarkdownWrite || streamingState?.transient) {
+            scheduleResourceOpen(event);
+          }
         }
       }
     } catch (error) {
@@ -1208,6 +1306,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   function addRuntimeEvent(event: AgentStreamEvent) {
+    if (event.type === 'file_write_stream' && !event.complete) {
+      return;
+    }
     const record = createRuntimeEventRecord(event);
     setRawEvents((current) => [...current, record].slice(-300));
     setTimelineItems((current) => reduceTimelineEvent(current, event));
@@ -1574,6 +1675,7 @@ export function buildLocodePrompt(
   pluginContext: PluginContext,
   defaultDatabaseContext?: LocodeAutoHydratedDatabaseContext | undefined,
   chatMode: ChatModeOption = DEFAULT_CHAT_MODE,
+  designPlanFilePath?: string | undefined,
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
@@ -1630,19 +1732,20 @@ export function buildLocodePrompt(
   ].filter(Boolean);
   return [
     contextLines.join('\n'),
-    designMode ? buildLocodeDesignModeInstructions() : undefined,
+    designMode ? buildLocodeDesignModeInstructions(designPlanFilePath) : undefined,
     userText,
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
-function buildLocodeDesignModeInstructions(): string {
+function buildLocodeDesignModeInstructions(planFilePath?: string | undefined): string {
   return [
     '<locode-design-mode>',
     'mode: design',
     '本轮处于 Locode 设计模式。',
-    '必须只生成或更新 runtime 当前 plan file 中的 Markdown 计划文档。',
+    planFilePath ? `planFilePath: ${planFilePath}` : undefined,
+    '计划文件会写入根目录的 runtime 当前 plan file；必须只生成或更新该 Markdown 计划文档。',
     '禁止生成实现代码，禁止修改源码、JSON、配置、页面、接口、菜单、数据库草稿或任何后台资源。',
     '禁止调用会写后台状态的工具，包括菜单同步、元数据同步、建表、保存草稿、发布表等。',
     '可以读取当前 Locode 上下文、工作区文件目录、相关页面/接口/菜单文件、隐藏 DB 上下文、菜单同步上下文，以及只读 SQL 预览。',
@@ -1650,7 +1753,9 @@ function buildLocodeDesignModeInstructions(): string {
     '不要输出可直接落地的代码片段；如需表达实现方式，只写接口契约、数据流或伪代码级说明。',
     '计划完成后调用 ExitPlanMode，通过 plan mode 的退出机制提交给用户确认。',
     '</locode-design-mode>',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): string {
@@ -1727,6 +1832,97 @@ export function hashSessionTitlePrompt(value: string): string {
 
 function stripLocodeContext(value: string): string {
   return value.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '').trim();
+}
+
+function normalizeStoredPlanFilePath(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function buildDesignPlanBaseName(input: {
+  userPrompt: string;
+  activeFileName?: string | undefined;
+  activeFilePath?: string | undefined;
+  applicationName?: string | undefined;
+  projectName?: string | undefined;
+}): string {
+  const subject =
+    extractDesignSubjectFromPrompt(input.userPrompt) ??
+    extractNameSubject(input.activeFileName) ??
+    extractNameSubject(input.activeFilePath) ??
+    extractNameSubject(input.applicationName) ??
+    extractNameSubject(input.projectName) ??
+    '设计';
+  return ensureDesignPlanSuffix(sanitizeDesignPlanSubject(subject));
+}
+
+function extractDesignSubjectFromPrompt(value: string): string | undefined {
+  const source = stripLocodeContext(value).replace(/```[\s\S]*?```/g, ' ');
+  const quoted = source.match(/[《「“"']([^《》「」“”"']{2,60})[》」”"']/);
+  if (quoted?.[1]) {
+    return sanitizeDesignPlanSubject(quoted[1]);
+  }
+  const firstSentence = source
+    .split(/[\n\r。！？!?；;]/)[0]
+    ?.replace(/\s+/g, ' ')
+    .trim();
+  if (!firstSentence) {
+    return undefined;
+  }
+  const withoutLeadingVerb = firstSentence
+    .replace(/^(请|帮我|帮忙|麻烦|需要|我要|我想|现在|先|给我|为我)\s*/u, '')
+    .replace(/^(设计|开发|实现|新增|创建|搭建|生成|编写|规划|做|完成|改造|优化|调整)\s*/u, '')
+    .replace(/^(一个|一下|一份|这个|该)\s*/u, '')
+    .replace(/(的)?(开发)?(计划|方案|文档)$/u, '')
+    .trim();
+  return sanitizeDesignPlanSubject(withoutLeadingVerb);
+}
+
+function extractNameSubject(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const fileName = value.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) ?? value;
+  return sanitizeDesignPlanSubject(
+    fileName
+      .replace(/\.(?:page|mobile|api|flow|db|dict|menu)\.json$/i, '')
+      .replace(/\.(?:md|markdown|json)$/i, '')
+      .replace(/^PLAN[_\-\s]*/i, ''),
+  );
+}
+
+function sanitizeDesignPlanSubject(value: string | undefined): string | undefined {
+  const normalized = value
+    ?.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+    .replace(/[#*_`~[\](){}]/g, '')
+    .replace(/\s+/g, '')
+    .replace(/[._\-\s]+$/g, '')
+    .replace(/^[._\-\s]+/g, '')
+    .trim();
+  if (!normalized) {
+    return undefined;
+  }
+  return Array.from(normalized).slice(0, DESIGN_PLAN_FILE_NAME_MAX_LENGTH).join('');
+}
+
+function ensureDesignPlanSuffix(subject: string | undefined): string {
+  const value = subject || '设计';
+  if (/(开发|实施|设计)计划$/u.test(value)) {
+    return value;
+  }
+  if (/开发$/u.test(value)) {
+    return `${value}计划`;
+  }
+  return `${value}开发计划`;
+}
+
+function isAgentRuntimeWorkspacePath(path: string | undefined): boolean {
+  const normalized = path?.replace(/\\/g, '/') ?? '';
+  return (
+    normalized === '/workspace/.agent-runtime' ||
+    normalized.startsWith('/workspace/.agent-runtime/') ||
+    normalized === '/.agent-runtime' ||
+    normalized.startsWith('/.agent-runtime/')
+  );
 }
 
 function appendLocalSystemMessageToState(
