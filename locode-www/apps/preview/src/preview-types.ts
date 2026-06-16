@@ -2,6 +2,7 @@ import type { EditorStateSnapshot, VirtualFileSystemAdapter } from '@shenbi/edit
 import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { AdminHostAdapter, AdminHostRuntimeContext } from '@shenbi/editor-plugin-admin';
 import type { PageSchema } from '@shenbi/schema';
+import type { LocodeWorkspaceChange } from '@local/claude-code-agent-locode-bridge';
 import type {
   CanvasEditingState,
   FilesHostAdapter,
@@ -69,6 +70,12 @@ export interface PreviewServiceContainer {
   gitlab: PreviewGitLabService;
 }
 
+export interface PreviewWorkspaceEvents {
+  subscribeWorkspaceChanges: (
+    listener: (change?: LocodeWorkspaceChange) => void | Promise<void>,
+  ) => () => void;
+}
+
 export interface PreviewProjectState {
   activeProjectConfig: ActiveProjectConfig | null;
   activeProjectId: string | null;
@@ -113,12 +120,13 @@ export interface PreviewPluginFactoryContext {
     tenantRole?: string;
   };
   services: PreviewServiceContainer;
+  workspaceEvents?: PreviewWorkspaceEvents | undefined;
   commands: {
     executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
   };
   translations: {
-    previewT: (...args: any[]) => string;
-    filesT: (...args: any[]) => string;
+    previewT: (key: string, ...args: unknown[]) => string;
+    filesT: (key: string, ...args: unknown[]) => string;
   };
   featureFlags: {
     shellMode: boolean;

@@ -4,6 +4,7 @@ import type { PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
   type FileContent,
+  type FSNodeMetadata,
   type FileTabState,
   type TabState,
   PageDocumentProvider,
@@ -38,6 +39,7 @@ import {
   useScenarioSession,
   useTabManager,
 } from '@shenbi/editor-ui';
+import type { LocodeWorkspaceChange } from '@local/claude-code-agent-locode-bridge';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import {
   FLOW_HOST_COMMAND_IDS,
@@ -120,6 +122,14 @@ import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePre
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
 const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
+
+function toLocodeWorkspaceEventPath(path: string): string {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
+  if (!normalized || normalized === '/') return '/workspace';
+  if (normalized === '/workspace' || normalized.startsWith('/workspace/')) return normalized;
+  if (normalized === 'workspace' || normalized.startsWith('workspace/')) return `/${normalized}`;
+  return normalized.startsWith('/') ? `/workspace${normalized}` : `/workspace/${normalized}`;
+}
 
 function collectProjectIdentityKeys(project: {
   applicationId?: string | undefined;
@@ -1151,6 +1161,51 @@ function PreviewShellAppContent({
       : {}),
   });
 
+  const subscribeLocodeWorkspaceChanges = useCallback(
+    (listener: (change?: LocodeWorkspaceChange) => void | Promise<void>) => {
+      const eventBus = fileEditor.eventBus;
+      const on = eventBus?.on?.bind(eventBus);
+      if (!on) return () => undefined;
+      const emit = (change?: LocodeWorkspaceChange) => {
+        void listener(change);
+      };
+      const unsubscribers = [
+        on('fs:nodeDeleted', ({ nodeId, path }: { nodeId: string; path: string }) => {
+          emit({
+            operation: 'delete',
+            fileId: nodeId,
+            path: toLocodeWorkspaceEventPath(path),
+          });
+        }),
+        on('fs:nodeCreated', ({ node }: { node: FSNodeMetadata }) => {
+          if (node.type !== 'file') {
+            emit(undefined);
+            return;
+          }
+          emit({
+            operation: 'create',
+            fileId: node.id,
+            path: toLocodeWorkspaceEventPath(node.path),
+            fileType: node.fileType,
+          });
+        }),
+        on('fs:treeChanged', () => emit(undefined)),
+        on('fs:nodeRenamed', () => emit(undefined)),
+        on('fs:nodeMoved', () => emit(undefined)),
+      ].filter((unsubscribe): unsubscribe is () => void => typeof unsubscribe === 'function');
+      return () => {
+        for (const unsubscribe of unsubscribers) {
+          unsubscribe();
+        }
+      };
+    },
+    [fileEditor.eventBus],
+  );
+  const locodeWorkspaceEvents = useMemo(
+    () => ({ subscribeWorkspaceChanges: subscribeLocodeWorkspaceChanges }),
+    [subscribeLocodeWorkspaceChanges],
+  );
+
   const plugins = usePreviewPlugins({
     appMode,
     previewT: previewT as (...args: any[]) => string,
@@ -1160,6 +1215,7 @@ function PreviewShellAppContent({
     executeAppCommand,
     services,
     workspace: workspaceState,
+    workspaceEvents: locodeWorkspaceEvents,
     canvas: canvasState,
     project: projectState,
   });

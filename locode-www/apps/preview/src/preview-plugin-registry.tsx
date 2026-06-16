@@ -334,6 +334,7 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
     isWorkspaceReady: () =>
       context.workspace.vfsInitialized && !context.workspace.vfsInitializationFailed,
     refreshWorkspace: () => context.workspace.refreshFsTree(),
+    subscribeWorkspaceChanges: context.workspaceEvents?.subscribeWorkspaceChanges,
   });
 }
 

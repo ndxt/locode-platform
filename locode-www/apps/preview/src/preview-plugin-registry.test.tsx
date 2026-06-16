@@ -330,6 +330,22 @@ describe('preview-plugin-registry', () => {
     );
   });
 
+  it('Locode Agent 插件接收工作区变更订阅函数', () => {
+    const context = createContext('shell');
+    const subscribeWorkspaceChanges = vi.fn(() => vi.fn());
+    context.workspaceEvents = {
+      subscribeWorkspaceChanges,
+    };
+
+    const manifest = resolvePreviewPlugins(context).find(
+      (item) => item.id === 'local.claude-code-agent.locode',
+    );
+    const panel = manifest?.contributes?.auxiliaryPanels?.[0];
+    const rendered = panel?.render?.({} as any) as any;
+
+    expect(rendered?.props?.options?.subscribeWorkspaceChanges).toBe(subscribeWorkspaceChanges);
+  });
+
   it('engine.openResource 打开普通资源时使用 Preview 文件 tab 并定位文件树', async () => {
     const context = createContext('shell');
     const pageNode: FSNodeMetadata = {

@@ -1,4 +1,13 @@
 declare module '@local/claude-code-agent-locode-bridge' {
+  export interface LocodeWorkspaceChange {
+    operation: 'create' | 'write' | 'delete' | 'move';
+    fileId: string;
+    path: string;
+    previousPath?: string | undefined;
+    fileType?: import('@shenbi/editor-core').FileType | undefined;
+    content?: import('@shenbi/editor-core').FileContent | undefined;
+  }
+
   export interface LocodeAgentPluginOptions {
     vfs: import('@shenbi/editor-core').VirtualFileSystemAdapter;
     getProjectId: () => string | undefined;
@@ -11,6 +20,9 @@ declare module '@local/claude-code-agent-locode-bridge' {
     getActiveFile?: (() => unknown) | undefined;
     isWorkspaceReady?: (() => boolean) | undefined;
     refreshWorkspace?: (() => void) | undefined;
+    subscribeWorkspaceChanges?:
+      | ((listener: (change?: LocodeWorkspaceChange) => void | Promise<void>) => () => void)
+      | undefined;
   }
 
   export function createLocodeAgentPlugin(

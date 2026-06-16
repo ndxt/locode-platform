@@ -81,6 +81,13 @@ import {
   resolveLocodeDatabaseMcpActiveFile,
   type LocodeAutoHydratedDatabaseContext,
 } from './locodeDatabaseAutoHydrate.js';
+import {
+  describeRemovedWorkspaceAttachments,
+  filterKnownExistingWorkspaceAttachments,
+  filterWorkspaceAttachmentHistory,
+  pruneMissingWorkspaceAttachments,
+  pruneWorkspaceAttachmentsForDeletedPath,
+} from './workspaceAttachmentPruning.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -208,6 +215,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     { kind: 'file'; path: string } | { kind: 'directory'; path: string } | undefined
   >(undefined);
   const pendingResourceOpenTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const workspaceChangeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const autoHydratedDatabaseContextRef = useRef<LocodeAutoHydratedDatabaseContext | undefined>(
     undefined,
   );
@@ -236,6 +246,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [workspaceFiles, setWorkspaceFiles] = useState<
     Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>
   >([]);
+  const attachmentsRef = useRef<RuntimeAttachment[]>([]);
+  const workspaceFilesRef = useRef<Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>>([]);
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
   const [rawEvents, setRawEvents] = useState<RuntimeEventRecord[]>([]);
   const [pendingPermission, setPendingPermission] = useState<PermissionRequestEvent>();
@@ -246,6 +258,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [sessionTarget, setSessionTarget] = useState<{ sessionId?: string; resume?: boolean }>({});
 
   hostRef.current = host;
+  attachmentsRef.current = attachments;
+  workspaceFilesRef.current = workspaceFiles;
 
   useEffect(() => {
     optionsRef.current = options;
@@ -263,6 +277,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       await syncWorkspaceChangeToEditor(change);
     }
     optionsRef.current.refreshWorkspace?.();
+    await refreshWorkspaceFiles(hostRef.current);
   }, []);
 
   const workspace = useMemo(() => {
@@ -285,17 +300,25 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   );
   const atMatch = useMemo(() => findAtMention(prompt, prompt.length), [prompt]);
   const commandMatch = useMemo(() => findCommandMatch(prompt, prompt.length), [prompt]);
+  const visibleAttachmentHistory = useMemo(
+    () => filterWorkspaceAttachmentHistory(attachmentHistory, workspaceFiles),
+    [attachmentHistory, workspaceFiles],
+  );
+  const visibleCurrentAttachments = useMemo(
+    () => filterKnownExistingWorkspaceAttachments(attachments, workspaceFiles),
+    [attachments, workspaceFiles],
+  );
   const atSuggestions = useMemo(
     () =>
       atMatch
         ? buildAtSuggestions({
             files: workspaceFiles,
-            attachments: attachmentHistory,
-            currentAttachments: attachments,
+            attachments: visibleAttachmentHistory,
+            currentAttachments: visibleCurrentAttachments,
             query: atMatch.query,
           })
         : [],
-    [atMatch, attachmentHistory, attachments, workspaceFiles],
+    [atMatch, visibleAttachmentHistory, visibleCurrentAttachments, workspaceFiles],
   );
   const commandSuggestions = useMemo(
     () => (commandMatch ? buildCommandSuggestions(commandMatch.query, running) : []),
@@ -582,9 +605,34 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   });
 
   useEffect(() => {
+    const unsubscribe = options.subscribeWorkspaceChanges?.((change) => {
+      if (change?.operation === 'delete') {
+        pruneDeletedWorkspaceAttachments(change.path);
+      }
+      if (workspaceChangeRefreshTimerRef.current !== undefined) {
+        clearTimeout(workspaceChangeRefreshTimerRef.current);
+      }
+      workspaceChangeRefreshTimerRef.current = setTimeout(() => {
+        workspaceChangeRefreshTimerRef.current = undefined;
+        void refreshWorkspaceFiles(hostRef.current);
+      }, 150);
+    });
+    return () => {
+      if (workspaceChangeRefreshTimerRef.current !== undefined) {
+        clearTimeout(workspaceChangeRefreshTimerRef.current);
+        workspaceChangeRefreshTimerRef.current = undefined;
+      }
+      unsubscribe?.();
+    };
+  }, [options.subscribeWorkspaceChanges]);
+
+  useEffect(() => {
     return () => {
       if (pendingResourceOpenTimerRef.current !== undefined) {
         clearTimeout(pendingResourceOpenTimerRef.current);
+      }
+      if (workspaceChangeRefreshTimerRef.current !== undefined) {
+        clearTimeout(workspaceChangeRefreshTimerRef.current);
       }
       clearStreamingDocumentTimers();
     };
@@ -593,7 +641,48 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   async function refreshWorkspaceFiles(nextHost = hostRef.current) {
     if (!nextHost) return;
     const files = await nextHost.workspace.listFiles();
-    setWorkspaceFiles(files.filter((file) => !isAgentRuntimeWorkspacePath(file.path)));
+    const visibleFiles = files.filter((file) => !isAgentRuntimeWorkspacePath(file.path));
+    workspaceFilesRef.current = visibleFiles;
+    setWorkspaceFiles(visibleFiles);
+    await pruneCurrentWorkspaceAttachments(visibleFiles, nextHost);
+    return visibleFiles;
+  }
+
+  async function pruneCurrentWorkspaceAttachments(
+    files = workspaceFilesRef.current,
+    nextHost = hostRef.current,
+    options: { notify?: boolean } = {},
+  ) {
+    const current = attachmentsRef.current;
+    const result = await pruneMissingWorkspaceAttachments(current, files, nextHost?.workspace);
+    const nextResult =
+      attachmentsRef.current === current
+        ? result
+        : await pruneMissingWorkspaceAttachments(attachmentsRef.current, files, nextHost?.workspace);
+    if (nextResult.removed.length === 0) return nextResult.attachments;
+    attachmentsRef.current = nextResult.attachments;
+    setAttachments(nextResult.attachments);
+    if (options.notify !== false) {
+      notifyRemovedWorkspaceAttachments(nextResult.removed);
+    }
+    return nextResult.attachments;
+  }
+
+  function pruneDeletedWorkspaceAttachments(path: string | undefined) {
+    const result = pruneWorkspaceAttachmentsForDeletedPath(attachmentsRef.current, path);
+    if (result.removed.length === 0) return;
+    attachmentsRef.current = result.attachments;
+    setAttachments(result.attachments);
+    notifyRemovedWorkspaceAttachments(result.removed);
+  }
+
+  function notifyRemovedWorkspaceAttachments(removed: RuntimeAttachment[]) {
+    const detail = describeRemovedWorkspaceAttachments(removed);
+    appendLocalSystemMessageToState(
+      setTimelineItems,
+      '已移除不存在的上下文',
+      detail || undefined,
+    );
   }
 
   async function autoHydrateDefaultDatabaseContext(
@@ -614,7 +703,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         executeCommand: (commandId, payload) => execute(commandId, payload),
         getActiveFile: () => optionsRef.current.getActiveFile?.(),
         refreshWorkspace: () => optionsRef.current.refreshWorkspace?.(),
-        refreshWorkspaceFiles: () => refreshWorkspaceFiles(nextHost),
+        refreshWorkspaceFiles: async () => {
+          await refreshWorkspaceFiles(nextHost);
+        },
       });
       if (
         databaseContext &&
@@ -1234,8 +1325,24 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ) {
     const nextHost = hostRef.current;
     if (!nextHost || running) return;
-    const inputAttachments = options.attachments ?? attachments;
+    let inputAttachments = options.attachments ?? attachments;
+    if (inputAttachments.length > 0) {
+      const pruned = await pruneMissingWorkspaceAttachments(
+        inputAttachments,
+        workspaceFilesRef.current,
+        nextHost.workspace,
+      );
+      if (pruned.removed.length > 0) {
+        inputAttachments = pruned.attachments;
+        if (options.attachments === undefined) {
+          attachmentsRef.current = pruned.attachments;
+          setAttachments(pruned.attachments);
+        }
+        notifyRemovedWorkspaceAttachments(pruned.removed);
+      }
+    }
     if (options.attachments === undefined) {
+      attachmentsRef.current = [];
       setAttachments([]);
     }
     setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments));
