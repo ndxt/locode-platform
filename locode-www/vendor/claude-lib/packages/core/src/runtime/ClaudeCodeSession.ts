@@ -3,6 +3,7 @@ import type { PermissionDecision } from '../protocol/permissions.js';
 import type { RuntimeTool } from '../tools/types.js';
 import { QueryEngine } from '../vendor/claude-code-core/QueryEngine.js';
 import type { RuntimeContainer } from './RuntimeContainer.js';
+import { enterPlanModeState } from './planMode.js';
 import type { CompactSessionOptions } from './types.js';
 import type { ClaudeCodeAgentSession } from './types.js';
 
@@ -30,6 +31,14 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
       tools: input.tools,
       messages: input.initialMessages,
     });
+  }
+
+  enterPlanMode(): void {
+    this.assertActive();
+    if (this.sending) {
+      throw new Error('Cannot enter plan mode while send() stream is active.');
+    }
+    this.container.appState.set(enterPlanModeState);
   }
 
   async updatePlanFilePath(planFilePath: string): Promise<string> {

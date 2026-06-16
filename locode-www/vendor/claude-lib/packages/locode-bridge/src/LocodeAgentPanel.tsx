@@ -1014,6 +1014,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const storedPath = normalizeStoredPlanFilePath(record?.metadata?.[PLAN_FILE_PATH_METADATA_KEY]);
     const targetPath = storedPath ?? (await resolveNewDesignPlanFilePath(nextHost, userPrompt));
     const resolvedPath = await nextHost.session.updatePlanFilePath(targetPath);
+    nextHost.session.enterPlanMode();
     if (storedPath === resolvedPath) {
       return resolvedPath;
     }
@@ -1261,6 +1262,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           : { text: inputText, metadata: inputMetadata };
       for await (const event of nextHost.session.send(input)) {
         addRuntimeEvent(event);
+        if (isDesignExitPlanModeResult(runtimeChatMode, event)) {
+          break;
+        }
         if (event.type === 'permission_request') pauseRunTimer();
         if (event.type === 'permission_resolved') resumeRunTimer();
         if (event.type === 'file_write_stream') {
@@ -1940,6 +1944,15 @@ function isWorkspaceChangeEvent(event: AgentStreamEvent): boolean {
     event.type === 'file_delete_applied' ||
     event.type === 'file_move_applied' ||
     event.type === 'directory_create_applied'
+  );
+}
+
+function isDesignExitPlanModeResult(chatMode: ChatModeOption, event: AgentStreamEvent): boolean {
+  return (
+    chatMode === 'design' &&
+    event.type === 'tool_result' &&
+    event.toolName === 'ExitPlanMode' &&
+    !event.isError
   );
 }
 

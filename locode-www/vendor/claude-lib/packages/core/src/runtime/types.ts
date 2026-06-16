@@ -116,6 +116,7 @@ export interface ClaudeCodeAgentRuntime {
 
 export interface ClaudeCodeAgentSession {
   id: string;
+  enterPlanMode(): void;
   updatePlanFilePath(planFilePath: string): Promise<string>;
   send(input: string | UserInput): AsyncIterable<AgentStreamEvent>;
   compact(options?: CompactSessionOptions): Promise<AgentStreamEvent>;
