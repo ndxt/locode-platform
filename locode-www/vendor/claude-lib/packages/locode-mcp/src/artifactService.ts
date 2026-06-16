@@ -1,0 +1,573 @@
+import type { PageSchema } from '@shenbi/schema';
+import { LocodeBackendClient, type LocodeBackendClientOptions } from './client.js';
+import {
+  backendFormatToFlowDocument,
+  extractFlowAttrs,
+  flowDocumentToBackendFormat,
+  isFlowDocumentSchema,
+  type LocodeFlowDocument,
+} from './flowDraft.js';
+import {
+  backendDraftToGatewayDocument,
+  buildGatewayExtProps,
+  buildGatewaySchemaProps,
+  gatewayDocumentToBackendFlow,
+  getGatewayRouteUrl,
+  type LocodeGatewayDocument,
+} from './gatewayDraft.js';
+import {
+  mergeLocodePageDraftToSchema,
+  normalizeLocodePageSchema,
+  splitPageSchemaForDraft,
+} from './pageDraft.js';
+import type {
+  LocodeApplicationInfo,
+  LocodeArtifactInput,
+  LocodeArtifactRef,
+  LocodeArtifactType,
+  LocodeArtifactValidationIssue,
+  LocodeArtifactValidationResult,
+  LocodeCommitResult,
+  LocodeModuleInfo,
+  LocodeStageResult,
+} from './types.js';
+import {
+  basename,
+  createId,
+  extractList,
+  firstNumber,
+  firstString,
+  getLocodeFileModuleId,
+  getLocodeFlowModuleId,
+  isRecord,
+  normalizeString,
+} from './utils.js';
+
+interface StagedArtifact {
+  input: LocodeArtifactInput;
+  fileId: string;
+  name: string;
+  moduleId: string;
+  operation: 'create' | 'update';
+}
+
+export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
+  applicationId: string;
+  client?: LocodeBackendClient;
+}
+
+export class LocodeArtifactService {
+  private readonly client: LocodeBackendClient;
+  private readonly stageStore = new Map<string, StagedArtifact[]>();
+
+  constructor(private readonly options: LocodeArtifactServiceOptions) {
+    this.client = options.client ?? new LocodeBackendClient(options);
+  }
+
+  get applicationId(): string {
+    return this.options.applicationId;
+  }
+
+  async getContext(): Promise<{
+    application: LocodeApplicationInfo;
+    modules: LocodeModuleInfo[];
+    artifacts: LocodeArtifactRef[];
+    defaultModuleIds: { page: string; api: string; flow: string };
+    skills: string[];
+  }> {
+    const [application, modules] = await Promise.all([
+      this.getApplicationInfo(),
+      this.listModules(),
+    ]);
+    const artifacts = await this.listArtifacts(modules);
+    return {
+      application,
+      modules,
+      artifacts,
+      defaultModuleIds: {
+        page: getLocodeFileModuleId(this.applicationId),
+        api: getLocodeFileModuleId(this.applicationId),
+        flow: getLocodeFlowModuleId(this.applicationId),
+      },
+      skills: ['locode', 'locode-page', 'locode-api', 'locode-flow'],
+    };
+  }
+
+  async readFile(input: {
+    fileId?: string;
+    path?: string;
+    fileType?: LocodeArtifactType;
+  }): Promise<{ ref: LocodeArtifactRef; content: Record<string, unknown> }> {
+    const ref = await this.resolveArtifactRef(input);
+    if (ref.fileType === 'page' || ref.fileType === 'mobile') {
+      const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+      return {
+        ref,
+        content: mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {}) as unknown as Record<
+          string,
+          unknown
+        >,
+      };
+    }
+    if (ref.fileType === 'api') {
+      const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+      return {
+        ref,
+        content: backendDraftToGatewayDocument(draft, {
+          id: ref.fileId,
+          name: ref.name,
+        }) as unknown as Record<string, unknown>,
+      };
+    }
+    const draft = await this.client.request<unknown>(`/flow/define/draft/${ref.fileId}`);
+    const raw = isRecord(draft) ? draft : {};
+    return {
+      ref,
+      content: backendFormatToFlowDocument(
+        isRecord(raw.flowJsonDesc) ? raw.flowJsonDesc : {},
+        firstString(raw, ['flowCode']) ?? ref.fileId,
+        firstString(raw, ['flowName']) ?? ref.name,
+      ) as unknown as Record<string, unknown>,
+    };
+  }
+
+  validateArtifacts(artifacts: LocodeArtifactInput[]): LocodeArtifactValidationResult {
+    const issues: LocodeArtifactValidationIssue[] = [];
+    artifacts.forEach((artifact, index) => {
+      issues.push(...validateArtifactInput(artifact, index));
+    });
+    return {
+      ok: !issues.some((issue) => issue.severity === 'error'),
+      issues,
+    };
+  }
+
+  async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
+    const validation = this.validateArtifacts(artifacts);
+    const staged = artifacts.map((artifact): StagedArtifact => {
+      const fileId =
+        normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact) ?? createShortId();
+      const name =
+        normalizeString(artifact.name) ??
+        artifactNameFromContent(artifact) ??
+        nameFromPath(artifact.path) ??
+        fileId;
+      const moduleId =
+        normalizeString(artifact.moduleId) ??
+        defaultModuleId(this.applicationId, artifact.fileType);
+      return {
+        input: artifact,
+        fileId,
+        name,
+        moduleId,
+        operation: artifact.fileId ? 'update' : 'create',
+      };
+    });
+    if (!validation.ok) {
+      return {
+        ...validation,
+        artifacts: staged.map((item, artifactIndex) => stageSummary(item, artifactIndex)),
+      };
+    }
+    const stageId = createId('locode-stage');
+    this.stageStore.set(stageId, staged);
+    return {
+      ...validation,
+      stageId,
+      artifacts: staged.map((item, artifactIndex) => stageSummary(item, artifactIndex)),
+    };
+  }
+
+  async commitStage(stageId: string): Promise<LocodeCommitResult> {
+    const staged = this.stageStore.get(stageId);
+    if (!staged) throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+    const application = await this.getApplicationInfo();
+    await this.ensureInternalModules(application);
+    const committed = [];
+    for (const artifact of staged) {
+      const result = await this.writeArtifact(artifact, application);
+      committed.push({
+        fileId: artifact.fileId,
+        fileType: artifact.input.fileType,
+        name: artifact.name,
+        moduleId: artifact.moduleId,
+        operation: artifact.operation,
+        result,
+      });
+    }
+    this.stageStore.delete(stageId);
+    return { stageId, committed };
+  }
+
+  private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
+    const payload = await this.client.request<unknown>(`/app/info/${this.applicationId}`);
+    const raw = isRecord(payload) ? payload : {};
+    return {
+      ...(firstString(raw, ['applicationId'])
+        ? { applicationId: firstString(raw, ['applicationId']) }
+        : {}),
+      ...(firstString(raw, ['appName']) ? { appName: firstString(raw, ['appName']) } : {}),
+      ...(firstString(raw, ['topUnit']) ? { topUnit: firstString(raw, ['topUnit']) } : {}),
+      ...(firstString(raw, ['tenantName', 'topUnitName', 'unitName'])
+        ? { tenantName: firstString(raw, ['tenantName', 'topUnitName', 'unitName']) }
+        : {}),
+      raw,
+    };
+  }
+
+  private async listModules(): Promise<LocodeModuleInfo[]> {
+    const payload = await this.client.request<unknown>(`/app/module/list/${this.applicationId}`);
+    return extractList(payload)
+      .map((item) => normalizeModuleInfo(item))
+      .filter((item): item is LocodeModuleInfo => Boolean(item))
+      .sort((left, right) => (left.orderInd ?? 0) - (right.orderInd ?? 0));
+  }
+
+  private async listArtifacts(modules: LocodeModuleInfo[]): Promise<LocodeArtifactRef[]> {
+    const nested = await Promise.all(
+      modules.map(async (module) => {
+        const [pages, apis, flows] = await Promise.all([
+          this.fetchAllRows(`/page/info/draft/module/${module.moduleId}`),
+          this.fetchAllRows(`/dde/info/draft/module/${module.moduleId}`),
+          this.fetchAllRows(`/flow/define/module/${module.moduleId}/map`),
+        ]);
+        return [
+          ...pages.map((page) => normalizePageRef(page, module)),
+          ...apis.map((api) => normalizeApiRef(api, module)),
+          ...flows.map((flow) => normalizeFlowRef(flow, module)),
+        ].filter((item): item is LocodeArtifactRef => Boolean(item));
+      }),
+    );
+    return nested.flat();
+  }
+
+  private async fetchAllRows(path: string): Promise<Record<string, unknown>[]> {
+    const rows: Record<string, unknown>[] = [];
+    for (let pageNo = 1; pageNo <= 20; pageNo += 1) {
+      const payload = await this.client.request<unknown>(path, {
+        query: { pageNo, pageSize: 500 },
+      });
+      const pageRows = extractList(payload).filter(isRecord);
+      rows.push(...pageRows);
+      const totalRows = extractTotalRows(payload);
+      if (
+        (totalRows !== undefined && rows.length >= totalRows) ||
+        (totalRows === undefined && pageRows.length < 500)
+      ) {
+        break;
+      }
+    }
+    return rows;
+  }
+
+  private async resolveArtifactRef(input: {
+    fileId?: string;
+    path?: string;
+    fileType?: LocodeArtifactType;
+  }): Promise<LocodeArtifactRef> {
+    const fileId = normalizeString(input.fileId);
+    const path = normalizeString(input.path);
+    const context = await this.getContext();
+    const matched = context.artifacts.find((artifact) => {
+      if (fileId && artifact.fileId === fileId) return true;
+      if (path && artifact.path === path) return true;
+      return false;
+    });
+    if (matched && (!input.fileType || matched.fileType === input.fileType)) return matched;
+    if (!fileId) throw new Error('fileId or path is required to read a Locode artifact.');
+    const fileType = input.fileType;
+    if (!fileType) throw new Error(`fileType is required when fileId ${fileId} is not in context.`);
+    return {
+      fileId,
+      fileType,
+      name: fileId,
+      raw: {},
+    };
+  }
+
+  private async ensureInternalModules(application: LocodeApplicationInfo): Promise<void> {
+    const modules = await this.listModules();
+    const moduleIds = new Set(modules.map((module) => module.moduleId));
+    const specs = [
+      { moduleId: getLocodeFileModuleId(this.applicationId), moduleName: '内部文件模块（勿删）' },
+      { moduleId: getLocodeFlowModuleId(this.applicationId), moduleName: '内部流程模块（勿删）' },
+    ];
+    for (const spec of specs) {
+      if (moduleIds.has(spec.moduleId)) continue;
+      await this.client.request('/app/module', {
+        method: 'POST',
+        body: {
+          moduleId: spec.moduleId,
+          applicationId: this.applicationId,
+          preModuleId: '',
+          moduleName: spec.moduleName,
+          moduleType: 'C',
+          isInToolbar: 'F',
+          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+        },
+      });
+    }
+  }
+
+  private async writeArtifact(
+    artifact: StagedArtifact,
+    application: LocodeApplicationInfo,
+  ): Promise<unknown> {
+    const method = artifact.operation === 'update' ? 'PUT' : 'POST';
+    if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
+      const schema = normalizeLocodePageSchema(artifact.input.content as unknown as PageSchema);
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(schema);
+      return await this.client.request('/page/info/draft', {
+        method,
+        body: {
+          pageId: artifact.fileId,
+          applicationId: this.applicationId,
+          moduleId: artifact.moduleId,
+          pageName: artifact.name,
+          pageDefinition: JSON.stringify(pageDefinition),
+          dataStructure,
+          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+          ...(application.appName ? { appName: application.appName } : {}),
+        },
+      });
+    }
+    if (artifact.input.fileType === 'api') {
+      const gatewayDocument = artifact.input.content as unknown as LocodeGatewayDocument;
+      return await this.client.request('/dde/info/draft', {
+        method,
+        body: {
+          optApiId: artifact.fileId,
+          applicationId: this.applicationId,
+          moduleId: artifact.moduleId,
+          optName: artifact.name,
+          dataOptDescJson: gatewayDocumentToBackendFlow(gatewayDocument),
+          schemaProps: buildGatewaySchemaProps(gatewayDocument),
+          extProps: buildGatewayExtProps(gatewayDocument),
+          routeUrl: getGatewayRouteUrl(gatewayDocument),
+          taskType: gatewayDocument.meta?.taskType,
+          taskCron: gatewayDocument.meta?.taskCron,
+          requestBodyType: gatewayDocument.meta?.requestBodyType,
+          optDesc: gatewayDocument.meta?.optDesc,
+          exitWhenError: gatewayDocument.meta?.exitWhenError,
+          logLevel: gatewayDocument.meta?.logLevel,
+          apiTag: gatewayDocument.meta?.apiTag,
+          fakeData: gatewayDocument.meta?.fakeData,
+          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+          ...(application.appName ? { appName: application.appName } : {}),
+        },
+      });
+    }
+    const flowDocument = artifact.input.content as unknown as LocodeFlowDocument;
+    return await this.client.request('/flow/define/draft', {
+      method,
+      body: {
+        flowCode: artifact.fileId,
+        flowName: artifact.name,
+        applicationId: this.applicationId,
+        moduleId: artifact.moduleId,
+        flowJsonDesc: flowDocumentToBackendFormat(flowDocument),
+        ...extractFlowAttrs(flowDocument),
+        ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+        ...(application.appName ? { appName: application.appName } : {}),
+      },
+    });
+  }
+}
+
+export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArtifactService {
+  const applicationId = normalizeString(env.LOCODE_APPLICATION_ID);
+  if (!applicationId) throw new Error('LOCODE_APPLICATION_ID is required.');
+  return new LocodeArtifactService({
+    applicationId,
+    baseUrl: normalizeString(env.LOCODE_BASE_URL),
+    apiPrefix: normalizeString(env.LOCODE_API_PREFIX),
+    authToken: normalizeString(env.LOCODE_AUTH_TOKEN),
+  });
+}
+
+function validateArtifactInput(
+  artifact: LocodeArtifactInput,
+  artifactIndex: number,
+): LocodeArtifactValidationIssue[] {
+  const issues: LocodeArtifactValidationIssue[] = [];
+  if (!['page', 'mobile', 'api', 'flow'].includes(artifact.fileType)) {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      message: 'fileType must be page, mobile, api, or flow.',
+    });
+  }
+  if (!isRecord(artifact.content)) {
+    issues.push({ artifactIndex, severity: 'error', message: 'content must be a JSON object.' });
+    return issues;
+  }
+  const id = artifactIdFromContent(artifact);
+  const name = artifactNameFromContent(artifact) ?? artifact.name;
+  if (!id && !artifact.fileId) {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      message: 'artifact content.id or fileId is required.',
+    });
+  }
+  if (!name) {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      message: 'artifact name or content.name is required.',
+    });
+  }
+  if (artifact.fileType === 'api' && artifact.content.type !== 'api-gateway') {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      message: 'api artifact content.type must be api-gateway.',
+    });
+  }
+  if (artifact.fileType === 'flow' && !isFlowDocumentSchema(artifact.content)) {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      message: 'flow artifact must be a workflow-flow document.',
+    });
+  }
+  if (
+    (artifact.fileType === 'page' || artifact.fileType === 'mobile') &&
+    !isRecord(artifact.content.body)
+  ) {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      message: 'page/mobile artifact content.body is required.',
+    });
+  }
+  return issues;
+}
+
+function normalizeModuleInfo(value: unknown): LocodeModuleInfo | null {
+  if (!isRecord(value)) return null;
+  const moduleId = firstString(value, ['moduleId']);
+  const applicationId = firstString(value, ['applicationId']);
+  const moduleName = firstString(value, ['moduleName']);
+  if (!moduleId || !applicationId || !moduleName) return null;
+  return {
+    moduleId,
+    applicationId,
+    moduleName,
+    ...(firstString(value, ['preModuleId'])
+      ? { preModuleId: firstString(value, ['preModuleId']) }
+      : {}),
+    ...(firstString(value, ['moduleType'])
+      ? { moduleType: firstString(value, ['moduleType']) }
+      : {}),
+    ...(firstNumber(value, ['orderInd']) !== undefined
+      ? { orderInd: firstNumber(value, ['orderInd']) }
+      : {}),
+    ...(firstString(value, ['topUnit']) ? { topUnit: firstString(value, ['topUnit']) } : {}),
+    raw: value,
+  };
+}
+
+function normalizePageRef(
+  value: Record<string, unknown>,
+  module: LocodeModuleInfo,
+): LocodeArtifactRef | null {
+  const fileId = firstString(value, ['pageId']);
+  const name = firstString(value, ['pageName']);
+  if (!fileId || !name) return null;
+  return {
+    fileId,
+    fileType: 'page',
+    name,
+    moduleId: module.moduleId,
+    path: `${module.moduleName}/${name}.page.json`,
+    raw: value,
+  };
+}
+
+function normalizeApiRef(
+  value: Record<string, unknown>,
+  module: LocodeModuleInfo,
+): LocodeArtifactRef | null {
+  const fileId = firstString(value, ['optApiId']);
+  const name = firstString(value, ['optName']);
+  if (!fileId || !name) return null;
+  return {
+    fileId,
+    fileType: 'api',
+    name,
+    moduleId: module.moduleId,
+    path: `${module.moduleName}/${name}.api.json`,
+    ...(firstString(value, ['routeUrl']) ? { routeUrl: firstString(value, ['routeUrl']) } : {}),
+    raw: value,
+  };
+}
+
+function normalizeFlowRef(
+  value: Record<string, unknown>,
+  module: LocodeModuleInfo,
+): LocodeArtifactRef | null {
+  const fileId = firstString(value, ['flowCode']);
+  const name = firstString(value, ['flowName']);
+  if (!fileId || !name) return null;
+  return {
+    fileId,
+    fileType: 'flow',
+    name,
+    moduleId: module.moduleId,
+    path: `${module.moduleName}/${name}.flow.json`,
+    raw: value,
+  };
+}
+
+function extractTotalRows(payload: unknown): number | undefined {
+  if (!isRecord(payload)) return undefined;
+  const pageDesc = isRecord(payload.pageDesc) ? payload.pageDesc : undefined;
+  return (
+    firstNumber(payload, ['totalRows', 'total', 'count']) ??
+    firstNumber(pageDesc, ['totalRows', 'total', 'count'])
+  );
+}
+
+function artifactIdFromContent(artifact: LocodeArtifactInput): string | undefined {
+  return firstString(artifact.content, ['id']);
+}
+
+function artifactNameFromContent(artifact: LocodeArtifactInput): string | undefined {
+  if (artifact.fileType === 'flow') {
+    const attrs = isRecord(artifact.content.attrs) ? artifact.content.attrs : undefined;
+    return firstString(artifact.content, ['name']) ?? firstString(attrs, ['flowName']);
+  }
+  return firstString(artifact.content, ['name']);
+}
+
+function nameFromPath(path: string | undefined): string | undefined {
+  return basename(path)
+    ?.replace(/\.(?:page|mobile|api|flow)\.json$/i, '')
+    .replace(/\.json$/i, '');
+}
+
+function defaultModuleId(applicationId: string, fileType: LocodeArtifactType): string {
+  return fileType === 'flow'
+    ? getLocodeFlowModuleId(applicationId)
+    : getLocodeFileModuleId(applicationId);
+}
+
+function stageSummary(
+  item: StagedArtifact,
+  artifactIndex: number,
+): LocodeStageResult['artifacts'][number] {
+  return {
+    artifactIndex,
+    fileType: item.input.fileType,
+    fileId: item.fileId,
+    name: item.name,
+    moduleId: item.moduleId,
+    operation: item.operation,
+    ...(item.input.path ? { path: item.input.path } : {}),
+  };
+}
+
+function createShortId(): string {
+  return Math.random().toString(16).slice(2, 10).padEnd(8, '0').slice(0, 8);
+}

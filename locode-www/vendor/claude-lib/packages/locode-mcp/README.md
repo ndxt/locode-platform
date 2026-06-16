@@ -1,0 +1,55 @@
+# Locode MCP
+
+Locode MCP exposes live Locode backend context and draft IO to external Codex clients. It does not
+generate page/API/flow JSON by itself; Codex should still load the `locode`, `locode-page`,
+`locode-api`, and `locode-flow` skills, then use these tools for context, validation, staging, and
+confirmed draft commits.
+
+## Environment
+
+- `LOCODE_BASE_URL`: Locode host, such as `http://localhost:5173` or the deployed shell origin.
+- `LOCODE_API_PREFIX`: Backend API prefix. Defaults to `/apis/locode`.
+- `LOCODE_AUTH_TOKEN`: Existing Locode `x-auth-token`.
+- `LOCODE_APPLICATION_ID`: Current application id.
+
+## Run
+
+Build the package first:
+
+```bash
+pnpm --filter @local/claude-code-agent-locode-mcp build
+```
+
+Then point the MCP client command to the package bin wrapper:
+
+```bash
+locode-mcp-server
+```
+
+For local Codex configuration, this is usually more stable as an explicit `node` command:
+
+```toml
+[mcp_servers.locode]
+command = "node"
+args = ["C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\bin\\locode-mcp-server.mjs"]
+cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"
+startup_timeout_sec = 20
+tool_timeout_sec = 120
+default_tools_approval_mode = "prompt"
+
+[mcp_servers.locode.env]
+LOCODE_BASE_URL = "http://localhost:5173"
+LOCODE_API_PREFIX = "/apis/locode"
+LOCODE_AUTH_TOKEN = "replace-with-x-auth-token"
+LOCODE_APPLICATION_ID = "replace-with-current-application-id"
+```
+
+The server runs over stdio and provides these tools:
+
+- `mcp__locode_context__get`
+- `mcp__locode_file__read`
+- `mcp__locode_artifact__validate`
+- `mcp__locode_artifact__stage`
+- `mcp__locode_artifact__commit`
+
+`commit` writes backend drafts only. It does not publish formal versions.

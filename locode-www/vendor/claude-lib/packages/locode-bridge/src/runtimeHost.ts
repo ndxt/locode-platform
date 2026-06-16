@@ -26,6 +26,14 @@ import {
   type ModelPricingMetadata,
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
+import {
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_FILE_READ_TOOL_NAME,
+  type LocodeArtifactService,
+} from '@local/claude-code-agent-locode-mcp';
+import { createLocodeArtifactRuntimeTools } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import { resolveAgentApiPath } from './agentApi.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
 import type { LocodeAgentContext } from './plugin.js';
@@ -59,6 +67,10 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   'LSP',
   LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+  LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_FILE_READ_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
 ]);
 
 export interface LocodeRuntimeHost {
@@ -89,6 +101,8 @@ export interface LocodeRuntimeHostOptions {
   metadata?: Record<string, unknown> | undefined;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
+  locodeArtifactService?: LocodeArtifactService | undefined;
+  refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
 }
 
@@ -136,6 +150,8 @@ export async function createLocodeRuntimeHost(
     toolRegistry: createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
       locodeMenuMcpTools: options.locodeMenuMcpTools,
+      locodeArtifactService: options.locodeArtifactService,
+      refreshWorkspace: options.refreshWorkspace,
       chatMode,
     }),
     adapters: {
@@ -228,6 +244,8 @@ export async function createLocodeRuntimeHost(
 type LocodeRuntimeToolRegistryOptions = {
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
+  locodeArtifactService?: LocodeArtifactService | undefined;
+  refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
   chatMode?: LocodeChatMode | undefined;
 };
 
@@ -243,6 +261,9 @@ export function createLocodeRuntimeToolRegistry(
         ...createToolPool(context),
         ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
+        ...createLocodeArtifactRuntimeTools(registryOptions.locodeArtifactService, {
+          refreshWorkspace: registryOptions.refreshWorkspace,
+        }),
       ];
       if (registryOptions.chatMode !== 'design') {
         return tools;
@@ -258,7 +279,13 @@ function isRuntimeToolRegistryOptions(
   if (!value) {
     return false;
   }
-  return 'locodeDatabaseMcpTools' in value || 'locodeMenuMcpTools' in value || 'chatMode' in value;
+  return (
+    'locodeDatabaseMcpTools' in value ||
+    'locodeMenuMcpTools' in value ||
+    'locodeArtifactService' in value ||
+    'refreshWorkspace' in value ||
+    'chatMode' in value
+  );
 }
 
 export async function runtimeAttachmentsFromFiles(

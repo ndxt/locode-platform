@@ -32,6 +32,24 @@ standard CRUD, and load detailed references only when the current task needs the
 8. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then
    validate according to the environment.
 
+## Live MCP Mode
+
+Use this mode when MCP tools named `mcp__locode_context__get`, `mcp__locode_file__read`,
+`mcp__locode_artifact__validate`, `mcp__locode_artifact__stage`, or
+`mcp__locode_artifact__commit` are available.
+
+1. Call `mcp__locode_context__get` before generating page/API/flow files so application, module,
+   current drafts, default module ids, and available Locode skills are grounded in live backend
+   state.
+2. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
+   generate JSON. The MCP server supplies context and draft IO; it does not replace skill-guided
+   generation.
+3. Call `mcp__locode_artifact__validate` on the generated page/API/flow JSON before staging.
+4. Call `mcp__locode_artifact__stage` only for validation-clean artifacts. Treat the returned
+   `stageId`, target module ids, operations, and file ids as the review summary.
+5. Call `mcp__locode_artifact__commit` only after the user confirms the staged artifacts. Commit
+   writes backend drafts only; it does not publish formal versions.
+
 ## Reference Router
 
 - Cross-file ownership, built-in capability boundaries, and page/API/menu relationships:
@@ -78,6 +96,8 @@ standard CRUD, and load detailed references only when the current task needs the
   `PageEmbed`.
 - Component ActionChains belong in `events`, including dotted nested event keys such as
   `events["rowSelection.onChange"]`; do not put callback chains under `props`.
+- In live MCP mode, do not bypass skills by asking MCP to generate the page/API/flow. Generate with
+  skills, then use MCP only for backend context, read, validate, stage, and confirmed draft commit.
 
 ## Validation
 

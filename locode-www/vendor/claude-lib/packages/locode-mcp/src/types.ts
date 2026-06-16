@@ -1,0 +1,75 @@
+export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow';
+
+export interface LocodeApplicationInfo {
+  applicationId?: string;
+  appName?: string;
+  topUnit?: string;
+  tenantName?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeModuleInfo {
+  moduleId: string;
+  applicationId: string;
+  moduleName: string;
+  preModuleId?: string;
+  moduleType?: string;
+  orderInd?: number;
+  topUnit?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeArtifactRef {
+  fileId: string;
+  fileType: LocodeArtifactType;
+  name: string;
+  moduleId?: string;
+  path?: string;
+  routeUrl?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeArtifactInput {
+  fileType: LocodeArtifactType;
+  content: Record<string, unknown>;
+  fileId?: string;
+  name?: string;
+  moduleId?: string;
+  path?: string;
+}
+
+export interface LocodeArtifactValidationIssue {
+  artifactIndex: number;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface LocodeArtifactValidationResult {
+  ok: boolean;
+  issues: LocodeArtifactValidationIssue[];
+}
+
+export interface LocodeStageResult extends LocodeArtifactValidationResult {
+  stageId?: string;
+  artifacts: Array<{
+    artifactIndex: number;
+    fileType: LocodeArtifactType;
+    fileId: string;
+    name: string;
+    moduleId: string;
+    operation: 'create' | 'update';
+    path?: string;
+  }>;
+}
+
+export interface LocodeCommitResult {
+  stageId: string;
+  committed: Array<{
+    fileId: string;
+    fileType: LocodeArtifactType;
+    name: string;
+    moduleId: string;
+    operation: 'create' | 'update';
+    result: unknown;
+  }>;
+}

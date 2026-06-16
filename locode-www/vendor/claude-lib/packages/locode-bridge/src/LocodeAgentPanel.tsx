@@ -45,6 +45,7 @@ import {
   type WebUiEvent,
 } from '@local/claude-code-agent-web-ui';
 import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web';
+import { LocodeArtifactService } from '@local/claude-code-agent-locode-mcp';
 import {
   createLocodeWorkspaceAdapter,
   type LocodeWorkspaceAdapter,
@@ -114,6 +115,10 @@ const DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT =
 const DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT =
   `menuContextTools: design mode may use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} to read live ` +
   'menu context only; do not sync generated menus or write backend menu resources';
+const LOCODE_ARTIFACT_TOOL_PROMPT_HINT =
+  'artifactTools: use mcp__locode_context__get, mcp__locode_file__read, ' +
+  'mcp__locode_artifact__validate, mcp__locode_artifact__stage, and only after confirmation ' +
+  'mcp__locode_artifact__commit for page/api/flow backend drafts';
 const DEFAULT_CHAT_MODE: LocodeChatMode = 'assistant';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
@@ -126,6 +131,12 @@ const DOCUMENT_STREAM_MIN_DELTA_CHARS = 96;
 const DESIGN_PLAN_FILE_NAME_MAX_LENGTH = 64;
 
 type ThinkingEffort = 'low' | 'medium' | 'high';
+
+interface ImportMetaWithOptionalLocodeEnv extends ImportMeta {
+  env?: {
+    VITE_LOCODE_API_PREFIX?: string;
+  };
+}
 
 function debugAgentPreferences(message: string, details: Record<string, unknown>): void {
   if (typeof console === 'undefined' || !isLocodePersistenceDebugEnabled()) return;
@@ -159,6 +170,34 @@ function isLocodePersistenceDebugEnabled(): boolean {
   } catch {
     return false;
   }
+}
+
+function readLocodeAccessToken(): string | undefined {
+  if (typeof localStorage === 'undefined') return undefined;
+  try {
+    const cache = JSON.parse(localStorage.getItem('locode2_store') || '{}') as {
+      accessToken?: unknown;
+    };
+    return typeof cache.accessToken === 'string' && cache.accessToken.trim()
+      ? cache.accessToken.trim()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveBrowserLocodeApiPrefix(): string {
+  const configuredPrefix = (import.meta as ImportMetaWithOptionalLocodeEnv).env
+    ?.VITE_LOCODE_API_PREFIX;
+  if (configuredPrefix?.trim()) {
+    return configuredPrefix.trim();
+  }
+  if (typeof window === 'undefined') {
+    return '/apis/locode';
+  }
+  const hostname = window.location.hostname;
+  const devHost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  return devHost ? '/apis/locode' : '/locode/shenbi/api/locode';
 }
 
 interface AgentRuntimePreferences {
@@ -551,6 +590,22 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           optionsRef.current.refreshWorkspace?.();
           await refreshWorkspaceFiles();
         },
+      },
+      locodeArtifactService: locodeContext?.applicationId
+        ? new LocodeArtifactService({
+            applicationId: locodeContext.applicationId,
+            baseUrl:
+              typeof window !== 'undefined' && window.location?.origin
+                ? window.location.origin
+                : undefined,
+            apiPrefix: resolveBrowserLocodeApiPrefix(),
+            authToken: readLocodeAccessToken(),
+            credentials: 'include',
+          })
+        : undefined,
+      refreshWorkspace: async () => {
+        optionsRef.current.refreshWorkspace?.();
+        await refreshWorkspaceFiles();
       },
       allowAllPermissions: (request) =>
         shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
@@ -1812,6 +1867,7 @@ export function buildLocodePrompt(
         ? DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT
         : MENU_SYNC_TOOL_PROMPT_HINT
       : undefined,
+    locode?.applicationId ? LOCODE_ARTIFACT_TOOL_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
       ? designMode

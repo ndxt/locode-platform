@@ -15,6 +15,7 @@
     }
   },
   "dependencies": {
+    "@local/claude-code-agent-locode-mcp": "workspace:*",
     "@local/claude-code-agent-runtime": "workspace:*",
     "@local/claude-code-agent-web": "workspace:*",
     "@local/claude-code-agent-web-ui": "workspace:*",
@@ -33,8 +34,8 @@
     "typescript": "^5.7.3"
   },
   "scripts": {
-    "build": "pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json",
-    "type-check": "pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
+    "build": "pnpm --filter @local/claude-code-agent-locode-mcp build && pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json",
+    "type-check": "pnpm --filter @local/claude-code-agent-locode-mcp build && pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
     "check": "pnpm run type-check"
   }
 }
