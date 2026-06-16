@@ -133,11 +133,12 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
 
     if (hasFilesystem) {
       context.filesystem = {
-        createFile: (name, fileType, content, parentId) =>
-          filesystemRef.current!.createFile(name, fileType, content, parentId),
+        createFile: (name, fileType, content, parentId, createOptions) =>
+          filesystemRef.current!.createFile(name, fileType, content, parentId, createOptions),
         readFile: (fileId) => filesystemRef.current!.readFile(fileId),
         writeFile: (fileId, content) => filesystemRef.current!.writeFile(fileId, content),
-        deleteFile: (fileId) => filesystemRef.current!.deleteFile(fileId),
+        deleteFile: (fileId, deleteOptions) =>
+          filesystemRef.current!.deleteFile(fileId, deleteOptions),
         ...(hasFilesystemExecuteFile
           ? {
               executeFile: (fileId, request, executionOptions) =>

@@ -33,6 +33,22 @@ export function App() {
     notifyWarning: message.warning,
   });
   const resolvedTopUnit = previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+  const locodeDatabaseHost = useMemo(
+    () => ({
+      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(resolvedTopUnit !== undefined ? { topUnit: resolvedTopUnit } : {}),
+      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
+      ...(previewShellProps.resolvedTenantRole
+        ? { tenantRole: previewShellProps.resolvedTenantRole }
+        : {}),
+    }),
+    [
+      auth.state.user?.userCode,
+      previewShellProps.resolvedTenantRole,
+      projectBootstrap.projectId,
+      resolvedTopUnit,
+    ],
+  );
 
   useEffect(() => {
     const canonicalUrl = buildCanonicalProjectUrl(
@@ -91,14 +107,7 @@ export function App() {
       : {}),
     tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
     onSelectTenant: previewShellProps.onSelectTenant,
-    locodeDatabaseHost: {
-      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(resolvedTopUnit !== undefined ? { topUnit: resolvedTopUnit } : {}),
-      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
-      ...(previewShellProps.resolvedTenantRole
-        ? { tenantRole: previewShellProps.resolvedTenantRole }
-        : {}),
-    },
+    locodeDatabaseHost,
     documentsUrl: resolveDocumentsUrl(),
   } satisfies React.ComponentProps<typeof PreviewShellApp>;
 

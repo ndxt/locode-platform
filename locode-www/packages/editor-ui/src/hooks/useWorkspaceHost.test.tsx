@@ -1390,6 +1390,83 @@ describe('useWorkspaceHost', () => {
     expect(vfs.listTree).not.toHaveBeenCalled();
   });
 
+  it('filters agent runtime nodes out of the visible file tree', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+    vfs.listTree.mockResolvedValue([
+      {
+        id: 'agent-root',
+        name: '.agent-runtime',
+        type: 'directory',
+        parentId: null,
+        path: '/.agent-runtime',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'agent-session-1',
+        name: 'session_1',
+        type: 'file',
+        fileType: 'md',
+        parentId: 'agent-root',
+        path: '/.agent-runtime/plans/session_1.md',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'visible-plan',
+        name: '空白证管理模块开发计划',
+        type: 'file',
+        fileType: 'md',
+        parentId: null,
+        path: '/空白证管理模块开发计划.md',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.fsTree).toEqual([
+        expect.objectContaining({
+          id: 'visible-plan',
+          name: '空白证管理模块开发计划',
+        }),
+      ]);
+    });
+    expect(JSON.stringify(result.current.fsTree)).not.toContain('.agent-runtime');
+  });
+
   it('loads recycle bin files when the workspace VFS supports recycle operations', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

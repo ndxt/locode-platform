@@ -595,6 +595,63 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
+    expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
+      1,
+    );
+  });
+
+  it('skips shared manifest writes when only manifest timestamp would change', async () => {
+    const directoryNode: FSNodeMetadata = {
+      id: 'dir-attendance',
+      name: '考勤',
+      type: 'directory',
+      parentId: null,
+      path: '/考勤',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const { vfs } = createStatefulBaseVfs([directoryNode]);
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'dir-attendance',
+          type: 'directory',
+          name: '考勤',
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [],
+    };
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/app-1_files') {
+        return {
+          moduleId: 'app-1_files',
+          applicationId: 'app-1',
+          moduleName: '内部文件模块（勿删）',
+          moduleType: 'C',
+          isInToolbar: 'F',
+          moduleConfig: { locodeIde: { fileTree } },
+        };
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.rename('app-1', 'dir-attendance', '考勤');
+
+    expect(request.mock.calls.filter(([path]) => path === '/app/module')).toHaveLength(0);
+    expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
+      1,
+    );
   });
 
   it('uses a short hydrate cache for repeated shared file tree reads', async () => {
@@ -2837,6 +2894,26 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'db-1', content);
     expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('deletes db documents locally without syncing the shared file tree manifest', async () => {
+    ensureLocodeInternalModulesMock.mockClear();
+    const node = createDbNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ ok: true })) };
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.deleteFile('app-1', 'db-1');
+
+    expect(baseVfs.deleteFile).toHaveBeenCalledWith('app-1', 'db-1');
+    expect(removeLocodeDraftLinkMock).toHaveBeenCalledWith('app-1', 'db-1');
+    expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
   });
 

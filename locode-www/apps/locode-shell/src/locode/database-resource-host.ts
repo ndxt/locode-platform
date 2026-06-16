@@ -803,7 +803,9 @@ async function deleteLocalDatabaseAiContextFiles(
     .forEach((option) => fileIds.add(option.rawValue));
 
   await Promise.all(
-    Array.from(fileIds).map((fileId) => filesystem.deleteFile(fileId).catch(() => undefined)),
+    Array.from(fileIds).map((fileId) =>
+      filesystem.deleteFile(fileId, { suppressFileTreeRefresh: true }).catch(() => undefined),
+    ),
   );
 }
 

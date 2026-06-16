@@ -944,9 +944,32 @@ function PreviewShellAppContent({
       documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId)
         ?.kind !== 'workbench',
   });
+  const locodeHostApplicationId = locodeDatabaseHost?.applicationId;
+  const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
+  const locodeHostUserCode = locodeDatabaseHost?.userCode;
+  const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
+  const hasLocodeDatabaseHost = Boolean(locodeDatabaseHost);
+  const stableLocodeDatabaseHost = useMemo(
+    () =>
+      hasLocodeDatabaseHost
+        ? {
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+            ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
+          }
+        : undefined,
+    [
+      hasLocodeDatabaseHost,
+      locodeHostApplicationId,
+      locodeHostTenantRole,
+      locodeHostTopUnit,
+      locodeHostUserCode,
+    ],
+  );
   const locodeDatabaseApiClient = useMemo(
-    () => (locodeDatabaseHost ? new LocodeApiClient() : undefined),
-    [locodeDatabaseHost],
+    () => (stableLocodeDatabaseHost ? new LocodeApiClient() : undefined),
+    [stableLocodeDatabaseHost],
   );
   const locodeDatabaseApi = useMemo<LocodeDatabaseResourceApi | undefined>(
     () =>
@@ -966,13 +989,11 @@ function PreviewShellAppContent({
   );
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
-      locodeDatabaseHost
+      stableLocodeDatabaseHost
         ? {
-            ...(locodeDatabaseHost.applicationId
-              ? { applicationId: locodeDatabaseHost.applicationId }
-              : {}),
-            ...(locodeDatabaseHost.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
-            ...(locodeDatabaseHost.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             ...(workspaceState.filesystemService
               ? { filesystem: workspaceState.filesystemService }
               : {}),
@@ -984,23 +1005,24 @@ function PreviewShellAppContent({
         : undefined,
     [
       fileEditor.commands,
-      locodeDatabaseHost,
+      locodeHostApplicationId,
+      locodeHostTopUnit,
+      locodeHostUserCode,
+      stableLocodeDatabaseHost,
       workspacePersistence,
       workspaceState.filesystemService,
     ],
   );
   const locodeFlowCommandContext = useMemo<LocodeFlowCommandContext | undefined>(
     () =>
-      locodeDatabaseHost
+      stableLocodeDatabaseHost
         ? {
-            ...(locodeDatabaseHost.applicationId
-              ? { applicationId: locodeDatabaseHost.applicationId }
-              : {}),
-            ...(locodeDatabaseHost.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
-            ...(locodeDatabaseHost.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
           }
         : undefined,
-    [locodeDatabaseHost],
+    [locodeHostApplicationId, locodeHostTopUnit, locodeHostUserCode, stableLocodeDatabaseHost],
   );
   locodeDatabasePersistenceRef.current = {
     api: locodeDatabaseApi,
@@ -1013,7 +1035,7 @@ function PreviewShellAppContent({
         locodeDatabaseApi,
         locodeFlowApi,
         locodeFlowInstanceApi,
-        locodeDatabaseHost,
+        locodeDatabaseHost: stableLocodeDatabaseHost,
         locodeDatabaseCommandContext,
         locodeFlowCommandContext,
       }),
@@ -1022,7 +1044,7 @@ function PreviewShellAppContent({
       locodeDatabaseApi,
       locodeFlowApi,
       locodeFlowInstanceApi,
-      locodeDatabaseHost,
+      stableLocodeDatabaseHost,
       locodeDatabaseCommandContext,
       locodeFlowCommandContext,
     ],
@@ -1117,11 +1139,9 @@ function PreviewShellAppContent({
     ...(locodeDatabaseApiClient
       ? {
           backend: {
-            ...(locodeDatabaseHost?.applicationId
-              ? { applicationId: locodeDatabaseHost.applicationId }
-              : {}),
-            ...(locodeDatabaseHost?.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
-            ...(locodeDatabaseHost?.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             request: <T,>(
               path: string,
               requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
@@ -1136,7 +1156,7 @@ function PreviewShellAppContent({
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,
     vfs,
-    locode: locodeDatabaseHost,
+    locode: stableLocodeDatabaseHost,
     executeAppCommand,
     services,
     workspace: workspaceState,
@@ -1499,6 +1519,23 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     }
   }, [resolvedHostTopUnit]);
 
+  const locodeDatabaseHost = useMemo(
+    () => ({
+      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(resolvedHostTopUnit !== undefined ? { topUnit: resolvedHostTopUnit } : {}),
+      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
+      ...(previewShellProps.resolvedTenantRole
+        ? { tenantRole: previewShellProps.resolvedTenantRole }
+        : {}),
+    }),
+    [
+      auth.state.user?.userCode,
+      previewShellProps.resolvedTenantRole,
+      projectBootstrap.projectId,
+      resolvedHostTopUnit,
+    ],
+  );
+
   const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
   const previewProps = {
     workspaceId,
@@ -1531,14 +1568,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       : {}),
     tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
     onSelectTenant: previewShellProps.onSelectTenant,
-    locodeDatabaseHost: {
-      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(resolvedHostTopUnit !== undefined ? { topUnit: resolvedHostTopUnit } : {}),
-      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
-      ...(previewShellProps.resolvedTenantRole
-        ? { tenantRole: previewShellProps.resolvedTenantRole }
-        : {}),
-    },
+    locodeDatabaseHost,
   } satisfies PreviewShellAppProps;
 
   return (

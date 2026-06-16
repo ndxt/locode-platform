@@ -185,6 +185,47 @@ interface RemoteDraftVersion {
 const RECYCLE_PAGE_SIZE = 500;
 const SHARED_FILE_TREE_HYDRATE_TTL_MS = 1000;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
+const SYNCED_VFS_DEBUG_STORAGE_KEY = 'locode.debug.syncedVfs';
+
+let syncedVfsAdapterDebugSeq = 0;
+let syncedVfsFileModuleReadSeq = 0;
+let syncedVfsFileModuleWriteSeq = 0;
+
+function isSyncedVfsDebugEnabled(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    return (
+      searchParams.get('debugSyncedVfs') === '1' ||
+      searchParams.get('debugFiles') === '1' ||
+      window.localStorage.getItem(SYNCED_VFS_DEBUG_STORAGE_KEY) === '1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getSyncedVfsDebugStack(): string | undefined {
+  const stack = new Error().stack;
+  if (!stack) {
+    return undefined;
+  }
+  return stack.split('\n').slice(3, 12).join('\n');
+}
+
+function logSyncedVfsDebug(
+  event: string,
+  details: Record<string, unknown>,
+  options?: { stack?: boolean },
+): void {
+  if (!isSyncedVfsDebugEnabled()) {
+    return;
+  }
+  const payload = options?.stack ? { ...details, stack: getSyncedVfsDebugStack() } : details;
+  console.info(`[LocodeSyncedVfs] ${event}`, payload);
+}
 
 function normalizeNodePath(path: string | undefined): string {
   if (!path) {
@@ -737,6 +778,85 @@ function setSharedFileRemoteVersion(
   return changed ? { manifest: { ...manifest, nodes }, changed } : { manifest, changed };
 }
 
+function compareSharedFileTreeNodes(left: SharedFileTreeNode, right: SharedFileTreeNode): number {
+  return (
+    left.id.localeCompare(right.id) ||
+    left.type.localeCompare(right.type) ||
+    left.name.localeCompare(right.name)
+  );
+}
+
+function compareSharedFileTreeTombstones(
+  left: SharedFileTreeTombstone,
+  right: SharedFileTreeTombstone,
+): number {
+  return (
+    left.id.localeCompare(right.id) ||
+    (left.remoteId ?? '').localeCompare(right.remoteId ?? '') ||
+    (left.fileType ?? '').localeCompare(right.fileType ?? '')
+  );
+}
+
+function canonicalizeSharedFileTreeNode(node: SharedFileTreeNode): Record<string, unknown> {
+  if (node.type === 'directory') {
+    return stripUndefined({
+      id: node.id,
+      type: node.type,
+      name: node.name,
+      parentId: node.parentId,
+      sortOrder: node.sortOrder,
+      createdAt: node.createdAt,
+      updatedAt: node.updatedAt,
+    });
+  }
+  return stripUndefined({
+    id: node.id,
+    type: node.type,
+    fileType: node.fileType,
+    name: node.name,
+    parentId: node.parentId,
+    sortOrder: node.sortOrder,
+    remoteId: node.remoteId,
+    remoteModuleId: node.remoteModuleId,
+    createdAt: node.createdAt,
+    updatedAt: node.updatedAt,
+    lastUpdateTime: node.lastUpdateTime,
+    remoteUpdatedAt: node.remoteUpdatedAt,
+  });
+}
+
+function canonicalizeSharedFileTreeTombstone(
+  tombstone: SharedFileTreeTombstone,
+): Record<string, unknown> {
+  return stripUndefined({
+    id: tombstone.id,
+    remoteId: tombstone.remoteId,
+    fileType: tombstone.fileType,
+    deletedAt: tombstone.deletedAt,
+    deletedBy: tombstone.deletedBy,
+  });
+}
+
+function getSharedFileTreeManifestContentDigest(manifest: SharedFileTreeManifest): string {
+  return JSON.stringify({
+    version: manifest.version,
+    applicationId: manifest.applicationId,
+    nodes: [...manifest.nodes].sort(compareSharedFileTreeNodes).map(canonicalizeSharedFileTreeNode),
+    tombstones: [...manifest.tombstones]
+      .sort(compareSharedFileTreeTombstones)
+      .map(canonicalizeSharedFileTreeTombstone),
+  });
+}
+
+function isSameSharedFileTreeManifestContent(
+  left: SharedFileTreeManifest,
+  right: SharedFileTreeManifest,
+): boolean {
+  return (
+    getSharedFileTreeManifestContentDigest(left) === getSharedFileTreeManifestContentDigest(right)
+  );
+}
+
 function expandSharedDirectoryTombstones(
   manifest: SharedFileTreeManifest,
   tombstones: SharedFileTreeTombstone[],
@@ -905,6 +1025,8 @@ function isFlowNotFoundError(error: unknown): boolean {
 }
 
 export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
+  private readonly debugId = ++syncedVfsAdapterDebugSeq;
+
   private readonly baseVfs: VirtualFileSystemAdapter;
 
   private readonly client: LocodeApiClient;
@@ -924,12 +1046,31 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     this.client = options.client ?? new LocodeApiClient();
   }
 
+  private debug(
+    event: string,
+    details: Record<string, unknown> = {},
+    options?: { stack?: boolean },
+  ): void {
+    logSyncedVfsDebug(
+      event,
+      {
+        adapterId: this.debugId,
+        applicationId: this.options.applicationId,
+        ...details,
+      },
+      options,
+    );
+  }
+
   async initialize(projectId: string): Promise<void> {
+    this.debug('initialize:start', { projectId }, { stack: true });
     await this.baseVfs.initialize(projectId);
     await this.hydrateSharedFileTree(projectId, { force: true });
+    this.debug('initialize:done', { projectId });
   }
 
   async listTree(projectId: string): Promise<FSNodeMetadata[]> {
+    this.debug('listTree:start', { projectId }, { stack: true });
     await this.hydrateSharedFileTree(projectId);
     const nodes = await this.baseVfs.listTree(projectId);
     const visibleNodes = nodes.filter(
@@ -938,9 +1079,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         node.fileType !== 'db' ||
         !isLocodeDatabaseSnapshotFileName(node.name),
     );
-    return await Promise.all(
+    const decoratedNodes = await Promise.all(
       visibleNodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
     );
+    this.debug('listTree:done', {
+      projectId,
+      totalNodes: nodes.length,
+      visibleNodes: decoratedNodes.length,
+    });
+    return decoratedNodes;
   }
 
   async createFile(
@@ -987,7 +1134,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       } else {
         await this.syncFlowDraft(projectId, node, content, pendingLink);
       }
-      await this.syncSharedFileTreeFromLocal(projectId);
+      await this.syncSharedFileTreeFromLocal(projectId, [], `createFile:${fileType}:${name}`);
     }
     return node;
   }
@@ -1027,16 +1174,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.ensureFileModule();
     if (isPageSchemaFileType(node.fileType)) {
       await this.syncPageDraft(projectId, node, content, existingLink);
-      await this.syncSharedFileTreeFromLocal(projectId);
+      await this.syncSharedFileTreeFromLocal(
+        projectId,
+        [],
+        `writeFile:${node.fileType}:${node.name}`,
+      );
       return;
     }
     if (node.fileType === 'api') {
       await this.syncApiDraft(projectId, node, content, existingLink);
-      await this.syncSharedFileTreeFromLocal(projectId);
+      await this.syncSharedFileTreeFromLocal(
+        projectId,
+        [],
+        `writeFile:${node.fileType}:${node.name}`,
+      );
       return;
     }
     await this.syncFlowDraft(projectId, node, content, existingLink);
-    await this.syncSharedFileTreeFromLocal(projectId);
+    await this.syncSharedFileTreeFromLocal(
+      projectId,
+      [],
+      `writeFile:${node.fileType}:${node.name}`,
+    );
   }
 
   async deleteFile(projectId: string, fileId: string): Promise<void> {
@@ -1057,10 +1216,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     await this.baseVfs.deleteFile(projectId, fileId);
     await removeLocodeDraftLink(projectId, fileId);
-    if (isInternalRuntimeFile) {
+    if (
+      isInternalRuntimeFile ||
+      !node ||
+      node.type !== 'file' ||
+      !isSharedFileType(node.fileType)
+    ) {
       return;
     }
-    await this.syncSharedFileTreeFromLocal(projectId, tombstones);
+    await this.syncSharedFileTreeFromLocal(
+      projectId,
+      tombstones,
+      `deleteFile:${node?.type ?? 'missing'}:${node?.name ?? fileId}`,
+    );
   }
 
   async createDirectory(
@@ -1073,7 +1241,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isAgentRuntimeNode(node)) {
       return node;
     }
-    await this.syncSharedFileTreeFromLocal(projectId);
+    await this.syncSharedFileTreeFromLocal(projectId, [], `createDirectory:${name}`);
     return node;
   }
 
@@ -1088,7 +1256,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isInternalRuntimeDelete) {
       return;
     }
-    await this.syncSharedFileTreeFromLocal(projectId, tombstones);
+    await this.syncSharedFileTreeFromLocal(projectId, tombstones, `deleteDirectory:${dirId}`);
   }
 
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
@@ -1102,7 +1270,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         renamedNode.fileType !== 'api' &&
         renamedNode.fileType !== 'flow')
     ) {
-      await this.syncSharedFileTreeFromLocal(projectId);
+      await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
       return renamedNode;
     }
 
@@ -1115,12 +1283,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.syncApiDraft(projectId, renamedNode, content, existingLink);
     } else {
       if (getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)) {
-        await this.syncSharedFileTreeFromLocal(projectId);
+        await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
         return renamedNode;
       }
       await this.syncFlowDraft(projectId, renamedNode, content, existingLink);
     }
-    await this.syncSharedFileTreeFromLocal(projectId);
+    await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
     return renamedNode;
   }
 
@@ -1134,7 +1302,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isAgentRuntimeNode(node)) {
       return node;
     }
-    await this.syncSharedFileTreeFromLocal(projectId);
+    await this.syncSharedFileTreeFromLocal(
+      projectId,
+      [],
+      `move:${nodeId}->${newParentId ?? 'root'}`,
+    );
     return node;
   }
 
@@ -1295,24 +1467,34 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     options: { force?: boolean } = {},
   ): Promise<void> {
     if (!options.force && this.isSharedFileTreeHydrateFresh(projectId)) {
+      this.debug('hydrate:skip-fresh', { projectId });
       return;
     }
     if (!this.hydratePromise) {
+      this.debug('hydrate:start', { projectId, force: options.force === true }, { stack: true });
       this.hydratePromise = this.hydrateSharedFileTreeOnce(projectId)
         .then(() => {
           this.markSharedFileTreeHydrated(projectId);
+          this.debug('hydrate:done', { projectId });
         })
-        .catch(() => undefined)
+        .catch((error) => {
+          this.debug('hydrate:error', {
+            projectId,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        })
         .finally(() => {
           this.hydratePromise = null;
         });
+    } else {
+      this.debug('hydrate:join-inflight', { projectId, force: options.force === true });
     }
     await this.hydratePromise;
   }
 
   private async hydrateSharedFileTreeOnce(projectId: string): Promise<void> {
     await this.ensureFileModule();
-    const moduleInfo = await this.fetchFileModuleInfo();
+    const moduleInfo = await this.fetchFileModuleInfo('hydrateSharedFileTreeOnce', projectId);
     const { manifest, exists } = extractSharedFileTreeModuleState(
       moduleInfo,
       this.options.applicationId,
@@ -1323,7 +1505,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         return;
       }
       const result = await this.bootstrapInitialSharedFileTree(projectId, manifest);
-      await this.writeSharedFileTreeManifest(result.manifest);
+      await this.writeSharedFileTreeManifest(result.manifest, moduleInfo);
       this.hydratedManifestUpdatedAtByProject.set(projectId, result.manifest.updatedAt);
       this.orphanRepairDoneProjectIds.add(projectId);
       return;
@@ -1336,7 +1518,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       : undefined;
     const result = await this.reconcileSharedFileTree(projectId, manifest, { remoteDrafts });
     if (result.changed) {
-      await this.writeSharedFileTreeManifest(result.manifest);
+      await this.writeSharedFileTreeManifest(result.manifest, moduleInfo);
       this.hydratedManifestUpdatedAtByProject.set(projectId, result.manifest.updatedAt);
       return;
     }
@@ -1360,15 +1542,44 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     });
   }
 
-  private async fetchFileModuleInfo(): Promise<Record<string, unknown>> {
+  private async fetchFileModuleInfo(
+    reason = 'unknown',
+    projectId?: string,
+  ): Promise<Record<string, unknown>> {
+    const requestId = ++syncedVfsFileModuleReadSeq;
+    this.debug(
+      'file-module:get:start',
+      {
+        requestId,
+        reason,
+        ...(projectId ? { projectId } : {}),
+        moduleId: getLocodeFileModuleId(this.options.applicationId),
+      },
+      { stack: true },
+    );
     const moduleInfo = await this.client.request<unknown>(
       `/app/module/${getLocodeFileModuleId(this.options.applicationId)}`,
     );
+    this.debug('file-module:get:done', {
+      requestId,
+      reason,
+      ...(projectId ? { projectId } : {}),
+      moduleId: isRecord(moduleInfo) ? moduleInfo.moduleId : undefined,
+      hasFileTree:
+        isRecord(moduleInfo) &&
+        isRecord(parseOptionalJsonRecord(moduleInfo.moduleConfig)?.locodeIde) &&
+        parseOptionalJsonRecord(parseOptionalJsonRecord(moduleInfo.moduleConfig)?.locodeIde)
+          ?.fileTree !== undefined,
+    });
     return isRecord(moduleInfo) ? moduleInfo : {};
   }
 
-  private async writeSharedFileTreeManifest(manifest: SharedFileTreeManifest): Promise<void> {
-    const moduleInfo = await this.fetchFileModuleInfo();
+  private async writeSharedFileTreeManifest(
+    manifest: SharedFileTreeManifest,
+    moduleInfoInput?: Record<string, unknown>,
+  ): Promise<void> {
+    const moduleInfo =
+      moduleInfoInput ?? (await this.fetchFileModuleInfo('writeSharedFileTreeManifest:fallback'));
     const moduleConfig = mergeSharedFileTreeModuleConfig(moduleInfo, manifest);
     const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
     const body: Record<string, unknown> = {
@@ -1381,18 +1592,46 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       isInToolbar: firstString(moduleInfo, ['isInToolbar']) ?? 'F',
       moduleConfig,
     };
+    const requestId = ++syncedVfsFileModuleWriteSeq;
+    this.debug(
+      'file-module:put:start',
+      {
+        requestId,
+        moduleId: fileModuleId,
+        reusedModuleInfo: Boolean(moduleInfoInput),
+        nodes: manifest.nodes.length,
+        tombstones: manifest.tombstones.length,
+        manifestUpdatedAt: manifest.updatedAt,
+      },
+      { stack: true },
+    );
     await this.client.request('/app/module', {
       method: 'PUT',
       body,
+    });
+    this.debug('file-module:put:done', {
+      requestId,
+      moduleId: fileModuleId,
+      nodes: manifest.nodes.length,
+      tombstones: manifest.tombstones.length,
     });
   }
 
   private async syncSharedFileTreeFromLocal(
     projectId: string,
     tombstones: SharedFileTreeTombstone[] = [],
+    reason = 'unknown',
   ): Promise<void> {
+    this.debug(
+      'shared-tree:sync-from-local:start',
+      { projectId, reason, tombstones: tombstones.length },
+      { stack: true },
+    );
     await this.ensureFileModule();
-    const moduleInfo = await this.fetchFileModuleInfo();
+    const moduleInfo = await this.fetchFileModuleInfo(
+      `syncSharedFileTreeFromLocal:${reason}`,
+      projectId,
+    );
     const existingManifest = extractSharedFileTreeManifest(
       moduleInfo,
       this.options.applicationId,
@@ -1403,7 +1642,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       existingManifest,
       tombstones,
     );
-    await this.writeSharedFileTreeManifest(manifest);
+    if (isSameSharedFileTreeManifestContent(existingManifest, manifest)) {
+      this.debug('shared-tree:sync-from-local:skip-same-content', {
+        projectId,
+        reason,
+        existingUpdatedAt: existingManifest.updatedAt,
+        nextUpdatedAt: manifest.updatedAt,
+        nodes: manifest.nodes.length,
+        tombstones: manifest.tombstones.length,
+      });
+      this.hydratedManifestUpdatedAtByProject.set(projectId, existingManifest.updatedAt);
+      this.markSharedFileTreeHydrated(projectId);
+      return;
+    }
+    this.debug('shared-tree:sync-from-local:write', {
+      projectId,
+      reason,
+      existingUpdatedAt: existingManifest.updatedAt,
+      nextUpdatedAt: manifest.updatedAt,
+      nodes: manifest.nodes.length,
+      tombstones: manifest.tombstones.length,
+    });
+    await this.writeSharedFileTreeManifest(manifest, moduleInfo);
     this.hydratedManifestUpdatedAtByProject.set(projectId, manifest.updatedAt);
     this.markSharedFileTreeHydrated(projectId);
   }

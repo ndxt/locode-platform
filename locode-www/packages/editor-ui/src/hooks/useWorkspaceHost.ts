@@ -478,7 +478,9 @@ export function useWorkspaceHost({
         .listTree(activeProjectId)
         .then((nodes) => {
           if (fsTreeRefreshGenerationRef.current === generation) {
-            setFsTree(buildFSTree(nodes));
+            setFsTree(
+              buildFSTree(nodes.filter((node) => !shouldSuppressFileTreeRefreshForNode(node))),
+            );
           }
         })
         .finally(() => {

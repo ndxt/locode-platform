@@ -114,4 +114,43 @@ describe('usePluginContext', () => {
 
     expect(result.current.backend?.applicationId).toBe('app-2');
   });
+
+  it('filesystem create/delete options 会透传到宿主实现', async () => {
+    const createFile = vi.fn(async () => 'file-1');
+    const deleteFile = vi.fn(async () => undefined);
+    const { result } = renderHook(() =>
+      usePluginContext({
+        schema: createSchema('initial'),
+        selectedNode: undefined,
+        selectedNodeId: undefined,
+        replaceSchema: vi.fn(),
+        patchSelectedNode: {},
+        executeCommand: vi.fn(),
+        filesystem: {
+          createFile,
+          readFile: vi.fn(async () => ({})),
+          writeFile: vi.fn(async () => undefined),
+          deleteFile,
+        },
+      }),
+    );
+
+    await expect(
+      result.current.filesystem?.createFile?.('__hidden', 'db', {}, undefined, {
+        id: 'hidden-id',
+        suppressFileTreeRefresh: true,
+      }),
+    ).resolves.toBe('file-1');
+    await result.current.filesystem?.deleteFile?.('hidden-id', {
+      suppressFileTreeRefresh: true,
+    });
+
+    expect(createFile).toHaveBeenCalledWith('__hidden', 'db', {}, undefined, {
+      id: 'hidden-id',
+      suppressFileTreeRefresh: true,
+    });
+    expect(deleteFile).toHaveBeenCalledWith('hidden-id', {
+      suppressFileTreeRefresh: true,
+    });
+  });
 });
