@@ -108,6 +108,16 @@ function getProjectInitialStyle(name: string): React.CSSProperties {
   );
 }
 
+export const titleBarBrowserApi = {
+  reloadCurrentPage(): void {
+    try {
+      window.location.reload();
+    } catch {
+      // jsdom throws "Not implemented: navigation" in tests.
+    }
+  },
+};
+
 interface TitleBarProps {
   theme: ThemeMode;
   onToggleTheme: (theme: ThemeMode) => void;
@@ -140,6 +150,8 @@ interface TitleBarProps {
   isMaximized: boolean;
   onToggleMaximize: () => void;
   onOpenCommandPalette?: () => void;
+  showContextInfo?: boolean | undefined;
+  showWorkbenchControls?: boolean | undefined;
   title?: string | undefined;
   subtitle?: string | undefined;
   tenantName?: string | undefined;
@@ -203,6 +215,8 @@ export function TitleBar({
   isMaximized,
   onToggleMaximize,
   onOpenCommandPalette,
+  showContextInfo = true,
+  showWorkbenchControls = true,
   title,
   subtitle,
   tenantName,
@@ -403,7 +417,14 @@ export function TitleBar({
                             }`}
                             onClick={() => {
                               if (!isActive && onSelectTenant) {
-                                void onSelectTenant(tenant.topUnit);
+                                void (async () => {
+                                  try {
+                                    await onSelectTenant(tenant.topUnit);
+                                    titleBarBrowserApi.reloadCurrentPage();
+                                  } catch {
+                                    // The host callback owns user-facing error handling.
+                                  }
+                                })();
                               }
                               setIsProjectDropdownOpen(false);
                             }}
@@ -616,252 +637,262 @@ export function TitleBar({
             )}
           </div>
 
-          {branches && branches.length > 0 && onBranchChange ? (
-            <div className="relative flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-pointer text-text-secondary">
-              <GitBranch size={14} className="opacity-70 stroke-[1.5]" />
-              <select
-                className="appearance-none bg-transparent cursor-pointer outline-none text-[13px] font-medium z-10 pr-1"
-                value={subtitle ?? ''}
-                onChange={(e) => onBranchChange(e.target.value)}
-              >
-                {branches.map((b) => (
-                  <option key={b} value={b} className="bg-bg-panel text-text-primary">
-                    {b}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={14}
-                className="opacity-50 stroke-[1.5] -ml-1 z-0 pointer-events-none"
-              />
-            </div>
-          ) : !isTenantSwitcher && tenantLabel ? (
-            <div
-              className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default"
-              title={tenantLabel}
-            >
-              <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
-              <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
-            </div>
-          ) : subtitle ? (
-            <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
-              <GitBranch size={14} className="opacity-70 stroke-[1.5]" />
-              <span className="leading-none mt-[1px]">{subtitle}</span>
-            </div>
-          ) : isTenantSwitcher ? null : (
-            <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
-              <Monitor size={14} className="opacity-70 stroke-[1.5]" />
-              <span className="leading-none mt-[1px]">{t('titleBar.localProject')}</span>
-            </div>
-          )}
-          {gitlabUrl && (
-            <FloatingTooltip label={t('titleBar.openGitLab')}>
-              {(tooltipProps) => (
-                <a
-                  href={gitlabUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={t('titleBar.openGitLab')}
-                  aria-describedby={tooltipProps['aria-describedby']}
-                  onFocus={tooltipProps.onFocus}
-                  onBlur={tooltipProps.onBlur}
-                  onMouseEnter={tooltipProps.onMouseEnter}
-                  onMouseLeave={tooltipProps.onMouseLeave}
-                  className="text-text-secondary hover:text-text-primary transition-colors"
+          {showContextInfo ? (
+            <>
+              {branches && branches.length > 0 && onBranchChange ? (
+                <div className="relative flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-pointer text-text-secondary">
+                  <GitBranch size={14} className="opacity-70 stroke-[1.5]" />
+                  <select
+                    className="appearance-none bg-transparent cursor-pointer outline-none text-[13px] font-medium z-10 pr-1"
+                    value={subtitle ?? ''}
+                    onChange={(e) => onBranchChange(e.target.value)}
+                  >
+                    {branches.map((b) => (
+                      <option key={b} value={b} className="bg-bg-panel text-text-primary">
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={14}
+                    className="opacity-50 stroke-[1.5] -ml-1 z-0 pointer-events-none"
+                  />
+                </div>
+              ) : !isTenantSwitcher && tenantLabel ? (
+                <div
+                  className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default"
+                  title={tenantLabel}
                 >
-                  <ExternalLink size={12} />
-                </a>
+                  <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
+                  <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
+                </div>
+              ) : subtitle ? (
+                <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
+                  <GitBranch size={14} className="opacity-70 stroke-[1.5]" />
+                  <span className="leading-none mt-[1px]">{subtitle}</span>
+                </div>
+              ) : isTenantSwitcher ? null : (
+                <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
+                  <Monitor size={14} className="opacity-70 stroke-[1.5]" />
+                  <span className="leading-none mt-[1px]">{t('titleBar.localProject')}</span>
+                </div>
               )}
-            </FloatingTooltip>
-          )}
+              {gitlabUrl && (
+                <FloatingTooltip label={t('titleBar.openGitLab')}>
+                  {(tooltipProps) => (
+                    <a
+                      href={gitlabUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t('titleBar.openGitLab')}
+                      aria-describedby={tooltipProps['aria-describedby']}
+                      onFocus={tooltipProps.onFocus}
+                      onBlur={tooltipProps.onBlur}
+                      onMouseEnter={tooltipProps.onMouseEnter}
+                      onMouseLeave={tooltipProps.onMouseLeave}
+                      className="text-text-secondary hover:text-text-primary transition-colors"
+                    >
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
+                </FloatingTooltip>
+              )}
+            </>
+          ) : null}
         </div>
       </div>
 
       <div className="flex-1 text-center text-[11px] text-text-secondary font-medium"></div>
 
       <div className="flex items-center gap-2 relative">
-        <div className="flex items-center gap-1 bg-bg-panel border border-border-ide rounded p-0.5 mr-2">
-          <TooltipButton
-            label={t('titleBar.toggleSidebar')}
-            onClick={onToggleSidebar}
-            className={`p-1 rounded transition-colors ${showSidebar ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
-          >
-            <PanelLeft size={14} />
-          </TooltipButton>
-          {onToggleFileContextPanel ? (
+        {showWorkbenchControls ? (
+          <div className="flex items-center gap-1 bg-bg-panel border border-border-ide rounded p-0.5 mr-2">
             <TooltipButton
-              label={fileContextPanelLabel}
-              onClick={onToggleFileContextPanel}
-              disabled={!canUseFileContextPanelToggle}
-              className={`p-1 rounded transition-colors ${
-                !canUseFileContextPanelToggle
-                  ? 'cursor-not-allowed text-text-secondary opacity-40'
-                  : showFileContextPanel
-                    ? 'bg-bg-activity-bar text-primary'
-                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'
-              }`}
-              aria-pressed={canToggleFileContextPanel ? showFileContextPanel : undefined}
+              label={t('titleBar.toggleSidebar')}
+              onClick={onToggleSidebar}
+              className={`p-1 rounded transition-colors ${showSidebar ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
             >
-              <FileContextPanelIcon size={14} />
+              <PanelLeft size={14} />
             </TooltipButton>
-          ) : null}
-          <TooltipButton
-            label={t('titleBar.toggleConsole')}
-            onClick={onToggleConsole}
-            disabled={!canToggleConsole}
-            className={`p-1 rounded transition-colors ${consoleToggleClassName}`}
-          >
-            <PanelBottom size={14} />
-          </TooltipButton>
-          <TooltipButton
-            label={t('titleBar.toggleInspector')}
-            onClick={onToggleInspector}
-            disabled={!canToggleInspector}
-            className={`p-1 rounded transition-colors ${inspectorToggleClassName}`}
-          >
-            <PanelRight size={14} />
-          </TooltipButton>
-          {assistantPanelButtons.length > 0 ? (
-            <>
-              {assistantPanelButtons.map((panel) => {
-                const isActive = showAssistantPanel && activeAuxiliaryPanelId === panel.id;
-                const activeClasses =
-                  panel.activeColorClassName ?? 'bg-bg-activity-bar text-primary';
-                const inactiveClasses =
-                  panel.inactiveColorClassName ??
-                  'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar';
-                const Icon = panel.icon;
-                const panelLabel = panel.title ?? panel.label;
-                return (
-                  <TooltipButton
-                    key={panel.id}
-                    label={panelLabel}
-                    onClick={() => onToggleAssistantPanel(panel.id)}
-                    className={`p-1 rounded transition-colors ${isActive ? activeClasses : inactiveClasses}`}
-                    style={isActive ? panel.activeStyle : panel.inactiveStyle}
-                  >
-                    <Icon size={14} />
-                  </TooltipButton>
-                );
-              })}
-            </>
-          ) : (
+            {onToggleFileContextPanel ? (
+              <TooltipButton
+                label={fileContextPanelLabel}
+                onClick={onToggleFileContextPanel}
+                disabled={!canUseFileContextPanelToggle}
+                className={`p-1 rounded transition-colors ${
+                  !canUseFileContextPanelToggle
+                    ? 'cursor-not-allowed text-text-secondary opacity-40'
+                    : showFileContextPanel
+                      ? 'bg-bg-activity-bar text-primary'
+                      : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'
+                }`}
+                aria-pressed={canToggleFileContextPanel ? showFileContextPanel : undefined}
+              >
+                <FileContextPanelIcon size={14} />
+              </TooltipButton>
+            ) : null}
             <TooltipButton
-              label={t('titleBar.toggleAssistantPanel')}
-              onClick={() => onToggleAssistantPanel('')}
-              className={`p-1 rounded transition-colors ${showAssistantPanel ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
+              label={t('titleBar.toggleConsole')}
+              onClick={onToggleConsole}
+              disabled={!canToggleConsole}
+              className={`p-1 rounded transition-colors ${consoleToggleClassName}`}
             >
-              <Sparkles size={14} />
+              <PanelBottom size={14} />
             </TooltipButton>
-          )}
-          <div className="w-[1px] h-3 bg-border-ide mx-0.5" />
-          <TooltipButton
-            label={t('titleBar.openCommandPalette')}
-            onClick={onOpenCommandPalette}
-            className="p-1 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
-          >
-            <Search size={14} />
-          </TooltipButton>
-        </div>
-
-        <TooltipButton
-          label={maximizeLabel}
-          onClick={onToggleMaximize}
-          className={`p-1.5 rounded transition-colors ${isMaximized ? 'bg-bg-panel text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'}`}
-        >
-          {isMaximized ? <Minimize size={16} /> : <Maximize size={16} />}
-        </TooltipButton>
-
-        {onOpenDocuments || documentsUrl ? (
-          <TooltipButton
-            label={t('titleBar.openDocuments')}
-            onClick={handleOpenDocuments}
-            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
-          >
-            <CircleHelp size={16} />
-          </TooltipButton>
+            <TooltipButton
+              label={t('titleBar.toggleInspector')}
+              onClick={onToggleInspector}
+              disabled={!canToggleInspector}
+              className={`p-1 rounded transition-colors ${inspectorToggleClassName}`}
+            >
+              <PanelRight size={14} />
+            </TooltipButton>
+            {assistantPanelButtons.length > 0 ? (
+              <>
+                {assistantPanelButtons.map((panel) => {
+                  const isActive = showAssistantPanel && activeAuxiliaryPanelId === panel.id;
+                  const activeClasses =
+                    panel.activeColorClassName ?? 'bg-bg-activity-bar text-primary';
+                  const inactiveClasses =
+                    panel.inactiveColorClassName ??
+                    'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar';
+                  const Icon = panel.icon;
+                  const panelLabel = panel.title ?? panel.label;
+                  return (
+                    <TooltipButton
+                      key={panel.id}
+                      label={panelLabel}
+                      onClick={() => onToggleAssistantPanel(panel.id)}
+                      className={`p-1 rounded transition-colors ${isActive ? activeClasses : inactiveClasses}`}
+                      style={isActive ? panel.activeStyle : panel.inactiveStyle}
+                    >
+                      <Icon size={14} />
+                    </TooltipButton>
+                  );
+                })}
+              </>
+            ) : (
+              <TooltipButton
+                label={t('titleBar.toggleAssistantPanel')}
+                onClick={() => onToggleAssistantPanel('')}
+                className={`p-1 rounded transition-colors ${showAssistantPanel ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
+              >
+                <Sparkles size={14} />
+              </TooltipButton>
+            )}
+            <div className="w-[1px] h-3 bg-border-ide mx-0.5" />
+            <TooltipButton
+              label={t('titleBar.openCommandPalette')}
+              onClick={onOpenCommandPalette}
+              className="p-1 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+            >
+              <Search size={14} />
+            </TooltipButton>
+          </div>
         ) : null}
 
-        {onClearLocalDatabases ? (
-          <TooltipButton
-            label={t('titleBar.clearLocalDatabases')}
-            onClick={onClearLocalDatabases}
-            className="p-1.5 rounded transition-colors text-red-400 hover:text-red-300 hover:bg-red-500/12"
-          >
-            <Skull size={16} />
-          </TooltipButton>
+        {showWorkbenchControls ? (
+          <>
+            <TooltipButton
+              label={maximizeLabel}
+              onClick={onToggleMaximize}
+              className={`p-1.5 rounded transition-colors ${isMaximized ? 'bg-bg-panel text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'}`}
+            >
+              {isMaximized ? <Minimize size={16} /> : <Maximize size={16} />}
+            </TooltipButton>
+
+            {onOpenDocuments || documentsUrl ? (
+              <TooltipButton
+                label={t('titleBar.openDocuments')}
+                onClick={handleOpenDocuments}
+                className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
+              >
+                <CircleHelp size={16} />
+              </TooltipButton>
+            ) : null}
+
+            {onClearLocalDatabases ? (
+              <TooltipButton
+                label={t('titleBar.clearLocalDatabases')}
+                onClick={onClearLocalDatabases}
+                className="p-1.5 rounded transition-colors text-red-400 hover:text-red-300 hover:bg-red-500/12"
+              >
+                <Skull size={16} />
+              </TooltipButton>
+            ) : null}
+
+            <div className="relative" ref={languageDropdownRef}>
+              <TooltipButton
+                label={t('titleBar.changeLanguage')}
+                aria-label={t('statusBar.language')}
+                onClick={() => setIsLanguageDropdownOpen(!isLanguageDropdownOpen)}
+                className={`flex items-center gap-1.5 p-1.5 rounded transition-colors ${
+                  isLanguageDropdownOpen
+                    ? 'bg-bg-panel text-primary'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'
+                }`}
+              >
+                <Languages size={16} />
+              </TooltipButton>
+
+              {isLanguageDropdownOpen && (
+                <div className="absolute top-full right-0 mt-1 w-40 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
+                    {t('titleBar.selectLanguage')}
+                  </div>
+                  {locales.map((option) => (
+                    <button
+                      key={option.id}
+                      onClick={() => {
+                        onChangeLocale(option.id);
+                        setIsLanguageDropdownOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
+                    >
+                      <div className="w-4 flex justify-center">
+                        {locale === option.id ? <Check size={14} className="text-primary" /> : null}
+                      </div>
+                      {option.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="relative" ref={dropdownRef}>
+              <TooltipButton
+                label={t('titleBar.changeTheme')}
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className="flex items-center gap-1.5 p-1.5 rounded hover:bg-bg-panel transition-colors text-text-secondary hover:text-text-primary"
+              >
+                <Palette size={16} />
+              </TooltipButton>
+
+              {isDropdownOpen && (
+                <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
+                    {t('titleBar.selectTheme')}
+                  </div>
+                  {themes.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => {
+                        onToggleTheme(t.id);
+                        setIsDropdownOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
+                    >
+                      <div className="w-4 flex justify-center">
+                        {theme === t.id && <Check size={14} className="text-primary" />}
+                      </div>
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
         ) : null}
-
-        <div className="relative" ref={languageDropdownRef}>
-          <TooltipButton
-            label={t('titleBar.changeLanguage')}
-            aria-label={t('statusBar.language')}
-            onClick={() => setIsLanguageDropdownOpen(!isLanguageDropdownOpen)}
-            className={`flex items-center gap-1.5 p-1.5 rounded transition-colors ${
-              isLanguageDropdownOpen
-                ? 'bg-bg-panel text-primary'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'
-            }`}
-          >
-            <Languages size={16} />
-          </TooltipButton>
-
-          {isLanguageDropdownOpen && (
-            <div className="absolute top-full right-0 mt-1 w-40 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
-              <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
-                {t('titleBar.selectLanguage')}
-              </div>
-              {locales.map((option) => (
-                <button
-                  key={option.id}
-                  onClick={() => {
-                    onChangeLocale(option.id);
-                    setIsLanguageDropdownOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
-                >
-                  <div className="w-4 flex justify-center">
-                    {locale === option.id ? <Check size={14} className="text-primary" /> : null}
-                  </div>
-                  {option.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="relative" ref={dropdownRef}>
-          <TooltipButton
-            label={t('titleBar.changeTheme')}
-            onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex items-center gap-1.5 p-1.5 rounded hover:bg-bg-panel transition-colors text-text-secondary hover:text-text-primary"
-          >
-            <Palette size={16} />
-          </TooltipButton>
-
-          {isDropdownOpen && (
-            <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
-              <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
-                {t('titleBar.selectTheme')}
-              </div>
-              {themes.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => {
-                    onToggleTheme(t.id);
-                    setIsDropdownOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
-                >
-                  <div className="w-4 flex justify-center">
-                    {theme === t.id && <Check size={14} className="text-primary" />}
-                  </div>
-                  {t.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
         {userAvatarUrl || userName ? (
           <div className="flex items-center gap-1.5 pl-2 border-l border-border-ide ml-1">
             {userAvatarUrl ? (

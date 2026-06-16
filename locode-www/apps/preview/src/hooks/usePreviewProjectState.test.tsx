@@ -104,6 +104,27 @@ describe('usePreviewProjectState', () => {
     expect(result.current.activeProjectConfig?.projectName).toBe('通过 URL 加载');
   });
 
+  it('URL 指定项目不存在时不会回退到上次 activeProject', async () => {
+    const previousActiveProject: ActiveProjectConfig = {
+      id: 'previous-project',
+      vfsProjectId: 'previous-project',
+      projectName: '上次项目',
+      lastOpenedAt: Date.now(),
+    };
+    mockLoadProjectList.mockResolvedValue([]);
+    mockLoadActiveProject.mockResolvedValue(previousActiveProject);
+
+    const { result } = renderHook(() =>
+      usePreviewProjectState({ gitlabService, urlProjectId: 'missing-project' }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.activeProjectId).toBeNull();
+    });
+    expect(result.current.activeProjectConfig).toBeNull();
+    expect(mockLoadActiveProject).not.toHaveBeenCalled();
+  });
+
   it('首次启动时 isFirstLaunch 为 true', async () => {
     mockLoadActiveProject.mockResolvedValue(null);
 

@@ -9,7 +9,10 @@ import {
   type DiagnosticProviderContext,
 } from '@shenbi/editor-plugin-api';
 import type { CanvasSurfaceHandle } from '../canvas/types';
-import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
+import {
+  LocalWorkspacePersistenceAdapter,
+  type WorkspacePersistenceAdapter,
+} from '../persistence/workspace-persistence';
 import type { ComponentContract } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { usePageDebugStore } from '../store/pageDebugStore';
@@ -376,6 +379,170 @@ describe('AppShell', () => {
 
     await waitFor(() => {
       expect(adapter.setJSON).toHaveBeenCalled();
+    });
+  });
+
+  it('当前活动 tab 是 admin 时，不会被持久化中的 ide mode 覆盖', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi
+        .fn()
+        .mockResolvedValueOnce({
+          activeWorkbenchModeId: 'ide',
+        })
+        .mockResolvedValueOnce(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const adminTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.resource.database',
+      viewId: 'admin.resource.database',
+      fileName: '数据与服务',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-mode-hydration',
+        name: 'Admin Mode Hydration Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'ide.toolbox',
+              label: '设计器功能',
+              icon: MockIcon,
+              order: 1,
+              target: { type: 'panel', panelId: 'ide-panel' },
+            },
+            {
+              id: 'admin.resource',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'ide-panel',
+              label: 'IDE Panel',
+              render: () => <div>IDE Panel</div>,
+            },
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[adminTab]}
+        activeTabId={adminTab.fileId}
+        plugins={plugins}
+        persistenceAdapter={adapter}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '资源管理' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '设计器功能' })).toBeNull();
+    });
+  });
+
+  it('tabs 尚未恢复时，会优先使用持久化的 admin mode 初始化活动栏', async () => {
+    window.localStorage.setItem(
+      'shenbi:workspace:test-workspace:layout:workbench',
+      JSON.stringify({
+        activeWorkbenchModeId: 'admin',
+      }),
+    );
+
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-mode-initial-layout',
+        name: 'Admin Mode Initial Layout Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'ide.toolbox',
+              label: '设计器功能',
+              icon: MockIcon,
+              order: 1,
+              target: { type: 'panel', panelId: 'ide-panel' },
+            },
+            {
+              id: 'admin.resource',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'ide-panel',
+              label: 'IDE Panel',
+              render: () => <div>IDE Panel</div>,
+            },
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        plugins={plugins}
+        persistenceAdapter={new LocalWorkspacePersistenceAdapter(window.localStorage)}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '资源管理' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '设计器功能' })).toBeNull();
     });
   });
 
@@ -919,6 +1086,54 @@ describe('AppShell', () => {
     });
   });
 
+  it('hides the admin my applications entry in ide mode activity bar', () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-entry-visibility',
+        name: 'Admin Entry Visibility Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin.entry',
+              label: '我的应用',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                viewId: 'admin.myApplications',
+                label: '我的应用',
+              },
+            },
+            {
+              id: 'ide.toolbox',
+              label: '设计器功能',
+              icon: MockIcon,
+              order: 2,
+              target: { type: 'panel', panelId: 'ide-panel' },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'ide-panel',
+              label: 'IDE Panel',
+              render: () => <div>IDE Panel</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={[createPageTab()]} activeTabId="page-1" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('button', { name: '设计器功能' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '我的应用' })).toBeNull();
+  });
+
   it('keeps the primary panel hidden when activating a standalone workbench tab', async () => {
     const standaloneTab = {
       kind: 'workbench' as const,
@@ -969,6 +1184,77 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
+  });
+
+  it('hides the back-to-ide entry in admin mode activity bar', () => {
+    const standaloneTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.resource.database',
+      viewId: 'admin.resource.database',
+      fileName: '数据与服务',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-back-entry-visibility',
+        name: 'Admin Back Entry Visibility Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin.backToIde',
+              modeId: 'admin',
+              label: '返回设计器',
+              icon: MockIcon,
+              order: 0,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'ide',
+                panelId: 'search',
+              },
+            },
+            {
+              id: 'admin.resource',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={[standaloneTab]} activeTabId={standaloneTab.fileId} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('button', { name: '资源管理' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '返回设计器' })).toBeNull();
   });
 
   it('restores the matching admin panel and activity item when switching from a standalone admin tab to a grouped admin tab', async () => {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseLocodeShellContext } from './context';
+import {
+  LOCODE_ADMIN_WORKSPACE_ID,
+  LOCODE_IDE_WORKSPACE_ID,
+  parseLocodeShellContext,
+  resolveLocodeShellWorkspaceId,
+} from './context';
 
 describe('parseLocodeShellContext', () => {
   it('keeps projectId empty for the bare shell entry URL', () => {
@@ -49,5 +54,20 @@ describe('parseLocodeShellContext', () => {
       bootstrapToken: 'token-2',
       moduleName: '后台资源',
     });
+  });
+
+  it('marks mode=shell links as IDE entry mode', () => {
+    expect(parseLocodeShellContext('?mode=shell&id=P0dqwjri')).toMatchObject({
+      entryMode: 'shell',
+      projectId: 'P0dqwjri',
+      applicationId: 'P0dqwjri',
+    });
+  });
+
+  it('resolves a dedicated workspace id for shell entry mode', () => {
+    expect(resolveLocodeShellWorkspaceId('?mode=shell&id=P0dqwjri')).toBe(
+      LOCODE_IDE_WORKSPACE_ID,
+    );
+    expect(resolveLocodeShellWorkspaceId('?id=P0dqwjri')).toBe(LOCODE_ADMIN_WORKSPACE_ID);
   });
 });

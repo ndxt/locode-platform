@@ -1,9 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 
 describe('createLocodeAdminCommandBindings', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('requests the permission tree from /dde/info/apiTree/{topUnit}', async () => {
     const request = vi.fn(async () => []);
     const bindings = createLocodeAdminCommandBindings({
@@ -179,6 +183,64 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(request).toHaveBeenCalledWith('/app/info/app-1', {
       method: 'DELETE',
+    });
+  });
+
+  it('opens the local IDE entry with only the application id on localhost', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        href: 'http://localhost:3000/admin',
+        origin: 'http://localhost:3000',
+        hostname: 'localhost',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const openIde = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]!;
+
+    const result = await openIde({
+      applicationId: 'P0dqwjri',
+      topUnit: 'tenant-a',
+    });
+
+    expect(result).toEqual({
+      url: 'http://localhost:5174/?id=P0dqwjri&mode=shell',
+    });
+  });
+
+  it('opens the production IDE entry with only the application id online', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        href: 'https://cloud.centit.com/locode/admin',
+        origin: 'https://cloud.centit.com',
+        hostname: 'cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const openIde = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]!;
+
+    const result = await openIde({
+      applicationId: 'P0dqwjri',
+      topUnit: 'tenant-a',
+    });
+
+    expect(result).toEqual({
+      url: 'https://cloud.centit.com/locode/shenbi/?id=P0dqwjri&mode=shell',
     });
   });
 });

@@ -325,6 +325,34 @@ function readLocalWorkbenchPreferencesSnapshot(
   return Object.keys(legacyPreferences).length > 0 ? legacyPreferences : undefined;
 }
 
+function readLocalWorkbenchLayoutSnapshot(
+  workspaceId: string,
+  storage: Storage,
+): Record<string, unknown> | undefined {
+  const storedValue = parseStoredJSON<unknown>(
+    storage.getItem(
+      getScopedStorageKey(workspaceId, WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY),
+    ),
+  );
+  if (isPlainRecord(storedValue)) {
+    return storedValue;
+  }
+
+  const legacyLayout: Record<string, unknown> = {};
+  for (const legacyKey of getLegacyStorageKeys(WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY)) {
+    const legacyValue = parseLegacyValue<unknown>(
+      WORKSPACE_LAYOUT_NAMESPACE,
+      WORKSPACE_WORKBENCH_KEY,
+      legacyKey,
+      storage.getItem(legacyKey),
+    );
+    if (isPlainRecord(legacyValue)) {
+      Object.assign(legacyLayout, legacyValue);
+    }
+  }
+  return Object.keys(legacyLayout).length > 0 ? legacyLayout : undefined;
+}
+
 function readLocodeWorkbenchPreferencesSnapshot(
   workspaceId: string,
   storage: Storage,
@@ -344,6 +372,50 @@ function readLocodeWorkbenchPreferencesSnapshot(
       )
     ];
   return isPlainRecord(record) ? record : undefined;
+}
+
+function readLocodeWorkbenchLayoutSnapshot(
+  workspaceId: string,
+  storage: Storage,
+): Record<string, unknown> | undefined {
+  const cache = parseStorageRecord(storage.getItem(LOCODE_CACHE_KEY));
+  const workspacePersistence = cache[LOCODE_WORKSPACE_PERSISTENCE_KEY];
+  if (!isPlainRecord(workspacePersistence)) {
+    return undefined;
+  }
+
+  const record =
+    workspacePersistence[
+      getWorkspacePersistenceRecordKey(
+        workspaceId,
+        WORKSPACE_LAYOUT_NAMESPACE,
+        WORKSPACE_WORKBENCH_KEY,
+      )
+    ];
+  return isPlainRecord(record) ? record : undefined;
+}
+
+export function readWorkbenchLayoutSnapshot(
+  workspaceId: string,
+  options: {
+    storage?: Storage | undefined;
+    preferredSource?: WorkbenchPreferencesSnapshotSource | undefined;
+  } = {},
+): Record<string, unknown> | undefined {
+  const storage =
+    options.storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  if (!storage) {
+    return undefined;
+  }
+
+  const localLayout = readLocalWorkbenchLayoutSnapshot(workspaceId, storage);
+  const locodeLayout = readLocodeWorkbenchLayoutSnapshot(workspaceId, storage);
+  const mergedLayout =
+    options.preferredSource === 'locode-cache'
+      ? { ...(localLayout ?? {}), ...(locodeLayout ?? {}) }
+      : { ...(locodeLayout ?? {}), ...(localLayout ?? {}) };
+
+  return Object.keys(mergedLayout).length > 0 ? mergedLayout : undefined;
 }
 
 export function readWorkbenchPreferencesSnapshot(

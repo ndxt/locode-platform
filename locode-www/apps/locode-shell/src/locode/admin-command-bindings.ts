@@ -298,13 +298,43 @@ function parseDictionarySyncQuery(value: unknown): Record<string, string> {
   return result;
 }
 
-function buildOpenIdeUrl(applicationId: string, topUnit: string): string {
-  const token = getAccessToken();
-  if (!applicationId || !topUnit || !token) return '';
-  const url = new URL('/locode/shenbi', window.location.origin);
-  url.searchParams.set('id', applicationId);
-  url.searchParams.set('unit', topUnit);
-  url.searchParams.set('token', token);
+type ImportMetaWithOptionalEnv = ImportMeta & {
+  env?: {
+    VITE_LOCODE_IDE_ORIGIN?: string;
+  };
+};
+
+const DEFAULT_LOCAL_LOCODE_IDE_URL = 'http://localhost:5174/';
+const DEFAULT_PRODUCTION_LOCODE_IDE_PATH = '/locode/shenbi/';
+
+function resolveLocodeIdeUrl(): URL {
+  const configuredUrl = (
+    import.meta as ImportMetaWithOptionalEnv
+  ).env?.VITE_LOCODE_IDE_ORIGIN?.trim();
+  if (configuredUrl) {
+    return new URL(configuredUrl.endsWith('/') ? configuredUrl : `${configuredUrl}/`);
+  }
+
+  const currentUrl = new URL(window.location.href);
+  const isLocalHost =
+    currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1';
+  if (isLocalHost) {
+    return new URL(DEFAULT_LOCAL_LOCODE_IDE_URL);
+  }
+
+  const url = new URL(window.location.origin);
+  url.pathname = DEFAULT_PRODUCTION_LOCODE_IDE_PATH;
+  url.search = '';
+  url.hash = '';
+  return url;
+}
+
+function buildOpenIdeUrl(applicationId: string, _topUnit: string): string {
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) return '';
+  const url = resolveLocodeIdeUrl();
+  url.searchParams.set('id', normalizedApplicationId);
+  url.searchParams.set('mode', 'shell');
   return url.toString();
 }
 

@@ -93,7 +93,10 @@ import {
   resolvePreviewComponentContractSurface,
   resolvePreviewComponentContracts,
 } from './component-contracts';
-import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
+import {
+  parseLocodeShellContext,
+  resolveLocodeShellWorkspaceId,
+} from '../../locode-shell/src/locode/context';
 import type {
   LocodeApplicationListItem,
   LocodeTenantOption,
@@ -1476,8 +1479,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
 
   const resolvedHostTopUnit =
     previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+  const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
   const previewProps = {
-    workspaceId: 'shenbi-locode-shell',
+    workspaceId,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
     ...(projectBootstrap.urlProjectIdOverride !== undefined
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }

@@ -57,6 +57,7 @@ import {
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
   LocalWorkspacePersistenceAdapter,
+  readWorkbenchLayoutSnapshot,
   readWorkbenchPreferencesSnapshot,
   WORKSPACE_LAYOUT_NAMESPACE,
   WORKSPACE_PREFERENCES_NAMESPACE,
@@ -553,6 +554,52 @@ function isCanvasInteractiveTarget(target: HTMLElement): boolean {
   return Boolean(target.closest(CANVAS_INTERACTIVE_TARGET_SELECTOR));
 }
 
+function shouldHideActivityItemInWorkbenchMode(
+  item: ActivityBarItemContribution,
+  activeWorkbenchModeId: WorkbenchModeId,
+): boolean {
+  if (activeWorkbenchModeId === 'ide' && item.id === 'admin.entry') {
+    return true;
+  }
+  if (activeWorkbenchModeId === 'admin' && item.id === 'admin.backToIde') {
+    return true;
+  }
+  return false;
+}
+
+function getInitialActiveEditorTab(
+  tabs: TabState[] | undefined,
+  activeTabId: string | undefined,
+): TabState | undefined {
+  return tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0];
+}
+
+function resolveInitialWorkbenchModeId(
+  workspaceId: string,
+  tabs: TabState[] | undefined,
+  activeTabId: string | undefined,
+  plugins: EditorPluginManifest[] | undefined,
+  persistenceAdapter: WorkspacePersistenceAdapter,
+): WorkbenchModeId {
+  const initialTab = getInitialActiveEditorTab(tabs, activeTabId);
+  if (!initialTab) {
+    const preferredSource =
+      persistenceAdapter instanceof LocodeCacheWorkspacePersistenceAdapter
+        ? 'locode-cache'
+        : persistenceAdapter instanceof LocalWorkspacePersistenceAdapter
+          ? 'local-storage'
+          : undefined;
+    const storedLayout = preferredSource
+      ? readWorkbenchLayoutSnapshot(workspaceId, { preferredSource })
+      : undefined;
+    return typeof storedLayout?.activeWorkbenchModeId === 'string'
+      ? storedLayout.activeWorkbenchModeId
+      : 'ide';
+  }
+  const workbenchViews = mergeContributions([], collectPluginContributes(plugins).workbenchViews);
+  return getTabWorkbenchModeId(initialTab, workbenchViews);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -775,7 +822,15 @@ export function AppShell({
     overlayId: string;
   } | null>(null);
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
-  const [activeWorkbenchModeId, setActiveWorkbenchModeId] = React.useState<WorkbenchModeId>('ide');
+  const [activeWorkbenchModeId, setActiveWorkbenchModeId] = React.useState<WorkbenchModeId>(() =>
+    resolveInitialWorkbenchModeId(
+      workspaceId,
+      tabs,
+      activeTabId,
+      plugins,
+      resolvedPersistenceAdapter,
+    ),
+  );
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
   const appliedDefaultFileContextKeyRef = React.useRef('');
@@ -870,7 +925,9 @@ export function AppShell({
   const resolvedActivityItems = React.useMemo(
     () =>
       resolveActivityBarItems(activityItems).filter(
-        (item) => (item.modeId ?? 'ide') === activeWorkbenchModeId,
+        (item) =>
+          (item.modeId ?? 'ide') === activeWorkbenchModeId &&
+          !shouldHideActivityItemInWorkbenchMode(item, activeWorkbenchModeId),
       ),
     [activityItems, activeWorkbenchModeId],
   );
@@ -933,7 +990,7 @@ export function AppShell({
   }, [resolvedInspectorTabs]);
   const isTabWorkspace = tabs !== undefined;
   const activeEditorTab = React.useMemo(
-    () => tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0],
+    () => getInitialActiveEditorTab(tabs, activeTabId),
     [activeTabId, tabs],
   );
   const activeFileTab = React.useMemo(
@@ -973,6 +1030,9 @@ export function AppShell({
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
   React.useEffect(() => {
+    if (!activeEditorTab) {
+      return;
+    }
     setActiveWorkbenchModeId(getTabWorkbenchModeId(activeEditorTab, workbenchViews));
   }, [activeEditorTab, workbenchViews]);
   React.useEffect(() => {
@@ -2164,7 +2224,7 @@ export function AppShell({
         if (nextState.activityBarOrder !== undefined) {
           setActivityBarOrder(nextState.activityBarOrder);
         }
-        if (nextState.activeWorkbenchModeId !== undefined) {
+        if (nextState.activeWorkbenchModeId !== undefined && !activeEditorTab) {
           setActiveWorkbenchModeId(nextState.activeWorkbenchModeId);
         }
 
@@ -2198,6 +2258,7 @@ export function AppShell({
     setFileContextPanelSize,
     setInspectorSize,
     setSidebarSize,
+    activeEditorTab,
     workspaceId,
   ]);
 
@@ -3367,8 +3428,10 @@ export function AppShell({
     () => getAvailableInspectorTabs(resolvedInspectorTabs, inspectorAvailabilityContext).length > 0,
     [inspectorAvailabilityContext, inspectorTabAvailabilityVersion, resolvedInspectorTabs],
   );
-  const titleBarSwitcherVariant: TitleBarSwitcherVariant =
-    activeWorkbenchModeId === 'admin' ? 'tenant' : 'project';
+  const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
+  const titleBarSwitcherVariant: TitleBarSwitcherVariant = isAdminWorkbenchMode
+    ? 'tenant'
+    : 'project';
 
   return (
     <div
@@ -3419,6 +3482,8 @@ export function AppShell({
         isMaximized={isMaximized}
         onToggleMaximize={toggleMaximize}
         onOpenCommandPalette={() => setShowCommandPalette(true)}
+        showContextInfo={!isAdminWorkbenchMode}
+        showWorkbenchControls={!isAdminWorkbenchMode}
         title={title}
         subtitle={subtitle}
         tenantName={tenantName}
@@ -3456,7 +3521,7 @@ export function AppShell({
         >
           <ActivityBar
             {...activityBarProps}
-            items={activityItems}
+            items={resolvedActivityItems}
             modeId={activeWorkbenchModeId}
             activeItemId={activeActivityItemId}
             onSelectItem={handleActivitySelectItem}

@@ -50,6 +50,14 @@ export function usePreviewProjectState({
           }
           return;
         }
+        // When the URL explicitly targets a project, never fall back to the
+        // previously active local project. That would make a stale cached
+        // project override the requested target.
+        if (!cancelled) {
+          setActiveProjectConfig(null);
+          setProjectLoaded(true);
+        }
+        return;
       }
       const active = await loadActiveProject();
       if (!cancelled) {

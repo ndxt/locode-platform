@@ -1,5 +1,7 @@
 export interface LocodeShellContext {
   source: 'locode';
+  /** Entry scene hint from the URL. `shell` means the full IDE workspace. */
+  entryMode?: 'shell';
   /** Canonical route/public entry key from the shell URL. */
   projectId?: string;
   /** Locode backend application identifier used by auth/VFS/API calls. */
@@ -16,8 +18,27 @@ export interface LocodeShellContext {
   appName?: string;
 }
 
+export const LOCODE_ADMIN_WORKSPACE_ID = 'shenbi-locode-shell';
+export const LOCODE_IDE_WORKSPACE_ID = 'shenbi-locode-shell-ide';
+
+function parseLocodeEntryMode(params: URLSearchParams): LocodeShellContext['entryMode'] {
+  const mode = params.get('mode')?.trim();
+  return mode === 'shell' ? 'shell' : undefined;
+}
+
+export function resolveLocodeShellWorkspaceId(
+  input: Pick<LocodeShellContext, 'entryMode'> | string = window.location.search,
+): string {
+  const entryMode =
+    typeof input === 'string'
+      ? parseLocodeEntryMode(new URLSearchParams(input))
+      : input.entryMode;
+  return entryMode === 'shell' ? LOCODE_IDE_WORKSPACE_ID : LOCODE_ADMIN_WORKSPACE_ID;
+}
+
 export function parseLocodeShellContext(search = window.location.search): LocodeShellContext {
   const params = new URLSearchParams(search);
+  const entryMode = parseLocodeEntryMode(params);
   const id = params.get('id')?.trim() || undefined;
   const legacyApplicationId = params.get('applicationId')?.trim() || undefined;
   const routeId = id ?? legacyApplicationId;
@@ -32,6 +53,7 @@ export function parseLocodeShellContext(search = window.location.search): Locode
 
   return {
     source: 'locode',
+    ...(entryMode ? { entryMode } : {}),
     ...(routeId ? { projectId: routeId } : {}),
     resourceTypeLabel:
       normalizedResourceType === 'api'

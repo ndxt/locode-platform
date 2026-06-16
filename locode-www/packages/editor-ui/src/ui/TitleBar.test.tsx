@@ -1,7 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { TitleBar } from './TitleBar';
+import { TitleBar, titleBarBrowserApi } from './TitleBar';
 
 function renderTitleBar(overrides: Partial<React.ComponentProps<typeof TitleBar>> = {}) {
   return render(
@@ -135,8 +135,11 @@ describe('TitleBar', () => {
     expect(screen.queryByText('租户应用 6')).toBeNull();
   });
 
-  it('uses tenant switching instead of project switching in the admin variant', () => {
-    const onSelectTenant = vi.fn();
+  it('uses tenant switching instead of project switching in the admin variant', async () => {
+    const onSelectTenant = vi.fn().mockResolvedValue(undefined);
+    const reloadSpy = vi
+      .spyOn(titleBarBrowserApi, 'reloadCurrentPage')
+      .mockImplementation(() => undefined);
     renderTitleBar({
       switcherVariant: 'tenant',
       tenantName: '南大先腾',
@@ -180,6 +183,32 @@ describe('TitleBar', () => {
 
     fireEvent.click(screen.getByText('华东租户'));
 
-    expect(onSelectTenant).toHaveBeenCalledWith('tenant-2');
+    await waitFor(() => {
+      expect(onSelectTenant).toHaveBeenCalledWith('tenant-2');
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('can hide admin context info and workbench controls while keeping the tenant switcher', () => {
+    const { container } = renderTitleBar({
+      switcherVariant: 'tenant',
+      tenantName: '南大先腾',
+      topUnit: 'tenant-1',
+      subtitle: '后台资源',
+      showContextInfo: false,
+      showWorkbenchControls: false,
+      onOpenDocuments: vi.fn(),
+      onClearLocalDatabases: vi.fn(),
+    });
+
+    expect(screen.getByText('南大先腾')).toBeInTheDocument();
+    expect(screen.queryByText('后台资源')).toBeNull();
+    expect(container.querySelector('.lucide-git-branch')).toBeNull();
+    expect(container.querySelector('.lucide-panel-left')).toBeNull();
+    expect(container.querySelector('.lucide-search')).toBeNull();
+    expect(container.querySelector('.lucide-maximize')).toBeNull();
+    expect(container.querySelector('.lucide-circle-help')).toBeNull();
+    expect(container.querySelector('.lucide-languages')).toBeNull();
+    expect(container.querySelector('.lucide-palette')).toBeNull();
   });
 });

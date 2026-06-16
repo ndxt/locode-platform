@@ -3,10 +3,8 @@ import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
 import { buildCanonicalProjectUrl } from '../../preview/src/hooks/useProjectIdFromUrl';
-import { parseLocodeShellContext } from './locode/context';
+import { parseLocodeShellContext, resolveLocodeShellWorkspaceId } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
-
-const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
 const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
@@ -22,6 +20,7 @@ function resolveDocumentsUrl(): string {
 
 export function App() {
   const context = useMemo(() => parseLocodeShellContext(), []);
+  const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
   const { custom, closeCustom, DialogPortal } = useDialog();
   const { auth, projectBootstrap, previewShellProps } = useLocodePreviewHost({
     context,
@@ -43,7 +42,7 @@ export function App() {
   }, []);
 
   const previewProps = {
-    workspaceId: LOCODE_SHELL_WORKSPACE_ID,
+    workspaceId,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
     ...(projectBootstrap.urlProjectIdOverride !== undefined
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }

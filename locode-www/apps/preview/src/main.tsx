@@ -6,8 +6,8 @@ import 'antd/dist/reset.css';
 import { useAntdLocale } from '@shenbi/i18n';
 import { App } from './App';
 import { bootstrapWorkspaceLocale } from './bootstrap-locale';
-import { PREVIEW_WORKSPACE_ID } from './constants';
 import { useWorkbenchAntdTheme } from './useWorkbenchAntdTheme';
+import { resolveLocodeShellWorkspaceId } from '../../locode-shell/src/locode/context';
 
 const container = document.getElementById('root');
 
@@ -32,7 +32,7 @@ function Root() {
 
 async function start() {
   try {
-    await bootstrapWorkspaceLocale(PREVIEW_WORKSPACE_ID);
+    await bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId(window.location.search));
   } catch {
     // Fall back to browser locale if workspace preferences are unavailable.
   }

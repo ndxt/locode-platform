@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   LocodeCacheWorkspacePersistenceAdapter,
   LocalWorkspacePersistenceAdapter,
+  readWorkbenchLayoutSnapshot,
   readWorkbenchPreferencesSnapshot,
+  WORKSPACE_LAYOUT_NAMESPACE,
   type WorkspacePersistenceAdapter,
   WORKSPACE_PREFERENCES_NAMESPACE,
   WORKSPACE_WORKBENCH_KEY,
@@ -117,6 +119,33 @@ describe('workspace persistence', () => {
     ).toEqual({
       theme: 'light',
       locale: 'zh-CN',
+    });
+  });
+
+  it('可同步读取 Locode 缓存中的工作台布局快照', () => {
+    window.localStorage.setItem(
+      getScopedStorageKey('workspace-a', WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY),
+      JSON.stringify({ showSidebar: false }),
+    );
+    window.localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({
+        workspacePersistence: {
+          'workspace-a:layout:workbench': {
+            activeWorkbenchModeId: 'admin',
+          },
+        },
+      }),
+    );
+
+    expect(
+      readWorkbenchLayoutSnapshot('workspace-a', {
+        storage: window.localStorage,
+        preferredSource: 'locode-cache',
+      }),
+    ).toEqual({
+      showSidebar: false,
+      activeWorkbenchModeId: 'admin',
     });
   });
 
