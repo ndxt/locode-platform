@@ -89,6 +89,10 @@ function RuntimeSpin({ description }: { description: string }) {
   );
 }
 
+function RuntimeErrorResult({ message }: { message?: string | undefined }) {
+  return <Result status="500" title="网站施工中" subTitle={message ?? '页面数据为空'} />;
+}
+
 function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRouteContext {
   const segments = pathname.split('/').filter(Boolean);
   const applicationsIndex = segments.lastIndexOf('applications');
@@ -1172,10 +1176,7 @@ export function App() {
     if (directPageRoute) {
       return (
         <div className="runtime-center">
-          <div className="runtime-error">
-            <strong>页面运行时启动失败</strong>
-            <span>{loadState.error ?? '页面数据为空'}</span>
-          </div>
+          <RuntimeErrorResult message={loadState.error} />
         </div>
       );
     }
@@ -1190,10 +1191,7 @@ export function App() {
         onLogout={auth.logout}
       >
         <div className="runtime-center runtime-center-in-shell">
-          <div className="runtime-error">
-            <strong>页面运行时启动失败</strong>
-            <span>{loadState.error ?? '页面数据为空'}</span>
-          </div>
+          <RuntimeErrorResult message={loadState.error} />
         </div>
       </ApplicationRuntimeLayout>
     );

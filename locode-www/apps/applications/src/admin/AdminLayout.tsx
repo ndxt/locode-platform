@@ -16,7 +16,6 @@ import {
 } from '@ant-design/icons';
 import {
   Avatar,
-  Breadcrumb,
   ConfigProvider,
   Dropdown,
   Layout,
@@ -251,34 +250,6 @@ function findOpenKeysByPageId(modules: ModuleInfo[], pageId: string | undefined)
   return openKeys;
 }
 
-function findBreadcrumbItemsByPageId(
-  modules: ModuleInfo[],
-  pageId: string | undefined,
-): { title: string }[] {
-  if (!pageId) {
-    return [];
-  }
-  const currentModule = modules.find((moduleInfo) => moduleInfo.pageCode === pageId);
-  if (!currentModule) {
-    return [];
-  }
-
-  const moduleById = new Map(modules.map((moduleInfo) => [moduleInfo.moduleId, moduleInfo]));
-  const path: ModuleInfo[] = [currentModule];
-  let parentId = currentModule.preModuleId;
-
-  while (parentId) {
-    const parentModule = moduleById.get(parentId);
-    if (!parentModule) {
-      break;
-    }
-    path.unshift(parentModule);
-    parentId = parentModule.preModuleId;
-  }
-
-  return path.map((moduleInfo) => ({ title: moduleInfo.moduleName }));
-}
-
 export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
@@ -465,7 +436,6 @@ export function ApplicationRuntimeLayout({
   const [modules, setModules] = useState<ModuleInfo[]>([]);
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
-  const [breadcrumbItems, setBreadcrumbItems] = useState<{ title: string }[]>([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -506,7 +476,6 @@ export function ApplicationRuntimeLayout({
 
   useEffect(() => {
     setOpenKeys(findOpenKeysByPageId(modules, currentPageId));
-    setBreadcrumbItems(findBreadcrumbItemsByPageId(modules, currentPageId));
   }, [currentPageId, modules]);
 
   return (
@@ -559,13 +528,6 @@ export function ApplicationRuntimeLayout({
         <Layout className="admin-body">
           <AdminHeader user={user} onLogout={onLogout} />
           <Content className="admin-content application-runtime-content">
-            {breadcrumbItems.length > 0 ? (
-              <Breadcrumb
-                aria-label="breadcrumb"
-                className="application-runtime-breadcrumb"
-                items={breadcrumbItems}
-              />
-            ) : null}
             <div className="application-runtime-card">{children}</div>
           </Content>
         </Layout>

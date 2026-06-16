@@ -166,14 +166,17 @@ export async function loadLocodeRuntimePageDetail(
   pageId: string,
   client = new LocodeApiClient(),
 ): Promise<LocodeRuntimePageDetail> {
-  const page = await client.request<LocodePageDraft>(`/page/info/draft/${pageId}`);
+  const page = await client.request<LocodePageDraft>(`/page/info/definition/${pageId}`);
   const raw = isRecord(page) ? page : {};
   const schema = mergeLocodePageDraftToSchema(page);
-  const resolvedPageId = firstString(raw, ['pageId']) ?? pageId;
-  const pageName = firstString(raw, ['pageName']);
+  const resolvedPageId =
+    firstString(raw, ['pageId']) ?? (typeof schema.id === 'string' ? schema.id : pageId);
+  const pageName =
+    firstString(raw, ['pageName']) ?? (typeof schema.name === 'string' ? schema.name : undefined);
   const applicationId = firstString(raw, ['applicationId']);
   const topUnit = firstString(raw, ['topUnit']);
-  const surface = readPageSurface(raw);
+  const surface =
+    readPageSurface(raw) ?? readPageSurface(schema as unknown as Record<string, unknown>);
   return {
     schema,
     ...(resolvedPageId ? { pageId: resolvedPageId } : {}),

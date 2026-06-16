@@ -184,18 +184,19 @@ describe('locode runtime page loader', () => {
     ]);
   });
 
-  it('loads page draft through the locode client', async () => {
+  it('loads published page definition through the locode client', async () => {
     const request = vi.fn().mockResolvedValue({
-      pageId: 'page-3',
-      pageName: '页面三',
-      pageDefinition: {
+      page: {
+        id: 'page-3',
+        name: '页面三',
         body: [],
       },
     });
 
     const schema = await loadLocodeRuntimePage('page-3', createClient(request));
 
-    expect(request).toHaveBeenCalledWith('/page/info/draft/page-3');
+    expect(request).toHaveBeenCalledWith('/page/info/definition/page-3');
+    expect(request).not.toHaveBeenCalledWith('/page/info/draft/page-3');
     expect(schema).toMatchObject({
       id: 'page-3',
       name: '页面三',
@@ -216,7 +217,7 @@ describe('locode runtime page loader', () => {
 
     const detail = await loadLocodeRuntimePageDetail('page-detail', createClient(request));
 
-    expect(request).toHaveBeenCalledWith('/page/info/draft/page-detail');
+    expect(request).toHaveBeenCalledWith('/page/info/definition/page-detail');
     expect(detail).toMatchObject({
       pageId: 'page-detail',
       pageName: '详情页面',
@@ -232,10 +233,10 @@ describe('locode runtime page loader', () => {
 
   it('preserves mobile page surface metadata from runtime page detail', async () => {
     const request = vi.fn().mockResolvedValue({
-      pageId: 'mobile-detail',
-      pageName: '移动页面',
-      fileType: 'mobile',
-      pageDefinition: {
+      page: {
+        id: 'mobile-detail',
+        name: '移动页面',
+        surface: 'mobile',
         viewport: { mode: 'content', widthMode: 'fixed', width: 375 },
         body: [{ component: 'Button', children: '提交' }],
       },
@@ -243,6 +244,7 @@ describe('locode runtime page loader', () => {
 
     const detail = await loadLocodeRuntimePageDetail('mobile-detail', createClient(request));
 
+    expect(request).toHaveBeenCalledWith('/page/info/definition/mobile-detail');
     expect(detail.surface).toBe('mobile');
     expect(detail.schema).toMatchObject({
       id: 'mobile-detail',

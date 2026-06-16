@@ -48,18 +48,6 @@ body {
   max-height: none;
 }
 
-.runtime-error {
-  display: grid;
-  gap: 8px;
-  max-width: 520px;
-  padding: 16px;
-  color: #991b1b;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  font-size: 14px;
-}
-
 .runtime-page-shell {
   flex: 1 1 auto;
   height: 100%;

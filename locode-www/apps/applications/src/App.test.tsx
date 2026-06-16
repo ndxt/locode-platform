@@ -254,10 +254,9 @@ describe('applications App', () => {
       '/apis/locode/file/download/preview/logo-file-1',
     );
     await waitFor(() => expect(document.title).toBe('应用一'));
-    await waitFor(() => expect(screen.getAllByText('父级菜单').length).toBeGreaterThanOrEqual(2));
-    await waitFor(() => expect(screen.getAllByText('运行菜单').length).toBeGreaterThanOrEqual(2));
-    expect(await screen.findByLabelText('breadcrumb')).toHaveTextContent('父级菜单');
-    expect(screen.getByLabelText('breadcrumb')).toHaveTextContent('运行菜单');
+    await waitFor(() => expect(screen.getAllByText('父级菜单').length).toBeGreaterThanOrEqual(1));
+    await waitFor(() => expect(screen.getAllByText('运行菜单').length).toBeGreaterThanOrEqual(1));
+    expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
     expect(screen.queryByText('通用模块')).not.toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
@@ -893,9 +892,27 @@ describe('applications App', () => {
 
     renderApp();
 
-    expect(await screen.findByText('页面运行时启动失败')).toBeInTheDocument();
+    expect(await screen.findByText('网站施工中')).toBeInTheDocument();
     expect(screen.getByText('应用未配置入口页面')).toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+  });
+
+  it('shows the construction result when runtime page detail request fails', async () => {
+    window.history.replaceState(null, '', '/applications/?pageId=broken-page&applicationId=app-1');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-1',
+      appName: '应用一',
+      logoFileId: 'logo-file-1',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+    mocks.loadLocodeRuntimePageDetail.mockRejectedValue(new Error('页面定义接口异常'));
+
+    renderApp();
+
+    expect(await screen.findByText('网站施工中')).toBeInTheDocument();
+    expect(screen.getByText('页面定义接口异常')).toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('broken-page');
   });
 
   it('shows a 404 result when neither applicationId nor pageId is provided', () => {
