@@ -175,6 +175,8 @@ interface LoadedSharedFileContent {
 interface SharedFileTreeModuleState {
   manifest: SharedFileTreeManifest;
   exists: boolean;
+  source: 'tableDesign' | 'legacyModuleConfig' | 'empty';
+  moduleInfo?: Record<string, unknown> | undefined;
 }
 
 interface RemoteDraftVersion {
@@ -190,6 +192,29 @@ const SYNCED_VFS_DEBUG_STORAGE_KEY = 'locode.debug.syncedVfs';
 let syncedVfsAdapterDebugSeq = 0;
 let syncedVfsFileModuleReadSeq = 0;
 let syncedVfsFileModuleWriteSeq = 0;
+
+interface SharedFileModuleInfoCacheEntry {
+  value?: Record<string, unknown> | undefined;
+  fetchedAt?: number | undefined;
+  promise?: Promise<Record<string, unknown>> | undefined;
+}
+
+interface SharedFileTreeTableDesignCacheEntry {
+  value?: Record<string, unknown> | undefined;
+  fetchedAt?: number | undefined;
+  promise?: Promise<Record<string, unknown>> | undefined;
+}
+
+const sharedFileModuleInfoCacheByModuleId = new Map<string, SharedFileModuleInfoCacheEntry>();
+const sharedFileTreeTableDesignCacheByModuleId = new Map<
+  string,
+  SharedFileTreeTableDesignCacheEntry
+>();
+
+export function __resetLocodeSyncedVfsCachesForTests(): void {
+  sharedFileModuleInfoCacheByModuleId.clear();
+  sharedFileTreeTableDesignCacheByModuleId.clear();
+}
 
 function isSyncedVfsDebugEnabled(): boolean {
   if (typeof window === 'undefined') {
@@ -641,17 +666,7 @@ function extractModuleConfig(moduleInfo: unknown): Record<string, unknown> {
   return parseOptionalJsonRecord(moduleInfo.moduleConfig) ?? {};
 }
 
-function extractSharedFileTreeManifest(
-  moduleInfo: unknown,
-  applicationId: string,
-  updatedBy?: string,
-): SharedFileTreeManifest {
-  const moduleConfig = extractModuleConfig(moduleInfo);
-  const locodeIde = parseOptionalJsonRecord(moduleConfig.locodeIde) ?? {};
-  return normalizeSharedFileTreeManifest(locodeIde.fileTree, applicationId, updatedBy);
-}
-
-function extractSharedFileTreeModuleState(
+function extractLegacySharedFileTreeModuleState(
   moduleInfo: unknown,
   applicationId: string,
   updatedBy?: string,
@@ -663,21 +678,45 @@ function extractSharedFileTreeModuleState(
   return {
     manifest: normalizeSharedFileTreeManifest(rawFileTree, applicationId, updatedBy),
     exists,
+    source: exists ? 'legacyModuleConfig' : 'empty',
+    ...(isRecord(moduleInfo) ? { moduleInfo } : {}),
   };
 }
 
-function mergeSharedFileTreeModuleConfig(
-  moduleInfo: unknown,
+function createSharedFileTreeTableDesignContent(
   manifest: SharedFileTreeManifest,
 ): Record<string, unknown> {
-  const moduleConfig = extractModuleConfig(moduleInfo);
-  const locodeIde = parseOptionalJsonRecord(moduleConfig.locodeIde) ?? {};
   return {
-    ...moduleConfig,
     locodeIde: {
-      ...locodeIde,
       fileTree: manifest,
     },
+  };
+}
+
+function extractSharedFileTreeManifestFromTableDesign(
+  tableDesign: unknown,
+  applicationId: string,
+  updatedBy?: string,
+): SharedFileTreeModuleState {
+  const tableDesignPayload = parseOptionalJsonRecord(tableDesign) ?? {};
+  const locodeIde = parseOptionalJsonRecord(tableDesignPayload.locodeIde) ?? {};
+  const rawFileTree = locodeIde.fileTree;
+  const exists = parseOptionalJsonRecord(rawFileTree) !== undefined;
+  return {
+    manifest: normalizeSharedFileTreeManifest(rawFileTree, applicationId, updatedBy),
+    exists,
+    source: exists ? 'tableDesign' : 'empty',
+  };
+}
+
+function removeSharedFileTreeFromModuleConfig(moduleInfo: unknown): Record<string, unknown> {
+  const moduleConfig = extractModuleConfig(moduleInfo);
+  const locodeIde = parseOptionalJsonRecord(moduleConfig.locodeIde) ?? {};
+  const nextLocodeIde = { ...locodeIde };
+  delete nextLocodeIde.fileTree;
+  return {
+    ...moduleConfig,
+    locodeIde: nextLocodeIde,
   };
 }
 
@@ -1494,18 +1533,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private async hydrateSharedFileTreeOnce(projectId: string): Promise<void> {
     await this.ensureFileModule();
-    const moduleInfo = await this.fetchFileModuleInfo('hydrateSharedFileTreeOnce', projectId);
-    const { manifest, exists } = extractSharedFileTreeModuleState(
-      moduleInfo,
-      this.options.applicationId,
-      this.options.getUserCode?.(),
+    const storageState = await this.readSharedFileTreeManifestStorage(
+      projectId,
+      'hydrateSharedFileTreeOnce',
     );
+    const { manifest, exists } = storageState;
     if (!exists) {
       if (this.orphanRepairDoneProjectIds.has(projectId)) {
         return;
       }
       const result = await this.bootstrapInitialSharedFileTree(projectId, manifest);
-      await this.writeSharedFileTreeManifest(result.manifest, moduleInfo);
+      await this.writeSharedFileTreeManifest(result.manifest, storageState);
       this.hydratedManifestUpdatedAtByProject.set(projectId, result.manifest.updatedAt);
       this.orphanRepairDoneProjectIds.add(projectId);
       return;
@@ -1518,7 +1556,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       : undefined;
     const result = await this.reconcileSharedFileTree(projectId, manifest, { remoteDrafts });
     if (result.changed) {
-      await this.writeSharedFileTreeManifest(result.manifest, moduleInfo);
+      await this.writeSharedFileTreeManifest(result.manifest, storageState);
       this.hydratedManifestUpdatedAtByProject.set(projectId, result.manifest.updatedAt);
       return;
     }
@@ -1546,6 +1584,30 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     reason = 'unknown',
     projectId?: string,
   ): Promise<Record<string, unknown>> {
+    const moduleId = getLocodeFileModuleId(this.options.applicationId);
+    const now = Date.now();
+    const cached = sharedFileModuleInfoCacheByModuleId.get(moduleId);
+    if (
+      cached?.value &&
+      cached.fetchedAt !== undefined &&
+      now - cached.fetchedAt < SHARED_FILE_TREE_HYDRATE_TTL_MS
+    ) {
+      this.debug('file-module:get:cache-hit', {
+        reason,
+        ...(projectId ? { projectId } : {}),
+        moduleId,
+      });
+      return cached.value;
+    }
+    if (cached?.promise) {
+      this.debug('file-module:get:join-inflight', {
+        reason,
+        ...(projectId ? { projectId } : {}),
+        moduleId,
+      });
+      return await cached.promise;
+    }
+
     const requestId = ++syncedVfsFileModuleReadSeq;
     this.debug(
       'file-module:get:start',
@@ -1553,63 +1615,226 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         requestId,
         reason,
         ...(projectId ? { projectId } : {}),
-        moduleId: getLocodeFileModuleId(this.options.applicationId),
+        moduleId,
       },
       { stack: true },
     );
-    const moduleInfo = await this.client.request<unknown>(
-      `/app/module/${getLocodeFileModuleId(this.options.applicationId)}`,
-    );
-    this.debug('file-module:get:done', {
-      requestId,
-      reason,
-      ...(projectId ? { projectId } : {}),
-      moduleId: isRecord(moduleInfo) ? moduleInfo.moduleId : undefined,
-      hasFileTree:
-        isRecord(moduleInfo) &&
-        isRecord(parseOptionalJsonRecord(moduleInfo.moduleConfig)?.locodeIde) &&
-        parseOptionalJsonRecord(parseOptionalJsonRecord(moduleInfo.moduleConfig)?.locodeIde)
-          ?.fileTree !== undefined,
+    const requestPromise = this.client
+      .request<unknown>(`/app/module/${moduleId}`)
+      .then((moduleInfo) => {
+        const normalizedModuleInfo = isRecord(moduleInfo) ? moduleInfo : {};
+        sharedFileModuleInfoCacheByModuleId.set(moduleId, {
+          value: normalizedModuleInfo,
+          fetchedAt: Date.now(),
+        });
+        this.debug('file-module:get:done', {
+          requestId,
+          reason,
+          ...(projectId ? { projectId } : {}),
+          moduleId: isRecord(moduleInfo) ? moduleInfo.moduleId : undefined,
+          hasFileTree:
+            isRecord(moduleInfo) &&
+            isRecord(parseOptionalJsonRecord(moduleInfo.moduleConfig)?.locodeIde) &&
+            parseOptionalJsonRecord(parseOptionalJsonRecord(moduleInfo.moduleConfig)?.locodeIde)
+              ?.fileTree !== undefined,
+        });
+        return normalizedModuleInfo;
+      })
+      .catch((error) => {
+        const cachedAfterFailure = sharedFileModuleInfoCacheByModuleId.get(moduleId);
+        if (cachedAfterFailure?.promise === requestPromise) {
+          sharedFileModuleInfoCacheByModuleId.delete(moduleId);
+        }
+        throw error;
+      })
+      .finally(() => {
+        const latestCached = sharedFileModuleInfoCacheByModuleId.get(moduleId);
+        if (latestCached?.promise === requestPromise) {
+          sharedFileModuleInfoCacheByModuleId.set(moduleId, {
+            ...latestCached,
+            promise: undefined,
+          });
+        }
+      });
+    sharedFileModuleInfoCacheByModuleId.set(moduleId, {
+      ...(cached?.value ? { value: cached.value, fetchedAt: cached.fetchedAt } : {}),
+      promise: requestPromise,
     });
-    return isRecord(moduleInfo) ? moduleInfo : {};
+    return await requestPromise;
   }
 
-  private async writeSharedFileTreeManifest(
-    manifest: SharedFileTreeManifest,
-    moduleInfoInput?: Record<string, unknown>,
+  private async fetchSharedFileTreeTableDesign(
+    reason = 'unknown',
+    projectId?: string,
+  ): Promise<Record<string, unknown>> {
+    const moduleId = getLocodeFileModuleId(this.options.applicationId);
+    const now = Date.now();
+    const cached = sharedFileTreeTableDesignCacheByModuleId.get(moduleId);
+    if (
+      cached?.value &&
+      cached.fetchedAt !== undefined &&
+      now - cached.fetchedAt < SHARED_FILE_TREE_HYDRATE_TTL_MS
+    ) {
+      this.debug('file-tree-table-design:get:cache-hit', {
+        reason,
+        ...(projectId ? { projectId } : {}),
+        moduleId,
+      });
+      return cached.value;
+    }
+    if (cached?.promise) {
+      this.debug('file-tree-table-design:get:join-inflight', {
+        reason,
+        ...(projectId ? { projectId } : {}),
+        moduleId,
+      });
+      return await cached.promise;
+    }
+
+    const requestId = ++syncedVfsFileModuleReadSeq;
+    this.debug(
+      'file-tree-table-design:get:start',
+      {
+        requestId,
+        reason,
+        ...(projectId ? { projectId } : {}),
+        moduleId,
+      },
+      { stack: true },
+    );
+    const requestPromise = this.client
+      .request<unknown>(`/app/module/tableDesign/${moduleId}`)
+      .then((tableDesign) => {
+        const normalizedTableDesign = isRecord(tableDesign) ? tableDesign : {};
+        sharedFileTreeTableDesignCacheByModuleId.set(moduleId, {
+          value: normalizedTableDesign,
+          fetchedAt: Date.now(),
+        });
+        const state = extractSharedFileTreeManifestFromTableDesign(
+          normalizedTableDesign,
+          this.options.applicationId,
+          this.options.getUserCode?.(),
+        );
+        this.debug('file-tree-table-design:get:done', {
+          requestId,
+          reason,
+          ...(projectId ? { projectId } : {}),
+          moduleId,
+          hasFileTree: state.exists,
+        });
+        return normalizedTableDesign;
+      })
+      .catch((error) => {
+        const cachedAfterFailure = sharedFileTreeTableDesignCacheByModuleId.get(moduleId);
+        if (cachedAfterFailure?.promise === requestPromise) {
+          sharedFileTreeTableDesignCacheByModuleId.delete(moduleId);
+        }
+        throw error;
+      })
+      .finally(() => {
+        const latestCached = sharedFileTreeTableDesignCacheByModuleId.get(moduleId);
+        if (latestCached?.promise === requestPromise) {
+          sharedFileTreeTableDesignCacheByModuleId.set(moduleId, {
+            ...latestCached,
+            promise: undefined,
+          });
+        }
+      });
+    sharedFileTreeTableDesignCacheByModuleId.set(moduleId, {
+      ...(cached?.value ? { value: cached.value, fetchedAt: cached.fetchedAt } : {}),
+      promise: requestPromise,
+    });
+    return await requestPromise;
+  }
+
+  private async readSharedFileTreeManifestStorage(
+    projectId: string,
+    reason: string,
+  ): Promise<SharedFileTreeModuleState> {
+    const tableDesign = await this.fetchSharedFileTreeTableDesign(reason, projectId);
+    const tableDesignState = extractSharedFileTreeManifestFromTableDesign(
+      tableDesign,
+      this.options.applicationId,
+      this.options.getUserCode?.(),
+    );
+    if (tableDesignState.exists) {
+      return tableDesignState;
+    }
+
+    const moduleInfo = await this.fetchFileModuleInfo(`${reason}:legacyModuleConfig`, projectId);
+    return extractLegacySharedFileTreeModuleState(
+      moduleInfo,
+      this.options.applicationId,
+      this.options.getUserCode?.(),
+    );
+  }
+
+  private async cleanupLegacySharedFileTreeManifest(
+    fileModuleId: string,
+    moduleInfo: Record<string, unknown>,
   ): Promise<void> {
-    const moduleInfo =
-      moduleInfoInput ?? (await this.fetchFileModuleInfo('writeSharedFileTreeManifest:fallback'));
-    const moduleConfig = mergeSharedFileTreeModuleConfig(moduleInfo, manifest);
-    const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
+    const moduleConfig = extractModuleConfig(moduleInfo);
+    const locodeIde = parseOptionalJsonRecord(moduleConfig.locodeIde) ?? {};
+    if (parseOptionalJsonRecord(locodeIde.fileTree) === undefined) {
+      return;
+    }
     const body: Record<string, unknown> = {
-      ...(isRecord(moduleInfo) ? moduleInfo : {}),
+      ...moduleInfo,
       moduleId: fileModuleId,
       applicationId: firstString(moduleInfo, ['applicationId']) ?? this.options.applicationId,
       preModuleId: moduleInfo.preModuleId ?? '',
       moduleName: firstString(moduleInfo, ['moduleName']) ?? '内部文件模块（勿删）',
       moduleType: firstString(moduleInfo, ['moduleType']) ?? 'C',
       isInToolbar: firstString(moduleInfo, ['isInToolbar']) ?? 'F',
-      moduleConfig,
+      moduleConfig: removeSharedFileTreeFromModuleConfig(moduleInfo),
     };
-    const requestId = ++syncedVfsFileModuleWriteSeq;
     this.debug(
-      'file-module:put:start',
-      {
-        requestId,
-        moduleId: fileModuleId,
-        reusedModuleInfo: Boolean(moduleInfoInput),
-        nodes: manifest.nodes.length,
-        tombstones: manifest.tombstones.length,
-        manifestUpdatedAt: manifest.updatedAt,
-      },
+      'file-module:cleanup-legacy-file-tree:start',
+      { moduleId: fileModuleId },
       { stack: true },
     );
     await this.client.request('/app/module', {
       method: 'PUT',
       body,
     });
-    this.debug('file-module:put:done', {
+    sharedFileModuleInfoCacheByModuleId.set(fileModuleId, {
+      value: body,
+      fetchedAt: Date.now(),
+    });
+    this.debug('file-module:cleanup-legacy-file-tree:done', { moduleId: fileModuleId });
+  }
+
+  private async writeSharedFileTreeManifest(
+    manifest: SharedFileTreeManifest,
+    previousState?: SharedFileTreeModuleState,
+  ): Promise<void> {
+    const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
+    const body = createSharedFileTreeTableDesignContent(manifest);
+    const requestId = ++syncedVfsFileModuleWriteSeq;
+    this.debug(
+      'file-tree-table-design:put:start',
+      {
+        requestId,
+        moduleId: fileModuleId,
+        previousSource: previousState?.source,
+        nodes: manifest.nodes.length,
+        tombstones: manifest.tombstones.length,
+        manifestUpdatedAt: manifest.updatedAt,
+      },
+      { stack: true },
+    );
+    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
+      method: 'PUT',
+      body,
+    });
+    sharedFileTreeTableDesignCacheByModuleId.set(fileModuleId, {
+      value: body,
+      fetchedAt: Date.now(),
+    });
+    if (previousState?.source === 'legacyModuleConfig' && previousState.moduleInfo) {
+      await this.cleanupLegacySharedFileTreeManifest(fileModuleId, previousState.moduleInfo);
+    }
+    this.debug('file-tree-table-design:put:done', {
       requestId,
       moduleId: fileModuleId,
       nodes: manifest.nodes.length,
@@ -1628,21 +1853,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       { stack: true },
     );
     await this.ensureFileModule();
-    const moduleInfo = await this.fetchFileModuleInfo(
-      `syncSharedFileTreeFromLocal:${reason}`,
+    const storageState = await this.readSharedFileTreeManifestStorage(
       projectId,
+      `syncSharedFileTreeFromLocal:${reason}`,
     );
-    const existingManifest = extractSharedFileTreeManifest(
-      moduleInfo,
-      this.options.applicationId,
-      this.options.getUserCode?.(),
-    );
+    const existingManifest = storageState.manifest;
     const manifest = await this.buildSharedFileTreeManifestFromLocal(
       projectId,
       existingManifest,
       tombstones,
     );
     if (isSameSharedFileTreeManifestContent(existingManifest, manifest)) {
+      if (storageState.source === 'legacyModuleConfig') {
+        await this.writeSharedFileTreeManifest(existingManifest, storageState);
+      }
       this.debug('shared-tree:sync-from-local:skip-same-content', {
         projectId,
         reason,
@@ -1663,7 +1887,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       nodes: manifest.nodes.length,
       tombstones: manifest.tombstones.length,
     });
-    await this.writeSharedFileTreeManifest(manifest, moduleInfo);
+    await this.writeSharedFileTreeManifest(manifest, storageState);
     this.hydratedManifestUpdatedAtByProject.set(projectId, manifest.updatedAt);
     this.markSharedFileTreeHydrated(projectId);
   }
