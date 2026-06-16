@@ -3,7 +3,11 @@ import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
 import { buildCanonicalProjectUrl } from '../../preview/src/hooks/useProjectIdFromUrl';
-import { parseLocodeShellContext, resolveLocodeShellWorkspaceId } from './locode/context';
+import {
+  buildCanonicalLocodeAdminUrl,
+  parseLocodeShellContext,
+  resolveLocodeShellWorkspaceId,
+} from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
 const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
 
@@ -40,6 +44,21 @@ export function App() {
       window.history.replaceState(null, '', canonicalUrl);
     }
   }, []);
+
+  useEffect(() => {
+    if (!resolvedTopUnit) {
+      return;
+    }
+    const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
+      window.location.pathname,
+      window.location.search,
+      resolvedTopUnit,
+      window.location.hash,
+    );
+    if (canonicalAdminUrl) {
+      window.history.replaceState(null, '', canonicalAdminUrl);
+    }
+  }, [resolvedTopUnit]);
 
   const previewProps = {
     workspaceId,

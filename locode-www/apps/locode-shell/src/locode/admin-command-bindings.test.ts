@@ -211,7 +211,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: 'http://localhost:5174/?id=P0dqwjri&mode=shell',
+      url: 'http://localhost:5174/?id=P0dqwjri',
     });
   });
 
@@ -240,7 +240,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: 'https://cloud.centit.com/locode/shenbi/?id=P0dqwjri&mode=shell',
+      url: 'https://cloud.centit.com/locode/shenbi/?id=P0dqwjri',
     });
   });
 });

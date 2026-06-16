@@ -17,7 +17,7 @@ import { navigateToProjectConfig } from './useProjectIdFromUrl';
 interface UsePreviewProjectStateOptions {
   gitlabService: PreviewGitLabService;
   /** Project ID parsed from the URL path. When set, overrides stored state. */
-  urlProjectId?: string | null;
+  urlProjectId?: string | null | undefined;
 }
 
 export function usePreviewProjectState({
@@ -37,6 +37,13 @@ export function usePreviewProjectState({
     let cancelled = false;
 
     async function resolve() {
+      if (urlProjectId === null) {
+        if (!cancelled) {
+          setActiveProjectConfig(null);
+          setProjectLoaded(true);
+        }
+        return;
+      }
       if (urlProjectId) {
         const list = await loadProjectList();
         const match = list.find(

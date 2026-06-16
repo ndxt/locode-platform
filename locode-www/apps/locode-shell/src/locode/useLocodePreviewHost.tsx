@@ -43,6 +43,76 @@ interface UseLocodePreviewHostOptions {
 }
 
 type LocodeAuthDialogView = 'login' | 'register' | 'forgot';
+const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
+
+function normalizeTopUnit(value: string | undefined): string | undefined {
+  const normalized = value?.trim();
+  return normalized ? normalized : undefined;
+}
+
+function readPostLoginTopUnit(): string | undefined {
+  if (typeof sessionStorage === 'undefined') {
+    return undefined;
+  }
+  return normalizeTopUnit(sessionStorage.getItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY) ?? undefined);
+}
+
+function writePostLoginTopUnit(topUnit: string): void {
+  if (typeof sessionStorage === 'undefined') {
+    return;
+  }
+  const normalizedTopUnit = normalizeTopUnit(topUnit);
+  if (!normalizedTopUnit) {
+    return;
+  }
+  sessionStorage.setItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY, normalizedTopUnit);
+}
+
+function clearPostLoginTopUnit(): void {
+  if (typeof sessionStorage === 'undefined') {
+    return;
+  }
+  sessionStorage.removeItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY);
+}
+
+function buildLocodeAdminRedirectUrl(
+  pathname: string,
+  search: string,
+  topUnit?: string,
+  hash = '',
+): string {
+  const currentSearch = search ? (search.startsWith('?') ? search : `?${search}`) : '';
+  const currentParams = new URLSearchParams(currentSearch);
+  const nextParams = new URLSearchParams();
+  const normalizedTopUnit = normalizeTopUnit(topUnit);
+  if (normalizedTopUnit) {
+    nextParams.set('topUnit', normalizedTopUnit);
+  }
+  for (const [key, value] of currentParams.entries()) {
+    if (
+      key === 'id' ||
+      key === 'applicationId' ||
+      key === 'token' ||
+      key === 'unit' ||
+      key === 'topUnit' ||
+      key === 'mode'
+    ) {
+      continue;
+    }
+    nextParams.append(key, value);
+  }
+  const nextSearch = nextParams.toString();
+  return `${pathname}${nextSearch ? `?${nextSearch}` : ''}${hash}`;
+}
+
+function redirectToLocodeUrl(url: string): void {
+  window.history.replaceState(null, '', url);
+  try {
+    window.location.reload();
+  } catch {
+    // jsdom throws "Not implemented: navigation" — safe to ignore in tests.
+  }
+}
 
 export interface LocodeProjectBootstrapState {
   status: 'idle' | 'loading' | 'ready';
@@ -229,6 +299,39 @@ export function useLocodePreviewHost({
     });
   }, [activeLocodeProjectId, locodeClient]);
 
+  const redirectToAdminAfterLogin = useCallback(async () => {
+    let targetTopUnit = normalizeTopUnit(context.bootstrapTopUnit);
+    if (!targetTopUnit) {
+      try {
+        const tenants = await listLocodeUserTenants(locodeClient);
+        targetTopUnit = tenants.find((tenant) => normalizeTopUnit(tenant.topUnit))?.topUnit?.trim();
+      } catch {
+        targetTopUnit = undefined;
+      }
+    }
+
+    if (targetTopUnit) {
+      writePostLoginTopUnit(targetTopUnit);
+      try {
+        await saveLocodePersonalAppSet(locodeClient, { topUnit: targetTopUnit });
+      } catch {
+        // Ignore persistence failures so login redirect still succeeds with the URL topUnit hint.
+      }
+    } else {
+      clearPostLoginTopUnit();
+    }
+
+    closeCustom();
+    redirectToLocodeUrl(
+      buildLocodeAdminRedirectUrl(
+        window.location.pathname,
+        window.location.search,
+        targetTopUnit,
+        window.location.hash,
+      ),
+    );
+  }, [closeCustom, context.bootstrapTopUnit, locodeClient]);
+
   useEffect(() => {
     const topUnit = effectiveTenantTopUnit?.trim();
     const userCode = auth.state.user?.userCode?.trim();
@@ -267,6 +370,10 @@ export function useLocodePreviewHost({
 
     let cancelled = false;
     void (async () => {
+      const postLoginTopUnit = readPostLoginTopUnit();
+      if (postLoginTopUnit) {
+        clearPostLoginTopUnit();
+      }
       const [appSetResult, tenantsResult] = await Promise.allSettled([
         getLocodePersonalAppSet(locodeClient),
         listLocodeUserTenants(locodeClient),
@@ -290,6 +397,7 @@ export function useLocodePreviewHost({
           ? context.bootstrapTopUnit
           : undefined;
       const fallbackTopUnit =
+        postLoginTopUnit ??
         (appSetTopUnit && appSetTopUnit !== 'system' ? appSetTopUnit : undefined) ??
         loginTopUnit ??
         bootstrapTopUnit ??
@@ -391,7 +499,7 @@ export function useLocodePreviewHost({
     }
     if (!resolvedApplicationId) {
       setBootstrappedApplication(undefined);
-      setProjectBootstrap({ status: 'ready' });
+      setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
       return;
     }
     let cancelled = false;
@@ -694,7 +802,7 @@ export function useLocodePreviewHost({
                   if (!success) {
                     throw new Error('登录失败，请检查账号信息后重试');
                   }
-                  closeCustom();
+                  await redirectToAdminAfterLogin();
                 } finally {
                   setLoginSubmitting(false);
                 }
@@ -725,6 +833,7 @@ export function useLocodePreviewHost({
     loginDialogSession,
     loginSubmitting,
     prefilledLoginName,
+    redirectToAdminAfterLogin,
   ]);
 
   return {

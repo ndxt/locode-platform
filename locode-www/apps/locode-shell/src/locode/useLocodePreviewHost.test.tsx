@@ -244,6 +244,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     document.body.innerHTML = '';
     document.documentElement.className = '';
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it('prefers the application detail topUnit over the user login topUnit', async () => {
@@ -485,7 +486,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       { topUnit: 'tenant-2', tenantName: '测试租户', raw: {} },
     ]);
 
-    const host = await renderHost(createContext('url-unit'));
+    const host = await renderHost(createContext());
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.selectedTopUnit).toBe('appset-unit');
@@ -498,6 +499,62 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect.objectContaining({ topUnit: 'appset-unit', tenantName: '偏好租户' }),
       expect.objectContaining({ topUnit: 'tenant-2', tenantName: '测试租户' }),
     ]);
+
+    await host.unmount();
+  });
+
+  it('redirects to the admin page after login and uses the first tenant when URL topUnit is missing', async () => {
+    window.history.replaceState(null, '', '/?id=app-1');
+    mocks.auth = createUnauthenticatedAuth();
+    mocks.auth.login.mockResolvedValue(true);
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '业务租户一', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '业务租户二', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onSubmit).toBeTypeOf('function');
+    });
+
+    const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await dialogOptions.content.props.onSubmit({
+        username: 'admin',
+        password: '123456',
+        mode: 'password',
+      });
+    });
+
+    expect(mocks.auth.login).toHaveBeenCalledWith({
+      username: 'admin',
+      password: '123456',
+      mode: 'password',
+    });
+    expect(mocks.saveLocodePersonalAppSet).toHaveBeenCalledWith(expect.anything(), {
+      topUnit: 'tenant-1',
+    });
+    expect(window.location.search).toBe('?topUnit=tenant-1');
+
+    await host.unmount();
+  });
+
+  it('prefers the one-time post-login tenant over stale personal appSet defaults', async () => {
+    window.sessionStorage.setItem('locode.postLoginTopUnit', 'tenant-1');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'appset-unit', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '业务租户一', raw: {} },
+      { topUnit: 'appset-unit', tenantName: '偏好租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('tenant-1');
+      expect(window.sessionStorage.getItem('locode.postLoginTopUnit')).toBeNull();
+    });
 
     await host.unmount();
   });

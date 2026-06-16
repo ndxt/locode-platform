@@ -334,7 +334,6 @@ function buildOpenIdeUrl(applicationId: string, _topUnit: string): string {
   if (!normalizedApplicationId) return '';
   const url = resolveLocodeIdeUrl();
   url.searchParams.set('id', normalizedApplicationId);
-  url.searchParams.set('mode', 'shell');
   return url.toString();
 }
 

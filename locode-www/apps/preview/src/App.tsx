@@ -94,6 +94,7 @@ import {
   resolvePreviewComponentContracts,
 } from './component-contracts';
 import {
+  buildCanonicalLocodeAdminUrl,
   parseLocodeShellContext,
   resolveLocodeShellWorkspaceId,
 } from '../../locode-shell/src/locode/context';
@@ -384,6 +385,7 @@ function PreviewShellAppContent({
   }, []);
 
   const usesEmbeddedProject = Boolean(projectId);
+  const isExplicitAdminEntry = !usesEmbeddedProject && urlProjectIdOverride === null;
   const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
     () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
@@ -392,7 +394,7 @@ function PreviewShellAppContent({
   const services = useMemo(() => createPreviewServiceContainer(), []);
   const { urlProjectId: parsedUrlProjectId, navigateToProject } = useProjectIdFromUrl();
   const urlProjectId =
-    urlProjectIdOverride === undefined ? parsedUrlProjectId : urlProjectIdOverride;
+    urlProjectIdOverride === undefined ? (parsedUrlProjectId ?? undefined) : urlProjectIdOverride;
   const projectState = usePreviewProjectState({
     gitlabService: services.gitlab,
     urlProjectId,
@@ -1425,7 +1427,9 @@ function PreviewShellAppContent({
       </AppShell>
 
       {DialogPortal}
-      {!disableProjectChrome && (projectState.isFirstLaunch || showWelcomeOverride) && (
+      {!disableProjectChrome &&
+        !isExplicitAdminEntry &&
+        (projectState.isFirstLaunch || showWelcomeOverride) && (
         <WelcomeScreen
           projects={recentProjects}
           tenantApplications={tenantApplications}
@@ -1479,6 +1483,22 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
 
   const resolvedHostTopUnit =
     previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+
+  useEffect(() => {
+    if (!resolvedHostTopUnit) {
+      return;
+    }
+    const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
+      window.location.pathname,
+      window.location.search,
+      resolvedHostTopUnit,
+      window.location.hash,
+    );
+    if (canonicalAdminUrl) {
+      window.history.replaceState(null, '', canonicalAdminUrl);
+    }
+  }, [resolvedHostTopUnit]);
+
   const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
   const previewProps = {
     workspaceId,

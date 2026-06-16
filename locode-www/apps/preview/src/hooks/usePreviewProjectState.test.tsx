@@ -125,6 +125,26 @@ describe('usePreviewProjectState', () => {
     expect(mockLoadActiveProject).not.toHaveBeenCalled();
   });
 
+  it('显式空项目入口时不会恢复上次 activeProject', async () => {
+    const previousActiveProject: ActiveProjectConfig = {
+      id: 'previous-project',
+      vfsProjectId: 'previous-project',
+      projectName: '上次项目',
+      lastOpenedAt: Date.now(),
+    };
+    mockLoadActiveProject.mockResolvedValue(previousActiveProject);
+
+    const { result } = renderHook(() =>
+      usePreviewProjectState({ gitlabService, urlProjectId: null }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.activeProjectId).toBeNull();
+    });
+    expect(result.current.activeProjectConfig).toBeNull();
+    expect(mockLoadActiveProject).not.toHaveBeenCalled();
+  });
+
   it('首次启动时 isFirstLaunch 为 true', async () => {
     mockLoadActiveProject.mockResolvedValue(null);
 
