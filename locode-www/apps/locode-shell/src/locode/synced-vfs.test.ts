@@ -2039,6 +2039,154 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('does not import recycled remote draft orphans during shared manifest bootstrap', async () => {
+    const { vfs } = createStatefulBaseVfs();
+    const request = vi.fn(
+      async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
+        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+          return options?.method === 'PUT' ? (options.body ?? {}) : {};
+        }
+        if (path === '/app/module/app-1_files') {
+          return {
+            moduleId: 'app-1_files',
+            applicationId: 'app-1',
+            moduleName: '内部文件模块（勿删）',
+            moduleType: 'C',
+            isInToolbar: 'F',
+            moduleConfig: {},
+          };
+        }
+        if (path === '/page/info/draft/module/app-1_files') {
+          return {
+            objList: [
+              {
+                pageId: 'remote-page-deleted',
+                pageName: '已删页面',
+                lastUpdateTime: '2026-01-09T00:00:00.000Z',
+              },
+            ],
+          };
+        }
+        if (path === '/dde/info/draft/module/app-1_files') {
+          return { objList: [] };
+        }
+        if (path === '/flow/define/module/app-1_flow/map') {
+          return { objList: [] };
+        }
+        if (path === '/page/info/recycle') {
+          return {
+            objList: [{ pageId: 'remote-page-deleted', pageName: '已删页面' }],
+            pageDesc: { totalRows: 1 },
+          };
+        }
+        if (path === '/dde/info/recycle' || path === '/flow/define/recycle') {
+          return { objList: [], pageDesc: { totalRows: 0 } };
+        }
+        if (path === '/page/info/draft/remote-page-deleted') {
+          throw new Error('recycled draft detail should not be fetched');
+        }
+        return {};
+      },
+    );
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.initialize('app-1');
+
+    expect(vfs.createFile).not.toHaveBeenCalled();
+    expect(request.mock.calls.map(([path]) => path)).not.toContain(
+      '/page/info/draft/remote-page-deleted',
+    );
+    expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
+  });
+
+  it('tombstones manifest files whose remote draft is already in recycle', async () => {
+    const localNode = createNode();
+    const { vfs, nodes, contents } = createStatefulBaseVfs([localNode]);
+    contents.set(localNode.id, createPageSchema('Page 1'));
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      nodes: [
+        {
+          id: localNode.id,
+          type: 'file',
+          fileType: 'page',
+          name: localNode.name,
+          parentId: null,
+          remoteId: 'remote-page-deleted',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [],
+    };
+    const request = vi.fn(
+      async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
+        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+          return options?.method === 'PUT' ? (options.body ?? {}) : { locodeIde: { fileTree } };
+        }
+        if (path === '/page/info/draft/module/app-1_files') {
+          return {
+            objList: [
+              {
+                pageId: 'remote-page-deleted',
+                pageName: localNode.name,
+                lastUpdateTime: '2026-01-09T00:00:00.000Z',
+              },
+            ],
+          };
+        }
+        if (path === '/dde/info/draft/module/app-1_files') {
+          return { objList: [] };
+        }
+        if (path === '/flow/define/module/app-1_flow/map') {
+          return { objList: [] };
+        }
+        if (path === '/page/info/recycle') {
+          return {
+            objList: [{ pageId: 'remote-page-deleted', pageName: localNode.name }],
+            pageDesc: { totalRows: 1 },
+          };
+        }
+        if (path === '/dde/info/recycle' || path === '/flow/define/recycle') {
+          return { objList: [], pageDesc: { totalRows: 0 } };
+        }
+        if (path === '/page/info/draft/remote-page-deleted') {
+          throw new Error('recycled draft detail should not be fetched');
+        }
+        return {};
+      },
+    );
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.initialize('app-1');
+
+    expect(vfs.deleteFile).toHaveBeenCalledWith('app-1', localNode.id);
+    expect(nodes.has(localNode.id)).toBe(false);
+    expect(removeLocodeDraftLinkMock).toHaveBeenCalledWith('app-1', localNode.id);
+    expect(request.mock.calls.map(([path]) => path)).not.toContain(
+      '/page/info/draft/remote-page-deleted',
+    );
+    expect(getTableDesignPutFileTree(request)?.nodes).toEqual([]);
+    expect(getTableDesignPutFileTree(request)?.tombstones).toEqual([
+      expect.objectContaining({
+        id: localNode.id,
+        remoteId: 'remote-page-deleted',
+        fileType: 'page',
+      }),
+    ]);
+  });
+
   it('does not overwrite an existing local file during manifest hydration', async () => {
     const localNode = createNode();
     const { vfs, contents } = createStatefulBaseVfs([localNode]);

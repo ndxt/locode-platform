@@ -205,15 +205,26 @@ interface SharedFileTreeTableDesignCacheEntry {
   promise?: Promise<Record<string, unknown>> | undefined;
 }
 
+interface SharedRecycleRemoteIdsCacheEntry {
+  value?: Set<string> | undefined;
+  fetchedAt?: number | undefined;
+  promise?: Promise<Set<string>> | undefined;
+}
+
 const sharedFileModuleInfoCacheByModuleId = new Map<string, SharedFileModuleInfoCacheEntry>();
 const sharedFileTreeTableDesignCacheByModuleId = new Map<
   string,
   SharedFileTreeTableDesignCacheEntry
 >();
+const sharedRecycleRemoteIdsCacheByApplicationId = new Map<
+  string,
+  SharedRecycleRemoteIdsCacheEntry
+>();
 
 export function __resetLocodeSyncedVfsCachesForTests(): void {
   sharedFileModuleInfoCacheByModuleId.clear();
   sharedFileTreeTableDesignCacheByModuleId.clear();
+  sharedRecycleRemoteIdsCacheByApplicationId.clear();
 }
 
 function isSyncedVfsDebugEnabled(): boolean {
@@ -996,6 +1007,19 @@ function buildRecycleFile(
   };
 }
 
+function addRecycleRemoteIds(
+  target: Set<string>,
+  rows: Record<string, unknown>[],
+  idKey: string,
+): void {
+  for (const row of rows) {
+    const id = firstString(row, [idKey]);
+    if (id) {
+      target.add(id);
+    }
+  }
+}
+
 function isGatewayDocument(content: unknown): content is GatewayDocumentSchema {
   return isRecord(content) && content.type === 'api-gateway' && Array.isArray(content.nodes);
 }
@@ -1252,6 +1276,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       } else if (node.fileType === 'flow') {
         await this.client.request(`/flow/define/recycle/${link.remoteId}`, { method: 'PUT' });
       }
+      this.invalidateSharedRecycleRemoteIdsCache();
     }
     await this.baseVfs.deleteFile(projectId, fileId);
     await removeLocodeDraftLink(projectId, fileId);
@@ -1418,6 +1443,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         return this.client.request(`/flow/define/recover/${target.id}`, { method: 'PUT' });
       }),
     );
+    this.invalidateSharedRecycleRemoteIdsCache();
   }
 
   async deleteRecycleFiles(_projectId: string, targets: RecycleFileTarget[]): Promise<void> {
@@ -1439,6 +1465,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ? this.client.request('/flow/define/clearRecycle', { method: 'POST', body: flowCodes })
         : Promise.resolve(),
     ]);
+    this.invalidateSharedRecycleRemoteIdsCache();
   }
 
   async clearRecycleBin(projectId: string): Promise<void> {
@@ -2150,19 +2177,29 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return tombstones;
   }
 
+  private invalidateSharedRecycleRemoteIdsCache(): void {
+    sharedRecycleRemoteIdsCacheByApplicationId.delete(this.options.applicationId);
+  }
+
   private async fetchSharedRemoteDraftRefs(): Promise<Map<string, RemoteDraftRef>> {
     const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
     const flowModuleId = getLocodeFlowModuleId(this.options.applicationId);
-    const [pageRows, apiRows, flowRows] = await Promise.all([
+    const [pageRows, apiRows, flowRows, recycledRemoteIds] = await Promise.all([
       this.fetchAllRows(`/page/info/draft/module/${fileModuleId}`),
       this.fetchAllRows(`/dde/info/draft/module/${fileModuleId}`),
       this.fetchAllRows(`/flow/define/module/${flowModuleId}/map`),
+      this.fetchSharedRecycleRemoteIds(),
     ]);
     const refs = new Map<string, RemoteDraftRef>();
+    let skippedRecycledRefs = 0;
 
     for (const row of pageRows) {
       const id = firstString(row, ['pageId']);
       if (!id) {
+        continue;
+      }
+      if (recycledRemoteIds.has(id)) {
+        skippedRecycledRefs += 1;
         continue;
       }
       const pageDefinition = parseOptionalJsonRecord(row.pageDefinition);
@@ -2190,6 +2227,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!id) {
         continue;
       }
+      if (recycledRemoteIds.has(id)) {
+        skippedRecycledRefs += 1;
+        continue;
+      }
       const createdAt = firstNumber(row, ['createTime', 'createdAt']);
       const lastUpdateTime = firstString(row, ['lastUpdateTime', 'updateTime', 'updatedAt']);
       const updatedAt = firstNumber(row, ['lastUpdateTime', 'updateTime', 'updatedAt']);
@@ -2209,6 +2250,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!id) {
         continue;
       }
+      if (recycledRemoteIds.has(id)) {
+        skippedRecycledRefs += 1;
+        continue;
+      }
       const createdAt = firstNumber(row, ['createTime', 'createdAt']);
       const lastUpdateTime = firstString(row, ['lastUpdateTime', 'updateTime', 'updatedAt']);
       const updatedAt = firstNumber(row, ['lastUpdateTime', 'updateTime', 'updatedAt']);
@@ -2223,7 +2268,91 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
     }
 
+    if (skippedRecycledRefs > 0) {
+      this.debug('remote-draft:skip-recycled', {
+        applicationId: this.options.applicationId,
+        skipped: skippedRecycledRefs,
+      });
+    }
     return refs;
+  }
+
+  private async fetchSharedRecycleRemoteIds(): Promise<Set<string>> {
+    const applicationId = this.options.applicationId;
+    const now = Date.now();
+    const cached = sharedRecycleRemoteIdsCacheByApplicationId.get(applicationId);
+    if (
+      cached?.value &&
+      cached.fetchedAt !== undefined &&
+      now - cached.fetchedAt < SHARED_FILE_TREE_HYDRATE_TTL_MS
+    ) {
+      return cached.value;
+    }
+    if (cached?.promise) {
+      return await cached.promise;
+    }
+
+    const requestPromise = this.fetchSharedRecycleRemoteIdsOnce()
+      .then((remoteIds) => {
+        sharedRecycleRemoteIdsCacheByApplicationId.set(applicationId, {
+          value: remoteIds,
+          fetchedAt: Date.now(),
+        });
+        return remoteIds;
+      })
+      .catch((error) => {
+        const cachedAfterFailure = sharedRecycleRemoteIdsCacheByApplicationId.get(applicationId);
+        if (cachedAfterFailure?.promise === requestPromise) {
+          sharedRecycleRemoteIdsCacheByApplicationId.delete(applicationId);
+        }
+        this.debug('remote-recycle:get:error', {
+          applicationId,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return new Set<string>();
+      })
+      .finally(() => {
+        const latestCached = sharedRecycleRemoteIdsCacheByApplicationId.get(applicationId);
+        if (latestCached?.promise === requestPromise) {
+          sharedRecycleRemoteIdsCacheByApplicationId.set(applicationId, {
+            ...latestCached,
+            promise: undefined,
+          });
+        }
+      });
+    sharedRecycleRemoteIdsCacheByApplicationId.set(applicationId, {
+      ...(cached?.value ? { value: cached.value, fetchedAt: cached.fetchedAt } : {}),
+      promise: requestPromise,
+    });
+    return await requestPromise;
+  }
+
+  private async fetchSharedRecycleRemoteIdsOnce(): Promise<Set<string>> {
+    const recycleRequests = [
+      { path: '/page/info/recycle', idKey: 'pageId' },
+      { path: '/dde/info/recycle', idKey: 'optApiId' },
+      { path: '/flow/define/recycle', idKey: 'flowCode' },
+    ];
+    const results = await Promise.allSettled(
+      recycleRequests.map((request) => this.fetchRecycleRows(request.path)),
+    );
+    const remoteIds = new Set<string>();
+    results.forEach((result, index) => {
+      const request = recycleRequests[index];
+      if (!request) {
+        return;
+      }
+      if (result.status === 'fulfilled') {
+        addRecycleRemoteIds(remoteIds, result.value, request.idKey);
+        return;
+      }
+      this.debug('remote-recycle:get:error', {
+        applicationId: this.options.applicationId,
+        path: request.path,
+        message: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
+    });
+    return remoteIds;
   }
 
   private async fetchAllRows(path: string): Promise<Record<string, unknown>[]> {
@@ -2275,6 +2404,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     } = {},
   ): Promise<HydrateResult> {
     const remoteDrafts = options.remoteDrafts;
+    const recycledRemoteIds = remoteDrafts ? await this.fetchSharedRecycleRemoteIds() : undefined;
     let changed = false;
     let nextManifest: SharedFileTreeManifest = {
       ...manifest,
@@ -2331,6 +2461,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       (node): node is SharedFileTreeFileNode => node.type === 'file',
     )) {
       const remote = remoteDrafts?.get(fileNode.remoteId);
+      const existing = localById.get(fileNode.id);
+      if (recycledRemoteIds?.has(fileNode.remoteId)) {
+        nextManifest = addSharedTombstones(nextManifest, [
+          {
+            id: fileNode.id,
+            remoteId: fileNode.remoteId,
+            fileType: fileNode.fileType,
+            deletedAt: new Date().toISOString(),
+            ...(this.options.getUserCode?.() ? { deletedBy: this.options.getUserCode?.() } : {}),
+          },
+        ]);
+        if (existing) {
+          await this.deleteLocalNodeForSharedTombstone(projectId, existing, localById);
+        }
+        changed = true;
+        continue;
+      }
       const remoteVersion = getSharedFileRemoteVersion(fileNode, remote);
       const remoteUpdatedManifest = setSharedFileRemoteVersion(
         nextManifest,
@@ -2351,11 +2498,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             ...(this.options.getUserCode?.() ? { deletedBy: this.options.getUserCode?.() } : {}),
           },
         ]);
+        if (existing) {
+          await this.deleteLocalNodeForSharedTombstone(projectId, existing, localById);
+        }
         changed = true;
         continue;
       }
 
-      const existing = localById.get(fileNode.id);
       if (!existing) {
         const loaded = await this.loadSharedFileContent(fileNode, remote).catch(() => undefined);
         if (!loaded) {
