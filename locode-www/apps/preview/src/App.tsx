@@ -122,6 +122,7 @@ import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePre
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
 const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
+const LOCODE_ADMIN_WORKSPACE_PROJECT_ID = 'locode-admin-workspace';
 
 function toLocodeWorkspaceEventPath(path: string): string {
   const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
@@ -396,6 +397,16 @@ function PreviewShellAppContent({
 
   const usesEmbeddedProject = Boolean(projectId);
   const isExplicitAdminEntry = !usesEmbeddedProject && urlProjectIdOverride === null;
+  const initialWorkbenchView = useMemo(
+    () =>
+      isExplicitAdminEntry
+        ? {
+            viewId: 'admin.myApplications',
+            label: '我的应用',
+          }
+        : undefined,
+    [isExplicitAdminEntry],
+  );
   const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
     () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
@@ -409,7 +420,12 @@ function PreviewShellAppContent({
     gitlabService: services.gitlab,
     urlProjectId,
   });
-  const runtimeProjectId = projectId ?? projectState.activeProjectId ?? urlProjectId ?? '';
+  const runtimeProjectId = isExplicitAdminEntry
+    ? ''
+    : (projectId ?? projectState.activeProjectId ?? urlProjectId ?? '');
+  const workspaceProjectId = isExplicitAdminEntry
+    ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
+    : runtimeProjectId;
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -525,7 +541,7 @@ function PreviewShellAppContent({
         initialSchema: createEmptyShellSchema(),
         vfs,
         tabManager,
-        projectId: runtimeProjectId,
+        projectId: workspaceProjectId,
       }),
   });
   const documentTabSnapshot = useTabManager(tabManager);
@@ -673,8 +689,10 @@ function PreviewShellAppContent({
 
   const workspaceState = usePreviewWorkspaceState({
     appMode,
-    activeProjectId: runtimeProjectId,
-    activeProjectName: getProjectDisplayName(projectState.activeProjectConfig),
+    activeProjectId: workspaceProjectId,
+    activeProjectName: isExplicitAdminEntry
+      ? undefined
+      : getProjectDisplayName(projectState.activeProjectConfig),
     activeScenarioSnapshot,
     consumePendingMigration: projectState.consumePendingMigration,
     fileEditor,
@@ -690,7 +708,7 @@ function PreviewShellAppContent({
 
   usePreviewPersistence({
     appMode,
-    activeProjectId: runtimeProjectId,
+    activeProjectId: workspaceProjectId,
     activeScenario,
     setActiveScenario,
     renderMode,
@@ -1324,6 +1342,12 @@ function PreviewShellAppContent({
         onClearLocalDatabases={handleClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={onOpenDocuments}
+        {...(isExplicitAdminEntry
+          ? {
+              initialWorkbenchModeId: 'admin',
+              initialWorkbenchView,
+            }
+          : {})}
         sidebarProps={{
           contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,

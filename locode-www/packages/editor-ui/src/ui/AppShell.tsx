@@ -239,6 +239,16 @@ interface AppShellProps {
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
   onOpenDocuments?: (() => void) | undefined;
+  /** Preferred workbench mode for entries that intentionally start outside the designer. */
+  initialWorkbenchModeId?: WorkbenchModeId | undefined;
+  /** Workbench view to open when the shell starts without an active tab. */
+  initialWorkbenchView?:
+    | {
+        viewId: string;
+        label?: string | undefined;
+        params?: Record<string, unknown> | undefined;
+      }
+    | undefined;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'cursor' | 'webstorm-dark';
@@ -580,9 +590,13 @@ function resolveInitialWorkbenchModeId(
   activeTabId: string | undefined,
   plugins: EditorPluginManifest[] | undefined,
   persistenceAdapter: WorkspacePersistenceAdapter,
+  initialWorkbenchModeId?: WorkbenchModeId | undefined,
 ): WorkbenchModeId {
   const initialTab = getInitialActiveEditorTab(tabs, activeTabId);
   if (!initialTab) {
+    if (initialWorkbenchModeId) {
+      return initialWorkbenchModeId;
+    }
     const preferredSource =
       persistenceAdapter instanceof LocodeCacheWorkspacePersistenceAdapter
         ? 'locode-cache'
@@ -730,6 +744,8 @@ export function AppShell({
   onOpenRuntimePage,
   documentsUrl,
   onOpenDocuments,
+  initialWorkbenchModeId,
+  initialWorkbenchView,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const {
@@ -829,8 +845,10 @@ export function AppShell({
       activeTabId,
       plugins,
       resolvedPersistenceAdapter,
+      initialWorkbenchModeId,
     ),
   );
+  const initialWorkbenchViewOpenKeyRef = React.useRef('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
   const appliedDefaultFileContextKeyRef = React.useRef('');
@@ -1968,6 +1986,38 @@ export function AppShell({
     };
     return context;
   }, [hostCommandMap, persistence, pluginContext, pluginContributes.commands, workspaceId]);
+  React.useEffect(() => {
+    if (!initialWorkbenchView || activeEditorTab) {
+      return;
+    }
+    const view = workbenchViews.find((entry) => entry.id === initialWorkbenchView.viewId);
+    if (!view) {
+      return;
+    }
+    const key = [
+      workspaceId,
+      initialWorkbenchModeId ?? view.modeId ?? 'ide',
+      initialWorkbenchView.viewId,
+      JSON.stringify(initialWorkbenchView.params ?? {}),
+    ].join(':');
+    if (initialWorkbenchViewOpenKeyRef.current === key) {
+      return;
+    }
+    initialWorkbenchViewOpenKeyRef.current = key;
+    setActiveWorkbenchModeId(initialWorkbenchModeId ?? view.modeId ?? 'ide');
+    void resolvedPluginContext.commands?.execute('workbench.openView', {
+      viewId: initialWorkbenchView.viewId,
+      label: initialWorkbenchView.label ?? view.label ?? initialWorkbenchView.viewId,
+      ...(initialWorkbenchView.params ? { params: initialWorkbenchView.params } : {}),
+    });
+  }, [
+    activeEditorTab,
+    initialWorkbenchModeId,
+    initialWorkbenchView,
+    resolvedPluginContext.commands,
+    workbenchViews,
+    workspaceId,
+  ]);
   const activePageDiagnosticContent = React.useMemo<Record<string, unknown> | undefined>(() => {
     if (!isPageSchemaFileType(activeDiagnosticFile?.type)) {
       return undefined;
@@ -2224,7 +2274,11 @@ export function AppShell({
         if (nextState.activityBarOrder !== undefined) {
           setActivityBarOrder(nextState.activityBarOrder);
         }
-        if (nextState.activeWorkbenchModeId !== undefined && !activeEditorTab) {
+        if (
+          nextState.activeWorkbenchModeId !== undefined &&
+          !activeEditorTab &&
+          !initialWorkbenchModeId
+        ) {
           setActiveWorkbenchModeId(nextState.activeWorkbenchModeId);
         }
 
@@ -2259,6 +2313,7 @@ export function AppShell({
     setInspectorSize,
     setSidebarSize,
     activeEditorTab,
+    initialWorkbenchModeId,
     workspaceId,
   ]);
 

@@ -1328,6 +1328,67 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: '返回设计器' })).toBeNull();
   });
 
+  it('opens the configured initial admin view instead of restoring an ide layout mode', async () => {
+    const execute = vi.fn();
+    const persistenceAdapter = new LocalWorkspacePersistenceAdapter();
+    const workspaceId = 'initial-admin-view-workspace';
+    await persistenceAdapter.setJSON(workspaceId, 'layout', 'workbench', {
+      activeWorkbenchModeId: 'ide',
+    });
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.initial-admin-view',
+        name: 'Initial Admin View Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                viewId: 'admin.myApplications',
+                label: '我的应用',
+              },
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              render: () => <div>Admin My Applications View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        workspaceId={workspaceId}
+        persistenceAdapter={persistenceAdapter}
+        plugins={plugins}
+        pluginContext={{ commands: { execute } }}
+        initialWorkbenchModeId="admin"
+        initialWorkbenchView={{ viewId: 'admin.myApplications', label: '我的应用' }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('button', { name: '我的应用' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('workbench.openView', {
+        viewId: 'admin.myApplications',
+        label: '我的应用',
+      });
+    });
+  });
+
   it('restores the matching admin panel and activity item when switching from a standalone admin tab to a grouped admin tab', async () => {
     const myAppsTab = {
       kind: 'workbench' as const,
