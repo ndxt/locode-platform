@@ -677,4 +677,31 @@ public class FileManagerImpl implements FileManager {
         return null;
     }
 
+    @Override
+    public JSONObject calcLibraryFileSize(String libraryId) {
+        return fileInfoDao.calcFileSizeByLibraryId(libraryId);
+    }
+
+    @Override
+    public JSONObject calcFolderFileSize(String folderId) {
+        // 逐层迭代收集当前文件夹及所有子孙文件夹的ID（参照 ModuleManagerImpl.listSubModules）
+        // 每层用一次 IN 查询批量获取下一层，兼容不同数据库且避免逐个文件夹查询
+        List<String> allFolderIds = new ArrayList<>();
+        allFolderIds.add(folderId);
+        List<String> currentLevelIds = new ArrayList<>();
+        currentLevelIds.add(folderId);
+        while (!currentLevelIds.isEmpty()) {
+            List<FileFolderInfo> children = fileFolderInfoDao.listSubFoldersByParentIds(currentLevelIds);
+            if (children == null || children.isEmpty()) {
+                break;
+            }
+            currentLevelIds = new ArrayList<>();
+            for (FileFolderInfo child : children) {
+                allFolderIds.add(child.getFolderId());
+                currentLevelIds.add(child.getFolderId());
+            }
+        }
+        return fileInfoDao.calcFileSizeByFolderIds(allFolderIds);
+    }
+
 }
