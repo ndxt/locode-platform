@@ -98,7 +98,65 @@ test('LocodeArtifactService records MCP heartbeat without replacing file tree st
   );
   assert.equal(currentClient?.source, 'stdio');
   assert.equal(currentClient?.lastToolName, 'mcp__locode_context__get');
+  assert.equal(typeof currentClient?.lastActivityAt, 'string');
   assert.equal(typeof currentClient?.lastSeenAt, 'string');
+});
+
+test('LocodeArtifactService preserves MCP activity fields on plain heartbeat', async () => {
+  let tableDesign: Record<string, unknown> = {
+    locodeIde: {
+      mcpConnections: {
+        version: 1,
+        updatedAt: '2026-06-17T10:00:00.000Z',
+        clients: {},
+      },
+    },
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: tableDesign });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      tableDesign = init?.body ? JSON.parse(String(init.body)) : {};
+      return jsonResponse({ code: 0, data: tableDesign });
+    }
+    return jsonResponse({ code: 0, data: {} });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    mcpClientName: 'Codex Desktop',
+    fetchImpl,
+  });
+
+  await service.recordMcpHeartbeat({
+    source: 'stdio',
+    lastToolName: 'mcp__locode_context__get',
+  });
+  const firstLocodeIde = tableDesign.locodeIde as {
+    mcpConnections?: { clients?: Record<string, Record<string, unknown>> };
+  };
+  const firstClient = Object.values(firstLocodeIde.mcpConnections?.clients ?? {}).find(
+    (client) => client.clientName === 'Codex Desktop',
+  );
+  assert.equal(firstClient?.lastToolName, 'mcp__locode_context__get');
+  assert.equal(typeof firstClient?.lastActivityAt, 'string');
+  const firstActivityAt = firstClient?.lastActivityAt;
+
+  await service.recordMcpHeartbeat({ source: 'stdio' });
+  const secondLocodeIde = tableDesign.locodeIde as {
+    mcpConnections?: { clients?: Record<string, Record<string, unknown>> };
+  };
+  const secondClient = Object.values(secondLocodeIde.mcpConnections?.clients ?? {}).find(
+    (client) => client.clientName === 'Codex Desktop',
+  );
+  assert.equal(secondClient?.lastToolName, 'mcp__locode_context__get');
+  assert.equal(secondClient?.lastActivityAt, firstActivityAt);
+  assert.equal(typeof secondClient?.lastSeenAt, 'string');
 });
 
 test('LocodeArtifactService ignores MCP heartbeat write failures', async () => {

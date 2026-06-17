@@ -376,6 +376,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
                   clientName: 'Codex',
                   source: 'stdio',
                   lastSeenAt: '2026-06-17T10:00:00.000Z',
+                  lastActivityAt: '2026-06-17T10:00:00.000Z',
                   lastToolName: 'mcp__locode_context__get',
                 },
               },
@@ -397,6 +398,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
         connected: true,
         active: true,
         lastSeenAt: '2026-06-17T10:00:00.000Z',
+        lastActivityAt: '2026-06-17T10:00:00.000Z',
         lastToolName: 'mcp__locode_context__get',
       }),
     );
@@ -410,10 +412,56 @@ describe('useLocodePreviewHost topUnit resolution', () => {
         connected: true,
         active: false,
         lastSeenAt: '2026-06-17T10:00:00.000Z',
+        lastActivityAt: '2026-06-17T10:00:00.000Z',
         lastToolName: 'mcp__locode_context__get',
       }),
     );
     expect(host.result.previewShellProps.codexMcpConnected).toBe(true);
+
+    await host.unmount();
+  });
+
+  it('does not report Codex MCP active when only the plain heartbeat is fresh', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:06.000Z'));
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path === '/app/module/tableDesign/app-1_files') {
+        return {
+          locodeIde: {
+            mcpConnections: {
+              version: 1,
+              updatedAt: '2026-06-17T10:00:06.000Z',
+              clients: {
+                codex: {
+                  clientName: 'Codex',
+                  source: 'stdio',
+                  lastSeenAt: '2026-06-17T10:00:06.000Z',
+                  lastActivityAt: '2026-06-17T10:00:00.000Z',
+                  lastToolName: 'mcp__locode_context__get',
+                },
+              },
+            },
+          },
+        };
+      }
+      return {};
+    });
+
+    const host = await renderHost(createContext());
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: false,
+        lastSeenAt: '2026-06-17T10:00:06.000Z',
+        lastActivityAt: '2026-06-17T10:00:00.000Z',
+        lastToolName: 'mcp__locode_context__get',
+      }),
+    );
 
     await host.unmount();
   });

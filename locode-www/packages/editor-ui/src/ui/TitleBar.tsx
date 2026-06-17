@@ -56,6 +56,7 @@ export interface CodexMcpStatus {
   connected: boolean;
   active: boolean;
   lastSeenAt?: string | undefined;
+  lastActivityAt?: string | undefined;
   lastToolName?: string | undefined;
 }
 

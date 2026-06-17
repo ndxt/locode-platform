@@ -108,6 +108,7 @@ interface LocodeMcpConnectionClient {
   source: string;
   lastSeenAt: string;
   lastToolName?: string;
+  lastActivityAt?: string;
 }
 
 interface LocodeMcpConnectionsState {
@@ -628,13 +629,21 @@ export class LocodeArtifactService {
     );
     const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
     const existingConnections = normalizeMcpConnectionsState(locodeIde.mcpConnections);
+    const existingClient = existingConnections.clients[this.mcpClientId];
     const now = new Date().toISOString();
     const lastToolName = normalizeString(input.lastToolName);
     const client: LocodeMcpConnectionClient = {
       clientName: this.mcpClientName,
       source: normalizeString(input.source) ?? 'stdio',
       lastSeenAt: now,
-      ...(lastToolName ? { lastToolName } : {}),
+      ...(lastToolName
+        ? { lastToolName, lastActivityAt: now }
+        : {
+            ...(existingClient?.lastToolName ? { lastToolName: existingClient.lastToolName } : {}),
+            ...(existingClient?.lastActivityAt
+              ? { lastActivityAt: existingClient.lastActivityAt }
+              : {}),
+          }),
     };
     const nextConnections: LocodeMcpConnectionsState = {
       version: 1,
@@ -1088,6 +1097,9 @@ function normalizeMcpConnectionClient(value: unknown): LocodeMcpConnectionClient
     lastSeenAt,
     ...(firstString(raw, ['lastToolName'])
       ? { lastToolName: firstString(raw, ['lastToolName']) }
+      : {}),
+    ...(firstString(raw, ['lastActivityAt'])
+      ? { lastActivityAt: firstString(raw, ['lastActivityAt']) }
       : {}),
   };
 }

@@ -104,23 +104,31 @@ function readCodexMcpStatus(
 ): CodexMcpStatus {
   const recentClients = Object.values(clients ?? {})
     .map((client) => readMcpConnectionClient(client, now))
-    .filter((client): client is { status: CodexMcpStatus; timestamp: number } => Boolean(client))
+    .filter(
+      (
+        client,
+      ): client is {
+        status: CodexMcpStatus;
+        timestamp: number;
+        activityTimestamp?: number | undefined;
+      } => Boolean(client),
+    )
     .sort((left, right) => right.timestamp - left.timestamp);
-  return recentClients[0]?.status ?? createDisconnectedCodexMcpStatus();
+  const activeClients = recentClients
+    .filter((client) => client.status.active)
+    .sort((left, right) => (right.activityTimestamp ?? 0) - (left.activityTimestamp ?? 0));
+  return activeClients[0]?.status ?? recentClients[0]?.status ?? createDisconnectedCodexMcpStatus();
 }
 
 function readMcpConnectionClient(
   value: unknown,
   now: number,
-): { status: CodexMcpStatus; timestamp: number } | undefined {
+):
+  | { status: CodexMcpStatus; timestamp: number; activityTimestamp?: number | undefined }
+  | undefined {
   const client = parseOptionalJsonRecord(value);
   const lastSeenAt = client?.lastSeenAt;
-  const timestamp =
-    typeof lastSeenAt === 'number' && Number.isFinite(lastSeenAt)
-      ? lastSeenAt
-      : typeof lastSeenAt === 'string' && lastSeenAt.trim()
-        ? Date.parse(lastSeenAt)
-        : Number.NaN;
+  const timestamp = parseMcpTimestamp(lastSeenAt);
   if (!Number.isFinite(timestamp) || now - timestamp > LOCODE_MCP_CONNECTION_TTL_MS) {
     return undefined;
   }
@@ -132,15 +140,37 @@ function readMcpConnectionClient(
     typeof client?.lastToolName === 'string' && client.lastToolName.trim()
       ? client.lastToolName.trim()
       : undefined;
+  const activityTimestamp = parseMcpTimestamp(client?.lastActivityAt);
+  const hasActivityTimestamp = Number.isFinite(activityTimestamp);
+  const normalizedLastActivityAt =
+    hasActivityTimestamp && typeof client?.lastActivityAt === 'string' && client.lastActivityAt.trim()
+      ? client.lastActivityAt.trim()
+      : hasActivityTimestamp
+        ? new Date(activityTimestamp).toISOString()
+        : undefined;
+  const isActive = Boolean(
+    lastToolName &&
+      (hasActivityTimestamp
+        ? now - activityTimestamp <= LOCODE_MCP_ACTIVITY_TTL_MS
+        : now - timestamp <= LOCODE_MCP_ACTIVITY_TTL_MS),
+  );
   return {
     timestamp,
+    ...(hasActivityTimestamp ? { activityTimestamp } : {}),
     status: {
       connected: true,
-      active: Boolean(lastToolName && now - timestamp <= LOCODE_MCP_ACTIVITY_TTL_MS),
+      active: isActive,
       lastSeenAt: normalizedLastSeenAt,
+      ...(normalizedLastActivityAt ? { lastActivityAt: normalizedLastActivityAt } : {}),
       ...(lastToolName ? { lastToolName } : {}),
     },
   };
+}
+
+function parseMcpTimestamp(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) return Date.parse(value);
+  return Number.NaN;
 }
 
 async function fetchLocodeIdePollingState(
