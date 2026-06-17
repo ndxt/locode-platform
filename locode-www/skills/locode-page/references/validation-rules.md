@@ -28,10 +28,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - Component `id` values must be unique within the whole page document, including dialogs, slots, prop-node content, and table column renderers.
 - `callGateway` actions must include a string `gatewayFileId`.
-- `callGateway` defaults to GET. Actions with `data` must set `method` explicitly, usually `"POST"`.
+  - `callGateway` defaults to GET. Actions with `data` must set `method` explicitly to `"POST"` or
+    `"PUT"`; `GET`/`DELETE` request bodies are not sent by the runtime.
 - When the referenced Gateway API JSON is present in the same validation root, `callGateway.method` must match the API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls must declare the method; GET calls may omit it.
 - `downloadGateway` actions must include a string `gatewayFileId`; when the referenced API JSON is
   present, its `method` must match the target Gateway API method. Use this action for file APIs.
+  Use `params` for query strings and `data` only with `method: "POST"` or `"PUT"`.
 - Excel export must not be generated with browser-only data-uri/HTML-table downloads when a Gateway
   file API exists or is requested.
 - `Model` components must include string `props.fileId`.

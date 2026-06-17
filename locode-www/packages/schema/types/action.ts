@@ -177,7 +177,7 @@ export interface DownloadGatewayAction extends BaseAction {
   gatewayFileId: PropValue;
   /** Request query parameters */
   params?: Record<string, PropValue>;
-  /** Request body */
+  /** Request body, sent only for POST/PUT */
   data?: PropValue;
   /** Suggested download filename */
   filename?: PropValue;
@@ -194,7 +194,7 @@ export interface CallGatewayAction extends BaseAction {
   gatewayFileId: PropValue;
   /** Request query parameters */
   params?: Record<string, PropValue>;
-  /** Request body */
+  /** Request body, sent only for POST/PUT */
   data?: PropValue;
   onSuccess?: ActionChain;
   onError?: ActionChain;

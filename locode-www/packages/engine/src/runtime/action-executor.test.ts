@@ -1806,6 +1806,62 @@ describe('runtime/action-executor', () => {
     });
   });
 
+  it('downloadGateway 使用 POST 时会把 data 作为请求体传给宿主下载器', async () => {
+    const dispatch = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    click.mockClear();
+    const gatewayDownloader = vi.fn().mockResolvedValue({
+      url: '/download/export.xlsx',
+      filename: '导出结果.xlsx',
+      status: 200,
+    });
+
+    await executeActions(
+      [
+        {
+          type: 'downloadGateway',
+          method: 'POST',
+          gatewayFileId: 'export-api',
+          filename: '导出结果.xlsx',
+          params: {
+            preview: '{{state.preview}}',
+          },
+          data: {
+            startDate: '{{state.filters.startDate}}',
+            endDate: '{{state.filters.endDate}}',
+            blankCertType: '{{state.filters.blankCertType}}',
+          },
+        },
+      ],
+      createCtx({
+        preview: '0',
+        filters: {
+          startDate: '2026-06-01',
+          endDate: '2026-06-17',
+          blankCertType: '1',
+        },
+      }),
+      dispatch,
+      createOptions({ gatewayDownloader }),
+    );
+
+    expect(gatewayDownloader).toHaveBeenCalledWith('export-api', {
+      method: 'POST',
+      path: '',
+      query: { preview: '0' },
+      body: {
+        startDate: '2026-06-01',
+        endDate: '2026-06-17',
+        blankCertType: '1',
+      },
+      params: {},
+      headers: {},
+      filename: '导出结果.xlsx',
+    });
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('downloadGateway 失败时执行 onError 和 onFinally', async () => {
     const dispatch = vi.fn();
     const gatewayDownloader = vi.fn().mockRejectedValue(new Error('导出失败'));

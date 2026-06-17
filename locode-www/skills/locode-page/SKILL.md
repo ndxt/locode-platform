@@ -99,8 +99,10 @@ document ids in model text.
 - Detail/form pages that load existing records must query by the real primary key and write loaded
   values into state and the Form instance so edit values are visible.
 - Use `callGateway` for JSON API calls. Set `method` for POST/PUT/DELETE/PATCH APIs.
-- Use `downloadGateway` for file download APIs such as Excel export. Do not generate browser-only
-  data-uri/HTML table Excel downloads when a Gateway file API exists or is requested.
+  - Use `downloadGateway` for file download APIs such as Excel export. Use `params` for query
+    string parameters; when export filters must be sent in a request body, set `method` to `"POST"`
+    or `"PUT"` and put the payload in `data`. Do not generate browser-only data-uri/HTML table
+    Excel downloads when a Gateway file API exists or is requested.
 - Use `Model` for embedded page modules; never use `PageEmbed`.
 - Visible row delete controls use `Popconfirm.events.onConfirm` by default.
 - Component ActionChains live in `events`, never event-like `props`.

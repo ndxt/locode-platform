@@ -6,6 +6,7 @@ const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
+const HTTP_BODY_METHODS = new Set(['POST', 'PUT']);
 const TASK_TYPE_TO_HTTP_METHOD = {
   G: 'GET',
   P: 'POST',
@@ -1425,6 +1426,16 @@ function validateGatewayActionMethod(filePath, action, apiMethodsById, actionTyp
   if (action.method !== undefined && !actionMethod) {
     errors.push(
       `${filePath}: ${actionType}.method must be one of ${[...HTTP_METHODS].join(', ')}`,
+      );
+  }
+
+  if (action.data !== undefined && !actionMethod) {
+    errors.push(
+      `${filePath}: ${actionType} with data must set method explicitly to POST or PUT; otherwise the request body is not sent`,
+    );
+  } else if (action.data !== undefined && !HTTP_BODY_METHODS.has(actionMethod)) {
+    errors.push(
+      `${filePath}: ${actionType}.data is only sent for POST/PUT; use params for GET/DELETE or change method to POST/PUT`,
     );
   }
 
@@ -1444,11 +1455,6 @@ function validateGatewayActionMethod(filePath, action, apiMethodsById, actionTyp
     return;
   }
 
-  if (action.data !== undefined && !actionMethod) {
-    errors.push(
-      `${filePath}: ${actionType} with data must set method explicitly, usually "POST"; otherwise the action defaults to GET and the request body is not sent to a POST API`,
-    );
-  }
 }
 
 function validateBrowserOnlyExcelDownloads(filePath, doc) {

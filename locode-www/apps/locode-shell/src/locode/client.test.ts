@@ -176,6 +176,40 @@ describe('LocodeApiClient', () => {
     expect((init.headers as Headers).get('Content-Type')).toBe('application/json');
   });
 
+  it('creates object URLs with JSON body for POST file downloads', async () => {
+    const createObjectURL = vi.fn(() => 'blob:gateway-export');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: createObjectURL,
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('xlsx', {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      new LocodeApiClient('/apis/locode').createObjectUrl('/dde/run/export-api', {
+        method: 'POST',
+        query: { preview: '0' },
+        body: { startDate: '2026-06-01', blankCertType: '1' },
+      }),
+    ).resolves.toBe('blob:gateway-export');
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const parsedUrl = new URL(url);
+    expect(parsedUrl.pathname).toBe('/apis/locode/dde/run/export-api');
+    expect(parsedUrl.searchParams.get('preview')).toBe('0');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(JSON.stringify({ startDate: '2026-06-01', blankCertType: '1' }));
+    expect((init.headers as Headers).get('Content-Type')).toBe('application/json');
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+  });
+
   it('treats non-zero response code as an error even when http status is 200', async () => {
     vi.stubGlobal(
       'fetch',
