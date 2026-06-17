@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.14</version>
+        <version>3.5.15</version>
     </parent>
 
     <groupId>net.locode</groupId>
@@ -31,6 +31,7 @@
         <tika.version>3.2.3</tika.version>
         <commons-net.version>3.12.0</commons-net.version>
         <commons-email.version>1.6.0</commons-email.version>
+        <commons-lang3.version>3.18.0</commons-lang3.version>
         <elasticsearch.version>7.17.29</elasticsearch.version>
         <aspectjweaver.version>1.9.24</aspectjweaver.version>
         <graaljs.version>25.0.1</graaljs.version>

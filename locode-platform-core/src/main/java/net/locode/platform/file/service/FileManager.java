@@ -256,4 +256,18 @@ public interface FileManager {
      * @return boolean 是否成功生成预览文件
      */
     FileStoreInfo makePreviewFile(FileInfo fileInfo) throws IOException;
+
+    /**
+     * 统计文件库中的文件数量和总大小
+     * @param libraryId 文件库ID
+     * @return JSONObject 含 fileCount（文件数量）和 totalSize（文件总大小）
+     */
+    JSONObject calcLibraryFileSize(String libraryId);
+
+    /**
+     * 统计文件夹中的文件数量和总大小（包含所有子文件夹）
+     * @param folderId 文件夹ID
+     * @return JSONObject 含 fileCount（文件数量）和 totalSize（文件总大小）
+     */
+    JSONObject calcFolderFileSize(String folderId);
 }
