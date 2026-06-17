@@ -29,7 +29,7 @@ const DEFAULT_PRESET: LocodeApiPreset = 'local';
 
 const LOCODE_API_PRESETS: Record<LocodeApiPreset, LocodeApiPresetConfig> = {
   local: {
-    target: 'http://localhost:8080',
+    target: 'http://192.168.137.10:8080',
     rewritePrefix: '/apis',
   },
   yang: {

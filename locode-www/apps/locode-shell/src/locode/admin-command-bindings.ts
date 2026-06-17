@@ -1595,7 +1595,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.preview]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
-      return { url: applicationId ? `/page/#/apps/${encodeURIComponent(applicationId)}` : '' };
+      return { url: applicationId ? `/applications/#/app/${encodeURIComponent(applicationId)}` : '' };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openIde]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;

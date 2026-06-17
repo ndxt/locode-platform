@@ -186,6 +186,27 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('opens the application runtime entry under /applications/#/app/{applicationId}', async () => {
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const preview = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.preview]!;
+
+    const result = await preview({
+      applicationId: 'app-1',
+    });
+
+    expect(result).toEqual({
+      url: '/applications/#/app/app-1',
+    });
+  });
+
   it('opens the local IDE entry with only the application id on localhost', async () => {
     vi.stubGlobal('window', {
       location: {

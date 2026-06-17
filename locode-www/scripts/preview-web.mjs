@@ -14,7 +14,7 @@ const TARGET_PRESETS = {
 };
 
 const TARGET_LABELS = {
-  local: 'http://localhost:8080',
+  local: 'http://192.168.137.10:8080',
   yang: 'http://192.168.133.23:8080',
   'company-ip': 'http://192.168.134.250:30659',
   'company-cloud': 'https://cloud.centit.com/locode/v2',
