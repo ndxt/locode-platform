@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
 
+export async function formatCode(value: string, language: string) {
+  if (language === 'python' || language === 'plaintext') {
+    throw new Error(`${language} 暂不支持格式化`);
+  }
+  return `formatted:${language}:${value}`;
+}
+
 interface MonacoDialogTriggerRenderProps {
   value: string;
   disabled: boolean;
@@ -17,8 +24,10 @@ interface MonacoDialogMockProps {
   language?: string;
   readOnly?: boolean;
   readonly?: boolean;
+  formatCode?: (value: string, language: string) => string | Promise<string>;
   onOpenChange?: (open: boolean) => void;
   onConfirm?: (value: string) => void | Promise<void>;
+  onCancel?: () => void;
 }
 
 export function MonacoDialog({
@@ -31,11 +40,14 @@ export function MonacoDialog({
   language = 'plaintext',
   readOnly,
   readonly,
+  formatCode,
   onOpenChange,
   onConfirm,
+  onCancel,
 }: MonacoDialogMockProps) {
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const [draftValue, setDraftValue] = useState(value);
+  const [formatError, setFormatError] = useState<string | undefined>();
   const visible = open ?? internalOpen;
   const resolvedReadOnly = readOnly ?? readonly ?? false;
   const setVisible = (nextOpen: boolean) => {
@@ -48,8 +60,14 @@ export function MonacoDialog({
   useEffect(() => {
     if (visible) {
       setDraftValue(value);
+      setFormatError(undefined);
     }
   }, [value, visible]);
+
+  const closeDialog = () => {
+    setVisible(false);
+    onCancel?.();
+  };
 
   const triggerNode =
     typeof trigger === 'function'
@@ -70,7 +88,15 @@ export function MonacoDialog({
           aria-label={typeof title === 'string' ? title : 'code-dialog'}
           data-testid="monaco-dialog"
           data-language={language}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              closeDialog();
+            }
+          }}
         >
+          <button type="button" aria-label="Close" onClick={closeDialog}>
+            x
+          </button>
           <textarea
             aria-label="monaco-editor"
             value={draftValue}
@@ -81,7 +107,28 @@ export function MonacoDialog({
               }
             }}
           />
-          <button type="button" onClick={() => setVisible(false)}>
+          {formatCode ? (
+            <button
+              type="button"
+              disabled={resolvedReadOnly}
+              onClick={() => {
+                void Promise.resolve(formatCode(draftValue, language))
+                  .then((nextValue) => {
+                    setDraftValue(nextValue);
+                    setFormatError(undefined);
+                  })
+                  .catch((reason: unknown) => {
+                    setFormatError(
+                      reason instanceof Error && reason.message ? reason.message : '格式化失败',
+                    );
+                  });
+              }}
+            >
+              格式化
+            </button>
+          ) : null}
+          {formatError ? <div role="alert">{formatError}</div> : null}
+          <button type="button" onClick={closeDialog}>
             Cancel
           </button>
           <button

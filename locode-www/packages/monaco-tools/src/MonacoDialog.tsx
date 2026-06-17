@@ -48,6 +48,7 @@ export function MonacoDialog({
   style,
   theme,
   autoFocusEditor = false,
+  formatCode,
   onOpenChange,
   onChange,
   onConfirm,
@@ -61,6 +62,8 @@ export function MonacoDialog({
   const visible = open ?? internalOpen;
   const [draftValue, setDraftValue] = useState(currentValue);
   const [confirming, setConfirming] = useState(false);
+  const [formatting, setFormatting] = useState(false);
+  const [formatError, setFormatError] = useState<string | undefined>();
   const editorRef = useRef<MonacoContentHandle | null>(null);
 
   useEffect(() => {
@@ -68,6 +71,7 @@ export function MonacoDialog({
       return;
     }
     setDraftValue(currentValue);
+    setFormatError(undefined);
   }, [currentValue, visible]);
 
   useEffect(() => {
@@ -95,8 +99,8 @@ export function MonacoDialog({
   };
 
   const handleCancel = () => {
-    onCancel?.();
     setVisible(false);
+    onCancel?.();
   };
 
   const handleConfirm = async () => {
@@ -110,6 +114,27 @@ export function MonacoDialog({
       setVisible(false);
     } finally {
       setConfirming(false);
+    }
+  };
+
+  const handleFormat = async () => {
+    if (!formatCode || resolvedReadOnly) {
+      return;
+    }
+    setFormatting(true);
+    setFormatError(undefined);
+    try {
+      const nextValue = await formatCode(editorRef.current?.getValue() ?? draftValue, language);
+      setDraftValue(nextValue);
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => editorRef.current?.focus(), 0);
+      }
+    } catch (reason: unknown) {
+      setFormatError(
+        reason instanceof Error && reason.message ? reason.message : '格式化失败，请检查内容。',
+      );
+    } finally {
+      setFormatting(false);
     }
   };
 
@@ -134,16 +159,54 @@ export function MonacoDialog({
         confirmLoading={confirming}
         onOk={() => void handleConfirm()}
         onCancel={handleCancel}
+        focusable={{ focusTriggerAfterClose: false }}
+        footer={
+          formatCode ? (
+            <div className="monaco-dialog-footer">
+              <div className="monaco-dialog-footer-left">
+                <Button
+                  type="default"
+                  disabled={resolvedReadOnly || confirming}
+                  loading={formatting}
+                  onClick={() => void handleFormat()}
+                >
+                  格式化
+                </Button>
+                {formatError ? (
+                  <span role="alert" className="monaco-dialog-format-error">
+                    {formatError}
+                  </span>
+                ) : null}
+              </div>
+              <div className="monaco-dialog-footer-actions">
+                <Button disabled={confirming || formatting} onClick={handleCancel}>
+                  取消
+                </Button>
+                <Button
+                  type="primary"
+                  disabled={formatting}
+                  loading={confirming}
+                  onClick={() => void handleConfirm()}
+                >
+                  确定
+                </Button>
+              </div>
+            </div>
+          ) : undefined
+        }
       >
         <MonacoContent
           ref={editorRef}
           value={draftValue}
           onChange={(nextValue) => {
             setDraftValue(nextValue);
+            setFormatError(undefined);
             onChange?.(nextValue);
           }}
           language={language}
           height={height}
+          fontSize={14}
+          wordWrap="on"
           readOnly={resolvedReadOnly}
           className={className}
           style={style}

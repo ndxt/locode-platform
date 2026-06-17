@@ -236,6 +236,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.click(screen.getByRole('textbox', { name: 'lockedSql' }));
     const editor = screen.getByLabelText('monaco-editor');
     expect(editor).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: '格式化' })).toBeDisabled();
     fireEvent.change(editor, {
       target: { value: 'select 4' },
     });
@@ -245,6 +246,103 @@ describe('SetterPanel/Props contract-driven controls', () => {
       expect(screen.queryByTestId('monaco-dialog')).not.toBeInTheDocument();
     });
     expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.focus(screen.getByRole('textbox', { name: 'lockedSql' }));
+    expect(screen.queryByTestId('monaco-dialog')).not.toBeInTheDocument();
+  });
+
+  it('code setter 格式化只更新弹窗草稿，取消不回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.CodeFormatCancel',
+      version: '1.0.0',
+      props: defineContractProps({
+        querySql: {
+          type: 'string',
+          default: '',
+          setter: { type: 'code', language: 'sql' },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'code-format-cancel-node',
+      component: 'Demo.CodeFormatCancel',
+      props: {
+        querySql: 'select 1',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'querySql' }));
+    fireEvent.change(screen.getByLabelText('monaco-editor'), {
+      target: { value: 'select * from demo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '格式化' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('monaco-editor')).toHaveValue(
+        'formatted:sql:select * from demo',
+      );
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('monaco-dialog')).not.toBeInTheDocument();
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+  });
+
+  it('code setter 格式化后确认才回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.CodeFormatCommit',
+      version: '1.0.0',
+      props: defineContractProps({
+        querySql: {
+          type: 'string',
+          default: '',
+          setter: { type: 'code', language: 'sql' },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'code-format-commit-node',
+      component: 'Demo.CodeFormatCommit',
+      props: {
+        querySql: 'select 1',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'querySql' }));
+    fireEvent.click(screen.getByRole('button', { name: '格式化' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('monaco-editor')).toHaveValue('formatted:sql:select 1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({ querySql: 'formatted:sql:select 1' });
+    });
   });
 
   it('Button 小枚举属性使用按钮组并回写枚举值', () => {

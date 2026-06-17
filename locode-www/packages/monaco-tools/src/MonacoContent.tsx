@@ -11,6 +11,8 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
       readonly = false,
       readOnly,
       height = 260,
+      fontSize = 13,
+      wordWrap = 'off',
       className = '',
       style,
       theme,
@@ -54,11 +56,14 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
         readOnly: resolvedReadOnly,
         theme: resolvedTheme,
         automaticLayout: true,
-        fontSize: 13,
+        fontSize,
         lineNumbers: 'on',
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
+        scrollBeyondLastColumn: 4,
         tabSize: 2,
+        wordWrap,
+        wrappingIndent: 'same',
       });
 
       editorRef.current = editor;
@@ -92,6 +97,10 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
     useEffect(() => {
       editorRef.current?.updateOptions({ readOnly: resolvedReadOnly });
     }, [resolvedReadOnly]);
+
+    useEffect(() => {
+      editorRef.current?.updateOptions({ fontSize, wordWrap });
+    }, [fontSize, wordWrap]);
 
     useEffect(() => {
       monaco.editor.setTheme(resolvedTheme);

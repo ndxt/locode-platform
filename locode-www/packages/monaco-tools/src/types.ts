@@ -13,6 +13,8 @@ export interface MonacoContentProps {
   readonly?: boolean | undefined;
   readOnly?: boolean | undefined;
   height?: number | string | undefined;
+  fontSize?: number | undefined;
+  wordWrap?: 'off' | 'on' | 'wordWrapColumn' | 'bounded' | undefined;
   className?: string | undefined;
   style?: CSSProperties | undefined;
   theme?: string | undefined;
@@ -41,6 +43,7 @@ export interface MonacoDialogProps extends Omit<
   showTrigger?: boolean | undefined;
   title?: ReactNode | undefined;
   autoFocusEditor?: boolean | undefined;
+  formatCode?: ((value: string, language: string) => string | Promise<string>) | undefined;
   onOpenChange?: (open: boolean) => void;
   onChange?: (value: string) => void;
   onConfirm?: (value: string) => void | Promise<void>;

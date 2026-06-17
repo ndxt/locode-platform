@@ -34,7 +34,7 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableCategory, VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
-import { MonacoDialog } from '@shenbi/monaco-tools';
+import { formatCode, MonacoDialog } from '@shenbi/monaco-tools';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -8615,16 +8615,31 @@ function CodeDialogField({
   onCommit,
 }: CodeDialogFieldProps) {
   const [open, setOpen] = useState(false);
+  const previewRef = useRef<HTMLTextAreaElement | null>(null);
   const suppressNextFocusRef = useRef(false);
+  const suppressFocusTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (suppressFocusTimerRef.current !== undefined) {
+        window.clearTimeout(suppressFocusTimerRef.current);
+      }
+    };
+  }, []);
 
   const suppressFocusRestore = () => {
     if (typeof window === 'undefined') {
       return;
     }
     suppressNextFocusRef.current = true;
-    window.setTimeout(() => {
+    previewRef.current?.blur();
+    if (suppressFocusTimerRef.current !== undefined) {
+      window.clearTimeout(suppressFocusTimerRef.current);
+    }
+    suppressFocusTimerRef.current = window.setTimeout(() => {
       suppressNextFocusRef.current = false;
-    }, 150);
+      suppressFocusTimerRef.current = undefined;
+    }, 600);
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -8636,6 +8651,7 @@ function CodeDialogField({
 
   const openPreviewDialog = (openDialog: () => void) => {
     if (open || suppressNextFocusRef.current) {
+      previewRef.current?.blur();
       return;
     }
     openDialog();
@@ -8648,10 +8664,11 @@ function CodeDialogField({
       onOpenChange={handleOpenChange}
       title={title}
       language={language}
-      width="min(960px, 92vw)"
-      height="min(520px, 62vh)"
+      width="calc(100vw - 64px)"
+      height="calc(100vh - 220px)"
       readOnly={readOnly}
       autoFocusEditor
+      formatCode={formatCode}
       onConfirm={(nextValue) => {
         if (!readOnly) {
           onCommit?.(nextValue);
@@ -8659,6 +8676,7 @@ function CodeDialogField({
       }}
       trigger={(props) => (
         <textarea
+          ref={previewRef}
           id={id}
           aria-label={ariaLabel}
           value={props.value}
