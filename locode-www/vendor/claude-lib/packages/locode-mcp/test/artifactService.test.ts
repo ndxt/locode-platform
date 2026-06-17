@@ -250,6 +250,98 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
   );
 });
 
+test('LocodeArtifactService hides internal storage module from display paths', async () => {
+  const fetchImpl: typeof fetch = async (url) => {
+    const parsed = new URL(String(url));
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+          {
+            moduleId: 'business-module',
+            applicationId: 'app1',
+            moduleName: '入库登记',
+            pageCode: 'page1',
+          },
+        ],
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/app1_files')) {
+      return jsonResponse({ code: 0, data: [{ pageId: 'page1', pageName: '入库登记' }] });
+    }
+    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          locodeIde: {
+            fileTree: {
+              version: 1,
+              applicationId: 'app1',
+              updatedAt: '2026-06-16T10:12:10.615Z',
+              nodes: [
+                {
+                  id: 'dir-internal',
+                  type: 'directory',
+                  name: '内部文件模块（勿删）',
+                  parentId: null,
+                  createdAt: 1,
+                  updatedAt: 1,
+                },
+                {
+                  id: 'page1',
+                  type: 'file',
+                  fileType: 'page',
+                  name: '入库登记.page.json',
+                  parentId: 'dir-internal',
+                  remoteId: 'page1',
+                  remoteModuleId: 'app1_files',
+                  createdAt: 1,
+                  updatedAt: 1,
+                },
+              ],
+              tombstones: [],
+            },
+          },
+        },
+      });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const context = await service.getContext();
+  const pageRef = context.artifacts.find((artifact) => artifact.fileId === 'page1');
+  assert.equal(pageRef?.moduleId, 'app1_files');
+  assert.equal(pageRef?.path, '入库登记/入库登记.page.json');
+
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'page',
+      fileId: 'page1',
+      moduleId: 'business-module',
+      path: '内部文件模块（勿删）/入库登记.page.json',
+      content: { ...pageDoc, id: 'page1', name: '入库登记' },
+    },
+  ]);
+  assert.equal(stage.ok, true);
+  assert.equal(stage.artifacts[0]?.moduleId, 'app1_files');
+  assert.equal(stage.artifacts[0]?.path, '入库登记/入库登记.page.json');
+});
+
 test('LocodeArtifactService keeps staged artifacts when publish fails', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   let failPublish = true;

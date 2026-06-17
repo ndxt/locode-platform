@@ -50,6 +50,7 @@ interface StagedArtifact {
   fileId: string;
   name: string;
   moduleId: string;
+  path?: string;
   operation: 'create' | 'update';
 }
 
@@ -130,7 +131,7 @@ export class LocodeArtifactService {
       this.getApplicationInfo(),
       this.listModules(),
     ]);
-    const artifacts = await this.listArtifacts(modules);
+    const artifacts = await this.listArtifacts(modules, application);
     return {
       application,
       modules,
@@ -208,11 +209,16 @@ export class LocodeArtifactService {
         nameFromPath(artifact.path) ??
         fileId;
       const moduleId = storageModuleId(this.applicationId, artifact.fileType);
+      const path = resolveStagedArtifactDisplayPath(
+        { input: artifact, fileId, name },
+        context?.modules,
+      );
       return {
         input: artifact,
         fileId,
         name,
         moduleId,
+        ...(path ? { path } : {}),
         operation: existingArtifactKeys.has(artifactKey(artifact.fileType, fileId))
           ? 'update'
           : 'create',
@@ -284,7 +290,14 @@ export class LocodeArtifactService {
       .sort((left, right) => (left.orderInd ?? 0) - (right.orderInd ?? 0));
   }
 
-  private async listArtifacts(modules: LocodeModuleInfo[]): Promise<LocodeArtifactRef[]> {
+  private async listArtifacts(
+    modules: LocodeModuleInfo[],
+    application: LocodeApplicationInfo,
+  ): Promise<LocodeArtifactRef[]> {
+    const displayPathMap = await this.readSharedFileTreeManifest(application)
+      .then((state) => buildSharedFileTreeDisplayPathMap(state.manifest.nodes))
+      .catch(() => new Map<string, string>());
+    const pageModuleNameByPageId = buildPageModuleNameByPageId(modules);
     const nested = await Promise.all(
       modules.map(async (module) => {
         const [pages, apis, flows] = await Promise.all([
@@ -293,9 +306,11 @@ export class LocodeArtifactService {
           this.fetchAllRows(`/flow/define/module/${module.moduleId}/map`),
         ]);
         return [
-          ...pages.map((page) => normalizePageRef(page, module)),
-          ...apis.map((api) => normalizeApiRef(api, module)),
-          ...flows.map((flow) => normalizeFlowRef(flow, module)),
+          ...pages.map((page) =>
+            normalizePageRef(page, module, { displayPathMap, pageModuleNameByPageId }),
+          ),
+          ...apis.map((api) => normalizeApiRef(api, module, { displayPathMap })),
+          ...flows.map((flow) => normalizeFlowRef(flow, module, { displayPathMap })),
         ].filter((item): item is LocodeArtifactRef => Boolean(item));
       }),
     );
@@ -506,6 +521,10 @@ export class LocodeArtifactService {
           fileNode,
         ],
       };
+      manifest = {
+        ...manifest,
+        nodes: pruneEmptyDirectories(manifest.nodes),
+      };
     }
 
     const updatedBy = firstString(application.raw, ['lastUpdator', 'creator']);
@@ -670,16 +689,28 @@ function normalizeModuleInfo(value: unknown): LocodeModuleInfo | null {
 function normalizePageRef(
   value: Record<string, unknown>,
   module: LocodeModuleInfo,
+  options: {
+    displayPathMap: Map<string, string>;
+    pageModuleNameByPageId: Map<string, string>;
+  },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['pageId']);
   const name = firstString(value, ['pageName']);
   if (!fileId || !name) return null;
+  const path = resolveArtifactRefDisplayPath({
+    fileId,
+    fileType: 'page',
+    name,
+    fallbackPath: `${module.moduleName}/${name}.page.json`,
+    displayPathMap: options.displayPathMap,
+    defaultDirectory: options.pageModuleNameByPageId.get(fileId),
+  });
   return {
     fileId,
     fileType: 'page',
     name,
     moduleId: module.moduleId,
-    path: `${module.moduleName}/${name}.page.json`,
+    path,
     raw: value,
   };
 }
@@ -687,16 +718,24 @@ function normalizePageRef(
 function normalizeApiRef(
   value: Record<string, unknown>,
   module: LocodeModuleInfo,
+  options: { displayPathMap: Map<string, string> },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['optApiId']);
   const name = firstString(value, ['optName']);
   if (!fileId || !name) return null;
+  const path = resolveArtifactRefDisplayPath({
+    fileId,
+    fileType: 'api',
+    name,
+    fallbackPath: `${module.moduleName}/${name}.api.json`,
+    displayPathMap: options.displayPathMap,
+  });
   return {
     fileId,
     fileType: 'api',
     name,
     moduleId: module.moduleId,
-    path: `${module.moduleName}/${name}.api.json`,
+    path,
     ...(firstString(value, ['routeUrl']) ? { routeUrl: firstString(value, ['routeUrl']) } : {}),
     raw: value,
   };
@@ -705,18 +744,165 @@ function normalizeApiRef(
 function normalizeFlowRef(
   value: Record<string, unknown>,
   module: LocodeModuleInfo,
+  options: { displayPathMap: Map<string, string> },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['flowCode']);
   const name = firstString(value, ['flowName']);
   if (!fileId || !name) return null;
+  const path = resolveArtifactRefDisplayPath({
+    fileId,
+    fileType: 'flow',
+    name,
+    fallbackPath: `${module.moduleName}/${name}.flow.json`,
+    displayPathMap: options.displayPathMap,
+  });
   return {
     fileId,
     fileType: 'flow',
     name,
     moduleId: module.moduleId,
-    path: `${module.moduleName}/${name}.flow.json`,
+    path,
     raw: value,
   };
+}
+
+const INTERNAL_DISPLAY_ROOT_NAMES = new Set([
+  '内部文件模块（勿删）',
+  '内部流程模块（勿删）',
+  '内部资源模块（勿删）',
+]);
+
+function buildPageModuleNameByPageId(modules: LocodeModuleInfo[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const module of modules) {
+    const pageCode = firstString(module.raw, ['pageCode']);
+    if (!pageCode || INTERNAL_DISPLAY_ROOT_NAMES.has(module.moduleName)) continue;
+    map.set(pageCode, module.moduleName);
+  }
+  return map;
+}
+
+function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<string, string> {
+  const directories = new Map<string, SharedFileTreeDirectoryNode>();
+  for (const node of nodes) {
+    if (node.type === 'directory') directories.set(node.id, node);
+  }
+
+  const map = new Map<string, string>();
+  for (const node of nodes) {
+    if (node.type !== 'file') continue;
+    const parts = [...directoryNamesFor(node.parentId, directories), node.name];
+    const normalized = normalizeArtifactDisplayPath(parts.join('/'));
+    if (!normalized?.path) continue;
+    map.set(artifactKey(node.fileType, node.remoteId), normalized.path);
+    map.set(artifactKey(node.fileType, node.id), normalized.path);
+  }
+  return map;
+}
+
+function directoryNamesFor(
+  parentId: string | null,
+  directories: Map<string, SharedFileTreeDirectoryNode>,
+): string[] {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  let currentId = parentId;
+  while (currentId) {
+    if (seen.has(currentId)) break;
+    seen.add(currentId);
+    const directory = directories.get(currentId);
+    if (!directory) break;
+    parts.unshift(directory.name);
+    currentId = directory.parentId;
+  }
+  return parts;
+}
+
+function resolveArtifactRefDisplayPath(options: {
+  fileId: string;
+  fileType: LocodeArtifactType;
+  name: string;
+  fallbackPath: string;
+  displayPathMap: Map<string, string>;
+  defaultDirectory?: string;
+}): string {
+  const mapped = options.displayPathMap.get(artifactKey(options.fileType, options.fileId));
+  const normalizedMapped = normalizeArtifactDisplayPath(mapped);
+  if (normalizedMapped?.path && !shouldUseDefaultDirectory(normalizedMapped)) {
+    return normalizedMapped.path;
+  }
+
+  const normalizedFallback = normalizeArtifactDisplayPath(options.fallbackPath);
+  if (options.defaultDirectory && shouldUseDefaultDirectory(normalizedFallback)) {
+    return `${options.defaultDirectory}/${artifactFileName(options.name, options.fileType)}`;
+  }
+  return (
+    normalizedMapped?.path ??
+    normalizedFallback?.path ??
+    artifactFileName(options.name, options.fileType)
+  );
+}
+
+function resolveStagedArtifactDisplayPath(
+  artifact: Pick<StagedArtifact, 'input' | 'fileId' | 'name'>,
+  modules: LocodeModuleInfo[] | undefined,
+): string | undefined {
+  const normalizedInputPath = normalizeArtifactDisplayPath(artifact.input.path);
+  if (normalizedInputPath?.path && !shouldUseDefaultDirectory(normalizedInputPath)) {
+    return normalizedInputPath.path;
+  }
+
+  const moduleDirectory = moduleDisplayNameForId(modules, artifact.input.moduleId);
+  if (moduleDirectory) {
+    return `${moduleDirectory}/${artifactFileName(artifact.name, artifact.input.fileType)}`;
+  }
+
+  if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
+    const pageModuleDirectory = buildPageModuleNameByPageId(modules ?? []).get(artifact.fileId);
+    if (pageModuleDirectory) {
+      return `${pageModuleDirectory}/${artifactFileName(artifact.name, artifact.input.fileType)}`;
+    }
+  }
+
+  return normalizedInputPath?.path;
+}
+
+function moduleDisplayNameForId(
+  modules: LocodeModuleInfo[] | undefined,
+  moduleId: unknown,
+): string | undefined {
+  const normalizedModuleId = normalizeString(moduleId);
+  if (!normalizedModuleId) return undefined;
+  const module = modules?.find((item) => item.moduleId === normalizedModuleId);
+  if (!module || INTERNAL_DISPLAY_ROOT_NAMES.has(module.moduleName)) return undefined;
+  return module.moduleName;
+}
+
+function normalizeArtifactDisplayPath(
+  path: string | undefined,
+): { path: string; strippedInternalRoot: boolean } | undefined {
+  const normalized = normalizeString(path)
+    ?.replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '');
+  if (!normalized) return undefined;
+  const parts = normalized.split('/').filter(Boolean);
+  if (parts.length === 0) return undefined;
+  const strippedInternalRoot = INTERNAL_DISPLAY_ROOT_NAMES.has(parts[0] ?? '');
+  if (strippedInternalRoot) parts.shift();
+  if (parts.length === 0) return undefined;
+  return { path: parts.join('/'), strippedInternalRoot };
+}
+
+function shouldUseDefaultDirectory(
+  normalizedPath: { path: string; strippedInternalRoot: boolean } | undefined,
+): boolean {
+  if (!normalizedPath?.path) return true;
+  const hasDirectory = normalizedPath.path.split('/').filter(Boolean).length > 1;
+  return normalizedPath.strippedInternalRoot || !hasDirectory;
+}
+
+function artifactFileName(name: string, fileType: LocodeArtifactType): string {
+  return `${name}.${fileType}.json`;
 }
 
 function extractTotalRows(payload: unknown): number | undefined {
@@ -885,7 +1071,7 @@ function resolveArtifactPathInfo(artifact: StagedArtifact): {
   directories: string[];
   fileName: string;
 } {
-  const normalizedPath = artifact.input.path?.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const normalizedPath = artifact.path?.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   if (!normalizedPath) return { directories: [], fileName: artifact.name };
   const parts = normalizedPath.split('/').filter(Boolean);
   if (parts.length === 0) return { directories: [], fileName: artifact.name };
@@ -927,6 +1113,23 @@ function ensureManifestDirectories(
   return { nodes: nextNodes, parentId };
 }
 
+function pruneEmptyDirectories(nodes: SharedFileTreeNode[]): SharedFileTreeNode[] {
+  let nextNodes = [...nodes];
+  while (true) {
+    const referencedParentIds = new Set(
+      nextNodes
+        .map((node) => node.parentId)
+        .filter((parentId): parentId is string => Boolean(parentId)),
+    );
+    const prunedNodes = nextNodes.filter((node) => {
+      if (node.type !== 'directory') return true;
+      return referencedParentIds.has(node.id);
+    });
+    if (prunedNodes.length === nextNodes.length) return nextNodes;
+    nextNodes = prunedNodes;
+  }
+}
+
 function directoryIdFor(pathParts: string[]): string {
   return `dir_${hashString(pathParts.join('/'))}`;
 }
@@ -951,7 +1154,7 @@ function stageSummary(
     name: item.name,
     moduleId: item.moduleId,
     operation: item.operation,
-    ...(item.input.path ? { path: item.input.path } : {}),
+    ...(item.path ? { path: item.path } : {}),
   };
 }
 
