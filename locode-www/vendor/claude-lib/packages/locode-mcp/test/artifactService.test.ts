@@ -23,6 +23,95 @@ test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', asyn
   assert.equal(new Headers(captured?.init.headers).get('x-auth-token'), 'token-1');
 });
 
+test('LocodeArtifactService records MCP heartbeat without replacing file tree state', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          locodeIde: {
+            fileTree: {
+              version: 1,
+              updatedAt: '2026-06-17T10:00:00.000Z',
+              nodes: [],
+              tombstones: [],
+            },
+            mcpConnections: {
+              version: 1,
+              updatedAt: '2026-06-17T10:00:00.000Z',
+              clients: {
+                old: {
+                  clientName: 'Old Client',
+                  source: 'stdio',
+                  lastSeenAt: '2026-06-17T10:00:00.000Z',
+                },
+              },
+            },
+          },
+          otherDesign: { preserved: true },
+        },
+      });
+    }
+    return jsonResponse({ code: 0, data: body ?? {} });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    mcpClientName: 'Codex Desktop',
+    fetchImpl,
+  });
+
+  await service.recordMcpHeartbeat({
+    source: 'stdio',
+    lastToolName: 'mcp__locode_context__get',
+  });
+
+  const heartbeatWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  assert.ok(heartbeatWrite);
+  const locodeIde = (heartbeatWrite.body as { locodeIde?: Record<string, unknown> }).locodeIde;
+  assert.deepEqual(locodeIde?.fileTree, {
+    version: 1,
+    updatedAt: '2026-06-17T10:00:00.000Z',
+    nodes: [],
+    tombstones: [],
+  });
+  assert.deepEqual((heartbeatWrite.body as { otherDesign?: unknown }).otherDesign, {
+    preserved: true,
+  });
+  const connections = locodeIde?.mcpConnections as {
+    clients?: Record<string, Record<string, unknown>>;
+  };
+  assert.equal(connections.clients?.old?.clientName, 'Old Client');
+  const currentClient = Object.values(connections.clients ?? {}).find(
+    (client) => client.clientName === 'Codex Desktop',
+  );
+  assert.equal(currentClient?.source, 'stdio');
+  assert.equal(currentClient?.lastToolName, 'mcp__locode_context__get');
+  assert.equal(typeof currentClient?.lastSeenAt, 'string');
+});
+
+test('LocodeArtifactService ignores MCP heartbeat write failures', async () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl: async () => jsonResponse({ code: 500, message: '写入失败', data: null }),
+  });
+
+  await assert.doesNotReject(() => service.recordMcpHeartbeat({ source: 'stdio' }));
+});
+
 test('LocodeArtifactService validates, stages, and commits page/api/flow drafts', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {

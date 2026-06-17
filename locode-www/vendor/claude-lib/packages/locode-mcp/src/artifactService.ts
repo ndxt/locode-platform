@@ -103,17 +103,34 @@ interface SharedFileTreeStorageState {
   exists: boolean;
 }
 
+interface LocodeMcpConnectionClient {
+  clientName: string;
+  source: string;
+  lastSeenAt: string;
+  lastToolName?: string;
+}
+
+interface LocodeMcpConnectionsState {
+  version: 1;
+  updatedAt: string;
+  clients: Record<string, LocodeMcpConnectionClient>;
+}
+
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
   client?: LocodeBackendClient;
+  mcpClientName?: string;
 }
 
 export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
+  private readonly mcpClientId = createId('mcp-client');
+  private readonly mcpClientName: string;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
+    this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
   }
 
   get applicationId(): string {
@@ -264,6 +281,14 @@ export class LocodeArtifactService {
     await this.syncSharedFileTreeManifest(syncedArtifacts, application);
     this.stageStore.delete(stageId);
     return { stageId, committed };
+  }
+
+  async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {
+    try {
+      await this.writeMcpHeartbeat(input);
+    } catch {
+      // Heartbeat is only a UI status signal. It must never break MCP tool execution.
+    }
   }
 
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
@@ -577,14 +602,64 @@ export class LocodeArtifactService {
 
   private async writeSharedFileTreeManifest(manifest: SharedFileTreeManifest): Promise<void> {
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
+      (): Record<string, unknown> => ({}),
+    );
+    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
     await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
       method: 'PUT',
       body: {
+        ...tableDesign,
         locodeIde: {
+          ...locodeIde,
           fileTree: manifest,
         },
       },
     });
+  }
+
+  private async writeMcpHeartbeat(input: {
+    source?: string;
+    lastToolName?: string;
+  }): Promise<void> {
+    const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
+      (): Record<string, unknown> => ({}),
+    );
+    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
+    const existingConnections = normalizeMcpConnectionsState(locodeIde.mcpConnections);
+    const now = new Date().toISOString();
+    const lastToolName = normalizeString(input.lastToolName);
+    const client: LocodeMcpConnectionClient = {
+      clientName: this.mcpClientName,
+      source: normalizeString(input.source) ?? 'stdio',
+      lastSeenAt: now,
+      ...(lastToolName ? { lastToolName } : {}),
+    };
+    const nextConnections: LocodeMcpConnectionsState = {
+      version: 1,
+      updatedAt: now,
+      clients: {
+        ...existingConnections.clients,
+        [this.mcpClientId]: client,
+      },
+    };
+    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
+      method: 'PUT',
+      body: {
+        ...tableDesign,
+        locodeIde: {
+          ...locodeIde,
+          mcpConnections: nextConnections,
+        },
+      },
+    });
+  }
+
+  private async readFileModuleTableDesign(): Promise<Record<string, unknown>> {
+    const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const payload = await this.client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
+    return parseOptionalJsonObject(payload) ?? {};
   }
 }
 
@@ -600,6 +675,7 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
       enabled: isTruthyEnv(env.LOCODE_MCP_DEBUG),
       logFile: normalizeString(env.LOCODE_MCP_LOG_FILE),
     },
+    mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME),
   });
 }
 
@@ -980,6 +1056,39 @@ function normalizeSharedFileTreeManifestState(
         ? raw.tombstones.flatMap(normalizeSharedFileTreeTombstone)
         : [],
     },
+  };
+}
+
+function normalizeMcpConnectionsState(value: unknown): LocodeMcpConnectionsState {
+  const raw = parseOptionalJsonObject(value);
+  const clients: Record<string, LocodeMcpConnectionClient> = {};
+  const rawClients = parseOptionalJsonObject(raw?.clients);
+  if (rawClients) {
+    for (const [clientId, rawClient] of Object.entries(rawClients)) {
+      const client = normalizeMcpConnectionClient(rawClient);
+      if (client) {
+        clients[clientId] = client;
+      }
+    }
+  }
+  return {
+    version: 1,
+    updatedAt: firstString(raw, ['updatedAt']) ?? new Date().toISOString(),
+    clients,
+  };
+}
+
+function normalizeMcpConnectionClient(value: unknown): LocodeMcpConnectionClient | undefined {
+  const raw = parseOptionalJsonObject(value);
+  const lastSeenAt = firstString(raw, ['lastSeenAt']);
+  if (!lastSeenAt) return undefined;
+  return {
+    clientName: firstString(raw, ['clientName']) ?? 'Codex',
+    source: firstString(raw, ['source']) ?? 'stdio',
+    lastSeenAt,
+    ...(firstString(raw, ['lastToolName'])
+      ? { lastToolName: firstString(raw, ['lastToolName']) }
+      : {}),
   };
 }
 

@@ -318,6 +318,106 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
+  it('reports Codex MCP connected only while heartbeat is recent', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path === '/app/module/tableDesign/app-1_files') {
+        return {
+          locodeIde: {
+            mcpConnections: {
+              version: 1,
+              updatedAt: '2026-06-17T10:00:00.000Z',
+              clients: {
+                codex: {
+                  clientName: 'Codex',
+                  source: 'stdio',
+                  lastSeenAt: '2026-06-17T10:00:00.000Z',
+                },
+              },
+            },
+          },
+        };
+      }
+      return {};
+    });
+
+    const host = await renderHost(createContext());
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBeUndefined();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(76_000);
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBeUndefined();
+
+    await host.unmount();
+  });
+
+  it('reports Codex MCP active only while the last tool heartbeat is fresh', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path === '/app/module/tableDesign/app-1_files') {
+        return {
+          locodeIde: {
+            mcpConnections: {
+              version: 1,
+              updatedAt: '2026-06-17T10:00:00.000Z',
+              clients: {
+                codex: {
+                  clientName: 'Codex',
+                  source: 'stdio',
+                  lastSeenAt: '2026-06-17T10:00:00.000Z',
+                  lastToolName: 'mcp__locode_context__get',
+                },
+              },
+            },
+          },
+        };
+      }
+      return {};
+    });
+
+    const host = await renderHost(createContext());
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: true,
+        lastSeenAt: '2026-06-17T10:00:00.000Z',
+        lastToolName: 'mcp__locode_context__get',
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: false,
+        lastSeenAt: '2026-06-17T10:00:00.000Z',
+        lastToolName: 'mcp__locode_context__get',
+      }),
+    );
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(true);
+
+    await host.unmount();
+  });
+
   it('prefers the application detail topUnit over the user login topUnit', async () => {
     mocks.ensureLocodeProjectBootstrap.mockResolvedValue({
       status: 'ready',

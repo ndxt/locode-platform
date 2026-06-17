@@ -232,4 +232,53 @@ describe('TitleBar', () => {
 
     expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
+
+  it('shows Codex MCP setup as connected when a recent heartbeat exists', () => {
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onOpenCodexMcpSetup,
+      codexMcpConnected: true,
+    });
+
+    const button = screen.getByRole('button', { name: 'Codex MCP 已连接' });
+    expect(button).toHaveStyle({
+      color: '#15803d',
+      background: 'rgba(34, 197, 94, 0.12)',
+      outline: '1px solid rgba(34, 197, 94, 0.45)',
+    });
+
+    fireEvent.click(button);
+
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Codex MCP setup as active when a tool call was seen recently', () => {
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onOpenCodexMcpSetup,
+      codexMcpStatus: {
+        connected: true,
+        active: true,
+        lastSeenAt: '2026-06-17T10:00:00.000Z',
+        lastToolName: 'mcp__locode_context__get',
+      },
+    });
+
+    const button = screen.getByRole('button', {
+      name: 'Codex MCP 正在调用：mcp__locode_context__get',
+    });
+    expect(button).toHaveClass('animate-pulse');
+    expect(button).toHaveStyle({
+      color: '#15803d',
+      background: 'rgba(34, 197, 94, 0.12)',
+      outline: '1px solid rgba(34, 197, 94, 0.45)',
+    });
+    expect(button.style.boxShadow).toContain('rgba(34, 197, 94');
+
+    fireEvent.click(button);
+
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
+  });
 });

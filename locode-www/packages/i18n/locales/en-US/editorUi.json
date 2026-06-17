@@ -352,6 +352,8 @@
     "toggleAssistantPanel": "Toggle Assistant Panel",
     "openCommandPalette": "Open Command Palette",
     "codexMcpSetup": "Codex MCP Setup",
+    "codexMcpConnected": "Codex MCP Connected",
+    "codexMcpActive": "Codex MCP calling: {{toolName}}",
     "restoreLayout": "Restore Layout",
     "maximizeCenterArea": "Maximize Center Area",
     "openDocuments": "Open Documents",

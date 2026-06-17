@@ -30,6 +30,7 @@ import {
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
   isCommandBlockedDuringGeneration,
+  type CodexMcpStatus,
   type ProjectDropdownItem,
   useHostCommandPolicy,
   useDialog,
@@ -342,6 +343,8 @@ export interface PreviewShellAppProps {
   documentsUrl?: string | undefined;
   onOpenDocuments?: (() => void) | undefined;
   showCodexMcpSetup?: boolean | undefined;
+  codexMcpStatus?: CodexMcpStatus | undefined;
+  codexMcpConnected?: boolean | undefined;
   externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
   locodeDatabaseHost?:
     | {
@@ -377,6 +380,8 @@ function PreviewShellAppContent({
   documentsUrl,
   onOpenDocuments,
   showCodexMcpSetup = false,
+  codexMcpStatus,
+  codexMcpConnected = false,
   externalWorkspaceChange,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
@@ -1575,6 +1580,8 @@ function PreviewShellAppContent({
         onOpenCodexMcpSetup={
           canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
         }
+        codexMcpStatus={canShowCodexMcpSetup ? codexMcpStatus : undefined}
+        codexMcpConnected={canShowCodexMcpSetup ? codexMcpConnected : false}
         toolbarExtra={
           <PreviewToolbar
             previewT={previewT as (...args: any[]) => string}
