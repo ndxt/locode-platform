@@ -13,6 +13,7 @@ import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/
 import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 import {
   createLocodeAuthorizedFetch,
+  createLocodeGatewayDownloader,
   createLocodeGatewayExecutor,
   loadLocodeRuntimeApplication,
   loadLocodeRuntimePageDetail,
@@ -517,6 +518,7 @@ export function App() {
   });
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
+  const gatewayDownloader = useMemo(() => createLocodeGatewayDownloader(), []);
   const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
   const [mobilePageCacheEntries, setMobilePageCacheEntries] = useState<MobilePageCacheEntry[]>([]);
@@ -976,6 +978,7 @@ export function App() {
           schema={loadState.page!}
           fetcher={runtimeFetch}
           gatewayExecutor={gatewayExecutor}
+          gatewayDownloader={gatewayDownloader}
           {...(!directPageRoute && runtimeShellApplicationId
             ? { applicationId: runtimeShellApplicationId }
             : {})}
@@ -1038,6 +1041,7 @@ export function App() {
           schema={entry.page}
           fetcher={runtimeFetch}
           gatewayExecutor={gatewayExecutor}
+          gatewayDownloader={gatewayDownloader}
           {...(!entry.directPageRoute && entry.applicationId
             ? { applicationId: entry.applicationId }
             : {})}

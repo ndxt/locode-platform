@@ -386,6 +386,7 @@ export class SchemaValidator {
       'callProp',
       'setQuery',
       'download',
+      'downloadGateway',
       'throw',
     ]);
 
@@ -457,6 +458,7 @@ export class SchemaValidator {
       callProp: ['name'],
       setQuery: ['query'],
       download: ['url'],
+      downloadGateway: ['gatewayFileId'],
       throw: ['message'],
     };
 

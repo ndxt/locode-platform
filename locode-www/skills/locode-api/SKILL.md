@@ -46,6 +46,8 @@ document ids in model text.
 - Save/delete through metadata: use `update` node contract and CRUD recipe.
 - SQL list/detail: `sql-query-base.md` plus list/detail recipe.
 - SQL write: `sql-run-base.md` plus update/batch recipe.
+- Excel/file download: `excel-download.md` plus the `sql-query`, `excel-out`, and `end` node
+  contracts.
 - Branch/script: `branch-flow.md`, `expression-functions.md`, or `script-node.md`.
 
 ## Hard Rules
@@ -99,6 +101,10 @@ document ids in model text.
   for DELETE or from body only when the API method is body-based by design.
 - `end.config.returnData` in variable mode uses the upstream node id, such as `node_query` or
   `node_update`; do not append `.result`.
+- Download APIs that return generated Excel files use `end.config.resultType: "file"` and
+  `end.config.returnData` pointing at the file-producing node id. For business Excel exports,
+  prefer `sql-query -> excel-out -> end(file)` with `excel-out.columnFieldMap` mapping Chinese
+  headers to camelCase dataset fields.
 - Gateway node ids are backend dataset variable names. Use expression-safe ids such as
   `node_query`, not `node-query`.
 - SQL query/run SQL text must be parameter-driven; request/body context roots appear in explicit

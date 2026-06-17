@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createLocodeGatewayDownloader,
   createLocodeGatewayExecutor,
   mergeLocodePageDraftToSchema,
   loadLocodeRuntimeApplication,
@@ -398,6 +399,33 @@ describe('locode runtime page loader', () => {
     expect(request).toHaveBeenNthCalledWith(2, '/dde/run/gateway-delete', {
       method: 'DELETE',
       query: { id: '1' },
+    });
+  });
+
+  it('downloads runtime gateway file responses through locode run endpoint', async () => {
+    const createObjectUrl = vi.fn().mockResolvedValue('blob:gateway-export');
+    const downloadGateway = createLocodeGatewayDownloader({
+      createObjectUrl,
+    } as unknown as RuntimeClient);
+
+    const result = await downloadGateway('gateway-export', {
+      method: 'GET',
+      path: '',
+      query: { blankCertType: '1' },
+      params: {},
+      body: undefined,
+      headers: {},
+      filename: '空白证使用情况统计.xlsx',
+    });
+
+    expect(createObjectUrl).toHaveBeenCalledWith('/dde/run/gateway-export', {
+      method: 'GET',
+      query: { blankCertType: '1' },
+    });
+    expect(result).toEqual({
+      url: 'blob:gateway-export',
+      filename: '空白证使用情况统计.xlsx',
+      status: 200,
     });
   });
 });

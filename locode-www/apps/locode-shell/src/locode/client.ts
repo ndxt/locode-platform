@@ -28,12 +28,7 @@ export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironm
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 const LOCODE_CACHE_KEY = 'locode2_store';
-const LOCODE_AUTH_CACHE_KEYS = [
-  'accessToken',
-  'user',
-  'loginInfo',
-  'bootstrapAuth',
-] as const;
+const LOCODE_AUTH_CACHE_KEYS = ['accessToken', 'user', 'loginInfo', 'bootstrapAuth'] as const;
 const LOCODE_CURRENT_APPLICATION_KEYS = [
   'applicationId',
   'appName',
@@ -401,24 +396,42 @@ export class LocodeApiClient {
     return data as T;
   }
 
-  async createObjectUrl(path: string): Promise<string> {
+  async createObjectUrl(path: string, options: LocodeRequestOptions = {}): Promise<string> {
+    const method = (options.method || 'GET').toUpperCase();
     const url = new URL(this.resolvePath(path), window.location.origin);
+    appendQuery(url, options.query);
     const headers = new Headers();
     const token = getAccessToken();
     if (token) {
       headers.set('x-auth-token', token);
     }
+    if (options.body !== undefined && method !== 'GET') {
+      headers.set('Content-Type', 'application/json');
+    }
     const response = await fetch(url.toString(), {
-      method: 'GET',
+      method,
       credentials: 'include',
       headers,
+      ...(options.body !== undefined && method !== 'GET'
+        ? { body: JSON.stringify(options.body) }
+        : {}),
     });
     if (!response.ok) {
+      let message = `请求失败：${response.status}`;
+      try {
+        const text = await response.text();
+        if (text) {
+          const payload = JSON.parse(text) as unknown;
+          message = isRecord(payload) ? extractErrorMessage(payload) : message;
+        }
+      } catch {
+        // Keep the status-based fallback when the file endpoint does not return JSON.
+      }
       if (response.status === 401) {
         clearLocodeAuthCache();
         window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
       }
-      throw new Error(`请求失败：${response.status}`);
+      throw new Error(message);
     }
     const blob = await response.blob();
     return URL.createObjectURL(blob);

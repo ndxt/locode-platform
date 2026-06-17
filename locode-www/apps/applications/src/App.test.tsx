@@ -11,9 +11,11 @@ const mocks = vi.hoisted(() => ({
   loadLocodeRuntimeApplication: vi.fn(),
   createLocodeAuthorizedFetch: vi.fn(),
   createLocodeGatewayExecutor: vi.fn(),
+  createLocodeGatewayDownloader: vi.fn(),
   locodeRequest: vi.fn(),
   runtimeFetch: vi.fn(),
   gatewayExecutor: vi.fn(),
+  gatewayDownloader: vi.fn(),
   authStatus: 'authenticated' as 'checking' | 'authenticated' | 'unauthenticated',
   useLocodeAuth: vi.fn((_context: unknown, options?: { enabled?: boolean }) => ({
     state: {
@@ -39,6 +41,7 @@ vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
   loadLocodeRuntimeApplication: mocks.loadLocodeRuntimeApplication,
   createLocodeAuthorizedFetch: mocks.createLocodeAuthorizedFetch,
   createLocodeGatewayExecutor: mocks.createLocodeGatewayExecutor,
+  createLocodeGatewayDownloader: mocks.createLocodeGatewayDownloader,
 }));
 
 vi.mock('../../locode-shell/src/locode/client', () => ({
@@ -58,6 +61,7 @@ vi.mock('./runtime/RuntimePageView', async () => {
       schema: { name?: string };
       fetcher: typeof fetch;
       gatewayExecutor: () => Promise<unknown>;
+      gatewayDownloader?: () => Promise<unknown>;
       applicationId?: string | undefined;
       fileLoader?: (fileId: string) => Promise<{ name?: string }>;
       params?: Record<string, unknown>;
@@ -70,10 +74,17 @@ vi.mock('./runtime/RuntimePageView', async () => {
       React.useEffect(() => {
         void props.fetcher('/api/runtime-check');
         void props.gatewayExecutor();
+        void props.gatewayDownloader?.();
         if (props.schema.name === '包含子页面') {
           void props.fileLoader?.('child-page');
         }
-      }, [props.fetcher, props.fileLoader, props.gatewayExecutor, props.schema.name]);
+      }, [
+        props.fetcher,
+        props.fileLoader,
+        props.gatewayDownloader,
+        props.gatewayExecutor,
+        props.schema.name,
+      ]);
       return (
         <div
           data-application-id={props.applicationId ?? ''}
@@ -189,6 +200,8 @@ describe('applications App', () => {
     mocks.createLocodeAuthorizedFetch.mockReturnValue(mocks.runtimeFetch);
     mocks.gatewayExecutor.mockResolvedValue({ status: 200, data: {}, logs: [] });
     mocks.createLocodeGatewayExecutor.mockReturnValue(mocks.gatewayExecutor);
+    mocks.gatewayDownloader.mockResolvedValue({ url: 'blob:gateway-download' });
+    mocks.createLocodeGatewayDownloader.mockReturnValue(mocks.gatewayDownloader);
     mocks.locodeRequest.mockResolvedValue([
       {
         applicationId: 'app-from-page',

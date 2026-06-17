@@ -265,6 +265,12 @@ public class OptNodeParamUtil {
     public static FileDataSet fetchFileDataSet(JSONTransformDataSupport varTrains, FileManager fileManager,
                                                String applicationId, Object obj, boolean throwException) {
         String topUnit = StringBaseOpt.castObjectToString(varTrains.getVarValue("__topUnit"));
+        if (obj instanceof Map<?, ?> objectMap) {
+            Map<String, Object> fileMap = CollectionsOpt.objectToMap(objectMap);
+            if (fileMap.containsKey(ConstantValue.FILE_CONTENT) && fileMap.containsKey(ConstantValue.FILE_NAME)) {
+                return FileDataSet.mapDataToFile(fileMap);
+            }
+        }
         if (obj instanceof JSONObject jsonObject) {
             if (jsonObject.containsKey("__type__")) {
                 if ("fileId".equals(jsonObject.getString("__type__"))) {

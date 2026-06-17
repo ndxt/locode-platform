@@ -17,8 +17,21 @@ const setState: ActionContract = {
   icon: 'Activity',
   color: '#22c55e',
   params: {
-    key: { name: 'key', type: 'string', required: true, description: '状态变量名', descriptionEn: 'State variable name' },
-    value: { name: 'value', type: 'PropValue', required: true, description: '新的值（支持表达式）', descriptionEn: 'New value (supports expressions)', allowExpression: true },
+    key: {
+      name: 'key',
+      type: 'string',
+      required: true,
+      description: '状态变量名',
+      descriptionEn: 'State variable name',
+    },
+    value: {
+      name: 'value',
+      type: 'PropValue',
+      required: true,
+      description: '新的值（支持表达式）',
+      descriptionEn: 'New value (supports expressions)',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'setState', key: '', value: '' },
 };
@@ -33,8 +46,21 @@ const callMethod: ActionContract = {
   icon: 'Play',
   color: '#3b82f6',
   params: {
-    name: { name: 'name', type: 'string', required: true, description: '方法名', descriptionEn: 'Method name' },
-    params: { name: 'params', type: 'object', required: false, description: '传入参数', descriptionEn: 'Method parameters', allowExpression: true },
+    name: {
+      name: 'name',
+      type: 'string',
+      required: true,
+      description: '方法名',
+      descriptionEn: 'Method name',
+    },
+    params: {
+      name: 'params',
+      type: 'object',
+      required: false,
+      description: '传入参数',
+      descriptionEn: 'Method parameters',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'callMethod', name: '' },
 };
@@ -57,8 +83,21 @@ const callModuleMethod: ActionContract = {
       description: 'Model 组件节点 id（与 data-shenbi-node-id 一致）',
       descriptionEn: 'Model component node id (matches data-shenbi-node-id)',
     },
-    name: { name: 'name', type: 'string', required: true, description: '子页面方法名', descriptionEn: 'Sub-page method name' },
-    params: { name: 'params', type: 'object', required: false, description: '传入参数', descriptionEn: 'Method parameters', allowExpression: true },
+    name: {
+      name: 'name',
+      type: 'string',
+      required: true,
+      description: '子页面方法名',
+      descriptionEn: 'Sub-page method name',
+    },
+    params: {
+      name: 'params',
+      type: 'object',
+      required: false,
+      description: '传入参数',
+      descriptionEn: 'Method parameters',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'callModuleMethod', moduleNodeId: '', name: '' },
 };
@@ -73,8 +112,20 @@ const callProp: ActionContract = {
   icon: 'ArrowRight',
   color: '#94a3b8',
   params: {
-    name: { name: 'name', type: 'string', required: true, description: '属性名', descriptionEn: 'Prop name' },
-    args: { name: 'args', type: 'array', required: false, description: '回调参数列表', descriptionEn: 'Callback arguments' },
+    name: {
+      name: 'name',
+      type: 'string',
+      required: true,
+      description: '属性名',
+      descriptionEn: 'Prop name',
+    },
+    args: {
+      name: 'args',
+      type: 'array',
+      required: false,
+      description: '回调参数列表',
+      descriptionEn: 'Callback arguments',
+    },
   },
   defaultTemplate: { type: 'callProp', name: '' },
 };
@@ -92,17 +143,85 @@ const fetch_: ActionContract = {
   color: '#10b981',
   async: true,
   params: {
-    datasource: { name: 'datasource', type: 'string', required: false, description: '引用已定义的 DataSource', descriptionEn: 'Reference a defined DataSource' },
-    method: { name: 'method', type: 'enum', required: false, default: 'GET', enum: [{ value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' }, { value: 'PUT', label: 'PUT' }, { value: 'PATCH', label: 'PATCH' }, { value: 'DELETE', label: 'DELETE' }], description: 'HTTP 方法', descriptionEn: 'HTTP method' },
-    url: { name: 'url', type: 'PropValue', required: false, description: '请求地址', descriptionEn: 'Request URL', allowExpression: true },
-    headers: { name: 'headers', type: 'object', required: false, description: '请求头', descriptionEn: 'Request headers' },
-    params: { name: 'params', type: 'object', required: false, description: '查询参数', descriptionEn: 'Query params' },
-    data: { name: 'data', type: 'PropValue', required: false, description: '请求体', descriptionEn: 'Request body', allowExpression: true },
+    datasource: {
+      name: 'datasource',
+      type: 'string',
+      required: false,
+      description: '引用已定义的 DataSource',
+      descriptionEn: 'Reference a defined DataSource',
+    },
+    method: {
+      name: 'method',
+      type: 'enum',
+      required: false,
+      default: 'GET',
+      enum: [
+        { value: 'GET', label: 'GET' },
+        { value: 'POST', label: 'POST' },
+        { value: 'PUT', label: 'PUT' },
+        { value: 'PATCH', label: 'PATCH' },
+        { value: 'DELETE', label: 'DELETE' },
+      ],
+      description: 'HTTP 方法',
+      descriptionEn: 'HTTP method',
+    },
+    url: {
+      name: 'url',
+      type: 'PropValue',
+      required: false,
+      description: '请求地址',
+      descriptionEn: 'Request URL',
+      allowExpression: true,
+    },
+    headers: {
+      name: 'headers',
+      type: 'object',
+      required: false,
+      description: '请求头',
+      descriptionEn: 'Request headers',
+    },
+    params: {
+      name: 'params',
+      type: 'object',
+      required: false,
+      description: '查询参数',
+      descriptionEn: 'Query params',
+    },
+    data: {
+      name: 'data',
+      type: 'PropValue',
+      required: false,
+      description: '请求体',
+      descriptionEn: 'Request body',
+      allowExpression: true,
+    },
   },
   subChains: [
-    { name: 'onSuccess', description: '请求成功后执行', descriptionEn: 'Execute on success', contextInjections: [{ name: 'response', type: 'any', description: '响应数据', descriptionEn: 'Response data' }] },
-    { name: 'onError', description: '请求失败后执行', descriptionEn: 'Execute on error', contextInjections: [{ name: 'error', type: 'Error', description: '错误对象', descriptionEn: 'Error object' }] },
-    { name: 'onFinally', description: '请求完成后执行（无论成败）', descriptionEn: 'Execute after completion', contextInjections: [{ name: 'response', type: 'any', description: '响应数据' }, { name: 'error', type: 'Error | undefined', description: '错误对象' }] },
+    {
+      name: 'onSuccess',
+      description: '请求成功后执行',
+      descriptionEn: 'Execute on success',
+      contextInjections: [
+        { name: 'response', type: 'any', description: '响应数据', descriptionEn: 'Response data' },
+      ],
+    },
+    {
+      name: 'onError',
+      description: '请求失败后执行',
+      descriptionEn: 'Execute on error',
+      contextInjections: [
+        { name: 'error', type: 'Error', description: '错误对象', descriptionEn: 'Error object' },
+      ],
+    },
+    {
+      name: 'onFinally',
+      description: '请求完成后执行（无论成败）',
+      descriptionEn: 'Execute after completion',
+      contextInjections: [
+        { name: 'response', type: 'any', description: '响应数据' },
+        { name: 'error', type: 'Error | undefined', description: '错误对象' },
+      ],
+    },
   ],
   defaultTemplate: { type: 'fetch', method: 'GET', url: '' },
 };
@@ -118,17 +237,144 @@ const callGateway: ActionContract = {
   color: '#8b5cf6',
   async: true,
   params: {
-    method: { name: 'method', type: 'enum', required: false, default: 'GET', enum: [{ value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' }, { value: 'PUT', label: 'PUT' }, { value: 'DELETE', label: 'DELETE' }], description: 'HTTP 方法', descriptionEn: 'HTTP method' },
-    gatewayFileId: { name: 'gatewayFileId', type: 'PropValue', required: true, description: 'Gateway 文件 ID', descriptionEn: 'Gateway file ID', allowExpression: true },
-    params: { name: 'params', type: 'object', required: false, description: '请求参数', descriptionEn: 'Request query params' },
-    data: { name: 'data', type: 'PropValue', required: false, description: 'POST/PUT 请求体', descriptionEn: 'POST/PUT request body', allowExpression: true },
+    method: {
+      name: 'method',
+      type: 'enum',
+      required: false,
+      default: 'GET',
+      enum: [
+        { value: 'GET', label: 'GET' },
+        { value: 'POST', label: 'POST' },
+        { value: 'PUT', label: 'PUT' },
+        { value: 'DELETE', label: 'DELETE' },
+      ],
+      description: 'HTTP 方法',
+      descriptionEn: 'HTTP method',
+    },
+    gatewayFileId: {
+      name: 'gatewayFileId',
+      type: 'PropValue',
+      required: true,
+      description: 'Gateway 文件 ID',
+      descriptionEn: 'Gateway file ID',
+      allowExpression: true,
+    },
+    params: {
+      name: 'params',
+      type: 'object',
+      required: false,
+      description: '请求参数',
+      descriptionEn: 'Request query params',
+    },
+    data: {
+      name: 'data',
+      type: 'PropValue',
+      required: false,
+      description: 'POST/PUT 请求体',
+      descriptionEn: 'POST/PUT request body',
+      allowExpression: true,
+    },
   },
   subChains: [
-    { name: 'onSuccess', description: '调用成功后执行', descriptionEn: 'Execute on success', contextInjections: [{ name: 'response', type: 'any', description: '响应数据' }] },
-    { name: 'onError', description: '调用失败后执行', descriptionEn: 'Execute on error', contextInjections: [{ name: 'error', type: 'Error', description: '错误对象' }] },
+    {
+      name: 'onSuccess',
+      description: '调用成功后执行',
+      descriptionEn: 'Execute on success',
+      contextInjections: [{ name: 'response', type: 'any', description: '响应数据' }],
+    },
+    {
+      name: 'onError',
+      description: '调用失败后执行',
+      descriptionEn: 'Execute on error',
+      contextInjections: [{ name: 'error', type: 'Error', description: '错误对象' }],
+    },
     { name: 'onFinally', description: '调用完成后执行', descriptionEn: 'Execute after completion' },
   ],
   defaultTemplate: { type: 'callGateway', method: 'GET', gatewayFileId: '' },
+};
+
+const downloadGateway: ActionContract = {
+  type: 'downloadGateway',
+  displayName: '下载 Gateway 文件',
+  displayNameEn: 'Download Gateway File',
+  description: '调用后端 Gateway 文件接口并下载返回的文件流',
+  descriptionEn: 'Invoke a backend Gateway file endpoint and download its file response',
+  group: 'data',
+  icon: 'Download',
+  color: '#22c55e',
+  async: true,
+  params: {
+    method: {
+      name: 'method',
+      type: 'enum',
+      required: false,
+      default: 'GET',
+      enum: [
+        { value: 'GET', label: 'GET' },
+        { value: 'POST', label: 'POST' },
+        { value: 'PUT', label: 'PUT' },
+        { value: 'DELETE', label: 'DELETE' },
+      ],
+      description: 'HTTP 方法',
+      descriptionEn: 'HTTP method',
+    },
+    gatewayFileId: {
+      name: 'gatewayFileId',
+      type: 'PropValue',
+      required: true,
+      description: 'Gateway 文件 ID',
+      descriptionEn: 'Gateway file ID',
+      allowExpression: true,
+    },
+    params: {
+      name: 'params',
+      type: 'object',
+      required: false,
+      description: '请求参数',
+      descriptionEn: 'Request query params',
+    },
+    data: {
+      name: 'data',
+      type: 'PropValue',
+      required: false,
+      description: 'POST/PUT 请求体',
+      descriptionEn: 'POST/PUT request body',
+      allowExpression: true,
+    },
+    filename: {
+      name: 'filename',
+      type: 'PropValue',
+      required: false,
+      description: '下载文件名',
+      descriptionEn: 'Download filename',
+      allowExpression: true,
+    },
+  },
+  subChains: [
+    {
+      name: 'onSuccess',
+      description: '下载成功后执行',
+      descriptionEn: 'Execute on success',
+      contextInjections: [
+        {
+          name: 'response',
+          type: 'any',
+          description: '下载结果',
+          descriptionEn: 'Download result',
+        },
+      ],
+    },
+    {
+      name: 'onError',
+      description: '下载失败后执行',
+      descriptionEn: 'Execute on error',
+      contextInjections: [
+        { name: 'error', type: 'Error', description: '错误对象', descriptionEn: 'Error object' },
+      ],
+    },
+    { name: 'onFinally', description: '调用完成后执行', descriptionEn: 'Execute after completion' },
+  ],
+  defaultTemplate: { type: 'downloadGateway', method: 'GET', gatewayFileId: '' },
 };
 
 // ─── Navigation ───────────────────────────────────────────────────────────────
@@ -143,10 +389,38 @@ const navigate: ActionContract = {
   icon: 'Navigation',
   color: 'var(--color-primary-bg)',
   params: {
-    to: { name: 'to', type: 'PropValue', required: false, description: '跳转目标', descriptionEn: 'Target route', allowExpression: true },
-    replace: { name: 'replace', type: 'boolean', required: false, default: false, description: '替换当前历史', descriptionEn: 'Replace current history entry' },
-    back: { name: 'back', type: 'boolean', required: false, default: false, description: '返回上一页', descriptionEn: 'Go back to previous page' },
-    result: { name: 'result', type: 'PropValue', required: false, description: '返回结果，仅 back 时传给上一个移动端缓存页', descriptionEn: 'Return payload delivered to the previous cached mobile route when going back', allowExpression: true },
+    to: {
+      name: 'to',
+      type: 'PropValue',
+      required: false,
+      description: '跳转目标',
+      descriptionEn: 'Target route',
+      allowExpression: true,
+    },
+    replace: {
+      name: 'replace',
+      type: 'boolean',
+      required: false,
+      default: false,
+      description: '替换当前历史',
+      descriptionEn: 'Replace current history entry',
+    },
+    back: {
+      name: 'back',
+      type: 'boolean',
+      required: false,
+      default: false,
+      description: '返回上一页',
+      descriptionEn: 'Go back to previous page',
+    },
+    result: {
+      name: 'result',
+      type: 'PropValue',
+      required: false,
+      description: '返回结果，仅 back 时传给上一个移动端缓存页',
+      descriptionEn: 'Return payload delivered to the previous cached mobile route when going back',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'navigate', to: '' },
 };
@@ -161,7 +435,14 @@ const setQuery: ActionContract = {
   icon: 'Link',
   color: 'var(--color-primary-bg)',
   params: {
-    query: { name: 'query', type: 'object', required: true, description: '查询参数键值对', descriptionEn: 'Query key-value pairs', allowExpression: true },
+    query: {
+      name: 'query',
+      type: 'object',
+      required: true,
+      description: '查询参数键值对',
+      descriptionEn: 'Query key-value pairs',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'setQuery', query: {} },
 };
@@ -176,8 +457,22 @@ const openUrl: ActionContract = {
   icon: 'ExternalLink',
   color: '#0ea5e9',
   params: {
-    url: { name: 'url', type: 'PropValue', required: true, description: 'URL 地址', descriptionEn: 'URL to open', allowExpression: true },
-    newTab: { name: 'newTab', type: 'boolean', required: false, default: true, description: '是否在新标签页打开', descriptionEn: 'Open in new tab' },
+    url: {
+      name: 'url',
+      type: 'PropValue',
+      required: true,
+      description: 'URL 地址',
+      descriptionEn: 'URL to open',
+      allowExpression: true,
+    },
+    newTab: {
+      name: 'newTab',
+      type: 'boolean',
+      required: false,
+      default: true,
+      description: '是否在新标签页打开',
+      descriptionEn: 'Open in new tab',
+    },
   },
   defaultTemplate: { type: 'openUrl', url: '', newTab: true },
 };
@@ -194,8 +489,29 @@ const message: ActionContract = {
   icon: 'MessageSquare',
   color: '#0ea5e9',
   params: {
-    level: { name: 'level', type: 'enum', required: false, default: 'info', enum: [{ value: 'info', label: '信息' }, { value: 'success', label: '成功' }, { value: 'warning', label: '警告' }, { value: 'error', label: '错误' }, { value: 'loading', label: '加载中' }], description: '消息等级', descriptionEn: 'Message level' },
-    content: { name: 'content', type: 'PropValue', required: true, description: '消息内容', descriptionEn: 'Message content', allowExpression: true },
+    level: {
+      name: 'level',
+      type: 'enum',
+      required: false,
+      default: 'info',
+      enum: [
+        { value: 'info', label: '信息' },
+        { value: 'success', label: '成功' },
+        { value: 'warning', label: '警告' },
+        { value: 'error', label: '错误' },
+        { value: 'loading', label: '加载中' },
+      ],
+      description: '消息等级',
+      descriptionEn: 'Message level',
+    },
+    content: {
+      name: 'content',
+      type: 'PropValue',
+      required: true,
+      description: '消息内容',
+      descriptionEn: 'Message content',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'message', level: 'info', content: '' },
 };
@@ -210,9 +526,36 @@ const notification: ActionContract = {
   icon: 'Bell',
   color: '#f59e0b',
   params: {
-    level: { name: 'level', type: 'enum', required: false, default: 'info', enum: [{ value: 'info', label: '信息' }, { value: 'success', label: '成功' }, { value: 'warning', label: '警告' }, { value: 'error', label: '错误' }], description: '通知等级', descriptionEn: 'Notification level' },
-    message: { name: 'message', type: 'PropValue', required: true, description: '通知标题', descriptionEn: 'Notification title', allowExpression: true },
-    description: { name: 'description', type: 'PropValue', required: false, description: '通知详情', descriptionEn: 'Notification description', allowExpression: true },
+    level: {
+      name: 'level',
+      type: 'enum',
+      required: false,
+      default: 'info',
+      enum: [
+        { value: 'info', label: '信息' },
+        { value: 'success', label: '成功' },
+        { value: 'warning', label: '警告' },
+        { value: 'error', label: '错误' },
+      ],
+      description: '通知等级',
+      descriptionEn: 'Notification level',
+    },
+    message: {
+      name: 'message',
+      type: 'PropValue',
+      required: true,
+      description: '通知标题',
+      descriptionEn: 'Notification title',
+      allowExpression: true,
+    },
+    description: {
+      name: 'description',
+      type: 'PropValue',
+      required: false,
+      description: '通知详情',
+      descriptionEn: 'Notification description',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'notification', level: 'info', message: '' },
 };
@@ -227,9 +570,37 @@ const confirm: ActionContract = {
   icon: 'AlertCircle',
   color: '#d97706',
   params: {
-    confirmType: { name: 'confirmType', type: 'enum', required: false, default: 'confirm', enum: [{ value: 'confirm', label: '确认' }, { value: 'info', label: '信息' }, { value: 'success', label: '成功' }, { value: 'warning', label: '警告' }, { value: 'error', label: '错误' }], description: '弹窗类型', descriptionEn: 'Dialog type' },
-    title: { name: 'title', type: 'PropValue', required: true, description: '弹窗标题', descriptionEn: 'Dialog title', allowExpression: true },
-    content: { name: 'content', type: 'PropValue', required: false, description: '弹窗内容', descriptionEn: 'Dialog content', allowExpression: true },
+    confirmType: {
+      name: 'confirmType',
+      type: 'enum',
+      required: false,
+      default: 'confirm',
+      enum: [
+        { value: 'confirm', label: '确认' },
+        { value: 'info', label: '信息' },
+        { value: 'success', label: '成功' },
+        { value: 'warning', label: '警告' },
+        { value: 'error', label: '错误' },
+      ],
+      description: '弹窗类型',
+      descriptionEn: 'Dialog type',
+    },
+    title: {
+      name: 'title',
+      type: 'PropValue',
+      required: true,
+      description: '弹窗标题',
+      descriptionEn: 'Dialog title',
+      allowExpression: true,
+    },
+    content: {
+      name: 'content',
+      type: 'PropValue',
+      required: false,
+      description: '弹窗内容',
+      descriptionEn: 'Dialog content',
+      allowExpression: true,
+    },
   },
   subChains: [
     { name: 'onOk', description: '点击确认后执行', descriptionEn: 'Execute on OK' },
@@ -250,9 +621,28 @@ const modal: ActionContract = {
   icon: 'Square',
   color: '#6366f1',
   params: {
-    id: { name: 'id', type: 'string', required: true, description: '弹窗 ID', descriptionEn: 'Modal ID' },
-    open: { name: 'open', type: 'boolean', required: true, description: '是否打开', descriptionEn: 'Open or close' },
-    payload: { name: 'payload', type: 'PropValue', required: false, description: '传递给弹窗的数据', descriptionEn: 'Data payload', allowExpression: true },
+    id: {
+      name: 'id',
+      type: 'string',
+      required: true,
+      description: '弹窗 ID',
+      descriptionEn: 'Modal ID',
+    },
+    open: {
+      name: 'open',
+      type: 'boolean',
+      required: true,
+      description: '是否打开',
+      descriptionEn: 'Open or close',
+    },
+    payload: {
+      name: 'payload',
+      type: 'PropValue',
+      required: false,
+      description: '传递给弹窗的数据',
+      descriptionEn: 'Data payload',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'modal', id: '', open: true },
 };
@@ -267,9 +657,28 @@ const drawer: ActionContract = {
   icon: 'PanelRight',
   color: '#818cf8',
   params: {
-    id: { name: 'id', type: 'string', required: true, description: '抽屉 ID', descriptionEn: 'Drawer ID' },
-    open: { name: 'open', type: 'boolean', required: true, description: '是否打开', descriptionEn: 'Open or close' },
-    payload: { name: 'payload', type: 'PropValue', required: false, description: '传递给抽屉的数据', descriptionEn: 'Data payload', allowExpression: true },
+    id: {
+      name: 'id',
+      type: 'string',
+      required: true,
+      description: '抽屉 ID',
+      descriptionEn: 'Drawer ID',
+    },
+    open: {
+      name: 'open',
+      type: 'boolean',
+      required: true,
+      description: '是否打开',
+      descriptionEn: 'Open or close',
+    },
+    payload: {
+      name: 'payload',
+      type: 'PropValue',
+      required: false,
+      description: '传递给抽屉的数据',
+      descriptionEn: 'Data payload',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'drawer', id: '', open: true },
 };
@@ -287,11 +696,31 @@ const validate: ActionContract = {
   color: '#14b8a6',
   async: true,
   params: {
-    formRef: { name: 'formRef', type: 'string', required: true, description: '表单引用名', descriptionEn: 'Form ref name' },
+    formRef: {
+      name: 'formRef',
+      type: 'string',
+      required: true,
+      description: '表单引用名',
+      descriptionEn: 'Form ref name',
+    },
   },
   subChains: [
-    { name: 'onSuccess', description: '校验通过后执行', descriptionEn: 'Execute on validation success', contextInjections: [{ name: 'values', type: 'object', description: '表单值', descriptionEn: 'Form values' }] },
-    { name: 'onError', description: '校验失败后执行', descriptionEn: 'Execute on validation error', contextInjections: [{ name: 'errorInfo', type: 'object', description: '错误详情', descriptionEn: 'Error info' }] },
+    {
+      name: 'onSuccess',
+      description: '校验通过后执行',
+      descriptionEn: 'Execute on validation success',
+      contextInjections: [
+        { name: 'values', type: 'object', description: '表单值', descriptionEn: 'Form values' },
+      ],
+    },
+    {
+      name: 'onError',
+      description: '校验失败后执行',
+      descriptionEn: 'Execute on validation error',
+      contextInjections: [
+        { name: 'errorInfo', type: 'object', description: '错误详情', descriptionEn: 'Error info' },
+      ],
+    },
   ],
   defaultTemplate: { type: 'validate', formRef: '' },
 };
@@ -306,8 +735,20 @@ const resetForm: ActionContract = {
   icon: 'RotateCcw',
   color: '#2dd4bf',
   params: {
-    formRef: { name: 'formRef', type: 'string', required: true, description: '表单引用名', descriptionEn: 'Form ref name' },
-    fields: { name: 'fields', type: 'array', required: false, description: '仅重置指定字段（留空重置全部）', descriptionEn: 'Specific fields to reset (empty = all)' },
+    formRef: {
+      name: 'formRef',
+      type: 'string',
+      required: true,
+      description: '表单引用名',
+      descriptionEn: 'Form ref name',
+    },
+    fields: {
+      name: 'fields',
+      type: 'array',
+      required: false,
+      description: '仅重置指定字段（留空重置全部）',
+      descriptionEn: 'Specific fields to reset (empty = all)',
+    },
   },
   defaultTemplate: { type: 'resetForm', formRef: '' },
 };
@@ -322,9 +763,28 @@ const setFormField: ActionContract = {
   icon: 'FormInput',
   color: '#059669',
   params: {
-    formRef: { name: 'formRef', type: 'string', required: true, description: '表单引用名', descriptionEn: 'Form ref name' },
-    field: { name: 'field', type: 'string', required: true, description: '字段名', descriptionEn: 'Field name' },
-    value: { name: 'value', type: 'PropValue', required: true, description: '新值', descriptionEn: 'New value', allowExpression: true },
+    formRef: {
+      name: 'formRef',
+      type: 'string',
+      required: true,
+      description: '表单引用名',
+      descriptionEn: 'Form ref name',
+    },
+    field: {
+      name: 'field',
+      type: 'string',
+      required: true,
+      description: '字段名',
+      descriptionEn: 'Field name',
+    },
+    value: {
+      name: 'value',
+      type: 'PropValue',
+      required: true,
+      description: '新值',
+      descriptionEn: 'New value',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'setFormField', formRef: '', field: '', value: '' },
 };
@@ -341,11 +801,26 @@ const condition: ActionContract = {
   icon: 'GitBranch',
   color: '#eab308',
   params: {
-    if: { name: 'if', type: 'PropValue', required: true, description: '条件表达式', descriptionEn: 'Condition expression', allowExpression: true },
+    if: {
+      name: 'if',
+      type: 'PropValue',
+      required: true,
+      description: '条件表达式',
+      descriptionEn: 'Condition expression',
+      allowExpression: true,
+    },
   },
   subChains: [
-    { name: 'then', description: '条件为真时执行', descriptionEn: 'Execute when condition is true' },
-    { name: 'else', description: '条件为假时执行', descriptionEn: 'Execute when condition is false' },
+    {
+      name: 'then',
+      description: '条件为真时执行',
+      descriptionEn: 'Execute when condition is true',
+    },
+    {
+      name: 'else',
+      description: '条件为假时执行',
+      descriptionEn: 'Execute when condition is false',
+    },
   ],
   defaultTemplate: { type: 'condition', if: '', then: [], else: [] },
 };
@@ -360,12 +835,41 @@ const loop: ActionContract = {
   icon: 'Repeat',
   color: '#facc15',
   params: {
-    data: { name: 'data', type: 'PropValue', required: true, description: '要循环的数据列表', descriptionEn: 'Data list to iterate', allowExpression: true },
-    itemKey: { name: 'itemKey', type: 'string', required: false, default: 'item', description: '当前元素变量名', descriptionEn: 'Loop item variable name' },
-    indexKey: { name: 'indexKey', type: 'string', required: false, default: 'index', description: '当前索引变量名', descriptionEn: 'Loop index variable name' },
+    data: {
+      name: 'data',
+      type: 'PropValue',
+      required: true,
+      description: '要循环的数据列表',
+      descriptionEn: 'Data list to iterate',
+      allowExpression: true,
+    },
+    itemKey: {
+      name: 'itemKey',
+      type: 'string',
+      required: false,
+      default: 'item',
+      description: '当前元素变量名',
+      descriptionEn: 'Loop item variable name',
+    },
+    indexKey: {
+      name: 'indexKey',
+      type: 'string',
+      required: false,
+      default: 'index',
+      description: '当前索引变量名',
+      descriptionEn: 'Loop index variable name',
+    },
   },
   subChains: [
-    { name: 'body', description: '循环体', descriptionEn: 'Loop body', contextInjections: [{ name: 'item', type: 'any', description: '当前元素' }, { name: 'index', type: 'number', description: '当前索引' }] },
+    {
+      name: 'body',
+      description: '循环体',
+      descriptionEn: 'Loop body',
+      contextInjections: [
+        { name: 'item', type: 'any', description: '当前元素' },
+        { name: 'index', type: 'number', description: '当前索引' },
+      ],
+    },
   ],
   defaultTemplate: { type: 'loop', data: '', body: [] },
 };
@@ -380,9 +884,7 @@ const batch: ActionContract = {
   icon: 'Layers',
   color: '#ca8a04',
   params: {},
-  subChains: [
-    { name: 'actions', description: '子动作列表', descriptionEn: 'Action list' },
-  ],
+  subChains: [{ name: 'actions', description: '子动作列表', descriptionEn: 'Action list' }],
   defaultTemplate: { type: 'batch', actions: [] },
 };
 
@@ -396,11 +898,16 @@ const debounce: ActionContract = {
   icon: 'Clock',
   color: '#fb923c',
   params: {
-    wait: { name: 'wait', type: 'number', required: true, default: 300, description: '延迟毫秒数', descriptionEn: 'Delay in milliseconds' },
+    wait: {
+      name: 'wait',
+      type: 'number',
+      required: true,
+      default: 300,
+      description: '延迟毫秒数',
+      descriptionEn: 'Delay in milliseconds',
+    },
   },
-  subChains: [
-    { name: 'body', description: '延迟后执行', descriptionEn: 'Execute after delay' },
-  ],
+  subChains: [{ name: 'body', description: '延迟后执行', descriptionEn: 'Execute after delay' }],
   defaultTemplate: { type: 'debounce', wait: 300, body: [] },
 };
 
@@ -414,11 +921,16 @@ const throttle: ActionContract = {
   icon: 'Timer',
   color: '#f97316',
   params: {
-    wait: { name: 'wait', type: 'number', required: true, default: 300, description: '间隔毫秒数', descriptionEn: 'Interval in milliseconds' },
+    wait: {
+      name: 'wait',
+      type: 'number',
+      required: true,
+      default: 300,
+      description: '间隔毫秒数',
+      descriptionEn: 'Interval in milliseconds',
+    },
   },
-  subChains: [
-    { name: 'body', description: '节流执行体', descriptionEn: 'Throttled body' },
-  ],
+  subChains: [{ name: 'body', description: '节流执行体', descriptionEn: 'Throttled body' }],
   defaultTemplate: { type: 'throttle', wait: 300, body: [] },
 };
 
@@ -432,7 +944,14 @@ const delay: ActionContract = {
   icon: 'Hourglass',
   color: '#a78bfa',
   params: {
-    wait: { name: 'wait', type: 'number', required: true, default: 1000, description: '等待毫秒数', descriptionEn: 'Milliseconds to wait' },
+    wait: {
+      name: 'wait',
+      type: 'number',
+      required: true,
+      default: 1000,
+      description: '等待毫秒数',
+      descriptionEn: 'Milliseconds to wait',
+    },
   },
   defaultTemplate: { type: 'delay', wait: 1000 },
 };
@@ -449,7 +968,14 @@ const tryCatch: ActionContract = {
   params: {},
   subChains: [
     { name: 'body', description: '尝试执行的动作', descriptionEn: 'Actions to attempt' },
-    { name: 'catch', description: '异常时执行', descriptionEn: 'Execute on error', contextInjections: [{ name: 'error', type: 'Error', description: '错误对象', descriptionEn: 'Error object' }] },
+    {
+      name: 'catch',
+      description: '异常时执行',
+      descriptionEn: 'Execute on error',
+      contextInjections: [
+        { name: 'error', type: 'Error', description: '错误对象', descriptionEn: 'Error object' },
+      ],
+    },
     { name: 'finally', description: '始终执行', descriptionEn: 'Always execute' },
   ],
   defaultTemplate: { type: 'tryCatch', body: [], catch: [], finally: [] },
@@ -489,7 +1015,13 @@ const script: ActionContract = {
   icon: 'Code',
   color: '#ec4899',
   params: {
-    code: { name: 'code', type: 'string', required: true, description: 'JavaScript 代码', descriptionEn: 'JavaScript code' },
+    code: {
+      name: 'code',
+      type: 'string',
+      required: true,
+      description: 'JavaScript 代码',
+      descriptionEn: 'JavaScript code',
+    },
   },
   defaultTemplate: { type: 'script', code: '' },
 };
@@ -504,7 +1036,14 @@ const copy: ActionContract = {
   icon: 'Copy',
   color: '#94a3b8',
   params: {
-    text: { name: 'text', type: 'PropValue', required: true, description: '要复制的文本', descriptionEn: 'Text to copy', allowExpression: true },
+    text: {
+      name: 'text',
+      type: 'PropValue',
+      required: true,
+      description: '要复制的文本',
+      descriptionEn: 'Text to copy',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'copy', text: '' },
 };
@@ -519,8 +1058,22 @@ const download: ActionContract = {
   icon: 'Download',
   color: '#60a5fa',
   params: {
-    url: { name: 'url', type: 'PropValue', required: true, description: '文件地址', descriptionEn: 'File URL', allowExpression: true },
-    filename: { name: 'filename', type: 'PropValue', required: false, description: '保存文件名', descriptionEn: 'Save filename', allowExpression: true },
+    url: {
+      name: 'url',
+      type: 'PropValue',
+      required: true,
+      description: '文件地址',
+      descriptionEn: 'File URL',
+      allowExpression: true,
+    },
+    filename: {
+      name: 'filename',
+      type: 'PropValue',
+      required: false,
+      description: '保存文件名',
+      descriptionEn: 'Save filename',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'download', url: '' },
 };
@@ -535,8 +1088,21 @@ const emit: ActionContract = {
   icon: 'Send',
   color: '#c084fc',
   params: {
-    event: { name: 'event', type: 'string', required: true, description: '事件名', descriptionEn: 'Event name' },
-    payload: { name: 'payload', type: 'PropValue', required: false, description: '事件数据', descriptionEn: 'Event payload', allowExpression: true },
+    event: {
+      name: 'event',
+      type: 'string',
+      required: true,
+      description: '事件名',
+      descriptionEn: 'Event name',
+    },
+    payload: {
+      name: 'payload',
+      type: 'PropValue',
+      required: false,
+      description: '事件数据',
+      descriptionEn: 'Event payload',
+      allowExpression: true,
+    },
   },
   defaultTemplate: { type: 'emit', event: '' },
 };
@@ -552,6 +1118,7 @@ export const ACTION_CONTRACTS: Record<string, ActionContract> = {
   // Data
   fetch: fetch_,
   callGateway,
+  downloadGateway,
   // Navigation
   navigate,
   setQuery,
@@ -629,7 +1196,9 @@ export function buildActionPromptSummary(
         for (const p of paramEntries) {
           const req = p.required ? '*(required)*' : '*(optional)*';
           const def = p.default !== undefined ? ` default: \`${JSON.stringify(p.default)}\`` : '';
-          lines.push(`- \`${p.name}\`: \`${p.type}\` ${req}${def} — ${p.descriptionEn ?? p.description}`);
+          lines.push(
+            `- \`${p.name}\`: \`${p.type}\` ${req}${def} — ${p.descriptionEn ?? p.description}`,
+          );
         }
         lines.push('');
       }

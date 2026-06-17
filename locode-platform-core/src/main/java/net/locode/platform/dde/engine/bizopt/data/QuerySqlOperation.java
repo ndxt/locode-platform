@@ -276,7 +276,7 @@ public class QuerySqlOperation implements BizOperation {
         return switch (fileFormat.toLowerCase()) {
             case "json" -> "json";
             case "excel" -> "xlsx";
-            default -> ".csv";
+            default -> "csv";
         };
     }
 

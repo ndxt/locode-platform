@@ -1420,11 +1420,11 @@ function hasMethod(doc, name) {
   );
 }
 
-function validateCallGatewayMethod(filePath, action, apiMethodsById) {
+function validateGatewayActionMethod(filePath, action, apiMethodsById, actionType) {
   const actionMethod = normalizeHttpMethod(action.method);
   if (action.method !== undefined && !actionMethod) {
     errors.push(
-      `${filePath}: callGateway.method must be one of ${[...HTTP_METHODS].join(', ')}`,
+      `${filePath}: ${actionType}.method must be one of ${[...HTTP_METHODS].join(', ')}`,
     );
   }
 
@@ -1434,11 +1434,11 @@ function validateCallGatewayMethod(filePath, action, apiMethodsById) {
   if (apiMethod) {
     if (!actionMethod && apiMethod.method !== 'GET') {
       errors.push(
-        `${filePath}: callGateway.gatewayFileId "${gatewayFileId}" targets a ${apiMethod.method} API; set method: "${apiMethod.method}" because callGateway defaults to GET`,
+        `${filePath}: ${actionType}.gatewayFileId "${gatewayFileId}" targets a ${apiMethod.method} API; set method: "${apiMethod.method}" because ${actionType} defaults to GET`,
       );
     } else if (actionMethod && actionMethod !== apiMethod.method) {
       errors.push(
-        `${filePath}: callGateway.gatewayFileId "${gatewayFileId}" uses method "${actionMethod}" but target API is "${apiMethod.method}"`,
+        `${filePath}: ${actionType}.gatewayFileId "${gatewayFileId}" uses method "${actionMethod}" but target API is "${apiMethod.method}"`,
       );
     }
     return;
@@ -1446,7 +1446,19 @@ function validateCallGatewayMethod(filePath, action, apiMethodsById) {
 
   if (action.data !== undefined && !actionMethod) {
     errors.push(
-      `${filePath}: callGateway with data must set method explicitly, usually "POST"; otherwise the action defaults to GET and the request body is not sent to a POST API`,
+      `${filePath}: ${actionType} with data must set method explicitly, usually "POST"; otherwise the action defaults to GET and the request body is not sent to a POST API`,
+    );
+  }
+}
+
+function validateBrowserOnlyExcelDownloads(filePath, doc) {
+  const text = getText(doc);
+  if (
+    /data:application\/vnd\.ms-excel/i.test(text) ||
+    /data:application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/i.test(text)
+  ) {
+    errors.push(
+      `${filePath}: Excel export must use a Gateway file API through downloadGateway; do not generate browser-only data-uri Excel downloads`,
     );
   }
 }
@@ -1475,6 +1487,7 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateSelectUsage(filePath, doc);
   validateFormItemRuleDuplicates(filePath, doc);
   validateUnsupportedActionTypes(filePath, doc);
+  validateBrowserOnlyExcelDownloads(filePath, doc);
   validateFormActionRefs(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);
@@ -1490,7 +1503,14 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
     validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, {
       allowDynamic: true,
     });
-    validateCallGatewayMethod(filePath, action, apiMethodsById);
+    validateGatewayActionMethod(filePath, action, apiMethodsById, 'callGateway');
+  }
+
+  for (const action of findActions(doc, 'downloadGateway')) {
+    validateLocodeId(filePath, 'downloadGateway.gatewayFileId', action.gatewayFileId, {
+      allowDynamic: true,
+    });
+    validateGatewayActionMethod(filePath, action, apiMethodsById, 'downloadGateway');
   }
 
   for (const model of findComponents(doc, 'Model')) {

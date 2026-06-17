@@ -241,6 +241,8 @@ function getActionSummary(action: Action): string {
       return `${a.method ?? 'GET'} ${stringifySummaryValue(a.url ?? a.datasource)}`;
     case 'callGateway':
       return `${normalizeGatewayHttpMethod(a.method) ?? 'GET'} Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
+    case 'downloadGateway':
+      return `${normalizeGatewayHttpMethod(a.method) ?? 'GET'} 下载 Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
     case 'navigate':
       return a.back ? '← back' : `→ ${stringifySummaryValue(a.to)}`;
     case 'setQuery':
@@ -1407,7 +1409,8 @@ function InlineActionSetter({
                   onChange({ ...action, [param.name]: nextValue } as Action);
                 }}
               />
-            ) : action.type === 'callGateway' && param.name === 'gatewayFileId' ? (
+            ) : (action.type === 'callGateway' || action.type === 'downloadGateway') &&
+              param.name === 'gatewayFileId' ? (
               <VariableSelectInput
                 mode="single"
                 schema={schema}

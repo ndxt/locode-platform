@@ -64,3 +64,5 @@ Source: `packages/schema/contracts/gateway`
   `stock_id`.
 - A script reading a `sql-query` row gets a Java/Fastjson object with converted keys, so use
   `stock.get("stockNum")`, not `stock.get("stock_num")`.
+- When `offlineFile: true`, the node stores a file dataset instead of rows. For Excel downloads set
+  `offlineFileFormat: "excel"` and return the node through `end.resultType: "file"`.

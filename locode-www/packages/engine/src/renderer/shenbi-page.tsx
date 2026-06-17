@@ -2,6 +2,7 @@ import { createElement, useMemo, useRef, useCallback, type ReactElement } from '
 import type { PageSchema } from '@shenbi/schema';
 import type {
   ComponentResolver,
+  GatewayDownloader,
   GatewayExecutor,
   NestedModuleInvoker,
   PageRuntime,
@@ -27,6 +28,7 @@ export interface ShenbiPageProps {
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   gatewayExecutor?: GatewayExecutor | undefined;
+  gatewayDownloader?: GatewayDownloader | undefined;
   message?: RuntimeMessageAdapter;
   notification?: RuntimeNotificationAdapter;
   confirm?: RuntimeConfirmAdapter | undefined;
@@ -49,6 +51,7 @@ export function ShenbiPage({
   fileLoader,
   gatewayLoader,
   gatewayExecutor,
+  gatewayDownloader,
   message,
   notification,
   confirm,
@@ -78,6 +81,7 @@ export function ShenbiPage({
       ...(fileLoader ? { fileLoader } : {}),
       ...(gatewayLoader ? { gatewayLoader } : {}),
       ...(gatewayExecutor ? { gatewayExecutor } : {}),
+      ...(gatewayDownloader ? { gatewayDownloader } : {}),
       ...(message ? { message } : {}),
       ...(notification ? { notification } : {}),
       ...(confirm ? { confirm } : {}),
@@ -92,6 +96,7 @@ export function ShenbiPage({
       fileLoader,
       gatewayLoader,
       gatewayExecutor,
+      gatewayDownloader,
       message,
       notification,
       confirm,

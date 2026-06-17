@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTION_CONTRACTS, buildActionPromptSummary } from './action-contracts';
-import type { CallGatewayAction, ThrowAction } from '../types/action';
+import type { CallGatewayAction, DownloadGatewayAction, ThrowAction } from '../types/action';
 
 describe('action contracts', () => {
   it('exposes callGateway HTTP method options for editor and AI prompts', () => {
@@ -33,6 +33,34 @@ describe('action contracts', () => {
     };
 
     expect(action.method).toBe('DELETE');
+  });
+
+  it('exposes downloadGateway for authenticated Gateway file downloads', () => {
+    const contract = ACTION_CONTRACTS.downloadGateway;
+
+    expect(contract).toMatchObject({
+      type: 'downloadGateway',
+      group: 'data',
+      async: true,
+      defaultTemplate: {
+        type: 'downloadGateway',
+        method: 'GET',
+        gatewayFileId: '',
+      },
+    });
+    expect(contract.params.filename).toMatchObject({
+      type: 'PropValue',
+      allowExpression: true,
+    });
+    expect(buildActionPromptSummary()).toContain('`downloadGateway`');
+
+    const action: DownloadGatewayAction = {
+      type: 'downloadGateway',
+      method: 'GET',
+      gatewayFileId: 'gateway-export',
+      filename: '导出.xlsx',
+    };
+    expect(action.gatewayFileId).toBe('gateway-export');
   });
 
   it('marks callModuleMethod as async and exposes throw for flow interruption', () => {

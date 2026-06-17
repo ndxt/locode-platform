@@ -1,5 +1,10 @@
 import type { PageSchema, PageSurface } from '@shenbi/schema';
-import type { GatewayExecutor, GatewayExecuteResult, GatewayExecuteRequest } from '@shenbi/engine';
+import type {
+  GatewayDownloader,
+  GatewayExecutor,
+  GatewayExecuteResult,
+  GatewayExecuteRequest,
+} from '@shenbi/engine';
 import { getLocodeApplicationDetail } from './application';
 import {
   clearLocodeAuthCache,
@@ -283,5 +288,17 @@ export function createLocodeGatewayExecutor(client = new LocodeApiClient()): Gat
         error,
       };
     }
+  };
+}
+
+export function createLocodeGatewayDownloader(client = new LocodeApiClient()): GatewayDownloader {
+  return async (gatewayFileId, request) => {
+    const options = buildGatewayRequestOptions(request);
+    const url = await client.createObjectUrl(`/dde/run/${gatewayFileId}`, options);
+    return {
+      url,
+      ...(request.filename ? { filename: request.filename } : {}),
+      status: 200,
+    };
   };
 }

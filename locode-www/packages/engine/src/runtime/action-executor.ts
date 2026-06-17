@@ -83,6 +83,13 @@ export interface ExecutorOptions {
   gatewayExecutor?:
     | ((fileId: string, request: GatewayRequest) => Promise<GatewayExecuteResult>)
     | undefined;
+  /** Download a Gateway file response as an authenticated object URL */
+  gatewayDownloader?:
+    | ((
+        fileId: string,
+        request: GatewayRequest & { filename?: string | undefined },
+      ) => Promise<{ url: string; filename?: string | undefined; status?: number | undefined }>)
+    | undefined;
   getPopupContainer?: () => HTMLElement;
   /** 子页面发出的自定义事件（用于 Model 组件通信） */
   onEmit?: (event: string, data?: any) => void | Promise<void>;
@@ -137,6 +144,33 @@ function getFetcher(options: ExecutorOptions): typeof fetch {
     return fetch;
   }
   throw new Error('Fetch API 不可用');
+}
+
+function triggerBrowserDownload(url: string, filename?: string | undefined): void {
+  if (!url) {
+    return;
+  }
+  if (typeof document !== 'undefined') {
+    const link = document.createElement('a');
+    link.href = url;
+    if (filename) {
+      link.download = filename;
+    }
+    link.style.display = 'none';
+    document.body?.appendChild(link);
+    link.click();
+    link.remove();
+  } else if (typeof window !== 'undefined') {
+    window.open(url, '_blank');
+  }
+
+  if (
+    url.startsWith('blob:') &&
+    typeof URL !== 'undefined' &&
+    typeof URL.revokeObjectURL === 'function'
+  ) {
+    globalThis.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
 }
 
 function emitRuntimeDebugEvent(options: ExecutorOptions, event: RuntimeDebugEvent) {
@@ -294,7 +328,7 @@ function safeCloneForConsole(value: unknown): unknown {
     return String(value);
   }
   if (typeof value === 'function') {
-    return `[Function ${(value as Function).name || 'anonymous'}]`;
+    return `[Function ${(value as { name?: string }).name || 'anonymous'}]`;
   }
   if (value instanceof Error) {
     return cloneErrorForConsole(value);
@@ -355,6 +389,8 @@ function getActionTargetLabel(action: Action, frame: RuntimeActionFrame): string
       return stringifyPropValue(action.key);
     case 'callGateway':
       return stringifyPropValue(action.gatewayFileId);
+    case 'downloadGateway':
+      return stringifyPropValue(action.gatewayFileId);
     case 'fetch':
       return action.datasource
         ? action.datasource
@@ -380,6 +416,8 @@ function createPlannedActionSummary(action: Action, frame: RuntimeActionFrame): 
       return `SET ${stringifyPropValue(action.key)} ← ${truncateStr(stringifyPropValue(action.value), 80)}`;
     case 'callGateway':
       return `CALL Gateway ${stringifyPropValue(action.gatewayFileId)}`;
+    case 'downloadGateway':
+      return `DOWNLOAD Gateway ${stringifyPropValue(action.gatewayFileId)}`;
     case 'fetch':
       return action.datasource
         ? `FETCH ${action.datasource}`
@@ -601,6 +639,10 @@ function extractActionMeta(action: Action): RuntimeActionMeta {
     case 'callGateway': {
       const method = normalizeGatewayHttpMethod(action.method) ?? 'GET';
       return { summary: `${method} callGateway(${stringifyPropValue(action.gatewayFileId)})` };
+    }
+    case 'downloadGateway': {
+      const method = normalizeGatewayHttpMethod(action.method) ?? 'GET';
+      return { summary: `${method} downloadGateway(${stringifyPropValue(action.gatewayFileId)})` };
     }
     default:
       return { summary: action.type };
@@ -1474,14 +1516,105 @@ export async function executeActions(
           const url = String(resolveValue(action.url, ctx) ?? '');
           const filename = resolveValue(action.filename, ctx);
 
-          if (typeof document !== 'undefined' && filename) {
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = String(filename);
-            link.click();
+          if (filename) {
+            triggerBrowserDownload(url, String(filename));
           } else if (typeof window !== 'undefined') {
             window.open(url, '_blank');
           }
+          break;
+        }
+        case 'downloadGateway': {
+          const fileId = String(resolveValue(action.gatewayFileId, ctx) ?? '');
+          const startedAt = Date.now();
+          if (!options.gatewayDownloader) {
+            const error = new Error('downloadGateway: gatewayDownloader is not configured');
+            const errorCtx: ExpressionContext = { ...ctx, error };
+            if (action.onError && action.onError.length > 0) {
+              await executeActions(action.onError, errorCtx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onError`,
+                depth: depth + 1,
+              });
+            } else {
+              await showDefaultErrorMessage(options, error);
+            }
+            actionConsoleOutcome = createErrorOutcome('DOWNLOAD Gateway', fileId, error);
+            if (action.onFinally) {
+              await executeActions(action.onFinally, ctx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onFinally`,
+                depth: depth + 1,
+              });
+            }
+            break;
+          }
+
+          const actionMethod = normalizeGatewayHttpMethod(action.method);
+          const filenameValue = resolveValue(action.filename, ctx);
+          const request: GatewayRequest & { filename?: string | undefined } = {
+            method: actionMethod ?? 'GET',
+            path: '',
+            query: (resolveValue(action.params ?? {}, ctx) ?? {}) as Record<string, string>,
+            body: resolveValue(action.data, ctx),
+            params: {},
+            headers: {},
+            ...(filenameValue ? { filename: String(filenameValue) } : {}),
+          };
+          try {
+            const result = await options.gatewayDownloader(fileId, request);
+            triggerBrowserDownload(result.url, result.filename ?? request.filename);
+            const successCtx: ExpressionContext = { ...ctx, response: result };
+            if (action.onSuccess) {
+              await executeActions(action.onSuccess, successCtx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onSuccess`,
+                depth: depth + 1,
+              });
+            }
+            actionConsoleOutcome = createResponseOutcome(
+              'DOWNLOAD Gateway',
+              fileId,
+              { filename: result.filename ?? request.filename, url: result.url },
+              result.status,
+            );
+          } catch (error: any) {
+            const errorCtx: ExpressionContext = { ...ctx, error };
+            if (action.onError && action.onError.length > 0) {
+              await executeActions(action.onError, errorCtx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onError`,
+                depth: depth + 1,
+              });
+            } else {
+              await showDefaultErrorMessage(options, error);
+            }
+            actionConsoleOutcome = {
+              ...createErrorOutcome('DOWNLOAD Gateway', fileId, error),
+              details: {
+                gatewayFileId: fileId,
+                method: request.method,
+                query: request.query as Record<string, unknown>,
+                data: request.body,
+                error: safeCloneForConsole(error),
+              },
+            };
+          } finally {
+            if (action.onFinally) {
+              await executeActions(action.onFinally, ctx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onFinally`,
+                depth: depth + 1,
+              });
+            }
+          }
+          actionConsoleOutcome = actionConsoleOutcome ?? {
+            summary: `DOWNLOAD Gateway ${fileId} -> ${Date.now() - startedAt}ms`,
+          };
           break;
         }
         case 'callGateway': {

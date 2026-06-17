@@ -47,6 +47,9 @@ Use this checklist before finalizing Gateway API JSON.
   is used there.
 - Cross-table or join queries use `sql-query`.
 - SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
+- Excel download APIs were checked against `excel-download.md`; business exports use
+  `sql-query -> excel-out -> end(file)` and large raw SQL exports may use
+  `sql-query.offlineFile=true`.
 - Every SQL query node has non-empty `config.databaseId` and `config.querySql`; no `config.sql` or
   `config.databaseCode` appears.
 - SQL text does not contain Gateway context roots such as `__request_params.userName`; request
@@ -101,4 +104,6 @@ Use this checklist before finalizing Gateway API JSON.
   explicitly says `{ ids }`.
 - `end.config.returnData` variable values use upstream node ids only, not `node-id.result`.
 - API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
+- File download APIs return `end.config.resultType: "file"` and `end.config.returnData` references
+  the file-producing node id, not an output handle path such as `node_excel.file`.
 - Output is JSON only unless the user asked for other artifacts.
