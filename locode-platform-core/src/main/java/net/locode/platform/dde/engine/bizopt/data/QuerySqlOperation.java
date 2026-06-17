@@ -116,7 +116,7 @@ public class QuerySqlOperation implements BizOperation {
         }
         if(OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isAppendRequestParams", false)) {
             Object requestParams = bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
-            queryParams = CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams));
+            queryParams = CollectionsOpt.unionTwoMap(CollectionsOpt.objectToMap(requestParams), queryParams);
         }
         boolean offlineFile = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "offlineFile", false);
         if (offlineFile) {
@@ -217,6 +217,11 @@ public class QuerySqlOperation implements BizOperation {
         }
         if (qap == null) {
             qap = QueryUtils.translateQuery(sqlSen, params);
+        }
+        if (params != null && Boolean.parseBoolean(StringBaseOpt.castObjectToString(params.get("__debugSql"), "false"))) {
+            logger.error("SqlQuery debug apiId={}, nodeId={}, rawSql={}, mergedParams={}, translatedSql={}, translatedParams={}",
+                    dataOptContext.getOptApiInfo().getOptApiId(), bizOptNode.getId(), sqlSen, params,
+                    qap.getQuery(), qap.getParams());
         }
         if ( ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
                 ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
