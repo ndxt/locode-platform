@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { getAdminPageModule } from '../admin-page-modules';
 import { findAdminNavigationGroupByViewId, findAdminNavigationItem } from '../admin-navigation';
-import { canAccessAdminView } from '../admin-permissions';
+import { canAccessAdminView, getAdminViewPermissionDenialReason } from '../admin-permissions';
 import type { AdminHostRuntimeContext, AdminViewId, AdminWorkbenchViewProps } from '../types';
 import { AdminApplicationView } from './AdminApplicationView';
 import { AdminApkView } from './AdminApkView';
@@ -29,6 +29,12 @@ export function AdminWorkbenchView({
   const pageModule = useMemo(() => getAdminPageModule(viewId), [viewId]);
   const commandAccess = useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const activeGroup = findAdminNavigationGroupByViewId(viewId);
+  const canAccessCurrentView = useMemo(
+    () =>
+      !pageModule ||
+      canAccessAdminView(pageModule.viewId, runtimeContext?.topUnit, runtimeContext?.tenantRole),
+    [pageModule, runtimeContext?.tenantRole, runtimeContext?.topUnit],
+  );
   const filteredActiveGroup = useMemo(() => {
     if (!activeGroup) {
       return undefined;
@@ -40,6 +46,12 @@ export function AdminWorkbenchView({
       ),
     };
   }, [activeGroup, runtimeContext?.tenantRole, runtimeContext?.topUnit]);
+  const currentViewDeniedReason = useMemo(() => {
+    if (!pageModule || canAccessCurrentView) {
+      return undefined;
+    }
+    return getAdminViewPermissionDenialReason(pageModule.viewId) ?? '您暂无权限访问该页面';
+  }, [canAccessCurrentView, pageModule]);
   const ActiveGroupIcon = filteredActiveGroup?.icon;
 
   const openView = useCallback(
@@ -56,6 +68,20 @@ export function AdminWorkbenchView({
   const renderContent = () => {
     if (!pageModule) {
       return null;
+    }
+    if (!canAccessCurrentView) {
+      return (
+        <section className="admin-page admin-management-page">
+          <div className="admin-catalog-list">
+            <div className="admin-section-title">
+              <span>{pageModule.label}</span>
+            </div>
+            <div className="flex flex-1 items-center justify-center px-8 text-center text-sm text-text-muted">
+              {currentViewDeniedReason}
+            </div>
+          </div>
+        </section>
+      );
     }
 
     const viewProps = {
@@ -178,6 +204,7 @@ export function AdminWorkbenchView({
           </nav>
         </div>
       </aside>
+
       <div className="admin-workbench-view__content">{content}</div>
     </div>
   );

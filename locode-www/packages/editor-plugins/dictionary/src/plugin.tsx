@@ -1,5 +1,5 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { BookText, Braces, KeyRound, ListChecks } from 'lucide-react';
+import { BookText, Braces, FileTerminal, ListChecks } from 'lucide-react';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
 import { DictionaryPlaceholderView } from './components/DictionaryPlaceholderView';
 import {
@@ -50,7 +50,7 @@ const dictionaryPlugin = defineEditorPlugin({
         id: 'dictionary.permissionExpression',
         order: 30,
         label: '权限表达式',
-        icon: KeyRound,
+        icon: FileTerminal,
         render: (context) => <PermissionExpressionsView pluginContext={context} />,
       },
       {

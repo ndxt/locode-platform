@@ -2492,23 +2492,61 @@ export function AppShell({
     }
     if (item.target?.type === 'workbenchMode') {
       const { modeId, panelId, viewId, label, params } = item.target;
-      setActiveWorkbenchModeId(modeId);
-      if (panelId) {
-        openPrimaryPanel(panelId, { activityItemId: item.id });
-      } else {
-        setActivePrimaryPanelId('');
-        if (showSidebar) {
-          setShowSidebar(false);
+      const openWorkbenchModeTarget = () => {
+        setActiveWorkbenchModeId(modeId);
+        if (panelId) {
+          openPrimaryPanel(panelId, { activityItemId: item.id });
+        } else {
+          setActivePrimaryPanelId('');
+          if (showSidebar) {
+            setShowSidebar(false);
+          }
         }
+        if (viewId) {
+          const view = workbenchViews.find((entry) => entry.id === viewId);
+          void resolvedPluginContext.commands?.execute('workbench.openView', {
+            viewId,
+            label: label ?? view?.label ?? viewId,
+            ...(params ? { params } : {}),
+          });
+        }
+      };
+      if (
+        modeId === 'admin' &&
+        !panelId &&
+        (item.id === 'admin.entry' ||
+          item.id === 'admin.myApplications' ||
+          item.id === 'admin.personalSettings' ||
+          item.id.startsWith('admin.group.')) &&
+        typeof viewId === 'string' &&
+        viewId.startsWith('admin.')
+      ) {
+        void Promise.resolve(
+          resolvedPluginContext.commands?.execute('admin.openView', {
+            viewId,
+          }),
+        )
+          .then((result) => {
+            if (
+              isRecord(result) &&
+              result.opened === false &&
+              typeof result.reason === 'string' &&
+              result.reason.trim()
+            ) {
+              resolvedPluginContext.notifications?.warning?.(result.reason.trim());
+              return;
+            }
+            if (result === undefined) {
+              openWorkbenchModeTarget();
+            }
+          })
+          .catch((error) => {
+            const message = error instanceof Error ? error.message : '后台页面打开失败';
+            resolvedPluginContext.notifications?.warning?.(message);
+          });
+        return;
       }
-      if (viewId) {
-        const view = workbenchViews.find((entry) => entry.id === viewId);
-        void resolvedPluginContext.commands?.execute('workbench.openView', {
-          viewId,
-          label: label ?? view?.label ?? viewId,
-          ...(params ? { params } : {}),
-        });
-      }
+      openWorkbenchModeTarget();
       return;
     }
     const panelId = resolveActivityItemPanelId(item, primaryPanels);

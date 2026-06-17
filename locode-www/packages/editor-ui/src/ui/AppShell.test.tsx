@@ -1086,6 +1086,77 @@ describe('AppShell', () => {
     });
   });
 
+  it('routes admin activity items through admin.openView and warns once on denial', async () => {
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'admin.openView') {
+        return {
+          opened: false,
+          reason: '该页面需要租户管理员或拥有者权限',
+        };
+      }
+      return undefined;
+    });
+    const warning = vi.fn();
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.denied-admin-entry',
+        name: 'Denied Admin Entry Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin.group.application',
+              label: '授权管理',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                viewId: 'admin.application.authorization',
+                label: '授权管理',
+              },
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.application.authorization',
+              modeId: 'admin',
+              label: '授权管理',
+              render: () => <div>Authorization View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={plugins}
+        pluginContext={{
+          commands: {
+            execute,
+          },
+          notifications: {
+            warning,
+          },
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '授权管理' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('admin.openView', {
+        viewId: 'admin.application.authorization',
+      });
+    });
+    expect(execute).not.toHaveBeenCalledWith('workbench.openView', expect.anything());
+    expect(warning).toHaveBeenCalledWith('该页面需要租户管理员或拥有者权限');
+  });
+
   it('hides the admin my applications entry in ide mode activity bar', () => {
     const plugins = [
       defineEditorPlugin({

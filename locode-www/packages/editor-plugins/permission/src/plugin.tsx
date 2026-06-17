@@ -3,7 +3,7 @@ import {
   getPluginBackendAccess,
   getPluginStorageAccess,
 } from '@shenbi/editor-plugin-api';
-import { KeyRound, Menu, ShieldCheck, UserCog } from 'lucide-react';
+import { SquareCheck, Menu, ShieldCheck, UserCog } from 'lucide-react';
 import {
   MenuManagementView,
   buildPageFileOptions,
@@ -116,7 +116,7 @@ export const permissionPlugin = defineEditorPlugin({
         id: 'permission.grant',
         order: 30,
         label: '权限管理',
-        icon: KeyRound,
+        icon: SquareCheck,
         render: (context) => <PermissionGrantMatrixView context={context} />,
       },
     ],
