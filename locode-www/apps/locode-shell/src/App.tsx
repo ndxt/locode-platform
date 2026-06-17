@@ -22,6 +22,21 @@ function resolveDocumentsUrl(): string {
   return configuredUrl || DEFAULT_DOCUMENTS_URL;
 }
 
+function isAdminShellReady(input: {
+  projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
+  selectedTopUnit?: string | undefined;
+  resolvedTopUnit?: string | undefined;
+  tenantApplicationsLoading: boolean;
+}): boolean {
+  if (input.projectBootstrap.status !== 'ready') {
+    return false;
+  }
+  if (input.projectBootstrap.urlProjectIdOverride !== null) {
+    return true;
+  }
+  return Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading;
+}
+
 export function App() {
   const context = useMemo(() => parseLocodeShellContext(), []);
   const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
@@ -31,6 +46,12 @@ export function App() {
     custom,
     closeCustom,
     notifyWarning: message.warning,
+  });
+  const shellReady = isAdminShellReady({
+    projectBootstrap,
+    selectedTopUnit: previewShellProps.selectedTopUnit,
+    resolvedTopUnit: previewShellProps.resolvedTopUnit,
+    tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
   });
   const resolvedTopUnit = previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
   const locodeDatabaseHost = useMemo(
@@ -113,7 +134,7 @@ export function App() {
 
   return (
     <>
-      {auth.state.status === 'authenticated' && projectBootstrap.status === 'ready' ? (
+      {auth.state.status === 'authenticated' && shellReady ? (
         <PreviewShellApp {...previewProps} />
       ) : (
         <div
@@ -130,7 +151,9 @@ export function App() {
               auth.state.status === 'checking'
                 ? '正在校验乐扣登录状态...'
                 : auth.state.status === 'authenticated'
-                  ? '正在初始化项目...'
+                  ? projectBootstrap.status === 'ready'
+                    ? '正在加载租户应用...'
+                    : '正在初始化项目...'
                   : '请先登录乐扣后台...'
             }
           />

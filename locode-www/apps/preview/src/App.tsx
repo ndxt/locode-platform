@@ -275,6 +275,21 @@ export function shouldNotifyRendererSave(
   return source !== 'agent' && source !== 'external';
 }
 
+function isAdminShellReady(input: {
+  projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
+  selectedTopUnit?: string | undefined;
+  resolvedTopUnit?: string | undefined;
+  tenantApplicationsLoading: boolean;
+}): boolean {
+  if (input.projectBootstrap.status !== 'ready') {
+    return false;
+  }
+  if (input.projectBootstrap.urlProjectIdOverride !== null) {
+    return true;
+  }
+  return Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading;
+}
+
 export interface PreviewShellAppProps {
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
@@ -1617,6 +1632,12 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   );
 
   const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
+  const shellReady = isAdminShellReady({
+    projectBootstrap,
+    selectedTopUnit: previewShellProps.selectedTopUnit,
+    resolvedTopUnit: previewShellProps.resolvedTopUnit,
+    tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
+  });
   const previewProps = {
     workspaceId,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
@@ -1653,7 +1674,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
 
   return (
     <>
-      {auth.state.status === 'authenticated' && projectBootstrap.status === 'ready' ? (
+      {auth.state.status === 'authenticated' && shellReady ? (
         <PreviewShellAppContent {...previewProps} />
       ) : (
         <div
@@ -1673,7 +1694,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
               auth.state.status === 'checking'
                 ? '正在校验乐扣登录状态...'
                 : auth.state.status === 'authenticated'
-                  ? '正在初始化项目...'
+                  ? projectBootstrap.status === 'ready'
+                    ? '正在加载租户应用...'
+                    : '正在初始化项目...'
                   : '请先登录乐扣后台...'
             }
           />
