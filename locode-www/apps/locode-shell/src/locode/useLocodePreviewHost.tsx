@@ -12,6 +12,7 @@ import { useLocodeAuth } from './auth';
 import {
   createAndHydrateLocodeApplication,
   ensureLocodeInternalModules,
+  getLocodeFileModuleId,
   getLocodeApplicationDetail,
   getLocodePersonalAppSet,
   listLocodeApplications,
@@ -23,6 +24,7 @@ import { LocodeApiClient, resolveLocodeTenantRole } from './client';
 import { ensureLocodeProjectBootstrap } from './project-bootstrap';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeApplicationDetail } from './store';
+import type { LocodeExternalWorkspaceChange } from './external-workspace-change';
 
 interface LocodeDialogOptions {
   closable?: boolean;
@@ -44,6 +46,45 @@ interface UseLocodePreviewHostOptions {
 
 type LocodeAuthDialogView = 'login' | 'register' | 'forgot';
 const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
+const LOCODE_EXTERNAL_FILE_TREE_POLL_INTERVAL_MS = 1500;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseOptionalJsonRecord(value: unknown): Record<string, unknown> | undefined {
+  if (isRecord(value)) {
+    return value;
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readLocodeFileTreeUpdatedAt(tableDesign: unknown): string | undefined {
+  if (!isRecord(tableDesign)) {
+    return undefined;
+  }
+  const locodeIde = parseOptionalJsonRecord(tableDesign.locodeIde);
+  const fileTree = parseOptionalJsonRecord(locodeIde?.fileTree);
+  const updatedAt = typeof fileTree?.updatedAt === 'string' ? fileTree.updatedAt.trim() : '';
+  return updatedAt || undefined;
+}
+
+async function fetchLocodeFileTreeUpdatedAt(
+  client: LocodeApiClient,
+  applicationId: string,
+): Promise<string | undefined> {
+  const fileModuleId = getLocodeFileModuleId(applicationId);
+  const tableDesign = await client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
+  return readLocodeFileTreeUpdatedAt(tableDesign);
+}
 
 function normalizeTopUnit(value: string | undefined): string | undefined {
   const normalized = value?.trim();
@@ -147,6 +188,7 @@ export interface LocodePreviewHostBindings {
     selectedTopUnit?: string | undefined;
     tenantApplicationsLoading: boolean;
     onSelectTenant: (topUnit: string) => Promise<void>;
+    externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
   };
 }
 
@@ -182,6 +224,9 @@ export function useLocodePreviewHost({
   const [projectBootstrap, setProjectBootstrap] = useState<LocodeProjectBootstrapState>({
     status: 'idle',
   });
+  const [externalWorkspaceChange, setExternalWorkspaceChange] = useState<
+    LocodeExternalWorkspaceChange | undefined
+  >(undefined);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const latestTopUnitRef = useRef<string | undefined>(undefined);
   const latestUserCodeRef = useRef<string | undefined>(undefined);
@@ -597,6 +642,66 @@ export function useLocodePreviewHost({
   ]);
 
   useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
+      setExternalWorkspaceChange(undefined);
+      return;
+    }
+    let cancelled = false;
+    let timer: number | undefined;
+    let initialized = false;
+    let baselineUpdatedAt: string | undefined;
+
+    const scheduleNextPoll = () => {
+      timer = window.setTimeout(poll, LOCODE_EXTERNAL_FILE_TREE_POLL_INTERVAL_MS);
+    };
+
+    const poll = async () => {
+      try {
+        const updatedAt = await fetchLocodeFileTreeUpdatedAt(locodeClient, activeLocodeProjectId);
+        if (cancelled) {
+          return;
+        }
+        if (!initialized) {
+          initialized = true;
+          baselineUpdatedAt = updatedAt;
+          if (updatedAt) {
+            setExternalWorkspaceChange({
+              applicationId: activeLocodeProjectId,
+              source: 'locode-shell-poll',
+              fileTreeUpdatedAt: updatedAt,
+              reason: 'file-tree-manifest-updated',
+              detectedAt: Date.now(),
+            });
+          }
+        } else if (updatedAt && updatedAt !== baselineUpdatedAt) {
+          baselineUpdatedAt = updatedAt;
+          setExternalWorkspaceChange({
+            applicationId: activeLocodeProjectId,
+            source: 'locode-shell-poll',
+            fileTreeUpdatedAt: updatedAt,
+            reason: 'file-tree-manifest-updated',
+            detectedAt: Date.now(),
+          });
+        }
+      } catch {
+        // Polling is best effort; normal VFS calls still surface actionable errors.
+      } finally {
+        if (!cancelled) {
+          scheduleNextPoll();
+        }
+      }
+    };
+
+    scheduleNextPoll();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [auth.state.status, activeLocodeProjectId, locodeClient]);
+
+  useEffect(() => {
     if (auth.state.status !== 'authenticated' || !applicationListTopUnit) {
       setBackendApplications([]);
       setTenantApplicationsLoading(false);
@@ -886,6 +991,7 @@ export function useLocodePreviewHost({
       ...(selectedTopUnit ? { selectedTopUnit } : {}),
       tenantApplicationsLoading,
       onSelectTenant: handleSelectTenant,
+      ...(externalWorkspaceChange ? { externalWorkspaceChange } : {}),
     },
   };
 }

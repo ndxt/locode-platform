@@ -128,6 +128,7 @@ interface AppShellProps {
   /** Optional externally-controlled page debug runtime epoch */
   pageDebugRunEpoch?: number;
   toolbarExtra?: React.ReactNode;
+  onOpenCodexMcpSetup?: (() => void) | undefined;
   activityBarProps?: ActivityBarProps;
   sidebarProps?: SidebarProps;
   inspectorProps?: InspectorProps;
@@ -680,6 +681,7 @@ export function AppShell({
   pageDebugActive,
   pageDebugRunEpoch,
   toolbarExtra,
+  onOpenCodexMcpSetup,
   activityBarProps,
   sidebarProps,
   inspectorProps,
@@ -3608,6 +3610,7 @@ export function AppShell({
         onClearLocalDatabases={onClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
+        onOpenCodexMcpSetup={onOpenCodexMcpSetup}
       />
 
       {/* Main Container */}

@@ -208,7 +208,7 @@ export function CodexMcpSetupDialog({
           <antd.Input
             id="codex-mcp-workspace-path"
             value={localWorkspacePath}
-            placeholder={String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`}
+            placeholder={String.raw`请输入本机 locode-www 目录，例如 C:\Users\zhang\Code\Centit\locode-platform\locode-www`}
             onChange={(event) => {
               const nextValue = event.target.value;
               setLocalWorkspacePath(nextValue);
@@ -218,7 +218,7 @@ export function CodexMcpSetupDialog({
           <div style={{ marginTop: 4, color: '#6b7280', fontSize: 12 }}>
             {normalizedWorkspacePath
               ? '已保存到当前浏览器 localStorage，下次打开会自动回填。'
-              : '用于生成 MCP server 的 cwd 和本地启动脚本路径。'}
+              : '这是你本机 locode-www 仓库目录；上面的灰字只是示例，浏览器无法自动读取，请手动粘贴。'}
           </div>
         </div>
 

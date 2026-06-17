@@ -71,5 +71,7 @@ export interface LocodeCommitResult {
     moduleId: string;
     operation: 'create' | 'update';
     result: unknown;
+    published: boolean;
+    publishResult: unknown;
   }>;
 }

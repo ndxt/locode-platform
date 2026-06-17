@@ -115,9 +115,8 @@ describe('CodexMcpSetupDialog', () => {
     const user = userEvent.setup();
     renderDialog();
 
-    const input = screen.getByPlaceholderText(
-      String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
-    );
+    expect(screen.getByText(/灰字只是示例/)).toBeInTheDocument();
+    const input = screen.getByLabelText('本地 locode-www 路径');
     await user.clear(input);
     await user.type(input, String.raw`D:\work\locode-www`);
 

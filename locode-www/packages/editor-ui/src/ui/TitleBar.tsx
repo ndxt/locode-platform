@@ -20,6 +20,7 @@ import {
   Download,
   Monitor,
   Gitlab,
+  KeyRound,
   Skull,
   CircleHelp,
   Building2,
@@ -191,6 +192,8 @@ interface TitleBarProps {
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
   onOpenDocuments?: (() => void) | undefined;
+  /** Called when user clicks Codex MCP setup */
+  onOpenCodexMcpSetup?: (() => void) | undefined;
 }
 
 export function TitleBar({
@@ -243,6 +246,7 @@ export function TitleBar({
   onClearLocalDatabases,
   documentsUrl,
   onOpenDocuments,
+  onOpenCodexMcpSetup,
 }: TitleBarProps) {
   const { t } = useTranslation('editorUi');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -707,6 +711,16 @@ export function TitleBar({
       <div className="flex-1 text-center text-[11px] text-text-secondary font-medium"></div>
 
       <div className="flex items-center gap-2 relative">
+        {onOpenCodexMcpSetup ? (
+          <TooltipButton
+            label={t('titleBar.codexMcpSetup')}
+            onClick={onOpenCodexMcpSetup}
+            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
+          >
+            <KeyRound size={16} />
+          </TooltipButton>
+        ) : null}
+
         {showWorkbenchControls ? (
           <div className="flex items-center gap-1 bg-bg-panel border border-border-ide rounded p-0.5 mr-2">
             <TooltipButton

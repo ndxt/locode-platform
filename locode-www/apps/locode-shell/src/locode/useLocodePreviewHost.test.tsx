@@ -62,6 +62,7 @@ vi.mock('./application', () => ({
     mocks.createAndHydrateLocodeApplication(...args),
   ensureLocodeInternalModules: (...args: unknown[]) =>
     mocks.ensureLocodeInternalModules(...args),
+  getLocodeFileModuleId: (applicationId: string) => `${applicationId}_files`,
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
@@ -241,10 +242,80 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     document.body.innerHTML = '';
     document.documentElement.className = '';
     window.localStorage.clear();
     window.sessionStorage.clear();
+  });
+
+  it('reports an external workspace change on the initial poll and when file tree updatedAt changes', async () => {
+    vi.useFakeTimers();
+    const updatedAts = [
+      '2026-06-17T10:00:00.000Z',
+      '2026-06-17T10:00:00.000Z',
+      '2026-06-17T10:00:01.500Z',
+    ];
+    let pollIndex = 0;
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path === '/app/module/tableDesign/app-1_files') {
+        const updatedAt = updatedAts[Math.min(pollIndex, updatedAts.length - 1)];
+        pollIndex += 1;
+        return {
+          locodeIde: {
+            fileTree: {
+              updatedAt,
+            },
+          },
+        };
+      }
+      return {};
+    });
+
+    const host = await renderHost(createContext());
+
+    for (let index = 0; index < 4; index += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+
+    expect(host.result.previewShellProps.externalWorkspaceChange).toBeUndefined();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
+      expect.objectContaining({
+        applicationId: 'app-1',
+        source: 'locode-shell-poll',
+        fileTreeUpdatedAt: '2026-06-17T10:00:00.000Z',
+        reason: 'file-tree-manifest-updated',
+      }),
+    );
+    const initialChange = host.result.previewShellProps.externalWorkspaceChange;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(host.result.previewShellProps.externalWorkspaceChange).toBe(initialChange);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
+      expect.objectContaining({
+        applicationId: 'app-1',
+        source: 'locode-shell-poll',
+        fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+        reason: 'file-tree-manifest-updated',
+      }),
+    );
+
+    await host.unmount();
   });
 
   it('prefers the application detail topUnit over the user login topUnit', async () => {

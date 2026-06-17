@@ -35,6 +35,18 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/files/src/index.ts',
       ),
+      '@shenbi/editor-plugin-admin/components/AdminDatabaseView': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/components/AdminDatabaseView.tsx',
+      ),
+      '@shenbi/editor-plugin-admin/components/AdminDictionaryView': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/components/AdminDictionaryView.tsx',
+      ),
+      '@shenbi/editor-plugin-admin': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/index.ts',
+      ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',
@@ -75,6 +87,12 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/dictionary/src/index.ts',
       ),
+      '@shenbi/expression-tools': path.resolve(
+        __dirname,
+        '../../packages/expression-tools/src/index.ts',
+      ),
+      '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
+      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',

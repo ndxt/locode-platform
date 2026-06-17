@@ -220,4 +220,16 @@ describe('TitleBar', () => {
     expect(container.querySelector('.lucide-languages')).toBeNull();
     expect(container.querySelector('.lucide-palette')).toBeNull();
   });
+
+  it('shows Codex MCP setup outside the workbench-only controls', () => {
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onOpenCodexMcpSetup,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Codex MCP 配置' }));
+
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
+  });
 });

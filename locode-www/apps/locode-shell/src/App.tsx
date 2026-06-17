@@ -125,6 +125,9 @@ export function App() {
     ...(previewShellProps.vfsAdapter !== undefined
       ? { vfsAdapter: previewShellProps.vfsAdapter }
       : {}),
+    ...(previewShellProps.externalWorkspaceChange !== undefined
+      ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
+      : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,

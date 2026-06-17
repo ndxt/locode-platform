@@ -39,7 +39,6 @@ import {
   useScenarioSession,
   useTabManager,
 } from '@shenbi/editor-ui';
-import type { LocodeWorkspaceChange } from '@local/claude-code-agent-locode-bridge';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import {
   FLOW_HOST_COMMAND_IDS,
@@ -81,6 +80,7 @@ import { WelcomeScreen } from './WelcomeScreen';
 import {
   type AppMode,
   DEFAULT_RENDER_MODE,
+  type LocodeWorkspaceChange,
   type RenderMode,
   type ScenarioKey,
 } from './preview-types';
@@ -123,11 +123,37 @@ import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-r
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
+import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
 const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
 const LOCODE_ADMIN_WORKSPACE_PROJECT_ID = 'locode-admin-workspace';
+
+interface LocodeRemoteFileTreeRefreshResult {
+  changed?: boolean;
+  changedFileIds?: string[];
+}
+
+type LocodeRemoteRefreshVfsAdapter = VirtualFileSystemAdapter & {
+  refreshRemoteFileTree?: (projectId: string) => Promise<LocodeRemoteFileTreeRefreshResult>;
+};
+
+function getRemoteFileTreeRefresh(
+  vfs: VirtualFileSystemAdapter,
+): ((projectId: string) => Promise<LocodeRemoteFileTreeRefreshResult>) | undefined {
+  const adapter = vfs as LocodeRemoteRefreshVfsAdapter;
+  return typeof adapter.refreshRemoteFileTree === 'function'
+    ? adapter.refreshRemoteFileTree.bind(adapter)
+    : undefined;
+}
+
+function isReloadableExternalFileType(fileType: string | undefined): boolean {
+  return Boolean(
+    fileType &&
+      (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow'),
+  );
+}
 
 function toLocodeWorkspaceEventPath(path: string): string {
   const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
@@ -316,6 +342,7 @@ export interface PreviewShellAppProps {
   documentsUrl?: string | undefined;
   onOpenDocuments?: (() => void) | undefined;
   showCodexMcpSetup?: boolean | undefined;
+  externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
   locodeDatabaseHost?:
     | {
         applicationId?: string;
@@ -350,6 +377,7 @@ function PreviewShellAppContent({
   documentsUrl,
   onOpenDocuments,
   showCodexMcpSetup = false,
+  externalWorkspaceChange,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
@@ -728,6 +756,67 @@ function PreviewShellAppContent({
     dialogs: workspaceDialogs,
     messageApi,
   });
+
+  useEffect(() => {
+    if (
+      appMode !== 'shell' ||
+      !externalWorkspaceChange ||
+      !runtimeProjectId ||
+      externalWorkspaceChange.applicationId !== runtimeProjectId
+    ) {
+      return undefined;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const refreshRemoteFileTree = getRemoteFileTreeRefresh(vfs);
+        const refreshResult = refreshRemoteFileTree
+          ? await refreshRemoteFileTree(runtimeProjectId)
+          : undefined;
+        if (cancelled) {
+          return;
+        }
+        workspaceState.refreshFsTree();
+        const changedFileIds = new Set(refreshResult?.changedFileIds ?? []);
+        if (changedFileIds.size === 0) {
+          return;
+        }
+        const tabsToReload = documentTabSnapshot.tabs
+          .filter(isFileTabState)
+          .filter(
+            (tab) =>
+              changedFileIds.has(tab.fileId) &&
+              !tab.isDirty &&
+              isReloadableExternalFileType(tab.fileType),
+          );
+        await Promise.all(
+          tabsToReload.map((tab) =>
+            fileEditor.commands
+              .execute('tab.reloadFromVfs', {
+                fileId: tab.fileId,
+                source: 'external',
+              })
+              .catch(() => undefined),
+          ),
+        );
+      } catch {
+        if (!cancelled) {
+          workspaceState.refreshFsTree();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    appMode,
+    documentTabSnapshot.tabs,
+    externalWorkspaceChange,
+    fileEditor.commands,
+    runtimeProjectId,
+    vfs,
+    workspaceState.refreshFsTree,
+  ]);
 
   usePreviewPersistence({
     appMode,
@@ -1483,6 +1572,9 @@ function PreviewShellAppContent({
           },
           [fileEditor.sessions],
         )}
+        onOpenCodexMcpSetup={
+          canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
+        }
         toolbarExtra={
           <PreviewToolbar
             previewT={previewT as (...args: any[]) => string}
@@ -1510,9 +1602,6 @@ function PreviewShellAppContent({
             onSave={workspaceState.handleSaveGuarded}
             onUndo={workspaceState.handleUndoGuarded}
             onRedo={workspaceState.handleRedoGuarded}
-            onOpenCodexMcpSetup={
-              canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
-            }
           />
         }
       >
@@ -1685,6 +1774,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       : {}),
     ...(previewShellProps.vfsAdapter !== undefined
       ? { vfsAdapter: previewShellProps.vfsAdapter }
+      : {}),
+    ...(previewShellProps.externalWorkspaceChange !== undefined
+      ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
       : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,

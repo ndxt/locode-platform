@@ -351,6 +351,7 @@
     "toggleInspector": "Toggle Inspector",
     "toggleAssistantPanel": "Toggle Assistant Panel",
     "openCommandPalette": "Open Command Palette",
+    "codexMcpSetup": "Codex MCP Setup",
     "restoreLayout": "Restore Layout",
     "maximizeCenterArea": "Maximize Center Area",
     "openDocuments": "Open Documents",
