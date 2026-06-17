@@ -482,6 +482,7 @@ export function AdminDictionaryView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  invokeHostAction,
   selectionMode = false,
   selectedCatalogIds = [],
   disabledCatalogIds = [],
@@ -536,8 +537,25 @@ export function AdminDictionaryView({
   pluginContextRef.current = pluginContext;
   const pageModuleRef = useRef(pageModule);
   pageModuleRef.current = pageModule;
+  const invokeHostActionRef = useRef(invokeHostAction);
+  invokeHostActionRef.current = invokeHostAction;
 
   // ---------- Actions ----------
+
+  const invokeAction = useCallback(
+    async (action: AdminHostAction, params?: Record<string, unknown>) => {
+      if (invokeHostActionRef.current) {
+        return await invokeHostActionRef.current(action, params);
+      }
+      return await invokeAdminHostAction(
+        pluginContextRef.current,
+        pageModuleRef.current,
+        action,
+        params,
+      );
+    },
+    [],
+  );
 
   const notifySuccess = useCallback((message: string) => {
     void messageApiRef.current.success(message);
@@ -570,18 +588,13 @@ export function AdminDictionaryView({
       listInFlightKeyRef.current = requestKey;
       setListLoading(true);
       try {
-        const result = await invokeAdminHostAction(
-          pluginContextRef.current,
-          pageModuleRef.current,
-          'list',
-          {
-            query: buildListQuery(nextFilters),
-            page: {
-              pageNo: nextPagination.current,
-              pageSize: nextPagination.pageSize,
-            },
+        const result = await invokeAction('list', {
+          query: buildListQuery(nextFilters),
+          page: {
+            pageNo: nextPagination.current,
+            pageSize: nextPagination.pageSize,
           },
-        );
+        });
         if (!result.ok) {
           notifyWarning(result.reason ?? '数据字典列表读取失败。');
           setCatalogs([]);
@@ -612,7 +625,7 @@ export function AdminDictionaryView({
         setListLoading(false);
       }
     },
-    [notifyError, notifyWarning],
+    [invokeAction, notifyError, notifyWarning],
   );
 
   const loadDetails = useCallback(
@@ -622,15 +635,10 @@ export function AdminDictionaryView({
       }
       setDetailLoading(true);
       try {
-        const result = await invokeAdminHostAction(
-          pluginContextRef.current,
-          pageModuleRef.current,
-          'detail',
-          {
-            rowId: catalog.catalogCode,
-            record: catalog.raw ?? catalog,
-          },
-        );
+        const result = await invokeAction('detail', {
+          rowId: catalog.catalogCode,
+          record: catalog.raw ?? catalog,
+        });
         if (!result.ok) {
           notifyWarning(result.reason ?? '字典明细读取失败。');
           setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
@@ -653,7 +661,7 @@ export function AdminDictionaryView({
         setDetailLoading(false);
       }
     },
-    [notifyError, notifyWarning],
+    [invokeAction, notifyError, notifyWarning],
   );
 
   // ---------- Derived State ----------
@@ -782,7 +790,7 @@ export function AdminDictionaryView({
       const payload = buildDictionaryPayload(catalog, nextDetails);
       setSaving(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, action, {
+        const result = await invokeAction(action, {
           rowId: catalog.catalogCode,
           record: payload,
         });
@@ -843,7 +851,7 @@ export function AdminDictionaryView({
         setSaving(false);
       }
     },
-    [notifyError, notifyWarning],
+    [invokeAction, notifyError, notifyWarning],
   );
 
   const saveCatalog = useCallback(async () => {
@@ -919,7 +927,7 @@ export function AdminDictionaryView({
       }
       setSaving(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'delete', {
+        const result = await invokeAction('delete', {
           rowId: catalog.catalogCode,
           record: catalog.raw ?? catalog,
         });
@@ -947,7 +955,7 @@ export function AdminDictionaryView({
         setSaving(false);
       }
     },
-    [notifyError, notifySuccess, notifyWarning, pageModule, pluginContext],
+    [invokeAction, notifyError, notifySuccess, notifyWarning],
   );
 
   const catalogTableColumns = useMemo<TableColumnsType<DictCatalog>>(
@@ -1220,7 +1228,7 @@ export function AdminDictionaryView({
       if (!file || !selectedCatalog) return;
       setSaving(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'import', {
+        const result = await invokeAction('import', {
           rowId: selectedCatalog.catalogCode,
           record: selectedCatalog.raw ?? selectedCatalog,
           file,
@@ -1237,15 +1245,7 @@ export function AdminDictionaryView({
         setSaving(false);
       }
     },
-    [
-      loadDetails,
-      notifyError,
-      notifySuccess,
-      notifyWarning,
-      pageModule,
-      pluginContext,
-      selectedCatalog,
-    ],
+    [invokeAction, loadDetails, notifyError, notifySuccess, notifyWarning, selectedCatalog],
   );
 
   const exportExcel = useCallback(async () => {
@@ -1259,7 +1259,7 @@ export function AdminDictionaryView({
     }
     setExporting(true);
     try {
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'export', {
+      const result = await invokeAction('export', {
         rowId: selectedCatalog.catalogCode,
         record: selectedCatalog.raw ?? selectedCatalog,
       });
@@ -1287,20 +1287,12 @@ export function AdminDictionaryView({
     } finally {
       setExporting(false);
     }
-  }, [
-    catalogDraft,
-    notifyError,
-    notifySuccess,
-    notifyWarning,
-    pageModule,
-    pluginContext,
-    selectedCatalog,
-  ]);
+  }, [catalogDraft, invokeAction, notifyError, notifySuccess, notifyWarning, selectedCatalog]);
 
   const loadSyncResources = useCallback(async () => {
     setSyncResourceLoading(true);
     try {
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncResources', {
+      const result = await invokeAction('syncResources', {
         record: { serviceType: 'D' },
       });
       if (!result.ok) {
@@ -1314,7 +1306,7 @@ export function AdminDictionaryView({
     } finally {
       setSyncResourceLoading(false);
     }
-  }, [notifyError, notifyWarning, pageModule, pluginContext]);
+  }, [invokeAction, notifyError, notifyWarning]);
 
   const loadSyncTables = useCallback(
     async (resourceId: string) => {
@@ -1324,7 +1316,7 @@ export function AdminDictionaryView({
       }
       setSyncTableLoading(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncTables', {
+        const result = await invokeAction('syncTables', {
           record: { resId: resourceId, serviceId: resourceId, resourceId },
         });
         if (!result.ok) {
@@ -1339,7 +1331,7 @@ export function AdminDictionaryView({
         setSyncTableLoading(false);
       }
     },
-    [notifyError, notifyWarning],
+    [invokeAction, notifyError, notifyWarning],
   );
 
   const loadSyncFields = useCallback(
@@ -1350,7 +1342,7 @@ export function AdminDictionaryView({
       }
       setSyncFieldLoading(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncFields', {
+        const result = await invokeAction('syncFields', {
           record: { tableId },
         });
         if (!result.ok) {
@@ -1365,7 +1357,7 @@ export function AdminDictionaryView({
         setSyncFieldLoading(false);
       }
     },
-    [notifyError, notifyWarning],
+    [invokeAction, notifyError, notifyWarning],
   );
 
   const openSyncModal = useCallback(() => {
@@ -1426,7 +1418,7 @@ export function AdminDictionaryView({
     }
     setSyncLoading(true);
     try {
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncRows', {
+      const result = await invokeAction('syncRows', {
         record: formValues,
       });
       if (!result.ok) {
@@ -1457,12 +1449,11 @@ export function AdminDictionaryView({
       setSyncLoading(false);
     }
   }, [
+    invokeAction,
     notifyError,
     notifySuccess,
     notifyWarning,
-    pageModule,
     persistCatalog,
-    pluginContext,
     selectedCatalog,
     syncForm,
   ]);

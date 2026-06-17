@@ -4,10 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const validationExpressionMonacoContentId = path.resolve(
-  __dirname,
-  'src/test/validation-expression-monaco-editor.mock.tsx',
-);
 const monacoEditorMockId = path.resolve(__dirname, 'src/test/monaco-editor.mock.ts');
 const monacoWorkerMockId = path.resolve(__dirname, 'src/test/monaco-worker.mock.ts');
 
@@ -16,13 +12,7 @@ export default defineConfig({
     {
       name: 'preview-vitest-monaco-editor-mock',
       enforce: 'pre',
-      resolveId(id, importer) {
-        if (
-          id.endsWith('ValidationExpressionMonacoContent') &&
-          importer?.includes('packages/editor-plugins/dictionary')
-        ) {
-          return validationExpressionMonacoContentId;
-        }
+      resolveId(id) {
         if (id === 'monaco-editor') {
           return monacoEditorMockId;
         }
@@ -89,6 +79,7 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
       ),
+      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
@@ -124,6 +115,14 @@ export default defineConfig({
       '@local/claude-code-agent-web': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/index.ts',
       ),
       '@local/claude-code-agent-locode-bridge': path.resolve(
         __dirname,

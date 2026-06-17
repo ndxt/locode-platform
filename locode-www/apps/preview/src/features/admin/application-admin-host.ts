@@ -10,6 +10,8 @@
  *   changeManager:    PUT    /apis/app/info/chgPM/{applicationId}
  *   listServices:     GET    /apis/app/info/resources/services/{applicationId}
  *   listDictionaries: GET    /apis/app/info/resources/dictionaries/{applicationId}
+ *   listRules:        GET    /apis/app/info/resources/checkRules/{applicationId}
+ *   listFormulas:     GET    /apis/app/info/resources/roleFormulas/{applicationId}
  *   addDispense:      POST   /apis/app/info/resources
  *   removeDispense:   DELETE /apis/app/info/resources/{applicationId}/{resourceId}
  */
@@ -44,6 +46,8 @@ export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   changeManager: 'locode.admin.application.changeManager',
   listServices: 'locode.admin.application.listServices',
   listDictionaries: 'locode.admin.application.listDictionaries',
+  listRules: 'locode.admin.application.listRules',
+  listFormulas: 'locode.admin.application.listFormulas',
   listResourceOptions: 'locode.admin.application.listResourceOptions',
   listDictionaryOptions: 'locode.admin.application.listDictionaryOptions',
   uploadLogo: 'locode.admin.application.uploadLogo',

@@ -1,5 +1,13 @@
 declare module '@local/claude-code-agent-locode-bridge' {
   export function createLocodeAgentPlugin(...args: any[]): any;
+  export interface LocodeWorkspaceChange {
+    operation: 'create' | 'write' | 'delete' | 'move';
+    fileId: string;
+    path: string;
+    previousPath?: string | undefined;
+    fileType?: any;
+    content?: any;
+  }
 }
 
 declare module '@local/claude-code-agent-web' {

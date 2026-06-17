@@ -13,11 +13,8 @@
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
-    "@shenbi/editor-ui": "workspace:*",
+    "@shenbi/editor-plugin-admin": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
-    "@shenbi/expression-tools": "workspace:*",
-    "@shenbi/formula-tools": "workspace:*",
-    "antd": "^6.3.0",
     "lucide-react": "^0.575.0"
   },
   "peerDependencies": {

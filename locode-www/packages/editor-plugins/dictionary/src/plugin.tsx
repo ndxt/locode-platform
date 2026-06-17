@@ -1,13 +1,15 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { BookText, Braces, KeyRound, ListChecks } from 'lucide-react';
-import { DictionaryManagementView } from './components/DictionaryManagementView';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
 import { DictionaryPlaceholderView } from './components/DictionaryPlaceholderView';
-import { PermissionExpressionsView } from './components/PermissionExpressionsView';
-import { ValidationRulesView } from './components/ValidationRulesView';
-import './styles/dictionary.css';
+import {
+  DictionaryManagementView,
+  PermissionExpressionsView,
+  ValidationRulesView,
+} from './components/ResourceManagementView';
+import './style.css';
 
-export const dictionaryPlugin = defineEditorPlugin({
+const dictionaryPlugin = defineEditorPlugin({
   id: 'dictionary',
   name: 'Dictionary Center',
   version: '0.1.0',
@@ -25,7 +27,7 @@ export const dictionaryPlugin = defineEditorPlugin({
     primaryPanels: [
       {
         id: 'dictionary',
-        label: '数据字典2',
+        label: '数据字典',
         render: (context) => <DictionarySidebarPanel context={context} />,
       },
     ],
@@ -35,21 +37,21 @@ export const dictionaryPlugin = defineEditorPlugin({
         order: 10,
         label: '数据字典',
         icon: BookText,
-        render: () => <DictionaryManagementView />,
+        render: (context) => <DictionaryManagementView pluginContext={context} />,
       },
       {
         id: 'dictionary.validation',
         order: 20,
         label: '校验规则',
         icon: ListChecks,
-        render: () => <ValidationRulesView />,
+        render: (context) => <ValidationRulesView pluginContext={context} />,
       },
       {
         id: 'dictionary.permissionExpression',
         order: 30,
         label: '权限表达式',
         icon: KeyRound,
-        render: () => <PermissionExpressionsView />,
+        render: (context) => <PermissionExpressionsView pluginContext={context} />,
       },
       {
         id: 'dictionary.constant',

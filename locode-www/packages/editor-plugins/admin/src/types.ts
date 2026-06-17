@@ -485,6 +485,12 @@ export interface AdminDictionaryViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  invokeHostAction?:
+    | ((
+        action: AdminHostAction,
+        params?: Record<string, unknown> | undefined,
+      ) => Promise<AdminHostInvokeResult>)
+    | undefined;
   selectionMode?: boolean | undefined;
   selectedCatalogIds?: string[] | undefined;
   disabledCatalogIds?: string[] | undefined;
@@ -1187,6 +1193,12 @@ export interface AdminValidationRuleViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  invokeHostAction?:
+    | ((
+        action: AdminHostAction,
+        params?: Record<string, unknown> | undefined,
+      ) => Promise<AdminHostInvokeResult>)
+    | undefined;
 }
 
 // ---------- Admin System Unit View ----------
@@ -1657,6 +1669,12 @@ export interface AdminPermissionExpressionViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  invokeHostAction?:
+    | ((
+        action: AdminHostAction,
+        params?: Record<string, unknown> | undefined,
+      ) => Promise<AdminHostInvokeResult>)
+    | undefined;
 }
 
 // ---------- Admin System Log View ----------

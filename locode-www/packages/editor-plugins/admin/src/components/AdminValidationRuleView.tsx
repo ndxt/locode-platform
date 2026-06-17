@@ -224,6 +224,7 @@ export function AdminValidationRuleView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  invokeHostAction,
 }: AdminValidationRuleViewProps) {
   const { message } = App.useApp();
   const [rules, setRules] = useState<AdminValidationRuleRow[]>([]);
@@ -239,12 +240,17 @@ export function AdminValidationRuleView({
   const [detailForm] = Form.useForm<AdminValidationRuleFormValues>();
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
+  const invokeHostActionRef = useRef(invokeHostAction);
   const inFlightListKeyRef = useRef('');
   const loadedListKeyRef = useRef('');
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
+  invokeHostActionRef.current = invokeHostAction;
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
+    if (invokeHostActionRef.current) {
+      return await invokeHostActionRef.current(action, params);
+    }
     return await invokeAdminHostAction(
       pluginContextRef.current,
       pageModuleRef.current,

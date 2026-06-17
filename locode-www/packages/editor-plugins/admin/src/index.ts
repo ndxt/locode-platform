@@ -12,3 +12,6 @@ export { AdminRolesBlock } from './block/AdminRolesBlock';
 export { AdminUnitsBlock } from './block/AdminUnitsBlock';
 export { AdminUsersBlock } from './block/AdminUsersBlock';
 export { AdminUploadBlock } from './block/AdminUploadBlock';
+export { AdminDictionaryView } from './components/AdminDictionaryView';
+export { AdminValidationRuleView } from './components/AdminValidationRuleView';
+export { AdminPermissionExpressionView } from './components/AdminPermissionExpressionView';

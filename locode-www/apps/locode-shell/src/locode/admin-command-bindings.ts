@@ -1627,6 +1627,22 @@ export function createLocodeAdminCommandBindings({
         query: p as Record<string, unknown>,
       });
     },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listRules]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      return locodeDatabaseApiClient.request(`/app/info/resources/checkRules/${applicationId}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listFormulas]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      return locodeDatabaseApiClient.request(`/app/info/resources/roleFormulas/${applicationId}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listResourceOptions]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;

@@ -127,6 +127,7 @@ export function AdminPermissionExpressionView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  invokeHostAction,
 }: AdminPermissionExpressionViewProps) {
   const { message } = App.useApp();
   const [expressions, setExpressions] = useState<AdminPermissionExpressionRow[]>([]);
@@ -141,12 +142,17 @@ export function AdminPermissionExpressionView({
   const [detailForm] = Form.useForm<AdminPermissionExpressionFormValues>();
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
+  const invokeHostActionRef = useRef(invokeHostAction);
   const inFlightListKeyRef = useRef('');
   const loadedListKeyRef = useRef('');
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
+  invokeHostActionRef.current = invokeHostAction;
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
+    if (invokeHostActionRef.current) {
+      return await invokeHostActionRef.current(action, params);
+    }
     return await invokeAdminHostAction(
       pluginContextRef.current,
       pageModuleRef.current,
@@ -667,7 +673,7 @@ export function AdminPermissionExpressionView({
                     ) : (
                       <Input.TextArea
                         className="admin-form__control admin-form__control--textarea admin-form__control--script admin-form__control--readonly"
-                        placeholder="请输入表达式"
+                        value={activeExpression.roleFormula || ''}
                         rows={3}
                         readOnly
                         autoSize={{ minRows: 3, maxRows: 5 }}
@@ -679,7 +685,6 @@ export function AdminPermissionExpressionView({
                     <Form.Item name="formulaDesc" label="描述">
                       <Input.TextArea
                         className="admin-form__control admin-form__control--textarea admin-form__control--readonly"
-                        placeholder="请输入描述"
                         rows={3}
                         readOnly
                       />

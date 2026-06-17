@@ -82,10 +82,6 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/database-er/src/index.ts',
       ),
-      '@shenbi/editor-plugin-dictionary': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/dictionary/src/index.ts',
-      ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
@@ -137,6 +133,14 @@ export default defineConfig(({ command }) => ({
       '@local/claude-code-agent-web': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/index.ts',
       ),
       '@local/claude-code-agent-locode-bridge': path.resolve(
         __dirname,
