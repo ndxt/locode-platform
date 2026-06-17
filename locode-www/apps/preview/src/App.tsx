@@ -1586,6 +1586,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   });
 
   useEffect(() => {
+    if (auth.state.status !== 'authenticated') {
+      return;
+    }
     const canonicalUrl = buildCanonicalProjectUrl(
       window.location.pathname,
       window.location.search,
@@ -1594,13 +1597,13 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     if (canonicalUrl) {
       window.history.replaceState(null, '', canonicalUrl);
     }
-  }, []);
+  }, [auth.state.status]);
 
   const resolvedHostTopUnit =
     previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
 
   useEffect(() => {
-    if (!resolvedHostTopUnit) {
+    if (auth.state.status !== 'authenticated' || !resolvedHostTopUnit) {
       return;
     }
     const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
@@ -1612,7 +1615,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     if (canonicalAdminUrl) {
       window.history.replaceState(null, '', canonicalAdminUrl);
     }
-  }, [resolvedHostTopUnit]);
+  }, [auth.state.status, resolvedHostTopUnit]);
 
   const locodeDatabaseHost = useMemo(
     () => ({

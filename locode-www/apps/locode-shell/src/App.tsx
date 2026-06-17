@@ -72,6 +72,9 @@ export function App() {
   );
 
   useEffect(() => {
+    if (auth.state.status !== 'authenticated') {
+      return;
+    }
     const canonicalUrl = buildCanonicalProjectUrl(
       window.location.pathname,
       window.location.search,
@@ -80,10 +83,10 @@ export function App() {
     if (canonicalUrl) {
       window.history.replaceState(null, '', canonicalUrl);
     }
-  }, []);
+  }, [auth.state.status]);
 
   useEffect(() => {
-    if (!resolvedTopUnit) {
+    if (auth.state.status !== 'authenticated' || !resolvedTopUnit) {
       return;
     }
     const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
@@ -95,7 +98,7 @@ export function App() {
     if (canonicalAdminUrl) {
       window.history.replaceState(null, '', canonicalAdminUrl);
     }
-  }, [resolvedTopUnit]);
+  }, [auth.state.status, resolvedTopUnit]);
 
   const previewProps = {
     workspaceId,

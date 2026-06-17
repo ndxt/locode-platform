@@ -662,6 +662,50 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
+  it('strips URL query params while showing login, register, and forgot-password views', async () => {
+    window.history.replaceState(null, '', '/locode?id=app-1&token=secret&topUnit=tenant-1#login');
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext('tenant-1'));
+
+    await waitForAssertion(() => {
+      expect(window.location.pathname).toBe('/locode');
+      expect(window.location.search).toBe('');
+      expect(window.location.hash).toBe('#login');
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onOpenRegister).toBeTypeOf('function');
+      expect(dialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
+    });
+
+    const loginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      loginDialogOptions.content.props.onOpenRegister();
+    });
+
+    await waitForAssertion(() => {
+      expect(window.location.search).toBe('');
+      const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(registerDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      registerDialogOptions.content.props.onReturnToLogin();
+    });
+    await act(async () => {
+      const nextLoginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      nextLoginDialogOptions.content.props.onOpenForgotPassword();
+    });
+
+    await waitForAssertion(() => {
+      expect(window.location.search).toBe('');
+      const forgotDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(forgotDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await host.unmount();
+  });
+
   it('keeps the auth dialog background fixed to light even with cached dark preferences', async () => {
     window.localStorage.setItem(
       'locode2_store',

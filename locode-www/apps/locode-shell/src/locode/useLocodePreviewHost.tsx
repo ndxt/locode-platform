@@ -114,6 +114,13 @@ function redirectToLocodeUrl(url: string): void {
   }
 }
 
+function stripAuthPageUrlParams(): void {
+  if (typeof window === 'undefined' || !window.location.search) {
+    return;
+  }
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+}
+
 export interface LocodeProjectBootstrapState {
   status: 'idle' | 'loading' | 'ready';
   projectId?: string | undefined;
@@ -738,6 +745,7 @@ export function useLocodePreviewHost({
 
   useEffect(() => {
     if (auth.state.status === 'unauthenticated') {
+      stripAuthPageUrlParams();
       custom({
         closable: false,
         maskClosable: false,
