@@ -34,6 +34,7 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableCategory, VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
+import { MonacoDialog } from '@shenbi/monaco-tools';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -91,6 +92,7 @@ function SetterHelpTooltip({
       <span
         tabIndex={0}
         aria-describedby={position ? tooltipId : undefined}
+        title={typeof description === 'string' ? description : undefined}
         onFocus={(event) => showTooltip(event.currentTarget)}
         onBlur={() => setPosition(null)}
         onMouseEnter={(event) => showTooltip(event.currentTarget)}
@@ -383,7 +385,14 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
   return raw;
 }
 
-type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea' | 'enumList';
+type PropControlType =
+  | 'input'
+  | 'select'
+  | 'number'
+  | 'checkbox'
+  | 'textarea'
+  | 'enumList'
+  | 'code';
 type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
 type EnumPrimitiveValue = string | number | boolean;
@@ -737,6 +746,9 @@ function resolvePropControlType(
   currentValue: unknown,
 ): PropControlType {
   const setter = normalizeSetterConfig(contractProp);
+  if (setter?.type === 'code') {
+    return 'code';
+  }
   if (shouldUseExpressionEditor(contractProp, currentValue)) {
     return 'input';
   }
@@ -2049,6 +2061,7 @@ function PropsGroup({
                 controlType={controlType}
                 {...(setterConfig ? { setterConfig } : {})}
                 enumVisibilityContext={enumVisibilityContext}
+                propValues={parentProps}
                 {...(pluginContext ? { pluginContext } : {})}
                 canReset={canReset}
                 readOnly={Boolean(setterConfig?.readOnly)}
@@ -2100,7 +2113,7 @@ function ButtonInlineBooleanFields({
         return (
           <div key={propName} className="flex min-w-0 flex-col gap-1">
             <div
-              title={propMeta.description ? undefined : propName}
+              title={propName}
               className={`flex min-w-0 items-center gap-1 text-[10px] leading-4 ${
                 error ? 'text-red-500' : 'text-text-secondary'
               }`}
@@ -2160,7 +2173,7 @@ function ButtonColorField({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div
-        title={propMeta.description ? undefined : label}
+        title={label}
         className={`flex min-w-0 items-center gap-1 text-[10.5px] leading-4 ${
           error ? 'text-red-500' : 'text-text-secondary'
         }`}
@@ -2248,7 +2261,7 @@ function TableVisualFieldLabel({
   const displayLabel = getPropSearchLabel(t, propName);
   return (
     <span
-      title={propMeta.description ? undefined : propName}
+      title={propName}
       className="flex min-w-0 items-center gap-1 truncate text-[10.5px] leading-4 text-text-secondary"
     >
       <span className="truncate">{displayLabel}</span>
@@ -2303,6 +2316,7 @@ function TableVisualStyleField({
     const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
     return !shouldUseExpressionEditor(propMeta, currentValue);
   });
+  const propValues = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
 
   const renderFallbackField = ([propName, propMeta]: PropEntry) => {
     const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
@@ -2328,6 +2342,7 @@ function TableVisualStyleField({
           controlType={controlType}
           {...(setterConfig ? { setterConfig } : {})}
           enumVisibilityContext={enumVisibilityContext}
+          propValues={propValues}
           canReset={canReset}
           readOnly={Boolean(setterConfig?.readOnly)}
           onReset={() => onCommit(propName, propMeta, propMeta.default)}
@@ -3939,6 +3954,8 @@ function ContractStructuredField({
         controlType="input"
         isExpression={Boolean(propMeta.allowExpression)}
         readOnly={readOnly}
+        {...(setter ? { setterConfig: setter } : {})}
+        propValues={parentProps}
         canReset={Boolean(canReset)}
         {...(onReset ? { onReset } : {})}
         {...(description ? { description } : {})}
@@ -4181,6 +4198,7 @@ function ContractStructuredField({
                     isExpression={shouldUseExpressionEditor(column.prop, columnValue)}
                     {...(columnSetterConfig ? { setterConfig: columnSetterConfig } : {})}
                     enumVisibilityContext={columnVisibilityContext}
+                    propValues={row}
                     readOnly={readOnly || Boolean(columnSetterConfig?.readOnly)}
                     {...(column.prop.description ? { description: column.prop.description } : {})}
                     {...(column.prop.required ? { required: true } : {})}
@@ -4226,6 +4244,8 @@ function ContractStructuredField({
       schema={schema}
       controlType={resolvePropControlType(propMeta, value)}
       isExpression={shouldUseExpressionEditor(propMeta, value)}
+      {...(setter ? { setterConfig: setter } : {})}
+      propValues={parentProps}
       readOnly={readOnly}
       canReset={Boolean(canReset)}
       {...(onReset ? { onReset } : {})}
@@ -4520,6 +4540,7 @@ function CompactObjectField({
   const renderFieldControl = (field: ContractStructuredColumn) => {
     const fieldValue = objectValue[field.key] ?? field.prop.default;
     const controlType = resolvePropControlType(field.prop, fieldValue);
+    const fieldSetterConfig = normalizeSetterConfig(field.prop);
     const fieldLabel = getStructuredColumnLabel(field);
     const ariaLabel = `${label} ${fieldLabel}`;
     const displayValue =
@@ -4550,7 +4571,7 @@ function CompactObjectField({
       const selectedOption = options.find((option) =>
         areEnumValuesEqual(option.rawValue, fieldValue),
       );
-      const hideDefaultOption = normalizeSetterConfig(field.prop)?.hideDefaultOption === true;
+      const hideDefaultOption = fieldSetterConfig?.hideDefaultOption === true;
       const canUseSegmented =
         options.length > 0 &&
         options.length <= 4 &&
@@ -4730,6 +4751,21 @@ function CompactObjectField({
       );
     }
 
+    if (controlType === 'code') {
+      return (
+        <CodeDialogField
+          ariaLabel={ariaLabel}
+          value={displayValue}
+          language={resolveCodeLanguage(fieldSetterConfig, objectValue)}
+          title={`${label} ${fieldLabel} 编辑`}
+          placeholder={fieldSetterConfig?.placeholder ?? field.prop.description ?? fieldLabel}
+          readOnly={readOnly || Boolean(fieldSetterConfig?.readOnly)}
+          controlClassName="border-border-ide focus:border-primary/50 focus:ring-primary/20"
+          onCommit={(next) => commitFieldValue(field, next)}
+        />
+      );
+    }
+
     if (controlType === 'textarea' && isExpression) {
       return (
         <ExpressionInput
@@ -4799,11 +4835,11 @@ function CompactObjectField({
   const renderField = (field: ContractStructuredColumn) => {
     const fieldValue = objectValue[field.key] ?? field.prop.default;
     const controlType = resolvePropControlType(field.prop, fieldValue);
-    const wide = controlType === 'enumList' || controlType === 'textarea';
+    const wide = controlType === 'enumList' || controlType === 'textarea' || controlType === 'code';
     return (
       <label key={field.key} className={`flex min-w-0 flex-col gap-1 ${wide ? 'col-span-2' : ''}`}>
         <span
-          title={field.prop.description ? undefined : field.key}
+          title={field.key}
           className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary"
         >
           <span className="truncate">{getStructuredColumnLabel(field)}</span>
@@ -4827,7 +4863,7 @@ function CompactObjectField({
       {showHeader ? (
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span
-            title={description ? undefined : headingText}
+            title={headingText}
             className="flex min-w-0 items-center gap-1 text-[9.5px] uppercase text-text-secondary"
           >
             <span className="min-w-0 truncate">{headingText}</span>
@@ -8521,6 +8557,123 @@ function SetterGroup({ title, children }: { title: string; children: React.React
   );
 }
 
+function resolveCodeLanguageSourceKey(value: unknown): string | undefined {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (isRecord(value)) {
+    const recordValue = value.value;
+    if (
+      typeof recordValue === 'string' ||
+      typeof recordValue === 'number' ||
+      typeof recordValue === 'boolean'
+    ) {
+      return String(recordValue);
+    }
+  }
+  return undefined;
+}
+
+function resolveCodeLanguage(
+  setterConfig: ContractPropSetterConfig | undefined,
+  propValues: Record<string, unknown> | undefined,
+): string {
+  const staticLanguage = setterConfig?.language?.trim();
+  const languageFrom = setterConfig?.languageFrom;
+  if (languageFrom?.field) {
+    const sourceKey = resolveCodeLanguageSourceKey(propValues?.[languageFrom.field]);
+    const mappedLanguage = sourceKey ? languageFrom.map?.[sourceKey]?.trim() : undefined;
+    const fallbackLanguage = languageFrom.fallback?.trim();
+    return mappedLanguage || fallbackLanguage || staticLanguage || 'plaintext';
+  }
+  return staticLanguage || 'plaintext';
+}
+
+interface CodeDialogFieldProps {
+  id?: string;
+  ariaLabel: string;
+  value: string;
+  language: string;
+  title: React.ReactNode;
+  placeholder?: string | undefined;
+  readOnly?: boolean;
+  controlClassName: string;
+  expressionClassName?: string;
+  onCommit?: (next: string) => void;
+}
+
+function CodeDialogField({
+  id,
+  ariaLabel,
+  value,
+  language,
+  title,
+  placeholder,
+  readOnly = false,
+  controlClassName,
+  expressionClassName = '',
+  onCommit,
+}: CodeDialogFieldProps) {
+  const [open, setOpen] = useState(false);
+  const suppressNextFocusRef = useRef(false);
+
+  const suppressFocusRestore = () => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    suppressNextFocusRef.current = true;
+    window.setTimeout(() => {
+      suppressNextFocusRef.current = false;
+    }, 150);
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      suppressFocusRestore();
+    }
+  };
+
+  const openPreviewDialog = (openDialog: () => void) => {
+    if (open || suppressNextFocusRef.current) {
+      return;
+    }
+    openDialog();
+  };
+
+  return (
+    <MonacoDialog
+      value={value}
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={title}
+      language={language}
+      width="min(960px, 92vw)"
+      height="min(520px, 62vh)"
+      readOnly={readOnly}
+      autoFocusEditor
+      onConfirm={(nextValue) => {
+        if (!readOnly) {
+          onCommit?.(nextValue);
+        }
+      }}
+      trigger={(props) => (
+        <textarea
+          id={id}
+          aria-label={ariaLabel}
+          value={props.value}
+          readOnly
+          rows={3}
+          placeholder={placeholder}
+          onFocus={() => openPreviewDialog(props.openDialog)}
+          onClick={() => openPreviewDialog(props.openDialog)}
+          className={`flex-1 min-h-[80px] cursor-pointer resize-y bg-bg-canvas border rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${expressionClassName}`}
+        />
+      )}
+    />
+  );
+}
+
 interface PropertyFieldProps {
   label: string;
   propKey?: string; // 原始英文属性名，用于 hover tooltip
@@ -8530,6 +8683,7 @@ interface PropertyFieldProps {
   options?: ContractProp['enum'];
   setterConfig?: ContractPropSetterConfig;
   enumVisibilityContext?: ContractPropVisibilityContext | undefined;
+  propValues?: Record<string, unknown> | undefined;
   pluginContext?: PluginContext;
   preferButtonGroup?: boolean;
   isColor?: boolean;
@@ -8553,6 +8707,7 @@ function PropertyField({
   options = [],
   setterConfig,
   enumVisibilityContext,
+  propValues,
   pluginContext,
   preferButtonGroup = false,
   isColor = false,
@@ -8798,6 +8953,7 @@ function PropertyField({
     (isExpression || forceExpressionInput) &&
     (controlType === 'input' || controlType === 'textarea');
   const showExpressionBadge = isExpression || forceExpressionInput;
+  const codeLanguage = resolveCodeLanguage(setterConfig, propValues);
   const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
     fieldError ? 'text-red-500' : 'text-text-secondary'
   }`;
@@ -8806,11 +8962,7 @@ function PropertyField({
     : 'border-border-ide focus:border-primary/50 focus:ring-primary/20';
   return (
     <div className="flex flex-col">
-      <label
-        htmlFor={inputId}
-        title={description ? undefined : (propKey ?? label)}
-        className={labelClassName}
-      >
+      <label htmlFor={inputId} title={propKey ?? label} className={labelClassName}>
         <span className="truncate flex items-center gap-1">
           {displayLabel}
           {required ? <span className="text-red-500"> *</span> : null}
@@ -9072,6 +9224,23 @@ function PropertyField({
               );
             })}
           </div>
+        ) : null}
+
+        {controlType === 'code' ? (
+          <CodeDialogField
+            id={inputId}
+            ariaLabel={ariaLabel}
+            value={displayValue}
+            language={codeLanguage}
+            title={`${displayLabel} 编辑`}
+            placeholder={setterConfig?.placeholder ?? description ?? label}
+            readOnly={readOnly}
+            controlClassName={controlClassName}
+            expressionClassName={
+              showExpressionBadge ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+            }
+            onCommit={(next) => onCommit?.(next)}
+          />
         ) : null}
 
         {controlType === 'textarea' && !useExpressionInput ? (

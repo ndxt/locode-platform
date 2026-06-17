@@ -28,7 +28,7 @@ function createGatewayNode(
 }
 
 describe('GatewayConfigPanel', () => {
-  it('通过 SetterPanel 渲染 script 的后端字段并回写 scriptText', () => {
+  it('通过 SetterPanel 渲染 script 的后端字段，并通过 code 弹窗确认回写 scriptText', async () => {
     const onUpdateConfig = vi.fn();
 
     render(
@@ -46,17 +46,56 @@ describe('GatewayConfigPanel', () => {
 
     expect(scriptType).toBeInTheDocument();
     expect(scriptText).toBeInTheDocument();
+    expect(scriptText).toHaveAttribute('readonly');
     expect(screen.queryByLabelText('code')).not.toBeInTheDocument();
 
-    fireEvent.change(scriptText!, {
+    fireEvent.focus(scriptText);
+    expect(screen.getByTestId('monaco-dialog')).toHaveAttribute('data-language', 'javascript');
+
+    fireEvent.change(screen.getByLabelText('monaco-editor'), {
       target: { value: 'return 2;' },
     });
-    fireEvent.blur(scriptText!);
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
-    expect(onUpdateConfig).toHaveBeenCalledWith('node-script', {
-      scriptType: 'js',
-      scriptText: 'return 2;',
+    await waitFor(() => {
+      expect(onUpdateConfig).toHaveBeenCalledWith(
+        'node-script',
+        expect.objectContaining({
+          scriptType: 'js',
+          scriptText: 'return 2;',
+        }),
+      );
     });
+  });
+
+  it('SQL 与 Python 脚本 code 字段按契约语言打开弹窗', () => {
+    const { unmount } = render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('sql-query', {
+          databaseId: 'db-main',
+          querySql: 'select 1',
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'querySql' }));
+    expect(screen.getByTestId('monaco-dialog')).toHaveAttribute('data-language', 'sql');
+
+    unmount();
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('script', {
+          scriptType: 'python',
+          scriptText: 'return 1',
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'scriptText' }));
+    expect(screen.getByTestId('monaco-dialog')).toHaveAttribute('data-language', 'python');
   });
 
   it('所有 Gateway 节点固定显示基础字段，并能把 name 回写为节点标题', () => {

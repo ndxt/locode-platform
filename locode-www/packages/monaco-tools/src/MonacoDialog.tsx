@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Modal } from 'antd';
 import { MonacoContent } from './MonacoContent';
-import type { MonacoDialogProps, MonacoDialogTriggerRenderProps } from './types';
+import type {
+  MonacoContentHandle,
+  MonacoDialogProps,
+  MonacoDialogTriggerRenderProps,
+} from './types';
 
 function renderTrigger(
   trigger: MonacoDialogProps['trigger'],
@@ -11,16 +15,18 @@ function renderTrigger(
   if (typeof trigger === 'function') {
     return trigger(props);
   }
-  return trigger ?? (
-    <textarea
-      className="monaco-dialog-trigger-textarea"
-      value={props.value}
-      readOnly
-      disabled={props.disabled}
-      rows={3}
-      placeholder="点击打开编辑器"
-      onClick={props.openDialog}
-    />
+  return (
+    trigger ?? (
+      <textarea
+        className="monaco-dialog-trigger-textarea"
+        value={props.value}
+        readOnly
+        disabled={props.disabled}
+        rows={3}
+        placeholder="点击打开编辑器"
+        onClick={props.openDialog}
+      />
+    )
   );
 }
 
@@ -41,6 +47,7 @@ export function MonacoDialog({
   className,
   style,
   theme,
+  autoFocusEditor = false,
   onOpenChange,
   onChange,
   onConfirm,
@@ -49,11 +56,12 @@ export function MonacoDialog({
   const resolvedReadOnly = readOnly ?? readonly ?? false;
   const controlledValue = value !== undefined;
   const [internalValue, setInternalValue] = useState(defaultValue);
-  const currentValue = controlledValue ? value ?? '' : internalValue;
+  const currentValue = controlledValue ? (value ?? '') : internalValue;
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const visible = open ?? internalOpen;
   const [draftValue, setDraftValue] = useState(currentValue);
   const [confirming, setConfirming] = useState(false);
+  const editorRef = useRef<MonacoContentHandle | null>(null);
 
   useEffect(() => {
     if (!visible) {
@@ -61,6 +69,16 @@ export function MonacoDialog({
     }
     setDraftValue(currentValue);
   }, [currentValue, visible]);
+
+  useEffect(() => {
+    if (!visible || !autoFocusEditor) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      editorRef.current?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [autoFocusEditor, visible]);
 
   const setVisible = (nextOpen: boolean) => {
     if (open === undefined) {
@@ -97,11 +115,11 @@ export function MonacoDialog({
 
   const triggerNode = showTrigger
     ? renderTrigger(trigger, {
-      value: currentValue,
-      disabled,
-      readOnly: resolvedReadOnly,
-      openDialog: handleOpen,
-    })
+        value: currentValue,
+        disabled,
+        readOnly: resolvedReadOnly,
+        openDialog: handleOpen,
+      })
     : null;
 
   return (
@@ -118,6 +136,7 @@ export function MonacoDialog({
         onCancel={handleCancel}
       >
         <MonacoContent
+          ref={editorRef}
           value={draftValue}
           onChange={(nextValue) => {
             setDraftValue(nextValue);

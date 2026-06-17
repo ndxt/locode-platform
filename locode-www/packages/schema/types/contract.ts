@@ -40,6 +40,7 @@ export interface ContractParam {
 export type ContractPropSetterType =
   | 'text'
   | 'textarea'
+  | 'code'
   | 'json'
   | 'expression'
   | 'typedValue'
@@ -96,11 +97,19 @@ export interface ContractCommandEnumResult {
   options: ContractCommandEnumOption[];
 }
 
+export interface ContractPropSetterLanguageFrom {
+  field: string;
+  map?: Record<string, string>;
+  fallback?: string;
+}
+
 export interface ContractPropSetterConfig {
   type: ContractPropSetterType;
   layout?: 'stacked' | 'compactList' | 'compactObject';
   placeholder?: string;
   readOnly?: boolean;
+  language?: string;
+  languageFrom?: ContractPropSetterLanguageFrom;
   commandId?: string;
   commandPayload?: Record<string, unknown>;
   valueKinds?: ContractTypedValueKind[];

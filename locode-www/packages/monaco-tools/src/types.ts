@@ -26,8 +26,10 @@ export interface MonacoDialogTriggerRenderProps {
   openDialog: () => void;
 }
 
-export interface MonacoDialogProps
-  extends Omit<MonacoContentProps, 'value' | 'onChange' | 'height'> {
+export interface MonacoDialogProps extends Omit<
+  MonacoContentProps,
+  'value' | 'onChange' | 'height'
+> {
   value?: string | undefined;
   defaultValue?: string | undefined;
   width?: number | string | undefined;
@@ -38,6 +40,7 @@ export interface MonacoDialogProps
   trigger?: ReactNode | ((props: MonacoDialogTriggerRenderProps) => ReactNode);
   showTrigger?: boolean | undefined;
   title?: ReactNode | undefined;
+  autoFocusEditor?: boolean | undefined;
   onOpenChange?: (open: boolean) => void;
   onChange?: (value: string) => void;
   onConfirm?: (value: string) => void | Promise<void>;

@@ -70,7 +70,17 @@ export const httpProps: ContractProps = [
   propEntry(
     'body',
     variableProp('请求体内容,根据bodyType格式化', {
-      setter: { type: 'textarea' },
+      setter: {
+        type: 'code',
+        languageFrom: {
+          field: 'bodyType',
+          map: {
+            json: 'json',
+            soap: 'xml',
+          },
+          fallback: 'plaintext',
+        },
+      },
       dependsOn: { field: 'method', op: 'in', values: ['post', 'put'] },
     }),
   ),
