@@ -73,8 +73,12 @@ document ids in model text.
   `queryParams`, and `update.data`. Keep physical names only in `.db.json` and raw SQL.
 - Backend context roots are fixed: GET/DELETE read `__request_params`; POST/PUT object payloads
   read `__request_body`; POST/PUT file payloads read `__request_file`.
-- Backend session roots are fixed: read the current user from `__session_user` and login metadata
-  from `__session_login`. Do not generate legacy `__session.*` references.
+- Backend session roots are fixed: `DoApiController` stores the current `UserInfo` Java object in
+  `__session_user` and `LoginInfo` in `__session_login`. The current user's display name is
+  `UserInfo.userName` / Java getter `getUserName()`. Typed values may use
+  `__session_user.userName`; JS `scriptText` must read it with a Java-bean-compatible helper such
+  as `getBeanValue(sessionUser, "userName")`, not only `sessionUser.userName`.
+  Do not generate legacy `__session.*` references.
 - Do not generate a `session-data` node to read the current login context. `session-data` is only
   for login, logout, kickOthers, or modifying session data; normal APIs read session fields through
   `__session_user` / `__session_login`.

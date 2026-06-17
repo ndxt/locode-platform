@@ -30,6 +30,11 @@ SQL, and data-processing nodes for ordinary CRUD, filtering, mapping, and sortin
 - Use `bizModel.getDataSet("__request_body")` for POST/PUT body data and
   `bizModel.getDataSet("__request_params")` for GET/DELETE query params.
 - Use `bizModel.getDataSet("<upstreamNodeId>")` to read data produced by previous nodes.
+- Current login data comes from backend session roots, not from request body:
+  `bizModel.getDataSet("__session_user")` is a Java `UserInfo` bean, and the current user's
+  display name is `UserInfo.userName` / `getUserName()`. When a script needs an operator/creator
+  name, use a helper that supports Java bean getters such as `getUserName()`. Do not rely only on
+  `sessionUser.userName` or let the frontend provide the operator name.
 - If the upstream node is `sql-query`, the dataset is a Fastjson/Java object or array whose SQL
   result fields are camelCase after backend conversion. Use `stock.get("stockNum")`, not
   `stock.get("stock_num")`; use `node_sql[0].stockNum` or `node_sql.stockNum` in expressions,
@@ -46,3 +51,6 @@ SQL, and data-processing nodes for ordinary CRUD, filtering, mapping, and sortin
   `runOpt`, so the function must exist.
 - Do not reference frontend preview globals such as `request.body`; backend script receives
   `bizModel`, not the preview sandbox arguments.
+- Do not write current-user scripts that only do
+  `bizModel.getDataSet("__session_user").userName`; backend may expose the session object as a
+  Java bean, so generated code must support `getUserName()`.

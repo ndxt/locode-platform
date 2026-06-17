@@ -24,6 +24,9 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 - Field paths: `__request_params.userName`, `__request_body.id`, `node_query.objList`.
 - Session fields: `__session_user.userCode`, `__session_user.userName`,
   `__session_login.topUnit`. These roots are already in the Gateway runtime context.
+  Backend source: `DoApiController` stores the current `UserInfo` Java object in
+  `__session_user` and `LoginInfo` in `__session_login`; `UserInfo.userName` is the display name
+  column/getter (`getUserName()`), while `LoginInfo` does not contain `userName`.
 - Arithmetic/string operators: `+`, `-`, `*`, `/`, `%`.
 - Comparisons: `>`, `>=`, `<`, `<=`, `==`, `!=`.
 - Boolean operators: `&&`, `||`, `!`.
@@ -38,6 +41,9 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 - Do not use legacy `__session.*`; use `__session_user.*` or `__session_login.*` directly.
 - Do not add a `session-data` node just to read the current user or login. That node changes
   session state; normal reads use the session context roots above.
+- In JS `scriptText`, `bizModel.getDataSet("__session_user")` may be a Java `UserInfo` bean rather
+  than a plain JSON object. Use a helper that supports `getUserName()` / `getUserCode()` Java bean
+  getters; do not rely only on `sessionUser.userName`.
 - Do not use JavaScript fallback such as `__request_params.pageNo || 1`; use `if(...)`.
 - Do not use JavaScript ternary `condition ? a : b`; use `if(condition, a, b)`.
 - For metadata query filters, prefer `template` values unless the field must preserve a non-string

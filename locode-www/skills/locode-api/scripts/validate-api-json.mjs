@@ -53,6 +53,10 @@ const SQL_CAMEL_RESULT_ALIAS_PATTERN = /\bas\s+([A-Za-z_][A-Za-z0-9]*[A-Z][A-Za-
 const DIRECT_CONTEXT_TEMPLATE_PATTERN =
   /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__session_user|__session_login|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
 const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
+const SCRIPT_SESSION_USER_PATTERN = /\b__session_user\b/;
+const SCRIPT_DIRECT_SESSION_USER_NAME_PATTERN = /\b(?:sessionUser|currentUser|userSession|loginUser)\s*\.\s*userName\b/;
+const SCRIPT_SESSION_USER_NAME_SAFE_PATTERN =
+  /\bgetUserName\s*\(|\bgetBeanValue\s*\([^)]*['"]userName['"]/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -754,6 +758,15 @@ function validateScriptConfig(filePath, node) {
   if (!SCRIPT_RUNOPT_PATTERN.test(config.scriptText)) {
     errors.push(
       `${filePath}: script node ${node.id} scriptText must define runOpt(bizModel); backend calls runOpt, not top-level return statements`,
+    );
+  }
+  if (
+    SCRIPT_SESSION_USER_PATTERN.test(config.scriptText) &&
+    SCRIPT_DIRECT_SESSION_USER_NAME_PATTERN.test(config.scriptText) &&
+    !SCRIPT_SESSION_USER_NAME_SAFE_PATTERN.test(config.scriptText)
+  ) {
+    errors.push(
+      `${filePath}: script node ${node.id} reads __session_user with direct .userName; backend provides a Java UserInfo bean, so use getUserName() or getBeanValue(sessionUser, "userName")`,
     );
   }
 

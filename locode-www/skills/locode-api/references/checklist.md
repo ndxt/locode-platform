@@ -23,6 +23,9 @@ Use this checklist before finalizing Gateway API JSON.
   single downstream input edge.
 - Current session fields use `__session_user` / `__session_login` directly; no legacy
   `__session.*` references remain.
+- APIs that write backend-owned operator/creator fields do not trust frontend body values. They
+  read the current operator from `__session_user.userName`; JS script nodes use a
+  Java-bean-compatible read such as `getUserName()` / `getBeanValue(sessionUser, "userName")`.
 - No `session-data` node is used merely to read the current login context; any real `session-data`
   node has an explicit `config.optType` and, for `optType=sessionData`, non-empty
   `config.sessionData`.

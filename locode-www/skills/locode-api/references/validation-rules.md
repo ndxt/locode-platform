@@ -52,6 +52,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Legacy context aliases `request.query` and `request.body` are invalid; use `__request_params`
   and `__request_body`.
 - Legacy session alias `__session.*` is invalid; use `__session_user.*` or `__session_login.*`.
+- Backend current-user source is `__session_user`, a Java `UserInfo` object. Its display-name
+  field is `userName` / getter `getUserName()`. Generated JS `scriptText` that writes
+  operator/creator names should support Java bean getters, for example
+  `getBeanValue(sessionUser, "userName")`; relying only on `sessionUser.userName` is unsafe.
 - `session-data` nodes are not current-session readers. They must have explicit `config.optType`;
   when `config.optType` is `sessionData`, `config.sessionData` must be non-empty.
 - Metadata query filters use backend suffixes such as `_lk`, not `_like`; list queries should set
