@@ -316,6 +316,28 @@ regexmatchvalue("\\d+", "abc123def456")    // 返回 ["123", "456"]
 regexmatchvalue("(\\d+)", "price:100yuan") // 返回 "100"（捕获组）
 ```
 
+### regexmatchgroups
+**功能**: 正则表达式多分组匹配，按命名捕获组返回结构化结果  
+**语法**: `regexmatchgroups(pattern, string, name1, name2, ...)`  
+**参数**:
+- `pattern`: 正则表达式（含捕获组）
+- `string`: 要匹配的字符串
+- `name1, name2, ...`: 可选，捕获组名称；name1 对应 group(1)，name2 对应 group(2)，依此类推；也可整体以数组/列表传入
+
+**返回**: 单匹配返回 Map，多匹配返回 List<Map>，无匹配返回 null。未命名的捕获组用 g1/g2... 作为键；无捕获组时整匹配放入 name1 或 "match"
+
+**示例**:
+```
+regexmatchgroups("(\\w+)=(\\w+)", "a=1&b=2", "key", "value")
+// 返回 [{key=a, value=1}, {key=b, value=2}]
+regexmatchgroups("(\\d{4})-(\\d{2})-(\\d{2})", "2026-06-18", "year", "month", "day")
+// 返回 {year=2026, month=06, day=18}（单匹配返回 Map）
+regexmatchgroups("(\\w+)=(\\w+)", "a=1", "key", "value")
+// 返回 {key=a, value=1}
+regexmatchgroups("(\\w+)=(\\w+)", "a=1&b=2", ["key", "value"])
+// names 也可数组整体传入，返回 [{key=a, value=1}, {key=b, value=2}]
+```
+
 ### capital
 **功能**: 数字大写转换（中文）  
 **语法**: `capital(number, [type])`  
@@ -739,7 +761,7 @@ eval("max(a, b)", {"a":10, "b":5})  // 返回 10
 2. **空值处理**: 函数对null值有不同的处理策略，具体查看各函数说明
 3. **数组展开**: 支持数组展开的函数会自动将数组参数展开为单个元素
 4. **索引**: 大部分索引从0开始，负数表示从后往前计算
-5. **正则表达式**: 正则函数中的特殊字符需要适当转义
+5. **正则表达式**: 正则函数中的反斜杠需要双写——表达式引擎读入时会再做一次转义，每两个反斜杠对应正则里的一个。如正则 `\w+` 在表达式中应写成 `\\w+`（双反斜杠），否则反斜杠会被吞掉；其他特殊字符按正则语法本身处理
 6. **日期格式**: 日期函数支持多种常见的日期格式自动识别
 
 ---
