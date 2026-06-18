@@ -802,6 +802,7 @@ describe('GatewayConfigPanel', () => {
         createGatewayNode('http', {
           httpServiceId: 'svc-http',
           method: 'get',
+          respondType: 'file',
           bodyType: 'json',
           fileFieldName: 'upload',
           file: { fileId: 'file-1' },
@@ -832,6 +833,10 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
+    const respondTypeSelect = screen.getByRole('combobox', {
+      name: 'respondType',
+    }) as HTMLSelectElement;
+    expect(Array.from(respondTypeSelect.options).map((option) => option.text)).toContain('file');
     expect(screen.queryByRole('combobox', { name: 'bodyType' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'body' })).not.toBeInTheDocument();
 
@@ -847,6 +852,22 @@ describe('GatewayConfigPanel', () => {
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: 'bodyType' })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: 'body' })).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      const nextRespondTypeSelect = screen.getByRole('combobox', {
+        name: 'respondType',
+      }) as HTMLSelectElement;
+      expect(Array.from(nextRespondTypeSelect.options).map((option) => option.text)).not.toContain(
+        'file',
+      );
+      expect(onUpdateConfig).toHaveBeenLastCalledWith(
+        'node-http',
+        expect.objectContaining({
+          method: 'post',
+          respondType: 'json',
+        }),
+        undefined,
+      );
     });
 
     const bodyTypeSelect = screen.getByRole('combobox', { name: 'bodyType' }) as HTMLSelectElement;

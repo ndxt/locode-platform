@@ -64,8 +64,12 @@ export function enumProp(
   };
 }
 
-export function enumOption(value: string | number, label: string): ContractEnumOption {
-  return { value, label };
+export function enumOption(
+  value: string | number,
+  label: string,
+  options: Omit<ContractEnumOption, 'value' | 'label'> = {},
+): ContractEnumOption {
+  return { value, label, ...options };
 }
 
 export function readOnlyMirrorProp(description: string, defaultValue: string): ContractProp {
@@ -80,7 +84,10 @@ export function readOnlyMirrorProp(description: string, defaultValue: string): C
   };
 }
 
-export function variableProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+export function variableProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'object',
     default: {
@@ -183,7 +190,10 @@ export function mapTableProp(
   };
 }
 
-export function charsetProp(description = '文件编码', options: Partial<ContractProp> = {}): ContractProp {
+export function charsetProp(
+  description = '文件编码',
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return enumProp(description, charsetOptions, { setter: 'enum', ...options });
 }
 
@@ -191,7 +201,10 @@ export function fontProp(description: string, options: Partial<ContractProp> = {
   return enumProp(description, fontOptions, { setter: 'enum', ...options });
 }
 
-export function datetimeProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+export function datetimeProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'string',
     default: '',

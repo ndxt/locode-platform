@@ -166,6 +166,7 @@ export interface ContractEnumOption {
   label?: string;
   groupLabel?: string;
   disabled?: boolean;
+  dependsOn?: ContractPropDependsOn;
 }
 
 export type ContractEnumValue = string | number | boolean | ContractEnumOption;

@@ -276,6 +276,16 @@ describe('gateway contracts align with backend templates', () => {
       op: 'in',
       values: ['post', 'put'],
     });
+    expect(httpProps.respondType?.default).toBe('json');
+    expect(
+      httpProps.respondType?.enum?.find(
+        (item) => item && typeof item === 'object' && 'value' in item && item.value === 'file',
+      ),
+    ).toEqual(
+      expect.objectContaining({
+        dependsOn: { field: 'method', value: 'get' },
+      }),
+    );
     expect(httpProps.parameters?.setter).toEqual(
       expect.objectContaining({
         type: 'mapTable',

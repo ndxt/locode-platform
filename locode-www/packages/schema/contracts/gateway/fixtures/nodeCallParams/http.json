@@ -5,7 +5,7 @@
     "method": "HTTP请求方法:get|post|put|delete,默认post",
     "url": "相对URL路径,不是完整http://开头的URL,而是相对于httpServiceId配置的baseUrl的路径",
     "timeOut": "超时时间,整数,单位毫秒,默认300000(5分钟)",
-    "respondType": "响应处理方式:json|string|innerJson|file,默认json。json-解析为JSON不解包;string-保留响应原始字符串(HTML/纯文本),可用于htmlParse解析;innerJson-解析为JSON并自动解包{code,message,data};file-作为文件返回",
+    "respondType": "响应处理方式:json|string|innerJson|file,默认json。json-解析为JSON不解包;string-保留响应原始字符串(HTML/纯文本),可用于htmlParse解析;innerJson-解析为JSON并自动解包{code,message,data};file-作为文件返回,仅GET有效",
     "inheritParameter": "true|false,是否继承上游请求参数,默认false",
     "parameters": {
       "__description": "请求参数MAP,格式",

@@ -22,6 +22,7 @@ import {
   antdIconNameOptions,
   contractPropsToRecord,
   getContractPropEntries,
+  isContractEnumOptionVisible,
   isContractPropVisible,
 } from '@shenbi/schema';
 import type {
@@ -606,6 +607,66 @@ function areEnumValuesEqual(left: unknown, right: unknown): boolean {
   return false;
 }
 
+function normalizeStaticSelectOptions(
+  t: ReturnType<typeof useTranslation>['t'],
+  labelKey: string,
+  options: ContractProp['enum'] | undefined,
+  visibilityContext?: ContractPropVisibilityContext | undefined,
+  domValueFormatter: (value: EnumPrimitiveValue) => string = encodeEnumDomValue,
+  translateLabel = true,
+): SelectOption[] {
+  return Array.isArray(options)
+    ? options.flatMap((item) => {
+        if (isContractEnumOption(item)) {
+          if (visibilityContext && !isContractEnumOptionVisible(item, visibilityContext)) {
+            return [];
+          }
+          const rawValue = item.value;
+          const fallbackLabel = item.label ?? String(rawValue);
+          return [
+            {
+              domValue: domValueFormatter(rawValue),
+              rawValue,
+              label: translateLabel
+                ? t(`propEnumLabels.${labelKey}.${String(rawValue)}`, fallbackLabel)
+                : fallbackLabel,
+              ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
+              ...(item.disabled === true ? { disabled: true } : {}),
+            },
+          ];
+        }
+        if (isEnumPrimitiveValue(item)) {
+          return [
+            {
+              domValue: domValueFormatter(item),
+              rawValue: item,
+              label: translateLabel
+                ? t(`propEnumLabels.${labelKey}.${String(item)}`, String(item))
+                : String(item),
+            },
+          ];
+        }
+        return [];
+      })
+    : [];
+}
+
+function isHiddenStaticEnumValue(
+  value: unknown,
+  options: ContractProp['enum'] | undefined,
+  visibilityContext?: ContractPropVisibilityContext | undefined,
+): boolean {
+  if (!visibilityContext || !isEnumPrimitiveValue(value) || !Array.isArray(options)) {
+    return false;
+  }
+  return options.some(
+    (item) =>
+      isContractEnumOption(item) &&
+      areEnumValuesEqual(item.value, value) &&
+      !isContractEnumOptionVisible(item, visibilityContext),
+  );
+}
+
 function normalizeSetterConfig(contractProp: ContractProp): ContractPropSetterConfig | undefined {
   if (!contractProp.setter) {
     return undefined;
@@ -974,6 +1035,34 @@ function buildHiddenResetPatch(
   return patch;
 }
 
+function buildHiddenEnumOptionResetPatch(
+  entries: PropEntry[],
+  node: SchemaNode,
+  visibilityContext: ContractPropVisibilityContext,
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const [propName, propMeta] of entries) {
+    if (!isContractPropVisible(propMeta, visibilityContext)) {
+      continue;
+    }
+    const current = getNodePropExplicitValue(node, propName);
+    if (
+      !current.exists ||
+      !isHiddenStaticEnumValue(current.value, propMeta.enum, visibilityContext)
+    ) {
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(propMeta, 'default')) {
+      if (!isSameValue(current.value, propMeta.default)) {
+        patch[propName] = propMeta.default;
+      }
+      continue;
+    }
+    patch[propName] = undefined;
+  }
+  return patch;
+}
+
 function formatFormItemName(value: unknown): string {
   if (typeof value === 'string') {
     return value;
@@ -1155,11 +1244,20 @@ function PropsSetter({
     if (!selectedNode || !onPatchProps) {
       return;
     }
-    const resetPatch = buildHiddenResetPatch(
+    const hiddenFieldResetPatch = buildHiddenResetPatch(
       orderedPropEntries,
       selectedNode,
       propVisibilityContext,
     );
+    const hiddenEnumOptionResetPatch = buildHiddenEnumOptionResetPatch(
+      orderedPropEntries,
+      selectedNode,
+      propVisibilityContext,
+    );
+    const resetPatch = {
+      ...hiddenFieldResetPatch,
+      ...hiddenEnumOptionResetPatch,
+    };
     if (Object.keys(resetPatch).length > 0) {
       onPatchProps(resetPatch);
     }
@@ -1664,6 +1762,15 @@ function PropsGroup({
   );
   const parentProps = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
   const documentValues = schema ? (schema as unknown as Record<string, unknown>) : undefined;
+  const enumVisibilityContext = useMemo<ContractPropVisibilityContext>(
+    () => ({
+      props: parentProps,
+      propsMeta: propsRecord,
+      defaultScope: 'props',
+      ...(documentValues ? { document: documentValues } : {}),
+    }),
+    [documentValues, parentProps, propsRecord],
+  );
   const inlineBooleanEntries =
     selectedNode.component === 'Button' && groupKey === 'appearance'
       ? entries.filter(([propName, propMeta]) => {
@@ -1695,6 +1802,7 @@ function PropsGroup({
         fieldErrors={fieldErrors}
         onChangeDraft={onChangeDraft}
         onCommit={onCommit}
+        enumVisibilityContext={enumVisibilityContext}
       />
     );
   }
@@ -1940,6 +2048,7 @@ function PropsGroup({
                 isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
                 controlType={controlType}
                 {...(setterConfig ? { setterConfig } : {})}
+                enumVisibilityContext={enumVisibilityContext}
                 {...(pluginContext ? { pluginContext } : {})}
                 canReset={canReset}
                 readOnly={Boolean(setterConfig?.readOnly)}
@@ -2123,33 +2232,9 @@ function getVisualEnumOptions(
   t: ReturnType<typeof useTranslation>['t'],
   propName: string,
   propMeta: ContractProp,
+  visibilityContext?: ContractPropVisibilityContext,
 ): SelectOption[] {
-  return Array.isArray(propMeta.enum)
-    ? propMeta.enum.flatMap((item) => {
-        if (isContractEnumOption(item)) {
-          const rawValue = item.value;
-          const fallbackLabel = item.label ?? String(rawValue);
-          return [
-            {
-              domValue: encodeEnumDomValue(rawValue),
-              rawValue,
-              label: t(`propEnumLabels.${propName}.${String(rawValue)}`, fallbackLabel),
-              ...(item.disabled === true ? { disabled: true } : {}),
-            },
-          ];
-        }
-        if (isEnumPrimitiveValue(item)) {
-          return [
-            {
-              domValue: encodeEnumDomValue(item),
-              rawValue: item,
-              label: t(`propEnumLabels.${propName}.${String(item)}`, String(item)),
-            },
-          ];
-        }
-        return [];
-      })
-    : [];
+  return normalizeStaticSelectOptions(t, propName, propMeta.enum, visibilityContext);
 }
 
 function TableVisualFieldLabel({
@@ -2184,6 +2269,7 @@ function TableVisualStyleField({
   drafts,
   errors,
   fieldErrors,
+  enumVisibilityContext,
   onChangeDraft,
   onCommit,
 }: {
@@ -2193,6 +2279,7 @@ function TableVisualStyleField({
   drafts: Record<string, string>;
   errors: Record<string, string | undefined>;
   fieldErrors?: Record<string, string | undefined> | undefined;
+  enumVisibilityContext?: ContractPropVisibilityContext | undefined;
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
 }) {
@@ -2240,6 +2327,7 @@ function TableVisualStyleField({
           isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
           controlType={controlType}
           {...(setterConfig ? { setterConfig } : {})}
+          enumVisibilityContext={enumVisibilityContext}
           canReset={canReset}
           readOnly={Boolean(setterConfig?.readOnly)}
           onReset={() => onCommit(propName, propMeta, propMeta.default)}
@@ -2292,7 +2380,7 @@ function TableVisualStyleField({
         <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
           {visibleSegmentedEntries.map(([propName, propMeta]) => {
             const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
-            const options = getVisualEnumOptions(t, propName, propMeta);
+            const options = getVisualEnumOptions(t, propName, propMeta, enumVisibilityContext);
             const error = errors[propName] ?? fieldErrors?.[propName];
             return (
               <div key={propName} className="flex min-w-0 flex-col gap-1">
@@ -4053,6 +4141,15 @@ function ContractStructuredField({
                 const columnValue = row[column.key] ?? column.prop.default;
                 const columnControlType = resolvePropControlType(column.prop, columnValue);
                 const rawColumnValue = formatValue(columnValue, column.prop.default);
+                const columnSetterConfig = normalizeSetterConfig(column.prop);
+                const columnVisibilityContext: ContractPropVisibilityContext = {
+                  props: parentProps,
+                  propsMeta,
+                  row,
+                  rowMeta,
+                  defaultScope: 'row',
+                  ...(documentValues ? { document: documentValues } : {}),
+                };
                 const commitRowValue = (next: unknown) => {
                   const nextRows = rows.map((currentRow, currentIndex) => {
                     if (currentIndex !== rowIndex) {
@@ -4082,7 +4179,9 @@ function ContractStructuredField({
                     schema={schema}
                     controlType={columnControlType}
                     isExpression={shouldUseExpressionEditor(column.prop, columnValue)}
-                    readOnly={readOnly || Boolean(normalizeSetterConfig(column.prop)?.readOnly)}
+                    {...(columnSetterConfig ? { setterConfig: columnSetterConfig } : {})}
+                    enumVisibilityContext={columnVisibilityContext}
+                    readOnly={readOnly || Boolean(columnSetterConfig?.readOnly)}
                     {...(column.prop.description ? { description: column.prop.description } : {})}
                     {...(column.prop.required ? { required: true } : {})}
                     options={column.prop.enum}
@@ -4440,31 +4539,14 @@ function CompactObjectField({
     }
 
     if (controlType === 'select') {
-      const options = Array.isArray(field.prop.enum)
-        ? field.prop.enum.flatMap((item) => {
-            if (isContractEnumOption(item)) {
-              return [
-                {
-                  domValue: String(item.value),
-                  rawValue: item.value,
-                  label: item.label ?? String(item.value),
-                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
-                  ...(item.disabled === true ? { disabled: true } : {}),
-                },
-              ];
-            }
-            if (isEnumPrimitiveValue(item)) {
-              return [
-                {
-                  domValue: String(item),
-                  rawValue: item,
-                  label: String(item),
-                },
-              ];
-            }
-            return [];
-          })
-        : [];
+      const options = normalizeStaticSelectOptions(
+        t,
+        field.key,
+        field.prop.enum,
+        fieldVisibilityContext,
+        (item) => String(item),
+        false,
+      );
       const selectedOption = options.find((option) =>
         areEnumValuesEqual(option.rawValue, fieldValue),
       );
@@ -4548,31 +4630,14 @@ function CompactObjectField({
     }
 
     if (controlType === 'enumList') {
-      const options = Array.isArray(field.prop.enum)
-        ? field.prop.enum.flatMap((item) => {
-            if (isContractEnumOption(item)) {
-              return [
-                {
-                  domValue: String(item.value),
-                  rawValue: item.value,
-                  label: item.label ?? String(item.value),
-                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
-                  ...(item.disabled === true ? { disabled: true } : {}),
-                },
-              ];
-            }
-            if (isEnumPrimitiveValue(item)) {
-              return [
-                {
-                  domValue: String(item),
-                  rawValue: item,
-                  label: String(item),
-                },
-              ];
-            }
-            return [];
-          })
-        : [];
+      const options = normalizeStaticSelectOptions(
+        t,
+        field.key,
+        field.prop.enum,
+        fieldVisibilityContext,
+        (item) => String(item),
+        false,
+      );
       const selectedValues = Array.isArray(fieldValue)
         ? fieldValue.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
         : [];
@@ -8464,6 +8529,7 @@ interface PropertyFieldProps {
   controlType?: PropControlType;
   options?: ContractProp['enum'];
   setterConfig?: ContractPropSetterConfig;
+  enumVisibilityContext?: ContractPropVisibilityContext | undefined;
   pluginContext?: PluginContext;
   preferButtonGroup?: boolean;
   isColor?: boolean;
@@ -8486,6 +8552,7 @@ function PropertyField({
   controlType = 'input',
   options = [],
   setterConfig,
+  enumVisibilityContext,
   pluginContext,
   preferButtonGroup = false,
   isColor = false,
@@ -8621,37 +8688,14 @@ function PropertyField({
           ...(item.disabled === true ? { disabled: true } : {}),
         }))
       : Array.isArray(options)
-        ? options.flatMap((item) => {
-            if (isContractEnumOption(item)) {
-              const rawValue = item.value;
-              const fallbackLabel = item.label ?? String(rawValue);
-              return [
-                {
-                  domValue: encodeEnumDomValue(rawValue),
-                  rawValue,
-                  label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
-                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
-                  ...(item.disabled === true ? { disabled: true } : {}),
-                },
-              ];
-            }
-            if (isEnumPrimitiveValue(item)) {
-              return [
-                {
-                  domValue: encodeEnumDomValue(item),
-                  rawValue: item,
-                  label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
-                },
-              ];
-            }
-            return [];
-          })
+        ? normalizeStaticSelectOptions(t, propKey ?? label, options, enumVisibilityContext)
         : [];
 
     if (
       isEnumPrimitiveValue(value) &&
       !(isCommandSelect && value === '') &&
-      !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))
+      !normalized.some((option) => areEnumValuesEqual(option.rawValue, value)) &&
+      !isHiddenStaticEnumValue(value, options, enumVisibilityContext)
     ) {
       normalized.unshift({
         domValue: encodeEnumDomValue(value),
@@ -8665,7 +8709,8 @@ function PropertyField({
       value.forEach((item) => {
         if (
           isEnumPrimitiveValue(item) &&
-          !normalized.some((option) => areEnumValuesEqual(option.rawValue, item))
+          !normalized.some((option) => areEnumValuesEqual(option.rawValue, item)) &&
+          !isHiddenStaticEnumValue(item, options, enumVisibilityContext)
         ) {
           normalized.push({
             domValue: encodeEnumDomValue(item),
@@ -8679,7 +8724,16 @@ function PropertyField({
     }
 
     return normalized;
-  }, [commandResult.options, isCommandSelect, label, options, propKey, t, value]);
+  }, [
+    commandResult.options,
+    enumVisibilityContext,
+    isCommandSelect,
+    label,
+    options,
+    propKey,
+    t,
+    value,
+  ]);
   const groupedSelectOptions = React.useMemo(() => {
     const ungrouped: SelectOption[] = [];
     const groups = new Map<string, SelectOption[]>();

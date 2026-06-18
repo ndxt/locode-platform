@@ -114,7 +114,7 @@ export const httpProps: ContractProps = [
         enumOption('json', 'json数据'),
         enumOption('string', '原始字符串'),
         enumOption('innerJson', 'Locode平台返回的Json'),
-        enumOption('file', '文件'),
+        enumOption('file', '文件', { dependsOn: { field: 'method', value: 'get' } }),
       ],
       { default: 'json', setter: 'enum' },
     ),
