@@ -109,7 +109,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId){
         List<SimpleTableInfo> dbTables = getJdbcMetadata(databaseCode, true, new String[] {tableName});
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-            "serviceId", databaseCode, "tableNames", new String[] {tableName}));
+            "serviceId", databaseCode, "tableName_eq", tableName));
         if (dbTables != null && !dbTables.isEmpty()) {
             if(metaTables != null && !metaTables.isEmpty()){
                 updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(metaTables.get(0), dbTables.get(0))));
