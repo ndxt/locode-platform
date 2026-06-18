@@ -30,6 +30,8 @@ must call Gateway API documents.
 - `sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
 - `excel-download.md`: Excel download APIs using `sql-query -> excel-out -> end(file)` or
   `sql-query.offlineFile=true`.
+- `word-report-download.md`: Word/formatted document downloads using a `.docx` Freemarker template,
+  `report -> end(file)`, and `end.returnData` pointing at the report node id.
 - `branch-flow.md`: branch conditions authored on the node and connected through edge handles.
 - `expression-functions.md`: backend expression helpers such as `isempty`, `isnotempty`, and
   `count`.

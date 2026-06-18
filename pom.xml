@@ -29,6 +29,7 @@
         <fastjson.version>2.0.59</fastjson.version>
         <druid.version>1.2.20</druid.version>
         <tika.version>3.2.3</tika.version>
+        <commons-lang3.version>3.20.0</commons-lang3.version>
         <commons-net.version>3.12.0</commons-net.version>
         <commons-email.version>1.6.0</commons-email.version>
         <commons-lang3.version>3.18.0</commons-lang3.version>

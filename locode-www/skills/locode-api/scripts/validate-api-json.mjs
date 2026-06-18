@@ -539,6 +539,10 @@ function isOfflineSqlFileNode(node) {
   return isObject(node) && node.kind === 'sql-query' && getSqlQueryResultShape(node) === 'file';
 }
 
+function isFileProducingNode(node) {
+  return isObject(node) && (node.kind === 'excel-out' || node.kind === 'report' || isOfflineSqlFileNode(node));
+}
+
 function buildSqlQueryResultShapes(nodes) {
   const resultShapes = new Map();
   for (const node of nodes) {
@@ -593,14 +597,53 @@ function validateExcelOutConfig(filePath, node) {
   }
 }
 
+function validateReportConfig(filePath, node) {
+  if (!isObject(node.config)) {
+    errors.push(`${filePath}: report node ${node.id} must include config`);
+    return;
+  }
+
+  const config = node.config;
+  const fileName = unwrapStringConfig(config.fileName);
+  const templateFile = config.templateFile;
+
+  if (!hasNonEmptyConfigValue(config.data)) {
+    errors.push(`${filePath}: report node ${node.id} must bind config.data to a report data object`);
+  }
+  if (!hasNonEmptyConfigValue(config.templateFile)) {
+    errors.push(`${filePath}: report node ${node.id} must set config.templateFile`);
+  } else if (isObject(templateFile) && templateFile.__type__) {
+    if (!['fileId', 'filePath', 'variable'].includes(templateFile.__type__)) {
+      errors.push(
+        `${filePath}: report node ${node.id} config.templateFile type "${templateFile.__type__}" is invalid; expected fileId, filePath, or variable`,
+      );
+    }
+  } else if (
+    isObject(templateFile) &&
+    !hasNonEmptyConfigValue(templateFile.fileId) &&
+    !hasNonEmptyConfigValue(templateFile.filePath)
+  ) {
+    errors.push(
+      `${filePath}: report node ${node.id} config.templateFile object must use __type__ fileId/filePath/variable or include fileId/filePath`,
+    );
+  }
+  if (!hasNonEmptyConfigValue(config.fileName)) {
+    errors.push(`${filePath}: report node ${node.id} must set config.fileName`);
+  }
+  if (/\.(docx?|pdf)$/i.test(fileName)) {
+    errors.push(
+      `${filePath}: report node ${node.id} config.fileName should omit .doc/.docx/.pdf; backend appends the extension automatically`,
+    );
+  }
+}
+
 function validateFileReturnConfig(filePath, doc, nodesById) {
   for (const node of doc.nodes) {
     if (node.kind !== 'end' || !isObject(node.config)) continue;
     const resultType = unwrapStringConfig(node.config.resultType || node.config.resultOptions);
     const returnRef = unwrapVariableReference(node.config.returnData);
     const referencedNode = nodesById.get(returnRef);
-    const returnsKnownFile =
-      referencedNode?.kind === 'excel-out' || isOfflineSqlFileNode(referencedNode);
+    const returnsKnownFile = isFileProducingNode(referencedNode);
 
     if (returnsKnownFile && resultType !== 'file') {
       errors.push(
@@ -633,7 +676,7 @@ function validateFileReturnConfig(filePath, doc, nodesById) {
     const sourceNode = nodesById.get(edge.source);
     const targetNode = nodesById.get(edge.target);
     if (!sourceNode || targetNode?.kind !== 'end') continue;
-    if (sourceNode.kind !== 'excel-out' && !isOfflineSqlFileNode(sourceNode)) continue;
+    if (!isFileProducingNode(sourceNode)) continue;
     const resultType = unwrapStringConfig(targetNode.config?.resultType || targetNode.config?.resultOptions);
     if (resultType !== 'file') {
       errors.push(
@@ -1185,6 +1228,7 @@ function validateApi(filePath, doc) {
     if (node.kind === 'sql-query') validateSqlQueryConfig(filePath, node);
     if (node.kind === 'sql-run') validateSqlRunConfig(filePath, node);
     if (node.kind === 'excel-out') validateExcelOutConfig(filePath, node);
+    if (node.kind === 'report') validateReportConfig(filePath, node);
     if (node.kind === 'check') validateCheckConfig(filePath, node);
     if (node.kind === 'session-data') validateSessionDataConfig(filePath, node);
   }
