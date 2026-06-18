@@ -48,6 +48,10 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 - Do not use JavaScript ternary `condition ? a : b`; use `if(condition, a, b)`.
 - For metadata query filters, prefer `template` values unless the field must preserve a non-string
   object exactly.
+- For `sql-query.queryParams`, use raw constants or `template` values only. The editor mapTable for
+  SqlQuery exposes `constant|template`, so do not generate `variable` there. For POST/PUT body
+  fields, extract them in an upstream script node and bind with `template` values such as
+  `=node_body.applyId`; do not bind SqlQuery params directly to `__request_body`.
 - For `sql-run.runParams`, direct request/body field bindings should use `variable`, not
   `template`, so backend `OptNodeParamUtil` reads the original value. This matters for arrays such
   as `__request_body.userCode`.

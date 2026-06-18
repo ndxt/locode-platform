@@ -87,6 +87,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - SQL query `querySql` must not contain Gateway context roots such as `__request_params.userName`
   or `__request_body.userName`. SQL text references SQL parameter map names only; request values
   are mapped in `queryParams`.
+- SQL query `queryParams` must use raw constants or `template` typed values. A
+  `{ "__type__": "variable" }` value is invalid for generated SqlQuery params because the editor
+  contract only exposes `constant|template`.
+- SQL query `queryParams` must not bind POST/PUT body fields directly from `__request_body`.
+  Extract body fields in an upstream script node and bind them with templates such as
+  `=node_body.applyId`. `isAppendRequestParams` only appends `__request_params`, not body fields.
 - SQL query result columns should not be aliased to camelCase, such as `goods_id AS goodsId`.
   `Gateway.SqlQuery` automatically converts returned `snake_case` column names to camelCase; when
   an alias is needed for expressions or duplicate names, use a stable `snake_case` alias.
