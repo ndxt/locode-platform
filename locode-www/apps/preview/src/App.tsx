@@ -1803,6 +1803,12 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     ...(previewShellProps.externalWorkspaceChange !== undefined
       ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
       : {}),
+    ...(previewShellProps.codexMcpStatus !== undefined
+      ? { codexMcpStatus: previewShellProps.codexMcpStatus }
+      : {}),
+    ...(previewShellProps.codexMcpConnected !== undefined
+      ? { codexMcpConnected: previewShellProps.codexMcpConnected }
+      : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
