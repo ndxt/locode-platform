@@ -35,10 +35,10 @@ SQL, and data-processing nodes for ordinary CRUD, filtering, mapping, and sortin
   display name is `UserInfo.userName` / `getUserName()`. When a script needs an operator/creator
   name, use a helper that supports Java bean getters such as `getUserName()`. Do not rely only on
   `sessionUser.userName` or let the frontend provide the operator name.
-- If the upstream node is `sql-query`, the dataset is a Fastjson/Java object or array whose SQL
-  result fields are camelCase after backend conversion. Use `stock.get("stockNum")`, not
-  `stock.get("stock_num")`; use `node_sql[0].stockNum` or `node_sql.stockNum` in expressions,
-  depending on the SQL result shape.
+- If the upstream node is `sql-query`, the dataset is a Fastjson/Java object or array. Normal
+  Gateway expressions use converted camelCase such as `node_sql.stockNum`, but JS helpers that read
+  row objects should tolerate converted and raw aliases such as `stockNum`, `stock_num`, and
+  `STOCK_NUM`.
 - Make `runOpt` return the exact value downstream nodes need. Downstream/end references should use
   the script node id, not an invented variable name.
 - Prefer `scriptType: "js"`. Use `python` only when the runtime environment is known to include the
