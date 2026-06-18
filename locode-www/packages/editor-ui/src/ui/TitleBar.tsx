@@ -162,6 +162,7 @@ interface TitleBarProps {
   onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
   userAvatarUrl?: string | undefined;
   userName?: string | undefined;
+  userTenantRoleName?: string | undefined;
   /** List of branch names for the branch switcher */
   branches?: string[] | undefined;
   /** Called when user selects a different branch */
@@ -227,6 +228,7 @@ export function TitleBar({
   onSelectTenant,
   userAvatarUrl,
   userName,
+  userTenantRoleName,
   branches,
   onBranchChange,
   onLogout,
@@ -902,7 +904,11 @@ export function TitleBar({
                 {(userName ?? '?').trim().charAt(0).toUpperCase()}
               </div>
             )}
-            {userName && <span className="text-[11px] text-text-secondary">{userName}</span>}
+            {userName && (
+              <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
+                {userTenantRoleName ? `${userName} ⌈${userTenantRoleName}⌋` : userName}
+              </span>
+            )}
             {onLogout && (
               <TooltipButton
                 label={t('titleBar.logout')}

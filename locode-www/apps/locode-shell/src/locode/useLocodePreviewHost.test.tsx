@@ -398,6 +398,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
         userGroupRoles: {
           'user-unit': {
             roleCode: 'tenantOwner',
+              roleName: '租户拥有者',
           },
         },
       };
@@ -408,6 +409,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(mocks.request).toHaveBeenCalledWith('/sys/auth/userPower/user-unit');
       expect(host.result.previewShellProps.resolvedTenantRole).toBe('tenantOwner');
+      expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户拥有者');
     });
 
     await act(async () => {
@@ -417,6 +419,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(mocks.request).toHaveBeenCalledWith('/sys/auth/userPower/tenant-2');
       expect(host.result.previewShellProps.resolvedTenantRole).toBe('tenantAdmin');
+      expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户管理员');
     });
 
     expect(mocks.request).toHaveBeenCalledTimes(2);

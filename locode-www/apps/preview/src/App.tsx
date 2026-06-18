@@ -199,15 +199,12 @@ function resolveApplicationsRuntimeUrl(): URL {
     import.meta as ImportMetaWithOptionalEnv
   ).env?.VITE_APPLICATIONS_ORIGIN?.trim();
   const url = new URL(window.location.href);
-  const isLocalDev =
-    (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true &&
-    (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+  const isLocalDev = (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
 
   if (isLocalDev) {
     if (configuredOrigin) {
       return new URL('/applications/', configuredOrigin);
     }
-    url.port = '8888';
     url.pathname = '/applications/';
   } else {
     url.pathname = '/locode/v2/applications/';
@@ -303,6 +300,7 @@ export interface PreviewShellAppProps {
   autoOpenFileId?: string;
   userAvatarUrl?: string;
   userName?: string;
+  userTenantRoleName?: string;
   onLogout?: () => void;
   onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
@@ -335,6 +333,7 @@ function PreviewShellAppContent({
   autoOpenFileId,
   userAvatarUrl,
   userName,
+  userTenantRoleName,
   onLogout,
   onCreateProject,
   backendApplications = [],
@@ -1327,6 +1326,7 @@ function PreviewShellAppContent({
         userName={
           userName ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.username)
         }
+        userTenantRoleName={userTenantRoleName}
         branches={
           disableProjectChrome
             ? undefined
@@ -1657,6 +1657,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ? { topUnit: previewShellProps.resolvedTopUnit }
       : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
+    ...(previewShellProps.resolvedTenantRoleName !== undefined
+      ? { userTenantRoleName: previewShellProps.resolvedTenantRoleName }
+      : {}),
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
       : {}),

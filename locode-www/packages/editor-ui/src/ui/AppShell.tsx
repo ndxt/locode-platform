@@ -205,6 +205,8 @@ interface AppShellProps {
   userAvatarUrl?: string | undefined;
   /** Username to show in title bar */
   userName?: string | undefined;
+  /** Current tenant role name to show after the username in title bar */
+  userTenantRoleName?: string | undefined;
   /** Branch names for branch switcher */
   branches?: string[] | undefined;
   /** Called when user switches branch */
@@ -727,6 +729,7 @@ export function AppShell({
   onSelectTenant,
   userAvatarUrl,
   userName,
+  userTenantRoleName,
   branches,
   onBranchChange,
   onLogout,
@@ -3587,6 +3590,7 @@ export function AppShell({
         onSelectTenant={onSelectTenant}
         userAvatarUrl={userAvatarUrl}
         userName={userName}
+        userTenantRoleName={userTenantRoleName}
         branches={branches}
         onBranchChange={onBranchChange}
         onLogout={onLogout}

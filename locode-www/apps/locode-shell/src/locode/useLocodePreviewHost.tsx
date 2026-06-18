@@ -139,6 +139,7 @@ export interface LocodePreviewHostBindings {
     resolvedTopUnit?: string | undefined;
     resolvedTenantName?: string | undefined;
     resolvedTenantRole?: string | undefined;
+    resolvedTenantRoleName?: string | undefined;
     onLogout: () => void;
     onCreateProject: (config: ActiveProjectConfig) => Promise<ActiveProjectConfig>;
     backendApplications: LocodeApplicationListItem[];
@@ -169,6 +170,9 @@ export function useLocodePreviewHost({
   const [tenantOptions, setTenantOptions] = useState<LocodeTenantOption[]>([]);
   const [selectedTopUnit, setSelectedTopUnit] = useState<string | undefined>(undefined);
   const [resolvedTenantRole, setResolvedTenantRole] = useState<string | undefined>(undefined);
+  const [resolvedTenantRoleName, setResolvedTenantRoleName] = useState<string | undefined>(
+    undefined,
+  );
   const [hydratedLocalApplications, setHydratedLocalApplications] = useState<
     LocodeApplicationListItem[]
   >([]);
@@ -344,21 +348,24 @@ export function useLocodePreviewHost({
     const userCode = auth.state.user?.userCode?.trim();
     if (!topUnit || !userCode || auth.state.status !== 'authenticated') {
       setResolvedTenantRole(undefined);
+      setResolvedTenantRoleName(undefined);
       return;
     }
     let cancelled = false;
     void resolveLocodeTenantRole(locodeClient, { userCode, topUnit })
-      .then((role) => {
+      .then((roleInfo) => {
         if (cancelled) {
           return;
         }
-        setResolvedTenantRole(typeof role === 'string' && role ? role : undefined);
+        setResolvedTenantRole(roleInfo?.roleCode);
+        setResolvedTenantRoleName(roleInfo?.roleName ?? roleInfo?.roleCode);
       })
       .catch(() => {
         if (cancelled) {
           return;
         }
         setResolvedTenantRole(undefined);
+        setResolvedTenantRoleName(undefined);
       });
     return () => {
       cancelled = true;
@@ -869,6 +876,7 @@ export function useLocodePreviewHost({
       ...(resolvedTopUnit ? { resolvedTopUnit } : {}),
       ...(resolvedTenantName ? { resolvedTenantName } : {}),
       ...(resolvedTenantRole ? { resolvedTenantRole } : {}),
+      ...(resolvedTenantRoleName ? { resolvedTenantRoleName } : {}),
       onLogout: () => {
         void auth.logout();
       },

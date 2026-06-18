@@ -38,6 +38,15 @@ describe('TitleBar', () => {
     expect(container.querySelector('.lucide-git-branch')).toBeNull();
   });
 
+  it('shows the current tenant role name after the username', () => {
+    renderTitleBar({
+      userName: '张三',
+      userTenantRoleName: '租户管理员',
+    });
+
+    expect(screen.getByText('张三 租户管理员')).toBeInTheDocument();
+  });
+
   it('offers project manager access without requiring cloud applications in the recent list', () => {
     const onOpenProjectManager = vi.fn();
     renderTitleBar({

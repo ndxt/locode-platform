@@ -207,7 +207,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
-  it('opens the local IDE entry with only the application id on localhost', async () => {
+  it('opens the local IDE entry on the current localhost origin', async () => {
     vi.stubGlobal('window', {
       location: {
         href: 'http://localhost:3000/admin',
@@ -232,7 +232,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: 'http://localhost:5174/?id=P0dqwjri',
+      url: 'http://localhost:3000/?id=P0dqwjri',
     });
   });
 

@@ -304,7 +304,6 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   };
 };
 
-const DEFAULT_LOCAL_LOCODE_IDE_URL = 'http://localhost:5174/';
 const DEFAULT_PRODUCTION_LOCODE_IDE_PATH = '/locode/shenbi/';
 
 function resolveLocodeIdeUrl(): URL {
@@ -316,14 +315,11 @@ function resolveLocodeIdeUrl(): URL {
   }
 
   const currentUrl = new URL(window.location.href);
-  const isLocalHost =
-    currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1';
-  if (isLocalHost) {
-    return new URL(DEFAULT_LOCAL_LOCODE_IDE_URL);
-  }
-
   const url = new URL(window.location.origin);
-  url.pathname = DEFAULT_PRODUCTION_LOCODE_IDE_PATH;
+  url.pathname =
+    currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1'
+      ? '/'
+      : DEFAULT_PRODUCTION_LOCODE_IDE_PATH;
   url.search = '';
   url.hash = '';
   return url;

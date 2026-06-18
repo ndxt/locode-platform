@@ -116,6 +116,9 @@ export function App() {
       ? { topUnit: previewShellProps.resolvedTopUnit }
       : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
+    ...(previewShellProps.resolvedTenantRoleName !== undefined
+      ? { userTenantRoleName: previewShellProps.resolvedTenantRoleName }
+      : {}),
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
       : {}),

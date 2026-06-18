@@ -676,7 +676,7 @@ describe('buildApplicationsRuntimePageUrl', () => {
       unit: 'unit-1',
     });
 
-    expect(url).toContain('http://localhost:8888/applications/#/app/app-1/page/page-1?');
+    expect(url).toContain(`${window.location.origin}/applications/#/app/app-1/page/page-1?`);
     expect(url).toContain('token=token-1');
     expect(url).toContain('unit=unit-1');
   });
@@ -690,7 +690,7 @@ describe('buildApplicationsRuntimePageUrl', () => {
       direct: true,
     });
 
-    expect(url).toContain('http://localhost:8888/applications/page/mobile-page?');
+    expect(url).toContain(`${window.location.origin}/applications/page/mobile-page?`);
     expect(url).not.toContain('#/page/mobile-page');
     expect(url).not.toContain('/app/app-1/page/mobile-page');
     expect(url).toContain('token=token-1');

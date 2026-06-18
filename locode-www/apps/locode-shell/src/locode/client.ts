@@ -42,7 +42,19 @@ const LOCODE_CURRENT_APPLICATION_KEYS = [
   'appType',
   'appStatus',
 ] as const;
-const tenantRoleRequests = new Map<string, Promise<string | undefined>>();
+export interface LocodeTenantRoleInfo {
+  roleCode?: string | undefined;
+  roleName?: string | undefined;
+}
+
+const LOCODE_TENANT_ROLE_NAME_BY_CODE: Record<string, string> = {
+  tenantOwner: '租户拥有者',
+  tenantAdmin: '租户管理员',
+  orgAdmin: '组织管理员',
+  resourceAdmin: '资源管理员',
+};
+
+const tenantRoleRequests = new Map<string, Promise<LocodeTenantRoleInfo | undefined>>();
 
 function pickDefinedFields(
   source: Record<string, unknown>,
@@ -144,7 +156,7 @@ export async function resolveLocodeTenantRole(
     userCode?: string | undefined;
     topUnit?: string | undefined;
   },
-): Promise<string | undefined> {
+): Promise<LocodeTenantRoleInfo | undefined> {
   const normalizedUserCode = input.userCode?.trim();
   const normalizedTopUnit = input.topUnit?.trim();
   if (!normalizedUserCode || !normalizedTopUnit) {
@@ -160,11 +172,29 @@ export async function resolveLocodeTenantRole(
 
   const request = client
     .request<{
-      userGroupRoles?: Record<string, { roleCode?: string | undefined } | undefined>;
+      userGroupRoles?: Record<
+        string,
+        { roleCode?: string | undefined; roleName?: string | undefined } | undefined
+      >;
     }>(`/sys/auth/userPower/${encodeURIComponent(normalizedTopUnit)}`)
     .then((payload) => {
-      const role = payload?.userGroupRoles?.[normalizedTopUnit]?.roleCode;
-      return typeof role === 'string' && role.trim() ? role.trim() : undefined;
+      const role = payload?.userGroupRoles?.[normalizedTopUnit];
+      const roleCode =
+        typeof role?.roleCode === 'string' && role.roleCode.trim()
+          ? role.roleCode.trim()
+          : undefined;
+      const roleName =
+        typeof role?.roleName === 'string' && role.roleName.trim()
+          ? role.roleName.trim()
+          : undefined;
+      const fallbackRoleName = roleCode ? LOCODE_TENANT_ROLE_NAME_BY_CODE[roleCode] : undefined;
+      if (!roleCode && !roleName) {
+        return undefined;
+      }
+      return {
+        ...(roleCode ? { roleCode } : {}),
+        ...(roleName ?? fallbackRoleName ? { roleName: roleName ?? fallbackRoleName } : {}),
+      };
     })
     .catch(() => undefined)
     .finally(() => {
