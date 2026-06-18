@@ -127,6 +127,7 @@ export function AdminPermissionExpressionView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  disableListDelete = false,
   invokeHostAction,
 }: AdminPermissionExpressionViewProps) {
   const { message } = App.useApp();
@@ -446,33 +447,37 @@ export function AdminPermissionExpressionView({
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 50,
-        className: 'admin-table__actions-cell',
-        render: (_, row) => (
-          <span className="admin-table__actions">
-            <Tooltip title="删除表达式">
-              <Popconfirm
-                title={`删除表达式（${row.formulaName || row.formulaCode || ''}）？`}
-                onConfirm={() => void removeExpression(row)}
-              >
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <Trash2 size={14} />
-                </Button>
-              </Popconfirm>
-            </Tooltip>
-          </span>
-        ),
-      },
+      ...(!disableListDelete
+        ? [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 50,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, row: AdminPermissionExpressionRow) => (
+                <span className="admin-table__actions">
+                  <Tooltip title="删除表达式">
+                    <Popconfirm
+                      title={`删除表达式（${row.formulaName || row.formulaCode || ''}）？`}
+                      onConfirm={() => void removeExpression(row)}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </Popconfirm>
+                  </Tooltip>
+                </span>
+              ),
+            } satisfies TableColumnsType<AdminPermissionExpressionRow>[number],
+          ]
+        : []),
     ],
-    [copyFormulaCode, removeExpression],
+    [copyFormulaCode, removeExpression, disableListDelete],
   );
 
   return (

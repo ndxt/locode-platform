@@ -485,6 +485,7 @@ export interface AdminDictionaryViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((
         action: AdminHostAction,
@@ -1193,6 +1194,7 @@ export interface AdminValidationRuleViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((
         action: AdminHostAction,
@@ -1669,6 +1671,7 @@ export interface AdminPermissionExpressionViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((
         action: AdminHostAction,

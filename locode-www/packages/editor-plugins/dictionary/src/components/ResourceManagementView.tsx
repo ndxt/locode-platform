@@ -88,6 +88,7 @@ function ResourceManagementView({
       viewId={config.viewId}
       pageModule={pageModule}
       pluginContext={pluginContext}
+      disableListDelete
       invokeHostAction={invokeHostAction}
     />
   );

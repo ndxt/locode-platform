@@ -224,6 +224,7 @@ export function AdminValidationRuleView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  disableListDelete = false,
   invokeHostAction,
 }: AdminValidationRuleViewProps) {
   const { message } = App.useApp();
@@ -634,33 +635,37 @@ export function AdminValidationRuleView({
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 50,
-        className: 'admin-table__actions-cell',
-        render: (_, rule) => (
-          <span className="admin-table__actions">
-            <Tooltip title="删除规则">
-              <Popconfirm
-                title={`删除规则（${rule.ruleName || rule.ruleId || ''}）？`}
-                onConfirm={() => void removeRule(rule)}
-              >
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <Trash2 size={14} />
-                </Button>
-              </Popconfirm>
-            </Tooltip>
-          </span>
-        ),
-      },
+      ...(!disableListDelete
+        ? [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 50,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, rule: AdminValidationRuleRow) => (
+                <span className="admin-table__actions">
+                  <Tooltip title="删除规则">
+                    <Popconfirm
+                      title={`删除规则（${rule.ruleName || rule.ruleId || ''}）？`}
+                      onConfirm={() => void removeRule(rule)}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        className="admin-icon-button admin-icon-button--danger"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </Popconfirm>
+                  </Tooltip>
+                </span>
+              ),
+            } satisfies TableColumnsType<AdminValidationRuleRow>[number],
+          ]
+        : []),
     ],
-    [copyRuleId, removeRule],
+    [copyRuleId, removeRule, disableListDelete],
   );
 
   return (
@@ -941,6 +946,7 @@ export function AdminValidationRuleView({
                                         className="admin-icon-button admin-icon-button--danger"
                                         onClick={(event) => {
                                           event.stopPropagation();
+                                          removeParam(index);
                                         }}
                                       >
                                         <Trash2 size={14} />

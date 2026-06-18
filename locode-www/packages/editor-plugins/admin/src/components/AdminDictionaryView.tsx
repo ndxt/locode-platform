@@ -482,6 +482,7 @@ export function AdminDictionaryView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  disableListDelete = false,
   invokeHostAction,
   selectionMode = false,
   selectedCatalogIds = [],
@@ -1134,27 +1135,29 @@ export function AdminDictionaryView({
                       }}
                     />
                   </Tooltip>
-                  <Tooltip title={canDelete ? '删除字典' : '系统内置字典不允许删除'}>
-                    <span onClick={(event) => event.stopPropagation()}>
-                      <Popconfirm
-                        title={`删除字典（${catalog.catalogName || catalog.catalogCode || '未命名字典'}）？`}
-                        okText="删除"
-                        cancelText="取消"
-                        disabled={rowDisabled || !canDelete}
-                        onConfirm={(event) => {
-                          event?.stopPropagation();
-                          void deleteCatalog(catalog);
-                        }}
-                      >
-                        <Button
-                          size="small"
-                          className="admin-icon-button admin-icon-button--danger"
-                          icon={<Trash2 size={14} />}
+                  {!disableListDelete ? (
+                    <Tooltip title={canDelete ? '删除字典' : '系统内置字典不允许删除'}>
+                      <span onClick={(event) => event.stopPropagation()}>
+                        <Popconfirm
+                          title={`删除字典（${catalog.catalogName || catalog.catalogCode || '未命名字典'}）？`}
+                          okText="删除"
+                          cancelText="取消"
                           disabled={rowDisabled || !canDelete}
-                        />
-                      </Popconfirm>
-                    </span>
-                  </Tooltip>
+                          onConfirm={(event) => {
+                            event?.stopPropagation();
+                            void deleteCatalog(catalog);
+                          }}
+                        >
+                          <Button
+                            size="small"
+                            className="admin-icon-button admin-icon-button--danger"
+                            icon={<Trash2 size={14} />}
+                            disabled={rowDisabled || !canDelete}
+                          />
+                        </Popconfirm>
+                      </span>
+                    </Tooltip>
+                  ) : null}
                 </>
               )}
             </span>
@@ -1171,6 +1174,7 @@ export function AdminDictionaryView({
       saveCatalog,
       startEditCatalog,
       updateCatalogDraft,
+      disableListDelete,
     ],
   );
 
