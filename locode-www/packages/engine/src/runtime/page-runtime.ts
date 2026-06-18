@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import type { ActionChain, ExpressionContext, MethodDef, PageSchema } from '@shenbi/schema';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PageRuntime } from '../types/contracts';
@@ -140,7 +141,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       computed: computedRef.current,
       ds: toExpressionDataSources(dsStateRef.current),
       refs: refsRef.current,
-      utils: {},
+      utils: { dayjs },
       ...extra,
     }),
     [getMethodExpressionContext],

@@ -1518,6 +1518,20 @@ function validateBrowserOnlyExcelDownloads(filePath, doc) {
   }
 }
 
+function validateDateExpressionUsage(filePath, doc) {
+  const bareDayjsPattern = /(^|[^.$\w])dayjs\s*\(/;
+
+  visit(doc, (item) => {
+    for (const [key, value] of Object.entries(item)) {
+      if (typeof value !== 'string') continue;
+      if (!bareDayjsPattern.test(value)) continue;
+      errors.push(
+        `${filePath}: expression field "${key}" uses bare dayjs(); use utils.dayjs(...) in page JSON expressions`,
+      );
+    }
+  });
+}
+
 function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   if (!isObject(doc)) {
     errors.push(`${filePath}: page must be a JSON object`);
@@ -1542,6 +1556,7 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateSelectUsage(filePath, doc);
   validateTextAreaUsage(filePath, doc);
   validateButtonIconUsage(filePath, doc);
+  validateDateExpressionUsage(filePath, doc);
   validateFormItemRuleDuplicates(filePath, doc);
   validateUnsupportedActionTypes(filePath, doc);
   validateBrowserOnlyExcelDownloads(filePath, doc);

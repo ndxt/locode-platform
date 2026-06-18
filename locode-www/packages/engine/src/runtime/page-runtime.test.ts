@@ -110,6 +110,21 @@ describe('runtime/page-runtime', () => {
     await harness.unmount();
   });
 
+  it('utils.dayjs 会暴露到表达式上下文', async () => {
+    const page: PageSchema = {
+      body: { component: 'Container' },
+    };
+
+    const harness = renderPageRuntimeHook(page);
+
+    await harness.mount();
+    const context = harness.getLatest().getContext();
+
+    expect(context.utils.dayjs('2026-06-18').format('YYYY-MM-DD')).toBe('2026-06-18');
+
+    await harness.unmount();
+  });
+
   it('methods 会作为返回 Promise 的函数暴露到表达式上下文', async () => {
     const page: PageSchema = {
       body: { component: 'Container' },

@@ -33,3 +33,8 @@ Source: `packages/schema/contracts/page`
 
 - type: `none`
 
+## Date Values
+
+- Use `utils.dayjs()` for default or echoed DatePicker values in expressions.
+- Do not generate bare `dayjs()`; the page runtime exposes date helpers under `utils`.
+

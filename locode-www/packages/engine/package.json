@@ -16,7 +16,8 @@
     "perf": "node ./node_modules/vitest/vitest.mjs run --config vitest.perf.config.ts"
   },
   "dependencies": {
-    "@shenbi/schema": "workspace:*"
+    "@shenbi/schema": "workspace:*",
+    "dayjs": "^1.11.19"
   },
   "peerDependencies": {
     "react": "^19.0.0",
