@@ -1377,8 +1377,11 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return [];
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/power/topUnitRole/${p.topUnit ?? ''}`, {
-        query: p as Record<string, unknown>,
+      const topUnit = databaseHostTopUnit || String(p.topUnit ?? '');
+      const query = { ...p };
+      delete query.topUnit;
+      return locodeDatabaseApiClient.request(`/sys/power/topUnitRole/${topUnit}`, {
+        query,
       });
     },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {

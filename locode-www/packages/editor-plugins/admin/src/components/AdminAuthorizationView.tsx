@@ -142,18 +142,22 @@ function readTreeKey(value: unknown, fallback: string): string {
 
 function normalizePermissionTree(value: unknown): AdminAuthorizationPowerNode[] {
   const rows = extractRows(value);
+  const collectPermissionChildren = (node: Record<string, unknown>): Record<string, unknown>[] => {
+    const nextChildren: Record<string, unknown>[] = [];
+    for (const key of ['modules', 'children', 'optApis']) {
+      const items = node[key];
+      if (Array.isArray(items)) {
+        nextChildren.push(...items.filter(isRecord));
+      }
+    }
+    return nextChildren;
+  };
   const walk = (
     nodes: Record<string, unknown>[],
     parentKey: string,
   ): AdminAuthorizationPowerNode[] =>
     nodes.map((node, index) => {
-      const children = Array.isArray(node.modules)
-        ? (node.modules as Record<string, unknown>[])
-        : Array.isArray(node.optApis)
-          ? (node.optApis as Record<string, unknown>[])
-          : Array.isArray(node.children)
-            ? (node.children as Record<string, unknown>[])
-            : [];
+      const children = collectPermissionChildren(node);
       const key = readTreeKey(
         node.optApiId ?? node.moduleId ?? node.applicationId ?? node.key,
         `${parentKey}-${index}`,
