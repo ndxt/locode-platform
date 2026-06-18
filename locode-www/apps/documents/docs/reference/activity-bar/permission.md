@@ -1,8 +1,8 @@
 # 权限管理
 
-左侧活动栏 `permission` 入口打开权限中心主面板。
+左侧活动栏 `permission` 入口打开权限管理主面板。
 
-![权限中心](/screenshots/data-permission/permission-center.png)
+![权限管理](/screenshots/data-permission/permission-center.png)
 
 ## 对应能力
 

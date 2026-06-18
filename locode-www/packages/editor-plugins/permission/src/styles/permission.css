@@ -1518,7 +1518,7 @@
   border-bottom: 1px solid var(--border-ide);
   padding: 10px 14px;
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(300px, auto) auto;
+  grid-template-columns: minmax(220px, 1fr) minmax(300px, auto);
   align-items: center;
   gap: 14px;
 }
@@ -1542,16 +1542,10 @@
   line-height: 18px;
 }
 
-.permission-grant-header__meta,
-.permission-grant-header__actions {
+.permission-grant-header__meta {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-}
-
-.permission-grant-header__actions {
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .permission-grant-role-filter {

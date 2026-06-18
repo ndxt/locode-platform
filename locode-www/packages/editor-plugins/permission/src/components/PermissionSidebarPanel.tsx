@@ -29,7 +29,7 @@ const NAVIGATION_ITEMS: PermissionNavigationItem[] = [
   },
   {
     id: 'permission.grant',
-    label: '权限管理',
+    label: '授权管理',
     description: '角色与资源授权矩阵',
     icon: SquareCheck,
   },
@@ -38,7 +38,7 @@ const NAVIGATION_ITEMS: PermissionNavigationItem[] = [
 const VIEW_LABELS: Record<PermissionCenterViewId, string> = {
   'permission.menu': '菜单配置',
   'permission.role': '角色管理',
-  'permission.grant': '权限管理',
+  'permission.grant': '授权管理',
 };
 
 export function PermissionSidebarPanel({ context }: PermissionSidebarPanelProps) {
@@ -79,12 +79,12 @@ export function PermissionSidebarPanel({ context }: PermissionSidebarPanelProps)
           <ShieldCheck size={18} />
         </div>
         <div>
-          <div className="permission-sidebar__brand-title">权限中心</div>
+          <div className="permission-sidebar__brand-title">权限管理</div>
           <div className="permission-sidebar__brand-subtitle">后台资源访问控制</div>
         </div>
       </div>
 
-      <nav className="permission-sidebar__nav" aria-label="权限中心">
+      <nav className="permission-sidebar__nav" aria-label="权限管理">
         {NAVIGATION_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeViewId === item.id;

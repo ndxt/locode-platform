@@ -14,7 +14,7 @@ export function PermissionPlaceholderView({
 }: PermissionPlaceholderViewProps) {
   return (
     <section className="permission-page permission-placeholder">
-      <div className="permission-page__breadcrumb">系统设置 / 权限中心 / {title}</div>
+      <div className="permission-page__breadcrumb">系统设置 / 权限管理 / {title}</div>
       <div className="permission-placeholder__body">
         <div className="permission-placeholder__icon">
           <Icon size={28} />

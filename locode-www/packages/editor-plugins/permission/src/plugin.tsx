@@ -81,7 +81,7 @@ export const permissionPlugin = defineEditorPlugin({
     primaryPanels: [
       {
         id: 'permission',
-        label: '权限中心',
+        label: '权限管理',
         render: (context) => <PermissionSidebarPanel context={context} />,
       },
     ],
@@ -115,7 +115,7 @@ export const permissionPlugin = defineEditorPlugin({
       {
         id: 'permission.grant',
         order: 30,
-        label: '权限管理',
+        label: '授权管理',
         icon: SquareCheck,
         render: (context) => <PermissionGrantMatrixView context={context} />,
       },
