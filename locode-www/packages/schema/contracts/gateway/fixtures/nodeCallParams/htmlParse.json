@@ -1,0 +1,29 @@
+{
+  "htmlParse": "html文件解析：按CSS或XPath选择器，从HTML字符串/文件中抽取结构化数据列表",
+  "callParams": {
+    "htmlType": "string|file,HTML来源类型,默认string",
+    "htmlString": {
+      "__type__": "variable",
+      "value": "数据集名(通常是http节点respondType=string的输出)"
+    },
+    "htmlFile": {
+      "__type__": "fileId",
+      "value": "文件ID"
+    },
+    "itemSelector": "列表项选择器,匹配多个item每个抽一条记录;留空则整篇文档抽一条",
+    "extractType": "css|xpath,选择器语法,默认css",
+    "fields": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "输出字段名",
+          "selector": "CSS或XPath选择器",
+          "type": "text|html|outerHtml|attr",
+          "attr": "type=attr时的属性名,如href"
+        }
+      ]
+    },
+    "nextPageSelector": "可选,下一页元素选择器,配合cycle实现翻页;提取到的下一页URL存入数据集 {nodeId}__nextPage",
+    "nextPageAttr": "可选,下一页链接属性名,默认href"
+  }
+}

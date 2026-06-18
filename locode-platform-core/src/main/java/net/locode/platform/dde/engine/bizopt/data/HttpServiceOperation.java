@@ -18,7 +18,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.service.FileManager;
-import net.locode.platform.framework.common.HttpReceiveJSON;
+import net.locode.platform.framework.common.HttpRespondData;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -62,8 +62,11 @@ public class HttpServiceOperation implements BizOperation {
      * method : "get | post | put | delete，默认post",
      * url : "不是完整的 http(s):// url，是相对于服务 url 后面的 相对url",
      * timeOut :"超时设置：数字，单位 毫秒",
-     * autoUnpack: "true|false, 是否自动解包返回数据，只有返回值为 code、message、data结构时才有效，默认false",
-     * returnAsFile : "true|false, 是否返回文件",
+     * respondType : "响应处理方式: json | string | innerJson | file, 默认json",
+     *               json —— 解析为JSON对象/数组, 不做 {code,message,data} 解包,
+     *               string —— 保留响应原始字符串(HTML/纯文本), 可用于 htmlParse 解析,
+     *               innerJson —— 解析为JSON并自动解包 {code,message,data}(Locode平台标准结构),
+     *               file —— 将响应作为文件返回,
      * --- 下面是 通用参数"：
      * inheritParameter : "true|false, 是否继承参数",
      * parameters : {
@@ -207,13 +210,11 @@ public class HttpServiceOperation implements BizOperation {
             requestParams = CollectionsOpt.unionTwoMap(requestParams,
                     CollectionsOpt.objectToMap(dataOptContext.getStackData(ConstantValue.REQUEST_PARAMS_TAG)));
         }
-        // 添加url中的参数 __request_params
-        // requestParams.putAll(CollectionsOpt.objectToMap(bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG)));
         //请求方式
         String method = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "method", "post").toLowerCase();
-        boolean autoUnpack = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"autoUnpack", false);
-        boolean returnAsFile = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"returnAsFile", false);
-        HttpReceiveJSON receiveJson = null;
+        // respondType 响应处理方式；兼容旧字段 autoUnpack/returnAsFile
+        String respondType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "respondType", "json");
+        HttpRespondData respond = null;
         switch (method) {
             case "post":
             case "put":
@@ -227,12 +228,12 @@ public class HttpServiceOperation implements BizOperation {
                         HttpPut httpPut = new HttpPut(UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams));
                         httpPut.setHeader("Content-Type", "multipart/form-data; boundary=" + HttpExecutor.BOUNDARY);
                         httpPut.setEntity(builder.build());
-                        receiveJson = stringToReceiveJson(HttpExecutor.httpExecute(httpExecutorContext, httpPut), autoUnpack);
+                        respond = stringToRespondData(HttpExecutor.httpExecute(httpExecutorContext, httpPut), respondType);
                     } else {
                         HttpPost httpPost = new HttpPost(UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams));
                         httpPost.setHeader("Content-Type", "multipart/form-data; boundary=" + HttpExecutor.BOUNDARY);
                         httpPost.setEntity(builder.build());
-                        receiveJson = stringToReceiveJson(HttpExecutor.httpExecute(httpExecutorContext, httpPost), autoUnpack);
+                        respond = stringToRespondData(HttpExecutor.httpExecute(httpExecutorContext, httpPost), respondType);
                     }
                 } else if (ConstantValue.FILE_REQUEST_TYPE.equals(bodyType)) { // 发送文件（附件）的请求
                     FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
@@ -245,13 +246,13 @@ public class HttpServiceOperation implements BizOperation {
                     try (InputStream fileIS = fileInfo.getFileInputStream()) {
                         if (fileIS != null) {
                             if("put".equals(method)){
-                                receiveJson = stringToReceiveJson(HttpExecutor.inputStreamUploadPut(httpExecutorContext,
+                                respond = stringToRespondData(HttpExecutor.inputStreamUploadPut(httpExecutorContext,
                                         UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
-                                        "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), autoUnpack);
+                                        "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), respondType);
                             } else {
-                                receiveJson = stringToReceiveJson(HttpExecutor.inputStreamUpload(httpExecutorContext,
+                                respond = stringToRespondData(HttpExecutor.inputStreamUpload(httpExecutorContext,
                                         UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
-                                        "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), autoUnpack);
+                                        "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), respondType);
                             }
                         }
                     }
@@ -260,69 +261,69 @@ public class HttpServiceOperation implements BizOperation {
                     if("put".equals(method)){
                         if (ConstantValue.FORM_REQUEST_TYPE.equals(bodyType)) {
                             saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, requestBody);
-                            receiveJson = stringToReceiveJson(HttpExecutor.formPut(httpExecutorContext,
-                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody), autoUnpack);
+                            respond = stringToRespondData(HttpExecutor.formPut(httpExecutorContext,
+                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody), respondType);
                         } else if (ConstantValue.SOAP_REQUEST_TYPE.equals(bodyType)) {
                             // WEB SERVICE 请求， 对返回的内容进行 处理
                             String xmlEntity = buildSoapXml(soapNameSpace, transUrl, requestBody, requestParams);
                             saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, null, xmlEntity);
-                            receiveJson = HttpReceiveJSON.dataOf(XMLObject.xmlStringToObject(
+                            respond = HttpRespondData.dataOf(XMLObject.xmlStringToObject(
                                     HttpExecutor.xmlPut(httpExecutorContext, requestServerAddress, xmlEntity)));
                         } else {
                             saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, requestBody);
-                            receiveJson = stringToReceiveJson(HttpExecutor.jsonPut(httpExecutorContext,
-                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody), autoUnpack);
+                            respond = stringToRespondData(HttpExecutor.jsonPut(httpExecutorContext,
+                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody), respondType);
                         }
                     } else {
                         if (ConstantValue.FORM_REQUEST_TYPE.equals(bodyType)) {
                             saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, requestBody);
-                            receiveJson = stringToReceiveJson(HttpExecutor.formPost(httpExecutorContext,
-                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody, false), autoUnpack);
+                            respond = stringToRespondData(HttpExecutor.formPost(httpExecutorContext,
+                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody, false), respondType);
                         } else if (ConstantValue.SOAP_REQUEST_TYPE.equals(bodyType)) {
                             // WEB SERVICE 请求， 对返回的内容进行 处理
                             String xmlEntity = buildSoapXml(soapNameSpace, transUrl, requestBody, requestParams);
                             saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, null, xmlEntity);
-                            receiveJson = HttpReceiveJSON.dataOf(XMLObject.xmlStringToObject(
+                            respond = HttpRespondData.dataOf(XMLObject.xmlStringToObject(
                                     HttpExecutor.xmlPost(httpExecutorContext, requestServerAddress, xmlEntity)));
                         } else {
                             saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, requestBody);
-                            receiveJson = stringToReceiveJson(HttpExecutor.jsonPost(httpExecutorContext,
-                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody, false), autoUnpack);
+                            respond = stringToRespondData(HttpExecutor.jsonPost(httpExecutorContext,
+                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), requestBody, false), respondType);
                         }
                     }
                 }
                 break;
             case "get":
                 saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, null);
-                if(returnAsFile){
+                if("file".equals(respondType)){
                     FileDataSet fileDataSet = fetchFileDataSetByUrl(httpExecutorContext, requestServerAddress, requestParams);
                     bizModel.putDataSet(bizOptNode.getId(), fileDataSet);
                     return BizOptUtil.createResponseSuccessData(1);
                 }
-                receiveJson = stringToReceiveJson(HttpExecutor.simpleGet(httpExecutorContext, requestServerAddress, requestParams), autoUnpack);
-                if (receiveJson.getCode() != ResponseData.RESULT_OK && receiveJson.getCode() != ResponseData.HTTP_OK) {
-                    return BizOptUtil.createResponseData(0, 1, receiveJson.getCode(), receiveJson.getMessage());
+                respond = stringToRespondData(HttpExecutor.simpleGet(httpExecutorContext, requestServerAddress, requestParams), respondType);
+                if (respond.getCode() != ResponseData.RESULT_OK && respond.getCode() != ResponseData.HTTP_OK) {
+                    return BizOptUtil.createResponseData(0, 1, respond.getCode(), respond.getMessage());
                 }
                 break;
             case "delete":
                 saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, null);
-                receiveJson = stringToReceiveJson(HttpExecutor.simpleDelete(httpExecutorContext, requestServerAddress, requestParams), autoUnpack);
+                respond = stringToRespondData(HttpExecutor.simpleDelete(httpExecutorContext, requestServerAddress, requestParams), respondType);
                 break;
             default:
                 return BizOptUtil.createResponseData(0, 1, 500,
                         messageSource.getMessage("dde.611.invalid_request", null, dataOptContext.getLocale()));
         }
-        if (receiveJson != null) {
+        if (respond != null) {
             Object dataSet;
-            if(receiveJson.getData() == null){
-                dataSet = receiveJson.toResponseData();
+            if(respond.getData() == null){
+                dataSet = respond.toResponseData();
             } else{
-                dataSet = receiveJson.getData();
+                dataSet = respond.getData();
             }
 
             bizModel.putDataSet(bizOptNode.getId(), dataSet);
-            if(autoUnpack) {
-                return BizOptUtil.createResponseData(1, 0, receiveJson.getCode(), receiveJson.getMessage());
+            if("innerJson".equals(respondType)) {
+                return BizOptUtil.createResponseData(1, 0, respond.getCode(), respond.getMessage());
             } else {
                 return BizOptUtil.createResponseSuccessData(1);
             }
@@ -353,12 +354,17 @@ public class HttpServiceOperation implements BizOperation {
         }
     }
 
-    private HttpReceiveJSON stringToReceiveJson(String jsonStr, boolean unpacked){
-        if(unpacked){
-            return HttpReceiveJSON.valueOfJson(jsonStr);
-        }else{
-            return HttpReceiveJSON.dataOfJson(jsonStr);
+    private HttpRespondData stringToRespondData(String jsonStr, String respondType){
+        // string：保留响应原始字符串（HTML/纯文本），不做 JSON 解析
+        if ("string".equals(respondType)) {
+            return HttpRespondData.stringOfJson(jsonStr);
         }
+        // innerJson：解析为 JSON 并自动解包 {code,message,data}
+        if ("innerJson".equals(respondType)) {
+            return HttpRespondData.valueOfJson(jsonStr);
+        }
+        // json（默认）：解析为 JSON，不解包
+        return HttpRespondData.dataOfJson(jsonStr);
     }
 
     private String buildSoapXml(String soapNameSpace, String actionName, Object requestBody, Map<String, Object> requestParams){

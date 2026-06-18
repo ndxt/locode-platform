@@ -17,7 +17,7 @@ import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.file.service.FileManager;
-import net.locode.platform.framework.common.HttpReceiveJSON;
+import net.locode.platform.framework.common.HttpRespondData;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
@@ -260,7 +260,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         //返回异常信息
         if (RETURN_RESULT_ERROR.equals(resultType)) {
             Object returnData = OptNodeParamUtil.getParam(stepNode, varTrains, "returnData");
-            HttpReceiveJSON json = HttpReceiveJSON.valueOf(returnData);
+            HttpRespondData json = HttpRespondData.valueOf(returnData);
             ResponseData response = json.toResponseData();
             if (response.getCode() >= 400 && (ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
                     (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()

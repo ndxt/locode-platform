@@ -23,6 +23,10 @@ public class ALogicOperationRegister {
     @Qualifier("signatureVerifyOperation")
     protected SignatureVerifyOperation signatureVerifyOperation;
 
+    @Autowired
+    @Qualifier("htmlParseOperation")
+    protected HtmlParseOperation htmlParseOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("map", new MapDataOperation());
@@ -47,5 +51,6 @@ public class ALogicOperationRegister {
         bizOptFlow.registerOperation("encrypt", new EncryptOperation());
         bizOptFlow.registerOperation("decipher", new DecipherOperation());
         bizOptFlow.registerOperation("signature", signatureVerifyOperation);
+        bizOptFlow.registerOperation("htmlParse", htmlParseOperation);
     }
 }

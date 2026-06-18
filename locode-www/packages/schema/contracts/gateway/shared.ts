@@ -64,6 +64,7 @@ export type GatewayComponentType =
   | 'Gateway.Encrypt'
   | 'Gateway.Decipher'
   | 'Gateway.Signature'
+  | 'Gateway.HtmlParse'
   // ES / Redis
   | 'Gateway.EsQuery'
   | 'Gateway.EsWrite'
