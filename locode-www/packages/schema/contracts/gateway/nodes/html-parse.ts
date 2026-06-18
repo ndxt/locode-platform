@@ -33,14 +33,6 @@ export const htmlParseProps: ContractProps = [
   ),
   propEntry('itemSelector', textProp('列表项选择器,匹配多个item每个抽一条;留空则整篇抽一条')),
   propEntry(
-    'extractType',
-    enumProp(
-      '选择器语法:css|xpath,默认css',
-      [enumOption('css', 'CSS'), enumOption('xpath', 'XPath')],
-      { default: 'css', setter: 'enum' },
-    ),
-  ),
-  propEntry(
     'fields',
     objectListProp(
       '字段抽取规则列表',

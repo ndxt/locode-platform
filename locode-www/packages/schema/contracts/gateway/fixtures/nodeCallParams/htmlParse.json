@@ -11,7 +11,6 @@
       "value": "文件ID"
     },
     "itemSelector": "列表项选择器,匹配多个item每个抽一条记录;留空则整篇文档抽一条",
-    "extractType": "css|xpath,选择器语法,默认css",
     "fields": {
       "__type__": "list-as-map",
       "value": [
