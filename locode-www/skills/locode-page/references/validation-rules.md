@@ -77,6 +77,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
   String icon names such as `"PlusOutlined"` are invalid because they render as text.
 - DatePicker default values and edit echoes must use `utils.dayjs(...)` in expressions. Bare
   `dayjs(...)` is invalid because the runtime exposes date helpers under `utils`.
+- DatePicker values submitted to Gateway APIs must be formatted to strings that match the backend
+  contract, for example `YYYY-MM-DD`; do not send raw Dayjs values to SQL date parameters.
 - Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
 - A `Form.Item.rules` custom validator must not reject the same empty value already handled by a
   required rule unless `validateFirst: true` is intentionally set.

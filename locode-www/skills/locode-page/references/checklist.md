@@ -64,6 +64,8 @@ Use this checklist before finalizing page JSON.
 - Simple required fields use `Form.Item.props.required: true`; runtime converts it to AntD required validation unless explicit `rules` are present.
 - DatePicker default values and edit echoes use `utils.dayjs(...)`; no page expression contains bare
   `dayjs(...)`.
+- DatePicker values sent to Gateway APIs are formatted strings such as `YYYY-MM-DD` or
+  `YYYY-MM-DD HH:mm:ss`; raw Dayjs values are not passed to SQL date parameters.
 - Desktop text areas use `Input.TextArea`; no desktop page contains standalone
   `component: "TextArea"`.
 - Button icons use `props.icon` as an `Icon` SchemaNode with its own `id`; no button uses a string

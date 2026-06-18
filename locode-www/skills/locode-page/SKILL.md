@@ -88,6 +88,9 @@ document ids in model text.
   reserve `rules` for complex validation.
 - DatePicker default values and edit echoes use `utils.dayjs(...)` in expressions. Do not generate
   bare `dayjs(...)`; the page runtime exposes date helpers under `utils`.
+- DatePicker values sent to Gateway APIs must be formatted before submission, for example
+  `value.format('YYYY-MM-DD')`. Do not send raw Dayjs values when the API SQL uses
+  `TO_DATE(:date, 'YYYY-MM-DD')`; JSON serialization turns them into ISO timestamps.
 - Desktop page text areas use `component: "Input.TextArea"`. Do not use standalone
   `component: "TextArea"` in desktop pages; standalone `TextArea` is a mobile contract.
 - `Button.props.icon` must be a SchemaNode, normally
