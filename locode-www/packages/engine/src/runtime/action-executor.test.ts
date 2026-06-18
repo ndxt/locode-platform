@@ -1752,6 +1752,146 @@ describe('runtime/action-executor', () => {
     expect(open).toHaveBeenCalledWith('/file.txt', '_blank');
   });
 
+  it('downloadGateway 会通过宿主下载器下载 Gateway 文件', async () => {
+    const dispatch = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const gatewayDownloader = vi.fn().mockResolvedValue({
+      url: '/download/use-query.xlsx',
+      filename: '空白证使用情况统计.xlsx',
+      status: 200,
+    });
+
+    await executeActions(
+      [
+        {
+          type: 'downloadGateway',
+          method: 'GET',
+          gatewayFileId: '{{state.gatewayFileId}}',
+          filename: '{{state.filename}}',
+          params: {
+            blankCertType: '{{state.blankCertType}}',
+          },
+          onSuccess: [{ type: 'setState', key: 'exported', value: true }],
+          onFinally: [{ type: 'setState', key: 'exporting', value: false }],
+        },
+      ],
+      createCtx({
+        gatewayFileId: 'gateway-export',
+        filename: '空白证使用情况统计.xlsx',
+        blankCertType: '1',
+      }),
+      dispatch,
+      createOptions({ gatewayDownloader }),
+    );
+
+    expect(gatewayDownloader).toHaveBeenCalledWith('gateway-export', {
+      method: 'GET',
+      path: '',
+      query: { blankCertType: '1' },
+      body: undefined,
+      params: {},
+      headers: {},
+      filename: '空白证使用情况统计.xlsx',
+    });
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenNthCalledWith(1, {
+      type: 'SET',
+      key: 'exported',
+      value: true,
+    });
+    expect(dispatch).toHaveBeenNthCalledWith(2, {
+      type: 'SET',
+      key: 'exporting',
+      value: false,
+    });
+  });
+
+  it('downloadGateway 使用 POST 时会把 data 作为请求体传给宿主下载器', async () => {
+    const dispatch = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    click.mockClear();
+    const gatewayDownloader = vi.fn().mockResolvedValue({
+      url: '/download/export.xlsx',
+      filename: '导出结果.xlsx',
+      status: 200,
+    });
+
+    await executeActions(
+      [
+        {
+          type: 'downloadGateway',
+          method: 'POST',
+          gatewayFileId: 'export-api',
+          filename: '导出结果.xlsx',
+          params: {
+            preview: '{{state.preview}}',
+          },
+          data: {
+            startDate: '{{state.filters.startDate}}',
+            endDate: '{{state.filters.endDate}}',
+            blankCertType: '{{state.filters.blankCertType}}',
+          },
+        },
+      ],
+      createCtx({
+        preview: '0',
+        filters: {
+          startDate: '2026-06-01',
+          endDate: '2026-06-17',
+          blankCertType: '1',
+        },
+      }),
+      dispatch,
+      createOptions({ gatewayDownloader }),
+    );
+
+    expect(gatewayDownloader).toHaveBeenCalledWith('export-api', {
+      method: 'POST',
+      path: '',
+      query: { preview: '0' },
+      body: {
+        startDate: '2026-06-01',
+        endDate: '2026-06-17',
+        blankCertType: '1',
+      },
+      params: {},
+      headers: {},
+      filename: '导出结果.xlsx',
+    });
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('downloadGateway 失败时执行 onError 和 onFinally', async () => {
+    const dispatch = vi.fn();
+    const gatewayDownloader = vi.fn().mockRejectedValue(new Error('导出失败'));
+
+    await executeActions(
+      [
+        {
+          type: 'downloadGateway',
+          gatewayFileId: 'gateway-export',
+          onError: [{ type: 'setState', key: 'errorMessage', value: '{{ error.message }}' }],
+          onFinally: [{ type: 'setState', key: 'exporting', value: false }],
+        },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({ gatewayDownloader }),
+    );
+
+    expect(dispatch).toHaveBeenNthCalledWith(1, {
+      type: 'SET',
+      key: 'errorMessage',
+      value: '导出失败',
+    });
+    expect(dispatch).toHaveBeenNthCalledWith(2, {
+      type: 'SET',
+      key: 'exporting',
+      value: false,
+    });
+  });
+
   it('resolveValue 可解析表达式、数组和对象', () => {
     const ctx = createCtx({ a: 1, b: 2 });
     expect(resolveValue('{{state.a + state.b}}', ctx)).toBe(3);

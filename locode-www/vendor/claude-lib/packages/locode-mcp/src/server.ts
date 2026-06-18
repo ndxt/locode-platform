@@ -11,6 +11,9 @@ import {
 import { LOCODE_ARTIFACT_TOOLS } from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
 
+const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
+const MCP_LIST_TOOLS_ACTIVITY_NAME = 'mcp__locode_tools__list';
+
 let envService: LocodeArtifactService | undefined;
 
 export function createLocodeMcpServer(service = getEnvService()): Server {
@@ -28,12 +31,19 @@ export function createLocodeMcpServer(service = getEnvService()): Server {
     },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: LOCODE_ARTIFACT_TOOLS,
-  }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    await recordMcpToolListActivity(service);
+    return {
+      tools: LOCODE_ARTIFACT_TOOLS,
+    };
+  });
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
+      await service.recordMcpHeartbeat({
+        source: 'stdio',
+        lastToolName: request.params.name,
+      });
       const result = await executeLocodeArtifactTool(
         service,
         request.params.name,
@@ -56,6 +66,18 @@ export function createLocodeMcpServer(service = getEnvService()): Server {
 export async function startStdioServer(service = getEnvService()): Promise<void> {
   const server = createLocodeMcpServer(service);
   await server.connect(new StdioServerTransport());
+  await service.recordMcpHeartbeat({ source: 'stdio' });
+  const heartbeatTimer = setInterval(() => {
+    void service.recordMcpHeartbeat({ source: 'stdio' });
+  }, MCP_HEARTBEAT_INTERVAL_MS);
+  heartbeatTimer.unref?.();
+}
+
+export async function recordMcpToolListActivity(service: LocodeArtifactService): Promise<void> {
+  await service.recordMcpHeartbeat({
+    source: 'stdio',
+    lastToolName: MCP_LIST_TOOLS_ACTIVITY_NAME,
+  });
 }
 
 function getEnvService(): LocodeArtifactService {

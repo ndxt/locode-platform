@@ -10,9 +10,9 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 变量， 数据集就用这个
+- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 变量， 数据集就用这个
 - `fileName`: string; setter=typedValue, valueKinds=template|constant - 文书文件名
-- `templateFile`: object; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable - 模版文件word模版文件.docx
+- `templateFile`: object; default={"**type**":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable - 模版文件word模版文件.docx
 - `toPdf`: boolean; default=false - true | false 文件是否转换为pdf
 - `pictures`: object; default={}; setter=mapTable, valueKinds=constant|template - 图片MAP
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
@@ -30,3 +30,39 @@ Source: `packages/schema/contracts/gateway`
 
 - `file`: 文件; any
 
+## Download Usage
+
+Use `report` for Word/formatted-document downloads. The node generates a file dataset, and the final
+`end` node must return that dataset as a file:
+
+```json
+{
+  "kind": "end",
+  "config": {
+    "resultType": "file",
+    "returnData": { "__type__": "variable", "value": "node_report" }
+  }
+}
+```
+
+Required report config:
+
+- `data`: object data for the Freemarker template. Prefer a `script` node to merge main record,
+  detail rows, totals, and display text into one object, then bind
+  `{ "__type__": "variable", "value": "node_script" }`.
+- `templateFile`: uploaded `.docx` template reference. Supported value kinds are `fileId`,
+  `filePath`, and `variable`. Example:
+  `{ "__type__": "filePath", "value": "P5r46zx8:blank-cert/templates/空白证书申领表.docx" }`.
+- `fileName`: output name without `.doc`, `.docx`, or `.pdf`; backend appends `.docx` when
+  `toPdf=false` and `.pdf` when `toPdf=true`.
+- `toPdf`: keep `false` unless the user explicitly requested PDF.
+
+When `report` is connected to `end`, use `sourceHandle: "file"` and `targetHandle: "result"`.
+`end.returnData.value` is the report node id, not `node_report.file`.
+
+## Anti-Patterns
+
+- Leaving `templateFile` blank.
+- Binding array rows directly to `data` when the Word template expects one main object.
+- Including a file extension in `fileName`.
+- Returning the report node through `resultType: "data"` or front-end JavaScript download code.

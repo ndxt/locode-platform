@@ -4,7 +4,8 @@ Use this checklist before finalizing page JSON.
 
 - Page has stable 8-character lowercase hex `id` and user-facing `name`.
 - New standard pages set top-level `viewport`: list/table pages use fixed `1200 × 800`; form/detail content pages use `mode: "content"` with `widthMode: "fill"` so the editor shows `100% × auto`.
-- Static `Model.props.fileId` and `callGateway.gatewayFileId` references use 8-character lowercase hex ids.
+- Static `Model.props.fileId`, `callGateway.gatewayFileId`, and `downloadGateway.gatewayFileId`
+  references use 8-character lowercase hex ids.
 - No page uses `component: "PageEmbed"`; embedded child pages use `Model`.
 - Page has `body` as an object or array.
 - Page root layout has appropriate padding: standard backend templates usually use `24`, compact embedded pages may use `0`, and minimal custom pages may use `8`.
@@ -20,7 +21,10 @@ Use this checklist before finalizing page JSON.
 - ActionChains do not use unsupported `{ "type": "return" }`; use `condition` branches or `throw` for failure paths.
 - Watchers are arrays, and each watcher uses a valid `watch`/`sourcePath` plus `methodName` or a non-empty `handler` array.
 - `callGateway` actions include `gatewayFileId`.
-- `callGateway` actions targeting POST/PUT/DELETE/PATCH APIs include the matching `method`; any action using `data` has an explicit method, usually `"POST"`.
+- `callGateway` actions targeting POST/PUT/DELETE/PATCH APIs include the matching `method`; any action using `data` has an explicit `"POST"` or `"PUT"` method. Use `params` instead of `data` for GET/DELETE.
+- File exports such as Excel download use `downloadGateway` against a Gateway file API; no page
+  generates browser-only data-uri/HTML-table Excel files.
+- `downloadGateway` sends query string filters in `params`; export filters that must be request body use `method: "POST"` or `"PUT"` plus `data`.
 - List page has `query` and table data state.
 - List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; it does not use `current` or `total`.
 - List page `state.sorter` uses `sort` and `order`; it does not use `field` as the persisted/query parameter name.

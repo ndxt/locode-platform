@@ -36,6 +36,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
   `meta.exitWhenError: true`. Use `false` only when continuing after node errors is intentional.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like
   `node_query.result` is invalid when `node_query` is a node id; use `node_query`.
+- Excel download APIs should use `excel-out` followed by `end.config.resultType: "file"` and
+  `end.config.returnData` pointing at the `excel-out` node id. If `sql-query.offlineFile=true` is
+  used for large exports, that `sql-query` node must also be returned through `resultType: "file"`.
+- Word/formatted-document download APIs should use `report` followed by
+  `end.config.resultType: "file"` and `end.config.returnData` pointing at the `report` node id.
+  `report.templateFile`, `report.data`, and extension-free `report.fileName` are required.
 - `script` nodes must include non-empty `config.scriptText` with a `runOpt(bizModel)` function.
   Do not generate legacy `config.code` or `config.variableName`; backend ignores them.
 - `query` and `update` metadata nodes must include a non-empty `config.tableId`. For brand-new
@@ -52,6 +58,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Legacy context aliases `request.query` and `request.body` are invalid; use `__request_params`
   and `__request_body`.
 - Legacy session alias `__session.*` is invalid; use `__session_user.*` or `__session_login.*`.
+- Backend current-user source is `__session_user`, a Java `UserInfo` object. Its display-name
+  field is `userName` / getter `getUserName()`. Generated JS `scriptText` that writes
+  operator/creator names should support Java bean getters, for example
+  `getBeanValue(sessionUser, "userName")`; relying only on `sessionUser.userName` is unsafe.
 - `session-data` nodes are not current-session readers. They must have explicit `config.optType`;
   when `config.optType` is `sessionData`, `config.sessionData` must be non-empty.
 - Metadata query filters use backend suffixes such as `_lk`, not `_like`; list queries should set
@@ -127,6 +137,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
   the failure into an actual error response before any write/deduct node.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
+- Prefer `excel-out` for business Excel exports that need Chinese headers; use
+  `sql-query.offlineFile=true` only for large raw SQL exports.
+- Prefer `report` for Word/formatted-document downloads. Do not generate front-end Word downloads
+  when a Gateway file download API is requested.
 
 ## Known Limits
 

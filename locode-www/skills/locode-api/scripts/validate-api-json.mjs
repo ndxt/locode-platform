@@ -53,6 +53,10 @@ const SQL_CAMEL_RESULT_ALIAS_PATTERN = /\bas\s+([A-Za-z_][A-Za-z0-9]*[A-Z][A-Za-
 const DIRECT_CONTEXT_TEMPLATE_PATTERN =
   /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__session_user|__session_login|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
 const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
+const SCRIPT_SESSION_USER_PATTERN = /\b__session_user\b/;
+const SCRIPT_DIRECT_SESSION_USER_NAME_PATTERN = /\b(?:sessionUser|currentUser|userSession|loginUser)\s*\.\s*userName\b/;
+const SCRIPT_SESSION_USER_NAME_SAFE_PATTERN =
+  /\bgetUserName\s*\(|\bgetBeanValue\s*\([^)]*['"]userName['"]/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -194,6 +198,32 @@ function hasNonEmptyConfigValue(value) {
     return Object.keys(value).length > 0;
   }
   return true;
+}
+
+function hasNonEmptyMapConfig(value) {
+  if (!isObject(value)) return false;
+  if (value.__type__ === 'list-as-map') {
+    return (
+      Array.isArray(value.value) &&
+      value.value.some(
+        (item) =>
+          isObject(item) &&
+          typeof item.key === 'string' &&
+          item.key.trim() &&
+          hasNonEmptyConfigValue(
+            Object.prototype.hasOwnProperty.call(item, 'value') ? item.value : item.template,
+          ),
+      )
+    );
+  }
+  return Object.entries(value).some(
+    ([key, nested]) =>
+      key !== '__type__' &&
+      key !== 'value' &&
+      typeof key === 'string' &&
+      key.trim() &&
+      hasNonEmptyConfigValue(nested),
+  );
 }
 
 function stringifyValue(value) {
@@ -505,6 +535,14 @@ function getSqlQueryResultShape(node) {
   return 'array';
 }
 
+function isOfflineSqlFileNode(node) {
+  return isObject(node) && node.kind === 'sql-query' && getSqlQueryResultShape(node) === 'file';
+}
+
+function isFileProducingNode(node) {
+  return isObject(node) && (node.kind === 'excel-out' || node.kind === 'report' || isOfflineSqlFileNode(node));
+}
+
 function buildSqlQueryResultShapes(nodes) {
   const resultShapes = new Map();
   for (const node of nodes) {
@@ -512,6 +550,140 @@ function buildSqlQueryResultShapes(nodes) {
     resultShapes.set(node.id, getSqlQueryResultShape(node));
   }
   return resultShapes;
+}
+
+function validateExcelOutConfig(filePath, node) {
+  if (!isObject(node.config)) {
+    errors.push(`${filePath}: excel-out node ${node.id} must include config`);
+    return;
+  }
+  const config = node.config;
+  const optType = unwrapStringConfig(config.optType);
+  const fileName = unwrapStringConfig(config.fileName);
+
+  if (!hasNonEmptyConfigValue(config.data)) {
+    errors.push(`${filePath}: excel-out node ${node.id} must bind config.data to an array dataset`);
+  }
+  if (!optType) {
+    errors.push(`${filePath}: excel-out node ${node.id} must set config.optType, usually "blank"`);
+  } else if (!['blank', 'append', 'template', 'jxls'].includes(optType)) {
+    errors.push(
+      `${filePath}: excel-out node ${node.id} config.optType "${optType}" is invalid; expected blank, append, template, or jxls`,
+    );
+  }
+  if (optType !== 'append' && !hasNonEmptyConfigValue(config.fileName)) {
+    errors.push(`${filePath}: excel-out node ${node.id} must set config.fileName`);
+  }
+  if (fileName.toLowerCase().includes('.xls') && !fileName.toLowerCase().includes('.xlsx')) {
+    errors.push(
+      `${filePath}: excel-out node ${node.id} config.fileName should not force .xls; backend writes .xlsx and appends the extension automatically`,
+    );
+  }
+  if (optType === 'append' && !hasNonEmptyConfigValue(config.excelFile)) {
+    errors.push(`${filePath}: excel-out node ${node.id} with optType=append must set config.excelFile`);
+  }
+  if ((optType === 'template' || optType === 'jxls') && !hasNonEmptyConfigValue(config.templateFile)) {
+    errors.push(
+      `${filePath}: excel-out node ${node.id} with optType=${optType} must set config.templateFile`,
+    );
+  }
+  if (optType !== 'jxls' && !hasNonEmptyMapConfig(config.columnFieldMap)) {
+    errors.push(
+      `${filePath}: excel-out node ${node.id} should set config.columnFieldMap, mapping Excel headers to upstream dataset fields`,
+    );
+  }
+  if (unwrapStringConfig(config.sheetName) === 'Sheet1"') {
+    errors.push(`${filePath}: excel-out node ${node.id} sheetName default should be "Sheet1"`);
+  }
+}
+
+function validateReportConfig(filePath, node) {
+  if (!isObject(node.config)) {
+    errors.push(`${filePath}: report node ${node.id} must include config`);
+    return;
+  }
+
+  const config = node.config;
+  const fileName = unwrapStringConfig(config.fileName);
+  const templateFile = config.templateFile;
+
+  if (!hasNonEmptyConfigValue(config.data)) {
+    errors.push(`${filePath}: report node ${node.id} must bind config.data to a report data object`);
+  }
+  if (!hasNonEmptyConfigValue(config.templateFile)) {
+    errors.push(`${filePath}: report node ${node.id} must set config.templateFile`);
+  } else if (isObject(templateFile) && templateFile.__type__) {
+    if (!['fileId', 'filePath', 'variable'].includes(templateFile.__type__)) {
+      errors.push(
+        `${filePath}: report node ${node.id} config.templateFile type "${templateFile.__type__}" is invalid; expected fileId, filePath, or variable`,
+      );
+    }
+  } else if (
+    isObject(templateFile) &&
+    !hasNonEmptyConfigValue(templateFile.fileId) &&
+    !hasNonEmptyConfigValue(templateFile.filePath)
+  ) {
+    errors.push(
+      `${filePath}: report node ${node.id} config.templateFile object must use __type__ fileId/filePath/variable or include fileId/filePath`,
+    );
+  }
+  if (!hasNonEmptyConfigValue(config.fileName)) {
+    errors.push(`${filePath}: report node ${node.id} must set config.fileName`);
+  }
+  if (/\.(docx?|pdf)$/i.test(fileName)) {
+    errors.push(
+      `${filePath}: report node ${node.id} config.fileName should omit .doc/.docx/.pdf; backend appends the extension automatically`,
+    );
+  }
+}
+
+function validateFileReturnConfig(filePath, doc, nodesById) {
+  for (const node of doc.nodes) {
+    if (node.kind !== 'end' || !isObject(node.config)) continue;
+    const resultType = unwrapStringConfig(node.config.resultType || node.config.resultOptions);
+    const returnRef = unwrapVariableReference(node.config.returnData);
+    const referencedNode = nodesById.get(returnRef);
+    const returnsKnownFile = isFileProducingNode(referencedNode);
+
+    if (returnsKnownFile && resultType !== 'file') {
+      errors.push(
+        `${filePath}: end node ${node.id} returns file-producing node ${returnRef}; set config.resultType to "file"`,
+      );
+    }
+
+    if (resultType !== 'file') continue;
+    if (!returnRef) {
+      errors.push(`${filePath}: end node ${node.id} with resultType=file must set returnData`);
+      continue;
+    }
+    if (!referencedNode && returnRef.includes('.')) {
+      const referencedNodeId = returnRef.slice(0, returnRef.indexOf('.'));
+      if (nodesById.has(referencedNodeId)) {
+        errors.push(
+          `${filePath}: end node ${node.id} file returnData should use upstream node id "${referencedNodeId}", not "${returnRef}"`,
+        );
+      }
+      continue;
+    }
+    if (referencedNode?.kind === 'sql-query' && !isOfflineSqlFileNode(referencedNode)) {
+      errors.push(
+        `${filePath}: end node ${node.id} has resultType=file but sql-query node ${returnRef} is not offlineFile=true`,
+      );
+    }
+  }
+
+  for (const edge of doc.edges) {
+    const sourceNode = nodesById.get(edge.source);
+    const targetNode = nodesById.get(edge.target);
+    if (!sourceNode || targetNode?.kind !== 'end') continue;
+    if (!isFileProducingNode(sourceNode)) continue;
+    const resultType = unwrapStringConfig(targetNode.config?.resultType || targetNode.config?.resultOptions);
+    if (resultType !== 'file') {
+      errors.push(
+        `${filePath}: edge ${edge.id ?? '<unknown>'} connects ${sourceNode.kind} file output to end node ${targetNode.id}; set end.config.resultType to "file"`,
+      );
+    }
+  }
 }
 
 function validateSqlRunConfig(filePath, node) {
@@ -754,6 +926,15 @@ function validateScriptConfig(filePath, node) {
   if (!SCRIPT_RUNOPT_PATTERN.test(config.scriptText)) {
     errors.push(
       `${filePath}: script node ${node.id} scriptText must define runOpt(bizModel); backend calls runOpt, not top-level return statements`,
+    );
+  }
+  if (
+    SCRIPT_SESSION_USER_PATTERN.test(config.scriptText) &&
+    SCRIPT_DIRECT_SESSION_USER_NAME_PATTERN.test(config.scriptText) &&
+    !SCRIPT_SESSION_USER_NAME_SAFE_PATTERN.test(config.scriptText)
+  ) {
+    errors.push(
+      `${filePath}: script node ${node.id} reads __session_user with direct .userName; backend provides a Java UserInfo bean, so use getUserName() or getBeanValue(sessionUser, "userName")`,
     );
   }
 
@@ -1046,6 +1227,8 @@ function validateApi(filePath, doc) {
     if (node.kind === 'update') validateMetadataUpdateConfig(filePath, node);
     if (node.kind === 'sql-query') validateSqlQueryConfig(filePath, node);
     if (node.kind === 'sql-run') validateSqlRunConfig(filePath, node);
+    if (node.kind === 'excel-out') validateExcelOutConfig(filePath, node);
+    if (node.kind === 'report') validateReportConfig(filePath, node);
     if (node.kind === 'check') validateCheckConfig(filePath, node);
     if (node.kind === 'session-data') validateSessionDataConfig(filePath, node);
   }
@@ -1072,6 +1255,7 @@ function validateApi(filePath, doc) {
       );
     }
   }
+  validateFileReturnConfig(filePath, doc, nodesById);
 
   if (startNode) {
     const method = startNode.config?.httpMethod;

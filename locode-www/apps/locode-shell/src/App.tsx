@@ -125,6 +125,15 @@ export function App() {
     ...(previewShellProps.vfsAdapter !== undefined
       ? { vfsAdapter: previewShellProps.vfsAdapter }
       : {}),
+    ...(previewShellProps.externalWorkspaceChange !== undefined
+      ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
+      : {}),
+    ...(previewShellProps.codexMcpStatus !== undefined
+      ? { codexMcpStatus: previewShellProps.codexMcpStatus }
+      : {}),
+    ...(previewShellProps.codexMcpConnected !== undefined
+      ? { codexMcpConnected: previewShellProps.codexMcpConnected }
+      : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
@@ -136,6 +145,7 @@ export function App() {
     onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost,
     documentsUrl: resolveDocumentsUrl(),
+    showCodexMcpSetup: true,
   } satisfies React.ComponentProps<typeof PreviewShellApp>;
 
   return (

@@ -7,6 +7,7 @@ import {
   compileSchema,
   ShenbiPage,
   type GatewayExecutor,
+  type GatewayDownloader,
   type NestedModuleInvoker,
   usePageRuntime,
 } from '@shenbi/engine';
@@ -42,6 +43,7 @@ export interface RuntimePageViewProps {
   schema: PageSchema;
   fetcher: typeof fetch;
   gatewayExecutor: GatewayExecutor;
+  gatewayDownloader?: GatewayDownloader | undefined;
   applicationId?: string | undefined;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   params?: Record<string, unknown> | undefined;
@@ -82,6 +84,7 @@ function RuntimePageViewContent({
   schema,
   fetcher,
   gatewayExecutor,
+  gatewayDownloader,
   applicationId,
   fileLoader,
   params,
@@ -130,6 +133,7 @@ function RuntimePageViewContent({
   const runtime = usePageRuntime(schema, {
     fetcher,
     gatewayExecutor,
+    ...(gatewayDownloader ? { gatewayDownloader } : {}),
     message: messageApi,
     notification: notificationApi,
     router,
@@ -159,6 +163,7 @@ function RuntimePageViewContent({
       compiledDialogs={compiledDialogs as any}
       fileLoader={fileLoader}
       gatewayExecutor={gatewayExecutor}
+      {...(gatewayDownloader ? { gatewayDownloader } : {})}
       message={messageApi}
       notification={notificationApi}
       router={router}

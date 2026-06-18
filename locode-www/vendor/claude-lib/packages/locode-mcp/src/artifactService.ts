@@ -41,27 +41,97 @@ import {
   getLocodeFlowModuleId,
   isRecord,
   normalizeString,
+  parseOptionalJsonObject,
 } from './utils.js';
+import { isTruthyEnv } from './debugLog.js';
 
 interface StagedArtifact {
   input: LocodeArtifactInput;
   fileId: string;
   name: string;
   moduleId: string;
+  path?: string;
   operation: 'create' | 'update';
+}
+
+interface SharedFileTreeDirectoryNode {
+  id: string;
+  type: 'directory';
+  name: string;
+  parentId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  sortOrder?: number;
+}
+
+interface SharedFileTreeFileNode {
+  id: string;
+  type: 'file';
+  fileType: LocodeArtifactType;
+  name: string;
+  parentId: string | null;
+  remoteId: string;
+  remoteModuleId: string;
+  createdAt: number;
+  updatedAt: number;
+  sortOrder?: number;
+  lastUpdateTime?: string;
+  remoteUpdatedAt?: number;
+}
+
+type SharedFileTreeNode = SharedFileTreeDirectoryNode | SharedFileTreeFileNode;
+
+interface SharedFileTreeTombstone {
+  id: string;
+  remoteId?: string;
+  fileType?: LocodeArtifactType;
+  deletedAt: string;
+  deletedBy?: string;
+}
+
+interface SharedFileTreeManifest {
+  version: 1;
+  applicationId: string;
+  updatedAt: string;
+  updatedBy?: string;
+  nodes: SharedFileTreeNode[];
+  tombstones: SharedFileTreeTombstone[];
+}
+
+interface SharedFileTreeStorageState {
+  manifest: SharedFileTreeManifest;
+  exists: boolean;
+}
+
+interface LocodeMcpConnectionClient {
+  clientName: string;
+  source: string;
+  lastSeenAt: string;
+  lastToolName?: string;
+  lastActivityAt?: string;
+}
+
+interface LocodeMcpConnectionsState {
+  version: 1;
+  updatedAt: string;
+  clients: Record<string, LocodeMcpConnectionClient>;
 }
 
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
   client?: LocodeBackendClient;
+  mcpClientName?: string;
 }
 
 export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
+  private readonly mcpClientId = createId('mcp-client');
+  private readonly mcpClientName: string;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
+    this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
   }
 
   get applicationId(): string {
@@ -79,7 +149,7 @@ export class LocodeArtifactService {
       this.getApplicationInfo(),
       this.listModules(),
     ]);
-    const artifacts = await this.listArtifacts(modules);
+    const artifacts = await this.listArtifacts(modules, application);
     return {
       application,
       modules,
@@ -144,6 +214,10 @@ export class LocodeArtifactService {
 
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
     const validation = this.validateArtifacts(artifacts);
+    const context = validation.ok ? await this.getContext().catch(() => undefined) : undefined;
+    const existingArtifactKeys = new Set(
+      context?.artifacts.map((artifact) => artifactKey(artifact.fileType, artifact.fileId)) ?? [],
+    );
     const staged = artifacts.map((artifact): StagedArtifact => {
       const fileId =
         normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact) ?? createShortId();
@@ -152,15 +226,20 @@ export class LocodeArtifactService {
         artifactNameFromContent(artifact) ??
         nameFromPath(artifact.path) ??
         fileId;
-      const moduleId =
-        normalizeString(artifact.moduleId) ??
-        defaultModuleId(this.applicationId, artifact.fileType);
+      const moduleId = storageModuleId(this.applicationId, artifact.fileType);
+      const path = resolveStagedArtifactDisplayPath(
+        { input: artifact, fileId, name },
+        context?.modules,
+      );
       return {
         input: artifact,
         fileId,
         name,
         moduleId,
-        operation: artifact.fileId ? 'update' : 'create',
+        ...(path ? { path } : {}),
+        operation: existingArtifactKeys.has(artifactKey(artifact.fileType, fileId))
+          ? 'update'
+          : 'create',
       };
     });
     if (!validation.ok) {
@@ -183,9 +262,12 @@ export class LocodeArtifactService {
     if (!staged) throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
     const application = await this.getApplicationInfo();
     await this.ensureInternalModules(application);
-    const committed = [];
+    const committed: LocodeCommitResult['committed'] = [];
+    const syncedArtifacts: Array<{ artifact: StagedArtifact; result: unknown }> = [];
     for (const artifact of staged) {
       const result = await this.writeArtifact(artifact, application);
+      const publishResult = await this.publishArtifact(artifact);
+      syncedArtifacts.push({ artifact, result });
       committed.push({
         fileId: artifact.fileId,
         fileType: artifact.input.fileType,
@@ -193,10 +275,21 @@ export class LocodeArtifactService {
         moduleId: artifact.moduleId,
         operation: artifact.operation,
         result,
+        published: true,
+        publishResult,
       });
     }
+    await this.syncSharedFileTreeManifest(syncedArtifacts, application);
     this.stageStore.delete(stageId);
     return { stageId, committed };
+  }
+
+  async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {
+    try {
+      await this.writeMcpHeartbeat(input);
+    } catch {
+      // Heartbeat is only a UI status signal. It must never break MCP tool execution.
+    }
   }
 
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
@@ -223,7 +316,14 @@ export class LocodeArtifactService {
       .sort((left, right) => (left.orderInd ?? 0) - (right.orderInd ?? 0));
   }
 
-  private async listArtifacts(modules: LocodeModuleInfo[]): Promise<LocodeArtifactRef[]> {
+  private async listArtifacts(
+    modules: LocodeModuleInfo[],
+    application: LocodeApplicationInfo,
+  ): Promise<LocodeArtifactRef[]> {
+    const displayPathMap = await this.readSharedFileTreeManifest(application)
+      .then((state) => buildSharedFileTreeDisplayPathMap(state.manifest.nodes))
+      .catch(() => new Map<string, string>());
+    const pageModuleNameByPageId = buildPageModuleNameByPageId(modules);
     const nested = await Promise.all(
       modules.map(async (module) => {
         const [pages, apis, flows] = await Promise.all([
@@ -232,9 +332,11 @@ export class LocodeArtifactService {
           this.fetchAllRows(`/flow/define/module/${module.moduleId}/map`),
         ]);
         return [
-          ...pages.map((page) => normalizePageRef(page, module)),
-          ...apis.map((api) => normalizeApiRef(api, module)),
-          ...flows.map((flow) => normalizeFlowRef(flow, module)),
+          ...pages.map((page) =>
+            normalizePageRef(page, module, { displayPathMap, pageModuleNameByPageId }),
+          ),
+          ...apis.map((api) => normalizeApiRef(api, module, { displayPathMap })),
+          ...flows.map((flow) => normalizeFlowRef(flow, module, { displayPathMap })),
         ].filter((item): item is LocodeArtifactRef => Boolean(item));
       }),
     );
@@ -324,7 +426,7 @@ export class LocodeArtifactService {
           applicationId: this.applicationId,
           moduleId: artifact.moduleId,
           pageName: artifact.name,
-          pageDefinition: JSON.stringify(pageDefinition),
+          pageDefinition,
           dataStructure,
           ...(application.topUnit ? { topUnit: application.topUnit } : {}),
           ...(application.appName ? { appName: application.appName } : {}),
@@ -344,7 +446,7 @@ export class LocodeArtifactService {
           schemaProps: buildGatewaySchemaProps(gatewayDocument),
           extProps: buildGatewayExtProps(gatewayDocument),
           routeUrl: getGatewayRouteUrl(gatewayDocument),
-          taskType: gatewayDocument.meta?.taskType,
+          taskType: gatewayDocument.meta?.taskType ?? 'G',
           taskCron: gatewayDocument.meta?.taskCron,
           requestBodyType: gatewayDocument.meta?.requestBodyType,
           optDesc: gatewayDocument.meta?.optDesc,
@@ -372,6 +474,202 @@ export class LocodeArtifactService {
       },
     });
   }
+
+  private async publishArtifact(artifact: StagedArtifact): Promise<unknown> {
+    if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
+      return await this.client.request(`/page/info/publish/${artifact.fileId}`, {
+        method: 'POST',
+      });
+    }
+    if (artifact.input.fileType === 'api') {
+      return await this.client.request(`/dde/info/publish/${artifact.fileId}`, {
+        method: 'POST',
+      });
+    }
+    return await this.client.request(`/flow/define/publish/${artifact.fileId}`, {
+      method: 'POST',
+    });
+  }
+
+  private async syncSharedFileTreeManifest(
+    artifacts: Array<{ artifact: StagedArtifact; result: unknown }>,
+    application: LocodeApplicationInfo,
+  ): Promise<void> {
+    if (artifacts.length === 0) return;
+
+    const storageState = await this.readSharedFileTreeManifest(application);
+    let manifest = storageState.manifest;
+    const now = Date.now();
+    const touchedIds = new Set(artifacts.map(({ artifact }) => artifact.fileId));
+    manifest = {
+      ...manifest,
+      tombstones: manifest.tombstones.filter(
+        (tombstone) =>
+          !touchedIds.has(tombstone.id) &&
+          !(tombstone.remoteId && touchedIds.has(tombstone.remoteId)),
+      ),
+    };
+
+    for (const { artifact, result } of artifacts) {
+      const pathInfo = resolveArtifactPathInfo(artifact);
+      const directoryResult = ensureManifestDirectories(manifest.nodes, pathInfo.directories, now);
+      const existingFile = directoryResult.nodes.find(
+        (node): node is SharedFileTreeFileNode =>
+          node.type === 'file' &&
+          (node.id === artifact.fileId || node.remoteId === artifact.fileId),
+      );
+      const lastUpdateTime = isRecord(result) ? firstString(result, ['lastUpdateTime']) : undefined;
+      const remoteUpdatedAt = normalizeTimestamp(lastUpdateTime);
+      const fileNode: SharedFileTreeFileNode = {
+        id: artifact.fileId,
+        type: 'file',
+        fileType: artifact.input.fileType,
+        name: pathInfo.fileName,
+        parentId: directoryResult.parentId,
+        remoteId: artifact.fileId,
+        remoteModuleId: storageModuleId(this.applicationId, artifact.input.fileType),
+        createdAt: existingFile?.createdAt ?? now,
+        updatedAt: now,
+        ...(existingFile?.sortOrder !== undefined ? { sortOrder: existingFile.sortOrder } : {}),
+        ...(lastUpdateTime ? { lastUpdateTime } : {}),
+        ...(remoteUpdatedAt !== undefined ? { remoteUpdatedAt } : {}),
+      };
+      manifest = {
+        ...manifest,
+        nodes: [
+          ...directoryResult.nodes.filter(
+            (node) =>
+              !(
+                node.type === 'file' &&
+                (node.id === artifact.fileId || node.remoteId === artifact.fileId)
+              ),
+          ),
+          fileNode,
+        ],
+      };
+      manifest = {
+        ...manifest,
+        nodes: pruneEmptyDirectories(manifest.nodes),
+      };
+    }
+
+    const updatedBy = firstString(application.raw, ['lastUpdator', 'creator']);
+    await this.writeSharedFileTreeManifest({
+      ...manifest,
+      updatedAt: new Date().toISOString(),
+      ...(updatedBy ? { updatedBy } : {}),
+    });
+  }
+
+  private async readSharedFileTreeManifest(
+    application: LocodeApplicationInfo,
+  ): Promise<SharedFileTreeStorageState> {
+    const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const tableDesign = await this.client
+      .request<unknown>(`/app/module/tableDesign/${fileModuleId}`)
+      .catch(() => undefined);
+    const tableState = extractSharedFileTreeManifestFromTableDesign(
+      tableDesign,
+      this.applicationId,
+    );
+    if (tableState.exists) return tableState;
+
+    const moduleInfo = await this.client
+      .request<unknown>(`/app/module/${fileModuleId}`)
+      .catch(() => undefined);
+    const moduleConfig = isRecord(moduleInfo)
+      ? parseOptionalJsonObject(moduleInfo.moduleConfig)
+      : undefined;
+    const locodeIde = parseOptionalJsonObject(moduleConfig?.locodeIde);
+    const legacyState = normalizeSharedFileTreeManifestState(
+      locodeIde?.fileTree,
+      this.applicationId,
+    );
+    if (legacyState.exists) return legacyState;
+
+    const updatedBy = firstString(application.raw, ['lastUpdator', 'creator']);
+    return {
+      exists: false,
+      manifest: {
+        version: 1,
+        applicationId: this.applicationId,
+        updatedAt: new Date().toISOString(),
+        ...(updatedBy ? { updatedBy } : {}),
+        nodes: [],
+        tombstones: [],
+      },
+    };
+  }
+
+  private async writeSharedFileTreeManifest(manifest: SharedFileTreeManifest): Promise<void> {
+    const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
+      (): Record<string, unknown> => ({}),
+    );
+    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
+    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
+      method: 'PUT',
+      body: {
+        ...tableDesign,
+        locodeIde: {
+          ...locodeIde,
+          fileTree: manifest,
+        },
+      },
+    });
+  }
+
+  private async writeMcpHeartbeat(input: {
+    source?: string;
+    lastToolName?: string;
+  }): Promise<void> {
+    const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
+      (): Record<string, unknown> => ({}),
+    );
+    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
+    const existingConnections = normalizeMcpConnectionsState(locodeIde.mcpConnections);
+    const existingClient = existingConnections.clients[this.mcpClientId];
+    const now = new Date().toISOString();
+    const lastToolName = normalizeString(input.lastToolName);
+    const client: LocodeMcpConnectionClient = {
+      clientName: this.mcpClientName,
+      source: normalizeString(input.source) ?? 'stdio',
+      lastSeenAt: now,
+      ...(lastToolName
+        ? { lastToolName, lastActivityAt: now }
+        : {
+            ...(existingClient?.lastToolName ? { lastToolName: existingClient.lastToolName } : {}),
+            ...(existingClient?.lastActivityAt
+              ? { lastActivityAt: existingClient.lastActivityAt }
+              : {}),
+          }),
+    };
+    const nextConnections: LocodeMcpConnectionsState = {
+      version: 1,
+      updatedAt: now,
+      clients: {
+        ...existingConnections.clients,
+        [this.mcpClientId]: client,
+      },
+    };
+    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
+      method: 'PUT',
+      body: {
+        ...tableDesign,
+        locodeIde: {
+          ...locodeIde,
+          mcpConnections: nextConnections,
+        },
+      },
+    });
+  }
+
+  private async readFileModuleTableDesign(): Promise<Record<string, unknown>> {
+    const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const payload = await this.client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
+    return parseOptionalJsonObject(payload) ?? {};
+  }
 }
 
 export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArtifactService {
@@ -382,6 +680,11 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
     baseUrl: normalizeString(env.LOCODE_BASE_URL),
     apiPrefix: normalizeString(env.LOCODE_API_PREFIX),
     authToken: normalizeString(env.LOCODE_AUTH_TOKEN),
+    debug: {
+      enabled: isTruthyEnv(env.LOCODE_MCP_DEBUG),
+      logFile: normalizeString(env.LOCODE_MCP_LOG_FILE),
+    },
+    mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME),
   });
 }
 
@@ -471,16 +774,28 @@ function normalizeModuleInfo(value: unknown): LocodeModuleInfo | null {
 function normalizePageRef(
   value: Record<string, unknown>,
   module: LocodeModuleInfo,
+  options: {
+    displayPathMap: Map<string, string>;
+    pageModuleNameByPageId: Map<string, string>;
+  },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['pageId']);
   const name = firstString(value, ['pageName']);
   if (!fileId || !name) return null;
+  const path = resolveArtifactRefDisplayPath({
+    fileId,
+    fileType: 'page',
+    name,
+    fallbackPath: `${module.moduleName}/${name}.page.json`,
+    displayPathMap: options.displayPathMap,
+    defaultDirectory: options.pageModuleNameByPageId.get(fileId),
+  });
   return {
     fileId,
     fileType: 'page',
     name,
     moduleId: module.moduleId,
-    path: `${module.moduleName}/${name}.page.json`,
+    path,
     raw: value,
   };
 }
@@ -488,16 +803,24 @@ function normalizePageRef(
 function normalizeApiRef(
   value: Record<string, unknown>,
   module: LocodeModuleInfo,
+  options: { displayPathMap: Map<string, string> },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['optApiId']);
   const name = firstString(value, ['optName']);
   if (!fileId || !name) return null;
+  const path = resolveArtifactRefDisplayPath({
+    fileId,
+    fileType: 'api',
+    name,
+    fallbackPath: `${module.moduleName}/${name}.api.json`,
+    displayPathMap: options.displayPathMap,
+  });
   return {
     fileId,
     fileType: 'api',
     name,
     moduleId: module.moduleId,
-    path: `${module.moduleName}/${name}.api.json`,
+    path,
     ...(firstString(value, ['routeUrl']) ? { routeUrl: firstString(value, ['routeUrl']) } : {}),
     raw: value,
   };
@@ -506,18 +829,165 @@ function normalizeApiRef(
 function normalizeFlowRef(
   value: Record<string, unknown>,
   module: LocodeModuleInfo,
+  options: { displayPathMap: Map<string, string> },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['flowCode']);
   const name = firstString(value, ['flowName']);
   if (!fileId || !name) return null;
+  const path = resolveArtifactRefDisplayPath({
+    fileId,
+    fileType: 'flow',
+    name,
+    fallbackPath: `${module.moduleName}/${name}.flow.json`,
+    displayPathMap: options.displayPathMap,
+  });
   return {
     fileId,
     fileType: 'flow',
     name,
     moduleId: module.moduleId,
-    path: `${module.moduleName}/${name}.flow.json`,
+    path,
     raw: value,
   };
+}
+
+const INTERNAL_DISPLAY_ROOT_NAMES = new Set([
+  '内部文件模块（勿删）',
+  '内部流程模块（勿删）',
+  '内部资源模块（勿删）',
+]);
+
+function buildPageModuleNameByPageId(modules: LocodeModuleInfo[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const module of modules) {
+    const pageCode = firstString(module.raw, ['pageCode']);
+    if (!pageCode || INTERNAL_DISPLAY_ROOT_NAMES.has(module.moduleName)) continue;
+    map.set(pageCode, module.moduleName);
+  }
+  return map;
+}
+
+function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<string, string> {
+  const directories = new Map<string, SharedFileTreeDirectoryNode>();
+  for (const node of nodes) {
+    if (node.type === 'directory') directories.set(node.id, node);
+  }
+
+  const map = new Map<string, string>();
+  for (const node of nodes) {
+    if (node.type !== 'file') continue;
+    const parts = [...directoryNamesFor(node.parentId, directories), node.name];
+    const normalized = normalizeArtifactDisplayPath(parts.join('/'));
+    if (!normalized?.path) continue;
+    map.set(artifactKey(node.fileType, node.remoteId), normalized.path);
+    map.set(artifactKey(node.fileType, node.id), normalized.path);
+  }
+  return map;
+}
+
+function directoryNamesFor(
+  parentId: string | null,
+  directories: Map<string, SharedFileTreeDirectoryNode>,
+): string[] {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  let currentId = parentId;
+  while (currentId) {
+    if (seen.has(currentId)) break;
+    seen.add(currentId);
+    const directory = directories.get(currentId);
+    if (!directory) break;
+    parts.unshift(directory.name);
+    currentId = directory.parentId;
+  }
+  return parts;
+}
+
+function resolveArtifactRefDisplayPath(options: {
+  fileId: string;
+  fileType: LocodeArtifactType;
+  name: string;
+  fallbackPath: string;
+  displayPathMap: Map<string, string>;
+  defaultDirectory?: string;
+}): string {
+  const mapped = options.displayPathMap.get(artifactKey(options.fileType, options.fileId));
+  const normalizedMapped = normalizeArtifactDisplayPath(mapped);
+  if (normalizedMapped?.path && !shouldUseDefaultDirectory(normalizedMapped)) {
+    return normalizedMapped.path;
+  }
+
+  const normalizedFallback = normalizeArtifactDisplayPath(options.fallbackPath);
+  if (options.defaultDirectory && shouldUseDefaultDirectory(normalizedFallback)) {
+    return `${options.defaultDirectory}/${artifactFileName(options.name, options.fileType)}`;
+  }
+  return (
+    normalizedMapped?.path ??
+    normalizedFallback?.path ??
+    artifactFileName(options.name, options.fileType)
+  );
+}
+
+function resolveStagedArtifactDisplayPath(
+  artifact: Pick<StagedArtifact, 'input' | 'fileId' | 'name'>,
+  modules: LocodeModuleInfo[] | undefined,
+): string | undefined {
+  const normalizedInputPath = normalizeArtifactDisplayPath(artifact.input.path);
+  if (normalizedInputPath?.path && !shouldUseDefaultDirectory(normalizedInputPath)) {
+    return normalizedInputPath.path;
+  }
+
+  const moduleDirectory = moduleDisplayNameForId(modules, artifact.input.moduleId);
+  if (moduleDirectory) {
+    return `${moduleDirectory}/${artifactFileName(artifact.name, artifact.input.fileType)}`;
+  }
+
+  if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
+    const pageModuleDirectory = buildPageModuleNameByPageId(modules ?? []).get(artifact.fileId);
+    if (pageModuleDirectory) {
+      return `${pageModuleDirectory}/${artifactFileName(artifact.name, artifact.input.fileType)}`;
+    }
+  }
+
+  return normalizedInputPath?.path;
+}
+
+function moduleDisplayNameForId(
+  modules: LocodeModuleInfo[] | undefined,
+  moduleId: unknown,
+): string | undefined {
+  const normalizedModuleId = normalizeString(moduleId);
+  if (!normalizedModuleId) return undefined;
+  const module = modules?.find((item) => item.moduleId === normalizedModuleId);
+  if (!module || INTERNAL_DISPLAY_ROOT_NAMES.has(module.moduleName)) return undefined;
+  return module.moduleName;
+}
+
+function normalizeArtifactDisplayPath(
+  path: string | undefined,
+): { path: string; strippedInternalRoot: boolean } | undefined {
+  const normalized = normalizeString(path)
+    ?.replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '');
+  if (!normalized) return undefined;
+  const parts = normalized.split('/').filter(Boolean);
+  if (parts.length === 0) return undefined;
+  const strippedInternalRoot = INTERNAL_DISPLAY_ROOT_NAMES.has(parts[0] ?? '');
+  if (strippedInternalRoot) parts.shift();
+  if (parts.length === 0) return undefined;
+  return { path: parts.join('/'), strippedInternalRoot };
+}
+
+function shouldUseDefaultDirectory(
+  normalizedPath: { path: string; strippedInternalRoot: boolean } | undefined,
+): boolean {
+  if (!normalizedPath?.path) return true;
+  const hasDirectory = normalizedPath.path.split('/').filter(Boolean).length > 1;
+  return normalizedPath.strippedInternalRoot || !hasDirectory;
+}
+
+function artifactFileName(name: string, fileType: LocodeArtifactType): string {
+  return `${name}.${fileType}.json`;
 }
 
 function extractTotalRows(payload: unknown): number | undefined {
@@ -547,10 +1017,251 @@ function nameFromPath(path: string | undefined): string | undefined {
     .replace(/\.json$/i, '');
 }
 
-function defaultModuleId(applicationId: string, fileType: LocodeArtifactType): string {
+function storageModuleId(applicationId: string, fileType: LocodeArtifactType): string {
   return fileType === 'flow'
     ? getLocodeFlowModuleId(applicationId)
     : getLocodeFileModuleId(applicationId);
+}
+
+function artifactKey(fileType: LocodeArtifactType, fileId: string): string {
+  return `${fileType}:${fileId}`;
+}
+
+function extractSharedFileTreeManifestFromTableDesign(
+  tableDesign: unknown,
+  applicationId: string,
+): SharedFileTreeStorageState {
+  const tableDesignPayload = parseOptionalJsonObject(tableDesign) ?? {};
+  const locodeIde = parseOptionalJsonObject(tableDesignPayload.locodeIde) ?? {};
+  return normalizeSharedFileTreeManifestState(locodeIde.fileTree, applicationId);
+}
+
+function normalizeSharedFileTreeManifestState(
+  value: unknown,
+  applicationId: string,
+): SharedFileTreeStorageState {
+  const raw = parseOptionalJsonObject(value);
+  if (!raw) {
+    return {
+      exists: false,
+      manifest: {
+        version: 1,
+        applicationId,
+        updatedAt: new Date().toISOString(),
+        nodes: [],
+        tombstones: [],
+      },
+    };
+  }
+  return {
+    exists: true,
+    manifest: {
+      version: 1,
+      applicationId: firstString(raw, ['applicationId']) ?? applicationId,
+      updatedAt: firstString(raw, ['updatedAt']) ?? new Date().toISOString(),
+      ...(firstString(raw, ['updatedBy']) ? { updatedBy: firstString(raw, ['updatedBy']) } : {}),
+      nodes: Array.isArray(raw.nodes) ? raw.nodes.flatMap(normalizeSharedFileTreeNode) : [],
+      tombstones: Array.isArray(raw.tombstones)
+        ? raw.tombstones.flatMap(normalizeSharedFileTreeTombstone)
+        : [],
+    },
+  };
+}
+
+function normalizeMcpConnectionsState(value: unknown): LocodeMcpConnectionsState {
+  const raw = parseOptionalJsonObject(value);
+  const clients: Record<string, LocodeMcpConnectionClient> = {};
+  const rawClients = parseOptionalJsonObject(raw?.clients);
+  if (rawClients) {
+    for (const [clientId, rawClient] of Object.entries(rawClients)) {
+      const client = normalizeMcpConnectionClient(rawClient);
+      if (client) {
+        clients[clientId] = client;
+      }
+    }
+  }
+  return {
+    version: 1,
+    updatedAt: firstString(raw, ['updatedAt']) ?? new Date().toISOString(),
+    clients,
+  };
+}
+
+function normalizeMcpConnectionClient(value: unknown): LocodeMcpConnectionClient | undefined {
+  const raw = parseOptionalJsonObject(value);
+  const lastSeenAt = firstString(raw, ['lastSeenAt']);
+  if (!lastSeenAt) return undefined;
+  return {
+    clientName: firstString(raw, ['clientName']) ?? 'Codex',
+    source: firstString(raw, ['source']) ?? 'stdio',
+    lastSeenAt,
+    ...(firstString(raw, ['lastToolName'])
+      ? { lastToolName: firstString(raw, ['lastToolName']) }
+      : {}),
+    ...(firstString(raw, ['lastActivityAt'])
+      ? { lastActivityAt: firstString(raw, ['lastActivityAt']) }
+      : {}),
+  };
+}
+
+function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
+  if (!isRecord(value)) return [];
+  const id = firstString(value, ['id']);
+  const name = firstString(value, ['name']);
+  if (!id || !name) return [];
+  const parentId = normalizeParentId(value.parentId);
+  const createdAt = normalizeTimestamp(value.createdAt) ?? Date.now();
+  const updatedAt = normalizeTimestamp(value.updatedAt) ?? createdAt;
+  const sortOrder = firstNumber(value, ['sortOrder']);
+  if (value.type === 'directory') {
+    return [
+      {
+        id,
+        type: 'directory',
+        name,
+        parentId,
+        createdAt,
+        updatedAt,
+        ...(sortOrder !== undefined ? { sortOrder } : {}),
+      },
+    ];
+  }
+  const fileType = firstString(value, ['fileType']);
+  if (value.type !== 'file' || !isArtifactFileType(fileType)) return [];
+  const remoteId = firstString(value, ['remoteId']) ?? id;
+  const remoteModuleId = firstString(value, ['remoteModuleId']) ?? '';
+  const lastUpdateTime = firstString(value, ['lastUpdateTime']);
+  const remoteUpdatedAt = normalizeTimestamp(value.remoteUpdatedAt);
+  return [
+    {
+      id,
+      type: 'file',
+      fileType,
+      name,
+      parentId,
+      remoteId,
+      remoteModuleId,
+      createdAt,
+      updatedAt,
+      ...(sortOrder !== undefined ? { sortOrder } : {}),
+      ...(lastUpdateTime ? { lastUpdateTime } : {}),
+      ...(remoteUpdatedAt !== undefined ? { remoteUpdatedAt } : {}),
+    },
+  ];
+}
+
+function normalizeSharedFileTreeTombstone(value: unknown): SharedFileTreeTombstone[] {
+  if (!isRecord(value)) return [];
+  const id = firstString(value, ['id']);
+  const deletedAt = firstString(value, ['deletedAt']);
+  if (!id || !deletedAt) return [];
+  const remoteId = firstString(value, ['remoteId']);
+  const fileType = firstString(value, ['fileType']);
+  const deletedBy = firstString(value, ['deletedBy']);
+  return [
+    {
+      id,
+      ...(remoteId ? { remoteId } : {}),
+      ...(isArtifactFileType(fileType) ? { fileType } : {}),
+      deletedAt,
+      ...(deletedBy ? { deletedBy } : {}),
+    },
+  ];
+}
+
+function isArtifactFileType(value: unknown): value is LocodeArtifactType {
+  return value === 'page' || value === 'mobile' || value === 'api' || value === 'flow';
+}
+
+function normalizeParentId(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function normalizeTimestamp(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) return numeric;
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function resolveArtifactPathInfo(artifact: StagedArtifact): {
+  directories: string[];
+  fileName: string;
+} {
+  const normalizedPath = artifact.path?.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!normalizedPath) return { directories: [], fileName: artifact.name };
+  const parts = normalizedPath.split('/').filter(Boolean);
+  if (parts.length === 0) return { directories: [], fileName: artifact.name };
+  return {
+    directories: parts.slice(0, -1),
+    fileName: artifact.name || nameFromPath(parts.at(-1)) || parts.at(-1) || artifact.fileId,
+  };
+}
+
+function ensureManifestDirectories(
+  nodes: SharedFileTreeNode[],
+  directories: string[],
+  now: number,
+): { nodes: SharedFileTreeNode[]; parentId: string | null } {
+  let nextNodes = [...nodes];
+  let parentId: string | null = null;
+  const pathParts: string[] = [];
+  for (const directoryName of directories) {
+    pathParts.push(directoryName);
+    const existing = nextNodes.find(
+      (node): node is SharedFileTreeDirectoryNode =>
+        node.type === 'directory' && node.name === directoryName && node.parentId === parentId,
+    );
+    if (existing) {
+      parentId = existing.id;
+      continue;
+    }
+    const directoryNode: SharedFileTreeDirectoryNode = {
+      id: directoryIdFor(pathParts),
+      type: 'directory',
+      name: directoryName,
+      parentId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    nextNodes = [...nextNodes, directoryNode];
+    parentId = directoryNode.id;
+  }
+  return { nodes: nextNodes, parentId };
+}
+
+function pruneEmptyDirectories(nodes: SharedFileTreeNode[]): SharedFileTreeNode[] {
+  let nextNodes = [...nodes];
+  while (true) {
+    const referencedParentIds = new Set(
+      nextNodes
+        .map((node) => node.parentId)
+        .filter((parentId): parentId is string => Boolean(parentId)),
+    );
+    const prunedNodes = nextNodes.filter((node) => {
+      if (node.type !== 'directory') return true;
+      return referencedParentIds.has(node.id);
+    });
+    if (prunedNodes.length === nextNodes.length) return nextNodes;
+    nextNodes = prunedNodes;
+  }
+}
+
+function directoryIdFor(pathParts: string[]): string {
+  return `dir_${hashString(pathParts.join('/'))}`;
+}
+
+function hashString(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
 function stageSummary(
@@ -564,7 +1275,7 @@ function stageSummary(
     name: item.name,
     moduleId: item.moduleId,
     operation: item.operation,
-    ...(item.input.path ? { path: item.input.path } : {}),
+    ...(item.path ? { path: item.path } : {}),
   };
 }
 

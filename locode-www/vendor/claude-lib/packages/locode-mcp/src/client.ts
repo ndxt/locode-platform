@@ -1,4 +1,10 @@
 import { isRecord } from './utils.js';
+import {
+  createLocodeDebugLogger,
+  summarizeForLog,
+  type LocodeDebugLogger,
+  type LocodeDebugLoggerOptions,
+} from './debugLog.js';
 
 export interface LocodeBackendClientOptions {
   baseUrl?: string;
@@ -6,6 +12,7 @@ export interface LocodeBackendClientOptions {
   authToken?: string;
   fetchImpl?: typeof fetch;
   credentials?: RequestCredentials;
+  debug?: LocodeDebugLoggerOptions;
 }
 
 export interface LocodeRequestOptions {
@@ -27,9 +34,11 @@ export class LocodeBackendError extends Error {
 
 export class LocodeBackendClient {
   private readonly fetchImpl: typeof fetch;
+  private readonly logger: LocodeDebugLogger;
 
   constructor(private readonly options: LocodeBackendClientOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.logger = createLocodeDebugLogger(options.debug);
   }
 
   async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
@@ -43,23 +52,47 @@ export class LocodeBackendClient {
       headers.set('Content-Type', 'application/json');
     }
 
-    const response = await this.fetchImpl(url, {
+    const startedAt = Date.now();
+    this.logger.log('request:start', {
       method,
-      headers,
-      ...(this.options.credentials ? { credentials: this.options.credentials } : {}),
-      ...(options.body !== undefined && method !== 'GET'
-        ? { body: JSON.stringify(options.body) }
-        : {}),
+      url: redactUrl(url),
+      ...(options.query ? { query: summarizeForLog(options.query) } : {}),
+      ...(options.body !== undefined ? { body: summarizeForLog(options.body) } : {}),
     });
-    const payload = await readResponsePayload(response);
-    if (!response.ok) {
-      throw new LocodeBackendError(
-        extractErrorMessage(payload, response.status),
-        response.status,
-        payload,
-      );
+    try {
+      const response = await this.fetchImpl(url, {
+        method,
+        headers,
+        ...(this.options.credentials ? { credentials: this.options.credentials } : {}),
+        ...(options.body !== undefined && method !== 'GET'
+          ? { body: JSON.stringify(options.body) }
+          : {}),
+      });
+      const payload = await readResponsePayload(response);
+      this.logger.log('request:done', {
+        method,
+        url: redactUrl(url),
+        status: response.status,
+        durationMs: Date.now() - startedAt,
+        payload: summarizeForLog(payload),
+      });
+      if (!response.ok) {
+        throw new LocodeBackendError(
+          extractErrorMessage(payload, response.status),
+          response.status,
+          payload,
+        );
+      }
+      return unwrapResponseBody(payload) as T;
+    } catch (error) {
+      this.logger.log('request:error', {
+        method,
+        url: redactUrl(url),
+        durationMs: Date.now() - startedAt,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
     }
-    return unwrapResponseBody(payload) as T;
   }
 
   private resolvePath(path: string): string {
@@ -71,6 +104,14 @@ export class LocodeBackendClient {
     }
     return new URL(`${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`, baseUrl).toString();
   }
+}
+
+function redactUrl(url: URL): string {
+  const redacted = new URL(url.toString());
+  for (const key of ['token', 'accessToken', 'authToken', 'x-auth-token']) {
+    if (redacted.searchParams.has(key)) redacted.searchParams.set(key, '<redacted>');
+  }
+  return redacted.toString();
 }
 
 function appendQuery(url: URL, query?: Record<string, unknown>): void {

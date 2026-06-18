@@ -23,6 +23,153 @@ test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', asyn
   assert.equal(new Headers(captured?.init.headers).get('x-auth-token'), 'token-1');
 });
 
+test('LocodeArtifactService records MCP heartbeat without replacing file tree state', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          locodeIde: {
+            fileTree: {
+              version: 1,
+              updatedAt: '2026-06-17T10:00:00.000Z',
+              nodes: [],
+              tombstones: [],
+            },
+            mcpConnections: {
+              version: 1,
+              updatedAt: '2026-06-17T10:00:00.000Z',
+              clients: {
+                old: {
+                  clientName: 'Old Client',
+                  source: 'stdio',
+                  lastSeenAt: '2026-06-17T10:00:00.000Z',
+                },
+              },
+            },
+          },
+          otherDesign: { preserved: true },
+        },
+      });
+    }
+    return jsonResponse({ code: 0, data: body ?? {} });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    mcpClientName: 'Codex Desktop',
+    fetchImpl,
+  });
+
+  await service.recordMcpHeartbeat({
+    source: 'stdio',
+    lastToolName: 'mcp__locode_context__get',
+  });
+
+  const heartbeatWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  assert.ok(heartbeatWrite);
+  const locodeIde = (heartbeatWrite.body as { locodeIde?: Record<string, unknown> }).locodeIde;
+  assert.deepEqual(locodeIde?.fileTree, {
+    version: 1,
+    updatedAt: '2026-06-17T10:00:00.000Z',
+    nodes: [],
+    tombstones: [],
+  });
+  assert.deepEqual((heartbeatWrite.body as { otherDesign?: unknown }).otherDesign, {
+    preserved: true,
+  });
+  const connections = locodeIde?.mcpConnections as {
+    clients?: Record<string, Record<string, unknown>>;
+  };
+  assert.equal(connections.clients?.old?.clientName, 'Old Client');
+  const currentClient = Object.values(connections.clients ?? {}).find(
+    (client) => client.clientName === 'Codex Desktop',
+  );
+  assert.equal(currentClient?.source, 'stdio');
+  assert.equal(currentClient?.lastToolName, 'mcp__locode_context__get');
+  assert.equal(typeof currentClient?.lastActivityAt, 'string');
+  assert.equal(typeof currentClient?.lastSeenAt, 'string');
+});
+
+test('LocodeArtifactService preserves MCP activity fields on plain heartbeat', async () => {
+  let tableDesign: Record<string, unknown> = {
+    locodeIde: {
+      mcpConnections: {
+        version: 1,
+        updatedAt: '2026-06-17T10:00:00.000Z',
+        clients: {},
+      },
+    },
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: tableDesign });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      tableDesign = init?.body ? JSON.parse(String(init.body)) : {};
+      return jsonResponse({ code: 0, data: tableDesign });
+    }
+    return jsonResponse({ code: 0, data: {} });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    mcpClientName: 'Codex Desktop',
+    fetchImpl,
+  });
+
+  await service.recordMcpHeartbeat({
+    source: 'stdio',
+    lastToolName: 'mcp__locode_context__get',
+  });
+  const firstLocodeIde = tableDesign.locodeIde as {
+    mcpConnections?: { clients?: Record<string, Record<string, unknown>> };
+  };
+  const firstClient = Object.values(firstLocodeIde.mcpConnections?.clients ?? {}).find(
+    (client) => client.clientName === 'Codex Desktop',
+  );
+  assert.equal(firstClient?.lastToolName, 'mcp__locode_context__get');
+  assert.equal(typeof firstClient?.lastActivityAt, 'string');
+  const firstActivityAt = firstClient?.lastActivityAt;
+
+  await service.recordMcpHeartbeat({ source: 'stdio' });
+  const secondLocodeIde = tableDesign.locodeIde as {
+    mcpConnections?: { clients?: Record<string, Record<string, unknown>> };
+  };
+  const secondClient = Object.values(secondLocodeIde.mcpConnections?.clients ?? {}).find(
+    (client) => client.clientName === 'Codex Desktop',
+  );
+  assert.equal(secondClient?.lastToolName, 'mcp__locode_context__get');
+  assert.equal(secondClient?.lastActivityAt, firstActivityAt);
+  assert.equal(typeof secondClient?.lastSeenAt, 'string');
+});
+
+test('LocodeArtifactService ignores MCP heartbeat write failures', async () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl: async () => jsonResponse({ code: 500, message: '写入失败', data: null }),
+  });
+
+  await assert.doesNotReject(() => service.recordMcpHeartbeat({ source: 'stdio' }));
+});
+
 test('LocodeArtifactService validates, stages, and commits page/api/flow drafts', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {
@@ -52,6 +199,9 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
       parsed.pathname.endsWith('/flow/define/draft')
     ) {
       return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.includes('/publish/')) {
+      return jsonResponse({ code: 0, data: { published: true } });
     }
     return jsonResponse({ code: 0, data: [] });
   };
@@ -83,22 +233,342 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   const pageWrite = requests.find((request) => request.pathname.endsWith('/page/info/draft'));
   const apiWrite = requests.find((request) => request.pathname.endsWith('/dde/info/draft'));
   const flowWrite = requests.find((request) => request.pathname.endsWith('/flow/define/draft'));
+  const pagePublish = requests.find((request) =>
+    request.pathname.endsWith('/page/info/publish/a0000001'),
+  );
+  const apiPublish = requests.find((request) =>
+    request.pathname.endsWith('/dde/info/publish/a0000002'),
+  );
+  const flowPublish = requests.find((request) =>
+    request.pathname.endsWith('/flow/define/publish/a0000003'),
+  );
   assert.equal(pageWrite?.method, 'POST');
   assert.equal(apiWrite?.method, 'POST');
   assert.equal(flowWrite?.method, 'POST');
+  assert.equal(pagePublish?.method, 'POST');
+  assert.equal(apiPublish?.method, 'POST');
+  assert.equal(flowPublish?.method, 'POST');
+  assert.equal(
+    commit.committed.every((item) => item.published),
+    true,
+  );
   assert.equal((pageWrite?.body as { pageId?: string }).pageId, 'a0000001');
   assert.equal((apiWrite?.body as { optApiId?: string }).optApiId, 'a0000002');
   assert.equal((flowWrite?.body as { flowCode?: string }).flowCode, 'a0000003');
   assert.equal((apiWrite?.body as { routeUrl?: string }).routeUrl, '/test/list');
   assert.equal((apiWrite?.body as { taskType?: string }).taskType, 'G');
+  const apiFlowNodes = (apiWrite?.body as { dataOptDescJson?: { nodes?: unknown[] } })
+    .dataOptDescJson?.nodes as Array<Record<string, unknown>>;
+  assert.equal(apiFlowNodes[0]?.type, 'start');
+  assert.equal(apiFlowNodes[1]?.type, 'results');
+  assert.deepEqual(apiFlowNodes[0]?.callParams, {});
   assert.deepEqual(
-    (apiWrite?.body as { dataOptDescJson?: { nodes?: unknown[] } }).dataOptDescJson?.nodes,
-    apiDoc.nodes,
+    (apiWrite?.body as { schemaProps?: { gatewayEditorDocument?: unknown } }).schemaProps
+      ?.gatewayEditorDocument,
+    apiDoc,
   );
   assert.deepEqual(
     (flowWrite?.body as { flowJsonDesc?: { edges?: unknown[] } }).flowJsonDesc?.edges,
     flowDoc.edges,
   );
+});
+
+test('LocodeArtifactService creates missing fileId drafts and updates shared file tree', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          locodeIde: {
+            fileTree: {
+              version: 1,
+              applicationId: 'app1',
+              updatedAt: '2026-06-16T10:12:10.615Z',
+              nodes: [],
+              tombstones: [
+                {
+                  id: 'page1',
+                  remoteId: 'page1',
+                  fileType: 'page',
+                  deletedAt: '2026-06-16T10:12:10.614Z',
+                },
+              ],
+            },
+          },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft')) {
+      return jsonResponse({
+        code: 0,
+        data: { ...(body as Record<string, unknown>), lastUpdateTime: '2026-06-17 10:30:00' },
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/publish/page1')) {
+      return jsonResponse({ code: 0, data: { published: true } });
+    }
+    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'page',
+      fileId: 'page1',
+      moduleId: 'business-module',
+      path: '目录/页面一.page.json',
+      content: { ...pageDoc, id: 'page1', name: '页面一' },
+    },
+  ]);
+  assert.equal(stage.ok, true);
+  assert.equal(stage.artifacts[0]?.operation, 'create');
+  assert.equal(stage.artifacts[0]?.moduleId, 'app1_files');
+
+  await service.commitStage(stage.stageId!);
+
+  const pageWrite = requests.find((request) => request.pathname.endsWith('/page/info/draft'));
+  assert.equal(pageWrite?.method, 'POST');
+  assert.equal((pageWrite?.body as { moduleId?: string }).moduleId, 'app1_files');
+  const pagePublishIndex = requests.findIndex((request) =>
+    request.pathname.endsWith('/page/info/publish/page1'),
+  );
+
+  const manifestWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  const manifestWriteIndex = requests.findIndex(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  assert.ok(pagePublishIndex >= 0);
+  assert.ok(manifestWriteIndex > pagePublishIndex);
+  const fileTree = (
+    manifestWrite?.body as {
+      locodeIde?: { fileTree?: { nodes?: unknown[]; tombstones?: unknown[] } };
+    }
+  ).locodeIde?.fileTree;
+  assert.equal(fileTree?.tombstones?.length, 0);
+  assert.equal(
+    fileTree?.nodes?.some(
+      (node) =>
+        isRecord(node) &&
+        node.type === 'file' &&
+        node.id === 'page1' &&
+        node.remoteModuleId === 'app1_files',
+    ),
+    true,
+  );
+  assert.equal(
+    fileTree?.nodes?.some(
+      (node) => isRecord(node) && node.type === 'directory' && node.name === '目录',
+    ),
+    true,
+  );
+});
+
+test('LocodeArtifactService hides internal storage module from display paths', async () => {
+  const fetchImpl: typeof fetch = async (url) => {
+    const parsed = new URL(String(url));
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+          {
+            moduleId: 'business-module',
+            applicationId: 'app1',
+            moduleName: '入库登记',
+            pageCode: 'page1',
+          },
+        ],
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/app1_files')) {
+      return jsonResponse({ code: 0, data: [{ pageId: 'page1', pageName: '入库登记' }] });
+    }
+    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          locodeIde: {
+            fileTree: {
+              version: 1,
+              applicationId: 'app1',
+              updatedAt: '2026-06-16T10:12:10.615Z',
+              nodes: [
+                {
+                  id: 'dir-internal',
+                  type: 'directory',
+                  name: '内部文件模块（勿删）',
+                  parentId: null,
+                  createdAt: 1,
+                  updatedAt: 1,
+                },
+                {
+                  id: 'page1',
+                  type: 'file',
+                  fileType: 'page',
+                  name: '入库登记.page.json',
+                  parentId: 'dir-internal',
+                  remoteId: 'page1',
+                  remoteModuleId: 'app1_files',
+                  createdAt: 1,
+                  updatedAt: 1,
+                },
+              ],
+              tombstones: [],
+            },
+          },
+        },
+      });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const context = await service.getContext();
+  const pageRef = context.artifacts.find((artifact) => artifact.fileId === 'page1');
+  assert.equal(pageRef?.moduleId, 'app1_files');
+  assert.equal(pageRef?.path, '入库登记/入库登记.page.json');
+
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'page',
+      fileId: 'page1',
+      moduleId: 'business-module',
+      path: '内部文件模块（勿删）/入库登记.page.json',
+      content: { ...pageDoc, id: 'page1', name: '入库登记' },
+    },
+  ]);
+  assert.equal(stage.ok, true);
+  assert.equal(stage.artifacts[0]?.moduleId, 'app1_files');
+  assert.equal(stage.artifacts[0]?.path, '入库登记/入库登记.page.json');
+});
+
+test('LocodeArtifactService keeps staged artifacts when publish fails', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  let failPublish = true;
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+        ],
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft')) {
+      return jsonResponse({
+        code: 0,
+        data: { ...(body as Record<string, unknown>), lastUpdateTime: '2026-06-17 11:00:00' },
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/publish/a0000001')) {
+      return failPublish
+        ? jsonResponse({ code: 500, message: '发布失败', data: null })
+        : jsonResponse({ code: 0, data: { published: true } });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          locodeIde: {
+            fileTree: {
+              version: 1,
+              applicationId: 'app1',
+              updatedAt: '2026-06-16T10:12:10.615Z',
+              nodes: [],
+              tombstones: [],
+            },
+          },
+        },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const stage = await service.stageArtifacts([{ fileType: 'page', content: pageDoc }]);
+  assert.equal(stage.ok, true);
+  assert.ok(stage.stageId);
+
+  await assert.rejects(() => service.commitStage(stage.stageId!), /发布失败/);
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+    ),
+    false,
+  );
+
+  failPublish = false;
+  const commit = await service.commitStage(stage.stageId!);
+  assert.equal(commit.committed[0]?.published, true);
 });
 
 test('LocodeArtifactService rejects invalid api artifacts before stage', async () => {
@@ -153,7 +623,21 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
           optApiId: 'api1',
           optName: '接口一',
           routeUrl: '/api/one',
-          dataOptDescJson: { nodes: apiDoc.nodes, edges: apiDoc.edges },
+          dataOptDescJson: {
+            nodes: [
+              {
+                id: 'node_start',
+                type: 'start',
+                name: '开始',
+                callParams: {},
+                position: { x: 0, y: 0 },
+              },
+            ],
+            edges: [],
+          },
+          schemaProps: {
+            gatewayEditorDocument: apiDoc,
+          },
         },
       });
     }
@@ -252,4 +736,8 @@ function jsonResponse(payload: unknown): Response {
     status: 200,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }

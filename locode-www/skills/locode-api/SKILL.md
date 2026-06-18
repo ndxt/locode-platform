@@ -46,6 +46,8 @@ document ids in model text.
 - Save/delete through metadata: use `update` node contract and CRUD recipe.
 - SQL list/detail: `sql-query-base.md` plus list/detail recipe.
 - SQL write: `sql-run-base.md` plus update/batch recipe.
+- Excel/Word/file download: `excel-download.md` or `word-report-download.md` plus the
+  `sql-query`, `excel-out`, `report`, and `end` node contracts.
 - Branch/script: `branch-flow.md`, `expression-functions.md`, or `script-node.md`.
 
 ## Hard Rules
@@ -73,8 +75,12 @@ document ids in model text.
   `queryParams`, and `update.data`. Keep physical names only in `.db.json` and raw SQL.
 - Backend context roots are fixed: GET/DELETE read `__request_params`; POST/PUT object payloads
   read `__request_body`; POST/PUT file payloads read `__request_file`.
-- Backend session roots are fixed: read the current user from `__session_user` and login metadata
-  from `__session_login`. Do not generate legacy `__session.*` references.
+- Backend session roots are fixed: `DoApiController` stores the current `UserInfo` Java object in
+  `__session_user` and `LoginInfo` in `__session_login`. The current user's display name is
+  `UserInfo.userName` / Java getter `getUserName()`. Typed values may use
+  `__session_user.userName`; JS `scriptText` must read it with a Java-bean-compatible helper such
+  as `getBeanValue(sessionUser, "userName")`, not only `sessionUser.userName`.
+  Do not generate legacy `__session.*` references.
 - Do not generate a `session-data` node to read the current login context. `session-data` is only
   for login, logout, kickOthers, or modifying session data; normal APIs read session fields through
   `__session_user` / `__session_login`.
@@ -95,6 +101,15 @@ document ids in model text.
   for DELETE or from body only when the API method is body-based by design.
 - `end.config.returnData` in variable mode uses the upstream node id, such as `node_query` or
   `node_update`; do not append `.result`.
+- Download APIs that return generated files use `end.config.resultType: "file"` and
+  `end.config.returnData` pointing at the file-producing node id, never a field path such as
+  `node_report.file`.
+- For business Excel exports, prefer `sql-query -> excel-out -> end(file)` with
+  `excel-out.columnFieldMap` mapping Chinese headers to camelCase dataset fields.
+- For Word/formatted-document downloads, use `report -> end(file)`. `report.templateFile` must
+  reference an uploaded `.docx` Freemarker template by `fileId`, `filePath`, or `variable`;
+  `report.data` must be an object dataset or a first-row object; `report.fileName` omits the
+  extension because the backend appends `.docx` or `.pdf`.
 - Gateway node ids are backend dataset variable names. Use expression-safe ids such as
   `node_query`, not `node-query`.
 - SQL query/run SQL text must be parameter-driven; request/body context roots appear in explicit

@@ -10,7 +10,11 @@ import {
   getFocusedProps,
   getGatewayContractByKind,
 } from '.';
-import { contractPropsToRecord, getContractPropEntries } from '../../types/contract';
+import {
+  contractPropsToRecord,
+  getContractPropEntries,
+  type ContractPropSetterType,
+} from '../../types/contract';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -326,6 +330,58 @@ describe('gateway contracts align with backend templates', () => {
     expect(taskListProps.sortOrder?.enum).toEqual(
       expect.arrayContaining([expect.objectContaining({ value: 'asc' })]),
     );
+  });
+
+  it('marks gateway code-like long text fields with Monaco language metadata', () => {
+    const codeSetterType: ContractPropSetterType = 'code';
+    expect(codeSetterType).toBe('code');
+
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sql-query')?.props).querySql?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'sql' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sql-run')?.props).runSql?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'sql' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sqlite-in')?.props).querySQL?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'sql' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('flow-script')?.props).script?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'javascript' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('define-data')?.props).jsonValue?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'json' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('script')?.props).scriptText?.setter,
+    ).toEqual(
+      expect.objectContaining({
+        type: 'code',
+        languageFrom: {
+          field: 'scriptType',
+          map: {
+            js: 'javascript',
+            python: 'python',
+          },
+          fallback: 'javascript',
+        },
+      }),
+    );
+    expect(contractPropsToRecord(getGatewayContractByKind('http')?.props).body?.setter).toEqual(
+      expect.objectContaining({
+        type: 'code',
+        languageFrom: {
+          field: 'bodyType',
+          map: {
+            json: 'json',
+            soap: 'xml',
+          },
+          fallback: 'plaintext',
+        },
+      }),
+    );
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('script')?.props).description?.setter,
+    ).toBe('textarea');
   });
 
   it('focused gateway enum props expose label/value entries for localized selects', () => {

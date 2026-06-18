@@ -81,3 +81,29 @@
   overflow: hidden;
   background: var(--monaco-bg-panel);
 }
+
+.monaco-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.monaco-dialog-footer-left,
+.monaco-dialog-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.monaco-dialog-format-error {
+  min-width: 0;
+  color: #dc2626;
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

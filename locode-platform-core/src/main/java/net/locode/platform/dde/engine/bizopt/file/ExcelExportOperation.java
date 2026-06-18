@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 
@@ -147,13 +148,7 @@ public class ExcelExportOperation implements BizOperation {
         if (StringUtils.isBlank(fileName)) {
             fileName = DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyyyMMDD_HHmm");
         }
-        if (transToPdf) {
-            if (!fileName.endsWith(".pdf")) {
-                fileName = (fileName.endsWith(".xlsx") ? fileName.substring(0, fileName.length() - 5) : fileName) + ".pdf";
-            }
-        } else {
-            fileName = fileName.endsWith(".xlsx") ? fileName : fileName + ".xlsx";
-        }
+        fileName = normalizeExportFileName(fileName, transToPdf);
 
         //根据模板生成
         if (StringUtils.equalsAny(optType, "jxls", "template")) {
@@ -203,6 +198,29 @@ public class ExcelExportOperation implements BizOperation {
                 -1, excel2pdf(inputStream)) : new FileDataSet(fileName, inputStream.available(), inputStream);
         bizModel.putDataSet(bizOptNode.getId(), objectToDataSet.getData());
         return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private static String normalizeExportFileName(String fileName, boolean transToPdf) {
+        String lowerFileName = fileName.toLowerCase(Locale.ROOT);
+        if (transToPdf) {
+            if (lowerFileName.endsWith(".pdf")) {
+                return fileName;
+            }
+            if (lowerFileName.endsWith(".xlsx")) {
+                return fileName.substring(0, fileName.length() - 5) + ".pdf";
+            }
+            if (lowerFileName.endsWith(".xls")) {
+                return fileName.substring(0, fileName.length() - 4) + ".pdf";
+            }
+            return fileName + ".pdf";
+        }
+        if (lowerFileName.endsWith(".xlsx")) {
+            return fileName;
+        }
+        if (lowerFileName.endsWith(".xls")) {
+            return fileName.substring(0, fileName.length() - 4) + ".xlsx";
+        }
+        return fileName + ".xlsx";
     }
 
     private OutputStream excel2pdf(InputStream in) {

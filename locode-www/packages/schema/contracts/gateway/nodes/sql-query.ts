@@ -34,7 +34,8 @@ export const sqlQueryProps: ContractProps = [
     description:
       '查询 SQL 文本。支持参数驱动 SQL 条件片段，SQL 内只引用参数 Map 名称和 :命名参数，不要直接写 __request_params / __request_body。',
     setter: {
-      type: 'textarea',
+      type: 'code',
+      language: 'sql',
       placeholder:
         'select * from users u where 1=1 [:(like)userName| and u.user_name like :userName]',
     },

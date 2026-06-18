@@ -23,6 +23,9 @@ Use this checklist before finalizing Gateway API JSON.
   single downstream input edge.
 - Current session fields use `__session_user` / `__session_login` directly; no legacy
   `__session.*` references remain.
+- APIs that write backend-owned operator/creator fields do not trust frontend body values. They
+  read the current operator from `__session_user.userName`; JS script nodes use a
+  Java-bean-compatible read such as `getUserName()` / `getBeanValue(sessionUser, "userName")`.
 - No `session-data` node is used merely to read the current login context; any real `session-data`
   node has an explicit `config.optType` and, for `optType=sessionData`, non-empty
   `config.sessionData`.
@@ -44,6 +47,12 @@ Use this checklist before finalizing Gateway API JSON.
   is used there.
 - Cross-table or join queries use `sql-query`.
 - SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
+- Excel download APIs were checked against `excel-download.md`; business exports use
+  `sql-query -> excel-out -> end(file)` and large raw SQL exports may use
+  `sql-query.offlineFile=true`.
+- Word/formatted-document download APIs were checked against `word-report-download.md`; they use
+  an uploaded `.docx` Freemarker template, `report -> end(file)`, and `end.returnData` references
+  the report node id.
 - Every SQL query node has non-empty `config.databaseId` and `config.querySql`; no `config.sql` or
   `config.databaseCode` appears.
 - SQL text does not contain Gateway context roots such as `__request_params.userName`; request
@@ -98,4 +107,8 @@ Use this checklist before finalizing Gateway API JSON.
   explicitly says `{ ids }`.
 - `end.config.returnData` variable values use upstream node ids only, not `node-id.result`.
 - API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
+- File download APIs return `end.config.resultType: "file"` and `end.config.returnData` references
+  the file-producing node id, not an output handle path such as `node_excel.file`.
+- Report download APIs set `report.templateFile`, bind `report.data` to an object dataset, and keep
+  `report.fileName` extension-free because the backend appends `.docx` / `.pdf`.
 - Output is JSON only unless the user asked for other artifacts.

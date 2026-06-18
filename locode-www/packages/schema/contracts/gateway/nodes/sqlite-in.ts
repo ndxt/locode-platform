@@ -1,17 +1,29 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, fileProp, propEntry, stringListProp, textProp, typedValueSetter} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  enumOption,
+  enumProp,
+  fileProp,
+  propEntry,
+  stringListProp,
+  textProp,
+  typedValueSetter,
+} from '../props';
 
 export const sqliteInProps: ContractProps = [
-  propEntry('file', fileProp('SQLite 数据库文件', {
-    required: true,
-    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
-  })),
+  propEntry(
+    'file',
+    fileProp('SQLite 数据库文件', {
+      required: true,
+      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
+    }),
+  ),
   propEntry(
     'readType',
     enumProp(
       '读取类型: singleTable(单表)、sql(SQL查询)、multiTables(多表)、allTables(所有表,默认)',
-      [ enumOption('singleTable', '单表'),
+      [
+        enumOption('singleTable', '单表'),
         enumOption('sql', 'SQL查询'),
         enumOption('multiTables', '多表'),
         enumOption('allTables', '所有表'),
@@ -29,7 +41,7 @@ export const sqliteInProps: ContractProps = [
   propEntry(
     'querySQL',
     textProp('查询SQL，readType=sql 时使用', {
-      setter: { type: 'textarea', },
+      setter: { type: 'code', language: 'sql' },
       dependsOn: { field: 'readType', value: 'sql' },
     }),
   ),

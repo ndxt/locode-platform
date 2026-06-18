@@ -98,7 +98,12 @@ import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs, type SidebarTabContribution } from './sidebar-tabs';
 import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
-import type { ProjectDropdownItem, TenantDropdownItem, TitleBarSwitcherVariant } from './TitleBar';
+import type {
+  CodexMcpStatus,
+  ProjectDropdownItem,
+  TenantDropdownItem,
+  TitleBarSwitcherVariant,
+} from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
@@ -128,6 +133,9 @@ interface AppShellProps {
   /** Optional externally-controlled page debug runtime epoch */
   pageDebugRunEpoch?: number;
   toolbarExtra?: React.ReactNode;
+  onOpenCodexMcpSetup?: (() => void) | undefined;
+  codexMcpStatus?: CodexMcpStatus | undefined;
+  codexMcpConnected?: boolean | undefined;
   activityBarProps?: ActivityBarProps;
   sidebarProps?: SidebarProps;
   inspectorProps?: InspectorProps;
@@ -680,6 +688,9 @@ export function AppShell({
   pageDebugActive,
   pageDebugRunEpoch,
   toolbarExtra,
+  onOpenCodexMcpSetup,
+  codexMcpStatus,
+  codexMcpConnected = false,
   activityBarProps,
   sidebarProps,
   inspectorProps,
@@ -3608,6 +3619,9 @@ export function AppShell({
         onClearLocalDatabases={onClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
+        onOpenCodexMcpSetup={onOpenCodexMcpSetup}
+        codexMcpStatus={codexMcpStatus}
+        codexMcpConnected={codexMcpConnected}
       />
 
       {/* Main Container */}

@@ -2,7 +2,6 @@ import type { EditorStateSnapshot, VirtualFileSystemAdapter } from '@shenbi/edit
 import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { AdminHostAdapter, AdminHostRuntimeContext } from '@shenbi/editor-plugin-admin';
 import type { PageSchema } from '@shenbi/schema';
-import type { LocodeWorkspaceChange } from '@local/claude-code-agent-locode-bridge';
 import type {
   CanvasEditingState,
   FilesHostAdapter,
@@ -26,6 +25,15 @@ export type RenderMode = 'direct' | 'iframe';
 
 export const DEFAULT_RENDER_MODE: RenderMode =
   process.env.NODE_ENV === 'test' ? 'direct' : 'iframe';
+
+export interface LocodeWorkspaceChange {
+  operation: 'create' | 'write' | 'delete' | 'move';
+  fileId: string;
+  path: string;
+  previousPath?: string | undefined;
+  fileType?: import('@shenbi/editor-core').FileType | undefined;
+  content?: import('@shenbi/editor-core').FileContent | undefined;
+}
 
 export interface PersistedShellSession {
   tabs: import('@shenbi/editor-core').TabManagerSnapshot;

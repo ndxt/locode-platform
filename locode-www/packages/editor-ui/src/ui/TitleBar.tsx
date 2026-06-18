@@ -20,6 +20,7 @@ import {
   Download,
   Monitor,
   Gitlab,
+  KeyRound,
   Skull,
   CircleHelp,
   Building2,
@@ -50,6 +51,14 @@ export interface TenantDropdownItem {
 }
 
 export type TitleBarSwitcherVariant = 'project' | 'tenant';
+
+export interface CodexMcpStatus {
+  connected: boolean;
+  active: boolean;
+  lastSeenAt?: string | undefined;
+  lastActivityAt?: string | undefined;
+  lastToolName?: string | undefined;
+}
 
 function getProjectStatusMeta(status?: ProjectSyncStatus): {
   label: string;
@@ -191,6 +200,12 @@ interface TitleBarProps {
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
   onOpenDocuments?: (() => void) | undefined;
+  /** Called when user clicks Codex MCP setup */
+  onOpenCodexMcpSetup?: (() => void) | undefined;
+  /** Detailed external Codex MCP connection/activity state */
+  codexMcpStatus?: CodexMcpStatus | undefined;
+  /** Whether an external Codex MCP client has a recent Locode heartbeat */
+  codexMcpConnected?: boolean | undefined;
 }
 
 export function TitleBar({
@@ -243,6 +258,9 @@ export function TitleBar({
   onClearLocalDatabases,
   documentsUrl,
   onOpenDocuments,
+  onOpenCodexMcpSetup,
+  codexMcpStatus,
+  codexMcpConnected = false,
 }: TitleBarProps) {
   const { t } = useTranslation('editorUi');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -265,6 +283,34 @@ export function TitleBar({
     ? { background: '#2b727b', color: 'rgba(255,255,255,0.85)' }
     : getProjectInitialStyle(activeProjectName);
   const visibleTenantApplications = tenantApplications?.slice(0, 5) ?? [];
+  const effectiveCodexMcpStatus: CodexMcpStatus = codexMcpStatus ?? {
+    connected: codexMcpConnected,
+    active: false,
+  };
+  const isCodexMcpConnected = effectiveCodexMcpStatus.connected || codexMcpConnected;
+  const codexMcpLastToolName = effectiveCodexMcpStatus.lastToolName?.trim();
+  const isCodexMcpActive =
+    isCodexMcpConnected && effectiveCodexMcpStatus.active && Boolean(codexMcpLastToolName);
+  const codexMcpLabel = isCodexMcpActive
+    ? t('titleBar.codexMcpActive', {
+        toolName: codexMcpLastToolName,
+      })
+    : isCodexMcpConnected
+      ? t('titleBar.codexMcpConnected')
+      : t('titleBar.codexMcpSetup');
+  const codexMcpButtonStyle: React.CSSProperties | undefined = isCodexMcpConnected
+    ? {
+        color: '#15803d',
+        background: 'rgba(34, 197, 94, 0.12)',
+        outline: '1px solid rgba(34, 197, 94, 0.45)',
+        ...(isCodexMcpActive
+          ? {
+              boxShadow:
+                '0 0 0 3px rgba(34, 197, 94, 0.18), 0 0 14px rgba(34, 197, 94, 0.48)',
+            }
+          : {}),
+      }
+    : undefined;
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -707,6 +753,19 @@ export function TitleBar({
       <div className="flex-1 text-center text-[11px] text-text-secondary font-medium"></div>
 
       <div className="flex items-center gap-2 relative">
+        {onOpenCodexMcpSetup ? (
+          <TooltipButton
+            label={codexMcpLabel}
+            onClick={onOpenCodexMcpSetup}
+            className={`p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel ${
+              isCodexMcpActive ? 'animate-pulse' : ''
+            }`.trim()}
+            style={codexMcpButtonStyle}
+          >
+            <KeyRound size={16} />
+          </TooltipButton>
+        ) : null}
+
         {showWorkbenchControls ? (
           <div className="flex items-center gap-1 bg-bg-panel border border-border-ide rounded p-0.5 mr-2">
             <TooltipButton

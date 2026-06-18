@@ -24,6 +24,7 @@
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/expression-input": "workspace:*",
     "@shenbi/i18n": "workspace:*",
+    "@shenbi/monaco-tools": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "lucide-react": "^0.575.0"
   },

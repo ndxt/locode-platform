@@ -151,14 +151,20 @@ function gatewayKindToBackendType(kind: GatewayNodeKind): string {
   return FRONTEND_TO_BACKEND_KIND[kind] ?? kebabToCamel(kind);
 }
 
-function backendTypeToGatewayKind(type: string, callParams?: Record<string, unknown>): GatewayNodeKind {
+function backendTypeToGatewayKind(
+  type: string,
+  callParams?: Record<string, unknown>,
+): GatewayNodeKind {
   if (type === 'jumpCycle') {
     return callParams?.endType === 'break' ? 'loop-break' : 'loop-continue';
   }
   return BACKEND_TO_FRONTEND_KIND[type] ?? (camelToKebab(type) as GatewayNodeKind);
 }
 
-function sanitizeNodeConfigForBackend(kind: GatewayNodeKind, config: Record<string, unknown>): Record<string, unknown> {
+function sanitizeNodeConfigForBackend(
+  kind: GatewayNodeKind,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
   const nextConfig = { ...normalizeCurrentGatewayNodeConfig(kind, config) };
   delete nextConfig.description;
   delete nextConfig.exceptionAsError;
@@ -186,7 +192,11 @@ function sanitizeNodeConfigForBackend(kind: GatewayNodeKind, config: Record<stri
   return nextConfig;
 }
 
-function sanitizeNodeConfigForFrontend(kind: GatewayNodeKind, backendType: string, callParams: Record<string, unknown>): Record<string, unknown> {
+function sanitizeNodeConfigForFrontend(
+  kind: GatewayNodeKind,
+  backendType: string,
+  callParams: Record<string, unknown>,
+): Record<string, unknown> {
   const nextConfig = { ...callParams };
 
   if (backendType === 'jumpCycle') {
@@ -209,9 +219,9 @@ function normalizeCurrentGatewayNodeConfig(
 
   if (kind === 'end') {
     if (
-      typeof nextConfig.returnData !== 'string'
-      && typeof nextConfig.resultDataName === 'string'
-      && nextConfig.resultDataName.trim()
+      typeof nextConfig.returnData !== 'string' &&
+      typeof nextConfig.resultDataName === 'string' &&
+      nextConfig.resultDataName.trim()
     ) {
       nextConfig.returnData = nextConfig.resultDataName.trim();
     }
@@ -230,7 +240,10 @@ function normalizeCurrentGatewayNodeConfig(
   }
 
   if (kind === 'define-data') {
-    if (!Object.prototype.hasOwnProperty.call(nextConfig, 'jsonValue') && Object.prototype.hasOwnProperty.call(nextConfig, 'value')) {
+    if (
+      !Object.prototype.hasOwnProperty.call(nextConfig, 'jsonValue') &&
+      Object.prototype.hasOwnProperty.call(nextConfig, 'value')
+    ) {
       nextConfig.jsonValue = nextConfig.value;
     }
     delete nextConfig.value;
@@ -246,14 +259,22 @@ function normalizeCurrentGatewayNodeConfig(
     }
   }
 
-  if ((kind === 'update' || kind === 'filter') && typeof nextConfig.data === 'string' && nextConfig.data.trim()) {
+  if (
+    (kind === 'update' || kind === 'filter') &&
+    typeof nextConfig.data === 'string' &&
+    nextConfig.data.trim()
+  ) {
     nextConfig.data = {
       __type__: 'variable',
       value: nextConfig.data.trim(),
     };
   }
 
-  if ((kind === 'append' || kind === 'check') && typeof nextConfig.targetData === 'string' && nextConfig.targetData.trim()) {
+  if (
+    (kind === 'append' || kind === 'check') &&
+    typeof nextConfig.targetData === 'string' &&
+    nextConfig.targetData.trim()
+  ) {
     nextConfig.targetData = {
       __type__: 'leftValue',
       value: nextConfig.targetData.trim(),
@@ -261,10 +282,16 @@ function normalizeCurrentGatewayNodeConfig(
   }
 
   if (kind === 'call-module') {
-    if (typeof nextConfig.moduleOptId === 'string' && !Object.prototype.hasOwnProperty.call(nextConfig, 'optApiId')) {
+    if (
+      typeof nextConfig.moduleOptId === 'string' &&
+      !Object.prototype.hasOwnProperty.call(nextConfig, 'optApiId')
+    ) {
       nextConfig.optApiId = nextConfig.moduleOptId;
     }
-    if (Object.prototype.hasOwnProperty.call(nextConfig, 'paramsData') && !Object.prototype.hasOwnProperty.call(nextConfig, 'requestParams')) {
+    if (
+      Object.prototype.hasOwnProperty.call(nextConfig, 'paramsData') &&
+      !Object.prototype.hasOwnProperty.call(nextConfig, 'requestParams')
+    ) {
       nextConfig.requestParams = nextConfig.paramsData;
     }
     delete nextConfig.moduleOptId;
@@ -339,13 +366,14 @@ function normalizeMeta(document: GatewayDocumentSchema): GatewayDocumentMeta {
   );
   const metaTaskType = document.meta?.taskType;
   const taskType = metaTaskType ?? startTaskType;
-  const routeUrl = typeof document.meta?.routeUrl === 'string' && document.meta.routeUrl.trim()
-    ? document.meta.routeUrl.trim()
-    : isHttpGatewayTaskType(taskType)
-      && typeof startConfig?.path === 'string'
-      && startConfig.path.trim()
-      ? startConfig.path.trim()
-      : '/';
+  const routeUrl =
+    typeof document.meta?.routeUrl === 'string' && document.meta.routeUrl.trim()
+      ? document.meta.routeUrl.trim()
+      : isHttpGatewayTaskType(taskType) &&
+          typeof startConfig?.path === 'string' &&
+          startConfig.path.trim()
+        ? startConfig.path.trim()
+        : '/';
 
   return getGatewayDefaultMeta({
     ...document.meta,
@@ -456,15 +484,18 @@ function normalizeDocumentParams(value: unknown): Record<string, unknown> | unde
 }
 
 function extractDraftMeta(draft: BackendOptApiDraftLike): GatewayDocumentMeta {
-  const taskType = typeof draft.taskType === 'string' && draft.taskType.trim()
-    ? draft.taskType.trim().toUpperCase()
-    : undefined;
+  const taskType =
+    typeof draft.taskType === 'string' && draft.taskType.trim()
+      ? draft.taskType.trim().toUpperCase()
+      : undefined;
 
   return getGatewayDefaultMeta({
     ...(taskType ? { taskType: taskType as GatewayTaskType } : {}),
     ...(typeof draft.routeUrl === 'string' ? { routeUrl: draft.routeUrl } : {}),
     ...(typeof draft.taskCron === 'string' ? { taskCron: draft.taskCron } : {}),
-    ...(typeof draft.requestBodyType === 'string' ? { requestBodyType: draft.requestBodyType } : {}),
+    ...(typeof draft.requestBodyType === 'string'
+      ? { requestBodyType: draft.requestBodyType }
+      : {}),
     ...(typeof draft.optDesc === 'string' ? { optDesc: draft.optDesc } : {}),
     ...(typeof draft.exitWhenError === 'boolean' ? { exitWhenError: draft.exitWhenError } : {}),
     ...(typeof draft.logLevel === 'number' ? { logLevel: draft.logLevel } : {}),
@@ -479,14 +510,21 @@ function extractStoredGatewayDocument(schemaProps: unknown): GatewayDocumentSche
   }
   const stored = schemaProps.gatewayEditorDocument;
   if (
-    isRecord(stored)
-    && stored.type === 'api-gateway'
-    && Array.isArray(stored.nodes)
-    && Array.isArray(stored.edges)
+    isRecord(stored) &&
+    stored.type === 'api-gateway' &&
+    Array.isArray(stored.nodes) &&
+    Array.isArray(stored.edges)
   ) {
     return stored as unknown as GatewayDocumentSchema;
   }
   return undefined;
+}
+
+function extractStoredGatewayMeta(value: unknown): Partial<GatewayDocumentMeta> {
+  if (!isRecord(value) || !isRecord(value.meta)) {
+    return {};
+  }
+  return value.meta as Partial<GatewayDocumentMeta>;
 }
 
 function extractDocumentParams(extProps: unknown): Record<string, unknown> | undefined {
@@ -494,6 +532,57 @@ function extractDocumentParams(extProps: unknown): Record<string, unknown> | und
     return undefined;
   }
   return normalizeDocumentParams(extProps.params);
+}
+
+function extractLegacyGatewayDocumentFromDataOptDesc(
+  dataOptDescJson: unknown,
+  draft: BackendOptApiDraftLike,
+  fallback: { id?: string | undefined; name?: string | undefined } | undefined,
+  mergedMeta: GatewayDocumentMeta,
+): GatewayDocumentSchema | undefined {
+  if (
+    !isRecord(dataOptDescJson) ||
+    !Array.isArray(dataOptDescJson.nodes) ||
+    !Array.isArray(dataOptDescJson.edges)
+  ) {
+    return undefined;
+  }
+  const hasGatewayNode = dataOptDescJson.nodes.some(
+    (node) => isRecord(node) && typeof node.kind === 'string',
+  );
+  const hasGatewayEdge = dataOptDescJson.edges.some(
+    (edge) => isRecord(edge) && typeof edge.source === 'string' && typeof edge.target === 'string',
+  );
+  if (!hasGatewayNode && !hasGatewayEdge) {
+    return undefined;
+  }
+  const params =
+    normalizeDocumentParams(dataOptDescJson.params) ??
+    extractDocumentParams(draft.extProps) ??
+    extractDocumentParams(draft.schemaProps);
+  const documentMeta = {
+    ...extractStoredGatewayMeta(dataOptDescJson),
+    ...extractStoredGatewayMeta(draft.schemaProps),
+    ...mergedMeta,
+  };
+
+  return applyGatewayMetaToDocument({
+    id:
+      (typeof dataOptDescJson.id === 'string' && dataOptDescJson.id) ||
+      draft.optApiId ||
+      fallback?.id ||
+      'gateway',
+    name:
+      (typeof dataOptDescJson.name === 'string' && dataOptDescJson.name) ||
+      draft.optName ||
+      fallback?.name ||
+      'API Workflow',
+    type: 'api-gateway',
+    nodes: dataOptDescJson.nodes as GatewayDocumentSchema['nodes'],
+    edges: dataOptDescJson.edges as GatewayDocumentSchema['edges'],
+    ...(params ? { params } : {}),
+    meta: documentMeta,
+  });
 }
 
 function buildBranchConfigFromEdges(edges: BackendOptFlowEdge[]): {
@@ -521,12 +610,13 @@ function buildBranchConfigFromEdges(edges: BackendOptFlowEdge[]): {
   }
 
   return {
-    conditions: conditions.length > 0
-      ? conditions
-      : [
-          { id: 'true', name: '是', expression: '', order: 1 },
-          { id: 'false', name: '否', expression: '', order: 2 },
-        ],
+    conditions:
+      conditions.length > 0
+        ? conditions
+        : [
+            { id: 'true', name: '是', expression: '', order: 1 },
+            { id: 'false', name: '否', expression: '', order: 2 },
+          ],
     elseBranch,
   };
 }
@@ -539,7 +629,9 @@ function findDefaultSourceHandle(kind: GatewayNodeKind): string {
   return getDefaultPortId(kind, 'output');
 }
 
-export function gatewayDocumentToBackendFlow(document: GatewayDocumentSchema): BackendOptFlowDocument {
+export function gatewayDocumentToBackendFlow(
+  document: GatewayDocumentSchema,
+): BackendOptFlowDocument {
   const normalizedDocument = applyGatewayMetaToDocument(document);
   const meta = normalizedDocument.meta ?? getGatewayDefaultMeta();
   const nodesById = new Map(normalizedDocument.nodes.map((node) => [node.id, node]));
@@ -597,7 +689,7 @@ export function backendDraftToGatewayDocument(
     const httpMethod = getHttpMethodForTaskType(mergedDocument.meta?.taskType ?? 'G');
     return applyGatewayMetaToDocument({
       ...mergedDocument,
-      nodes: mergedDocument.nodes.map((node) => (
+      nodes: mergedDocument.nodes.map((node) =>
         node.kind === 'start'
           ? {
               ...node,
@@ -607,14 +699,24 @@ export function backendDraftToGatewayDocument(
                 ...(httpMethod ? { httpMethod } : {}),
               },
             }
-          : node
-      )),
+          : node,
+      ),
     });
   }
 
+  const legacyGatewayDocument = extractLegacyGatewayDocumentFromDataOptDesc(
+    draft.dataOptDescJson,
+    draft,
+    fallback,
+    mergedMeta,
+  );
+  if (legacyGatewayDocument) {
+    return legacyGatewayDocument;
+  }
+
   const flow = isRecord(draft.dataOptDescJson)
-    ? draft.dataOptDescJson as unknown as BackendOptFlowDocument
-    : { nodes: [], edges: [] } as BackendOptFlowDocument;
+    ? (draft.dataOptDescJson as unknown as BackendOptFlowDocument)
+    : ({ nodes: [], edges: [] } as BackendOptFlowDocument);
   const branchEdgeMap = new Map<string, BackendOptFlowEdge[]>();
   for (const edge of Array.isArray(flow.edges) ? flow.edges : []) {
     if (typeof edge.sourceNodeId !== 'string') {
@@ -629,19 +731,22 @@ export function backendDraftToGatewayDocument(
     const callParams = isRecord(node.callParams) ? node.callParams : {};
     const kind = backendTypeToGatewayKind(node.type, callParams);
     const baseConfig = sanitizeNodeConfigForFrontend(kind, node.type, callParams);
-    const branchConfig = kind === 'branch'
-      ? buildBranchConfigFromEdges(branchEdgeMap.get(node.id) ?? [])
-      : undefined;
+    const branchConfig =
+      kind === 'branch' ? buildBranchConfigFromEdges(branchEdgeMap.get(node.id) ?? []) : undefined;
 
     return {
       id: node.id,
       kind,
       label: node.name || node.type,
-      position: isRecord(node.position) ? node.position as { x: number; y: number } : { x: 0, y: 0 },
+      position: isRecord(node.position)
+        ? (node.position as { x: number; y: number })
+        : { x: 0, y: 0 },
       config: {
         ...baseConfig,
         ...(typeof node.description === 'string' ? { description: node.description } : {}),
-        ...(typeof node.exceptionAsError === 'boolean' ? { exceptionAsError: node.exceptionAsError } : {}),
+        ...(typeof node.exceptionAsError === 'boolean'
+          ? { exceptionAsError: node.exceptionAsError }
+          : {}),
         ...(typeof node.logLevel === 'string' ? { logLevel: node.logLevel } : {}),
         ...(branchConfig ?? {}),
       },
@@ -659,8 +764,9 @@ export function backendDraftToGatewayDocument(
         sourceHandle = 'else';
       } else {
         const conditions = getBranchConditions(sourceNode.config);
-        const matched = conditions.find((condition) => condition.expression === edge.expression)
-          ?? conditions.find((condition) => condition.order === (Number(edge.stepOrder) || -1));
+        const matched =
+          conditions.find((condition) => condition.expression === edge.expression) ??
+          conditions.find((condition) => condition.order === (Number(edge.stepOrder) || -1));
         sourceHandle = matched?.id ?? `condition-${edge.stepOrder || '1'}`;
       }
     }
@@ -680,12 +786,16 @@ export function backendDraftToGatewayDocument(
     type: 'api-gateway',
     nodes,
     edges,
-    ...(extractDocumentParams(draft.extProps) ? { params: extractDocumentParams(draft.extProps) } : {}),
+    ...(extractDocumentParams(draft.extProps)
+      ? { params: extractDocumentParams(draft.extProps) }
+      : {}),
     meta: mergedMeta,
   });
 }
 
-export function isHttpGatewayTaskType(taskType: GatewayTaskType | string | undefined): taskType is Extract<GatewayTaskType, 'G' | 'P' | 'U' | 'D'> {
+export function isHttpGatewayTaskType(
+  taskType: GatewayTaskType | string | undefined,
+): taskType is Extract<GatewayTaskType, 'G' | 'P' | 'U' | 'D'> {
   return taskType === 'G' || taskType === 'P' || taskType === 'U' || taskType === 'D';
 }
 
@@ -704,7 +814,10 @@ export function buildGatewaySchemaProps(document: GatewayDocumentSchema): Record
   };
 }
 
-export function buildGatewayExtProps(document: GatewayDocumentSchema, extProps?: Record<string, unknown>): Record<string, unknown> | undefined {
+export function buildGatewayExtProps(
+  document: GatewayDocumentSchema,
+  extProps?: Record<string, unknown>,
+): Record<string, unknown> | undefined {
   const nextExtProps = {
     ...(extProps ?? {}),
     ...(document.params && Object.keys(document.params).length > 0
@@ -714,7 +827,10 @@ export function buildGatewayExtProps(document: GatewayDocumentSchema, extProps?:
   return Object.keys(nextExtProps).length > 0 ? nextExtProps : undefined;
 }
 
-export function getPortById(ports: ContractPort[], portId: string | undefined): ContractPort | undefined {
+export function getPortById(
+  ports: ContractPort[],
+  portId: string | undefined,
+): ContractPort | undefined {
   if (!portId) {
     return undefined;
   }
