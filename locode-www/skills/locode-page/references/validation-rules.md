@@ -70,6 +70,11 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Table column renderers with editable value controls must wrap each control in a named `Form.Item`.
 - Form pages should have `handleSubmit`.
 - Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
+- Desktop page text areas must use `component: "Input.TextArea"`; standalone
+  `component: "TextArea"` is invalid outside mobile pages.
+- `Button.props.icon` must be an `Icon` SchemaNode with its own `id`, for example
+  `{ "id": "icon-add", "component": "Icon", "props": { "name": "PlusOutlined" } }`.
+  String icon names such as `"PlusOutlined"` are invalid because they render as text.
 - Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
 - A `Form.Item.rules` custom validator must not reject the same empty value already handled by a
   required rule unless `validateFirst: true` is intentionally set.

@@ -62,6 +62,10 @@ Use this checklist before finalizing page JSON.
 - Edit form detail success updates `state.formValues` and writes visible fields with `setFormField` or an equivalent supported form action so values appear after async loading.
 - Hidden metadata required/not-null fields have submit defaults when safe: metadata `defaultValue` first, current timestamp for hidden create/update audit datetime fields, and no guessed values for other hidden required fields.
 - Simple required fields use `Form.Item.props.required: true`; runtime converts it to AntD required validation unless explicit `rules` are present.
+- Desktop text areas use `Input.TextArea`; no desktop page contains standalone
+  `component: "TextArea"`.
+- Button icons use `props.icon` as an `Icon` SchemaNode with its own `id`; no button uses a string
+  icon value such as `"PlusOutlined"`.
 - Form pages embedded by a parent Modal expose `submitFromDialog`, throw on validation/save failure, and do not include visible save/cancel buttons in the form body unless the user explicitly asks for them.
 - Parent Modal footers own save/cancel by default; Modal `onOk` calls the nested Model with `callModuleMethod`, then refreshes the list, then closes the Modal without a delay.
 - Use `Model.events.onXxx` only for notification-style child `emit("xxx")` events; emitted events are not awaited.

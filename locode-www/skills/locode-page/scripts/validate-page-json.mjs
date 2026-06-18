@@ -919,6 +919,55 @@ function validateSelectUsage(filePath, doc) {
   }
 }
 
+function isMobilePageDoc(doc) {
+  return doc?.surface === 'mobile' || doc?.type === 'mobile';
+}
+
+function validateTextAreaUsage(filePath, doc) {
+  if (isMobilePageDoc(doc)) return;
+  for (const textArea of findComponents(doc, 'TextArea')) {
+    errors.push(
+      `${filePath}: TextArea component ${textArea.id ?? '<unknown>'} is not registered in desktop page runtime; use component "Input.TextArea"`,
+    );
+  }
+}
+
+function validateButtonIconUsage(filePath, doc) {
+  for (const button of findComponents(doc, 'Button')) {
+    if (!isObject(button.props) || !Object.prototype.hasOwnProperty.call(button.props, 'icon')) {
+      continue;
+    }
+
+    const icon = button.props.icon;
+    if (icon == null) continue;
+
+    if (typeof icon === 'string') {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon must be an Icon SchemaNode, not string "${icon}"; string icon names render as button text`,
+      );
+      continue;
+    }
+
+    if (!isObject(icon) || !isSchemaNode(icon)) {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon must be a SchemaNode object such as { "component": "Icon", "props": { "name": "PlusOutlined" } }`,
+      );
+      continue;
+    }
+
+    if (icon.component !== 'Icon') {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon uses component "${icon.component}"; use component "Icon" with props.name for Ant Design icons`,
+      );
+    }
+    if (typeof icon.id !== 'string' || !icon.id.trim()) {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon SchemaNode must include its own id`,
+      );
+    }
+  }
+}
+
 function validateFormItemRuleDuplicates(filePath, doc) {
   for (const formItem of findComponents(doc, 'Form.Item')) {
     const props = formItem.props;
@@ -1491,6 +1540,8 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateFormItemCollectionNames(filePath, doc);
   validateTableColumnRenders(filePath, doc);
   validateSelectUsage(filePath, doc);
+  validateTextAreaUsage(filePath, doc);
+  validateButtonIconUsage(filePath, doc);
   validateFormItemRuleDuplicates(filePath, doc);
   validateUnsupportedActionTypes(filePath, doc);
   validateBrowserOnlyExcelDownloads(filePath, doc);
