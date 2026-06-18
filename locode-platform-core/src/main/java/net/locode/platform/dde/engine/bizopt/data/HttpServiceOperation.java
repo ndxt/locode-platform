@@ -167,7 +167,7 @@ public class HttpServiceOperation implements BizOperation {
             }
         }
         Map<String, Object> localHeaders = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "headers");
-        if(!localHeaders.isEmpty()){
+        if(localHeaders != null && !localHeaders.isEmpty()){
             headers.putAll(CollectionsOpt.objectMapToStringMap(localHeaders));
         }
         String requestServerAddress = sourceInfo.getDatabaseUrl();
@@ -196,7 +196,7 @@ public class HttpServiceOperation implements BizOperation {
                 cookies.putAll(parentCookies);
         }
         Map<String, Object> localCookies = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "cookies");
-        if(!localCookies.isEmpty()){
+        if(localCookies !=null && !localCookies.isEmpty()){
             cookies.putAll(CollectionsOpt.objectMapToStringMap(localCookies));
         }
         httpExecutorContext.cookies(cookies);
