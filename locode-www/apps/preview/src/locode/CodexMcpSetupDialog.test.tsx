@@ -1,4 +1,4 @@
-import { createElement, type ComponentProps } from 'react';
+import { createElement, useState, type ComponentProps } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +42,34 @@ vi.mock('antd', () => {
   const Alert = (props: any) =>
     createElement('div', { role: 'alert' }, props.message ?? props.title ?? '');
   const Tag = (props: any) => createElement('span', null, props.children);
+  const Tabs = (props: any) => {
+    const [activeKey, setActiveKey] = useState(
+      props.activeKey ?? props.defaultActiveKey ?? props.items?.[0]?.key,
+    );
+    const currentKey = props.activeKey ?? activeKey;
+    return createElement('div', null, [
+      createElement(
+        'div',
+        { key: 'tabs', role: 'tablist' },
+        props.items?.map((item: any) =>
+          createElement(
+            'button',
+            {
+              key: item.key,
+              type: 'button',
+              role: 'tab',
+              'aria-selected': currentKey === item.key,
+              onClick: () => {
+                setActiveKey(item.key);
+                props.onChange?.(item.key);
+              },
+            },
+            item.label,
+          ),
+        ),
+      ),
+    ]);
+  };
 
   return {
     Button,
@@ -49,6 +77,7 @@ vi.mock('antd', () => {
     Modal,
     Alert,
     Tag,
+    Tabs,
     App: {
       useApp: () => ({ message: messageMock }),
     },
@@ -88,7 +117,8 @@ describe('CodexMcpSetupDialog', () => {
 
     renderDialog();
 
-    expect(screen.getByRole('dialog')).toHaveTextContent('Codex MCP 配置向导');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Locode MCP 配置向导');
+    expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('已读取')).toBeInTheDocument();
     expect(screen.getByText('toke***1234')).toBeInTheDocument();
 
@@ -101,6 +131,49 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain(
       String.raw`cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"`,
     );
+  });
+
+  it('switches client tabs and copies the active client configuration', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    window.localStorage.setItem(
+      CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY,
+      String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
+    );
+
+    renderDialog();
+
+    await userEvent.click(screen.getByRole('tab', { name: /Claude Code/ }));
+
+    expect(screen.getByRole('tab', { name: /Claude Code/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText('.mcp.json 片段')).toBeInTheDocument();
+    expect(screen.getByText('PowerShell claude mcp add 命令')).toBeInTheDocument();
+
+    await userEvent.click(screen.getAllByRole('button', { name: '复制，包含真实 token' })[0]!);
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('"mcpServers"');
+    expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_AUTH_TOKEN": "token-secret-1234"');
+
+    await userEvent.click(screen.getByRole('tab', { name: /OpenCode/ }));
+
+    expect(screen.getByRole('tab', { name: /OpenCode/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText('opencode.jsonc 片段')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '复制，包含真实 token' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    expect(writeText.mock.calls[1]?.[0]).toContain('"type": "local"');
+    expect(writeText.mock.calls[1]?.[0]).toContain('"environment"');
   });
 
   it('blocks copy when token or application id is missing', () => {

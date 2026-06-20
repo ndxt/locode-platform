@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import * as antd from 'antd';
 import {
+  buildClaudeCodeMcpAddCommand,
+  buildClaudeCodeMcpJson,
   buildCodexMcpAddCommand,
   buildCodexMcpToml,
+  buildOpenCodeMcpJsonc,
   CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY,
   getCodexMcpSetupMissingFields,
   maskCodexMcpToken,
@@ -10,6 +13,8 @@ import {
   type CodexMcpSetupInput,
   type CodexMcpSetupMissingField,
 } from './codex-mcp-setup';
+
+type McpClientKey = 'codex' | 'claudeCode' | 'openCode';
 
 interface CodexMcpSetupDialogProps {
   open: boolean;
@@ -25,6 +30,46 @@ const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
   authToken: '登录 token',
   applicationId: '当前应用 applicationId',
 };
+
+const clientBadgeStyles: Record<McpClientKey, CSSProperties> = {
+  codex: {
+    background: '#111827',
+    color: '#ffffff',
+  },
+  claudeCode: {
+    background: '#d97706',
+    color: '#fff7ed',
+  },
+  openCode: {
+    background: '#2563eb',
+    color: '#eff6ff',
+  },
+};
+
+function ClientTabLabel({ client, label }: { client: McpClientKey; label: string }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <span
+        aria-hidden
+        style={{
+          width: 22,
+          height: 22,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: 6,
+          fontSize: 10,
+          fontWeight: 700,
+          lineHeight: 1,
+          ...clientBadgeStyles[client],
+        }}
+      >
+        {client === 'codex' ? 'C' : client === 'claudeCode' ? 'CC' : 'OC'}
+      </span>
+      <span>{label}</span>
+    </span>
+  );
+}
 
 function readStoredWorkspacePath(): string {
   if (typeof localStorage === 'undefined') {
@@ -112,6 +157,7 @@ export function CodexMcpSetupDialog({
 }: CodexMcpSetupDialogProps) {
   const { message } = antd.App.useApp();
   const [localWorkspacePath, setLocalWorkspacePath] = useState('');
+  const [activeClient, setActiveClient] = useState<McpClientKey>('codex');
 
   useEffect(() => {
     if (open) {
@@ -133,6 +179,49 @@ export function CodexMcpSetupDialog({
   const canCopy = missingFields.length === 0;
   const toml = useMemo(() => buildCodexMcpToml(setupInput), [setupInput]);
   const addCommand = useMemo(() => buildCodexMcpAddCommand(setupInput), [setupInput]);
+  const claudeCodeMcpJson = useMemo(() => buildClaudeCodeMcpJson(setupInput), [setupInput]);
+  const claudeCodeAddCommand = useMemo(
+    () => buildClaudeCodeMcpAddCommand(setupInput),
+    [setupInput],
+  );
+  const openCodeJsonc = useMemo(() => buildOpenCodeMcpJsonc(setupInput), [setupInput]);
+
+  const copyBlocks = useMemo(
+    () => ({
+      codex: [
+        {
+          title: '~/.codex/config.toml 片段',
+          value: toml,
+          copyLabel: 'config.toml 片段',
+        },
+        {
+          title: 'PowerShell codex mcp add 命令',
+          value: addCommand,
+          copyLabel: 'codex mcp add 命令',
+        },
+      ],
+      claudeCode: [
+        {
+          title: '.mcp.json 片段',
+          value: claudeCodeMcpJson,
+          copyLabel: 'Claude Code .mcp.json 片段',
+        },
+        {
+          title: 'PowerShell claude mcp add 命令',
+          value: claudeCodeAddCommand,
+          copyLabel: 'claude mcp add 命令',
+        },
+      ],
+      openCode: [
+        {
+          title: 'opencode.jsonc 片段',
+          value: openCodeJsonc,
+          copyLabel: 'OpenCode opencode.jsonc 片段',
+        },
+      ],
+    }),
+    [addCommand, claudeCodeAddCommand, claudeCodeMcpJson, openCodeJsonc, toml],
+  );
 
   const copyText = async (label: string, value: string) => {
     if (!canCopy) {
@@ -152,7 +241,7 @@ export function CodexMcpSetupDialog({
   return (
     <antd.Modal
       open={open}
-      title="Codex MCP 配置向导"
+      title="Locode MCP 配置向导"
       width={860}
       onCancel={onClose}
       footer={[
@@ -165,7 +254,7 @@ export function CodexMcpSetupDialog({
         <antd.Alert
           type="info"
           showIcon
-          message="浏览器不能安全写入 ~/.codex/config.toml，本向导只生成可复制配置。复制内容会包含真实 token。"
+          message="浏览器不能安全写入本机客户端配置文件，本向导只生成可复制配置。复制内容会包含真实 token。"
         />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -230,18 +319,33 @@ export function CodexMcpSetupDialog({
           />
         ) : null}
 
-        <CopyBlock
-          title="~/.codex/config.toml 片段"
-          value={toml}
-          disabled={!canCopy}
-          onCopy={() => void copyText('config.toml 片段', toml)}
+        <antd.Tabs
+          activeKey={activeClient}
+          onChange={(key) => setActiveClient(key as McpClientKey)}
+          items={[
+            {
+              key: 'codex',
+              label: <ClientTabLabel client="codex" label="Codex" />,
+            },
+            {
+              key: 'claudeCode',
+              label: <ClientTabLabel client="claudeCode" label="Claude Code" />,
+            },
+            {
+              key: 'openCode',
+              label: <ClientTabLabel client="openCode" label="OpenCode" />,
+            },
+          ]}
         />
-        <CopyBlock
-          title="PowerShell codex mcp add 命令"
-          value={addCommand}
-          disabled={!canCopy}
-          onCopy={() => void copyText('codex mcp add 命令', addCommand)}
-        />
+        {copyBlocks[activeClient].map((block) => (
+          <CopyBlock
+            key={block.title}
+            title={block.title}
+            value={block.value}
+            disabled={!canCopy}
+            onCopy={() => void copyText(block.copyLabel, block.value)}
+          />
+        ))}
       </div>
     </antd.Modal>
   );
