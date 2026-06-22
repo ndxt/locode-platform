@@ -50,6 +50,7 @@ const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
 const LOCODE_EXTERNAL_FILE_TREE_POLL_INTERVAL_MS = 1500;
 const LOCODE_MCP_CONNECTION_TTL_MS = 75_000;
 const LOCODE_MCP_ACTIVITY_TTL_MS = 5_000;
+const LOCODE_MCP_REALTIME_FALLBACK_MS = 10_000;
 
 interface LocodeIdePollingState {
   fileTreeUpdatedAt?: string;
@@ -120,6 +121,27 @@ function readCodexMcpStatus(
   return activeClients[0]?.status ?? recentClients[0]?.status ?? createDisconnectedCodexMcpStatus();
 }
 
+function readRealtimeMcpStatus(payload: unknown, now = Date.now()): CodexMcpStatus | undefined {
+  const message = parseOptionalJsonRecord(payload);
+  if (message?.type === 'snapshot' && Array.isArray(message.clients)) {
+    const clients = Object.fromEntries(
+      message.clients
+        .filter(isRecord)
+        .map((client, index) => [
+          typeof client.clientId === 'string' && client.clientId.trim()
+            ? client.clientId.trim()
+            : `client-${index}`,
+          client,
+        ]),
+    );
+    return readCodexMcpStatus(clients, now);
+  }
+  if (message?.type === 'status' && isRecord(message.status)) {
+    return readCodexMcpStatus({ current: message.status }, now);
+  }
+  return undefined;
+}
+
 function readMcpConnectionClient(
   value: unknown,
   now: number,
@@ -148,8 +170,10 @@ function readMcpConnectionClient(
       : hasActivityTimestamp
         ? new Date(activityTimestamp).toISOString()
         : undefined;
+  const activeAllowed = client?.active !== false;
   const isActive = Boolean(
-    lastToolName &&
+    activeAllowed &&
+      lastToolName &&
       (hasActivityTimestamp
         ? now - activityTimestamp <= LOCODE_MCP_ACTIVITY_TTL_MS
         : now - timestamp <= LOCODE_MCP_ACTIVITY_TTL_MS),
@@ -171,6 +195,24 @@ function parseMcpTimestamp(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim()) return Date.parse(value);
   return Number.NaN;
+}
+
+function resolveAgentWebSocketUrl(
+  path: string,
+  query: Record<string, string>,
+): string | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+  const pathnamePrefix = window.location.pathname.startsWith('/locode/shenbi/')
+    ? '/locode/shenbi'
+    : '';
+  const url = new URL(`${pathnamePrefix}${path}`, window.location.href);
+  url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  Object.entries(query).forEach(([key, value]) => {
+    url.searchParams.set(key, value);
+  });
+  return url.toString();
 }
 
 async function fetchLocodeIdePollingState(
@@ -328,6 +370,7 @@ export function useLocodePreviewHost({
   const [codexMcpStatus, setCodexMcpStatus] = useState<CodexMcpStatus>(
     createDisconnectedCodexMcpStatus,
   );
+  const lastMcpRealtimeAtRef = useRef(0);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const latestTopUnitRef = useRef<string | undefined>(undefined);
   const latestUserCodeRef = useRef<string | undefined>(undefined);
@@ -744,6 +787,97 @@ export function useLocodePreviewHost({
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
+      lastMcpRealtimeAtRef.current = 0;
+      setCodexMcpStatus(createDisconnectedCodexMcpStatus());
+      return;
+    }
+    const url = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
+      applicationId: activeLocodeProjectId,
+    });
+    if (!url || typeof WebSocket === 'undefined') {
+      return;
+    }
+
+    let cancelled = false;
+    let socket: WebSocket | undefined;
+    let reconnectTimer: number | undefined;
+    let refreshTimer: number | undefined;
+
+    const scheduleStatusRefresh = (status: CodexMcpStatus) => {
+      if (refreshTimer !== undefined) {
+        window.clearTimeout(refreshTimer);
+        refreshTimer = undefined;
+      }
+      const now = Date.now();
+      const lastSeenAt = status.lastSeenAt ? Date.parse(status.lastSeenAt) : Number.NaN;
+      const lastActivityAt = status.lastActivityAt ? Date.parse(status.lastActivityAt) : Number.NaN;
+      const nextRefreshAt = Math.min(
+        status.active && Number.isFinite(lastActivityAt)
+          ? lastActivityAt + LOCODE_MCP_ACTIVITY_TTL_MS + 50
+          : Number.POSITIVE_INFINITY,
+        Number.isFinite(lastSeenAt)
+          ? lastSeenAt + LOCODE_MCP_CONNECTION_TTL_MS + 50
+          : Number.POSITIVE_INFINITY,
+      );
+      if (!Number.isFinite(nextRefreshAt)) {
+        return;
+      }
+      refreshTimer = window.setTimeout(() => {
+        if (cancelled) {
+          return;
+        }
+        setCodexMcpStatus((current) => {
+          const nextStatus = readCodexMcpStatus({ current }, Date.now());
+          scheduleStatusRefresh(nextStatus);
+          return nextStatus;
+        });
+      }, Math.max(0, nextRefreshAt - now));
+    };
+
+    const connect = () => {
+      if (cancelled) {
+        return;
+      }
+      socket = new WebSocket(url);
+      socket.onmessage = (event) => {
+        try {
+          const status = readRealtimeMcpStatus(JSON.parse(String(event.data)), Date.now());
+          if (!status) {
+            return;
+          }
+          lastMcpRealtimeAtRef.current = Date.now();
+          setCodexMcpStatus(status);
+          scheduleStatusRefresh(status);
+        } catch {
+          // Ignore malformed status messages; the polling fallback remains active.
+        }
+      };
+      socket.onerror = () => {
+        socket?.close();
+      };
+      socket.onclose = () => {
+        if (cancelled) {
+          return;
+        }
+        reconnectTimer = window.setTimeout(connect, 3000);
+      };
+    };
+
+    connect();
+    return () => {
+      cancelled = true;
+      if (reconnectTimer !== undefined) {
+        window.clearTimeout(reconnectTimer);
+      }
+      if (refreshTimer !== undefined) {
+        window.clearTimeout(refreshTimer);
+      }
+      socket?.close();
+    };
+  }, [activeLocodeProjectId, auth.state.status]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
       setExternalWorkspaceChange(undefined);
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
       return;
@@ -763,7 +897,9 @@ export function useLocodePreviewHost({
         if (cancelled) {
           return;
         }
-        setCodexMcpStatus(pollingState.codexMcpStatus);
+        if (Date.now() - lastMcpRealtimeAtRef.current > LOCODE_MCP_REALTIME_FALLBACK_MS) {
+          setCodexMcpStatus(pollingState.codexMcpStatus);
+        }
         const updatedAt = pollingState.fileTreeUpdatedAt;
         if (!initialized) {
           initialized = true;
@@ -1095,8 +1231,8 @@ export function useLocodePreviewHost({
       ...(selectedTopUnit ? { selectedTopUnit } : {}),
       tenantApplicationsLoading,
       onSelectTenant: handleSelectTenant,
-      ...(codexMcpStatus.connected ? { codexMcpStatus } : {}),
-      ...(codexMcpStatus.connected ? { codexMcpConnected: codexMcpStatus.connected } : {}),
+      codexMcpStatus,
+      codexMcpConnected: codexMcpStatus.connected,
       ...(externalWorkspaceChange ? { externalWorkspaceChange } : {}),
     },
   };

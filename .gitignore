@@ -37,6 +37,8 @@ build/
 .claude
 .mvn
 __pycache__
+*.log
+.codex-remote-attachments/
 locode-background-apis/.harbor.env
 locode-background-apis/.env
 locode-background-apis/.env.local

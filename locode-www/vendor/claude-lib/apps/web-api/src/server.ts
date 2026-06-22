@@ -18,6 +18,7 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
+import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
 
@@ -276,9 +277,28 @@ app.get('/api/agent/mcp/skills', listAgentSkillsResponse);
 
 app.post('/api/agent/mcp/skill', loadAgentSkillResponse);
 
+app.post('/api/agent/mcp/status', async (context) => {
+  let body: McpStatusInput;
+  try {
+    body = await context.req.json<McpStatusInput>();
+  } catch {
+    return context.json({ error: 'Invalid JSON body.' }, 400);
+  }
+  try {
+    return context.json({ ok: true, status: mcpStatusHub.update(body) });
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 400);
+  }
+});
+
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
-  serve({ fetch: app.fetch, port });
+  const server = serve({ fetch: app.fetch, port });
+  server.on('upgrade', (request, socket) => {
+    if (!mcpStatusHub.acceptWebSocket(request, socket)) {
+      socket.destroy();
+    }
+  });
   console.log(`claude web api listening on http://127.0.0.1:${port}`);
   console.log(`env file: ${loadedEnvFile ?? 'not found'}`);
   console.log(

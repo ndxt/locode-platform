@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { app } from '../src/server.js';
+import { McpStatusHub, normalizeRuntimeStatus } from '../src/mcpStatusHub.js';
+
+test('McpStatusHub stores per-application snapshots and normalizes activity', () => {
+  const hub = new McpStatusHub();
+  const status = hub.update({
+    applicationId: 'app-1',
+    clientId: 'codex',
+    clientName: 'Codex',
+    source: 'stdio',
+    active: true,
+    lastSeenAt: '2026-06-17T10:00:00.000Z',
+    lastActivityAt: '2026-06-17T10:00:00.000Z',
+    lastToolName: 'mcp__locode_context__get',
+  });
+
+  assert.equal(status.connected, true);
+  assert.equal(status.active, true);
+  assert.equal(hub.snapshot('app-2', Date.parse('2026-06-17T10:00:01.000Z')).clients.length, 0);
+
+  const snapshot = hub.snapshot('app-1', Date.parse('2026-06-17T10:00:01.000Z'));
+  assert.equal(snapshot.type, 'snapshot');
+  assert.equal(snapshot.clients.length, 1);
+  assert.equal(snapshot.clients[0]?.lastToolName, 'mcp__locode_context__get');
+
+  const inactive = normalizeRuntimeStatus(status, Date.parse('2026-06-17T10:00:06.000Z'));
+  assert.equal(inactive.connected, true);
+  assert.equal(inactive.active, false);
+
+  const disconnected = normalizeRuntimeStatus(status, Date.parse('2026-06-17T10:01:16.000Z'));
+  assert.equal(disconnected.connected, false);
+  assert.equal(disconnected.active, false);
+});
+
+test('MCP status HTTP endpoint accepts status reports', async () => {
+  const response = await app.request('/api/agent/mcp/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'app-route',
+      clientId: 'codex',
+      clientName: 'Codex',
+      source: 'stdio',
+      connected: true,
+      active: false,
+      lastSeenAt: '2026-06-17T10:00:00.000Z',
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    status?: { applicationId?: string; connected?: boolean };
+  };
+  assert.equal(payload.ok, true);
+  assert.equal(payload.status?.applicationId, 'app-route');
+  assert.equal(payload.status?.connected, true);
+});

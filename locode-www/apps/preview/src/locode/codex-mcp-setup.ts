@@ -4,6 +4,7 @@ export const LOCODE_MCP_SERVER_RELATIVE_SCRIPT =
   'vendor/claude-lib/packages/locode-mcp/bin/locode-mcp-server.mjs';
 
 export type CodexMcpSetupMissingField = 'localWorkspacePath' | 'authToken' | 'applicationId';
+export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
 
 export interface CodexMcpSetupInput {
   localWorkspacePath?: string | undefined;
@@ -11,6 +12,16 @@ export interface CodexMcpSetupInput {
   apiPrefix?: string | undefined;
   authToken?: string | undefined;
   applicationId?: string | undefined;
+}
+export type LocodeMcpSetupInput = CodexMcpSetupInput;
+
+interface LocodeMcpEnv {
+  LOCODE_BASE_URL: string;
+  LOCODE_API_PREFIX: string;
+  LOCODE_AUTH_TOKEN: string;
+  LOCODE_APPLICATION_ID: string;
+  LOCODE_MCP_STATUS_URL: string;
+  LOCODE_MCP_CLIENT_NAME: string;
 }
 
 export function normalizeCodexMcpWorkspacePath(value?: string | undefined): string {
@@ -31,6 +42,43 @@ function powershellSingleQuote(value: string): string {
 
 function getPreferredSeparator(workspacePath: string): '\\' | '/' {
   return workspacePath.includes('\\') ? '\\' : '/';
+}
+
+export function buildLocodeMcpStatusUrl(baseUrl?: string | undefined): string {
+  const normalizedBaseUrl = normalizeText(baseUrl);
+  if (!normalizedBaseUrl) {
+    return '/api/agent/mcp/status';
+  }
+  try {
+    return new URL('/api/agent/mcp/status', normalizedBaseUrl).toString();
+  } catch {
+    return '/api/agent/mcp/status';
+  }
+}
+
+function buildLocodeMcpEnv(
+  input: LocodeMcpSetupInput,
+  clientName: 'Codex' | 'Claude Code' | 'OpenCode' = 'Codex',
+): LocodeMcpEnv {
+  return {
+    LOCODE_BASE_URL: normalizeText(input.baseUrl),
+    LOCODE_API_PREFIX: normalizeText(input.apiPrefix) || '/apis/locode',
+    LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
+    LOCODE_APPLICATION_ID: normalizeText(input.applicationId),
+    LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),
+    LOCODE_MCP_CLIENT_NAME: clientName,
+  };
+}
+
+function buildPowerShellLaunchCommand(localWorkspacePath?: string | undefined): string {
+  const workspacePath = normalizeCodexMcpWorkspacePath(localWorkspacePath);
+  const relativeScriptPath = `.${getPreferredSeparator(
+    workspacePath,
+  )}${LOCODE_MCP_SERVER_RELATIVE_SCRIPT.replace(/\//g, getPreferredSeparator(workspacePath))}`;
+
+  return `Set-Location -LiteralPath ${powershellSingleQuote(
+    workspacePath,
+  )}; node ${powershellSingleQuote(relativeScriptPath)}`;
 }
 
 export function buildLocodeMcpServerScriptPath(localWorkspacePath?: string | undefined): string {
@@ -58,6 +106,8 @@ export function getCodexMcpSetupMissingFields(
   return missingFields;
 }
 
+export const getLocodeMcpSetupMissingFields = getCodexMcpSetupMissingFields;
+
 export function maskCodexMcpToken(token?: string | undefined): string {
   const normalized = normalizeText(token);
   if (!normalized) {
@@ -71,10 +121,7 @@ export function maskCodexMcpToken(token?: string | undefined): string {
 
 export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
   const workspacePath = normalizeCodexMcpWorkspacePath(input.localWorkspacePath);
-  const baseUrl = normalizeText(input.baseUrl);
-  const apiPrefix = normalizeText(input.apiPrefix) || '/apis/locode';
-  const authToken = normalizeText(input.authToken);
-  const applicationId = normalizeText(input.applicationId);
+  const env = buildLocodeMcpEnv(input, 'Codex');
 
   return [
     '[mcp_servers.locode]',
@@ -86,33 +133,86 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
     'default_tools_approval_mode = "prompt"',
     '',
     '[mcp_servers.locode.env]',
-    `LOCODE_BASE_URL = ${tomlString(baseUrl)}`,
-    `LOCODE_API_PREFIX = ${tomlString(apiPrefix)}`,
-    `LOCODE_AUTH_TOKEN = ${tomlString(authToken)}`,
-    `LOCODE_APPLICATION_ID = ${tomlString(applicationId)}`,
+    `LOCODE_BASE_URL = ${tomlString(env.LOCODE_BASE_URL)}`,
+    `LOCODE_API_PREFIX = ${tomlString(env.LOCODE_API_PREFIX)}`,
+    `LOCODE_AUTH_TOKEN = ${tomlString(env.LOCODE_AUTH_TOKEN)}`,
+    `LOCODE_APPLICATION_ID = ${tomlString(env.LOCODE_APPLICATION_ID)}`,
+    `LOCODE_MCP_STATUS_URL = ${tomlString(env.LOCODE_MCP_STATUS_URL)}`,
+    `LOCODE_MCP_CLIENT_NAME = ${tomlString(env.LOCODE_MCP_CLIENT_NAME)}`,
   ].join('\n');
 }
 
 export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
-  const workspacePath = normalizeCodexMcpWorkspacePath(input.localWorkspacePath);
-  const baseUrl = normalizeText(input.baseUrl);
-  const apiPrefix = normalizeText(input.apiPrefix) || '/apis/locode';
-  const authToken = normalizeText(input.authToken);
-  const applicationId = normalizeText(input.applicationId);
-  const relativeScriptPath = `.${getPreferredSeparator(workspacePath)}${LOCODE_MCP_SERVER_RELATIVE_SCRIPT.replace(
-    /\//g,
-    getPreferredSeparator(workspacePath),
-  )}`;
-  const command = `Set-Location -LiteralPath ${powershellSingleQuote(
-    workspacePath,
-  )}; node ${powershellSingleQuote(relativeScriptPath)}`;
+  const env = buildLocodeMcpEnv(input, 'Codex');
+  const command = buildPowerShellLaunchCommand(input.localWorkspacePath);
 
   return [
     'codex mcp add locode `',
-    `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${baseUrl}`)} \``,
-    `  --env ${powershellSingleQuote(`LOCODE_API_PREFIX=${apiPrefix}`)} \``,
-    `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${authToken}`)} \``,
-    `  --env ${powershellSingleQuote(`LOCODE_APPLICATION_ID=${applicationId}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${env.LOCODE_BASE_URL}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_API_PREFIX=${env.LOCODE_API_PREFIX}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_APPLICATION_ID=${env.LOCODE_APPLICATION_ID}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
     `  -- powershell -NoProfile -ExecutionPolicy Bypass -Command ${powershellSingleQuote(command)}`,
   ].join('\n');
+}
+
+export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string {
+  const env = buildLocodeMcpEnv(input, 'Claude Code');
+  const command = buildPowerShellLaunchCommand(input.localWorkspacePath);
+
+  return [
+    'claude mcp add `',
+    `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${env.LOCODE_BASE_URL}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_API_PREFIX=${env.LOCODE_API_PREFIX}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_APPLICATION_ID=${env.LOCODE_APPLICATION_ID}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
+    '  --transport stdio `',
+    '  locode `',
+    `  -- powershell -NoProfile -ExecutionPolicy Bypass -Command ${powershellSingleQuote(command)}`,
+  ].join('\n');
+}
+
+export function buildClaudeCodeMcpJson(input: LocodeMcpSetupInput): string {
+  const command = buildPowerShellLaunchCommand(input.localWorkspacePath);
+
+  return JSON.stringify(
+    {
+      mcpServers: {
+        locode: {
+          command: 'powershell',
+          args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+          env: buildLocodeMcpEnv(input, 'Claude Code'),
+          timeout: 120000,
+        },
+      },
+    },
+    null,
+    2,
+  );
+}
+
+export function buildOpenCodeMcpJsonc(input: LocodeMcpSetupInput): string {
+  const workspacePath = normalizeCodexMcpWorkspacePath(input.localWorkspacePath);
+
+  return JSON.stringify(
+    {
+      $schema: 'https://opencode.ai/config.json',
+      mcp: {
+        locode: {
+          type: 'local',
+          command: ['node', LOCODE_MCP_SERVER_RELATIVE_SCRIPT],
+          cwd: workspacePath,
+          enabled: true,
+          environment: buildLocodeMcpEnv(input, 'OpenCode'),
+          timeout: 120000,
+        },
+      },
+    },
+    null,
+    2,
+  );
 }

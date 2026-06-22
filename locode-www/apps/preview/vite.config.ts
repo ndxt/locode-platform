@@ -33,6 +33,7 @@ export default defineConfig(({ command, mode }) => ({
       '/api/agent': {
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
+        ws: true,
       },
       '/apis/locode': createLocodeApiProxy({
         appName: 'preview',

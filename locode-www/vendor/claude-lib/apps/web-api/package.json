@@ -14,7 +14,7 @@
     "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit && node scripts/build.mjs",
     "check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
     "type-check": "pnpm run check",
-    "test": "node --import tsx --test test/web-skill-registry.test.ts test/session-title.test.ts",
+    "test": "node --import tsx --test test/web-skill-registry.test.ts test/session-title.test.ts test/mcp-status-hub.test.ts",
     "dev": "pnpm --filter @local/claude-code-agent-runtime build && pnpm exec tsx src/server.ts",
     "start": "node dist/server.cjs"
   },

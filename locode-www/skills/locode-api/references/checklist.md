@@ -57,12 +57,18 @@ Use this checklist before finalizing Gateway API JSON.
   `config.databaseCode` appears.
 - SQL text does not contain Gateway context roots such as `__request_params.userName`; request
   values are mapped through `queryParams`.
+- SQL query `queryParams` use raw constants or `template` typed values only; no
+  `{ "__type__": "variable" }` appears under `queryParams`.
+- POST/PUT body fields used by a SQL query are first extracted by an upstream `script` node and then
+  mapped through templates such as `=node_body.applyId`; `sql-query.queryParams` does not reference
+  `__request_body` directly, and `isAppendRequestParams` is not used as a body-field shortcut.
 - SQL query result aliases do not rename normal physical columns to camelCase; result keys rely on
   `Gateway.SqlQuery` snake_case-to-camelCase conversion, and any required expression/duplicate
   aliases stay `snake_case`.
-- Every downstream SQL result field reference uses the converted camelCase key, including branch
-  expressions, `script` reads such as `stock.get("stockNum")`, and `sql-run.runParams` values; no
-  generated code reads SQL result keys such as `stock_num`.
+- Downstream branch expressions and `sql-run.runParams` values use the converted camelCase key.
+  JS script helpers that read SQL node result objects tolerate both converted camelCase and raw SQL
+  aliases, for example `applyId`, `apply_id`, and `APPLY_ID`, because script nodes may receive Java
+  Map objects before conversion is visible.
 - SQL query result references match backend shape: default arrays use `node_sql.size` and
   `node_sql[0].fieldName`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
   use `node_sql.objList`.

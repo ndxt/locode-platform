@@ -12,8 +12,8 @@ Source: `packages/schema/contracts/gateway`
 
 - `databaseId`: string; required; setter=commandEnum, command=locode.database.listBoundResourceOptions - 数据库ID, 必填
 - `querySql`: string; required; setter=textarea - 查询 SQL 文本。支持参数驱动 SQL 条件片段，SQL 内只引用参数 Map 名称和 `:命名参数`，不要直接写 `__request_params` / `__request_body`。SqlQuery 会把结果列名从 `snake_case` 自动转成驼峰；普通物理列不要写 `AS camelCase`，表达式或重名列需要别名时使用稳定的 `snake_case` 别名。
-- `isAppendRequestParams`: boolean; default=false - 是否将 HTTP 请求参数整体追加到 SQL 参数 Map，默认false；建议显式配置 queryParams
-- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - SQL 查询参数 Map。key 是 SQL 参数名，例如 `userName` / `pageNo` / `pageSize`；value/template 可从 `__request_params` 映射。分页 SQL 当前需显式提供 `pageNo` / `pageSize`。
+- `isAppendRequestParams`: boolean; default=false - 是否将 HTTP 请求参数整体追加到 SQL 参数 Map，默认false；只追加 `__request_params`（URL/query 参数），不会追加 POST/PUT `__request_body`；建议显式配置 queryParams
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - SQL 查询参数 Map。key 是 SQL 参数名，例如 `userName` / `pageNo` / `pageSize`；值使用原始常量或 `template` typed value，不使用 `variable` typed value。GET/DELETE 可从 `__request_params` 映射；POST/PUT body 字段先由上游 `script` 节点提取，再用 `=node_body.field` 模板映射。分页 SQL 当前需显式提供 `pageNo` / `pageSize`。
 - `extraFilters`: object; default={}; setter=mapTable, valueKinds=constant|template - 额外过滤条件 MAP，仅用于替换 SQL 中的 `{condition}`；不同于参数驱动 SQL 的权限锚点 `{table alias}`。
 - `firstRowAsObject`: boolean; default=false - 是否将第一行作为对象返回，默认false
 - `offlineFile`: boolean; default=false; dependsOn={"field":"firstRowAsObject","op":"falsy"} - 是否输出离线文件，默认false
@@ -36,6 +36,38 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `rows`: 结果集; array
+
+## Query Params From POST/PUT Body
+
+`sql-query.queryParams` 的编辑器契约是 `constant|template`。如果 POST/PUT 接口需要用
+request body 做查询参数，不要写 `variable`，也不要直接写 `=__request_body.applyId` 或
+`${__request_body.applyId}`；这些写法在 SQL 查询参数 Map 中容易解析为空或在编辑器中显示为错误类型。
+
+标准写法是先串联一个脚本节点提取 body：
+
+```json
+{
+  "id": "node_body",
+  "kind": "script",
+  "config": {
+    "scriptType": "js",
+    "scriptText": "function runOpt(bizModel) {\n  var body = bizModel.getDataSet('__request_body') || {};\n  return { applyId: String(body.applyId || '') };\n}"
+  }
+}
+```
+
+然后 `sql-query` 使用模板参数：
+
+```json
+{
+  "querySql": "SELECT APPLY_ID FROM BLANK_CERT_APPLICATION WHERE APPLY_ID = :applyId",
+  "queryParams": {
+    "applyId": { "__type__": "template", "value": "=node_body.applyId" }
+  }
+}
+```
+
+连线保持串联：`start -> node_body -> sql-query -> ...`。
 
 ## Edge Handles
 

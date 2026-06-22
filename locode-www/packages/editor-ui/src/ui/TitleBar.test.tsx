@@ -44,7 +44,7 @@ describe('TitleBar', () => {
       userTenantRoleName: '租户管理员',
     });
 
-    expect(screen.getByText('张三 租户管理员')).toBeInTheDocument();
+    expect(screen.getByText('张三 ⌈租户管理员⌋')).toBeInTheDocument();
   });
 
   it('offers project manager access without requiring cloud applications in the recent list', () => {
@@ -221,19 +221,19 @@ describe('TitleBar', () => {
     expect(container.querySelector('.lucide-palette')).toBeNull();
   });
 
-  it('shows Codex MCP setup outside the workbench-only controls', () => {
+  it('shows Locode MCP setup outside the workbench-only controls', () => {
     const onOpenCodexMcpSetup = vi.fn();
     renderTitleBar({
       showWorkbenchControls: false,
       onOpenCodexMcpSetup,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Codex MCP 配置' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Locode MCP 配置' }));
 
     expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Codex MCP setup as connected when a recent heartbeat exists', () => {
+  it('shows Locode MCP setup as connected when a recent heartbeat exists', () => {
     const onOpenCodexMcpSetup = vi.fn();
     renderTitleBar({
       showWorkbenchControls: false,
@@ -241,19 +241,23 @@ describe('TitleBar', () => {
       codexMcpConnected: true,
     });
 
-    const button = screen.getByRole('button', { name: 'Codex MCP 已连接' });
+    const button = screen.getByRole('button', { name: 'Locode MCP 已连接' });
     expect(button).toHaveStyle({
       color: '#15803d',
       background: 'rgba(34, 197, 94, 0.12)',
       outline: '1px solid rgba(34, 197, 94, 0.45)',
     });
+    expect(button).not.toHaveClass('animate-pulse');
+    const led = button.querySelector('.locode-mcp-led');
+    expect(led).not.toBeNull();
+    expect(led).not.toHaveClass('locode-mcp-led--active');
 
     fireEvent.click(button);
 
     expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Codex MCP setup as active when a tool call was seen recently', () => {
+  it('shows Locode MCP setup as active when a tool call was seen recently', () => {
     const onOpenCodexMcpSetup = vi.fn();
     renderTitleBar({
       showWorkbenchControls: false,
@@ -267,15 +271,18 @@ describe('TitleBar', () => {
     });
 
     const button = screen.getByRole('button', {
-      name: 'Codex MCP 正在调用：mcp__locode_context__get',
+      name: 'Locode MCP 正在调用：mcp__locode_context__get',
     });
-    expect(button).toHaveClass('animate-pulse');
+    expect(button).not.toHaveClass('animate-pulse');
     expect(button).toHaveStyle({
       color: '#15803d',
       background: 'rgba(34, 197, 94, 0.12)',
       outline: '1px solid rgba(34, 197, 94, 0.45)',
     });
-    expect(button.style.boxShadow).toContain('rgba(34, 197, 94');
+    expect(button.style.boxShadow).toBe('');
+    const led = button.querySelector('.locode-mcp-led');
+    expect(led).not.toBeNull();
+    expect(led).toHaveClass('locode-mcp-led--active');
 
     fireEvent.click(button);
 

@@ -471,6 +471,42 @@ function validateMetadataUpdateConfig(filePath, node) {
   }
 }
 
+function validateSqlQueryParamValue(filePath, node, value, pathSegments) {
+  const pathLabel = pathSegments.join('.');
+  const typedKind = isObject(value) && typeof value.__type__ === 'string' ? value.__type__ : '';
+  if (typedKind === 'variable') {
+    errors.push(
+      `${filePath}: sql-query node ${node.id} ${pathLabel} uses "__type__: variable"; SqlQuery queryParams editor contract supports constants and templates, so use a template such as "=node_body.applyId"`,
+    );
+  }
+
+  const text =
+    typeof value === 'string'
+      ? value
+      : isObject(value) && typeof value.value === 'string'
+        ? value.value
+        : '';
+  if (text.includes('__request_body')) {
+    errors.push(
+      `${filePath}: sql-query node ${node.id} ${pathLabel} references __request_body directly; extract POST/PUT body fields in an upstream script node and bind queryParams with a template such as "=node_body.applyId"`,
+    );
+  }
+
+  if (typedKind && typedKind !== 'list-as-map') return;
+
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      validateSqlQueryParamValue(filePath, node, item, [...pathSegments, String(index)]),
+    );
+    return;
+  }
+  if (!isObject(value)) return;
+  for (const [key, nested] of Object.entries(value)) {
+    if (key === '__type__') continue;
+    validateSqlQueryParamValue(filePath, node, nested, [...pathSegments, key]);
+  }
+}
+
 function validateSqlQueryConfig(filePath, node) {
   if (!isObject(node.config)) {
     errors.push(
@@ -509,6 +545,7 @@ function validateSqlQueryConfig(filePath, node) {
       `${filePath}: sql-query node ${node.id} should not alias result columns to camelCase "${match[1]}"; SqlQuery converts snake_case result columns to camelCase automatically`,
     );
   }
+  validateSqlQueryParamValue(filePath, node, queryParams, ['queryParams']);
 
   if (config.isPaging !== true) return;
   const hasPageNo = Object.hasOwn(queryParams, 'pageNo');

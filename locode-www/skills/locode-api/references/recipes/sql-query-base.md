@@ -8,9 +8,10 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - `queryParams` is the SQL parameter map. Gateway request values must be mapped here first.
 - Result column names returned by `Gateway.SqlQuery` are automatically converted from `snake_case`
   to camelCase before API/page consumption.
-- Downstream consumers must use the converted keys. A row from `SELECT id, stock_num FROM stock`
-  is read as `row.id` / `row.stockNum`; a script should call `stock.get("stockNum")`, not
-  `stock.get("stock_num")`.
+- Downstream expressions and `runParams` should use the converted keys. A row from
+  `SELECT id, stock_num FROM stock` is read by normal expressions as `row.id` / `row.stockNum`.
+  JS script helpers that read Java row objects should still tolerate `stockNum`, `stock_num`, and
+  `STOCK_NUM`.
 - Result shape depends on config: default is a `JSONArray`; `firstRowAsObject: true` stores the
   first row object; `isPaging: true` with `isReturnPageInfo: true` stores `{ objList, pageDesc }`;
   `offlineFile: true` stores file data.

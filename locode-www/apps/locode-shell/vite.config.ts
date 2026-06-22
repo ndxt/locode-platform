@@ -25,6 +25,7 @@ export default defineConfig(({ command }) => ({
       '/api/agent': {
         target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
         changeOrigin: true,
+        ws: true,
       },
     },
   },

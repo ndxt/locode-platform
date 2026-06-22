@@ -51,7 +51,7 @@
     "importJSON": "Import JSON File",
     "exportJSON": "Export JSON File",
     "downloadMarkdown": "Download Markdown File",
-    "codexMcpSetup": "Codex MCP Setup",
+    "codexMcpSetup": "Locode MCP Setup",
     "clearLocalDatabases": "Clear Local Databases"
   },
   "import": {

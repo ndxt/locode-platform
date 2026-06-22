@@ -303,12 +303,6 @@ export function TitleBar({
         color: '#15803d',
         background: 'rgba(34, 197, 94, 0.12)',
         outline: '1px solid rgba(34, 197, 94, 0.45)',
-        ...(isCodexMcpActive
-          ? {
-              boxShadow:
-                '0 0 0 3px rgba(34, 197, 94, 0.18), 0 0 14px rgba(34, 197, 94, 0.48)',
-            }
-          : {}),
       }
     : undefined;
 
@@ -757,12 +751,16 @@ export function TitleBar({
           <TooltipButton
             label={codexMcpLabel}
             onClick={onOpenCodexMcpSetup}
-            className={`p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel ${
-              isCodexMcpActive ? 'animate-pulse' : ''
-            }`.trim()}
+            className="relative p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
             style={codexMcpButtonStyle}
           >
             <KeyRound size={16} />
+            {isCodexMcpConnected ? (
+              <span
+                aria-hidden="true"
+                className={`locode-mcp-led ${isCodexMcpActive ? 'locode-mcp-led--active' : ''}`}
+              />
+            ) : null}
           </TooltipButton>
         ) : null}
 

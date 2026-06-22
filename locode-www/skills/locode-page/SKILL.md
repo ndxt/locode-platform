@@ -86,6 +86,16 @@ document ids in model text.
   `defaultValue` first; use current timestamps only for audit datetime fields.
 - Every value `Form.Item` has `props.name`. Use `props.required: true` for simple required fields;
   reserve `rules` for complex validation.
+- DatePicker default values and edit echoes use `utils.dayjs(...)` in expressions. Do not generate
+  bare `dayjs(...)`; the page runtime exposes date helpers under `utils`.
+- DatePicker values sent to Gateway APIs must be formatted before submission, for example
+  `value.format('YYYY-MM-DD')`. Do not send raw Dayjs values when the API SQL uses
+  `TO_DATE(:date, 'YYYY-MM-DD')`; JSON serialization turns them into ISO timestamps.
+- Desktop page text areas use `component: "Input.TextArea"`. Do not use standalone
+  `component: "TextArea"` in desktop pages; standalone `TextArea` is a mobile contract.
+- `Button.props.icon` must be a SchemaNode, normally
+  `{ "component": "Icon", "props": { "name": "PlusOutlined" } }`. Do not write icon names as
+  strings such as `"PlusOutlined"`; strings render as button text.
 - Editable Table cells must render SchemaNode content. Do not use stringified column render
   functions such as `"{{ function(...) { ... } }}"`; the engine ignores them. Any table-cell value
   control (`Input`, `InputNumber`, `Select`, etc.) must be wrapped by a named `Form.Item`.

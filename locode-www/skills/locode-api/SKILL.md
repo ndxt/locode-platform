@@ -73,8 +73,19 @@ document ids in model text.
   metadata-backed tables.
 - Use metadata `propertyName` for public params, body fields, response fields, metadata
   `queryParams`, and `update.data`. Keep physical names only in `.db.json` and raw SQL.
+- SQL query result aliases should stay `snake_case` in SQL, while normal Gateway expressions and
+  `runParams` should use converted camelCase. JS `scriptText` helpers that read SQL node results
+  must tolerate both camelCase and SQL/Oracle forms such as `applyId`, `apply_id`, and `APPLY_ID`
+  because script nodes may receive Java Map objects before conversion is visible.
 - Backend context roots are fixed: GET/DELETE read `__request_params`; POST/PUT object payloads
   read `__request_body`; POST/PUT file payloads read `__request_file`.
+- `sql-query.config.queryParams` uses raw constants or `template` typed values only. Do not use
+  `variable` typed values there even if backend `OptNodeParamUtil` can evaluate them; the editor
+  mapTable contract exposes `constant|template`. For POST/PUT body values used by `sql-query`,
+  first add a `script` node that extracts the needed fields from `__request_body`, then bind SQL
+  params with templates such as `{ "__type__": "template", "value": "=node_body.applyId" }`.
+  Do not bind `sql-query.queryParams` directly to `__request_body`, and do not rely on
+  `isAppendRequestParams` for body fields because it only appends `__request_params`.
 - Backend session roots are fixed: `DoApiController` stores the current `UserInfo` Java object in
   `__session_user` and `LoginInfo` in `__session_login`. The current user's display name is
   `UserInfo.userName` / Java getter `getUserName()`. Typed values may use

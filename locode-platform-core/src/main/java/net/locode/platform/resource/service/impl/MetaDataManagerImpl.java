@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.JdbcMetadata;
 import com.centit.support.database.metadata.SimpleTableField;
@@ -341,35 +340,38 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private void addSyncSingleTable(String databaseCode, String recorder, SimpleTableInfo insertNewTable, String tableId) {
-        // 检查表是否已存在，避免重复同步导致重复记录
-        List<MetaTable> existingTables = metaTableDao.listObjectsByProperties(
-                CollectionsOpt.createHashMap("databaseCode", databaseCode, "tableName_eq", insertNewTable.getTableName()));
-        if (existingTables != null && !existingTables.isEmpty()) {
-            logger.warn("表 {} 已存在于数据库 {} 中，跳过重复添加", insertNewTable.getTableName(), databaseCode);
+        // 1. 查优先：用业务键 serviceId + tableName 检查元数据是否已存在（修复原防重检查 key 写错的问题）
+        MetaTable existingTable = metaTableDao.getMetaTableByName(databaseCode, insertNewTable.getTableName());
+        if (existingTable != null) {
+            // 已存在：复用 tableId 走更新逻辑，保证重复反向时不产生重复记录、tableId 一致
+            logger.info("表 {} 已存在于数据库 {} 中，转为更新", insertNewTable.getTableName(), databaseCode);
+            updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(existingTable, insertNewTable)));
             return;
         }
 
+        // 2. 新增场景
         MetaTable metaTable = new MetaTable().convertFromDbTable(insertNewTable);
         metaTable.setServiceId(databaseCode);
-        if (metaTable.getTableLabelName() == null || "".equals(metaTable.getTableLabelName())) {
+        if (StringUtils.isBlank(metaTable.getTableLabelName())) {
             metaTable.setTableLabelName(insertNewTable.getTableName());
         }
         metaTable.setLastUpdator(recorder);
+
+        // 3. 确定 tableId（优先级：外部传入 > 草稿TableStruct的ID > 确定性ID）
+        //    确定性ID = MD5(service_id + ":" + table_name.toUpperCase) → Base64URLSafe 22位
+        //    保证同一张表反向工程生成的 tableId 一致，使主键约束成为天然防重防线
         if (tableId != null) {
             metaTable.setTableId(tableId);
-        } else if (StringUtils.isBlank(metaTable.getTableId())) {
-            metaTable.setTableId(UuidOpt.getUuidAsString22());
+        } else {
+            TableStruct tableStruct = tableStructDao.getTableByName(metaTable.getServiceId(), metaTable.getTableName());
+            if (tableStruct != null) {
+                metaTable.setTableId(tableStruct.getTableId());
+            } else {
+                metaTable.setTableId(MetaTable.deterministicTableId(databaseCode, insertNewTable.getTableName()));
+            }
         }
-        //列 添加 自动填充插件
-        /*if(syncDBPretreatment!=null){
-            syncDBPretreatment.pretreatmentTable(metaTable);
-        }*/
-        TableStruct tableStruct = tableStructDao.getTableByName(metaTable.getServiceId(), metaTable.getTableName());
-        if(tableStruct!=null){
-            metaTable.setTableId(tableStruct.getTableId());
-        }else {
-            metaTable.setTableId(UuidOpt.getUuidAsString22());
-        }
+
+        // 4. 列
         List<SimpleTableField> columns = insertNewTable.getColumns();
         int colOrder = 0;
         for (SimpleTableField tableField : columns) {

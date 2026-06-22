@@ -121,17 +121,20 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
   applicationId: string;
   client?: LocodeBackendClient;
   mcpClientName?: string;
+  mcpStatusUrl?: string;
 }
 
 export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
   private readonly mcpClientId = createId('mcp-client');
   private readonly mcpClientName: string;
+  private readonly mcpStatusUrl?: string;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
+    this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
   }
 
   get applicationId(): string {
@@ -285,11 +288,7 @@ export class LocodeArtifactService {
   }
 
   async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {
-    try {
-      await this.writeMcpHeartbeat(input);
-    } catch {
-      // Heartbeat is only a UI status signal. It must never break MCP tool execution.
-    }
+    await Promise.allSettled([this.writeMcpHeartbeat(input), this.writeMcpStatus(input)]);
   }
 
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
@@ -665,6 +664,37 @@ export class LocodeArtifactService {
     });
   }
 
+  private async writeMcpStatus(input: { source?: string; lastToolName?: string }): Promise<void> {
+    if (!this.mcpStatusUrl) {
+      return;
+    }
+    const now = new Date().toISOString();
+    const lastToolName = normalizeString(input.lastToolName);
+    try {
+      await (this.options.fetchImpl ?? fetch)(this.mcpStatusUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          applicationId: this.applicationId,
+          clientId: this.mcpClientId,
+          clientName: this.mcpClientName,
+          source: normalizeString(input.source) ?? 'stdio',
+          connected: true,
+          active: Boolean(lastToolName),
+          lastSeenAt: now,
+          ...(lastToolName
+            ? {
+                lastToolName,
+                lastActivityAt: now,
+              }
+            : {}),
+        }),
+      });
+    } catch {
+      // Status reporting is best effort. Existing MCP tools must keep working offline.
+    }
+  }
+
   private async readFileModuleTableDesign(): Promise<Record<string, unknown>> {
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
     const payload = await this.client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
@@ -685,6 +715,7 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
       logFile: normalizeString(env.LOCODE_MCP_LOG_FILE),
     },
     mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME),
+    mcpStatusUrl: normalizeString(env.LOCODE_MCP_STATUS_URL),
   });
 }
 
