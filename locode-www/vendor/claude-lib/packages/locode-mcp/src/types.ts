@@ -75,3 +75,73 @@ export interface LocodeCommitResult {
     publishResult: unknown;
   }>;
 }
+
+export type LocodeMenuOperationAction = 'create' | 'update' | 'delete' | 'move' | 'sort';
+
+export interface LocodeMenuOperation {
+  action: LocodeMenuOperationAction;
+  moduleId?: string;
+  moduleName?: string;
+  parentId?: string | null;
+  pageCode?: string;
+  orderInd?: number;
+  iconUri?: string;
+  visible?: boolean;
+  index?: number;
+  orderedModuleIds?: string[];
+}
+
+export interface LocodeMenuItem {
+  moduleId: string;
+  applicationId: string;
+  moduleName: string;
+  parentId: string | null;
+  pageCode?: string;
+  iconUri?: string;
+  orderInd: number;
+  visible: boolean;
+  raw: Record<string, unknown>;
+  children?: LocodeMenuItem[];
+}
+
+export interface LocodeMenuTreeResult {
+  application: LocodeApplicationInfo;
+  menus: LocodeMenuItem[];
+}
+
+export interface LocodeMenuOperationIssue {
+  operationIndex: number;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface LocodeMenuValidationResult {
+  ok: boolean;
+  issues: LocodeMenuOperationIssue[];
+}
+
+export interface LocodeMenuOperationPreview {
+  operationIndex: number;
+  action: LocodeMenuOperationAction;
+  moduleId?: string;
+  moduleName?: string;
+  parentId?: string | null;
+  orderInd?: number;
+  pageCode?: string;
+  cascade?: {
+    menuIds: string[];
+    pageIds: string[];
+    apiIds: string[];
+    hiddenApiIds: string[];
+  };
+}
+
+export interface LocodeMenuStageResult extends LocodeMenuValidationResult {
+  stageId?: string;
+  preview: LocodeMenuOperationPreview[];
+}
+
+export interface LocodeMenuCommitResult {
+  stageId: string;
+  committed: LocodeMenuOperationPreview[];
+}

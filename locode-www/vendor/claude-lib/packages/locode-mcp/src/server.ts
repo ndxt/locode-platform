@@ -27,7 +27,7 @@ export function createLocodeMcpServer(service = getEnvService()): Server {
         tools: {},
       },
       instructions:
-        'Use Locode skills to generate page/API/flow JSON. This server only provides live Locode backend context, draft read, validation, staging, and confirmed draft commit.',
+        'Use Locode skills to generate page/API/flow JSON and manage menu configuration. This server provides live Locode backend context, draft read, validation, staging, and confirmed commit tools.',
     },
   );
 

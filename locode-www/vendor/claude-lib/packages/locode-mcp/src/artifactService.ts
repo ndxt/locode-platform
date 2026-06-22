@@ -15,6 +15,7 @@ import {
   getGatewayRouteUrl,
   type LocodeGatewayDocument,
 } from './gatewayDraft.js';
+import { LocodeMenuService } from './menuService.js';
 import {
   mergeLocodePageDraftToSchema,
   normalizeLocodePageSchema,
@@ -28,6 +29,11 @@ import type {
   LocodeArtifactValidationIssue,
   LocodeArtifactValidationResult,
   LocodeCommitResult,
+  LocodeMenuCommitResult,
+  LocodeMenuOperation,
+  LocodeMenuStageResult,
+  LocodeMenuTreeResult,
+  LocodeMenuValidationResult,
   LocodeModuleInfo,
   LocodeStageResult,
 } from './types.js';
@@ -130,11 +136,16 @@ export class LocodeArtifactService {
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
+  private readonly menuService: LocodeMenuService;
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
+    this.menuService = new LocodeMenuService({
+      applicationId: options.applicationId,
+      client: this.client,
+    });
   }
 
   get applicationId(): string {
@@ -285,6 +296,24 @@ export class LocodeArtifactService {
     await this.syncSharedFileTreeManifest(syncedArtifacts, application);
     this.stageStore.delete(stageId);
     return { stageId, committed };
+  }
+
+  async listMenus(): Promise<LocodeMenuTreeResult> {
+    return await this.menuService.listMenus();
+  }
+
+  async validateMenuOperations(
+    operations: LocodeMenuOperation[],
+  ): Promise<LocodeMenuValidationResult> {
+    return await this.menuService.validateOperations(operations);
+  }
+
+  async stageMenuOperations(operations: LocodeMenuOperation[]): Promise<LocodeMenuStageResult> {
+    return await this.menuService.stageOperations(operations);
+  }
+
+  async commitMenuStage(stageId: string): Promise<LocodeMenuCommitResult> {
+    return await this.menuService.commitStage(stageId);
   }
 
   async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {

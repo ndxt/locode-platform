@@ -1,11 +1,15 @@
 import type { LocodeArtifactService } from './artifactService.js';
-import type { LocodeArtifactInput } from './types.js';
+import type { LocodeArtifactInput, LocodeMenuOperation } from './types.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
+  LOCODE_MENU_COMMIT_TOOL_NAME,
+  LOCODE_MENU_LIST_TOOL_NAME,
+  LOCODE_MENU_STAGE_TOOL_NAME,
+  LOCODE_MENU_VALIDATE_TOOL_NAME,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
 
@@ -36,7 +40,21 @@ export async function executeLocodeArtifactTool(
     }
     return await service.commitStage(parsed.stageId.trim());
   }
-  throw new Error(`Unknown Locode artifact tool: ${name}`);
+  if (name === LOCODE_MENU_LIST_TOOL_NAME) return await service.listMenus();
+  if (name === LOCODE_MENU_VALIDATE_TOOL_NAME) {
+    return await service.validateMenuOperations(readMenuOperations(input));
+  }
+  if (name === LOCODE_MENU_STAGE_TOOL_NAME) {
+    return await service.stageMenuOperations(readMenuOperations(input));
+  }
+  if (name === LOCODE_MENU_COMMIT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.stageId !== 'string' || !parsed.stageId.trim()) {
+      throw new Error('stageId is required.');
+    }
+    return await service.commitMenuStage(parsed.stageId.trim());
+  }
+  throw new Error(`Unknown Locode tool: ${name}`);
 }
 
 function readArtifacts(input: unknown): LocodeArtifactInput[] {
@@ -54,4 +72,32 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
 
 function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {
   return value === 'page' || value === 'mobile' || value === 'api' || value === 'flow';
+}
+
+function readMenuOperations(input: unknown): LocodeMenuOperation[] {
+  const parsed = isRecord(input) ? input : {};
+  if (!Array.isArray(parsed.operations)) return [];
+  return parsed.operations.filter(isRecord).map((operation) => ({
+    action:
+      typeof operation.action === 'string'
+        ? (operation.action as LocodeMenuOperation['action'])
+        : ('' as LocodeMenuOperation['action']),
+    ...(typeof operation.moduleId === 'string' ? { moduleId: operation.moduleId } : {}),
+    ...(typeof operation.moduleName === 'string' ? { moduleName: operation.moduleName } : {}),
+    ...(typeof operation.parentId === 'string' || operation.parentId === null
+      ? { parentId: operation.parentId }
+      : {}),
+    ...(typeof operation.pageCode === 'string' ? { pageCode: operation.pageCode } : {}),
+    ...(typeof operation.orderInd === 'number' ? { orderInd: operation.orderInd } : {}),
+    ...(typeof operation.iconUri === 'string' ? { iconUri: operation.iconUri } : {}),
+    ...(typeof operation.visible === 'boolean' ? { visible: operation.visible } : {}),
+    ...(typeof operation.index === 'number' ? { index: operation.index } : {}),
+    ...(Array.isArray(operation.orderedModuleIds)
+      ? {
+          orderedModuleIds: operation.orderedModuleIds.filter(
+            (moduleId): moduleId is string => typeof moduleId === 'string',
+          ),
+        }
+      : {}),
+  }));
 }

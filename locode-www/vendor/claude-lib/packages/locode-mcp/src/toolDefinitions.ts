@@ -3,6 +3,10 @@ export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
 export const LOCODE_ARTIFACT_COMMIT_TOOL_NAME = 'mcp__locode_artifact__commit';
+export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
+export const LOCODE_MENU_VALIDATE_TOOL_NAME = 'mcp__locode_menu__validate';
+export const LOCODE_MENU_STAGE_TOOL_NAME = 'mcp__locode_menu__stage';
+export const LOCODE_MENU_COMMIT_TOOL_NAME = 'mcp__locode_menu__commit';
 
 type ToolInputSchema = {
   type: 'object';
@@ -56,6 +60,37 @@ export const LOCODE_ARTIFACT_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: LOCODE_MENU_LIST_TOOL_NAME,
+    description:
+      'Read the current Locode application menu tree from /app/module/list/{applicationId}?onlyMenu=true.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_MENU_VALIDATE_TOOL_NAME,
+    description:
+      'Validate a Locode menu operation batch without writing backend data. Supports create, update, delete, move, and sort.',
+    inputSchema: menuBatchInputSchema(),
+  },
+  {
+    name: LOCODE_MENU_STAGE_TOOL_NAME,
+    description:
+      'Stage a Locode menu operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+    inputSchema: menuBatchInputSchema(),
+  },
+  {
+    name: LOCODE_MENU_COMMIT_TOOL_NAME,
+    description:
+      'Commit a previously staged Locode menu operation batch to the backend after user confirmation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stageId: { type: 'string' },
+      },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
+  },
 ] satisfies Array<{
   name: string;
   description: string;
@@ -85,6 +120,40 @@ function artifactBatchInputSchema(): ToolInputSchema {
       },
     },
     required: ['artifacts'],
+    additionalProperties: false,
+  };
+}
+
+function menuBatchInputSchema(): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      operations: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          properties: {
+            action: { enum: ['create', 'update', 'delete', 'move', 'sort'] },
+            moduleId: { type: 'string' },
+            moduleName: { type: 'string' },
+            parentId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            pageCode: { type: 'string' },
+            orderInd: { type: 'number' },
+            iconUri: { type: 'string' },
+            visible: { type: 'boolean' },
+            index: { type: 'number' },
+            orderedModuleIds: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+          required: ['action'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['operations'],
     additionalProperties: false,
   };
 }
