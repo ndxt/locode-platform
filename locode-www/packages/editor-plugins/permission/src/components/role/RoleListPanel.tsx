@@ -307,6 +307,7 @@ export function RoleListPanel({
         pagination={false}
         columns={columns}
         dataSource={tableRoles}
+        scroll={{ y: 'calc(100vh - 220px)' }}
         locale={{ emptyText: '没有匹配的角色。' }}
         rowClassName={(role) =>
           role.id === selectedRoleId || role.id === CREATE_ROLE_ID

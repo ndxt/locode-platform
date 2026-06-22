@@ -13,7 +13,6 @@ interface RoleBasicInfoTabProps {
   memberGrants: PermissionRoleUserGrant[];
   users: PermissionUser[];
   memberEditing: boolean;
-  onAddMemberStateChange?: (canAddMember: boolean) => void;
   onMemberGrantsChange: (memberGrants: PermissionRoleUserGrant[]) => void | Promise<void>;
 }
 
@@ -60,10 +59,7 @@ function formatGrantDate(value: string, emptyText: string) {
 }
 
 export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTabProps>(
-  function RoleBasicInfoTab(
-    { memberGrants, users, memberEditing, onAddMemberStateChange, onMemberGrantsChange },
-    ref,
-  ) {
+  function RoleBasicInfoTab({ memberGrants, users, memberEditing, onMemberGrantsChange }, ref) {
     const [currentPage, setCurrentPage] = useState(1);
     const [pendingMember, setPendingMember] = useState<PendingMemberDraft | null>(null);
     const memberGrantMap = useMemo(
@@ -96,8 +92,6 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
     const pendingUser = pendingMember
       ? users.find((user) => user.id === pendingMember.userId)
       : undefined;
-    const canAddMember = memberEditing && !pendingMember && selectableUsers.length > 0;
-
     useEffect(() => {
       setPendingMember(null);
       setCurrentPage(1);
@@ -111,9 +105,6 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
     );
 
     const startAddMember = useCallback(() => {
-      if (!canAddMember) {
-        return;
-      }
       setPendingMember({
         userId: '',
         effectiveAt: DEFAULT_EFFECTIVE_AT,
@@ -121,13 +112,9 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
         description: '',
       });
       setCurrentPage(1);
-    }, [canAddMember]);
+    }, []);
 
     useImperativeHandle(ref, () => ({ startAddMember }), [startAddMember]);
-
-    useEffect(() => {
-      onAddMemberStateChange?.(canAddMember);
-    }, [canAddMember, onAddMemberStateChange]);
 
     const cancelAddMember = useCallback(() => {
       setPendingMember(null);
@@ -216,10 +203,10 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                   setPendingMember((previous) =>
                     previous
                       ? {
-                          ...previous,
-                          effectiveAt: dateStrings[0] ?? '',
-                          expireAt: dateStrings[1] ?? '',
-                        }
+                        ...previous,
+                        effectiveAt: dateStrings[0] ?? '',
+                        expireAt: dateStrings[1] ?? '',
+                      }
                       : previous,
                   )
                 }
@@ -317,30 +304,24 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
     );
 
     return (
-      <div className="permission-role-basic">
-        <div className="permission-role-member-panel">
-          <div className="permission-role-member-panel__head">
-            <strong>成员范围</strong>
-          </div>
-          <Table<MemberTableRow>
-            size="small"
-            rowKey={(row) => (row.rowType === 'pending' ? row.key : row.user.id)}
-            className="permission-role-member-table"
-            columns={memberColumns}
-            dataSource={memberTableRows}
-            locale={{ emptyText: '暂无已关联成员' }}
-            pagination={{
-              current: safePage,
-              pageSize: USER_PAGE_SIZE,
-              total: memberTableRows.length,
-              showSizeChanger: false,
-              size: 'small',
-              showTotal: (total) => `共 ${total} 人`,
-              onChange: (page) => setCurrentPage(page),
-            }}
-          />
-        </div>
-      </div>
+      <Table<MemberTableRow>
+        size="small"
+        rowKey={(row) => (row.rowType === 'pending' ? row.key : row.user.id)}
+        className="permission-role-member-table"
+        columns={memberColumns}
+        dataSource={memberTableRows}
+        scroll={{ y: 'calc(100vh - 350px)' }}
+        locale={{ emptyText: '暂无已关联成员' }}
+        pagination={{
+          current: safePage,
+          pageSize: USER_PAGE_SIZE,
+          total: memberTableRows.length,
+          showSizeChanger: false,
+          size: 'small',
+          showTotal: (total) => `共 ${total} 人`,
+          onChange: (page) => setCurrentPage(page),
+        }}
+      />
     );
   },
 );

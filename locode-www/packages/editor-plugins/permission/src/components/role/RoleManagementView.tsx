@@ -39,7 +39,6 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
     usePermissionState(context);
   const [selectedRoleId, setSelectedRoleId] = useState(() => roles[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<RoleTabKey>('users');
-  const [canAddMember, setCanAddMember] = useState(false);
   const roleUserTabRef = useRef<RoleBasicInfoTabRef>(null);
   const selectedRole = useMemo(
     () => roles.find((role) => role.id === selectedRoleId) ?? roles[0],
@@ -293,7 +292,6 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                         className="permission-role-tabs__action-add"
                         icon={<Plus size={14} />}
                         aria-label="新增成员"
-                        disabled={!canAddMember}
                         onClick={() => roleUserTabRef.current?.startAddMember()}
                       />
                     </Tooltip>
@@ -310,7 +308,6 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                       memberGrants={selectedMemberGrants}
                       users={users}
                       memberEditing
-                      onAddMemberStateChange={setCanAddMember}
                       onMemberGrantsChange={handleSaveMemberGrants}
                     />
                   ) : (
