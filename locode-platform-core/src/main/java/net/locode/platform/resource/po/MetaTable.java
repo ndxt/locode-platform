@@ -10,11 +10,14 @@ import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.security.DesensitizeOptUtils;
+import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Data
@@ -305,5 +308,24 @@ public class MetaTable implements TableInfo {
         this.tableType = tableInfo.getTableType();
         this.accessType = StringUtils.isBlank(this.accessType) ? "N" : this.accessType;
         return this;
+    }
+
+    /**
+     * 基于业务键生成确定性的表ID。
+     * <p>用 service_id + ":" + table_name(大写) 连接后做 MD5 散列，再 Base64URLSafe 编码取前 22 位。
+     * <p>保证同一张表（相同 service_id + table_name）反向工程生成的 tableId 一致，
+     * 使数据库主键约束（TABLE_ID）成为反向工程的天然防重防线。
+     * <p>table_name 统一转大写，与 syncDb 中 compareMetaBetweenDbTables 的大小写不敏感比对策略保持一致。
+     * 编码方式与 UuidOpt.uuidToBase64String 一致（16字节 MD5 → Base64URLSafe 22字符），与 UUID22 格式兼容。
+     *
+     * @param serviceId 数据库代码（service_id）
+     * @param tableName 物理表名
+     * @return 22 字符的确定性 tableId
+     */
+    public static String deterministicTableId(String serviceId, String tableName) {
+        String key = (serviceId == null ? "" : serviceId)
+            + ":" + (tableName == null ? "" : tableName.toUpperCase(Locale.ROOT));
+        byte[] md5 = Md5Encoder.rawEncode(key.getBytes(StandardCharsets.UTF_8));
+        return new String(Base64.encodeBase64URLSafe(md5), 0, 22);
     }
 }
