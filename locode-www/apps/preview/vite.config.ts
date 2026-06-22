@@ -103,6 +103,14 @@ export default defineConfig(({ command, mode }) => ({
       ),
       '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
+      '@prettier/plugin-xml': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/@prettier/plugin-xml',
+      ),
+      'sql-formatter': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/sql-formatter',
+      ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',

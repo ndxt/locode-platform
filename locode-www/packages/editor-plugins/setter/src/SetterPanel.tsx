@@ -2062,7 +2062,6 @@ function PropsGroup({
                 {...(setterConfig ? { setterConfig } : {})}
                 enumVisibilityContext={enumVisibilityContext}
                 propValues={parentProps}
-                enumVisibilityContext={enumVisibilityContext}
                 {...(pluginContext ? { pluginContext } : {})}
                 canReset={canReset}
                 readOnly={Boolean(setterConfig?.readOnly)}
@@ -2344,7 +2343,6 @@ function TableVisualStyleField({
           {...(setterConfig ? { setterConfig } : {})}
           enumVisibilityContext={enumVisibilityContext}
           propValues={propValues}
-          enumVisibilityContext={enumVisibilityContext}
           canReset={canReset}
           readOnly={Boolean(setterConfig?.readOnly)}
           onReset={() => onCommit(propName, propMeta, propMeta.default)}
@@ -4201,7 +4199,6 @@ function ContractStructuredField({
                     {...(columnSetterConfig ? { setterConfig: columnSetterConfig } : {})}
                     enumVisibilityContext={columnVisibilityContext}
                     propValues={row}
-                    enumVisibilityContext={columnVisibilityContext}
                     readOnly={readOnly || Boolean(columnSetterConfig?.readOnly)}
                     {...(column.prop.description ? { description: column.prop.description } : {})}
                     {...(column.prop.required ? { required: true } : {})}
@@ -8705,7 +8702,6 @@ interface PropertyFieldProps {
   setterConfig?: ContractPropSetterConfig;
   enumVisibilityContext?: ContractPropVisibilityContext | undefined;
   propValues?: Record<string, unknown> | undefined;
-  enumVisibilityContext?: ContractPropVisibilityContext | undefined;
   pluginContext?: PluginContext;
   preferButtonGroup?: boolean;
   isColor?: boolean;
@@ -8730,7 +8726,6 @@ function PropertyField({
   setterConfig,
   enumVisibilityContext,
   propValues,
-  enumVisibilityContext,
   pluginContext,
   preferButtonGroup = false,
   isColor = false,

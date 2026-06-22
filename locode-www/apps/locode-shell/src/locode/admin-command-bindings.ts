@@ -54,6 +54,7 @@ import {
   LOCODE_ADMIN_RULE_COMMAND_IDS as LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST,
   LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
+import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from '../../../preview/src/features/project-members/project-members-host';
 import type {
   LocodeExpressionCalculateInput,
   LocodeDatabaseResourceApi,
@@ -1594,7 +1595,9 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.preview]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
-      return { url: applicationId ? `/applications/#/app/${encodeURIComponent(applicationId)}` : '' };
+      return {
+        url: applicationId ? `/applications/#/app/${encodeURIComponent(applicationId)}` : '',
+      };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openIde]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;
@@ -1958,6 +1961,73 @@ export function createLocodeAdminCommandBindings({
       return locodeDatabaseApiClient.request(`/res/roleFormula/${p.formulaCode}`, {
         method: 'DELETE',
       });
+    },
+
+    // Project members
+    [LOCODE_PROJECT_MEMBER_COMMAND_IDS.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const applicationId =
+        pickCommandString(p, 'applicationId') ||
+        databaseHostApplicationId ||
+        pickCommandString(p, 'groupId');
+      if (!applicationId) return { objList: [], pageDesc: { totalRows: 0 } };
+      const topUnit = databaseHostTopUnit || pickCommandString(p, 'topUnit');
+      return locodeDatabaseApiClient.request(`/sys/group/${encodeURIComponent(applicationId)}`, {
+        query: {
+          topUnit,
+          groupId: applicationId,
+          pageSize: -1,
+        },
+      });
+    },
+    [LOCODE_PROJECT_MEMBER_COMMAND_IDS.add]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const applicationId =
+        pickCommandString(p, 'applicationId') ||
+        databaseHostApplicationId ||
+        pickCommandString(p, 'groupId');
+      if (!applicationId) {
+        throw new Error('缺少应用 ID');
+      }
+      const userCode = pickCommandString(p, 'userCode');
+      if (!userCode) {
+        throw new Error('缺少成员账号');
+      }
+      return locodeDatabaseApiClient.request('/sys/group', {
+        method: 'POST',
+        body: {
+          ...p,
+          topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
+          groupId: applicationId,
+          userCode,
+          roleCode: pickCommandString(p, 'roleCode') || 'developer',
+        },
+      });
+    },
+    [LOCODE_PROJECT_MEMBER_COMMAND_IDS.remove]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const applicationId =
+        pickCommandString(p, 'applicationId') ||
+        databaseHostApplicationId ||
+        pickCommandString(p, 'groupId');
+      const userCode = pickCommandString(p, 'userCode');
+      if (!applicationId || !userCode) {
+        throw new Error('缺少应用 ID 或成员账号');
+      }
+      return locodeDatabaseApiClient.request(
+        `/sys/group/${encodeURIComponent(applicationId)}/${encodeURIComponent(userCode)}`,
+        {
+          method: 'DELETE',
+          query: {
+            topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
+            groupId: applicationId,
+            userCode,
+          },
+        },
+      );
     },
     ...((locodeDatabaseApi && locodeDatabaseCommandContext
       ? {

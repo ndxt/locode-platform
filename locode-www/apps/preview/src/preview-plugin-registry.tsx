@@ -26,6 +26,7 @@ import {
 import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
+import { createProjectMembersPlugin } from './features/project-members/project-members-plugin';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
@@ -449,6 +450,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 56,
     when: () => true,
     create: () => databaseErPlugin,
+  },
+  {
+    id: 'shenbi.plugin.project-members',
+    order: 56.33,
+    when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
+    create: createProjectMembersPlugin,
   },
   {
     id: 'shenbi.plugin.admin',

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
+import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from '../../../preview/src/features/project-members/project-members-host';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 
 describe('createLocodeAdminCommandBindings', () => {
@@ -262,6 +263,97 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(result).toEqual({
       url: 'https://cloud.centit.com/locode/shenbi/?id=P0dqwjri',
+    });
+  });
+
+  it('loads project members from /sys/group/{applicationId}', async () => {
+    const request = vi.fn(async () => ({ objList: [] }));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: {
+        applicationId: 'app-1',
+        topUnit: 'tenant-a',
+      } as never,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[LOCODE_PROJECT_MEMBER_COMMAND_IDS.list]!({});
+
+    expect(request).toHaveBeenCalledWith('/sys/group/app-1', {
+      query: {
+        topUnit: 'tenant-a',
+        groupId: 'app-1',
+        pageSize: -1,
+      },
+    });
+  });
+
+  it('adds a project member through POST /sys/group', async () => {
+    const request = vi.fn(async () => ({}));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: {
+        applicationId: 'app-1',
+        topUnit: 'tenant-a',
+      } as never,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[LOCODE_PROJECT_MEMBER_COMMAND_IDS.add]!({
+      userCode: 'user-1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/sys/group', {
+      method: 'POST',
+      body: {
+        userCode: 'user-1',
+        topUnit: 'tenant-a',
+        groupId: 'app-1',
+        roleCode: 'developer',
+      },
+    });
+  });
+
+  it('removes a project member through DELETE /sys/group/{applicationId}/{userCode}', async () => {
+    const request = vi.fn(async () => ({}));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: {
+        applicationId: 'app-1',
+        topUnit: 'tenant-a',
+      } as never,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[LOCODE_PROJECT_MEMBER_COMMAND_IDS.remove]!({
+      userCode: 'user-1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/sys/group/app-1/user-1', {
+      method: 'DELETE',
+      query: {
+        topUnit: 'tenant-a',
+        groupId: 'app-1',
+        userCode: 'user-1',
+      },
     });
   });
 });

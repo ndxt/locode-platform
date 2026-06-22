@@ -70,6 +70,14 @@ export default defineConfig(({ command }) => ({
       ),
       '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
+      '@prettier/plugin-xml': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/@prettier/plugin-xml',
+      ),
+      'sql-formatter': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/sql-formatter',
+      ),
       '@shenbi/expression-input': path.resolve(
         __dirname,
         '../../packages/expression-input/src/index.ts',

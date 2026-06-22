@@ -78,6 +78,8 @@ import { usePreviewProjectState } from './hooks/usePreviewProjectState';
 import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
+import { ProjectMembersDrawer } from './features/project-members/ProjectMembersDrawer';
+import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from './features/project-members/project-members-host';
 import {
   type AppMode,
   DEFAULT_RENDER_MODE,
@@ -151,8 +153,7 @@ function getRemoteFileTreeRefresh(
 
 function isReloadableExternalFileType(fileType: string | undefined): boolean {
   return Boolean(
-    fileType &&
-      (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow'),
+    fileType && (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow'),
   );
 }
 
@@ -316,7 +317,9 @@ function isAdminShellReady(input: {
   if (input.projectBootstrap.urlProjectIdOverride !== null) {
     return true;
   }
-  return Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading;
+  return (
+    Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading
+  );
 }
 
 export interface PreviewShellAppProps {
@@ -420,6 +423,7 @@ function PreviewShellAppContent({
   const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
+  const [showProjectMembersDrawer, setShowProjectMembersDrawer] = useState(false);
   const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
@@ -1251,6 +1255,14 @@ function PreviewShellAppContent({
           : executeBaseCommand('file.saveSchema', payload),
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
+      [LOCODE_PROJECT_MEMBER_COMMAND_IDS.openDrawer]: () => {
+        setShowProjectMembersDrawer(true);
+        return { open: true };
+      },
+      [LOCODE_PROJECT_MEMBER_COMMAND_IDS.closeDrawer]: () => {
+        setShowProjectMembersDrawer(false);
+        return { open: false };
+      },
       ...locodeAdminCommandBindings,
     },
   });
@@ -1656,6 +1668,12 @@ function PreviewShellAppContent({
         apiPrefix={resolveLocodeApiPrefix()}
         authToken={getAccessToken()}
         applicationId={runtimeProjectId || undefined}
+      />
+      <ProjectMembersDrawer
+        open={showProjectMembersDrawer}
+        onClose={() => setShowProjectMembersDrawer(false)}
+        pluginContext={pluginContext}
+        applicationId={locodeHostApplicationId || runtimeProjectId || undefined}
       />
       {DialogPortal}
       {!disableProjectChrome &&

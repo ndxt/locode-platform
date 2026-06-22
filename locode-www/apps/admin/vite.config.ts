@@ -37,6 +37,14 @@ export default defineConfig(({ mode }) => ({
         __dirname,
         '../../packages/monaco-tools/src/index.ts',
       ),
+      '@prettier/plugin-xml': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/@prettier/plugin-xml',
+      ),
+      'sql-formatter': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/sql-formatter',
+      ),
     },
   },
   server: {
