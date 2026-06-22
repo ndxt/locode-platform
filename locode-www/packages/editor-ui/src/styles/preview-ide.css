@@ -1781,3 +1781,34 @@ body {
   color: var(--color-primary);
   font-weight: 600;
 }
+
+.locode-mcp-led {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #22c55e;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.9),
+    0 0 5px rgba(34, 197, 94, 0.8);
+  pointer-events: none;
+}
+
+.locode-mcp-led--active {
+  animation: locode-mcp-led-blink 0.22s steps(2, end) infinite;
+}
+
+@keyframes locode-mcp-led-blink {
+  from {
+    opacity: 1;
+    filter: brightness(1.35);
+  }
+
+  to {
+    opacity: 0.18;
+    filter: brightness(0.7);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
+  }
+}

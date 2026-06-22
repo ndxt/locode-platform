@@ -44,7 +44,7 @@ describe('TitleBar', () => {
       userTenantRoleName: '租户管理员',
     });
 
-    expect(screen.getByText('张三 租户管理员')).toBeInTheDocument();
+    expect(screen.getByText('张三 ⌈租户管理员⌋')).toBeInTheDocument();
   });
 
   it('offers project manager access without requiring cloud applications in the recent list', () => {
@@ -247,6 +247,10 @@ describe('TitleBar', () => {
       background: 'rgba(34, 197, 94, 0.12)',
       outline: '1px solid rgba(34, 197, 94, 0.45)',
     });
+    expect(button).not.toHaveClass('animate-pulse');
+    const led = button.querySelector('.locode-mcp-led');
+    expect(led).not.toBeNull();
+    expect(led).not.toHaveClass('locode-mcp-led--active');
 
     fireEvent.click(button);
 
@@ -269,13 +273,16 @@ describe('TitleBar', () => {
     const button = screen.getByRole('button', {
       name: 'Locode MCP 正在调用：mcp__locode_context__get',
     });
-    expect(button).toHaveClass('animate-pulse');
+    expect(button).not.toHaveClass('animate-pulse');
     expect(button).toHaveStyle({
       color: '#15803d',
       background: 'rgba(34, 197, 94, 0.12)',
       outline: '1px solid rgba(34, 197, 94, 0.45)',
     });
-    expect(button.style.boxShadow).toContain('rgba(34, 197, 94');
+    expect(button.style.boxShadow).toBe('');
+    const led = button.querySelector('.locode-mcp-led');
+    expect(led).not.toBeNull();
+    expect(led).toHaveClass('locode-mcp-led--active');
 
     fireEvent.click(button);
 
