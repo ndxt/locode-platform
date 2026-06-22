@@ -47,4 +47,18 @@ describe('test center store', () => {
       'page-1': 'page-case-1',
     });
   });
+
+  it('keeps case loading state isolated per target file', () => {
+    const store = createTestCenterStore();
+    store.setTargets([target('api-1', '接口一'), target('api-2', '接口二')]);
+
+    store.setCaseLoadState('api-1', 'loading');
+    store.setCaseLoadState('api-2', 'failed');
+    store.setCases('api-1', [draft('api-case-1', 'api-1')]);
+
+    expect(store.getState().caseLoadStateByTarget).toMatchObject({
+      'api-1': 'loaded',
+      'api-2': 'failed',
+    });
+  });
 });

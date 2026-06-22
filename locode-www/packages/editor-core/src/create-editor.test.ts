@@ -622,18 +622,21 @@ describe('createEditor', () => {
       viewId: 'agent-trace',
       label: 'Session A',
       instanceId: 'session-a',
+      preview: false,
       params: { sessionId: 'session-a' },
     });
     await editor.commands.execute('workbench.openView', {
       viewId: 'agent-trace',
       label: 'Session B',
       instanceId: 'session-b',
+      preview: false,
       params: { sessionId: 'session-b' },
     });
     await editor.commands.execute('workbench.openView', {
       viewId: 'agent-trace',
       label: 'Session A Updated',
       instanceId: 'session-a',
+      preview: false,
       params: { sessionId: 'session-a', pinned: true },
     });
 
@@ -662,6 +665,72 @@ describe('createEditor', () => {
     });
     expect(editor.state.getCurrentFileId()).toBeUndefined();
     await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
+  });
+
+  it('workbench.openView replaces the active preview workbench tab by default', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const closed = vi.fn();
+    editor.eventBus.on('tab:closed', closed);
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API A · 用例',
+      instanceId: 'api-a',
+    });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API B · 用例',
+      instanceId: 'api-b',
+    });
+
+    expect(tabManager.getTabs()).toEqual([
+      expect.objectContaining({
+        fileId: 'workbench:test-center:api-b',
+        kind: 'workbench',
+        isPreview: true,
+      }),
+    ]);
+    expect(closed).toHaveBeenCalledWith({ fileId: 'workbench:test-center:api-a' });
+  });
+
+  it('tab.pin prevents a preview workbench tab from being replaced', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API A · 用例',
+      instanceId: 'api-a',
+    });
+    await editor.commands.execute('tab.pin');
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API B · 用例',
+      instanceId: 'api-b',
+    });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual([
+      'workbench:test-center:api-a',
+      'workbench:test-center:api-b',
+    ]);
+    expect(tabManager.getTab('workbench:test-center:api-a')).toMatchObject({
+      isPreview: false,
+    });
   });
 
   it('tab.open with activate false opens a background tab without changing the active tab', async () => {

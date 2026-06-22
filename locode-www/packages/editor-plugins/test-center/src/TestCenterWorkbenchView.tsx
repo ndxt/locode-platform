@@ -6,7 +6,17 @@ import {
   type WorkbenchViewRenderContext,
 } from '@shenbi/editor-plugin-api';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
-import { CheckCircle2, FilePlus2, Play, PlaySquare, Save, Sparkles, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  FilePlus2,
+  Play,
+  PlaySquare,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { runApiTestCase } from './api-runner';
 import { runPageTestCase } from './page-runner';
 import { buildPresetTestCasesForTarget } from './presets';
@@ -27,6 +37,46 @@ interface TestCenterWorkbenchViewProps {
   tab: WorkbenchViewRenderContext;
   store: TestCenterStore;
 }
+
+type TestCaseTemplateId =
+  | 'api-normal-query'
+  | 'api-pagination'
+  | 'api-sort'
+  | 'api-missing-required'
+  | 'api-create'
+  | 'api-update'
+  | 'api-delete'
+  | 'api-empty'
+  | 'page-button-click'
+  | 'page-form-validation'
+  | 'page-table-page-sort'
+  | 'page-modal-drawer'
+  | 'page-empty';
+
+interface TestCaseTemplate {
+  id: TestCaseTemplateId;
+  label: string;
+  description: string;
+}
+
+const API_CASE_TEMPLATES: TestCaseTemplate[] = [
+  { id: 'api-normal-query', label: '正常查询', description: 'GET 请求与 200 状态断言' },
+  { id: 'api-pagination', label: '分页查询', description: 'page/pageSize 与标准列表返回' },
+  { id: 'api-sort', label: '排序查询', description: 'sort/order 参数与升序断言' },
+  { id: 'api-missing-required', label: '参数缺失', description: '必填参数缺失的失败断言' },
+  { id: 'api-create', label: '创建事务', description: 'POST 创建，使用内存数据回滚' },
+  { id: 'api-update', label: '更新事务', description: 'PUT 更新，使用内存数据回滚' },
+  { id: 'api-delete', label: '删除事务', description: 'DELETE 删除，使用内存数据回滚' },
+  { id: 'api-empty', label: '自定义空白', description: '只生成最小接口用例结构' },
+];
+
+const PAGE_CASE_TEMPLATES: TestCaseTemplate[] = [
+  { id: 'page-button-click', label: '按钮点击', description: '点击按钮并检查页面仍可见' },
+  { id: 'page-form-validation', label: '表单校验', description: '校验必填错误提示' },
+  { id: 'page-table-page-sort', label: '表格分页/排序', description: '检查分页与排序交互' },
+  { id: 'page-modal-drawer', label: '弹框/抽屉', description: '检查弹框或抽屉打开' },
+  { id: 'page-empty', label: '自定义空白', description: '只生成最小页面用例结构' },
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -82,43 +132,153 @@ function findTarget(
   return state.targets.find((target) => target.id === id);
 }
 
-function buildDefaultCase(target: TestTargetFile, applicationId?: string): TestCaseDraftInput {
+function getDefaultTemplateId(target: TestTargetFile): TestCaseTemplateId {
+  return target.fileType === 'api' ? 'api-normal-query' : 'page-button-click';
+}
+
+function getTemplatesForTarget(target: TestTargetFile): TestCaseTemplate[] {
+  return target.fileType === 'api' ? API_CASE_TEMPLATES : PAGE_CASE_TEMPLATES;
+}
+
+function buildDefaultCase(
+  target: TestTargetFile,
+  applicationId?: string,
+  options?: {
+    name?: string | undefined;
+    enabled?: boolean | undefined;
+    tags?: string[] | undefined;
+    templateId?: TestCaseTemplateId | undefined;
+  },
+): TestCaseDraftInput {
+  const templateId = options?.templateId ?? getDefaultTemplateId(target);
   const base = {
     applicationId,
     targetFileId: target.id,
     targetFileType: target.fileType,
     targetPath: target.path,
-    enabled: true,
+    enabled: options?.enabled ?? true,
     source: 'manual' as const,
-    tags: ['manual'],
+    tags: options?.tags?.length ? options.tags : ['manual'],
   };
   if (target.fileType === 'api') {
-    return {
-      ...base,
-      name: '新建接口用例',
-      content: {
+    const queryBase = {
+      kind: 'api' as const,
+      executionMode: 'sandbox' as const,
+      method: 'GET' as const,
+      path: target.path,
+      expected: { status: 200 },
+      assertions: [{ target: 'status', operator: 'equals' as const, expected: 200 }],
+      sandbox: { seedData: [] },
+    };
+    const contentByTemplate: Record<string, TestCaseDraftInput['content']> = {
+      'api-normal-query': {
+        ...queryBase,
+        query: { page: 1, pageSize: 10 },
+      },
+      'api-pagination': {
+        ...queryBase,
+        query: { page: 1, pageSize: 10 },
+        expected: { status: 200, template: 'standardList' },
+      },
+      'api-sort': {
+        ...queryBase,
+        query: { sort: 'createdAt', order: 'asc' },
+      },
+      'api-missing-required': {
+        ...queryBase,
+        query: {},
+        requestSchema: { required: ['id'] },
+        expected: { status: 400 },
+        assertions: [{ target: 'status', operator: 'equals', expected: 400 }],
+      },
+      'api-create': {
+        ...queryBase,
+        method: 'POST',
+        body: { name: '测试数据' },
+        expected: { status: 200, template: 'standardMutation' },
+      },
+      'api-update': {
+        ...queryBase,
+        method: 'PUT',
+        params: { id: '1' },
+        body: { name: '更新数据' },
+        expected: { status: 200, template: 'standardMutation' },
+      },
+      'api-delete': {
+        ...queryBase,
+        method: 'DELETE',
+        params: { id: '1' },
+        expected: { status: 200, template: 'standardMutation' },
+      },
+      'api-empty': {
         kind: 'api',
         executionMode: 'sandbox',
         method: 'GET',
         path: target.path,
-        query: { page: 1, pageSize: 10 },
-        expected: { status: 200 },
-        assertions: [{ target: 'status', operator: 'equals', expected: 200 }],
+        assertions: [],
         sandbox: { seedData: [] },
       },
     };
+    return {
+      ...base,
+      name: options?.name?.trim() || '新建接口用例',
+      content: contentByTemplate[templateId] ?? contentByTemplate['api-normal-query']!,
+    };
   }
-  return {
-    ...base,
-    name: '新建页面用例',
-    content: {
+  const contentByTemplate: Record<string, TestCaseDraftInput['content']> = {
+    'page-button-click': {
       kind: 'page',
       mockParams: {},
       mockApiRoutes: [],
       steps: [
+        { type: 'click', locator: { component: 'Button' }, name: '点击按钮' },
         { type: 'assertVisible', locator: { css: '[data-shenbi-node-id]' }, name: '页面节点可见' },
       ],
     },
+    'page-form-validation': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [
+        { type: 'click', locator: { role: 'button', text: '提交' }, name: '点击提交' },
+        { type: 'assertFormError', locator: { component: 'Form' }, name: '表单校验提示可见' },
+      ],
+    },
+    'page-table-page-sort': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [
+        { type: 'assertTablePage', locator: { component: 'Table' }, expected: 1, name: '分页可用' },
+        {
+          type: 'assertTableSort',
+          locator: { component: 'Table' },
+          expected: 'asc',
+          name: '排序可用',
+        },
+      ],
+    },
+    'page-modal-drawer': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [
+        { type: 'click', locator: { component: 'Button' }, name: '点击入口' },
+        { type: 'assertModalOpen', locator: { component: 'Modal' }, name: '弹框打开' },
+        { type: 'assertDrawerOpen', locator: { component: 'Drawer' }, name: '抽屉打开' },
+      ],
+    },
+    'page-empty': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [],
+    },
+  };
+  return {
+    ...base,
+    name: options?.name?.trim() || '新建页面用例',
+    content: contentByTemplate[templateId] ?? contentByTemplate['page-button-click']!,
   };
 }
 
@@ -265,6 +425,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [draftBackendUnavailable, setDraftBackendUnavailable] = React.useState(false);
   const [persistenceWarning, setPersistenceWarning] = React.useState<string | undefined>();
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
+  const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
+  const [createName, setCreateName] = React.useState('');
+  const [createTemplateId, setCreateTemplateId] = React.useState<TestCaseTemplateId | undefined>();
+  const [createEnabled, setCreateEnabled] = React.useState(true);
+  const [createTags, setCreateTags] = React.useState('manual');
+  const [reloadCasesEpoch, setReloadCasesEpoch] = React.useState(0);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
   const loadedCaseTargetsRef = React.useRef(new Set<string>());
   const failedCaseTargetsRef = React.useRef(new Set<string>());
@@ -282,37 +448,35 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       setDraftBackendUnavailable(true);
       setPersistenceWarning('后端草稿未接入');
       setWorkbenchError(undefined);
-      store.setLoading({ loadingCases: false });
+      store.setCaseLoadState(targetId, 'failed');
       return;
     }
     if (loadedCaseTargetsRef.current.has(targetId) || failedCaseTargetsRef.current.has(targetId)) {
       return;
     }
-    loadedCaseTargetsRef.current.add(targetId);
     let disposed = false;
     setWorkbenchError(undefined);
     setPersistenceWarning(undefined);
     setDraftBackendUnavailable(false);
-    store.setLoading({ loadingCases: true });
+    store.setCaseLoadState(targetId, 'loading');
     void client
       .list({ applicationId: backend.applicationId, targetFileId: targetId })
       .then((items) => {
-        if (!disposed) store.setCases(targetId, items);
+        loadedCaseTargetsRef.current.add(targetId);
+        store.setCases(targetId, items);
       })
       .catch((error) => {
+        failedCaseTargetsRef.current.add(targetId);
+        store.setCaseLoadState(targetId, 'failed');
         if (!disposed) {
-          failedCaseTargetsRef.current.add(targetId);
           setDraftBackendUnavailable(true);
           setPersistenceWarning(formatError(error));
         }
-      })
-      .finally(() => {
-        if (!disposed) store.setLoading({ loadingCases: false });
       });
     return () => {
       disposed = true;
     };
-  }, [backend.applicationId, client, store, target]);
+  }, [backend.applicationId, client, reloadCasesEpoch, store, target]);
 
   React.useEffect(() => {
     if (!target) {
@@ -341,6 +505,14 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     setTags(activeCase.tags.join(', '));
     setJsonText(JSON.stringify(activeCase.content, null, 2));
   }, [activeCase]);
+
+  React.useEffect(() => {
+    if (!target) return;
+    setCreateName(target.fileType === 'api' ? '新建接口用例' : '新建页面用例');
+    setCreateTemplateId(getDefaultTemplateId(target));
+    setCreateEnabled(true);
+    setCreateTags('manual');
+  }, [target]);
 
   const saveActiveCase = React.useCallback(async () => {
     if (!activeCase) return;
@@ -391,7 +563,15 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     if (!target) return;
     setBusy(true);
     try {
-      const input = buildDefaultCase(target, backend.applicationId);
+      const input = buildDefaultCase(target, backend.applicationId, {
+        name: createName,
+        enabled: createEnabled,
+        tags: createTags
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+        templateId: createTemplateId,
+      });
       let created: TestCaseDraft;
       if (client) {
         try {
@@ -409,13 +589,23 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         setPersistenceWarning('后端草稿未接入');
       }
       store.upsertCase(created);
+      setCreateDialogOpen(false);
       setWorkbenchError(undefined);
     } catch (error) {
       setWorkbenchError(formatError(error));
     } finally {
       setBusy(false);
     }
-  }, [backend.applicationId, client, store, target]);
+  }, [
+    backend.applicationId,
+    client,
+    createEnabled,
+    createName,
+    createTags,
+    createTemplateId,
+    store,
+    target,
+  ]);
 
   const createPresets = React.useCallback(async () => {
     if (!target) return;
@@ -523,8 +713,20 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     }
   }, [cases, runOne]);
 
+  const reloadCases = React.useCallback(() => {
+    if (!target) return;
+    loadedCaseTargetsRef.current.delete(target.id);
+    failedCaseTargetsRef.current.delete(target.id);
+    store.setCaseLoadState(target.id, 'idle');
+    setPersistenceWarning(undefined);
+    setWorkbenchError(undefined);
+    setReloadCasesEpoch((value) => value + 1);
+  }, [store, target]);
+
   const stats = React.useMemo(() => makeCaseStats(cases), [cases]);
   const showPersistenceWarning = !client || draftBackendUnavailable;
+  const caseLoadState = target ? (state.caseLoadStateByTarget[target.id] ?? 'idle') : 'idle';
+  const isLoadingCases = caseLoadState === 'loading';
 
   if (!target) {
     return <div className="test-center-workbench-empty">请先在左侧选择页面或接口文件</div>;
@@ -542,20 +744,125 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             </div>
           </div>
           <div className="test-center-actions">
-            <button type="button" disabled={busy} onClick={() => void createCase()}>
+            <button
+              type="button"
+              className="test-center-icon-action"
+              title="新增用例"
+              aria-label="新增用例"
+              disabled={busy}
+              onClick={() => setCreateDialogOpen(true)}
+            >
               <FilePlus2 size={14} />
-              新增
             </button>
-            <button type="button" disabled={busy} onClick={() => void createPresets()}>
+            <button
+              type="button"
+              className="test-center-icon-action"
+              title="生成启发用例"
+              aria-label="生成启发用例"
+              disabled={busy}
+              onClick={() => void createPresets()}
+            >
               <Sparkles size={14} />
-              启发用例
             </button>
-            <button type="button" disabled={busy} onClick={() => void runEnabled()}>
+            <button
+              type="button"
+              className="test-center-icon-action"
+              title="批量执行启用用例"
+              aria-label="批量执行启用用例"
+              disabled={busy}
+              onClick={() => void runEnabled()}
+            >
               <PlaySquare size={14} />
-              批量执行
+            </button>
+            <button
+              type="button"
+              className="test-center-icon-action"
+              title="刷新草稿用例"
+              aria-label="刷新草稿用例"
+              disabled={busy || isLoadingCases}
+              onClick={() => reloadCases()}
+            >
+              <RefreshCw size={14} />
             </button>
           </div>
         </div>
+
+        {createDialogOpen ? (
+          <div className="test-center-dialog-backdrop" role="presentation">
+            <div
+              className="test-center-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-label="新增用例"
+            >
+              <div className="test-center-dialog-header">
+                <strong>新增用例</strong>
+                <button
+                  type="button"
+                  className="test-center-icon-action"
+                  title="关闭"
+                  aria-label="关闭新增用例"
+                  onClick={() => setCreateDialogOpen(false)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <label className="test-center-form-field">
+                <span>名称</span>
+                <input value={createName} onChange={(event) => setCreateName(event.target.value)} />
+              </label>
+              <div className="test-center-form-field">
+                <span>模板</span>
+                <div className="test-center-template-list">
+                  {getTemplatesForTarget(target).map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      className={`test-center-template-item${
+                        createTemplateId === template.id ? ' is-active' : ''
+                      }`}
+                      onClick={() => {
+                        setCreateTemplateId(template.id);
+                        if (!createName.trim()) setCreateName(template.label);
+                      }}
+                    >
+                      <strong>{template.label}</strong>
+                      <span>{template.description}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="test-center-form-field">
+                <span>标签</span>
+                <input
+                  value={createTags}
+                  onChange={(event) => setCreateTags(event.target.value)}
+                  placeholder="manual, smoke"
+                />
+              </label>
+              <label className="test-center-checkbox">
+                <input
+                  type="checkbox"
+                  checked={createEnabled}
+                  onChange={(event) => setCreateEnabled(event.target.checked)}
+                />
+                启用
+              </label>
+              <div className="test-center-dialog-actions">
+                <button type="button" onClick={() => setCreateDialogOpen(false)}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !createName.trim()}
+                  onClick={() => void createCase()}
+                >
+                  创建
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {showPersistenceWarning ? (
           <div className="test-center-warning">
@@ -564,7 +871,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           </div>
         ) : null}
         {workbenchError ? <div className="test-center-error">{workbenchError}</div> : null}
-        {state.loadingCases ? <div className="test-center-empty">正在加载用例...</div> : null}
+        {isLoadingCases ? <div className="test-center-empty">正在加载用例...</div> : null}
 
         <div className="test-center-case-list">
           {cases.map((testCase) => {
@@ -607,15 +914,38 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 标签
                 <input value={tags} onChange={(event) => setTags(event.target.value)} />
               </label>
-              <button type="button" disabled={busy} onClick={() => void saveActiveCase()}>
+              <button
+                type="button"
+                className="test-center-icon-action"
+                title="保存用例"
+                aria-label="保存用例"
+                disabled={busy}
+                onClick={() => void saveActiveCase()}
+              >
                 <Save size={14} />
-                保存
               </button>
-              <button type="button" disabled={busy} onClick={() => void runOne(activeCase)}>
+              <button
+                type="button"
+                className="test-center-icon-action"
+                title="执行当前用例"
+                aria-label="执行当前用例"
+                disabled={busy}
+                onClick={() => void runOne(activeCase)}
+              >
                 <Play size={14} />
-                执行
               </button>
-              <button type="button" disabled={busy} onClick={() => void removeCase()}>
+              <button
+                type="button"
+                className="test-center-icon-action"
+                title="删除当前用例"
+                aria-label="删除当前用例"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm('确定删除当前测试用例吗？')) {
+                    void removeCase();
+                  }
+                }}
+              >
                 <Trash2 size={14} />
               </button>
             </div>

@@ -357,6 +357,7 @@ function extractWorkbenchOpenArgs(args: unknown): {
   viewId: string;
   label: string;
   activate: boolean;
+  preview: boolean;
   instanceId?: string;
   params?: Record<string, unknown>;
 } {
@@ -382,6 +383,11 @@ function extractWorkbenchOpenArgs(args: unknown): {
       'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }',
     );
   }
+  if (Object.prototype.hasOwnProperty.call(args, 'preview') && typeof args.preview !== 'boolean') {
+    throw new Error(
+      'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, preview?: boolean, instanceId?: string, params?: object }',
+    );
+  }
   if (
     Object.prototype.hasOwnProperty.call(args, 'instanceId') &&
     args.instanceId !== undefined &&
@@ -404,6 +410,7 @@ function extractWorkbenchOpenArgs(args: unknown): {
     viewId: args.viewId.trim(),
     label: typeof args.label === 'string' ? args.label.trim() : args.viewId.trim(),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
+    preview: typeof args.preview === 'boolean' ? args.preview : true,
     ...(typeof args.instanceId === 'string' ? { instanceId: args.instanceId.trim() } : {}),
     ...(isRecord(args.params) ? { params: args.params } : {}),
   };
@@ -1630,7 +1637,8 @@ function registerTabCommands(
     label: 'Open Workbench View',
     recordHistory: false,
     async execute(currentState, args) {
-      const { viewId, label, activate, instanceId, params } = extractWorkbenchOpenArgs(args);
+      const { viewId, label, activate, preview, instanceId, params } =
+        extractWorkbenchOpenArgs(args);
       const tabId = createWorkbenchTabId(viewId, instanceId);
       const existingTab = tabManager.getTab(tabId);
 
@@ -1641,7 +1649,7 @@ function registerTabCommands(
         }
       }
 
-      tabManager.openWorkbenchTab(
+      const openResult = tabManager.openWorkbenchTab(
         viewId,
         {
           fileName: label,
@@ -1649,9 +1657,12 @@ function registerTabCommands(
           ...(instanceId ? { instanceId } : {}),
           ...(params ? { params } : {}),
         },
-        { activate },
+        { activate, preview },
       );
 
+      if (openResult.replacedFileId) {
+        eventBus.emit('tab:closed', { fileId: openResult.replacedFileId });
+      }
       if (!existingTab) {
         eventBus.emit('tab:opened', { fileId: tabId });
       }
@@ -1841,17 +1852,19 @@ function registerTabCommands(
       const fileId = extractOptionalTabFileIdFromArgs(args, tabManager.getActiveTabId());
       if (!fileId) return { pinned: false };
       const existingTab = tabManager.getTab(fileId);
-      if (!existingTab || !isFileTabState(existingTab)) return { pinned: false };
+      if (!existingTab || !existingTab.isPreview) return { pinned: false };
       tabManager.pinTab(fileId);
       eventBus.emit('tab:stateChanged', {
         fileId,
         isDirty: existingTab.isDirty,
         isPreview: false,
-        ...(existingTab.isGenerating !== undefined
+        ...(isFileTabState(existingTab) && existingTab.isGenerating !== undefined
           ? { isGenerating: existingTab.isGenerating }
           : {}),
-        ...(existingTab.readOnlyReason ? { readOnlyReason: existingTab.readOnlyReason } : {}),
-        ...(existingTab.generationUpdatedAt !== undefined
+        ...(isFileTabState(existingTab) && existingTab.readOnlyReason
+          ? { readOnlyReason: existingTab.readOnlyReason }
+          : {}),
+        ...(isFileTabState(existingTab) && existingTab.generationUpdatedAt !== undefined
           ? { generationUpdatedAt: existingTab.generationUpdatedAt }
           : {}),
       });

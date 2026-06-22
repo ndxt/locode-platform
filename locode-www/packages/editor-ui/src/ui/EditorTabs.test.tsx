@@ -20,13 +20,15 @@ describe('EditorTabs', () => {
   it('renders dirty tabs with the unsaved visual indicator', () => {
     const { container } = render(
       <EditorTabs
-        tabs={[{
-          fileId: 'page-1',
-          filePath: '/page-1.page.json',
-          fileType: 'page',
-          fileName: 'Page 1',
-          isDirty: true,
-        }]}
+        tabs={[
+          {
+            fileId: 'page-1',
+            filePath: '/page-1.page.json',
+            fileType: 'page',
+            fileName: 'Page 1',
+            isDirty: true,
+          },
+        ]}
         activeTabId="page-1"
       />,
     );
@@ -38,13 +40,15 @@ describe('EditorTabs', () => {
   it('renders saving tabs with a pending indicator instead of the dirty dot', () => {
     const { container } = render(
       <EditorTabs
-        tabs={[{
-          fileId: 'page-1',
-          filePath: '/page-1.page.json',
-          fileType: 'page',
-          fileName: 'Page 1',
-          isDirty: true,
-        }]}
+        tabs={[
+          {
+            fileId: 'page-1',
+            filePath: '/page-1.page.json',
+            fileType: 'page',
+            fileName: 'Page 1',
+            isDirty: true,
+          },
+        ]}
         activeTabId="page-1"
         savingFileIds={new Set(['page-1'])}
       />,
@@ -58,14 +62,16 @@ describe('EditorTabs', () => {
     const onPinTab = vi.fn();
     render(
       <EditorTabs
-        tabs={[{
-          fileId: 'page-1',
-          filePath: '/page-1.page.json',
-          fileType: 'page',
-          fileName: 'Page 1',
-          isDirty: false,
-          isPreview: true,
-        }]}
+        tabs={[
+          {
+            fileId: 'page-1',
+            filePath: '/page-1.page.json',
+            fileType: 'page',
+            fileName: 'Page 1',
+            isDirty: false,
+            isPreview: true,
+          },
+        ]}
         activeTabId="page-1"
         onPinTab={onPinTab}
       />,
@@ -74,8 +80,36 @@ describe('EditorTabs', () => {
     const label = screen.getByText('Page 1');
     expect(label).toHaveClass('italic');
 
-    fireEvent.doubleClick(label.closest('[title]')!);
+    fireEvent.doubleClick(label.closest('.group')!);
 
     expect(onPinTab).toHaveBeenCalledWith('page-1');
+  });
+
+  it('renders preview workbench tabs as italic and pins them on double click', () => {
+    const onPinTab = vi.fn();
+    render(
+      <EditorTabs
+        tabs={[
+          {
+            kind: 'workbench',
+            fileId: 'workbench:test-center:api-1',
+            viewId: 'test-center',
+            instanceId: 'api-1',
+            fileName: 'API 1 · 用例',
+            isDirty: false,
+            isPreview: true,
+          },
+        ]}
+        activeTabId="workbench:test-center:api-1"
+        onPinTab={onPinTab}
+      />,
+    );
+
+    const label = screen.getByText('API 1 · 用例');
+    expect(label).toHaveClass('italic');
+
+    fireEvent.doubleClick(label.closest('.group')!);
+
+    expect(onPinTab).toHaveBeenCalledWith('workbench:test-center:api-1');
   });
 });

@@ -39,6 +39,7 @@ describe('test center plugin', () => {
       instanceId: 'api-1',
       label: '空白证查询 · 用例',
       activate: true,
+      preview: true,
       params: {
         targetFileId: 'api-1',
         targetFileType: 'api',

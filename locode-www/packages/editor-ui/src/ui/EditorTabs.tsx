@@ -350,7 +350,7 @@ export function EditorTabs({
                 icon={Icon}
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
-                isPreview={isFileTabState(tab) && tab.isPreview === true}
+                isPreview={tab.isPreview === true}
                 isSaving={savingFileIds?.has(tab.fileId) ?? false}
                 problemCount={problemCountByFileId?.[tab.fileId] ?? 0}
                 dragging={dragIndex === index}
