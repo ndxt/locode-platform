@@ -102,6 +102,48 @@ test('LocodeArtifactService records MCP heartbeat without replacing file tree st
   assert.equal(typeof currentClient?.lastSeenAt, 'string');
 });
 
+test('LocodeArtifactService posts realtime MCP status when configured', async () => {
+  const statusPosts: unknown[] = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (parsed.hostname === 'status.example') {
+      statusPosts.push(body);
+      return jsonResponse({ ok: true });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: { locodeIde: {} } });
+    }
+    return jsonResponse({ code: 0, data: body ?? {} });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    mcpClientName: 'Codex Desktop',
+    mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    fetchImpl,
+  });
+
+  await service.recordMcpHeartbeat({
+    source: 'stdio',
+    lastToolName: 'mcp__locode_context__get',
+  });
+
+  assert.equal(statusPosts.length, 1);
+  const body = statusPosts[0] as Record<string, unknown>;
+  assert.equal(body.applicationId, 'app1');
+  assert.equal(typeof body.clientId, 'string');
+  assert.equal(body.clientName, 'Codex Desktop');
+  assert.equal(body.source, 'stdio');
+  assert.equal(body.active, true);
+  assert.equal(body.lastToolName, 'mcp__locode_context__get');
+  assert.equal(typeof body.lastSeenAt, 'string');
+  assert.equal(typeof body.lastActivityAt, 'string');
+});
+
 test('LocodeArtifactService preserves MCP activity fields on plain heartbeat', async () => {
   let tableDesign: Record<string, unknown> = {
     locodeIde: {

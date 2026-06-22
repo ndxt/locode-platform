@@ -211,6 +211,7 @@ async function waitForAssertion(assertion: () => void) {
 describe('useLocodePreviewHost topUnit resolution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('WebSocket', undefined);
     mocks.vfsOptions.length = 0;
     mocks.indexedDBPreferences = undefined;
     mocks.auth = createAuth('user-unit');
@@ -243,6 +244,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     document.body.innerHTML = '';
     document.documentElement.className = '';
     window.localStorage.clear();
@@ -344,7 +346,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     const host = await renderHost(createContext());
 
-    expect(host.result.previewShellProps.codexMcpConnected).toBeUndefined();
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500);
@@ -356,7 +358,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       await vi.advanceTimersByTimeAsync(76_000);
     });
 
-    expect(host.result.previewShellProps.codexMcpConnected).toBeUndefined();
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
 
     await host.unmount();
   });
@@ -463,6 +465,82 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       }),
     );
 
+    await host.unmount();
+  });
+
+  it('updates Codex MCP status from realtime WebSocket events', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    let instance:
+      | {
+          url: string;
+          onmessage?: (event: { data: string }) => void;
+          onclose?: () => void;
+          onerror?: () => void;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onmessage?: (event: { data: string }) => void;
+      onclose?: () => void;
+      onerror?: () => void;
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    const host = await renderHost(createContext());
+    expect(instance?.url).toContain('/api/agent/mcp/status/ws?applicationId=app-1');
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            clientId: 'codex',
+            clientName: 'Codex',
+            source: 'stdio',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:00.000Z',
+            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastToolName: 'mcp__locode_context__get',
+          },
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: true,
+        lastToolName: 'mcp__locode_context__get',
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: false,
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(70_000);
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
     await host.unmount();
   });
 

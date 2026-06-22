@@ -33,6 +33,8 @@ describe('codex-mcp-setup', () => {
     expect(toml).toContain('LOCODE_API_PREFIX = "/apis/locode"');
     expect(toml).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
     expect(toml).toContain('LOCODE_APPLICATION_ID = "app-001"');
+    expect(toml).toContain('LOCODE_MCP_STATUS_URL = "http://localhost:5173/api/agent/mcp/status"');
+    expect(toml).toContain('LOCODE_MCP_CLIENT_NAME = "Codex"');
   });
 
   it('builds a PowerShell codex mcp add command', () => {
@@ -42,6 +44,10 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain("--env 'LOCODE_BASE_URL=http://localhost:5173'");
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
     expect(command).toContain("--env 'LOCODE_APPLICATION_ID=app-001'");
+    expect(command).toContain(
+      "--env 'LOCODE_MCP_STATUS_URL=http://localhost:5173/api/agent/mcp/status'",
+    );
+    expect(command).toContain("--env 'LOCODE_MCP_CLIENT_NAME=Codex'");
     expect(command).toContain('powershell -NoProfile -ExecutionPolicy Bypass -Command');
     expect(command).toContain('Set-Location -LiteralPath');
     expect(command).toContain(
@@ -56,6 +62,7 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain('claude mcp add');
     expect(command).toContain('--transport stdio');
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
+    expect(command).toContain("--env 'LOCODE_MCP_CLIENT_NAME=Claude Code'");
     expect(command).toContain('powershell -NoProfile -ExecutionPolicy Bypass -Command');
     expect(command).toContain(
       'vendor\\claude-lib\\packages\\locode-mcp\\bin\\locode-mcp-server.mjs',
@@ -64,6 +71,7 @@ describe('codex-mcp-setup', () => {
     const parsed = JSON.parse(json);
     expect(parsed.mcpServers.locode.command).toBe('powershell');
     expect(parsed.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBe('app-001');
+    expect(parsed.mcpServers.locode.env.LOCODE_MCP_CLIENT_NAME).toBe('Claude Code');
     expect(parsed.mcpServers.locode.timeout).toBe(120000);
   });
 
@@ -76,6 +84,7 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.command).toEqual(['node', LOCODE_MCP_SERVER_RELATIVE_SCRIPT]);
     expect(parsed.mcp.locode.cwd).toBe(completeInput.localWorkspacePath);
     expect(parsed.mcp.locode.environment.LOCODE_AUTH_TOKEN).toBe('token-secret-1234');
+    expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_NAME).toBe('OpenCode');
     expect(parsed.mcp.locode.timeout).toBe(120000);
   });
 
