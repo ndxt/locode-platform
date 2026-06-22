@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@shenbi/editor-ui', () => ({
+  ResizableSplitPane: () => null,
+}));
+
 import {
   buildPageFileOptions,
   calculateBackendMenuRoleGrantDiff,
@@ -19,7 +24,6 @@ import {
   syncGeneratedPermissionMenus,
   type BackendAccess,
 } from './MenuManagementView';
-import { ANONYMOUS_ROLE_ID, PUBLIC_ROLE_ID } from '../mock-data';
 import type { PermissionMenuItem } from '../types';
 
 describe('normalizeMenuFileDocument', () => {
@@ -232,7 +236,7 @@ describe('normalizeBackendRoles', () => {
     });
   });
 
-  it('merges backend app roles with fixed public and anonymous roles', () => {
+  it('sorts backend app roles without injecting local mock roles', () => {
     const roles = mergeBackendPermissionRoles(
       normalizeBackendRoles([
         { roleCode: 'app-admin', roleName: '应用管理员' },
@@ -240,9 +244,9 @@ describe('normalizeBackendRoles', () => {
       ]),
     );
 
-    expect(roles.map((role) => role.id)).toEqual([PUBLIC_ROLE_ID, ANONYMOUS_ROLE_ID, 'app-admin']);
+    expect(roles.map((role) => role.id)).toEqual(['app-admin', 'public']);
     expect(roles.find((role) => role.code === 'public')).toMatchObject({
-      id: PUBLIC_ROLE_ID,
+      id: 'public',
       kind: 'public',
     });
   });
@@ -381,7 +385,7 @@ describe('calculateBackendMenuRoleGrantDiff', () => {
           userIds: [],
         },
         {
-          id: PUBLIC_ROLE_ID,
+          id: 'public',
           code: 'public',
           name: '公共',
           kind: 'public',
@@ -392,7 +396,7 @@ describe('calculateBackendMenuRoleGrantDiff', () => {
           userIds: [],
         },
       ],
-      [PUBLIC_ROLE_ID],
+      ['public'],
       [
         { roleCode: 'admin', optApiId: 'menu-1show', optScopeCodes: '' },
         { roleCode: 'tenant-reader', optApiId: 'menu-1show', optScopeCodes: '' },

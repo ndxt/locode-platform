@@ -29,17 +29,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {
-  ANONYMOUS_ROLE_ID,
-  clonePermissionMenuRoleGrants,
-  clonePermissionMenus,
-  findPermissionMenu,
-  flattenPermissionMenus,
-  INITIAL_PERMISSION_MENUS,
-  INITIAL_PERMISSION_ROLES,
-  INITIAL_SELECTED_MENU_ID,
-  PUBLIC_ROLE_ID,
-} from '../mock-data';
 import type {
   PermissionMenuItem,
   PermissionMenuOpenMode,
@@ -48,6 +37,7 @@ import type {
   PermissionRole,
   PermissionUser,
 } from '../types';
+import { findPermissionMenu, flattenPermissionMenus } from './permission-menu-tree-utils';
 import { usePermissionState } from './permission-state';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 
@@ -55,11 +45,13 @@ const ROOT_PARENT_ID = '__root__';
 const MENU_PERMISSION_API_SUFFIX = 'show';
 const MENU_PERMISSION_SCOPE_CODES = '';
 const BACKEND_MENU_EXPANDED_ROOTS = ['system', 'log', 'monitor', 'resource'];
+const PUBLIC_ROLE_ID = 'public';
+const ANONYMOUS_ROLE_ID = 'anonymous';
 const backendPermissionMenuInflight = new Map<string, Promise<PermissionMenuItem[]>>();
 
 type DetailTabKey = 'basic' | 'permission';
 type MenuDropPosition = 'before' | 'after';
-type MenuDataSource = 'backend' | 'mock';
+type MenuDataSource = 'backend' | 'idle';
 
 interface MenuManagementViewProps {
   context: PluginContext;
@@ -184,16 +176,33 @@ interface PermissionRoleSettingsProps {
 }
 
 function getDefaultSelectedMenu(): PermissionMenuItem {
-  const item =
-    findPermissionMenu(INITIAL_PERMISSION_MENUS, INITIAL_SELECTED_MENU_ID) ??
-    flattenPermissionMenus(INITIAL_PERMISSION_MENUS)[0];
-  if (!item) {
-    throw new Error('Permission menu mock data must include at least one item.');
-  }
-  return item;
+  return {
+    id: '',
+    parentId: null,
+    name: '',
+    order: 1,
+    status: 'enabled',
+    route: '',
+    component: '',
+    permission: '',
+    icon: 'icon-menu',
+    visible: true,
+    cache: true,
+    external: false,
+    externalUrl: '',
+    openMode: 'internal',
+    remark: '',
+  };
 }
 
 const DEFAULT_SELECTED_MENU = getDefaultSelectedMenu();
+
+function cloneMenuTree(items: PermissionMenuItem[]): PermissionMenuItem[] {
+  return items.map(({ children, ...item }) => ({
+    ...item,
+    ...(children ? { children: cloneMenuTree(children) } : {}),
+  }));
+}
 
 const STATUS_LABELS: Record<PermissionMenuStatus, string> = {
   enabled: '启用',
@@ -519,17 +528,10 @@ export function normalizeBackendRoles(value: unknown): PermissionRole[] {
     .filter((role): role is PermissionRole => Boolean(role));
 }
 
-export function mergeBackendPermissionRoles(
-  backendRoles: PermissionRole[],
-  specialRoles: PermissionRole[] = INITIAL_PERMISSION_ROLES.filter(
-    (role) => role.kind !== 'normal',
-  ),
-): PermissionRole[] {
-  const specialRoleCodes = new Set(specialRoles.map((role) => role.code));
-  return [
-    ...specialRoles,
-    ...backendRoles.filter((role) => role.kind === 'normal' && !specialRoleCodes.has(role.code)),
-  ];
+export function mergeBackendPermissionRoles(backendRoles: PermissionRole[]): PermissionRole[] {
+  return [...backendRoles].sort(
+    (left, right) => left.order - right.order || left.name.localeCompare(right.name),
+  );
 }
 
 function normalizeBackendRolePowerRecord(
@@ -1168,7 +1170,7 @@ async function loadBackendPermissionMenus(
   const cacheKey = applicationId.trim();
   const inflight = backendPermissionMenuInflight.get(cacheKey);
   if (inflight) {
-    return clonePermissionMenus(await inflight);
+    return cloneMenuTree(await inflight);
   }
 
   const requestPromise = requestBackend<unknown>(
@@ -1181,7 +1183,7 @@ async function loadBackendPermissionMenus(
   backendPermissionMenuInflight.set(cacheKey, requestPromise);
 
   try {
-    return clonePermissionMenus(await requestPromise);
+    return cloneMenuTree(await requestPromise);
   } finally {
     if (backendPermissionMenuInflight.get(cacheKey) === requestPromise) {
       backendPermissionMenuInflight.delete(cacheKey);
@@ -2064,8 +2066,8 @@ export function MenuManagementView({
     [context.filesystem, context.persistence],
   );
   const { roles: editableRoles, users } = usePermissionState(context);
-  const [menus, setMenus] = useState<PermissionMenuItem[]>(() => clonePermissionMenus());
-  const [selectedId, setSelectedId] = useState(INITIAL_SELECTED_MENU_ID);
+  const [menus, setMenus] = useState<PermissionMenuItem[]>([]);
+  const [selectedId, setSelectedId] = useState('');
   const [expandedIds, setExpandedIds] = useState(() => new Set(BACKEND_MENU_EXPANDED_ROOTS));
   const [menuKeyword, setMenuKeyword] = useState('');
   const [activeDetailTab, setActiveDetailTab] = useState<DetailTabKey>('basic');
@@ -2075,12 +2077,10 @@ export function MenuManagementView({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [pendingCreateId, setPendingCreateId] = useState<string | null>(null);
   const [pendingCreateName, setPendingCreateName] = useState('');
-  const [menuRoleGrants, setMenuRoleGrants] = useState<PermissionMenuRoleGrant[]>(() =>
-    clonePermissionMenuRoleGrants(),
-  );
+  const [menuRoleGrants, setMenuRoleGrants] = useState<PermissionMenuRoleGrant[]>([]);
   const [expandedRoleIds, setExpandedRoleIds] = useState(() => new Set<string>());
   const [menuFileDocument, setMenuFileDocument] = useState<MenuFileDocument | undefined>();
-  const [menuDataSource, setMenuDataSource] = useState<MenuDataSource>('mock');
+  const [menuDataSource, setMenuDataSource] = useState<MenuDataSource>('idle');
   const [backendRoles, setBackendRoles] = useState<PermissionRole[] | undefined>();
   const pendingCreateInputRef = useRef<InputRef>(null);
 
@@ -2125,20 +2125,9 @@ export function MenuManagementView({
     }
     return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? '根菜单';
   }, [menus, selectedMenu]);
-  const specialPermissionRoles = useMemo(
-    () => INITIAL_PERMISSION_ROLES.filter((role) => role.kind !== 'normal'),
-    [],
-  );
-  const fallbackPermissionRoles = useMemo(
-    () => [...specialPermissionRoles, ...editableRoles],
-    [editableRoles, specialPermissionRoles],
-  );
   const permissionRoles = useMemo(
-    () =>
-      backendRoles
-        ? mergeBackendPermissionRoles(backendRoles, specialPermissionRoles)
-        : fallbackPermissionRoles,
-    [backendRoles, fallbackPermissionRoles, specialPermissionRoles],
+    () => (backendRoles ? mergeBackendPermissionRoles(backendRoles) : editableRoles),
+    [backendRoles, editableRoles],
   );
   const filteredTree = useMemo(() => filterMenuTree(menus, menuKeyword), [menuKeyword, menus]);
   const visibleRows = useMemo(
@@ -2252,49 +2241,15 @@ export function MenuManagementView({
     if (backendCanRequest) {
       return;
     }
-    setMenuDataSource('mock');
+    setMenuDataSource('backend');
     setBackendRoles(undefined);
-    if (!fileId) {
-      setMenus(clonePermissionMenus());
-      setMenuRoleGrants(clonePermissionMenuRoleGrants());
-      setSelectedId(INITIAL_SELECTED_MENU_ID);
-      setExpandedIds(new Set(BACKEND_MENU_EXPANDED_ROOTS));
-      setMenuFileDocument(undefined);
-      return;
-    }
-    const filesystem = storageAccess.filesystem;
-    if (!filesystem?.readFile) {
-      notifyWarning('当前环境不支持读取菜单文件。');
-      return;
-    }
-    let disposed = false;
-    void filesystem
-      .readFile(fileId)
-      .then((content) => {
-        if (disposed) {
-          return;
-        }
-        const normalized = normalizeMenuFileDocument(content, fileName);
-        const firstMenuId = flattenPermissionMenus(normalized.menus)[0]?.id ?? '';
-        setMenuFileDocument(normalized.document);
-        setMenus(normalized.menus);
-        setMenuRoleGrants(normalized.menuRoleGrants);
-        setSelectedId(firstMenuId);
-        setExpandedIds(new Set(normalized.menus.map((item) => item.id)));
-      })
-      .catch((error) => {
-        if (!disposed) {
-          notifyWarning(
-            error instanceof Error && error.message
-              ? `读取菜单文件失败：${error.message}`
-              : '读取菜单文件失败。',
-          );
-        }
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [backendCanRequest, fileId, fileName, notifyWarning, storageAccess.filesystem]);
+    setMenus([]);
+    setMenuRoleGrants([]);
+    setSelectedId('');
+    setExpandedIds(new Set());
+    setMenuFileDocument(undefined);
+    notifyWarning('当前环境不支持后台接口请求，无法加载菜单配置。');
+  }, [backendCanRequest, notifyWarning]);
 
   useEffect(() => {
     if (!backendCanRequest || !backendApplicationId) {

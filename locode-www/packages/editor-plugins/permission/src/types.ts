@@ -1,7 +1,4 @@
-export type PermissionViewId =
-  | 'permission.menu'
-  | 'permission.role'
-  | 'permission.grant';
+export type PermissionViewId = 'permission.menu' | 'permission.role' | 'permission.grant';
 
 export type PermissionMenuStatus = 'enabled' | 'hidden';
 
@@ -61,6 +58,7 @@ export interface PermissionRoleUserGrant {
   userId: string;
   effectiveAt: string;
   expireAt: string;
+  description: string;
 }
 
 export interface PermissionMenuRoleGrant {

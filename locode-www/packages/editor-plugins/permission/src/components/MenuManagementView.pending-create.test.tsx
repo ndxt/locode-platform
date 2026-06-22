@@ -1,8 +1,19 @@
 /** @vitest-environment jsdom */
 import { StrictMode, act } from 'react';
+import type { ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@shenbi/editor-ui', () => ({
+  ResizableSplitPane: ({ left, right }: { left: ReactNode; right: ReactNode }) => (
+    <div>
+      {left}
+      {right}
+    </div>
+  ),
+}));
+
 import { MenuManagementView, type BackendRequestOptions } from './MenuManagementView';
 
 let currentRoot: Root | undefined;
@@ -139,6 +150,14 @@ function findBackendCall(
   }) as [string, BackendRequestOptions | undefined] | undefined;
 }
 
+function isPermissionStateBootstrapRequest(path: string): boolean {
+  return (
+    path === '/sys/power/topUnitRole/tenant-1' ||
+    path.startsWith('/sys/power/roleUser/') ||
+    path.startsWith('/sys/power/rolePower/api/')
+  );
+}
+
 describe('MenuManagementView pending menu create', () => {
   it('dedupes backend menu loading under StrictMode remounts', async () => {
     let resolveMenuList: ((value: unknown[]) => void) | undefined;
@@ -150,6 +169,9 @@ describe('MenuManagementView pending menu create', () => {
         return await menuListPromise;
       }
       if (path === '/sys/power/appRole/app-1') {
+        return [];
+      }
+      if (isPermissionStateBootstrapRequest(path)) {
         return [];
       }
       throw new Error(`Unexpected request: ${path}`);
@@ -181,7 +203,7 @@ describe('MenuManagementView pending menu create', () => {
     await flushEffects();
   });
 
-  it('does not query mock selected menu permissions while backend menus are loading', async () => {
+  it('does not query stale selected menu permissions while backend menus are loading', async () => {
     let resolveMenuList: ((value: unknown[]) => void) | undefined;
     const menuListPromise = new Promise<unknown[]>((resolve) => {
       resolveMenuList = resolve;
@@ -194,6 +216,9 @@ describe('MenuManagementView pending menu create', () => {
         return [];
       }
       if (path.startsWith('/dde/info/draft/module/')) {
+        return [];
+      }
+      if (isPermissionStateBootstrapRequest(path)) {
         return [];
       }
       throw new Error(`Unexpected request: ${path}`);
@@ -225,6 +250,9 @@ describe('MenuManagementView pending menu create', () => {
         return [];
       }
       if (path === '/sys/power/appRole/app-1') {
+        return [];
+      }
+      if (isPermissionStateBootstrapRequest(path)) {
         return [];
       }
       throw new Error(`Unexpected request: ${path}`);
@@ -284,6 +312,9 @@ describe('MenuManagementView pending menu create', () => {
       if (path.startsWith('/dde/info/publish/')) {
         return {};
       }
+      if (isPermissionStateBootstrapRequest(path)) {
+        return [];
+      }
       throw new Error(`Unexpected request: ${path}`);
     });
 
@@ -342,6 +373,9 @@ describe('MenuManagementView pending menu create', () => {
       if (path === '/sys/power/rolePower/api/parent-menushow') {
         return [];
       }
+      if (isPermissionStateBootstrapRequest(path)) {
+        return [];
+      }
       if (path === '/app/module' && options?.method === 'POST') {
         return options.body;
       }
@@ -382,6 +416,9 @@ describe('MenuManagementView pending menu create', () => {
         return [];
       }
       if (path === '/sys/power/appRole/app-1') {
+        return [];
+      }
+      if (isPermissionStateBootstrapRequest(path)) {
         return [];
       }
       throw new Error(`Unexpected request: ${path}`);

@@ -1,534 +1,346 @@
-import { Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd';
-import { CalendarClock, Check, Link2, Unlink, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Button, DatePicker, Input, Popconfirm, Select, Table, Tooltip } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { Check, Trash2, X } from 'lucide-react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import type { PermissionRole, PermissionRoleUserGrant, PermissionUser } from '../../types';
 import { getUserInitials } from './role-utils';
 
-export interface RoleFormValues {
-  name: string;
-  code: string;
-  status: PermissionRole['status'];
-  order: number;
-  description: string;
-  remark: string;
-  userIds: string[];
-  memberGrants: PermissionRoleUserGrant[];
+export interface RoleBasicInfoTabRef {
+  startAddMember: () => void;
 }
 
 interface RoleBasicInfoTabProps {
-  draft: RoleFormValues;
+  memberGrants: PermissionRoleUserGrant[];
   users: PermissionUser[];
-  onChange: (patch: Partial<RoleFormValues>) => void;
-  onSave: () => void;
-  onReset: () => void;
+  memberEditing: boolean;
+  onAddMemberStateChange?: (canAddMember: boolean) => void;
+  onMemberGrantsChange: (memberGrants: PermissionRoleUserGrant[]) => void | Promise<void>;
 }
 
 const USER_PAGE_SIZE = 10;
 const DEFAULT_EFFECTIVE_AT = '2026-04-27';
 
 interface MemberRow {
+  rowType: 'member';
   user: PermissionUser;
   grant: PermissionRoleUserGrant;
 }
 
-function getRoleMemberGrants(role: PermissionRole): PermissionRoleUserGrant[] {
+interface PendingMemberRow {
+  rowType: 'pending';
+  key: string;
+}
+
+type MemberTableRow = MemberRow | PendingMemberRow;
+
+interface PendingMemberDraft {
+  userId: string;
+  effectiveAt: string;
+  expireAt: string;
+  description: string;
+}
+
+export function roleToMemberGrants(role: PermissionRole): PermissionRoleUserGrant[] {
   if (role.memberGrants) {
-    return role.memberGrants.map((grant) => ({ ...grant }));
+    return role.memberGrants.map((grant) => ({ ...grant, description: grant.description ?? '' }));
   }
   return role.userIds.map((userId) => ({
     userId,
     effectiveAt: '2026-01-01',
     expireAt: '',
+    description: '',
   }));
 }
 
-export function roleToForm(role: PermissionRole): RoleFormValues {
-  const memberGrants = getRoleMemberGrants(role);
-  return {
-    name: role.name,
-    code: role.code,
-    status: role.status,
-    order: role.order,
-    description: role.description,
-    remark: role.remark,
-    userIds: memberGrants.map((grant) => grant.userId),
-    memberGrants,
-  };
+function formatGrantDate(value: string, emptyText: string) {
+  if (!value) {
+    return emptyText;
+  }
+  return value.replaceAll('-', '/');
 }
 
-export function RoleBasicInfoTab({
-  draft,
-  users,
-  onChange,
-  onSave,
-  onReset,
-}: RoleBasicInfoTabProps) {
-  const [userKeyword, setUserKeyword] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pendingUnlinkUserId, setPendingUnlinkUserId] = useState<string | null>(null);
-  const [editingGrant, setEditingGrant] = useState<PermissionRoleUserGrant | null>(null);
-  const [associateOpen, setAssociateOpen] = useState(false);
-  const [associateKeyword, setAssociateKeyword] = useState('');
-  const [associatePage, setAssociatePage] = useState(1);
-  const [associateUserIds, setAssociateUserIds] = useState<string[]>([]);
-  const [associateEffectiveAt, setAssociateEffectiveAt] = useState(DEFAULT_EFFECTIVE_AT);
-  const [associateExpireAt, setAssociateExpireAt] = useState('');
-  const memberGrantMap = useMemo(
-    () => new Map(draft.memberGrants.map((grant) => [grant.userId, grant])),
-    [draft.memberGrants],
-  );
-  const normalizedKeyword = userKeyword.trim().toLowerCase();
-  const memberRows = useMemo<MemberRow[]>(
-    () =>
-      draft.memberGrants
-        .map((grant) => {
-          const user = users.find((item) => item.id === grant.userId);
-          return user ? { user, grant } : null;
-        })
-        .filter((item): item is MemberRow => Boolean(item)),
-    [draft.memberGrants, users],
-  );
-  const filteredMembers = useMemo(
-    () =>
-      memberRows.filter(({ user }) => {
-        if (!normalizedKeyword) {
-          return true;
-        }
-        return [user.name, user.account, user.org]
-          .join(' ')
-          .toLowerCase()
-          .includes(normalizedKeyword);
-      }),
-    [memberRows, normalizedKeyword],
-  );
-  const totalPages = Math.max(1, Math.ceil(filteredMembers.length / USER_PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const pagedMembers = filteredMembers.slice(
-    (safePage - 1) * USER_PAGE_SIZE,
-    safePage * USER_PAGE_SIZE,
-  );
-  const normalizedAssociateKeyword = associateKeyword.trim().toLowerCase();
-  const associateCandidates = useMemo(
-    () =>
-      users.filter((user) => {
-        if (memberGrantMap.has(user.id)) {
-          return false;
-        }
-        if (!normalizedAssociateKeyword) {
-          return true;
-        }
-        return [user.name, user.account, user.org]
-          .join(' ')
-          .toLowerCase()
-          .includes(normalizedAssociateKeyword);
-      }),
-    [memberGrantMap, normalizedAssociateKeyword, users],
-  );
-  const associateTotalPages = Math.max(1, Math.ceil(associateCandidates.length / USER_PAGE_SIZE));
-  const safeAssociatePage = Math.min(associatePage, associateTotalPages);
-  const pagedAssociateUsers = associateCandidates.slice(
-    (safeAssociatePage - 1) * USER_PAGE_SIZE,
-    safeAssociatePage * USER_PAGE_SIZE,
-  );
-
-  const updateMemberGrants = (memberGrants: PermissionRoleUserGrant[]) => {
-    onChange({
-      memberGrants,
-      userIds: memberGrants.map((grant) => grant.userId),
-    });
-  };
-
-  const addMembers = () => {
-    const nextGrants = associateUserIds
-      .filter((userId) => !memberGrantMap.has(userId))
-      .map((userId) => ({
-        userId,
-        effectiveAt: associateEffectiveAt,
-        expireAt: associateExpireAt,
-      }));
-    if (!nextGrants.length) {
-      return;
-    }
-    updateMemberGrants([...draft.memberGrants, ...nextGrants]);
-    setAssociateOpen(false);
-    setAssociateKeyword('');
-    setAssociatePage(1);
-    setAssociateUserIds([]);
-    setAssociateEffectiveAt(DEFAULT_EFFECTIVE_AT);
-    setAssociateExpireAt('');
-  };
-
-  const toggleAssociateUser = (userId: string, checked: boolean) => {
-    setAssociateUserIds((current) =>
-      checked ? [...current, userId] : current.filter((item) => item !== userId),
+export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTabProps>(
+  function RoleBasicInfoTab(
+    { memberGrants, users, memberEditing, onAddMemberStateChange, onMemberGrantsChange },
+    ref,
+  ) {
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pendingMember, setPendingMember] = useState<PendingMemberDraft | null>(null);
+    const memberGrantMap = useMemo(
+      () => new Map(memberGrants.map((grant) => [grant.userId, grant])),
+      [memberGrants],
     );
-  };
-
-  const saveEditingGrant = () => {
-    if (!editingGrant) {
-      return;
-    }
-    updateMemberGrant(editingGrant.userId, {
-      effectiveAt: editingGrant.effectiveAt,
-      expireAt: editingGrant.expireAt,
-    });
-    setEditingGrant(null);
-  };
-
-  const openAssociateModal = () => {
-    setAssociateOpen(true);
-    setAssociateKeyword('');
-    setAssociatePage(1);
-    setAssociateUserIds([]);
-    setAssociateEffectiveAt(DEFAULT_EFFECTIVE_AT);
-    setAssociateExpireAt('');
-  };
-
-  const formatGrantDate = (value: string, emptyText: string) => {
-    if (!value) {
-      return emptyText;
-    }
-    return value.replaceAll('-', '/');
-  };
-
-  const getEditingUser = () => users.find((user) => user.id === editingGrant?.userId);
-
-  const updateMemberGrant = (userId: string, patch: Partial<PermissionRoleUserGrant>) => {
-    updateMemberGrants(
-      draft.memberGrants.map((grant) =>
-        grant.userId === userId
-          ? {
-            ...grant,
-            ...patch,
-          }
-          : grant,
-      ),
+    const memberRows = useMemo<MemberRow[]>(
+      () =>
+        memberGrants
+          .map((grant) => {
+            const user = users.find((item) => item.id === grant.userId);
+            return user ? { rowType: 'member' as const, user, grant } : null;
+          })
+          .filter((item): item is MemberRow => Boolean(item)),
+      [memberGrants, users],
     );
-  };
+    const selectableUsers = useMemo(
+      () => users.filter((user) => !memberGrantMap.has(user.id)),
+      [memberGrantMap, users],
+    );
+    const memberTableRows = useMemo<MemberTableRow[]>(
+      () =>
+        pendingMember
+          ? [{ rowType: 'pending', key: '__pending-member__' }, ...memberRows]
+          : memberRows,
+      [memberRows, pendingMember],
+    );
+    const totalPages = Math.max(1, Math.ceil(memberTableRows.length / USER_PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const pendingUser = pendingMember
+      ? users.find((user) => user.id === pendingMember.userId)
+      : undefined;
+    const canAddMember = memberEditing && !pendingMember && selectableUsers.length > 0;
 
-  const unlinkMember = (userId: string) => {
-    updateMemberGrants(draft.memberGrants.filter((grant) => grant.userId !== userId));
-    setPendingUnlinkUserId(null);
-  };
+    useEffect(() => {
+      setPendingMember(null);
+      setCurrentPage(1);
+    }, [memberGrants]);
 
-  return (
-    <div className="permission-role-basic">
-      <div className="permission-role-form">
-        <label className="permission-menu-form__field">
-          <span>
-            角色名称 <b>*</b>
-          </span>
-          <Input value={draft.name} onChange={(event) => onChange({ name: event.target.value })} />
-        </label>
-        <label className="permission-menu-form__field">
-          <span>
-            角色编码 <b>*</b>
-          </span>
-          <Input value={draft.code} onChange={(event) => onChange({ code: event.target.value })} />
-        </label>
-        <label className="permission-menu-form__field">
-          <span>状态</span>
-          <Select
-            value={draft.status}
-            options={[
-              { label: '启用', value: 'enabled' },
-              { label: '停用', value: 'disabled' },
-            ]}
-            onChange={(status) => onChange({ status })}
-          />
-        </label>
-        <label className="permission-menu-form__field">
-          <span>排序</span>
-          <InputNumber
-            min={1}
-            value={draft.order}
-            onChange={(order) => onChange({ order: Number(order ?? 1) })}
-          />
-        </label>
-        <label className="permission-menu-form__field permission-menu-form__field--wide">
-          <span>说明</span>
-          <Input
-            value={draft.description}
-            onChange={(event) => onChange({ description: event.target.value })}
-          />
-        </label>
-        <label className="permission-menu-form__field permission-menu-form__field--wide">
-          <span>备注</span>
-          <Input.TextArea
-            rows={2}
-            value={draft.remark}
-            onChange={(event) => onChange({ remark: event.target.value })}
-          />
-        </label>
-      </div>
+    const updateMemberGrants = useCallback(
+      (memberGrants: PermissionRoleUserGrant[]) => {
+        onMemberGrantsChange(memberGrants);
+      },
+      [onMemberGrantsChange],
+    );
 
-      <div className="permission-role-member-panel">
-        <div className="permission-role-member-panel__head">
-          <strong>成员范围</strong>
-          <Input
+    const startAddMember = useCallback(() => {
+      if (!canAddMember) {
+        return;
+      }
+      setPendingMember({
+        userId: '',
+        effectiveAt: DEFAULT_EFFECTIVE_AT,
+        expireAt: '',
+        description: '',
+      });
+      setCurrentPage(1);
+    }, [canAddMember]);
+
+    useImperativeHandle(ref, () => ({ startAddMember }), [startAddMember]);
+
+    useEffect(() => {
+      onAddMemberStateChange?.(canAddMember);
+    }, [canAddMember, onAddMemberStateChange]);
+
+    const cancelAddMember = useCallback(() => {
+      setPendingMember(null);
+    }, []);
+
+    const savePendingMember = useCallback(() => {
+      if (!pendingMember?.userId || memberGrantMap.has(pendingMember.userId)) {
+        return;
+      }
+      updateMemberGrants([...memberGrants, pendingMember]);
+      setPendingMember(null);
+    }, [memberGrantMap, memberGrants, pendingMember, updateMemberGrants]);
+
+    const unlinkMember = useCallback(
+      (userId: string) => {
+        updateMemberGrants(memberGrants.filter((grant) => grant.userId !== userId));
+      },
+      [memberGrants, updateMemberGrants],
+    );
+
+    const memberColumns = useMemo<ColumnsType<MemberTableRow>>(
+      () => [
+        {
+          title: '用户',
+          key: 'user',
+          ellipsis: true,
+          render: (_, row) =>
+            row.rowType === 'pending' ? (
+              <Select
+                showSearch
+                size="small"
+                value={pendingMember?.userId || undefined}
+                placeholder="选择用户"
+                popupMatchSelectWidth={false}
+                optionFilterProp="label"
+                style={{ width: '100%' }}
+                options={selectableUsers.map((user) => ({
+                  label: `${user.name} ${user.account} ${user.org}`,
+                  value: user.id,
+                }))}
+                onChange={(userId) =>
+                  setPendingMember((previous) =>
+                    previous ? { ...previous, userId: userId ?? '' } : previous,
+                  )
+                }
+              />
+            ) : (
+              <span className="permission-role-member-list__user">
+                <span className="permission-role-user__avatar">
+                  {getUserInitials(row.user.name)}
+                </span>
+                <span className="permission-role-user__name">{row.user.name}</span>
+              </span>
+            ),
+        },
+        {
+          title: '代码',
+          key: 'code',
+          ellipsis: true,
+          render: (_, row) => (
+            <span className="permission-role-user__account">
+              {row.rowType === 'pending' ? pendingUser?.id || '-' : row.user.id}
+            </span>
+          ),
+        },
+        {
+          title: '账号',
+          key: 'account',
+          ellipsis: true,
+          render: (_, row) => (
+            <span className="permission-role-user__account">
+              {row.rowType === 'pending' ? pendingUser?.account || '-' : row.user.account}
+            </span>
+          ),
+        },
+        {
+          title: '生效日期',
+          key: 'effectiveAt',
+          ellipsis: true,
+          render: (_, row) =>
+            row.rowType === 'pending' ? (
+              <DatePicker.RangePicker
+                size="small"
+                style={{ width: '100%' }}
+                onChange={(_, dateStrings) =>
+                  setPendingMember((previous) =>
+                    previous
+                      ? {
+                          ...previous,
+                          effectiveAt: dateStrings[0] ?? '',
+                          expireAt: dateStrings[1] ?? '',
+                        }
+                      : previous,
+                  )
+                }
+              />
+            ) : (
+              <span className="permission-role-member-list__date">
+                {formatGrantDate(row.grant.effectiveAt, '立即生效')}
+              </span>
+            ),
+        },
+        {
+          title: '描述',
+          key: 'description',
+          ellipsis: true,
+          render: (_, row) =>
+            row.rowType === 'pending' ? (
+              <Input
+                size="small"
+                value={pendingMember?.description ?? ''}
+                placeholder="请输入描述"
+                onChange={(event) =>
+                  setPendingMember((previous) =>
+                    previous ? { ...previous, description: event.target.value } : previous,
+                  )
+                }
+              />
+            ) : (
+              <span className="permission-role-member-list__description">
+                {row.grant.description || '-'}
+              </span>
+            ),
+        },
+        {
+          title: '操作',
+          key: 'actions',
+          width: 70,
+          render: (_, row) => {
+            if (!memberEditing) {
+              return null;
+            }
+            if (row.rowType === 'pending') {
+              return (
+                <span className="permission-role-member-list__actions">
+                  <Tooltip title="保存成员">
+                    <Button
+                      size="small"
+                      className="permission-role-member-list__save"
+                      icon={<Check size={13} />}
+                      aria-label="保存成员"
+                      disabled={!pendingMember?.userId}
+                      onClick={savePendingMember}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消新增">
+                    <Button
+                      size="small"
+                      className="permission-role-member-list__cancel"
+                      icon={<X size={13} />}
+                      aria-label="取消新增"
+                      onClick={cancelAddMember}
+                    />
+                  </Tooltip>
+                </span>
+              );
+            }
+            return (
+              <Tooltip title="删除成员">
+                <Popconfirm
+                  title={`确认删除成员“${row.user.name}”吗？`}
+                  okText="删除"
+                  cancelText="取消"
+                  onConfirm={() => unlinkMember(row.user.id)}
+                >
+                  <Button
+                    size="small"
+                    className="permission-role-member-list__delete"
+                    icon={<Trash2 size={13} />}
+                    aria-label="删除成员"
+                  />
+                </Popconfirm>
+              </Tooltip>
+            );
+          },
+        },
+      ],
+      [
+        cancelAddMember,
+        memberEditing,
+        pendingMember,
+        pendingUser,
+        savePendingMember,
+        selectableUsers,
+        unlinkMember,
+      ],
+    );
+
+    return (
+      <div className="permission-role-basic">
+        <div className="permission-role-member-panel">
+          <div className="permission-role-member-panel__head">
+            <strong>成员范围</strong>
+          </div>
+          <Table<MemberTableRow>
             size="small"
-            allowClear
-            placeholder="搜索用户、账号或机构"
-            value={userKeyword}
-            onChange={(event) => {
-              setUserKeyword(event.target.value);
-              setCurrentPage(1);
+            rowKey={(row) => (row.rowType === 'pending' ? row.key : row.user.id)}
+            className="permission-role-member-table"
+            columns={memberColumns}
+            dataSource={memberTableRows}
+            locale={{ emptyText: '暂无已关联成员' }}
+            pagination={{
+              current: safePage,
+              pageSize: USER_PAGE_SIZE,
+              total: memberTableRows.length,
+              showSizeChanger: false,
+              size: 'small',
+              showTotal: (total) => `共 ${total} 人`,
+              onChange: (page) => setCurrentPage(page),
             }}
           />
-          <span className="permission-role-member-panel__meta">
-            已关联 {draft.memberGrants.length} 人
-            <button
-              type="button"
-              className="permission-role-member-panel__add"
-              title="添加用户关联"
-              onClick={openAssociateModal}
-            >
-              <Link2 size={13} />
-              <span>添加关联</span>
-            </button>
-          </span>
-        </div>
-        <div className="permission-role-member-list__head">
-          <span>用户</span>
-          <span>账号</span>
-          <span>机构</span>
-          <span>生效时间</span>
-          <span>失效时间</span>
-          <span>状态</span>
-          <span>操作</span>
-        </div>
-        <div className="permission-role-member-list">
-          {pagedMembers.map(({ user, grant }) => {
-            return (
-              <div
-                key={user.id}
-                className="permission-role-member-list__row permission-role-member-list__row--linked"
-              >
-                <span className="permission-role-member-list__user">
-                  <span className="permission-role-user__avatar">{getUserInitials(user.name)}</span>
-                  <span className="permission-role-user__name">{user.name}</span>
-                </span>
-                <span className="permission-role-user__account">{user.account}</span>
-                <span className="permission-role-user__org">{user.org}</span>
-                <span className="permission-role-member-list__date">
-                  {formatGrantDate(grant.effectiveAt, '立即生效')}
-                </span>
-                <span className="permission-role-member-list__date">
-                  {formatGrantDate(grant.expireAt, '长期有效')}
-                </span>
-                <span
-                  className={`permission-role-user__status permission-role-user__status--${user.status}`}
-                >
-                  {user.status === 'active' ? '启用' : '停用'}
-                </span>
-                <span className="permission-role-member-list__actions">
-                  {pendingUnlinkUserId === user.id ? (
-                    <>
-                      <button
-                        type="button"
-                        className="permission-role-member-list__confirm"
-                        title="确认取消关联"
-                        onClick={() => unlinkMember(user.id)}
-                      >
-                        <Check size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        title="取消"
-                        onClick={() => setPendingUnlinkUserId(null)}
-                      >
-                        <X size={13} />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        title="编辑有效期"
-                        onClick={() => setEditingGrant({ ...grant })}
-                      >
-                        <CalendarClock size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        title="取消关联"
-                        onClick={() => setPendingUnlinkUserId(user.id)}
-                      >
-                        <Unlink size={13} />
-                      </button>
-                    </>
-                  )}
-                </span>
-              </div>
-            );
-          })}
-          {!pagedMembers.length && (
-            <div className="permission-role-member-list__empty">暂无已关联成员</div>
-          )}
-        </div>
-        <div className="permission-role-users__pager">
-          <span>
-            第 {safePage}/{totalPages} 页 · 共 {filteredMembers.length} 人
-          </span>
-          <div>
-            <Button
-              size="small"
-              disabled={safePage <= 1}
-              onClick={() => setCurrentPage(safePage - 1)}
-            >
-              上一页
-            </Button>
-            <Button
-              size="small"
-              disabled={safePage >= totalPages}
-              onClick={() => setCurrentPage(safePage + 1)}
-            >
-              下一页
-            </Button>
-          </div>
         </div>
       </div>
-
-      <div className="permission-menu-form__footer">
-        <Button type="primary" onClick={onSave}>
-          保存
-        </Button>
-        <Button onClick={onReset}>重置</Button>
-      </div>
-
-      <Modal
-        mask={{ blur: true, closable: false }}
-        title="编辑关联有效期"
-        open={Boolean(editingGrant)}
-        width={460}
-        okText="保存"
-        cancelText="取消"
-        onOk={saveEditingGrant}
-        onCancel={() => setEditingGrant(null)}
-      >
-        <div className="permission-role-date-modal">
-          <div className="permission-role-date-modal__user">
-            {getEditingUser()?.name ?? '当前用户'}
-          </div>
-          <label className="permission-menu-form__field">
-            <span>生效时间</span>
-            <Input
-              type="date"
-              value={editingGrant?.effectiveAt ?? ''}
-              onChange={(event) =>
-                setEditingGrant((current) =>
-                  current ? { ...current, effectiveAt: event.target.value } : current,
-                )
-              }
-            />
-          </label>
-          <label className="permission-menu-form__field">
-            <span>失效时间</span>
-            <Input
-              type="date"
-              value={editingGrant?.expireAt ?? ''}
-              onChange={(event) =>
-                setEditingGrant((current) =>
-                  current ? { ...current, expireAt: event.target.value } : current,
-                )
-              }
-            />
-          </label>
-        </div>
-      </Modal>
-
-      <Modal
-        mask={{ blur: true, closable: false }}
-        title="添加用户关联"
-        open={associateOpen}
-        width={680}
-        okText="添加关联"
-        cancelText="取消"
-        okButtonProps={{ disabled: associateUserIds.length === 0 }}
-        onOk={addMembers}
-        onCancel={() => setAssociateOpen(false)}
-      >
-        <div className="permission-role-associate-modal">
-          <div className="permission-role-associate-modal__toolbar">
-            <Input
-              size="small"
-              allowClear
-              placeholder="搜索用户、账号或机构"
-              value={associateKeyword}
-              onChange={(event) => {
-                setAssociateKeyword(event.target.value);
-                setAssociatePage(1);
-              }}
-            />
-            <span>已选 {associateUserIds.length} 人</span>
-          </div>
-          <div className="permission-role-associate-modal__dates">
-            <label className="permission-menu-form__field">
-              <span>生效时间</span>
-              <Input
-                size="small"
-                type="date"
-                value={associateEffectiveAt}
-                onChange={(event) => setAssociateEffectiveAt(event.target.value)}
-              />
-            </label>
-            <label className="permission-menu-form__field">
-              <span>失效时间</span>
-              <Input
-                size="small"
-                type="date"
-                value={associateExpireAt}
-                onChange={(event) => setAssociateExpireAt(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="permission-role-associate-list">
-            {pagedAssociateUsers.map((user) => (
-              <label key={user.id} className="permission-role-associate-list__row">
-                <Checkbox
-                  checked={associateUserIds.includes(user.id)}
-                  onChange={(event) => toggleAssociateUser(user.id, event.target.checked)}
-                />
-                <span className="permission-role-member-list__user">
-                  <span className="permission-role-user__avatar">{getUserInitials(user.name)}</span>
-                  <span className="permission-role-user__name">{user.name}</span>
-                </span>
-                <span className="permission-role-user__account">{user.account}</span>
-                <span className="permission-role-user__org">{user.org}</span>
-                <span
-                  className={`permission-role-user__status permission-role-user__status--${user.status}`}
-                >
-                  {user.status === 'active' ? '启用' : '停用'}
-                </span>
-              </label>
-            ))}
-            {!pagedAssociateUsers.length && (
-              <div className="permission-role-member-list__empty">暂无可关联用户</div>
-            )}
-          </div>
-          <div className="permission-role-users__pager">
-            <span>
-              第 {safeAssociatePage}/{associateTotalPages} 页 · 共 {associateCandidates.length} 人
-            </span>
-            <div>
-              <Button
-                size="small"
-                disabled={safeAssociatePage <= 1}
-                onClick={() => setAssociatePage(safeAssociatePage - 1)}
-              >
-                上一页
-              </Button>
-              <Button
-                size="small"
-                disabled={safeAssociatePage >= associateTotalPages}
-                onClick={() => setAssociatePage(safeAssociatePage + 1)}
-              >
-                下一页
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Modal>
-    </div>
-  );
-}
+    );
+  },
+);

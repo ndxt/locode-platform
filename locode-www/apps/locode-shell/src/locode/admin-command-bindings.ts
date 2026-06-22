@@ -246,14 +246,7 @@ async function resolveLocodePreviewUrl(fileId: string, client?: LocodeApiClient)
     return '';
   }
   const previewPath = `/file/download/preview/${encodeURIComponent(normalizedFileId)}`;
-  if (!client) {
-    return resolveLocodeRequestUrl(previewPath);
-  }
-  try {
-    return await client.createObjectUrl(previewPath);
-  } catch {
-    return resolveLocodeRequestUrl(previewPath);
-  }
+  return resolveLocodeRequestUrl(previewPath);
 }
 
 function isImageFileName(fileName: string): boolean {

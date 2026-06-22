@@ -25,7 +25,7 @@ export function ResizableSplitPane({
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const [leftWidth, setLeftWidth] = useState(defaultLeftWidth ?? minLeftWidth);
   const [isResizing, setIsResizing] = useState(false);
-  const panes = children ? Children.toArray(children) : [left, right];
+  const panes = Children.toArray(children ?? [left, right]);
 
   const clampLeftWidth = useCallback(
     (width: number) => {
@@ -120,7 +120,7 @@ export function ResizableSplitPane({
         }}
         onKeyDown={handleKeyDown}
       />
-      {panes.slice(1)}
+      {panes[1]}
     </div>
   );
 }

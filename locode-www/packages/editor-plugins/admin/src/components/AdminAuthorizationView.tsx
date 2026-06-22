@@ -327,19 +327,19 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     () =>
       editingRoleKey === NEW_ROLE_KEY
         ? [
-          {
-            id: NEW_ROLE_KEY,
-            key: NEW_ROLE_KEY,
-            roleCode: '',
-            roleName: '',
-            applicationId: '',
-            appName: '',
-            roleDesc: '',
-            roleType: '',
-            raw: {},
-          },
-          ...roles,
-        ]
+            {
+              id: NEW_ROLE_KEY,
+              key: NEW_ROLE_KEY,
+              roleCode: '',
+              roleName: '',
+              applicationId: '',
+              appName: '',
+              roleDesc: '',
+              roleType: '',
+              raw: {},
+            },
+            ...roles,
+          ]
         : roles,
     [editingRoleKey, roles],
   );
@@ -348,18 +348,18 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     () =>
       editingRoleUserKey === NEW_ROLE_USER_KEY
         ? [
-          {
-            id: NEW_ROLE_USER_KEY,
-            key: NEW_ROLE_USER_KEY,
-            userCode: '',
-            userName: '',
-            loginName: '',
-            obtainDate: '',
-            secedeDate: '',
-            changeDesc: '',
-          },
-          ...roleUsers,
-        ]
+            {
+              id: NEW_ROLE_USER_KEY,
+              key: NEW_ROLE_USER_KEY,
+              userCode: '',
+              userName: '',
+              loginName: '',
+              obtainDate: '',
+              secedeDate: '',
+              changeDesc: '',
+            },
+            ...roleUsers,
+          ]
         : roleUsers,
     [editingRoleUserKey, roleUsers],
   );
@@ -504,7 +504,11 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
       const nextTree = await authorizationPermissionTreeCache.getOrLoad(
         `${cacheScope}::permission-tree`,
         async () => {
-          const result = await invokeAdminHostAction(pluginContext, pageModule, 'listPermissionTree');
+          const result = await invokeAdminHostAction(
+            pluginContext,
+            pageModule,
+            'listPermissionTree',
+          );
           if (!result.ok) {
             throw new Error(result.reason ?? '业务权限树读取失败。');
           }
@@ -583,8 +587,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
     (row: AdminAuthorizationRoleUserRow, patch: Partial<AdminAuthorizationRoleUserDraftValues>) => {
       setRoleUserDrafts((current) => {
         const nextDraft = {
-          ...(current[row.key] ??
-            buildRoleUserDraft(row.key === NEW_ROLE_USER_KEY ? null : row)),
+          ...(current[row.key] ?? buildRoleUserDraft(row.key === NEW_ROLE_USER_KEY ? null : row)),
           ...patch,
         };
         if (Object.prototype.hasOwnProperty.call(patch, 'userCode')) {
@@ -919,7 +922,7 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
                 </>
               )}
             </div>
-          )
+          );
         },
       },
     ],
@@ -942,11 +945,9 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
         dataIndex: 'userCode',
         ellipsis: true,
         render: (value, row) =>
-          editingRoleUserKey === row.key ? (
-            roleUserDrafts[row.key]?.userCode ?? value ?? '-'
-          ) : (
-            value || '-'
-          ),
+          editingRoleUserKey === row.key
+            ? (roleUserDrafts[row.key]?.userCode ?? value ?? '-')
+            : value || '-',
       },
       {
         title: '用户',
@@ -986,13 +987,13 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
               value={
                 roleUserDrafts[row.key]?.obtainDate || roleUserDrafts[row.key]?.secedeDate
                   ? [
-                    roleUserDrafts[row.key]?.obtainDate
-                      ? dayjs(roleUserDrafts[row.key]?.obtainDate)
-                      : null,
-                    roleUserDrafts[row.key]?.secedeDate
-                      ? dayjs(roleUserDrafts[row.key]?.secedeDate)
-                      : null,
-                  ]
+                      roleUserDrafts[row.key]?.obtainDate
+                        ? dayjs(roleUserDrafts[row.key]?.obtainDate)
+                        : null,
+                      roleUserDrafts[row.key]?.secedeDate
+                        ? dayjs(roleUserDrafts[row.key]?.secedeDate)
+                        : null,
+                    ]
                   : null
               }
               onChange={(_, dateStrings) =>
@@ -1057,7 +1058,12 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
                 title={`从角色中移除用户（${row.userName || row.userCode}）？`}
                 onConfirm={() => void deleteRoleUser(row)}
               >
-                <Button size="small" danger className="admin-icon-button admin-icon-button--danger" icon={<Trash2 size={14} />} />
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  icon={<Trash2 size={14} />}
+                />
               </Popconfirm>
             </Tooltip>
           ),
@@ -1192,6 +1198,11 @@ export function AdminAuthorizationView({ pageModule, pluginContext }: AdminAutho
                 <span className="admin-detail-summary__title">
                   {selectedRole.roleName || selectedRole.roleCode}
                 </span>
+                {selectedRole.roleDesc ? (
+                  <span className="admin-detail-summary__description" title={selectedRole.roleDesc}>
+                    {selectedRole.roleDesc}
+                  </span>
+                ) : null}
               </div>
             ) : (
               <span className="admin-detail-summary__empty">请选择左侧角色。</span>

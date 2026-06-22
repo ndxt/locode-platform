@@ -16,7 +16,7 @@ interface RoleApiDataPermissionTabProps {
   apiGrants: PermissionRoleApiGrant[];
   dataScopes: PermissionRoleDataScope[];
   orgOptions: PermissionOrgOption[];
-  onSave: (apiIds: string[], dataScopes: PermissionRoleDataScope[]) => void;
+  onSave: (apiIds: string[], dataScopes: PermissionRoleDataScope[]) => void | Promise<void>;
 }
 
 const DATA_SCOPE_OPTIONS: Array<{

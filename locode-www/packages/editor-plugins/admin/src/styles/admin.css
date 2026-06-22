@@ -793,6 +793,17 @@
   font-weight: 760;
 }
 
+.admin-detail-summary__description {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .admin-detail-summary__tools {
   flex: 0 0 auto;
   display: inline-flex;
