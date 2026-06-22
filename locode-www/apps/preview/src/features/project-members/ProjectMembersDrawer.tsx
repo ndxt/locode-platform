@@ -5,7 +5,6 @@ import {
   Button,
   Drawer,
   Empty,
-  List,
   Popconfirm,
   Select,
   Space,
@@ -238,7 +237,6 @@ export function ProjectMembersDrawer({
     <Drawer
       title="项目组员"
       placement="left"
-      width={360}
       open={open}
       onClose={onClose}
       destroyOnHidden
@@ -305,72 +303,65 @@ export function ProjectMembersDrawer({
               </Button>
             </Space>
           </div>
-          <List
-            className="project-members-drawer__list"
-            dataSource={members}
-            renderItem={(member, index) => {
+          <div className="project-members-drawer__list">
+            {members.map((member, index) => {
               const name = member.userName?.trim() || member.userCode;
               const canRemove = member.roleCode?.toLowerCase() !== 'manager';
               return (
-                <List.Item
+                <div
+                  key={member.userCode}
                   className="project-members-drawer__list-item"
-                  actions={[
-                    canRemove ? (
-                      <Tooltip title="移除成员">
-                        <Popconfirm
-                          key="remove"
-                          title={`确认移除成员 ${name} 吗？`}
-                          okText="移除"
-                          cancelText="取消"
-                          okButtonProps={{ danger: true, loading: submitting }}
-                          onConfirm={() => handleRemoveMember(member.userCode)}
-                        >
-                          <Button
-                            type="text"
-                            size="small"
-                            danger
-                            icon={<X size={13} />}
-                            loading={submitting}
-                          />
-                        </Popconfirm>
-                      </Tooltip>
-                    ) : (
-                      <Tag key="manager" color="gold" className="project-members-drawer__tag">
-                        管理员
-                      </Tag>
-                    ),
-                  ]}
                 >
-                  <List.Item.Meta
-                    avatar={
-                      <Avatar
-                        size={24}
-                        className={`project-members-drawer__avatar ${index % 2 === 0
-                            ? 'project-members-drawer__avatar--blue'
-                            : 'project-members-drawer__avatar--teal'
-                          }`}
-                      >
-                        {name.slice(0, 1)}
-                      </Avatar>
-                    }
-                    title={
+                  <div className="project-members-drawer__member-main">
+                    <Avatar
+                      size={30}
+                      className={`project-members-drawer__avatar ${
+                        index % 2 === 0
+                          ? 'project-members-drawer__avatar--blue'
+                          : 'project-members-drawer__avatar--teal'
+                      }`}
+                    >
+                      {name.slice(0, 1)}
+                    </Avatar>
+                    <div className="project-members-drawer__member-content">
                       <Space size={6} wrap className="project-members-drawer__title">
                         <span className="project-members-drawer__name">{name}</span>
                         {member.roleCode ? (
                           <Tag className="project-members-drawer__role-tag">{member.roleCode}</Tag>
                         ) : null}
                       </Space>
-                    }
-                    description={
                       <span className="project-members-drawer__description">
                         {member.authDesc?.trim() || member.userCode}
                       </span>
-                    }
-                  />
-                </List.Item>
+                    </div>
+                  </div>
+                  {canRemove ? (
+                    <Tooltip title="移除成员">
+                      <Popconfirm
+                        title={`确认移除成员 ${name} 吗？`}
+                        okText="移除"
+                        cancelText="取消"
+                        okButtonProps={{ danger: true, loading: submitting }}
+                        onConfirm={() => handleRemoveMember(member.userCode)}
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          danger
+                          icon={<X size={13} />}
+                          loading={submitting}
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                  ) : (
+                    <Tag color="gold" className="project-members-drawer__tag">
+                      管理员
+                    </Tag>
+                  )}
+                </div>
               );
-            }}
-          />
+            })}
+          </div>
         </>
       )}
     </Drawer>

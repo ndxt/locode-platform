@@ -55,6 +55,7 @@ import {
   LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
 import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from '../../../preview/src/features/project-members/project-members-host';
+import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import type {
   LocodeExpressionCalculateInput,
   LocodeDatabaseResourceApi,
@@ -255,6 +256,11 @@ async function resolveLocodePreviewUrl(fileId: string, client?: LocodeApiClient)
   }
 }
 
+function isImageFileName(fileName: string): boolean {
+  const extension = fileName.split('.').pop()?.trim().toLowerCase() ?? '';
+  return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(extension);
+}
+
 async function attachLogoPreviewUrl(value: unknown, client?: LocodeApiClient): Promise<unknown> {
   if (!isPlainRecord(value)) {
     return value;
@@ -373,6 +379,183 @@ export function createLocodeAdminCommandBindings({
       })
         .then((response) => response.json())
         .then((responsePayload) => responsePayload?.data ?? responsePayload ?? []);
+    },
+
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]: async () => {
+      if (!locodeDatabaseApiClient || !databaseHostApplicationId) return {};
+      const result = await locodeDatabaseApiClient.request(
+        `/file/info/library/${encodeURIComponent(databaseHostApplicationId)}`,
+      );
+      return isPlainRecord(result)
+        ? {
+            ...result,
+            libraryId:
+              typeof result.libraryId === 'string' && result.libraryId.trim()
+                ? result.libraryId.trim()
+                : databaseHostApplicationId,
+            folderId:
+              typeof result.folderId === 'string' && result.folderId.trim()
+                ? result.folderId.trim()
+                : typeof result.rootFolderId === 'string' && result.rootFolderId.trim()
+                  ? result.rootFolderId.trim()
+                  : databaseHostApplicationId,
+          }
+        : {
+            libraryId: databaseHostApplicationId,
+            folderId: databaseHostApplicationId,
+          };
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]: async (payload: unknown) => {
+      if (!locodeDatabaseApiClient || !databaseHostApplicationId) return [];
+      const p = isPlainRecord(payload) ? payload : {};
+      const folderId = String(p.folderId ?? databaseHostApplicationId);
+      const folders = await locodeDatabaseApiClient.request(
+        `/file/info/folder/${encodeURIComponent(folderId)}/sub`,
+      );
+      const files =
+        folderId === databaseHostApplicationId
+          ? []
+          : await locodeDatabaseApiClient.request(
+              `/file/info/folder/${encodeURIComponent(folderId)}/files`,
+            );
+      const normalizedFolders = Array.isArray(folders) ? folders : [];
+      const normalizedFiles = Array.isArray(files) ? files : [];
+      const filesWithUrls = await Promise.all(
+        normalizedFiles.map(async (file) => {
+          if (!isPlainRecord(file)) {
+            return file;
+          }
+          const fileId = String(file.fileId ?? '').trim();
+          const fileName = String(file.fileName ?? file.name ?? '').trim();
+          if (!fileId) {
+            return file;
+          }
+          return {
+            ...file,
+            ...(isImageFileName(fileName)
+              ? { previewUrl: await resolveLocodePreviewUrl(fileId, locodeDatabaseApiClient) }
+              : {}),
+          };
+        }),
+      );
+      return [...normalizedFolders, ...filesWithUrls];
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.createFolder]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = isPlainRecord(payload) ? payload : {};
+      return locodeDatabaseApiClient.request('/file/info/folder', {
+        method: 'POST',
+        body: {
+          libraryId: databaseHostApplicationId,
+          parentFolder: p.parentFolderId ?? databaseHostApplicationId,
+          folderName: p.name,
+          appName: databaseHostApplicationId,
+        },
+      });
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.renameFolder]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = isPlainRecord(payload) ? payload : {};
+      return locodeDatabaseApiClient.request('/file/info/folder', {
+        method: 'PUT',
+        body: {
+          folderId: p.id,
+          folderName: p.folderName ?? p.name,
+          readPower: p.readPower,
+          writePower: p.writePower,
+        },
+      });
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder]: (payload: unknown) =>
+      locodeDatabaseApiClient
+        ? locodeDatabaseApiClient.request(
+            `/file/info/folder/${encodeURIComponent(String((payload as Record<string, unknown>)?.id ?? ''))}`,
+            { method: 'DELETE' },
+          )
+        : {},
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.renameFile]: (payload: unknown) =>
+      locodeDatabaseApiClient
+        ? locodeDatabaseApiClient.request('/file/info/file', {
+            method: 'PUT',
+            body: {
+              fileId: (payload as Record<string, unknown>)?.id,
+              fileName: (payload as Record<string, unknown>)?.name,
+            },
+          })
+        : {},
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFile]: (payload: unknown) =>
+      locodeDatabaseApiClient
+        ? locodeDatabaseApiClient.request(
+            `/file/info/file/${encodeURIComponent(String((payload as Record<string, unknown>)?.id ?? ''))}`,
+            { method: 'DELETE' },
+          )
+        : {},
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl]: async (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return '';
+      const p = isPlainRecord(payload) ? payload : {};
+      const fileId = String(p.id ?? p.fileId ?? '').trim();
+      const folderId = String(p.folderId ?? p.id ?? '').trim();
+      if (String(p.kind ?? '').trim() === 'folder' && folderId) {
+        return locodeDatabaseApiClient.createObjectUrl(
+          `/file/download/folder/${encodeURIComponent(folderId)}`,
+        );
+      }
+      return fileId
+        ? locodeDatabaseApiClient.createObjectUrl(
+            `/file/download/file/${encodeURIComponent(fileId)}`,
+          )
+        : '';
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl]: async (payload: unknown) => {
+      const p = isPlainRecord(payload) ? payload : {};
+      const fileId = String(p.id ?? p.fileId ?? '').trim();
+      return fileId ? resolveLocodePreviewUrl(fileId, locodeDatabaseApiClient) : '';
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.detail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = isPlainRecord(payload) ? payload : {};
+      const fileId = String(p.id ?? p.fileId ?? '').trim();
+      return fileId
+        ? locodeDatabaseApiClient.request(
+            `/file/info/file/${encodeURIComponent(fileId)}`,
+          )
+        : {};
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.upload]: async (payload: unknown) => {
+      const p = isPlainRecord(payload) ? payload : {};
+      if (!(p.file instanceof Blob)) throw new Error('缺少上传文件');
+      const file = p.file as Blob & { name?: string };
+      const topUnitValue =
+        typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
+      const applicationIdValue =
+        typeof p.applicationId === 'string' && p.applicationId.trim()
+          ? p.applicationId.trim()
+          : databaseHostApplicationId;
+      const libraryIdValue =
+        typeof p.libraryId === 'string' && p.libraryId.trim()
+          ? p.libraryId.trim()
+          : applicationIdValue;
+      const folderPathValue =
+        typeof p.folderPath === 'string' && p.folderPath.trim() ? p.folderPath.trim() : '';
+      const fileNameValue =
+        typeof p.fileName === 'string' && p.fileName.trim()
+          ? p.fileName.trim()
+          : typeof file.name === 'string' && file.name.trim()
+            ? file.name.trim()
+            : 'upload.bin';
+      const formData = new FormData();
+      formData.append('file', file);
+      return postLocodeFormData(
+        '/file/upload/whole',
+        {
+          topUnit: topUnitValue,
+          applicationId: applicationIdValue,
+          libraryId: libraryIdValue,
+          folderPath: folderPathValue,
+          fileName: fileNameValue,
+        },
+        formData,
+      );
     },
 
     // Dictionary
@@ -1497,13 +1680,29 @@ export function createLocodeAdminCommandBindings({
       if (!(file instanceof Blob)) {
         throw new Error('请选择要上传的安装包');
       }
+      const topUnitValue =
+        typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
+      const applicationIdValue =
+        typeof p.applicationId === 'string' && p.applicationId.trim()
+          ? p.applicationId.trim()
+          : databaseHostApplicationId;
+      const fileNameValue =
+        typeof p.fileName === 'string' && p.fileName.trim()
+          ? p.fileName.trim()
+          : typeof (file as Blob & { name?: string }).name === 'string' &&
+              String((file as Blob & { name?: string }).name).trim()
+            ? String((file as Blob & { name?: string }).name).trim()
+            : 'upload.apk';
       const formData = new FormData();
       formData.append('file', file);
       return postLocodeFormData(
         '/file/upload/whole',
         {
-          libraryId: p.applicationId,
+          topUnit: topUnitValue,
+          applicationId: applicationIdValue,
+          libraryId: applicationIdValue,
           folderPath: 'static',
+          fileName: fileNameValue,
         },
         formData,
       );

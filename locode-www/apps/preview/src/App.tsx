@@ -80,6 +80,7 @@ import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
 import { ProjectMembersDrawer } from './features/project-members/ProjectMembersDrawer';
 import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from './features/project-members/project-members-host';
+import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {
   type AppMode,
   DEFAULT_RENDER_MODE,
@@ -1500,6 +1501,7 @@ function PreviewShellAppContent({
         }}
         plugins={plugins}
         pluginContext={pluginContext}
+        resourceCommandExecutor={executeAppCommand}
         onCanvasSelectNode={canvasState.handleCanvasSelectNode}
         onCanvasDeselectNode={canvasState.handleCanvasDeselectNode}
         {...(canvasState.selectedNodeId ? { selectedNodeTreeId: canvasState.selectedNodeId } : {})}

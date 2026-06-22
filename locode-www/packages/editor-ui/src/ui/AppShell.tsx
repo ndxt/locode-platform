@@ -141,6 +141,7 @@ interface AppShellProps {
   inspectorProps?: InspectorProps;
   plugins?: EditorPluginManifest[];
   pluginContext?: PluginContext;
+  resourceCommandExecutor?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
   persistenceAdapter?: WorkspacePersistenceAdapter;
   onCanvasSelectNode?: (nodeId: string) => void;
   /** 点击画布空白区域时取消选中 */
@@ -696,6 +697,7 @@ export function AppShell({
   inspectorProps,
   plugins,
   pluginContext,
+  resourceCommandExecutor,
   persistenceAdapter,
   onCanvasSelectNode,
   onCanvasDeselectNode,
@@ -3867,6 +3869,7 @@ export function AppShell({
                     onMouseDown={(e) => startConsoleResize(e, 'vertical', true)}
                   />
                   <Console
+                    resourceCommandExecutor={resourceCommandExecutor}
                     debugFocusTick={debugFocusTick}
                     problemFocusTick={problemFocusTick}
                     {...(activeFileTab

@@ -2966,7 +2966,7 @@ export function MenuManagementView({
                     </Button>
                   </div>
                 ) : null}
-                {visibleRows.map(({ item, depth }) => {
+                {visibleRows.map(({ item, depth }, rowIndex) => {
                   const row = { item, depth };
                   const Icon = getMenuIcon(item);
                   const isExpanded = expandedIds.has(item.id);
@@ -2986,7 +2986,7 @@ export function MenuManagementView({
 
                   return (
                     <div
-                      key={item.id}
+                      key={`${item.id}-${rowIndex}`}
                       className={`permission-menu-table__row ${
                         isSelected ? 'permission-menu-table__row--selected' : ''
                       } ${

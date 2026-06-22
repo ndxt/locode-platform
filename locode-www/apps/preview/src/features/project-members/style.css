@@ -31,11 +31,29 @@
 
 .project-members-drawer__list-item {
   padding: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.project-members-drawer__member-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-members-drawer__member-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .project-members-drawer__avatar {
   color: #fff;
-  font-weight: 600;
+  font-size: 14px !important;
 }
 
 .project-members-drawer__avatar--blue {
