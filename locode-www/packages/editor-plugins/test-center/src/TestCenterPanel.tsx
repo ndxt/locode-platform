@@ -6,6 +6,7 @@ import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
 import type { TestCenterStore } from './test-center-store';
 import { useTestCenterState } from './test-center-store';
+import type { TestTargetFile } from './types';
 
 interface TestCenterPanelProps {
   context: SidebarTabRenderContext;
@@ -33,6 +34,25 @@ function CaseCountMeta({ enabled, total }: { enabled: number; total: number }) {
       {enabled}/{total}
     </span>
   );
+}
+
+export function buildTestCenterOpenViewPayload(
+  target: TestTargetFile | undefined,
+  targetId: string,
+) {
+  const params: Record<string, string> = { targetFileId: targetId };
+  if (target) {
+    params.targetFileType = target.fileType;
+    params.targetName = target.name;
+    if (target.path) params.targetPath = target.path;
+  }
+  return {
+    viewId: TEST_CENTER_WORKBENCH_VIEW_ID,
+    instanceId: targetId,
+    label: target ? `${target.name} · 用例` : '测试中心',
+    activate: true,
+    params,
+  };
 }
 
 export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
@@ -65,14 +85,13 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
     async (targetId: string) => {
       store.selectTarget(targetId);
       if (!pluginContext) return;
+      const target = store.getState().targets.find((item) => item.id === targetId);
       const commands = getPluginCommandAccess(pluginContext);
       if (!commands.canExecute()) return;
-      await commands.execute('workbench.openView', {
-        viewId: TEST_CENTER_WORKBENCH_VIEW_ID,
-        label: '测试中心',
-        activate: true,
-        params: { targetFileId: targetId },
-      });
+      await commands.execute(
+        'workbench.openView',
+        buildTestCenterOpenViewPayload(target, targetId),
+      );
     },
     [pluginContext, store],
   );
@@ -80,9 +99,7 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   const renderNodeMeta = React.useCallback(
     (node: FSTreeNode) => {
       const targetStats = stats[node.id];
-      return (
-        <CaseCountMeta enabled={targetStats?.enabled ?? 0} total={targetStats?.total ?? 0} />
-      );
+      return <CaseCountMeta enabled={targetStats?.enabled ?? 0} total={targetStats?.total ?? 0} />;
     },
     [stats],
   );
@@ -95,6 +112,8 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
       visibleFileTypes={TEST_CENTER_FILE_TYPES}
       emptyText={state.loadingTargets ? '正在读取 VFS 文件...' : '没有可测试的页面或接口文件'}
       renderNodeMeta={renderNodeMeta}
+      fileOpenTrigger="singleClick"
+      onSelectFile={(fileId) => store.selectTarget(fileId)}
       onOpenFile={(fileId) => void openWorkbench(fileId)}
       onCreateFile={noopCreateFile}
       onCreateDirectory={noopCreateDirectory}

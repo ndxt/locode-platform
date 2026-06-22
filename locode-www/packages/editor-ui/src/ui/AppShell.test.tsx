@@ -944,17 +944,78 @@ describe('AppShell', () => {
     expect(onActivateTab).toHaveBeenCalledWith('page-1');
 
     rerender(
-      <AppShell
-        tabs={tabs}
-        activeTabId="page-1"
-        plugins={plugins}
-        onActivateTab={onActivateTab}
-      >
+      <AppShell tabs={tabs} activeTabId="page-1" plugins={plugins} onActivateTab={onActivateTab}>
         <div>Content</div>
       </AppShell>,
     );
 
     expect(screen.queryByText('Test Center Workspace Content')).not.toBeInTheDocument();
+  });
+
+  it('keeps the debug primary panel visible for test center instance tabs', async () => {
+    const tabs = [
+      createPageTab(),
+      {
+        kind: 'workbench' as const,
+        fileId: 'workbench:test-center:api-1',
+        viewId: 'test-center',
+        instanceId: 'api-1',
+        fileName: 'API 1 · 用例',
+        params: {
+          targetFileId: 'api-1',
+        },
+        isDirty: false,
+      },
+    ];
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.test-center-instance',
+        name: 'Test Center Instance Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'debug',
+              label: '测试中心',
+              icon: MockIcon,
+              target: {
+                type: 'panel',
+                panelId: 'test-center.files',
+              },
+              relatedViewIds: ['test-center'],
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'test-center.files',
+              label: '测试文件',
+              render: () => <div>Debug File Tree</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'test-center',
+              label: '测试中心',
+              render: (_context, tab) => (
+                <div>
+                  {`Test Center Workspace Content:${tab.instanceId}:${String(
+                    tab.params?.['targetFileId'],
+                  )}`}
+                </div>
+              ),
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={tabs} activeTabId="workbench:test-center:api-1" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
+    expect(await screen.findByText('Debug File Tree')).toBeInTheDocument();
   });
 
   it('clicking a panel-backed activity item shows the sidebar panel without opening a workbench tab', () => {

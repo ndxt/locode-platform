@@ -6,7 +6,7 @@ export interface TestCenterState {
   targets: TestTargetFile[];
   targetTree: FSTreeNode[];
   selectedTargetId?: string | undefined;
-  activeCaseId?: string | undefined;
+  activeCaseIdByTarget: Record<string, string | undefined>;
   casesByTarget: Record<string, TestCaseDraft[]>;
   resultsByCaseId: Record<string, TestRunResult>;
   loadingTargets: boolean;
@@ -19,7 +19,7 @@ export interface TestCenterStore {
   subscribe(listener: () => void): () => void;
   setTargets(targets: TestTargetFile[], targetTree?: FSTreeNode[]): void;
   selectTarget(targetId: string | undefined): void;
-  setActiveCase(caseId: string | undefined): void;
+  setActiveCase(targetFileId: string, caseId: string | undefined): void;
   setCases(targetFileId: string, cases: TestCaseDraft[]): void;
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
@@ -32,6 +32,7 @@ function createInitialState(): TestCenterState {
   return {
     targets: [],
     targetTree: [],
+    activeCaseIdByTarget: {},
     casesByTarget: {},
     resultsByCaseId: {},
     loadingTargets: false,
@@ -68,23 +69,30 @@ export function createTestCenterStore(): TestCenterStore {
       patch({ targets, ...(targetTree ? { targetTree } : {}), selectedTargetId });
     },
     selectTarget(selectedTargetId) {
-      patch({ selectedTargetId, activeCaseId: undefined });
+      patch({ selectedTargetId });
     },
-    setActiveCase(activeCaseId) {
-      patch({ activeCaseId });
+    setActiveCase(targetFileId, caseId) {
+      patch({
+        activeCaseIdByTarget: {
+          ...state.activeCaseIdByTarget,
+          [targetFileId]: caseId,
+        },
+      });
     },
     setCases(targetFileId, cases) {
-      const shouldUpdateActiveCase = targetFileId === state.selectedTargetId;
+      const activeCaseId = state.activeCaseIdByTarget[targetFileId];
       patch({
         casesByTarget: {
           ...state.casesByTarget,
           [targetFileId]: cases,
         },
-        activeCaseId: shouldUpdateActiveCase
-          ? state.activeCaseId && cases.some((item) => item.caseId === state.activeCaseId)
-            ? state.activeCaseId
-            : cases[0]?.caseId
-          : state.activeCaseId,
+        activeCaseIdByTarget: {
+          ...state.activeCaseIdByTarget,
+          [targetFileId]:
+            activeCaseId && cases.some((item) => item.caseId === activeCaseId)
+              ? activeCaseId
+              : cases[0]?.caseId,
+        },
       });
     },
     upsertCase(testCase) {
@@ -94,7 +102,10 @@ export function createTestCenterStore(): TestCenterStore {
       if (index >= 0) next[index] = testCase;
       patch({
         casesByTarget: { ...state.casesByTarget, [testCase.targetFileId]: next },
-        activeCaseId: testCase.caseId,
+        activeCaseIdByTarget: {
+          ...state.activeCaseIdByTarget,
+          [testCase.targetFileId]: testCase.caseId,
+        },
       });
     },
     removeCase(targetFileId, caseId) {
@@ -102,7 +113,13 @@ export function createTestCenterStore(): TestCenterStore {
       const next = current.filter((item) => item.caseId !== caseId);
       patch({
         casesByTarget: { ...state.casesByTarget, [targetFileId]: next },
-        activeCaseId: state.activeCaseId === caseId ? next[0]?.caseId : state.activeCaseId,
+        activeCaseIdByTarget: {
+          ...state.activeCaseIdByTarget,
+          [targetFileId]:
+            state.activeCaseIdByTarget[targetFileId] === caseId
+              ? next[0]?.caseId
+              : state.activeCaseIdByTarget[targetFileId],
+        },
       });
     },
     setResult(caseId, result) {

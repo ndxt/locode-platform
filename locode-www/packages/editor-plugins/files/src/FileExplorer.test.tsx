@@ -152,6 +152,7 @@ describe('FileExplorer', () => {
     const onDeleteNode = vi.fn();
     const onRenameNode = vi.fn();
     const onRefresh = vi.fn();
+    const onSelectFile = vi.fn();
 
     render(
       <FileExplorer
@@ -161,6 +162,7 @@ describe('FileExplorer', () => {
         visibleFileTypes={overrides.visibleFileTypes}
         emptyText={overrides.emptyText}
         renderNodeMeta={overrides.renderNodeMeta}
+        fileOpenTrigger={overrides.fileOpenTrigger}
         recycleBin={overrides.recycleBin}
         dirtyFileIds={overrides.dirtyFileIds ?? new Set(['file-1'])}
         savingFileIds={overrides.savingFileIds}
@@ -169,6 +171,7 @@ describe('FileExplorer', () => {
         initialFocusedId={overrides.initialFocusedId}
         onFocusedIdChange={overrides.onFocusedIdChange}
         onExpandedIdsChange={overrides.onExpandedIdsChange}
+        onSelectFile={overrides.onSelectFile ?? onSelectFile}
         onOpenFile={overrides.onOpenFile ?? onOpenFile}
         onCreateFile={onCreateFile}
         onCreateDirectory={onCreateDirectory}
@@ -182,7 +185,15 @@ describe('FileExplorer', () => {
       />,
     );
 
-    return { onOpenFile, onCreateFile, onCreateDirectory, onDeleteNode, onRenameNode, onRefresh };
+    return {
+      onOpenFile,
+      onSelectFile,
+      onCreateFile,
+      onCreateDirectory,
+      onDeleteNode,
+      onRenameNode,
+      onRefresh,
+    };
   }
 
   it('hides db files from the explorer tree', async () => {
@@ -380,7 +391,7 @@ describe('FileExplorer', () => {
   });
 
   it('普通点击文件会清空多选并保持打开文件', async () => {
-    const { onOpenFile } = renderExplorer({
+    const { onOpenFile, onSelectFile } = renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
@@ -395,8 +406,69 @@ describe('FileExplorer', () => {
     fireEvent.click(screen.getByText('home'));
 
     expect(onOpenFile).toHaveBeenCalledWith('file-1');
+    expect(onSelectFile).toHaveBeenCalledWith('file-1');
     expectSelected('file-1');
     expectSelected('file-2', false);
+  });
+
+  it('doubleClick 打开模式下单击只选中文件不打开', async () => {
+    const { onOpenFile, onSelectFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      fileOpenTrigger: 'doubleClick',
+    });
+
+    fireEvent.click(await screen.findByText('home'));
+
+    expect(onSelectFile).toHaveBeenCalledWith('file-1');
+    expect(onOpenFile).not.toHaveBeenCalled();
+    expectSelected('file-1');
+  });
+
+  it('doubleClick 打开模式下双击文件才打开', async () => {
+    const { onOpenFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      fileOpenTrigger: 'doubleClick',
+    });
+
+    fireEvent.doubleClick(await screen.findByText('home'));
+
+    expect(onOpenFile).toHaveBeenCalledWith('file-1');
+  });
+
+  it('doubleClick 打开模式下 Enter 打开聚焦文件', async () => {
+    const { onOpenFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      initialFocusedId: 'file-1',
+      fileOpenTrigger: 'doubleClick',
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    fireEvent.keyDown(treeContainer as Element, { key: 'Enter' });
+
+    expect(onOpenFile).toHaveBeenCalledWith('file-1');
+  });
+
+  it('manual 打开模式下 Enter 不打开文件', async () => {
+    const { onOpenFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      initialFocusedId: 'file-1',
+      fileOpenTrigger: 'manual',
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    fireEvent.keyDown(treeContainer as Element, { key: 'Enter' });
+
+    expect(onOpenFile).not.toHaveBeenCalled();
   });
 
   it('Ctrl/Cmd 点击可切换多个节点选中，且不打开文件或展开目录', async () => {

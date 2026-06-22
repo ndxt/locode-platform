@@ -5,6 +5,7 @@ import {
   TEST_CENTER_WORKBENCH_VIEW_ID,
   createTestCenterPlugin,
 } from '../plugin';
+import { buildTestCenterOpenViewPayload } from '../TestCenterPanel';
 
 describe('test center plugin', () => {
   it('overrides the built-in debug activity item and opens only the test file panel', () => {
@@ -20,5 +21,30 @@ describe('test center plugin', () => {
     expect(activity?.relatedViewIds).toEqual([TEST_CENTER_WORKBENCH_VIEW_ID]);
     expect(plugin.contributes?.primaryPanels?.[0]?.id).toBe(TEST_CENTER_PRIMARY_PANEL_ID);
     expect(plugin.contributes?.workbenchViews?.[0]?.id).toBe(TEST_CENTER_WORKBENCH_VIEW_ID);
+  });
+
+  it('opens a dedicated test case workbench tab for each target file', () => {
+    const payload = buildTestCenterOpenViewPayload(
+      {
+        id: 'api-1',
+        name: '空白证查询',
+        fileType: 'api',
+        path: '/空白证管理/空白证查询.api.json',
+      },
+      'api-1',
+    );
+
+    expect(payload).toEqual({
+      viewId: TEST_CENTER_WORKBENCH_VIEW_ID,
+      instanceId: 'api-1',
+      label: '空白证查询 · 用例',
+      activate: true,
+      params: {
+        targetFileId: 'api-1',
+        targetFileType: 'api',
+        targetName: '空白证查询',
+        targetPath: '/空白证管理/空白证查询.api.json',
+      },
+    });
   });
 });

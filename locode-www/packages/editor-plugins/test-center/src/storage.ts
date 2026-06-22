@@ -82,6 +82,36 @@ function fallbackCaseId(input: TestCaseDraftInput): string {
   ].join('-');
 }
 
+let localDraftSequence = 0;
+
+export function createLocalTestCaseDraft(input: TestCaseDraftInput): TestCaseDraft {
+  localDraftSequence += 1;
+  const now = new Date().toISOString();
+  return normalizeTestCaseDraft(
+    {
+      caseId: [
+        'local',
+        input.targetFileId.replace(/[^A-Za-z0-9_-]/g, '_'),
+        Date.now().toString(36),
+        localDraftSequence.toString(36),
+      ].join('-'),
+      applicationId: input.applicationId,
+      targetFileId: input.targetFileId,
+      targetFileType: input.targetFileType,
+      targetPath: input.targetPath,
+      name: input.name,
+      enabled: input.enabled,
+      source: input.source,
+      tags: input.tags ?? [],
+      content: input.content,
+      lastRun: input.lastRun,
+      createdAt: now,
+      updatedAt: now,
+    },
+    input,
+  );
+}
+
 export function normalizeTestCaseDraft(
   value: unknown,
   fallback?: TestCaseDraftInput,

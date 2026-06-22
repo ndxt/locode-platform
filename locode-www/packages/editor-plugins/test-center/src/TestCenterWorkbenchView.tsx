@@ -10,10 +10,16 @@ import { CheckCircle2, FilePlus2, Play, PlaySquare, Save, Sparkles, Trash2 } fro
 import { runApiTestCase } from './api-runner';
 import { runPageTestCase } from './page-runner';
 import { buildPresetTestCasesForTarget } from './presets';
-import { createTestCaseDraftClient } from './storage';
+import { createLocalTestCaseDraft, createTestCaseDraftClient } from './storage';
 import type { TestCenterStore } from './test-center-store';
 import { useTestCenterState } from './test-center-store';
-import type { TestCaseDraft, TestCaseDraftInput, TestCaseStats, TestRunResult } from './types';
+import type {
+  TestCaseDraft,
+  TestCaseDraftInput,
+  TestCaseStats,
+  TestRunResult,
+  TestTargetFile,
+} from './types';
 import { isApiTestCaseContent } from './types';
 
 interface TestCenterWorkbenchViewProps {
@@ -41,7 +47,42 @@ function resultClass(result: TestRunResult | undefined) {
   return result ? `test-center-result-${result.status}` : 'test-center-result-idle';
 }
 
-function buildDefaultCase(target: NonNullable<ReturnType<typeof findTarget>>, applicationId?: string): TestCaseDraftInput {
+function getStringParam(tab: WorkbenchViewRenderContext, key: string): string | undefined {
+  const value = tab.params?.[key];
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+function getTabTargetFileId(tab: WorkbenchViewRenderContext): string | undefined {
+  return getStringParam(tab, 'targetFileId');
+}
+
+function isTestTargetFileType(value: unknown): value is TestTargetFile['fileType'] {
+  return value === 'page' || value === 'mobile' || value === 'api';
+}
+
+function createTargetFromTab(tab: WorkbenchViewRenderContext): TestTargetFile | undefined {
+  const targetFileId = getTabTargetFileId(tab);
+  const targetFileType = tab.params?.targetFileType;
+  if (!targetFileId || !isTestTargetFileType(targetFileType)) return undefined;
+  const targetName = getStringParam(tab, 'targetName') ?? tab.fileName.replace(/\s*·\s*用例$/, '');
+  const targetPath = getStringParam(tab, 'targetPath');
+  return {
+    id: targetFileId,
+    name: targetName || targetFileId,
+    fileType: targetFileType,
+    ...(targetPath ? { path: targetPath } : {}),
+  };
+}
+
+function findTarget(
+  state: ReturnType<typeof useTestCenterState>,
+  targetFileId: string | undefined,
+) {
+  const id = targetFileId ?? state.selectedTargetId;
+  return state.targets.find((target) => target.id === id);
+}
+
+function buildDefaultCase(target: TestTargetFile, applicationId?: string): TestCaseDraftInput {
   const base = {
     applicationId,
     targetFileId: target.id,
@@ -74,16 +115,14 @@ function buildDefaultCase(target: NonNullable<ReturnType<typeof findTarget>>, ap
       kind: 'page',
       mockParams: {},
       mockApiRoutes: [],
-      steps: [{ type: 'assertVisible', locator: { css: '[data-shenbi-node-id]' }, name: '页面节点可见' }],
+      steps: [
+        { type: 'assertVisible', locator: { css: '[data-shenbi-node-id]' }, name: '页面节点可见' },
+      ],
     },
   };
 }
 
-function findTarget(state: ReturnType<typeof useTestCenterState>) {
-  return state.targets.find((target) => target.id === state.selectedTargetId);
-}
-
-async function loadSchema(context: PluginContext, target: NonNullable<ReturnType<typeof findTarget>>) {
+async function loadSchema(context: PluginContext, target: TestTargetFile) {
   if (target.fileType === 'api') return undefined;
   const storage = getPluginStorageAccess(context);
   try {
@@ -95,7 +134,10 @@ async function loadSchema(context: PluginContext, target: NonNullable<ReturnType
 }
 
 function renderNode(node: SchemaNode | SchemaNode[] | unknown): React.ReactNode {
-  if (Array.isArray(node)) return node.map((item, index) => <React.Fragment key={index}>{renderNode(item)}</React.Fragment>);
+  if (Array.isArray(node))
+    return node.map((item, index) => (
+      <React.Fragment key={index}>{renderNode(item)}</React.Fragment>
+    ));
   if (!isRecord(node) || typeof node.component !== 'string') return null;
   const schemaNode = node as SchemaNode;
   const component = schemaNode.component.toLowerCase();
@@ -103,7 +145,9 @@ function renderNode(node: SchemaNode | SchemaNode[] | unknown): React.ReactNode 
     'data-shenbi-node-id': schemaNode.id,
     'data-shenbi-component-type': schemaNode.component,
   };
-  const label = String(schemaNode.props?.children ?? schemaNode.props?.title ?? schemaNode.component);
+  const label = String(
+    schemaNode.props?.children ?? schemaNode.props?.title ?? schemaNode.component,
+  );
   const children = (
     <>
       <span className="test-center-preview-label">{label}</span>
@@ -160,7 +204,11 @@ function SchemaPreview({
 }) {
   return (
     <div className="test-center-preview-surface" ref={previewRef}>
-      {schema ? renderNode(schema.body) : <div className="test-center-empty">页面 schema 预览未加载</div>}
+      {schema ? (
+        renderNode(schema.body)
+      ) : (
+        <div className="test-center-empty">页面 schema 预览未加载</div>
+      )}
     </div>
   );
 }
@@ -177,13 +225,34 @@ function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function updateCaseLocally(
+  testCase: TestCaseDraft,
+  patch: Partial<TestCaseDraftInput>,
+): TestCaseDraft {
+  return {
+    ...testCase,
+    ...(patch.applicationId !== undefined ? { applicationId: patch.applicationId } : {}),
+    ...(patch.targetPath !== undefined ? { targetPath: patch.targetPath } : {}),
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+    ...(patch.source !== undefined ? { source: patch.source } : {}),
+    ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+    ...(patch.content !== undefined ? { content: patch.content } : {}),
+    ...(patch.lastRun !== undefined ? { lastRun: patch.lastRun } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkbenchViewProps) {
   const state = useTestCenterState(store);
-  const target = findTarget(state);
-  const cases = target ? state.casesByTarget[target.id] ?? [] : [];
-  const activeCase = cases.find((item) => item.caseId === state.activeCaseId) ?? cases[0];
+  const tabTargetFileId = getTabTargetFileId(tab);
+  const fallbackTarget = React.useMemo(() => createTargetFromTab(tab), [tab]);
+  const target = findTarget(state, tabTargetFileId) ?? fallbackTarget;
+  const cases = target ? (state.casesByTarget[target.id] ?? []) : [];
+  const activeCaseId = target ? state.activeCaseIdByTarget[target.id] : undefined;
+  const activeCase = cases.find((item) => item.caseId === activeCaseId) ?? cases[0];
   const activeResult = activeCase
-    ? state.resultsByCaseId[activeCase.caseId] ?? activeCase.lastRun
+    ? (state.resultsByCaseId[activeCase.caseId] ?? activeCase.lastRun)
     : undefined;
   const backend = React.useMemo(() => getPluginBackendAccess(context), [context]);
   const client = React.useMemo(() => createTestCaseDraftClient(context), [context]);
@@ -194,27 +263,28 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [schema, setSchema] = React.useState<PageSchema | undefined>();
   const [busy, setBusy] = React.useState(false);
   const [draftBackendUnavailable, setDraftBackendUnavailable] = React.useState(false);
+  const [persistenceWarning, setPersistenceWarning] = React.useState<string | undefined>();
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
   const previewRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
-    const targetFileId =
-      tab.params && typeof tab.params.targetFileId === 'string' ? tab.params.targetFileId : '';
-    if (targetFileId && state.selectedTargetId !== targetFileId) {
-      store.selectTarget(targetFileId);
+    if (tabTargetFileId && state.selectedTargetId !== tabTargetFileId) {
+      store.selectTarget(tabTargetFileId);
     }
-  }, [state.selectedTargetId, store, tab.params]);
+  }, [state.selectedTargetId, store, tabTargetFileId]);
 
   React.useEffect(() => {
     if (!target) return;
     if (!client) {
       setDraftBackendUnavailable(true);
+      setPersistenceWarning('后端草稿未接入');
       setWorkbenchError(undefined);
       store.setLoading({ loadingCases: false });
       return;
     }
     let disposed = false;
     setWorkbenchError(undefined);
+    setPersistenceWarning(undefined);
     setDraftBackendUnavailable(false);
     store.setLoading({ loadingCases: true });
     void client
@@ -225,7 +295,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       .catch((error) => {
         if (!disposed) {
           setDraftBackendUnavailable(true);
-          setWorkbenchError(formatError(error));
+          setPersistenceWarning(formatError(error));
         }
       })
       .finally(() => {
@@ -265,7 +335,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [activeCase]);
 
   const saveActiveCase = React.useCallback(async () => {
-    if (!client || !activeCase) return;
+    if (!activeCase) return;
     let content: TestCaseDraft['content'];
     try {
       content = JSON.parse(jsonText) as TestCaseDraft['content'];
@@ -273,21 +343,36 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       setWorkbenchError(formatError(error));
       return;
     }
+    const patch: Partial<TestCaseDraftInput> = {
+      name,
+      enabled,
+      tags: tags
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+      content,
+    };
     setBusy(true);
     try {
-      const saved = await client.update(activeCase.caseId, {
-        name,
-        enabled,
-        tags: tags
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean),
-        content,
-      });
+      let saved: TestCaseDraft;
+      if (client) {
+        try {
+          saved = await client.update(activeCase.caseId, patch);
+          setDraftBackendUnavailable(false);
+          setPersistenceWarning(undefined);
+        } catch (error) {
+          saved = updateCaseLocally(activeCase, patch);
+          setDraftBackendUnavailable(true);
+          setPersistenceWarning(formatError(error));
+        }
+      } else {
+        saved = updateCaseLocally(activeCase, patch);
+        setDraftBackendUnavailable(true);
+        setPersistenceWarning('后端草稿未接入');
+      }
       store.upsertCase(saved);
       setWorkbenchError(undefined);
     } catch (error) {
-      setDraftBackendUnavailable(true);
       setWorkbenchError(formatError(error));
     } finally {
       setBusy(false);
@@ -295,14 +380,29 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [activeCase, client, enabled, jsonText, name, store, tags]);
 
   const createCase = React.useCallback(async () => {
-    if (!client || !target) return;
+    if (!target) return;
     setBusy(true);
     try {
-      const created = await client.create(buildDefaultCase(target, backend.applicationId));
+      const input = buildDefaultCase(target, backend.applicationId);
+      let created: TestCaseDraft;
+      if (client) {
+        try {
+          created = await client.create(input);
+          setDraftBackendUnavailable(false);
+          setPersistenceWarning(undefined);
+        } catch (error) {
+          created = createLocalTestCaseDraft(input);
+          setDraftBackendUnavailable(true);
+          setPersistenceWarning(formatError(error));
+        }
+      } else {
+        created = createLocalTestCaseDraft(input);
+        setDraftBackendUnavailable(true);
+        setPersistenceWarning('后端草稿未接入');
+      }
       store.upsertCase(created);
       setWorkbenchError(undefined);
     } catch (error) {
-      setDraftBackendUnavailable(true);
       setWorkbenchError(formatError(error));
     } finally {
       setBusy(false);
@@ -310,18 +410,32 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [backend.applicationId, client, store, target]);
 
   const createPresets = React.useCallback(async () => {
-    if (!client || !target) return;
+    if (!target) return;
     setBusy(true);
     try {
       const drafts = buildPresetTestCasesForTarget(target, schema).map((draft) => ({
         ...draft,
         applicationId: backend.applicationId,
       }));
-      const saved = await client.batch(drafts);
+      let saved: TestCaseDraft[];
+      if (client) {
+        try {
+          saved = await client.batch(drafts);
+          setDraftBackendUnavailable(false);
+          setPersistenceWarning(undefined);
+        } catch (error) {
+          saved = drafts.map((draft) => createLocalTestCaseDraft(draft));
+          setDraftBackendUnavailable(true);
+          setPersistenceWarning(formatError(error));
+        }
+      } else {
+        saved = drafts.map((draft) => createLocalTestCaseDraft(draft));
+        setDraftBackendUnavailable(true);
+        setPersistenceWarning('后端草稿未接入');
+      }
       for (const item of saved) store.upsertCase(item);
       setWorkbenchError(undefined);
     } catch (error) {
-      setDraftBackendUnavailable(true);
       setWorkbenchError(formatError(error));
     } finally {
       setBusy(false);
@@ -329,14 +443,25 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [backend.applicationId, client, schema, store, target]);
 
   const removeCase = React.useCallback(async () => {
-    if (!client || !target || !activeCase) return;
+    if (!target || !activeCase) return;
     setBusy(true);
     try {
-      await client.remove(activeCase.caseId);
+      if (client) {
+        try {
+          await client.remove(activeCase.caseId);
+          setDraftBackendUnavailable(false);
+          setPersistenceWarning(undefined);
+        } catch (error) {
+          setDraftBackendUnavailable(true);
+          setPersistenceWarning(formatError(error));
+        }
+      } else {
+        setDraftBackendUnavailable(true);
+        setPersistenceWarning('后端草稿未接入');
+      }
       store.removeCase(target.id, activeCase.caseId);
       setWorkbenchError(undefined);
     } catch (error) {
-      setDraftBackendUnavailable(true);
       setWorkbenchError(formatError(error));
     } finally {
       setBusy(false);
@@ -345,7 +470,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   const runOne = React.useCallback(
     async (testCase: TestCaseDraft) => {
-      if (!client) return;
       setBusy(true);
       try {
         const storage = getPluginStorageAccess(context);
@@ -359,11 +483,24 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               root: previewRef.current ?? undefined,
             });
         store.setResult(testCase.caseId, result);
-        const updated = await client.update(testCase.caseId, { lastRun: result });
-        store.upsertCase(updated);
+        const localUpdated = updateCaseLocally(testCase, { lastRun: result });
+        store.upsertCase(localUpdated);
+        if (client) {
+          try {
+            const updated = await client.update(testCase.caseId, { lastRun: result });
+            store.upsertCase(updated);
+            setDraftBackendUnavailable(false);
+            setPersistenceWarning(undefined);
+          } catch (error) {
+            setDraftBackendUnavailable(true);
+            setPersistenceWarning(formatError(error));
+          }
+        } else {
+          setDraftBackendUnavailable(true);
+          setPersistenceWarning('后端草稿未接入');
+        }
         setWorkbenchError(undefined);
       } catch (error) {
-        setDraftBackendUnavailable(true);
         setWorkbenchError(formatError(error));
       } finally {
         setBusy(false);
@@ -379,7 +516,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [cases, runOne]);
 
   const stats = React.useMemo(() => makeCaseStats(cases), [cases]);
-  const backendUnavailable = !client || draftBackendUnavailable;
+  const showPersistenceWarning = !client || draftBackendUnavailable;
 
   if (!target) {
     return <div className="test-center-workbench-empty">请先在左侧选择页面或接口文件</div>;
@@ -391,33 +528,34 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         <div className="test-center-section-header">
           <div>
             <div className="test-center-section-title">{target.name}</div>
-            <div className="test-center-muted">{stats.enabled}/{stats.total} 个启用用例</div>
+            <div className="test-center-muted">
+              {target.path ? `${target.path} · ` : ''}
+              {stats.enabled}/{stats.total} 个启用用例
+            </div>
           </div>
           <div className="test-center-actions">
-            <button type="button" disabled={backendUnavailable || busy} onClick={() => void createCase()}>
+            <button type="button" disabled={busy} onClick={() => void createCase()}>
               <FilePlus2 size={14} />
               新增
             </button>
-            <button type="button" disabled={backendUnavailable || busy} onClick={() => void createPresets()}>
+            <button type="button" disabled={busy} onClick={() => void createPresets()}>
               <Sparkles size={14} />
               启发用例
             </button>
-            <button type="button" disabled={backendUnavailable || busy} onClick={() => void runEnabled()}>
+            <button type="button" disabled={busy} onClick={() => void runEnabled()}>
               <PlaySquare size={14} />
               批量执行
             </button>
           </div>
         </div>
 
-        {backendUnavailable ? (
+        {showPersistenceWarning ? (
           <div className="test-center-warning">
-            后端草稿未接入，暂不能管理和执行测试用例。
-            {workbenchError ? <span> {workbenchError}</span> : null}
+            后端草稿未接入，当前用例仅保存在本次会话，可继续生成和执行。
+            {persistenceWarning ? <span> {persistenceWarning}</span> : null}
           </div>
         ) : null}
-        {!backendUnavailable && workbenchError ? (
-          <div className="test-center-warning">{workbenchError}</div>
-        ) : null}
+        {workbenchError ? <div className="test-center-error">{workbenchError}</div> : null}
         {state.loadingCases ? <div className="test-center-empty">正在加载用例...</div> : null}
 
         <div className="test-center-case-list">
@@ -428,7 +566,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 key={testCase.caseId}
                 type="button"
                 className={`test-center-case-item${testCase.caseId === activeCase?.caseId ? ' is-active' : ''}`}
-                onClick={() => store.setActiveCase(testCase.caseId)}
+                onClick={() => store.setActiveCase(testCase.targetFileId, testCase.caseId)}
               >
                 <span className="test-center-case-name">{testCase.name}</span>
                 <span className="test-center-case-meta">
@@ -461,15 +599,15 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 标签
                 <input value={tags} onChange={(event) => setTags(event.target.value)} />
               </label>
-              <button type="button" disabled={backendUnavailable || busy} onClick={() => void saveActiveCase()}>
+              <button type="button" disabled={busy} onClick={() => void saveActiveCase()}>
                 <Save size={14} />
                 保存
               </button>
-              <button type="button" disabled={backendUnavailable || busy} onClick={() => void runOne(activeCase)}>
+              <button type="button" disabled={busy} onClick={() => void runOne(activeCase)}>
                 <Play size={14} />
                 执行
               </button>
-              <button type="button" disabled={backendUnavailable || busy} onClick={() => void removeCase()}>
+              <button type="button" disabled={busy} onClick={() => void removeCase()}>
                 <Trash2 size={14} />
               </button>
             </div>
@@ -492,7 +630,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       <strong>{item.passed ? '通过' : '失败'}</strong>
                     </div>
                   ))}
-                  {activeResult?.error ? <div className="test-center-error">{activeResult.error}</div> : null}
+                  {activeResult?.error ? (
+                    <div className="test-center-error">{activeResult.error}</div>
+                  ) : null}
                   {!activeResult ? <div className="test-center-empty">暂无执行结果</div> : null}
                 </div>
               </section>
@@ -507,7 +647,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             </div>
           </>
         ) : (
-          <div className="test-center-workbench-empty">当前文件暂无用例，可以新增或生成启发用例。</div>
+          <div className="test-center-workbench-empty">
+            当前文件暂无用例，可以新增或生成启发用例。
+          </div>
         )}
       </div>
     </div>

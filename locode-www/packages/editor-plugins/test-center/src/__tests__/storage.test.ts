@@ -1,6 +1,10 @@
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { describe, expect, it, vi } from 'vitest';
-import { createTestCaseDraftClient, normalizeTestCaseDraft } from '../storage';
+import {
+  createLocalTestCaseDraft,
+  createTestCaseDraftClient,
+  normalizeTestCaseDraft,
+} from '../storage';
 import type { TestCaseDraftInput } from '../types';
 
 const input: TestCaseDraftInput = {
@@ -33,6 +37,17 @@ describe('test case draft storage', () => {
     expect(draft.tags).toEqual(['ai', 'smoke']);
     expect(draft.content).toMatchObject({ kind: 'api', method: 'GET' });
     expect(draft.lastRun?.status).toBe('passed');
+  });
+
+  it('creates local session drafts when backend persistence is unavailable', () => {
+    const draft = createLocalTestCaseDraft(input);
+
+    expect(draft.caseId).toMatch(/^local-api-1-/);
+    expect(draft.targetFileId).toBe('api-1');
+    expect(draft.targetFileType).toBe('api');
+    expect(draft.tags).toEqual(['smoke']);
+    expect(draft.content).toMatchObject({ kind: 'api', method: 'GET' });
+    expect(draft.createdAt).toBeDefined();
   });
 
   it('uses the backend draft endpoints', async () => {

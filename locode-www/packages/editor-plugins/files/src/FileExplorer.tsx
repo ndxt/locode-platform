@@ -40,6 +40,8 @@ import { useTranslation } from '@shenbi/i18n';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
 
+export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
+
 export interface FileExplorerProps {
   tree: FSTreeNode[];
   activeFileId: string | undefined;
@@ -47,6 +49,7 @@ export interface FileExplorerProps {
   visibleFileTypes?: readonly FileType[] | undefined;
   emptyText?: string | undefined;
   renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
+  fileOpenTrigger?: FileExplorerOpenTrigger | undefined;
   recycleBin?: FileExplorerRecycleBinProps | undefined;
   dirtyFileIds?: Set<string> | undefined;
   savingFileIds?: Set<string> | undefined;
@@ -58,6 +61,7 @@ export interface FileExplorerProps {
   initialFocusedId?: string | undefined;
   onExpandedIdsChange?: ((expandedIds: string[]) => void) | undefined;
   onFocusedIdChange?: ((focusedId: string | undefined) => void) | undefined;
+  onSelectFile?: ((fileId: string) => void) | undefined;
   onOpenFile: (fileId: string) => void;
   onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
@@ -810,6 +814,7 @@ interface TreeNodeItemProps {
   selectedIds: Set<string>;
   renamingId: string | undefined;
   creating: CreatingState | null;
+  fileOpenTrigger: FileExplorerOpenTrigger;
   onToggleExpand: (id: string) => void;
   onOpenFile: (fileId: string) => void;
   onStartRename: (id: string) => void;
@@ -843,6 +848,7 @@ function TreeNodeItem({
   selectedIds,
   renamingId,
   creating,
+  fileOpenTrigger,
   onToggleExpand,
   onOpenFile,
   onStartRename,
@@ -910,12 +916,16 @@ function TreeNodeItem({
     }
     if (isDir) {
       onToggleExpand(node.id);
-    } else if (!isRecycleFile) {
+    } else if (!isRecycleFile && fileOpenTrigger === 'singleClick') {
       onOpenFile(node.id);
     }
   };
 
   const handleDoubleClick = () => {
+    if (!isDir && !isRecycleFile && fileOpenTrigger === 'doubleClick') {
+      onOpenFile(node.id);
+      return;
+    }
     if (!readOnly && !isRenaming && !isRecycleNode(node)) onStartRename(node.id);
   };
 
@@ -1191,6 +1201,7 @@ function TreeNodeItem({
               selectedIds={selectedIds}
               renamingId={renamingId}
               creating={creating}
+              fileOpenTrigger={fileOpenTrigger}
               onToggleExpand={onToggleExpand}
               onOpenFile={onOpenFile}
               onStartRename={onStartRename}
@@ -1669,6 +1680,7 @@ export function FileExplorer({
   visibleFileTypes,
   emptyText,
   renderNodeMeta,
+  fileOpenTrigger = 'singleClick',
   recycleBin,
   dirtyFileIds,
   savingFileIds,
@@ -1679,6 +1691,7 @@ export function FileExplorer({
   initialFocusedId,
   onExpandedIdsChange,
   onFocusedIdChange,
+  onSelectFile,
   onOpenFile,
   onCreateFile,
   onCreateDirectory,
@@ -1737,35 +1750,23 @@ export function FileExplorer({
     () => (visibleFileTypes?.length ? new Set<FileType>(visibleFileTypes) : undefined),
     [visibleFileTypes],
   );
-  const visibleFilterTypeSet = useMemo(
-    () => {
-      if (!visibleFileTypes?.length) return undefined;
-      const filterTypes: FileExplorerFilterType[] = [];
-      for (const fileType of visibleFileTypes) {
-        if (
-          fileType === 'page' ||
-          fileType === 'mobile' ||
-          fileType === 'api' ||
-          fileType === 'md'
-        ) {
-          filterTypes.push(fileType);
-        }
+  const visibleFilterTypeSet = useMemo(() => {
+    if (!visibleFileTypes?.length) return undefined;
+    const filterTypes: FileExplorerFilterType[] = [];
+    for (const fileType of visibleFileTypes) {
+      if (fileType === 'page' || fileType === 'mobile' || fileType === 'api' || fileType === 'md') {
+        filterTypes.push(fileType);
       }
-      return new Set<FileExplorerFilterType>(filterTypes);
-    },
-    [visibleFileTypes],
-  );
+    }
+    return new Set<FileExplorerFilterType>(filterTypes);
+  }, [visibleFileTypes]);
   const visibleTree = useMemo(
     () => filterHiddenExplorerNodes(tree, visibleFileTypeSet),
     [tree, visibleFileTypeSet],
   );
 
   useEffect(() => {
-    if (
-      filterType !== 'all' &&
-      visibleFilterTypeSet &&
-      !visibleFilterTypeSet.has(filterType)
-    ) {
+    if (filterType !== 'all' && visibleFilterTypeSet && !visibleFilterTypeSet.has(filterType)) {
       setFilterType('all');
     }
   }, [filterType, visibleFilterTypeSet]);
@@ -2118,9 +2119,12 @@ export function FileExplorer({
       }
       setSelectedIds(new Set([node.id]));
       setSelectionAnchorId(node.id);
+      if (explorerKind === 'normal' && node.type !== 'directory') {
+        onSelectFile?.(node.id);
+      }
       return explorerKind === 'normal';
     },
-    [flatVisibleNodes, focusedId, readOnly, selectionAnchorId, selectionKindByNodeId],
+    [flatVisibleNodes, focusedId, onSelectFile, readOnly, selectionAnchorId, selectionKindByNodeId],
   );
 
   const handleContextMenu = useCallback(
@@ -2195,23 +2199,26 @@ export function FileExplorer({
     [parentLookup, readOnly, recycleTargetByNodeId, selectedIds, selectionKindByNodeId],
   );
 
-  const handleRootContextMenu = useCallback((event: React.MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (readOnly) {
-      return;
-    }
-    setSelectedIds(new Set());
-    setSelectionAnchorId(undefined);
-    setContextMenu({
-      open: true,
-      x: event.clientX,
-      y: event.clientY,
-      node: null,
-      targetParentId: null,
-      selectedNodeIds: [],
-    });
-  }, [readOnly]);
+  const handleRootContextMenu = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (readOnly) {
+        return;
+      }
+      setSelectedIds(new Set());
+      setSelectionAnchorId(undefined);
+      setContextMenu({
+        open: true,
+        x: event.clientX,
+        y: event.clientY,
+        node: null,
+        targetParentId: null,
+        selectedNodeIds: [],
+      });
+    },
+    [readOnly],
+  );
   const suppressContextMenu = useCallback((event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -2495,7 +2502,8 @@ export function FileExplorer({
           const explorerKind = getExplorerNodeKind(currentNode);
           if (explorerKind === 'recycle-status') break;
           if (currentNode.type === 'directory') toggleExpand(currentNode.id);
-          else if (explorerKind === 'normal') onOpenFile(currentNode.id);
+          else if (explorerKind === 'normal' && fileOpenTrigger !== 'manual')
+            onOpenFile(currentNode.id);
           break;
         }
         case 'F2': {
@@ -2523,6 +2531,7 @@ export function FileExplorer({
       parentLookup,
       toggleExpand,
       onOpenFile,
+      fileOpenTrigger,
       readOnly,
       startRename,
       selectedIds,
@@ -2938,6 +2947,7 @@ export function FileExplorer({
                 selectedIds={selectedIds}
                 renamingId={renamingId}
                 creating={creating}
+                fileOpenTrigger={fileOpenTrigger}
                 onToggleExpand={toggleExpand}
                 onOpenFile={onOpenFile}
                 onStartRename={startRename}
