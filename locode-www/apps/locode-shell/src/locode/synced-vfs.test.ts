@@ -2039,6 +2039,192 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('appends remote draft orphans when the shared manifest already exists', async () => {
+    const { vfs } = createStatefulBaseVfs();
+    const apiRemoteUpdatedAt = Date.parse('2026-01-10T00:00:00.000Z');
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-09T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'dir-shared',
+          type: 'directory',
+          name: '共享目录',
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [],
+    };
+    const request = vi.fn(
+      async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
+        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+          return options?.method === 'PUT' ? (options.body ?? {}) : { locodeIde: { fileTree } };
+        }
+        if (path === '/app/module/app-1_files') {
+          return {
+            moduleId: 'app-1_files',
+            applicationId: 'app-1',
+            moduleName: '内部文件模块（勿删）',
+            moduleType: 'C',
+            isInToolbar: 'F',
+            moduleConfig: { locodeIde: { fileTree } },
+          };
+        }
+        if (path === '/page/info/draft/module/app-1_files') {
+          return { objList: [] };
+        }
+        if (path === '/dde/info/draft/module/app-1_files') {
+          return {
+            objList: [
+              {
+                optApiId: 'remote-api-orphan',
+                optName: '孤儿接口',
+                lastUpdateTime: '2026-01-10T00:00:00.000Z',
+              },
+            ],
+          };
+        }
+        if (path === '/flow/define/module/app-1_flow/map') {
+          return { objList: [] };
+        }
+        if (
+          path === '/page/info/recycle' ||
+          path === '/dde/info/recycle' ||
+          path === '/flow/define/recycle'
+        ) {
+          return { objList: [], pageDesc: { totalRows: 0 } };
+        }
+        if (path === '/dde/info/draft/remote-api-orphan') {
+          return {
+            optApiId: 'remote-api-orphan',
+            optName: '孤儿接口',
+            dataOptDescJson: createGatewaySchema('孤儿接口'),
+            lastUpdateTime: '2026-01-10T00:00:00.000Z',
+          };
+        }
+        return {};
+      },
+    );
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    const tree = await adapter.listTree('app-1');
+
+    expect(tree).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'dir-shared', type: 'directory' }),
+        expect.objectContaining({
+          id: 'remote-api-orphan',
+          type: 'file',
+          fileType: 'api',
+          name: '孤儿接口',
+        }),
+      ]),
+    );
+    expect(request.mock.calls.map(([path]) => path)).toContain(
+      '/dde/info/draft/module/app-1_files',
+    );
+    expect(request.mock.calls.map(([path]) => path)).toContain('/dde/info/draft/remote-api-orphan');
+    expect(getTableDesignPutFileTree(request)?.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'dir-shared',
+          type: 'directory',
+        }),
+        expect.objectContaining({
+          id: 'remote-api-orphan',
+          remoteId: 'remote-api-orphan',
+          fileType: 'api',
+          parentId: null,
+          lastUpdateTime: '2026-01-10T00:00:00.000Z',
+          remoteUpdatedAt: apiRemoteUpdatedAt,
+        }),
+      ]),
+    );
+  });
+
+  it('does not append manifest tombstoned remote draft orphans', async () => {
+    const { vfs } = createStatefulBaseVfs();
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-11T00:00:00.000Z',
+      nodes: [],
+      tombstones: [
+        {
+          id: 'remote-api-deleted',
+          remoteId: 'remote-api-deleted',
+          fileType: 'api',
+          deletedAt: '2026-01-11T00:00:00.000Z',
+        },
+      ],
+    };
+    const request = vi.fn(
+      async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
+        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+          return options?.method === 'PUT' ? (options.body ?? {}) : { locodeIde: { fileTree } };
+        }
+        if (path === '/app/module/app-1_files') {
+          return {
+            moduleId: 'app-1_files',
+            applicationId: 'app-1',
+            moduleName: '内部文件模块（勿删）',
+            moduleType: 'C',
+            isInToolbar: 'F',
+            moduleConfig: { locodeIde: { fileTree } },
+          };
+        }
+        if (path === '/page/info/draft/module/app-1_files') {
+          return { objList: [] };
+        }
+        if (path === '/dde/info/draft/module/app-1_files') {
+          return {
+            objList: [
+              {
+                optApiId: 'remote-api-deleted',
+                optName: '已删除接口',
+                lastUpdateTime: '2026-01-11T00:00:00.000Z',
+              },
+            ],
+          };
+        }
+        if (path === '/flow/define/module/app-1_flow/map') {
+          return { objList: [] };
+        }
+        if (
+          path === '/page/info/recycle' ||
+          path === '/dde/info/recycle' ||
+          path === '/flow/define/recycle'
+        ) {
+          return { objList: [], pageDesc: { totalRows: 0 } };
+        }
+        if (path === '/dde/info/draft/remote-api-deleted') {
+          throw new Error('tombstoned orphan detail should not be fetched');
+        }
+        return {};
+      },
+    );
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await expect(adapter.listTree('app-1')).resolves.toEqual([]);
+
+    expect(vfs.createFile).not.toHaveBeenCalled();
+    expect(request.mock.calls.map(([path]) => path)).not.toContain(
+      '/dde/info/draft/remote-api-deleted',
+    );
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
+  });
+
   it('does not import recycled remote draft orphans during shared manifest bootstrap', async () => {
     const { vfs } = createStatefulBaseVfs();
     const request = vi.fn(
