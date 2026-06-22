@@ -178,7 +178,7 @@ public class RunOptApiImpl implements RunOptApi {
 
     private String makeBizModelBufId(IOptApiInfo optApiInfo, Map<String, Object> paramsMap) {
         //String dateString = DatetimeOpt.convertTimestampToString(optApiInfo.getRecordDate());
-        String params = JSON.toJSONString(paramsMap, JSONWriter.Feature.MapSortField);
+        String params = JSON.toJSONString(paramsMap, JSONWriter.Feature.SortMapEntriesByKeys);
         String temp = "OptApi:" + optApiInfo.getOptApiId() +
                 ":" + params;
         //.append(dateString);

@@ -369,4 +369,10 @@ export const gatewayCommonNodeProps: ContractProps = [
       setter: 'enum',
     }),
   ),
+  propEntry('retryCount', numberProp('失败重试次数，0表示不重试，默认0', { default: 0 })),
+  propEntry('retryInterval', numberProp('首次重试间隔(毫秒)，默认1000', { default: 1000 })),
+  propEntry(
+    'retryBackoff',
+    numberProp('指数退避系数，重试间隔=retryInterval×系数^次数，默认2', { default: 2 }),
+  ),
 ];

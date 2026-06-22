@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 业务流执行引擎
@@ -457,8 +458,6 @@ public class BizOptFlowImpl implements BizOptFlow {
     private void runOneStepOpt(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
         Date runBeginTime = DatetimeOpt.currentUtilDate();// 获取当期时间
         OptNode bizOptNode = dataOptStep.popCurrentStep();//.getJSONObject("properties");
-        //将后续节点压入栈中
-        dataOptStep.completeOptNode(bizOptNode.getId());
         String optType = bizOptNode.getType();
         BizOperation opt = allOperations.get(optType);
         if (opt == null) {
@@ -467,7 +466,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         ResponseData responseData;
         try {
-            responseData = opt.runOpt(bizModel, bizOptNode, dataOptContext);
+            responseData = runOptWithRetry(opt, bizModel, bizOptNode, dataOptContext);
         } catch (Exception runOptException) {
             //记录异常日志信息
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
@@ -521,6 +520,57 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         //正确返回也要设置运行结果
         bizModel.getOptResult().setStepResponse(bizOptNode.getId(), responseData);
+        // 节点执行完成，将后续节点压入栈中（置于 runOpt 之后：节点真正完成后再推进后继）
+        dataOptStep.completeOptNode(bizOptNode.getId());
+    }
+
+    /**
+     * 包装节点的 runOpt，按节点配置的 retryCount/retryInterval/retryBackoff 做失败重试。
+     * 仅对可重试的瞬时异常（如 IOException）重试；业务/致命错误立即抛出。
+     * 重试耗尽后抛出最后一次异常，交回 runOneStepOpt 原有 catch 逻辑（isExceptionAsError / __last_error 记录）。
+     */
+    private ResponseData runOptWithRetry(BizOperation opt, BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        int attempts = bizOptNode.getRetryCount() + 1;
+        if (attempts <= 1) {
+            return opt.runOpt(bizModel, bizOptNode, dataOptContext);
+        }
+        Exception lastException = null;
+        for (int i = 0; i < attempts; i++) {
+            try {
+                return opt.runOpt(bizModel, bizOptNode, dataOptContext);
+            } catch (Exception e) {
+                lastException = e;
+                if (!isRetryable(e) || i == attempts - 1) {
+                    break;
+                }
+                long wait = calcRetryBackoff(bizOptNode.getRetryInterval(), bizOptNode.getRetryBackoff(), i);
+                if (wait > 0) {
+                    Thread.sleep(wait);
+                }
+            }
+        }
+        throw lastException;
+    }
+
+    /**
+     * 判断异常是否值得重试：仅网络/IO 类瞬时异常重试，业务错误与未知异常不重试。
+     */
+    private static boolean isRetryable(Exception e) {
+        // 文本请求直接抛出的 IOException（连接超时/读超时/连接拒绝等）
+        // 文件下载等场景把 IOException 包装成 ObjectException，解包 cause 判断
+        return (e instanceof IOException || e.getCause() instanceof IOException);
+    }
+
+    /**
+     * 指数退避 + ±20% jitter：重试间隔 = retryInterval × backoff^attempt + random(-20%, +20%)
+     */
+    private static long calcRetryBackoff(long retryInterval, double retryBackoff, int attempt) {
+        long raw = (long) (retryInterval * Math.pow(retryBackoff, attempt));
+        long jitter = (long) (raw * 0.2);
+        if (jitter <= 0) {
+            return raw;
+        }
+        return Math.max(0, raw + ThreadLocalRandom.current().nextLong(-jitter, jitter + 1));
     }
 
     /*
