@@ -2,6 +2,7 @@ package net.locode.platform.dde.model;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
 import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.utils.ConstantValue;
@@ -27,6 +28,19 @@ public class OptNode {
     private final int logLevel;
 
     /**
+     * 失败重试次数，0 表示不重试
+     */
+    private final int retryCount;
+    /**
+     * 首次重试间隔（毫秒）
+     */
+    private final long retryInterval;
+    /**
+     * 指数退避系数，重试间隔 = retryInterval × retryBackoff^i ± jitter
+     */
+    private final double retryBackoff;
+
+    /**
      * 节点的入度， 默认为0，仅用于参数依赖时
      */
     @Setter
@@ -47,6 +61,9 @@ public class OptNode {
         }else {
             this.logLevel = ConstantValue.LOGLEVEL_TYPE_ERROR;
         }
+        this.retryCount = NumberBaseOpt.castObjectToInteger(nodeJson.get("retryCount"), 0);
+        this.retryInterval = NumberBaseOpt.castObjectToLong(nodeJson.get("retryInterval"), 1000L);
+        this.retryBackoff = NumberBaseOpt.castObjectToDouble(nodeJson.get("retryBackoff"), 2.0);
         this.callParams = nodeJson.getJSONObject("callParams");
     }
 }
