@@ -12,6 +12,7 @@ import {
   isPageSchemaFileType,
   type FileType,
   type EditorStateSnapshot,
+  type FSNodeMetadata,
   type FSTreeNode,
   exportPageApiProjectZip,
   buildFSTree,
@@ -97,6 +98,51 @@ function isAgentRuntimeTreePath(path: string | undefined): boolean {
 
 function shouldSuppressFileTreeRefreshForNode(node: { path?: string; name?: string } | undefined) {
   return Boolean(node && (isAgentRuntimeTreePath(node.path) || node.name === '.agent-runtime'));
+}
+
+function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSNodeMetadata[] {
+  const result: FSNodeMetadata[] = [];
+  nodes.forEach((node, index) => {
+    const metadata: FSNodeMetadata = {
+      id: node.id,
+      name: node.name,
+      type: node.type,
+      ...(node.fileType ? { fileType: node.fileType } : {}),
+      parentId,
+      path: node.path,
+      createdAt: node.updatedAt ?? 0,
+      updatedAt: node.updatedAt ?? 0,
+      sortOrder: index * 1000,
+    };
+    result.push(metadata);
+    if (node.children) {
+      result.push(...flattenFsTree(node.children, node.id));
+    }
+  });
+  return result;
+}
+
+function replaceNodeInFlatTree(
+  nodes: FSNodeMetadata[],
+  nextNode: FSNodeMetadata,
+  oldPath?: string | undefined,
+): FSNodeMetadata[] {
+  const pathChanged = Boolean(oldPath && oldPath !== nextNode.path);
+  return nodes.map((node) => {
+    if (node.id === nextNode.id) {
+      return {
+        ...node,
+        ...nextNode,
+      };
+    }
+    if (pathChanged && node.path.startsWith(`${oldPath}/`)) {
+      return {
+        ...node,
+        path: `${nextNode.path}${node.path.slice(oldPath!.length)}`,
+      };
+    }
+    return node;
+  });
 }
 
 function findNodeAncestors(
@@ -322,6 +368,7 @@ export interface WorkspaceHostState {
   handleClearRecycleBin: () => void;
   handleRenameNode: (nodeId: string, newName: string) => void;
   handleMoveNode: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
+  handleCopyNode: (nodeId: string, targetParentId: string | null) => void;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleExportProjectZip: () => Promise<void>;
   handleImportProjectZip: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
@@ -564,6 +611,51 @@ export function useWorkspaceHost({
     });
     return unsubscribe;
   }, [appMode, fileEditor.eventBus, refreshFsTree, refreshRecycleBin]);
+
+  useEffect(() => {
+    if (appMode !== 'shell') {
+      return;
+    }
+    const unsubscribeRenamed = fileEditor.eventBus?.on?.(
+      'fs:nodeRenamed',
+      ({ node, oldPath }: { node: FSNodeMetadata; oldPath?: string | undefined }) => {
+        if (shouldSuppressFileTreeRefreshForNode(node)) {
+          return;
+        }
+        setFsTree((current) =>
+          buildFSTree(replaceNodeInFlatTree(flattenFsTree(current), node, oldPath)),
+        );
+      },
+    );
+    const unsubscribeMoved = fileEditor.eventBus?.on?.(
+      'fs:nodeMoved',
+      ({ node, oldPath }: { node: FSNodeMetadata; oldPath?: string | undefined }) => {
+        if (shouldSuppressFileTreeRefreshForNode(node)) {
+          return;
+        }
+        setFsTree((current) =>
+          buildFSTree(replaceNodeInFlatTree(flattenFsTree(current), node, oldPath)),
+        );
+      },
+    );
+    const unsubscribeCopied = fileEditor.eventBus?.on?.(
+      'fs:nodeCopied',
+      ({ nodes }: { nodes: FSNodeMetadata[] }) => {
+        const visibleCopiedNodes = nodes.filter(
+          (node) => !shouldSuppressFileTreeRefreshForNode(node),
+        );
+        if (visibleCopiedNodes.length === 0) {
+          return;
+        }
+        setFsTree((current) => buildFSTree([...flattenFsTree(current), ...visibleCopiedNodes]));
+      },
+    );
+    return () => {
+      unsubscribeRenamed?.();
+      unsubscribeMoved?.();
+      unsubscribeCopied?.();
+    };
+  }, [appMode, fileEditor.eventBus]);
 
   useEffect(() => {
     const unsubscribe = fileEditor.eventBus?.on?.(
@@ -826,6 +918,34 @@ export function useWorkspaceHost({
           refreshFsTree();
         }
       },
+      renameNode: async (nodeId: string, newName: string) => {
+        await fileEditor.commands.execute('fs.rename', { nodeId, newName });
+      },
+      moveNode: async (
+        nodeId: string,
+        targetParentId: string | null,
+        afterNodeId?: string | null,
+      ) => {
+        await fileEditor.commands.execute('fs.move', {
+          nodeId,
+          newParentId: targetParentId,
+          ...(afterNodeId !== undefined ? { afterNodeId } : {}),
+        });
+      },
+      copyNode: async (
+        nodeId: string,
+        targetParentId: string | null,
+        options?: { newName?: string | undefined },
+      ) => {
+        const result = await fileEditor.commands.execute('fs.copy', {
+          nodeId,
+          targetParentId,
+          ...(options?.newName ? { newName: options.newName } : {}),
+        });
+        return isRecord(result) && isRecord(result.root) && typeof result.root.id === 'string'
+          ? result.root.id
+          : '';
+      },
       ...(vfs.executeFile
         ? {
             executeFile: async (
@@ -1083,6 +1203,13 @@ export function useWorkspaceHost({
   const handleMoveNode = useCallback(
     (nodeId: string, newParentId: string | null, afterNodeId: string | null) => {
       void fileEditor.commands.execute('fs.move', { nodeId, newParentId, afterNodeId });
+    },
+    [fileEditor.commands],
+  );
+
+  const handleCopyNode = useCallback(
+    (nodeId: string, targetParentId: string | null) => {
+      void fileEditor.commands.execute('fs.copy', { nodeId, targetParentId });
     },
     [fileEditor.commands],
   );
@@ -1428,6 +1555,7 @@ export function useWorkspaceHost({
     handleClearRecycleBin,
     handleRenameNode,
     handleMoveNode,
+    handleCopyNode,
     handleImportJSONFile,
     handleExportProjectZip,
     handleImportProjectZip,

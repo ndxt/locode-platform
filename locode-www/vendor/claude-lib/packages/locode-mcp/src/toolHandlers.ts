@@ -1,11 +1,15 @@
 import type { LocodeArtifactService } from './artifactService.js';
-import type { LocodeArtifactInput, LocodeMenuOperation } from './types.js';
+import type { LocodeArtifactInput, LocodeFileOperation, LocodeMenuOperation } from './types.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
+  LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
+  LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
+  LOCODE_FILE_TREE_LIST_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
@@ -54,6 +58,20 @@ export async function executeLocodeArtifactTool(
     }
     return await service.commitMenuStage(parsed.stageId.trim());
   }
+  if (name === LOCODE_FILE_TREE_LIST_TOOL_NAME) return await service.listFileTree();
+  if (name === LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME) {
+    return await service.validateFileOperations(readFileOperations(input));
+  }
+  if (name === LOCODE_FILE_OPERATION_STAGE_TOOL_NAME) {
+    return await service.stageFileOperations(readFileOperations(input));
+  }
+  if (name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.stageId !== 'string' || !parsed.stageId.trim()) {
+      throw new Error('stageId is required.');
+    }
+    return await service.commitFileOperationStage(parsed.stageId.trim());
+  }
   throw new Error(`Unknown Locode tool: ${name}`);
 }
 
@@ -98,6 +116,29 @@ function readMenuOperations(input: unknown): LocodeMenuOperation[] {
             (moduleId): moduleId is string => typeof moduleId === 'string',
           ),
         }
+      : {}),
+  }));
+}
+
+function readFileOperations(input: unknown): LocodeFileOperation[] {
+  const parsed = isRecord(input) ? input : {};
+  if (!Array.isArray(parsed.operations)) return [];
+  return parsed.operations.filter(isRecord).map((operation) => ({
+    action:
+      typeof operation.action === 'string'
+        ? (operation.action as LocodeFileOperation['action'])
+        : ('' as LocodeFileOperation['action']),
+    ...(typeof operation.nodeId === 'string' ? { nodeId: operation.nodeId } : {}),
+    ...(typeof operation.path === 'string' ? { path: operation.path } : {}),
+    ...(typeof operation.newName === 'string' ? { newName: operation.newName } : {}),
+    ...(typeof operation.targetParentId === 'string' || operation.targetParentId === null
+      ? { targetParentId: operation.targetParentId }
+      : {}),
+    ...(typeof operation.targetParentPath === 'string'
+      ? { targetParentPath: operation.targetParentPath }
+      : {}),
+    ...(typeof operation.afterNodeId === 'string' || operation.afterNodeId === null
+      ? { afterNodeId: operation.afterNodeId }
       : {}),
   }));
 }

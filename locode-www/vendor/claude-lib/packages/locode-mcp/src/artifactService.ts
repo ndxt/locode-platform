@@ -29,6 +29,14 @@ import type {
   LocodeArtifactValidationIssue,
   LocodeArtifactValidationResult,
   LocodeCommitResult,
+  LocodeFileOperation,
+  LocodeFileOperationCommitResult,
+  LocodeFileOperationIssue,
+  LocodeFileOperationPreview,
+  LocodeFileOperationStageResult,
+  LocodeFileOperationValidationResult,
+  LocodeFileTreeNode,
+  LocodeFileTreeResult,
   LocodeMenuCommitResult,
   LocodeMenuOperation,
   LocodeMenuStageResult,
@@ -58,6 +66,12 @@ interface StagedArtifact {
   moduleId: string;
   path?: string;
   operation: 'create' | 'update';
+}
+
+interface StagedFileOperationBatch {
+  operations: LocodeFileOperation[];
+  preview: LocodeFileOperationPreview[];
+  plannedIds: Record<number, string[]>;
 }
 
 interface SharedFileTreeDirectoryNode {
@@ -136,6 +150,7 @@ export class LocodeArtifactService {
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
+  private readonly fileOperationStageStore = new Map<string, StagedFileOperationBatch>();
   private readonly menuService: LocodeMenuService;
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
@@ -314,6 +329,81 @@ export class LocodeArtifactService {
 
   async commitMenuStage(stageId: string): Promise<LocodeMenuCommitResult> {
     return await this.menuService.commitStage(stageId);
+  }
+
+  async listFileTree(): Promise<LocodeFileTreeResult> {
+    const application = await this.getApplicationInfo();
+    const storageState = await this.readSharedFileTreeManifest(application);
+    return buildLocodeFileTreeResult(application, storageState.manifest.nodes);
+  }
+
+  async validateFileOperations(
+    operations: LocodeFileOperation[],
+  ): Promise<LocodeFileOperationValidationResult> {
+    const application = await this.getApplicationInfo();
+    const storageState = await this.readSharedFileTreeManifest(application);
+    return validateFileOperationBatch(storageState.manifest.nodes, operations, {});
+  }
+
+  async stageFileOperations(
+    operations: LocodeFileOperation[],
+  ): Promise<LocodeFileOperationStageResult> {
+    const application = await this.getApplicationInfo();
+    const storageState = await this.readSharedFileTreeManifest(application);
+    const plannedIds = planFileOperationCopyIds(storageState.manifest.nodes, operations);
+    const validation = validateFileOperationBatch(
+      storageState.manifest.nodes,
+      operations,
+      plannedIds,
+    );
+    const preview = buildFileOperationPreview(storageState.manifest.nodes, operations, plannedIds);
+    if (!validation.ok) {
+      return { ...validation, preview };
+    }
+    const stageId = createId('locode-file-op-stage');
+    this.fileOperationStageStore.set(stageId, {
+      operations,
+      preview,
+      plannedIds,
+    });
+    return { ...validation, stageId, preview };
+  }
+
+  async commitFileOperationStage(stageId: string): Promise<LocodeFileOperationCommitResult> {
+    const staged = this.fileOperationStageStore.get(stageId);
+    if (!staged) throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
+    const application = await this.getApplicationInfo();
+    await this.ensureInternalModules(application);
+    const storageState = await this.readSharedFileTreeManifest(application);
+    let nodes = [...storageState.manifest.nodes];
+    const committed: LocodeFileOperationPreview[] = [];
+    for (let index = 0; index < staged.operations.length; index += 1) {
+      const operation = staged.operations[index]!;
+      const validation = validateFileOperationBatch(nodes, [operation], {
+        0: staged.plannedIds[index] ?? [],
+      });
+      if (!validation.ok) {
+        const message = validation.issues.map((issue) => issue.message).join('; ');
+        throw new Error(message || `Invalid file operation at index ${index}`);
+      }
+      const result = await this.applyFileOperation(nodes, operation, {
+        application,
+        operationIndex: index,
+        plannedIds: staged.plannedIds[index] ?? [],
+      });
+      nodes = result.nodes;
+      committed.push(result.preview);
+    }
+    await this.writeSharedFileTreeManifest({
+      ...storageState.manifest,
+      nodes: pruneEmptyDirectories(nodes),
+      updatedAt: new Date().toISOString(),
+      ...(firstString(application.raw, ['lastUpdator', 'creator'])
+        ? { updatedBy: firstString(application.raw, ['lastUpdator', 'creator']) }
+        : {}),
+    });
+    this.fileOperationStageStore.delete(stageId);
+    return { stageId, committed };
   }
 
   async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {
@@ -517,6 +607,148 @@ export class LocodeArtifactService {
     return await this.client.request(`/flow/define/publish/${artifact.fileId}`, {
       method: 'POST',
     });
+  }
+
+  private async applyFileOperation(
+    nodes: SharedFileTreeNode[],
+    operation: LocodeFileOperation,
+    options: {
+      application: LocodeApplicationInfo;
+      operationIndex: number;
+      plannedIds: string[];
+    },
+  ): Promise<{ nodes: SharedFileTreeNode[]; preview: LocodeFileOperationPreview }> {
+    const now = Date.now();
+    const source = resolveFileOperationNode(nodes, operation);
+    if (!source) {
+      throw new Error(`File tree node not found for operation ${options.operationIndex}`);
+    }
+    if (operation.action === 'rename') {
+      const newName = normalizeString(operation.newName);
+      if (!newName) throw new Error('newName is required for rename.');
+      if (source.type === 'file') {
+        await this.syncCopiedOrRenamedFileDraft(
+          source,
+          newName,
+          source.remoteId,
+          options.application,
+          'update',
+        );
+      }
+      const nextNodes = nodes.map((node) =>
+        node.id === source.id
+          ? {
+              ...node,
+              name: newName,
+              updatedAt: now,
+            }
+          : node,
+      );
+      return {
+        nodes: nextNodes,
+        preview: {
+          operationIndex: options.operationIndex,
+          action: 'rename',
+          nodeId: source.id,
+          nodeName: source.name,
+          newName,
+        },
+      };
+    }
+
+    if (operation.action === 'move') {
+      const targetParent = resolveFileOperationTargetParent(nodes, operation);
+      const nextNodes = nodes.map((node) =>
+        node.id === source.id
+          ? {
+              ...node,
+              parentId: targetParent?.id ?? null,
+              updatedAt: now,
+            }
+          : node,
+      );
+      return {
+        nodes: nextNodes,
+        preview: {
+          operationIndex: options.operationIndex,
+          action: 'move',
+          nodeId: source.id,
+          nodeName: source.name,
+          targetParentId: targetParent?.id ?? null,
+          targetParentPath: targetParent ? buildSharedNodePath(targetParent, nodes) : '/',
+        },
+      };
+    }
+
+    const targetParent = resolveFileOperationTargetParent(nodes, operation);
+    const copiedNodes = copySharedNodeSubtree(nodes, source, targetParent?.id ?? null, {
+      now,
+      plannedIds: options.plannedIds,
+      newName: normalizeString(operation.newName),
+    });
+    for (const copiedNode of copiedNodes) {
+      if (copiedNode.type !== 'file') continue;
+      const sourceNode = nodes.find((node) => node.id === copiedNode.sourceId);
+      if (!sourceNode || sourceNode.type !== 'file') continue;
+      await this.syncCopiedOrRenamedFileDraft(
+        sourceNode,
+        copiedNode.name,
+        copiedNode.remoteId,
+        options.application,
+        'create',
+      );
+    }
+    const nextNodes = [
+      ...nodes,
+      ...copiedNodes.map((copiedNode) => {
+        const { sourceId, ...node } = copiedNode;
+        void sourceId;
+        return node;
+      }),
+    ];
+    return {
+      nodes: nextNodes,
+      preview: {
+        operationIndex: options.operationIndex,
+        action: 'copy',
+        nodeId: source.id,
+        nodeName: source.name,
+        targetParentId: targetParent?.id ?? null,
+        targetParentPath: targetParent ? buildSharedNodePath(targetParent, nodes) : '/',
+        newName: copiedNodes[0]?.name,
+        createdNodeIds: copiedNodes.map((node) => node.id),
+      },
+    };
+  }
+
+  private async syncCopiedOrRenamedFileDraft(
+    source: SharedFileTreeFileNode,
+    name: string,
+    remoteId: string,
+    application: LocodeApplicationInfo,
+    operation: 'create' | 'update',
+  ): Promise<void> {
+    const read = await this.readFile({ fileId: source.remoteId, fileType: source.fileType });
+    const content = normalizeCopiedFileOperationContent(
+      read.content,
+      source.fileType,
+      remoteId,
+      name,
+    );
+    const staged: StagedArtifact = {
+      input: {
+        fileType: source.fileType,
+        fileId: remoteId,
+        name,
+        content,
+      },
+      fileId: remoteId,
+      name,
+      moduleId: storageModuleId(this.applicationId, source.fileType),
+      operation,
+    };
+    await this.writeArtifact(staged, application);
+    await this.publishArtifact(staged);
   }
 
   private async syncSharedFileTreeManifest(
@@ -1341,4 +1573,394 @@ function stageSummary(
 
 function createShortId(): string {
   return Math.random().toString(16).slice(2, 10).padEnd(8, '0').slice(0, 8);
+}
+
+function buildLocodeFileTreeResult(
+  application: LocodeApplicationInfo,
+  nodes: SharedFileTreeNode[],
+): LocodeFileTreeResult {
+  const flatNodes = nodes.map((node) => sharedNodeToFileTreeNode(node, nodes));
+  const byParent = new Map<string | null, LocodeFileTreeNode[]>();
+  for (const node of flatNodes) {
+    const parentId = node.parentId ?? null;
+    if (!byParent.has(parentId)) byParent.set(parentId, []);
+    byParent.get(parentId)!.push({ ...node, children: node.type === 'directory' ? [] : undefined });
+  }
+  for (const children of byParent.values()) {
+    children.sort((left, right) =>
+      left.type === right.type
+        ? left.name.localeCompare(right.name)
+        : left.type === 'directory'
+          ? -1
+          : 1,
+    );
+  }
+  const attach = (node: LocodeFileTreeNode): LocodeFileTreeNode => {
+    if (node.type !== 'directory') return node;
+    return {
+      ...node,
+      children: (byParent.get(node.id) ?? []).map(attach),
+    };
+  };
+  return {
+    application,
+    nodes: (byParent.get(null) ?? []).map(attach),
+    flatNodes,
+  };
+}
+
+function sharedNodeToFileTreeNode(
+  node: SharedFileTreeNode,
+  nodes: SharedFileTreeNode[],
+): LocodeFileTreeNode {
+  return {
+    id: node.id,
+    type: node.type,
+    name: node.name,
+    parentId: node.parentId,
+    path: buildSharedNodePath(node, nodes),
+    ...(node.type === 'file'
+      ? {
+          fileType: node.fileType,
+          remoteId: node.remoteId,
+        }
+      : {}),
+  };
+}
+
+function buildSharedNodePath(node: SharedFileTreeNode, nodes: SharedFileTreeNode[]): string {
+  const directories = new Map(
+    nodes
+      .filter((item): item is SharedFileTreeDirectoryNode => item.type === 'directory')
+      .map((item) => [item.id, item]),
+  );
+  const parts = [...directoryNamesFor(node.parentId, directories)];
+  if (node.type === 'file') {
+    parts.push(artifactFileName(node.name, node.fileType));
+  } else {
+    parts.push(node.name);
+  }
+  return `/${parts.filter(Boolean).join('/')}`;
+}
+
+function validateFileOperationBatch(
+  nodes: SharedFileTreeNode[],
+  operations: LocodeFileOperation[],
+  plannedIds: Record<number, string[]>,
+): LocodeFileOperationValidationResult {
+  const issues: LocodeFileOperationIssue[] = [];
+  if (operations.length === 0) {
+    issues.push({ operationIndex: 0, severity: 'error', message: 'operations is required.' });
+  }
+  operations.forEach((operation, index) => {
+    if (!['rename', 'move', 'copy'].includes(operation.action)) {
+      issues.push({ operationIndex: index, severity: 'error', message: 'Unsupported action.' });
+      return;
+    }
+    const source = resolveFileOperationNode(nodes, operation);
+    if (!source) {
+      issues.push({ operationIndex: index, severity: 'error', message: 'Source node not found.' });
+      return;
+    }
+    if (operation.action === 'rename') {
+      const newName = normalizeString(operation.newName);
+      if (!newName) {
+        issues.push({ operationIndex: index, severity: 'error', message: 'newName is required.' });
+      } else if (hasSiblingName(nodes, source.parentId, newName, source.id)) {
+        issues.push({
+          operationIndex: index,
+          severity: 'error',
+          message: `Sibling name already exists: ${newName}`,
+        });
+      }
+      return;
+    }
+    const targetIssue = getFileOperationTargetIssue(nodes, operation);
+    if (targetIssue) {
+      issues.push({ operationIndex: index, severity: 'error', message: targetIssue });
+      return;
+    }
+    const targetParent = resolveFileOperationTargetParent(nodes, operation);
+    const targetParentId = targetParent?.id ?? null;
+    if (
+      source.type === 'directory' &&
+      isSharedNodeSelfOrDescendant(nodes, targetParentId, source.id)
+    ) {
+      issues.push({
+        operationIndex: index,
+        severity: 'error',
+        message: 'Cannot move or copy a directory into itself or its descendants.',
+      });
+    }
+    if (
+      operation.action === 'move' &&
+      hasSiblingName(nodes, targetParentId, source.name, source.id)
+    ) {
+      issues.push({
+        operationIndex: index,
+        severity: 'error',
+        message: `Target directory already contains ${source.name}.`,
+      });
+    }
+    if (operation.action === 'copy') {
+      const newName = normalizeString(operation.newName);
+      if (newName && hasSiblingName(nodes, targetParentId, newName)) {
+        issues.push({
+          operationIndex: index,
+          severity: 'error',
+          message: `Target directory already contains ${newName}.`,
+        });
+      }
+      const subtree = collectSharedSubtree(nodes, source.id);
+      if (
+        (plannedIds[index] ?? []).length > 0 &&
+        (plannedIds[index] ?? []).length !== subtree.length
+      ) {
+        issues.push({
+          operationIndex: index,
+          severity: 'error',
+          message: 'Planned copy id count does not match subtree size.',
+        });
+      }
+    }
+  });
+  return { ok: !issues.some((issue) => issue.severity === 'error'), issues };
+}
+
+function buildFileOperationPreview(
+  nodes: SharedFileTreeNode[],
+  operations: LocodeFileOperation[],
+  plannedIds: Record<number, string[]>,
+): LocodeFileOperationPreview[] {
+  return operations.flatMap((operation, index) => {
+    const source = resolveFileOperationNode(nodes, operation);
+    if (!source) return [];
+    const targetParent = resolveFileOperationTargetParent(nodes, operation);
+    return [
+      {
+        operationIndex: index,
+        action: operation.action,
+        nodeId: source.id,
+        nodeName: source.name,
+        ...(operation.action !== 'rename'
+          ? {
+              targetParentId: targetParent?.id ?? null,
+              targetParentPath: targetParent ? buildSharedNodePath(targetParent, nodes) : '/',
+            }
+          : {}),
+        ...(normalizeString(operation.newName)
+          ? { newName: normalizeString(operation.newName) }
+          : {}),
+        ...(operation.action === 'copy' ? { createdNodeIds: plannedIds[index] ?? [] } : {}),
+      },
+    ];
+  });
+}
+
+function planFileOperationCopyIds(
+  nodes: SharedFileTreeNode[],
+  operations: LocodeFileOperation[],
+): Record<number, string[]> {
+  const usedIds = new Set(nodes.map((node) => node.id));
+  const result: Record<number, string[]> = {};
+  operations.forEach((operation, index) => {
+    if (operation.action !== 'copy') return;
+    const source = resolveFileOperationNode(nodes, operation);
+    if (!source) return;
+    const ids: string[] = [];
+    const subtreeLength = collectSharedSubtree(nodes, source.id).length;
+    for (let copiedIndex = 0; copiedIndex < subtreeLength; copiedIndex += 1) {
+      let id = createShortId();
+      while (usedIds.has(id)) id = createShortId();
+      usedIds.add(id);
+      ids.push(id);
+    }
+    result[index] = ids;
+  });
+  return result;
+}
+
+function resolveFileOperationNode(
+  nodes: SharedFileTreeNode[],
+  operation: LocodeFileOperation,
+): SharedFileTreeNode | undefined {
+  const nodeId = normalizeString(operation.nodeId);
+  if (nodeId)
+    return nodes.find(
+      (node) => node.id === nodeId || (node.type === 'file' && node.remoteId === nodeId),
+    );
+  const path = normalizeFileOperationPath(operation.path);
+  if (!path) return undefined;
+  return nodes.find(
+    (node) => normalizeFileOperationPath(buildSharedNodePath(node, nodes)) === path,
+  );
+}
+
+function resolveFileOperationTargetParent(
+  nodes: SharedFileTreeNode[],
+  operation: LocodeFileOperation,
+): SharedFileTreeDirectoryNode | undefined {
+  if (operation.targetParentId === null) return undefined;
+  const targetParentId = normalizeString(operation.targetParentId);
+  if (targetParentId) {
+    return nodes.find(
+      (node): node is SharedFileTreeDirectoryNode =>
+        node.type === 'directory' && node.id === targetParentId,
+    );
+  }
+  const targetParentPath = normalizeFileOperationPath(operation.targetParentPath);
+  if (!targetParentPath || targetParentPath === '/') return undefined;
+  return nodes.find(
+    (node): node is SharedFileTreeDirectoryNode =>
+      node.type === 'directory' &&
+      normalizeFileOperationPath(buildSharedNodePath(node, nodes)) === targetParentPath,
+  );
+}
+
+function getFileOperationTargetIssue(
+  nodes: SharedFileTreeNode[],
+  operation: LocodeFileOperation,
+): string | undefined {
+  const targetParentId = normalizeString(operation.targetParentId);
+  if (targetParentId) {
+    const target = nodes.find((node) => node.id === targetParentId);
+    if (!target) return `Target parent not found: ${targetParentId}`;
+    if (target.type !== 'directory') return `Target parent is not a directory: ${targetParentId}`;
+    return undefined;
+  }
+  const targetParentPath = normalizeFileOperationPath(operation.targetParentPath);
+  if (targetParentPath && targetParentPath !== '/') {
+    const target = nodes.find(
+      (node) => normalizeFileOperationPath(buildSharedNodePath(node, nodes)) === targetParentPath,
+    );
+    if (!target) return `Target parent path not found: ${targetParentPath}`;
+    if (target.type !== 'directory')
+      return `Target parent path is not a directory: ${targetParentPath}`;
+  }
+  return undefined;
+}
+
+function normalizeFileOperationPath(path: string | undefined): string | undefined {
+  const normalized = normalizeString(path)
+    ?.replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '');
+  if (!normalized) return path === '/' ? '/' : undefined;
+  return `/${normalized}`;
+}
+
+function hasSiblingName(
+  nodes: SharedFileTreeNode[],
+  parentId: string | null,
+  name: string,
+  excludeNodeId?: string,
+): boolean {
+  return nodes.some(
+    (node) => node.parentId === parentId && node.id !== excludeNodeId && node.name === name,
+  );
+}
+
+function isSharedNodeSelfOrDescendant(
+  nodes: SharedFileTreeNode[],
+  candidateId: string | null,
+  sourceId: string,
+): boolean {
+  let cursor = candidateId;
+  while (cursor) {
+    if (cursor === sourceId) return true;
+    cursor = nodes.find((node) => node.id === cursor)?.parentId ?? null;
+  }
+  return false;
+}
+
+function collectSharedSubtree(nodes: SharedFileTreeNode[], rootId: string): SharedFileTreeNode[] {
+  const result: SharedFileTreeNode[] = [];
+  const collect = (nodeId: string) => {
+    const node = nodes.find((item) => item.id === nodeId);
+    if (!node) return;
+    result.push(node);
+    for (const child of nodes.filter((item) => item.parentId === nodeId)) {
+      collect(child.id);
+    }
+  };
+  collect(rootId);
+  return result;
+}
+
+type CopiedSharedFileTreeNode = SharedFileTreeNode & { sourceId: string };
+
+function copySharedNodeSubtree(
+  nodes: SharedFileTreeNode[],
+  source: SharedFileTreeNode,
+  targetParentId: string | null,
+  options: {
+    now: number;
+    plannedIds: string[];
+    newName?: string;
+  },
+): CopiedSharedFileTreeNode[] {
+  const sourceNodes = collectSharedSubtree(nodes, source.id);
+  const idMap = new Map<string, string>();
+  sourceNodes.forEach((node, index) => {
+    idMap.set(node.id, options.plannedIds[index] ?? createShortId());
+  });
+  const siblingNames = new Set(
+    nodes.filter((node) => node.parentId === targetParentId).map((node) => node.name),
+  );
+  const rootName = options.newName ?? getFileOperationCopyName(source.name, siblingNames);
+  return sourceNodes.map((node): CopiedSharedFileTreeNode => {
+    const isRoot = node.id === source.id;
+    const id = idMap.get(node.id)!;
+    const parentId = isRoot ? targetParentId : (idMap.get(node.parentId ?? '') ?? targetParentId);
+    const name = isRoot ? rootName : node.name;
+    if (node.type === 'directory') {
+      return {
+        id,
+        sourceId: node.id,
+        type: 'directory',
+        name,
+        parentId,
+        createdAt: options.now,
+        updatedAt: options.now,
+        ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
+      };
+    }
+    return {
+      id,
+      sourceId: node.id,
+      type: 'file',
+      fileType: node.fileType,
+      name,
+      parentId,
+      remoteId: id,
+      remoteModuleId: node.remoteModuleId,
+      createdAt: options.now,
+      updatedAt: options.now,
+      ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
+    };
+  });
+}
+
+function getFileOperationCopyName(baseName: string, siblingNames: Set<string>): string {
+  const first = `${baseName} 副本`;
+  if (!siblingNames.has(first)) return first;
+  for (let index = 2; ; index += 1) {
+    const candidate = `${first} ${index}`;
+    if (!siblingNames.has(candidate)) return candidate;
+  }
+}
+
+function normalizeCopiedFileOperationContent(
+  content: Record<string, unknown>,
+  fileType: LocodeArtifactType,
+  id: string,
+  name: string,
+): Record<string, unknown> {
+  const next = JSON.parse(JSON.stringify(content)) as Record<string, unknown>;
+  next.id = id;
+  next.name = name;
+  if (fileType === 'flow') {
+    const attrs = isRecord(next.attrs) ? next.attrs : {};
+    next.attrs = { ...attrs, flowName: name };
+  }
+  return next;
 }

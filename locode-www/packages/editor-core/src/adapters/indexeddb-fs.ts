@@ -1,6 +1,8 @@
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
 import type {
+  CopyNodeOptions,
+  CopyNodeResult,
   CreateDirectoryOptions,
   CreateFileOptions,
   VirtualFileSystemAdapter,
@@ -14,6 +16,90 @@ function generateId(): string {
   const timePart = Date.now().toString(36);
   const randomPart = Math.random().toString(36).slice(2, 8);
   return `${timePart}${randomPart}`;
+}
+
+function cloneJsonValue<T>(value: T): T {
+  if (typeof structuredClone === 'function') {
+    return structuredClone(value);
+  }
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeCopiedFileContent(
+  content: FileContent | undefined,
+  node: FSNodeMetadata,
+): FileContent | undefined {
+  if (!isPlainRecord(content)) {
+    return content;
+  }
+  const nextContent = cloneJsonValue(content);
+  nextContent.id = node.id;
+  nextContent.name = node.name;
+  if (node.fileType === 'flow' && isPlainRecord(nextContent.attrs)) {
+    nextContent.attrs = {
+      ...nextContent.attrs,
+      flowName: node.name,
+    };
+  }
+  return nextContent;
+}
+
+function getNodePathSegment(node: Pick<FSNodeMetadata, 'type' | 'fileType'>, name: string): string {
+  if (node.type === 'file' && node.fileType) {
+    return `${name}${EXTENSIONS[node.fileType] ?? EXTENSIONS.page}`;
+  }
+  return name;
+}
+
+function getCopyName(baseName: string, siblingNames: Set<string>): string {
+  const first = `${baseName} 副本`;
+  if (!siblingNames.has(first)) {
+    return first;
+  }
+  for (let index = 2; ; index += 1) {
+    const candidate = `${first} ${index}`;
+    if (!siblingNames.has(candidate)) {
+      return candidate;
+    }
+  }
+}
+
+function idMapHasValue(map: Map<string, string>, value: string): boolean {
+  for (const existingValue of map.values()) {
+    if (existingValue === value) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function collectNodeSubtree(nodes: FSNodeMetadata[], rootId: string): FSNodeMetadata[] {
+  const result: FSNodeMetadata[] = [];
+  const collect = (parentId: string) => {
+    const node = nodes.find((candidate) => candidate.id === parentId);
+    if (!node) {
+      return;
+    }
+    result.push(node);
+    const children = nodes
+      .filter((candidate) => candidate.parentId === parentId)
+      .sort((left, right) => {
+        const leftOrder = left.sortOrder ?? 0;
+        const rightOrder = right.sortOrder ?? 0;
+        return leftOrder === rightOrder
+          ? left.name.localeCompare(right.name)
+          : leftOrder - rightOrder;
+      });
+    for (const child of children) {
+      collect(child.id);
+    }
+  };
+  collect(rootId);
+  return result;
 }
 
 function dbName(projectId: string): string {
@@ -550,6 +636,132 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     });
 
     return node;
+  }
+
+  async copy(
+    projectId: string,
+    nodeId: string,
+    targetParentId: string | null,
+    options?: CopyNodeOptions,
+  ): Promise<CopyNodeResult> {
+    const db = await this.getDB(projectId);
+    const allNodes = await this.listTree(projectId);
+    const sourceNode = allNodes.find((node) => node.id === nodeId);
+    if (!sourceNode) {
+      throw new Error(`Node not found: ${nodeId}`);
+    }
+
+    let targetParentPath = '';
+    if (targetParentId !== null) {
+      const targetParent = allNodes.find((node) => node.id === targetParentId);
+      if (!targetParent) {
+        throw new Error(`Target parent not found: ${targetParentId}`);
+      }
+      if (targetParent.type !== 'directory') {
+        throw new Error(`Target parent is not a directory: ${targetParentId}`);
+      }
+      targetParentPath = targetParent.path;
+    }
+
+    if (sourceNode.type === 'directory' && targetParentId !== null) {
+      let cursor: string | null = targetParentId;
+      while (cursor !== null) {
+        if (cursor === nodeId) {
+          throw new Error('Cannot copy a directory into its own descendant');
+        }
+        const cursorNode = allNodes.find((node) => node.id === cursor);
+        cursor = cursorNode?.parentId ?? null;
+      }
+    }
+
+    const sourceNodes = collectNodeSubtree(allNodes, nodeId);
+    const existingIds = new Set(allNodes.map((node) => node.id));
+    const idMap = new Map<string, string>();
+    for (const source of sourceNodes) {
+      let copiedId = generateId();
+      while (existingIds.has(copiedId) || idMapHasValue(idMap, copiedId)) {
+        copiedId = generateId();
+      }
+      idMap.set(source.id, copiedId);
+    }
+
+    const siblingNames = new Set(
+      allNodes
+        .filter((node) => node.parentId === targetParentId && node.id !== sourceNode.id)
+        .map((node) => node.name),
+    );
+    const requestedName = options?.newName?.trim();
+    const copiedRootName = requestedName || getCopyName(sourceNode.name, siblingNames);
+    if (requestedName && siblingNames.has(requestedName)) {
+      throw new Error(`Target already contains a node named ${requestedName}`);
+    }
+
+    const contentRecords = await tx<{ fileId: string; content: FileContent }[]>(
+      db,
+      'fs_content',
+      'readonly',
+      (transaction) =>
+        getAll<{ fileId: string; content: FileContent }>(transaction.objectStore('fs_content')),
+    );
+    const contentByFileId = new Map(
+      contentRecords.map((record) => [record.fileId, record.content]),
+    );
+    const now = Date.now();
+    const copiedNodes: FSNodeMetadata[] = [];
+    const copiedNodeBySourceId = new Map<string, FSNodeMetadata>();
+
+    for (const source of sourceNodes) {
+      const isRoot = source.id === nodeId;
+      const copiedParentId = isRoot
+        ? targetParentId
+        : (idMap.get(source.parentId ?? '') ?? targetParentId);
+      const copiedName = isRoot ? copiedRootName : source.name;
+      const parentPath = isRoot
+        ? targetParentPath
+        : (copiedNodeBySourceId.get(source.parentId ?? '')?.path ?? targetParentPath);
+      const copiedNode: FSNodeMetadata = {
+        ...source,
+        id: idMap.get(source.id)!,
+        name: copiedName,
+        parentId: copiedParentId,
+        path: `${parentPath}/${getNodePathSegment(source, copiedName)}`,
+        createdAt: now,
+        updatedAt: now,
+      };
+      copiedNodes.push(copiedNode);
+      copiedNodeBySourceId.set(source.id, copiedNode);
+    }
+
+    const transaction = db.transaction(['fs_nodes', 'fs_content'], 'readwrite');
+    const nodeStore = transaction.objectStore('fs_nodes');
+    const contentStore = transaction.objectStore('fs_content');
+    for (const copiedNode of copiedNodes) {
+      nodeStore.put(copiedNode);
+      if (copiedNode.type === 'file') {
+        const source = sourceNodes.find((candidate) => idMap.get(candidate.id) === copiedNode.id);
+        const sourceContent = source ? contentByFileId.get(source.id) : undefined;
+        const copiedContent = normalizeCopiedFileContent(sourceContent, copiedNode);
+        if (copiedContent !== undefined) {
+          contentStore.put({
+            fileId: copiedNode.id,
+            content: copiedContent,
+            updatedAt: now,
+          });
+        }
+      }
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error('IndexedDB copy transaction aborted'));
+    });
+
+    return {
+      root: copiedNodes[0]!,
+      nodes: copiedNodes,
+    };
   }
 
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {

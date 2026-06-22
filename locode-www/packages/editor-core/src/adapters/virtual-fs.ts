@@ -8,6 +8,15 @@ export interface CreateDirectoryOptions {
   id?: string | undefined;
 }
 
+export interface CopyNodeOptions {
+  newName?: string | undefined;
+}
+
+export interface CopyNodeResult {
+  root: FSNodeMetadata;
+  nodes: FSNodeMetadata[];
+}
+
 export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
 
 export interface RecycleFileTarget {
@@ -57,6 +66,12 @@ export interface VirtualFileSystemAdapter {
     newParentId: string | null,
     afterNodeId?: string | null,
   ): Promise<FSNodeMetadata>;
+  copy?(
+    projectId: string,
+    nodeId: string,
+    targetParentId: string | null,
+    options?: CopyNodeOptions,
+  ): Promise<CopyNodeResult>;
 
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;

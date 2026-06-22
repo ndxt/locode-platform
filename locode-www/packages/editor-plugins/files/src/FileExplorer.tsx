@@ -19,6 +19,8 @@ import {
   BookOpen,
   FilePlus,
   FileUp,
+  FolderInput,
+  Copy,
   Plug,
   Filter,
   Check,
@@ -63,6 +65,7 @@ export interface FileExplorerProps {
     | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
     | undefined;
   onMoveNode?: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
+  onCopyNode?: (nodeId: string, targetParentId: string | null) => void;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
 }
@@ -153,11 +156,7 @@ function RecycleBinIcon({
         strokeWidth="1.35"
         strokeLinejoin="round"
       />
-      <path
-        d="M8.2 7.2h7.6l-.68 11.55H8.88L8.2 7.2Z"
-        fill="#eff6ff"
-        opacity="0.72"
-      />
+      <path d="M8.2 7.2h7.6l-.68 11.55H8.88L8.2 7.2Z" fill="#eff6ff" opacity="0.72" />
       <path
         d="m10.22 10.9 1.02-1.78 1.05 1.78"
         stroke="#16a34a"
@@ -213,6 +212,19 @@ interface CreatingState {
   parentId: string | null;
   type: 'file' | 'directory';
   fileType?: FileType | undefined;
+}
+
+interface DirectoryActionState {
+  mode: 'move' | 'copy';
+  nodeId: string;
+  nodeName: string;
+  selectedParentId: string | null;
+}
+
+interface DirectoryPickerOption {
+  id: string | null;
+  name: string;
+  depth: number;
 }
 
 type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'md';
@@ -1194,6 +1206,166 @@ interface ContextMenuState {
   selectedRecycleTargets?: RecycleFileTarget[] | undefined;
 }
 
+function DirectoryPickerDialog({
+  mode,
+  sourceName,
+  options,
+  selectedParentId,
+  onSelect,
+  onConfirm,
+  onCancel,
+}: {
+  mode: 'move' | 'copy';
+  sourceName: string;
+  options: DirectoryPickerOption[];
+  selectedParentId: string | null;
+  onSelect: (parentId: string | null) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation('pluginFiles');
+  const title = mode === 'move' ? t('dialog.moveTitle') : t('dialog.copyTitle');
+  return (
+    <div
+      role="presentation"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 90,
+        background: 'rgba(15,23,42,0.28)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onCancel();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        style={{
+          width: 360,
+          maxWidth: 'calc(100vw - 32px)',
+          maxHeight: 'calc(100vh - 72px)',
+          borderRadius: 6,
+          border: '1px solid var(--color-border-ide)',
+          background: 'var(--color-bg-panel)',
+          boxShadow: '0 18px 48px rgba(15,23,42,0.28)',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <div
+          style={{
+            padding: '12px 14px 8px',
+            borderBottom: '1px solid var(--color-border-ide)',
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+            {title}
+          </div>
+          <div
+            title={sourceName}
+            style={{
+              marginTop: 4,
+              fontSize: 12,
+              color: 'var(--color-text-secondary)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {sourceName}
+          </div>
+        </div>
+        <div style={{ padding: 8, overflow: 'auto' }}>
+          {options.map((option) => {
+            const selected = option.id === selectedParentId;
+            return (
+              <button
+                key={option.id ?? '__root__'}
+                type="button"
+                onClick={() => onSelect(option.id)}
+                style={{
+                  width: '100%',
+                  minHeight: 28,
+                  padding: `4px 8px 4px ${8 + option.depth * 16}px`,
+                  border: 0,
+                  borderRadius: 4,
+                  background: selected ? 'var(--color-hover-bg)' : 'transparent',
+                  color: selected ? 'var(--color-primary)' : 'var(--color-text-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 12,
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                }}
+              >
+                <Folder size={14} style={{ flex: '0 0 auto' }} />
+                <span
+                  style={{
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {option.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div
+          style={{
+            padding: 10,
+            borderTop: '1px solid var(--color-border-ide)',
+            display: 'flex',
+            justifyContent: 'flex-end',
+            gap: 8,
+          }}
+        >
+          <button
+            type="button"
+            onClick={onCancel}
+            style={{
+              height: 28,
+              padding: '0 12px',
+              borderRadius: 4,
+              border: '1px solid var(--color-border-ide)',
+              background: 'var(--color-bg-panel)',
+              color: 'var(--color-text-primary)',
+              fontSize: 12,
+            }}
+          >
+            {t('dialog.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            style={{
+              height: 28,
+              padding: '0 12px',
+              borderRadius: 4,
+              border: '1px solid var(--color-primary)',
+              background: 'var(--color-primary)',
+              color: '#fff',
+              fontSize: 12,
+            }}
+          >
+            {t('dialog.confirm')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Toolbar icon button ──────────────────────────────────────────────────────
 
 function ToolbarBtn({
@@ -1237,6 +1409,9 @@ function ContextMenuPanel({
   closeContextMenu,
   startCreating,
   startRename,
+  openDirectoryAction,
+  canMoveNode,
+  canCopyNode,
   handleDeleteNodes,
   handleRestoreRecycleNodes,
   handleRefreshRecycleBin,
@@ -1250,6 +1425,9 @@ function ContextMenuPanel({
     fileType?: FileType | undefined,
   ) => void;
   startRename: (id: string) => void;
+  openDirectoryAction: (mode: 'move' | 'copy', node: ExplorerTreeNode) => void;
+  canMoveNode: boolean;
+  canCopyNode: boolean;
   handleDeleteNodes: (ids: string[]) => void;
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
@@ -1397,15 +1575,39 @@ function ContextMenuPanel({
         <>
           <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
           {contextMenu.selectedNodeIds.length <= 1 && (
-            <MenuItemBtn
-              onClick={() => {
-                closeContextMenu();
-                startRename(contextMenu.node!.id);
-              }}
-            >
-              <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
-              <span>{t('menu.rename')}</span>
-            </MenuItemBtn>
+            <>
+              <MenuItemBtn
+                onClick={() => {
+                  closeContextMenu();
+                  startRename(contextMenu.node!.id);
+                }}
+              >
+                <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                <span>{t('menu.rename')}</span>
+              </MenuItemBtn>
+              {canMoveNode && (
+                <MenuItemBtn
+                  onClick={() => {
+                    closeContextMenu();
+                    openDirectoryAction('move', contextMenu.node!);
+                  }}
+                >
+                  <FolderInput size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                  <span>{t('menu.moveTo')}</span>
+                </MenuItemBtn>
+              )}
+              {canCopyNode && (
+                <MenuItemBtn
+                  onClick={() => {
+                    closeContextMenu();
+                    openDirectoryAction('copy', contextMenu.node!);
+                  }}
+                >
+                  <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                  <span>{t('menu.copyTo')}</span>
+                </MenuItemBtn>
+              )}
+            </>
           )}
           <MenuItemBtn
             danger
@@ -1451,6 +1653,7 @@ export function FileExplorer({
   onExportProject,
   onImportProject,
   onMoveNode,
+  onCopyNode,
   confirmDelete,
   dialogPortal,
 }: FileExplorerProps) {
@@ -1471,6 +1674,7 @@ export function FileExplorer({
     targetParentId: null,
     selectedNodeIds: [],
   });
+  const [directoryAction, setDirectoryAction] = useState<DirectoryActionState | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   const autoExpandTimerRef = useRef<number | undefined>(undefined);
@@ -1655,6 +1859,57 @@ export function FileExplorer({
     walk(displayTree);
     return map;
   }, [displayTree]);
+
+  const rawParentLookup = useMemo(() => {
+    const map = new Map<string, string | null>();
+    const walk = (nodes: FSTreeNode[], parentId: string | null) => {
+      for (const node of nodes) {
+        map.set(node.id, parentId);
+        if (node.children) {
+          walk(node.children, node.id);
+        }
+      }
+    };
+    walk(visibleTree, null);
+    return map;
+  }, [visibleTree]);
+
+  const directoryPickerOptions = useMemo<DirectoryPickerOption[]>(() => {
+    if (!directoryAction) {
+      return [];
+    }
+    const options: DirectoryPickerOption[] = [
+      { id: null, name: t('dialog.rootDirectory'), depth: 0 },
+    ];
+    const isSourceOrDescendant = (candidateId: string): boolean => {
+      if (candidateId === directoryAction.nodeId) {
+        return true;
+      }
+      let cursor = rawParentLookup.get(candidateId) ?? null;
+      while (cursor) {
+        if (cursor === directoryAction.nodeId) {
+          return true;
+        }
+        cursor = rawParentLookup.get(cursor) ?? null;
+      }
+      return false;
+    };
+    const walk = (nodes: FSTreeNode[], depth: number) => {
+      for (const node of nodes) {
+        if (node.type !== 'directory') {
+          continue;
+        }
+        if (!isSourceOrDescendant(node.id)) {
+          options.push({ id: node.id, name: node.name, depth });
+        }
+        if (node.children) {
+          walk(node.children, depth + 1);
+        }
+      }
+    };
+    walk(visibleTree, 1);
+    return options;
+  }, [directoryAction, rawParentLookup, t, visibleTree]);
 
   const selectionKindByNodeId = useMemo(() => {
     const map = new Map<string, SelectionKind>();
@@ -1886,6 +2141,33 @@ export function FileExplorer({
     () => setContextMenu((prev) => ({ ...prev, open: false })),
     [],
   );
+
+  const openDirectoryAction = useCallback(
+    (mode: 'move' | 'copy', node: ExplorerTreeNode) => {
+      setDirectoryAction({
+        mode,
+        nodeId: node.id,
+        nodeName: node.name,
+        selectedParentId: rawParentLookup.get(node.id) ?? null,
+      });
+    },
+    [rawParentLookup],
+  );
+
+  const confirmDirectoryAction = useCallback(() => {
+    if (!directoryAction) {
+      return;
+    }
+    if (directoryAction.mode === 'move') {
+      const currentParentId = rawParentLookup.get(directoryAction.nodeId) ?? null;
+      if (directoryAction.selectedParentId !== currentParentId) {
+        onMoveNode?.(directoryAction.nodeId, directoryAction.selectedParentId, null);
+      }
+    } else {
+      onCopyNode?.(directoryAction.nodeId, directoryAction.selectedParentId);
+    }
+    setDirectoryAction(null);
+  }, [directoryAction, onCopyNode, onMoveNode, rawParentLookup]);
 
   // Close context menu on outside click. File type dropdown manages its own outside-click
   // handling so the opening toolbar click is not immediately treated as a close signal.
@@ -2588,10 +2870,29 @@ export function FileExplorer({
           closeContextMenu={closeContextMenu}
           startCreating={startCreating}
           startRename={startRename}
+          openDirectoryAction={openDirectoryAction}
+          canMoveNode={Boolean(onMoveNode)}
+          canCopyNode={Boolean(onCopyNode)}
           handleDeleteNodes={handleDeleteNodes}
           handleRestoreRecycleNodes={handleRestoreRecycleNodes}
           handleRefreshRecycleBin={handleRefreshRecycleBin}
           handleClearRecycleBin={handleClearRecycleBin}
+        />
+      )}
+
+      {directoryAction && (
+        <DirectoryPickerDialog
+          mode={directoryAction.mode}
+          sourceName={directoryAction.nodeName}
+          options={directoryPickerOptions}
+          selectedParentId={directoryAction.selectedParentId}
+          onSelect={(parentId) =>
+            setDirectoryAction((previous) =>
+              previous ? { ...previous, selectedParentId: parentId } : previous,
+            )
+          }
+          onConfirm={confirmDirectoryAction}
+          onCancel={() => setDirectoryAction(null)}
         />
       )}
 

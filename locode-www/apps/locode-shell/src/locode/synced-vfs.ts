@@ -1,6 +1,8 @@
 import {
   IndexedDBFileSystemAdapter,
   isPageSchemaFileType,
+  type CopyNodeOptions,
+  type CopyNodeResult,
   type CreateDirectoryOptions,
   type CreateFileOptions,
   type FileContent,
@@ -1399,6 +1401,70 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return node;
   }
 
+  async copy(
+    projectId: string,
+    nodeId: string,
+    targetParentId: string | null,
+    options?: CopyNodeOptions,
+  ): Promise<CopyNodeResult> {
+    if (!this.baseVfs.copy) {
+      throw new Error('VFS copy is not supported');
+    }
+    const result = await this.baseVfs.copy(projectId, nodeId, targetParentId, options);
+    if (areOnlyAgentRuntimeNodes(result.nodes)) {
+      return result;
+    }
+
+    const copiedSharedFiles = result.nodes.filter(
+      (node) =>
+        node.type === 'file' &&
+        (isPageSchemaFileType(node.fileType) ||
+          node.fileType === 'api' ||
+          node.fileType === 'flow'),
+    );
+    if (copiedSharedFiles.length > 0) {
+      await this.ensureFileModule();
+    }
+    for (const node of copiedSharedFiles) {
+      if (node.type !== 'file') {
+        continue;
+      }
+      const content = await this.baseVfs.readFile(projectId, node.id);
+      if (
+        node.fileType === 'flow' &&
+        getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
+      ) {
+        continue;
+      }
+      const lastSyncedDigest = getDraftDigest(node, content);
+      const pendingLink: LocodeDraftLink = {
+        projectId,
+        fileId: node.id,
+        fileType: isPageSchemaFileType(node.fileType)
+          ? (node.fileType as PageSchemaFileType)
+          : (node.fileType as Extract<FileType, 'api' | 'flow'>),
+        remoteId: node.id,
+        syncStatus: 'pending',
+        lastSyncedDigest,
+      };
+      await saveLocodeDraftLink(pendingLink);
+      if (isPageSchemaFileType(node.fileType)) {
+        await this.syncPageDraft(projectId, node, content, pendingLink);
+      } else if (node.fileType === 'api') {
+        await this.syncApiDraft(projectId, node, content, pendingLink);
+      } else {
+        await this.syncFlowDraft(projectId, node, content, pendingLink);
+      }
+    }
+
+    await this.syncSharedFileTreeFromLocal(
+      projectId,
+      [],
+      `copy:${nodeId}->${targetParentId ?? 'root'}`,
+    );
+    return result;
+  }
+
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
     const node = await this.baseVfs.getNode(projectId, nodeId);
     if (!node) {
@@ -1617,10 +1683,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (this.hydratedManifestUpdatedAtByProject.get(projectId) === manifest.updatedAt) {
       return undefined;
     }
-    const remoteDrafts = manifest.nodes.some((node) => node.type === 'file')
-      ? await this.fetchSharedRemoteDraftRefs()
-      : undefined;
-    const result = await this.reconcileSharedFileTree(projectId, manifest, { remoteDrafts });
+    const remoteDrafts = await this.fetchSharedRemoteDraftRefs();
+    const result = await this.reconcileSharedFileTree(projectId, manifest, {
+      remoteDrafts,
+      includeOrphans: true,
+    });
     if (result.changed) {
       await this.writeSharedFileTreeManifest(result.manifest, storageState);
       if (result.skippedFileIds.length === 0) {

@@ -145,3 +145,64 @@ export interface LocodeMenuCommitResult {
   stageId: string;
   committed: LocodeMenuOperationPreview[];
 }
+
+export type LocodeFileOperationAction = 'rename' | 'move' | 'copy';
+
+export interface LocodeFileOperation {
+  action: LocodeFileOperationAction;
+  nodeId?: string;
+  path?: string;
+  newName?: string;
+  targetParentId?: string | null;
+  targetParentPath?: string;
+  afterNodeId?: string | null;
+}
+
+export interface LocodeFileTreeNode {
+  id: string;
+  type: 'directory' | 'file';
+  name: string;
+  parentId: string | null;
+  path: string;
+  fileType?: LocodeArtifactType;
+  remoteId?: string;
+  children?: LocodeFileTreeNode[];
+}
+
+export interface LocodeFileTreeResult {
+  application: LocodeApplicationInfo;
+  nodes: LocodeFileTreeNode[];
+  flatNodes: LocodeFileTreeNode[];
+}
+
+export interface LocodeFileOperationIssue {
+  operationIndex: number;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface LocodeFileOperationValidationResult {
+  ok: boolean;
+  issues: LocodeFileOperationIssue[];
+}
+
+export interface LocodeFileOperationPreview {
+  operationIndex: number;
+  action: LocodeFileOperationAction;
+  nodeId: string;
+  nodeName: string;
+  targetParentId?: string | null;
+  targetParentPath?: string;
+  newName?: string;
+  createdNodeIds?: string[];
+}
+
+export interface LocodeFileOperationStageResult extends LocodeFileOperationValidationResult {
+  stageId?: string;
+  preview: LocodeFileOperationPreview[];
+}
+
+export interface LocodeFileOperationCommitResult {
+  stageId: string;
+  committed: LocodeFileOperationPreview[];
+}

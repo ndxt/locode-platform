@@ -37,6 +37,7 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleRenameNode'
   | 'refreshFsTree'
   | 'handleMoveNode'
+  | 'handleCopyNode'
   | 'handleExportProjectZip'
   | 'handleImportProjectZip'
 >;
@@ -104,6 +105,7 @@ export function createWorkspaceFilesHostAdapter(
       onExportProject: workspace.handleExportProjectZip,
       onImportProject: workspace.handleImportProjectZip,
       onMoveNode: workspace.handleMoveNode,
+      onCopyNode: workspace.handleCopyNode,
       ...(workspace.recycleBinSupported
         ? {
             recycleBin: {

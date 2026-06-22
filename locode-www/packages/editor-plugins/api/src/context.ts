@@ -108,6 +108,17 @@ export interface PluginFileSystemService {
     fileId: string,
     options?: { suppressFileTreeRefresh?: boolean | undefined },
   ): Promise<void>;
+  renameNode?(nodeId: string, newName: string): Promise<void>;
+  moveNode?(
+    nodeId: string,
+    targetParentId: string | null,
+    afterNodeId?: string | null,
+  ): Promise<void>;
+  copyNode?(
+    nodeId: string,
+    targetParentId: string | null,
+    options?: { newName?: string | undefined },
+  ): Promise<string>;
   executeFile?:
     | ((
         fileId: string,

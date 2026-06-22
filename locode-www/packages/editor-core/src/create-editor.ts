@@ -1311,9 +1311,15 @@ function registerVFSCommands(
       }
       const oldNode = await vfs.getNode(projectId, args.nodeId);
       const oldName = oldNode?.name ?? '';
+      const oldPath = oldNode?.path;
       const node = await vfs.rename(projectId, args.nodeId, args.newName);
-      eventBus.emit('fs:nodeRenamed', { nodeId: args.nodeId, oldName, newName: args.newName });
-      eventBus.emit('fs:treeChanged', undefined);
+      eventBus.emit('fs:nodeRenamed', {
+        nodeId: args.nodeId,
+        oldName,
+        newName: args.newName,
+        ...(oldPath ? { oldPath } : {}),
+        node,
+      });
       return node;
     },
   });
@@ -1328,12 +1334,45 @@ function registerVFSCommands(
       }
       const oldNode = await vfs.getNode(projectId, args.nodeId);
       const oldParentId = oldNode?.parentId ?? null;
+      const oldPath = oldNode?.path;
       const newParentId = typeof args.newParentId === 'string' ? args.newParentId : null;
       const afterNodeId = 'afterNodeId' in args ? (args.afterNodeId as string | null) : undefined;
       const node = await vfs.move(projectId, args.nodeId, newParentId, afterNodeId);
-      eventBus.emit('fs:nodeMoved', { nodeId: args.nodeId, oldParentId, newParentId });
-      eventBus.emit('fs:treeChanged', undefined);
+      eventBus.emit('fs:nodeMoved', {
+        nodeId: args.nodeId,
+        oldParentId,
+        newParentId,
+        ...(oldPath ? { oldPath } : {}),
+        node,
+      });
       return node;
+    },
+  });
+
+  commands.register({
+    id: 'fs.copy',
+    label: 'Copy Node',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.copy) {
+        throw new Error('VFS copy is not supported');
+      }
+      if (!isRecord(args) || typeof args.nodeId !== 'string') {
+        throw new Error('fs.copy expects args: { nodeId, targetParentId, newName? }');
+      }
+      const targetParentId = typeof args.targetParentId === 'string' ? args.targetParentId : null;
+      const result = await vfs.copy(projectId, args.nodeId, targetParentId, {
+        ...(typeof args.newName === 'string' && args.newName.trim()
+          ? { newName: args.newName.trim() }
+          : {}),
+      });
+      eventBus.emit('fs:nodeCopied', {
+        sourceNodeId: args.nodeId,
+        targetParentId,
+        root: result.root,
+        nodes: result.nodes,
+      });
+      return result;
     },
   });
 

@@ -7,6 +7,10 @@ export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
 export const LOCODE_MENU_VALIDATE_TOOL_NAME = 'mcp__locode_menu__validate';
 export const LOCODE_MENU_STAGE_TOOL_NAME = 'mcp__locode_menu__stage';
 export const LOCODE_MENU_COMMIT_TOOL_NAME = 'mcp__locode_menu__commit';
+export const LOCODE_FILE_TREE_LIST_TOOL_NAME = 'mcp__locode_file_tree__list';
+export const LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME = 'mcp__locode_file_operation__validate';
+export const LOCODE_FILE_OPERATION_STAGE_TOOL_NAME = 'mcp__locode_file_operation__stage';
+export const LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME = 'mcp__locode_file_operation__commit';
 
 type ToolInputSchema = {
   type: 'object';
@@ -91,6 +95,37 @@ export const LOCODE_ARTIFACT_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: LOCODE_FILE_TREE_LIST_TOOL_NAME,
+    description:
+      'Read the current Locode shared file tree nodes, including directory/file node ids and paths for file operations.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME,
+    description:
+      'Validate a Locode file tree operation batch without writing backend data. Supports rename, move, and copy.',
+    inputSchema: fileOperationBatchInputSchema(),
+  },
+  {
+    name: LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
+    description:
+      'Stage a Locode file tree operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+    inputSchema: fileOperationBatchInputSchema(),
+  },
+  {
+    name: LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
+    description:
+      'Commit a previously staged Locode file tree operation batch to backend drafts and the shared fileTree manifest after user confirmation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stageId: { type: 'string' },
+      },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
+  },
 ] satisfies Array<{
   name: string;
   description: string;
@@ -120,6 +155,34 @@ function artifactBatchInputSchema(): ToolInputSchema {
       },
     },
     required: ['artifacts'],
+    additionalProperties: false,
+  };
+}
+
+function fileOperationBatchInputSchema(): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      operations: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          properties: {
+            action: { enum: ['rename', 'move', 'copy'] },
+            nodeId: { type: 'string' },
+            path: { type: 'string' },
+            newName: { type: 'string' },
+            targetParentId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            targetParentPath: { type: 'string' },
+            afterNodeId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          },
+          required: ['action'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['operations'],
     additionalProperties: false,
   };
 }

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LOCODE_ARTIFACT_TOOLS,
+  LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
+  LOCODE_FILE_TREE_LIST_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LocodeArtifactService,
@@ -36,6 +38,10 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('mcp__locode_menu__validate'), true);
   assert.equal(toolNames.includes('mcp__locode_menu__stage'), true);
   assert.equal(toolNames.includes('mcp__locode_menu__commit'), true);
+  assert.equal(toolNames.includes('mcp__locode_file_tree__list'), true);
+  assert.equal(toolNames.includes('mcp__locode_file_operation__validate'), true);
+  assert.equal(toolNames.includes('mcp__locode_file_operation__stage'), true);
+  assert.equal(toolNames.includes('mcp__locode_file_operation__commit'), true);
 });
 
 test('Locode menu list normalizes backend module tree', async () => {
@@ -405,6 +411,118 @@ test('Locode menu validation rejects invalid move and sibling sort batches', asy
   ]);
   assert.equal(sortValidation.ok, false);
   assert.match(sortValidation.issues[0]?.message ?? '', /every direct sibling/);
+});
+
+test('Locode file tree tools list and commit staged rename operations', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  let tableDesign: Record<string, unknown> = {
+    locodeIde: {
+      fileTree: {
+        version: 1,
+        applicationId: 'app1',
+        updatedAt: '2026-06-17T10:00:00.000Z',
+        nodes: [
+          {
+            id: 'dir1',
+            type: 'directory',
+            name: '页面',
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            id: 'file1',
+            type: 'file',
+            fileType: 'page',
+            name: '首页',
+            parentId: 'dir1',
+            remoteId: 'page1',
+            remoteModuleId: 'app1_files',
+            createdAt: 2,
+            updatedAt: 2,
+          },
+        ],
+        tombstones: [],
+      },
+    },
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: tableDesign });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      tableDesign = body as Record<string, unknown>;
+      return jsonResponse({ code: 0, data: tableDesign });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/page/info/draft/page1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          pageId: 'page1',
+          pageName: '首页',
+          pageDefinition: {
+            id: 'page',
+            component: 'Container',
+            props: {},
+            children: [],
+          },
+          dataStructure: {},
+        },
+      });
+    }
+    return jsonResponse({ code: 0, data: body ?? {} });
+  };
+
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const tree = (await executeLocodeArtifactTool(service, LOCODE_FILE_TREE_LIST_TOOL_NAME, {})) as {
+    flatNodes: Array<{ id: string; path: string }>;
+  };
+  assert.equal(tree.flatNodes.find((node) => node.id === 'file1')?.path, '/页面/首页.page.json');
+
+  const stage = (await executeLocodeArtifactTool(service, LOCODE_FILE_OPERATION_STAGE_TOOL_NAME, {
+    operations: [{ action: 'rename', nodeId: 'file1', newName: '新首页' }],
+  })) as Awaited<ReturnType<LocodeArtifactService['stageFileOperations']>>;
+
+  assert.equal(stage.ok, true);
+  assert.ok(stage.stageId);
+  await service.commitFileOperationStage(stage.stageId!);
+
+  const pageWrite = requests.find(
+    (request) => request.method === 'PUT' && request.pathname.endsWith('/page/info/draft'),
+  );
+  assert.equal((pageWrite?.body as { pageName?: string }).pageName, '新首页');
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'POST' && request.pathname.endsWith('/page/info/publish/page1'),
+    ),
+    true,
+  );
+  const locodeIde = tableDesign.locodeIde as { fileTree?: { nodes?: Array<{ name?: string }> } };
+  assert.equal(locodeIde.fileTree?.nodes?.find((node) => node.name === '新首页')?.name, '新首页');
 });
 
 test('LocodeArtifactService records MCP heartbeat without replacing file tree state', async () => {

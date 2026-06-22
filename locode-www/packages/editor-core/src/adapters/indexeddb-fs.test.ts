@@ -28,11 +28,12 @@ class FakeIDBObjectStore {
   }
 
   put(record: unknown): IDBRequest<IDBValidKey> {
-    if (!isRecord(record) || typeof record.id !== 'string') {
-      return this.reject(new Error('FakeIDBObjectStore.put expects { id }'));
+    if (!isRecord(record) || (typeof record.id !== 'string' && typeof record.fileId !== 'string')) {
+      return this.reject(new Error('FakeIDBObjectStore.put expects { id } or { fileId }'));
     }
-    this.records.set(record.id, record);
-    return this.resolve(record.id);
+    const key = typeof record.id === 'string' ? record.id : record.fileId;
+    this.records.set(key, record);
+    return this.resolve(key);
   }
 
   delete(key: IDBValidKey): IDBRequest<undefined> {
@@ -182,5 +183,47 @@ describe('IndexedDBFileSystemAdapter', () => {
     await expect(adapter.listTree('project-stable-dir')).resolves.toEqual([
       expect.objectContaining({ id: 'dir-stable', name: '共享目录' }),
     ]);
+  });
+
+  it('recursively copies nodes and rewrites copied JSON file identity fields', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    const dir = await adapter.createDirectory('project-copy', null, '流程目录', { id: 'dir-1' });
+    const source = await adapter.createFile(
+      'project-copy',
+      dir.id,
+      '审批流程',
+      'flow',
+      {
+        id: 'old-flow-id',
+        name: '审批流程',
+        type: 'workflow-flow',
+        attrs: {
+          flowName: '审批流程',
+        },
+        nodes: [],
+      },
+      { id: 'flow-1' },
+    );
+
+    const result = await adapter.copy('project-copy', dir.id, null);
+    const copiedFile = result.nodes.find((node) => node.type === 'file' && node.id !== source.id);
+
+    expect(result.root.name).toBe('流程目录 副本');
+    expect(copiedFile).toEqual(
+      expect.objectContaining({
+        name: '审批流程',
+        parentId: result.root.id,
+        path: `/流程目录 副本/审批流程.flow.json`,
+      }),
+    );
+
+    const copiedContent = await adapter.readFile('project-copy', copiedFile!.id);
+    expect(copiedContent).toEqual(
+      expect.objectContaining({
+        id: copiedFile!.id,
+        name: '审批流程',
+        attrs: expect.objectContaining({ flowName: '审批流程' }),
+      }),
+    );
   });
 });
