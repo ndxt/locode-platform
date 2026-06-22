@@ -79,7 +79,7 @@ public class UploadController extends BaseController {
         String fileMd5 = request.getParameter("fileMd5");
         if (StringUtils.isNotBlank(fileMd5)) {
             FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileMd5);
-            return fileStore.checkFile(storeInfo);
+            return storeInfo != null && fileStore.checkFile(storeInfo);
         }
         String fileId = request.getParameter("fileId");
         if (StringUtils.isNotBlank(fileId)) {
@@ -229,7 +229,7 @@ public class UploadController extends BaseController {
         }
 
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-        if(storeInfo != null) { // 文件已存在
+        if(storeInfo != null && fileStore.checkFile(storeInfo)) { // 文件已存在
             fileManager.saveFileInfo(fileInfo);
             fileManager.increaseFileStoreReference(storeInfo);
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
@@ -311,7 +311,7 @@ public class UploadController extends BaseController {
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
         fileManager.saveFileInfo(fileInfo);
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-        if(storeInfo != null) { // 文件已存在
+        if(storeInfo != null && fileStore.checkFile(storeInfo)) { // 文件已存在
             fileManager.increaseFileStoreReference(storeInfo);
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),

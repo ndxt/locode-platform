@@ -141,7 +141,9 @@ interface AppShellProps {
   inspectorProps?: InspectorProps;
   plugins?: EditorPluginManifest[];
   pluginContext?: PluginContext;
-  resourceCommandExecutor?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
+  resourceCommandExecutor?:
+    | ((commandId: string, payload?: unknown) => Promise<unknown>)
+    | undefined;
   persistenceAdapter?: WorkspacePersistenceAdapter;
   onCanvasSelectNode?: (nodeId: string) => void;
   /** 点击画布空白区域时取消选中 */
@@ -520,9 +522,13 @@ function resolveWorkbenchViewActivityPanelId(
   if (!activityItem) {
     return undefined;
   }
-  return activityItem.target?.type === 'workbenchMode'
-    ? (activityItem.target.panelId ?? null)
-    : null;
+  if (activityItem.target?.type === 'panel') {
+    return activityItem.target.panelId;
+  }
+  if (activityItem.target?.type === 'workbenchMode') {
+    return activityItem.target.panelId ?? null;
+  }
+  return null;
 }
 
 function resolveWorkbenchViewActivityItem(
@@ -1092,6 +1098,7 @@ export function AppShell({
       modeId,
       activeWorkbenchTab.fileId,
       activeWorkbenchTab.viewId,
+      layoutHydrated ? 'hydrated' : 'pending',
       activityPanelId ?? '',
     ].join(':');
     const isNewWorkbenchPanelTarget =
@@ -1105,6 +1112,9 @@ export function AppShell({
     if (typeof activityPanelId === 'string' && activeWorkbenchModeId === modeId) {
       if (activePrimaryPanelId !== activityPanelId) {
         setActivePrimaryPanelId(activityPanelId);
+      }
+      if (isNewWorkbenchPanelTarget && !showFileContextPanel) {
+        setShowFileContextPanel(true);
       }
       if (isNewWorkbenchPanelTarget && !showSidebar) {
         lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
@@ -1120,7 +1130,9 @@ export function AppShell({
     activeWorkbenchModeId,
     activeWorkbenchTab,
     activeWorkbenchView,
+    layoutHydrated,
     resolvedActivityItems,
+    showFileContextPanel,
     showSidebar,
   ]);
   const isWorkflowInstanceWorkbench = activeWorkbenchTab?.viewId === 'workflow.instance';

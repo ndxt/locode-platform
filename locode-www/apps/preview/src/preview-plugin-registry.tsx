@@ -17,6 +17,7 @@ import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugin-ai-usage';
+import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
 import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
 import {
   ClaudeWebDatabase,
@@ -484,6 +485,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 57,
     when: (context) => context.featureFlags.shellMode,
     create: () => createPermissionPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.test-center',
+    order: 57.5,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createTestCenterPlugin(),
   },
   {
     id: 'local.claude-code-agent.locode',

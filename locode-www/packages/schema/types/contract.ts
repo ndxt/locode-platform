@@ -113,6 +113,9 @@ export interface ContractPropSetterConfig {
   commandId?: string;
   commandPayload?: Record<string, unknown>;
   valueKinds?: ContractTypedValueKind[];
+  accept?: string;
+  defaultFolderPath?: string;
+  resourceLabel?: string;
   allowCustomVariable?: boolean;
   columns?: ContractPropSetterColumn[];
   rowTemplate?: Record<string, unknown>;

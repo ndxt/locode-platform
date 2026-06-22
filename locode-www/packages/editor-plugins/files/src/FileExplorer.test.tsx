@@ -51,6 +51,53 @@ const treeWithDirectoryOnlyDb: FSTreeNode[] = [
   },
 ];
 
+const mixedTree: FSTreeNode[] = [
+  {
+    id: 'dir-1',
+    name: '业务目录',
+    type: 'directory',
+    path: '/业务目录',
+    children: [
+      {
+        id: 'page-1',
+        name: '页面',
+        type: 'file',
+        fileType: 'page',
+        path: '/业务目录/页面.page.json',
+      },
+      {
+        id: 'api-1',
+        name: '接口',
+        type: 'file',
+        fileType: 'api',
+        path: '/业务目录/接口.api.json',
+      },
+      {
+        id: 'flow-1',
+        name: '流程',
+        type: 'file',
+        fileType: 'flow',
+        path: '/业务目录/流程.flow.json',
+      },
+    ],
+  },
+  {
+    id: 'flow-only',
+    name: '只有流程',
+    type: 'directory',
+    path: '/只有流程',
+    children: [
+      {
+        id: 'flow-2',
+        name: '审批流程',
+        type: 'file',
+        fileType: 'flow',
+        path: '/只有流程/审批流程.flow.json',
+      },
+    ],
+  },
+];
+
 const multiSelectTree: FSTreeNode[] = [
   {
     id: 'dir-1',
@@ -105,11 +152,17 @@ describe('FileExplorer', () => {
     const onDeleteNode = vi.fn();
     const onRenameNode = vi.fn();
     const onRefresh = vi.fn();
+    const onSelectFile = vi.fn();
 
     render(
       <FileExplorer
         tree={overrides.tree ?? tree}
         activeFileId={overrides.activeFileId ?? 'file-1'}
+        readOnly={overrides.readOnly}
+        visibleFileTypes={overrides.visibleFileTypes}
+        emptyText={overrides.emptyText}
+        renderNodeMeta={overrides.renderNodeMeta}
+        fileOpenTrigger={overrides.fileOpenTrigger}
         recycleBin={overrides.recycleBin}
         dirtyFileIds={overrides.dirtyFileIds ?? new Set(['file-1'])}
         savingFileIds={overrides.savingFileIds}
@@ -118,6 +171,7 @@ describe('FileExplorer', () => {
         initialFocusedId={overrides.initialFocusedId}
         onFocusedIdChange={overrides.onFocusedIdChange}
         onExpandedIdsChange={overrides.onExpandedIdsChange}
+        onSelectFile={overrides.onSelectFile ?? onSelectFile}
         onOpenFile={overrides.onOpenFile ?? onOpenFile}
         onCreateFile={onCreateFile}
         onCreateDirectory={onCreateDirectory}
@@ -131,7 +185,15 @@ describe('FileExplorer', () => {
       />,
     );
 
-    return { onOpenFile, onCreateFile, onCreateDirectory, onDeleteNode, onRenameNode, onRefresh };
+    return {
+      onOpenFile,
+      onSelectFile,
+      onCreateFile,
+      onCreateDirectory,
+      onDeleteNode,
+      onRenameNode,
+      onRefresh,
+    };
   }
 
   it('hides db files from the explorer tree', async () => {
@@ -329,7 +391,7 @@ describe('FileExplorer', () => {
   });
 
   it('普通点击文件会清空多选并保持打开文件', async () => {
-    const { onOpenFile } = renderExplorer({
+    const { onOpenFile, onSelectFile } = renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
@@ -344,8 +406,69 @@ describe('FileExplorer', () => {
     fireEvent.click(screen.getByText('home'));
 
     expect(onOpenFile).toHaveBeenCalledWith('file-1');
+    expect(onSelectFile).toHaveBeenCalledWith('file-1');
     expectSelected('file-1');
     expectSelected('file-2', false);
+  });
+
+  it('doubleClick 打开模式下单击只选中文件不打开', async () => {
+    const { onOpenFile, onSelectFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      fileOpenTrigger: 'doubleClick',
+    });
+
+    fireEvent.click(await screen.findByText('home'));
+
+    expect(onSelectFile).toHaveBeenCalledWith('file-1');
+    expect(onOpenFile).not.toHaveBeenCalled();
+    expectSelected('file-1');
+  });
+
+  it('doubleClick 打开模式下双击文件才打开', async () => {
+    const { onOpenFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      fileOpenTrigger: 'doubleClick',
+    });
+
+    fireEvent.doubleClick(await screen.findByText('home'));
+
+    expect(onOpenFile).toHaveBeenCalledWith('file-1');
+  });
+
+  it('doubleClick 打开模式下 Enter 打开聚焦文件', async () => {
+    const { onOpenFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      initialFocusedId: 'file-1',
+      fileOpenTrigger: 'doubleClick',
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    fireEvent.keyDown(treeContainer as Element, { key: 'Enter' });
+
+    expect(onOpenFile).toHaveBeenCalledWith('file-1');
+  });
+
+  it('manual 打开模式下 Enter 不打开文件', async () => {
+    const { onOpenFile } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      initialFocusedId: 'file-1',
+      fileOpenTrigger: 'manual',
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    fireEvent.keyDown(treeContainer as Element, { key: 'Enter' });
+
+    expect(onOpenFile).not.toHaveBeenCalled();
   });
 
   it('Ctrl/Cmd 点击可切换多个节点选中，且不打开文件或展开目录', async () => {
@@ -612,6 +735,51 @@ describe('FileExplorer', () => {
         ]),
       );
     });
+  });
+
+  it('readOnly 模式隐藏编辑入口并禁用重命名/删除快捷键', async () => {
+    const onDeleteNode = vi.fn();
+    const onRenameNode = vi.fn();
+    renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      readOnly: true,
+      onDeleteNode,
+      onRenameNode,
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    expect(screen.queryByTitle('新建文件')).not.toBeInTheDocument();
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    expect(screen.queryByText('删除')).not.toBeInTheDocument();
+
+    fireEvent.doubleClick(screen.getByText('home'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
+    expect(onDeleteNode).not.toHaveBeenCalled();
+    expect(onRenameNode).not.toHaveBeenCalled();
+  });
+
+  it('visibleFileTypes 只保留允许类型并保留包含目标文件的父目录', async () => {
+    renderExplorer({
+      tree: mixedTree,
+      activeFileId: undefined,
+      visibleFileTypes: ['page', 'api'],
+      initialExpandedIds: ['dir-1'],
+    });
+
+    expect(await screen.findByText('业务目录')).toBeInTheDocument();
+    expect(screen.getByText('页面')).toBeInTheDocument();
+    expect(screen.getByText('接口')).toBeInTheDocument();
+    expect(screen.queryByText('流程')).not.toBeInTheDocument();
+    expect(screen.queryByText('只有流程')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('视图过滤'));
+    expect(screen.getByText('页面')).toBeInTheDocument();
+    expect(screen.getByText('接口')).toBeInTheDocument();
+    expect(screen.queryByText('文档')).not.toBeInTheDocument();
   });
 
   it('右键回收站根节点可刷新和清空回收站', async () => {

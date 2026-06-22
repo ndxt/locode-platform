@@ -25,7 +25,17 @@ export default defineConfig({
     react(),
   ],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
+      react: path.resolve(__dirname, 'node_modules/react'),
+      'react/jsx-runtime': path.resolve(__dirname, 'node_modules/react/jsx-runtime.js'),
+      'react/jsx-dev-runtime': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime.js'),
+      'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+      'react-dom/client': path.resolve(__dirname, 'node_modules/react-dom/client.js'),
+      'react-i18next': path.resolve(
+        __dirname,
+        '../../packages/i18n/node_modules/react-i18next/dist/es/index.js',
+      ),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -97,7 +107,10 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
       ),
-      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
+      '@shenbi/editor-plugin-test-center': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/test-center/src/index.ts',
+      ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
@@ -153,5 +166,10 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    server: {
+      deps: {
+        inline: ['react-i18next'],
+      },
+    },
   },
 });

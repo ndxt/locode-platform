@@ -40,9 +40,16 @@ import { useTranslation } from '@shenbi/i18n';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
 
+export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
+
 export interface FileExplorerProps {
   tree: FSTreeNode[];
   activeFileId: string | undefined;
+  readOnly?: boolean | undefined;
+  visibleFileTypes?: readonly FileType[] | undefined;
+  emptyText?: string | undefined;
+  renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
+  fileOpenTrigger?: FileExplorerOpenTrigger | undefined;
   recycleBin?: FileExplorerRecycleBinProps | undefined;
   dirtyFileIds?: Set<string> | undefined;
   savingFileIds?: Set<string> | undefined;
@@ -54,6 +61,7 @@ export interface FileExplorerProps {
   initialFocusedId?: string | undefined;
   onExpandedIdsChange?: ((expandedIds: string[]) => void) | undefined;
   onFocusedIdChange?: ((focusedId: string | undefined) => void) | undefined;
+  onSelectFile?: ((fileId: string) => void) | undefined;
   onOpenFile: (fileId: string) => void;
   onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
@@ -361,20 +369,24 @@ function getFileTypeColor(fileType: FileType): string {
   }
 }
 
-function filterHiddenExplorerNodes(nodes: FSTreeNode[]): FSTreeNode[] {
+function filterHiddenExplorerNodes(
+  nodes: FSTreeNode[],
+  visibleFileTypes?: ReadonlySet<FileType> | undefined,
+): FSTreeNode[] {
   return nodes.flatMap((node) => {
     if (node.type === 'directory') {
       const rawChildren = node.children ?? [];
-      const visibleChildren = filterHiddenExplorerNodes(rawChildren);
-      return [
-        {
-          ...node,
-          ...(node.children ? { children: visibleChildren } : {}),
-        },
-      ];
+      const visibleChildren = filterHiddenExplorerNodes(rawChildren, visibleFileTypes);
+      if (visibleFileTypes && visibleChildren.length === 0) {
+        return [];
+      }
+      return [{ ...node, ...(node.children ? { children: visibleChildren } : {}) }];
     }
 
     if (node.fileType && HIDDEN_EXPLORER_FILE_TYPES.has(node.fileType)) {
+      return [];
+    }
+    if (visibleFileTypes && (!node.fileType || !visibleFileTypes.has(node.fileType))) {
       return [];
     }
 
@@ -519,6 +531,7 @@ function FilterSortDropdown({
   setSortBy,
   sortOrder,
   setSortOrder,
+  visibleFileTypes,
   onClose,
   t,
 }: {
@@ -530,6 +543,7 @@ function FilterSortDropdown({
   setSortBy: (sb: 'name' | 'type' | 'updatedAt') => void;
   sortOrder: 'asc' | 'desc';
   setSortOrder: (so: 'asc' | 'desc') => void;
+  visibleFileTypes?: ReadonlySet<FileExplorerFilterType> | undefined;
   onClose: () => void;
   t: (key: string, _def: string) => string;
 }) {
@@ -588,46 +602,54 @@ function FilterSortDropdown({
         </span>
         <span>{t('filter.all', '全部')}</span>
       </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('page');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'page' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.page', '页面')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('mobile');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'mobile' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.mobile', '手机')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('api');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'api' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.api', '接口')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('md');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'md' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.md', '文档')}</span>
-      </MenuItemBtn>
+      {(!visibleFileTypes || visibleFileTypes.has('page')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('page');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'page' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.page', '页面')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('mobile')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('mobile');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'mobile' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.mobile', '手机')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('api')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('api');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'api' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.api', '接口')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('md')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('md');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'md' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.md', '文档')}</span>
+        </MenuItemBtn>
+      )}
       <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
 
       <div
@@ -787,10 +809,12 @@ interface TreeNodeItemProps {
   dirtyFileIds: Set<string> | undefined;
   savingFileIds: Set<string> | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
+  renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
   expandedIds: Set<string>;
   selectedIds: Set<string>;
   renamingId: string | undefined;
   creating: CreatingState | null;
+  fileOpenTrigger: FileExplorerOpenTrigger;
   onToggleExpand: (id: string) => void;
   onOpenFile: (fileId: string) => void;
   onStartRename: (id: string) => void;
@@ -801,6 +825,7 @@ interface TreeNodeItemProps {
   onCancelCreate: () => void;
   onClickNode: (event: React.MouseEvent, node: ExplorerTreeNode) => boolean;
   dragState: DragState | null;
+  readOnly?: boolean | undefined;
   onDragStart?: ((e: React.DragEvent, nodeId: string) => void) | undefined;
   onDragOver?:
     | ((e: React.DragEvent, node: ExplorerTreeNode, isExpanded: boolean) => void)
@@ -818,10 +843,12 @@ function TreeNodeItem({
   dirtyFileIds,
   savingFileIds,
   problemCountByFileId,
+  renderNodeMeta,
   expandedIds,
   selectedIds,
   renamingId,
   creating,
+  fileOpenTrigger,
   onToggleExpand,
   onOpenFile,
   onStartRename,
@@ -832,6 +859,7 @@ function TreeNodeItem({
   onCancelCreate,
   onClickNode,
   dragState,
+  readOnly,
   onDragStart,
   onDragOver,
   onDragLeave,
@@ -852,6 +880,7 @@ function TreeNodeItem({
   const isSaving = !isRecycleNode(node) && !isDir && savingFileIds?.has(node.id);
   const problemCount = !isRecycleNode(node) && !isDir ? (problemCountByFileId?.[node.id] ?? 0) : 0;
   const hasProblems = problemCount > 0;
+  const nodeMeta = !isDir && !isRecycleNode(node) ? renderNodeMeta?.(node) : null;
   const isRenaming = renamingId === node.id;
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -887,13 +916,17 @@ function TreeNodeItem({
     }
     if (isDir) {
       onToggleExpand(node.id);
-    } else if (!isRecycleFile) {
+    } else if (!isRecycleFile && fileOpenTrigger === 'singleClick') {
       onOpenFile(node.id);
     }
   };
 
   const handleDoubleClick = () => {
-    if (!isRenaming && !isRecycleNode(node)) onStartRename(node.id);
+    if (!isDir && !isRecycleFile && fileOpenTrigger === 'doubleClick') {
+      onOpenFile(node.id);
+      return;
+    }
+    if (!readOnly && !isRenaming && !isRecycleNode(node)) onStartRename(node.id);
   };
 
   const commitOrCancel = () => {
@@ -973,11 +1006,16 @@ function TreeNodeItem({
           outlineOffset: -1,
           transition: 'background 0.1s',
         }}
-        draggable={!isRenaming && !!onDragStart && !isRecycleNode(node)}
+        draggable={!readOnly && !isRenaming && !!onDragStart && !isRecycleNode(node)}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => {
-          if (!isRecycleStatus) {
+          if (readOnly) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          if (!readOnly && !isRecycleStatus) {
             onContextMenu(e, node);
           }
         }}
@@ -1088,8 +1126,8 @@ function TreeNodeItem({
             onBlur={() => commitOrCancel()}
           />
         ) : (
-          <span className="flex flex-1 items-center truncate gap-1.5" title={node.name}>
-            <span className={`truncate ${isDirty ? 'italic' : ''}`}>{node.name}</span>
+          <span className="flex min-w-0 flex-1 items-center truncate gap-1.5" title={node.name}>
+            <span className={`min-w-0 truncate ${isDirty ? 'italic' : ''}`}>{node.name}</span>
             {hasProblems ? (
               <span
                 className="inline-flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500"
@@ -1112,11 +1150,12 @@ function TreeNodeItem({
                 title="未保存"
               />
             ) : null}
+            {nodeMeta ? <span className="shrink-0">{nodeMeta}</span> : null}
           </span>
         )}
 
         {/* Hover action buttons */}
-        {!isRenaming && isDir && !isRecycleRoot && rowHover && (
+        {!readOnly && !isRenaming && isDir && !isRecycleRoot && rowHover && (
           <span className="ml-auto flex items-center gap-0.5 px-1">
             <FloatingTooltip label="新建文件">
               {(triggerProps) => (
@@ -1157,10 +1196,12 @@ function TreeNodeItem({
               dirtyFileIds={dirtyFileIds}
               savingFileIds={savingFileIds}
               problemCountByFileId={problemCountByFileId}
+              renderNodeMeta={renderNodeMeta}
               expandedIds={expandedIds}
               selectedIds={selectedIds}
               renamingId={renamingId}
               creating={creating}
+              fileOpenTrigger={fileOpenTrigger}
               onToggleExpand={onToggleExpand}
               onOpenFile={onOpenFile}
               onStartRename={onStartRename}
@@ -1171,6 +1212,7 @@ function TreeNodeItem({
               onCancelCreate={onCancelCreate}
               onClickNode={onClickNode}
               dragState={dragState}
+              readOnly={readOnly}
               onDragStart={onDragStart}
               onDragOver={onDragOver}
               onDragLeave={onDragLeave}
@@ -1634,6 +1676,11 @@ function ContextMenuPanel({
 export function FileExplorer({
   tree,
   activeFileId,
+  readOnly = false,
+  visibleFileTypes,
+  emptyText,
+  renderNodeMeta,
+  fileOpenTrigger = 'singleClick',
   recycleBin,
   dirtyFileIds,
   savingFileIds,
@@ -1644,6 +1691,7 @@ export function FileExplorer({
   initialFocusedId,
   onExpandedIdsChange,
   onFocusedIdChange,
+  onSelectFile,
   onOpenFile,
   onCreateFile,
   onCreateDirectory,
@@ -1698,7 +1746,30 @@ export function FileExplorer({
   const [filterType, setFilterType] = useState<FileExplorerFilterType>('all');
   const [sortBy, setSortBy] = useState<FileExplorerSortBy>('type');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const visibleTree = useMemo(() => filterHiddenExplorerNodes(tree), [tree]);
+  const visibleFileTypeSet = useMemo(
+    () => (visibleFileTypes?.length ? new Set<FileType>(visibleFileTypes) : undefined),
+    [visibleFileTypes],
+  );
+  const visibleFilterTypeSet = useMemo(() => {
+    if (!visibleFileTypes?.length) return undefined;
+    const filterTypes: FileExplorerFilterType[] = [];
+    for (const fileType of visibleFileTypes) {
+      if (fileType === 'page' || fileType === 'mobile' || fileType === 'api' || fileType === 'md') {
+        filterTypes.push(fileType);
+      }
+    }
+    return new Set<FileExplorerFilterType>(filterTypes);
+  }, [visibleFileTypes]);
+  const visibleTree = useMemo(
+    () => filterHiddenExplorerNodes(tree, visibleFileTypeSet),
+    [tree, visibleFileTypeSet],
+  );
+
+  useEffect(() => {
+    if (filterType !== 'all' && visibleFilterTypeSet && !visibleFilterTypeSet.has(filterType)) {
+      setFilterType('all');
+    }
+  }, [filterType, visibleFilterTypeSet]);
 
   const processedTree = useMemo(() => {
     const sortNodes = (nodes: FSTreeNode[]): FSTreeNode[] => {
@@ -2006,7 +2077,7 @@ export function FileExplorer({
         setSelectionAnchorId(undefined);
         return true;
       }
-      if (event.shiftKey) {
+      if (!readOnly && event.shiftKey) {
         const anchorId = selectionAnchorId ?? focusedId ?? node.id;
         const anchorKind = selectionKindByNodeId.get(anchorId);
         const anchorIndex =
@@ -2031,7 +2102,7 @@ export function FileExplorer({
         }
         return false;
       }
-      if (event.ctrlKey || event.metaKey) {
+      if (!readOnly && (event.ctrlKey || event.metaKey)) {
         setSelectedIds((prev) => {
           const next = new Set(
             [...prev].filter((id) => selectionKindByNodeId.get(id) === selectionKind),
@@ -2048,15 +2119,21 @@ export function FileExplorer({
       }
       setSelectedIds(new Set([node.id]));
       setSelectionAnchorId(node.id);
+      if (explorerKind === 'normal' && node.type !== 'directory') {
+        onSelectFile?.(node.id);
+      }
       return explorerKind === 'normal';
     },
-    [flatVisibleNodes, focusedId, selectionAnchorId, selectionKindByNodeId],
+    [flatVisibleNodes, focusedId, onSelectFile, readOnly, selectionAnchorId, selectionKindByNodeId],
   );
 
   const handleContextMenu = useCallback(
     (event: React.MouseEvent, node: ExplorerTreeNode) => {
       event.preventDefault();
       event.stopPropagation();
+      if (readOnly) {
+        return;
+      }
       const explorerKind = getExplorerNodeKind(node);
       if (explorerKind === 'recycle-status') {
         return;
@@ -2119,22 +2196,32 @@ export function FileExplorer({
         selectedNodeIds: nextSelectedNodeIds,
       });
     },
-    [parentLookup, recycleTargetByNodeId, selectedIds, selectionKindByNodeId],
+    [parentLookup, readOnly, recycleTargetByNodeId, selectedIds, selectionKindByNodeId],
   );
 
-  const handleRootContextMenu = useCallback((event: React.MouseEvent) => {
+  const handleRootContextMenu = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (readOnly) {
+        return;
+      }
+      setSelectedIds(new Set());
+      setSelectionAnchorId(undefined);
+      setContextMenu({
+        open: true,
+        x: event.clientX,
+        y: event.clientY,
+        node: null,
+        targetParentId: null,
+        selectedNodeIds: [],
+      });
+    },
+    [readOnly],
+  );
+  const suppressContextMenu = useCallback((event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    setSelectedIds(new Set());
-    setSelectionAnchorId(undefined);
-    setContextMenu({
-      open: true,
-      x: event.clientX,
-      y: event.clientY,
-      node: null,
-      targetParentId: null,
-      selectedNodeIds: [],
-    });
   }, []);
 
   const closeContextMenu = useCallback(
@@ -2182,6 +2269,7 @@ export function FileExplorer({
 
   const startCreating = useCallback(
     (parentId: string | null, type: 'file' | 'directory', fileType?: FileType | undefined) => {
+      if (readOnly) return;
       setCreating({ parentId, type, ...(fileType !== undefined ? { fileType } : {}) });
       if (parentId) {
         setExpandedIds((prev) => {
@@ -2192,12 +2280,16 @@ export function FileExplorer({
         });
       }
     },
-    [],
+    [readOnly],
   );
 
   const commitCreate = useCallback(
     (name: string) => {
       if (!creating) return;
+      if (readOnly) {
+        setCreating(null);
+        return;
+      }
       if (creating.type === 'directory') {
         onCreateDirectory(creating.parentId, name);
       } else {
@@ -2205,7 +2297,7 @@ export function FileExplorer({
       }
       setCreating(null);
     },
-    [creating, onCreateDirectory, onCreateFile],
+    [creating, onCreateDirectory, onCreateFile, readOnly],
   );
 
   const cancelCreate = useCallback(() => setCreating(null), []);
@@ -2266,6 +2358,9 @@ export function FileExplorer({
 
   const handleDeleteNodes = useCallback(
     async (nodeIds: string[]) => {
+      if (readOnly) {
+        return;
+      }
       const requested = new Set(nodeIds);
       const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
       for (const id of nodeIds) {
@@ -2326,6 +2421,7 @@ export function FileExplorer({
     [
       availableNodeIds,
       confirmDelete,
+      readOnly,
       onDeleteNode,
       nodeLookup,
       orderedNodeIds,
@@ -2336,13 +2432,22 @@ export function FileExplorer({
     ],
   );
 
-  const startRename = useCallback((id: string) => setRenamingId(id), []);
+  const startRename = useCallback(
+    (id: string) => {
+      if (!readOnly) setRenamingId(id);
+    },
+    [readOnly],
+  );
   const commitRename = useCallback(
     (id: string, newName: string) => {
+      if (readOnly) {
+        setRenamingId(undefined);
+        return;
+      }
       onRenameNode(id, newName);
       setRenamingId(undefined);
     },
-    [onRenameNode],
+    [onRenameNode, readOnly],
   );
   const cancelRename = useCallback(() => setRenamingId(undefined), []);
 
@@ -2397,17 +2502,19 @@ export function FileExplorer({
           const explorerKind = getExplorerNodeKind(currentNode);
           if (explorerKind === 'recycle-status') break;
           if (currentNode.type === 'directory') toggleExpand(currentNode.id);
-          else if (explorerKind === 'normal') onOpenFile(currentNode.id);
+          else if (explorerKind === 'normal' && fileOpenTrigger !== 'manual')
+            onOpenFile(currentNode.id);
           break;
         }
         case 'F2': {
           e.preventDefault();
-          if (currentNode && getExplorerNodeKind(currentNode) === 'normal')
+          if (!readOnly && currentNode && getExplorerNodeKind(currentNode) === 'normal')
             startRename(currentNode.id);
           break;
         }
         case 'Delete': {
           e.preventDefault();
+          if (readOnly) break;
           const targetNodeIds =
             selectedIds.size > 0 ? [...selectedIds] : currentNode ? [currentNode.id] : [];
           if (targetNodeIds.length > 0) void handleDeleteNodes(targetNodeIds);
@@ -2424,6 +2531,8 @@ export function FileExplorer({
       parentLookup,
       toggleExpand,
       onOpenFile,
+      fileOpenTrigger,
+      readOnly,
       startRename,
       selectedIds,
       handleDeleteNodes,
@@ -2655,7 +2764,7 @@ export function FileExplorer({
       className="h-full flex flex-col text-[13px] text-[var(--text-primary)] bg-[var(--bg-sidebar)]"
       ref={containerRef}
     >
-      {onImportProject ? (
+      {!readOnly && onImportProject ? (
         <input
           ref={projectZipInputRef}
           type="file"
@@ -2668,31 +2777,35 @@ export function FileExplorer({
       {/* ── Section header + toolbar ── */}
       <div className="flex items-center px-3 gap-0.5" style={{ paddingTop: 10, paddingBottom: 4 }}>
         <span className="flex items-center gap-0.5 w-full">
-          <ToolbarBtn
-            icon={FilePlus}
-            title={t('toolbar.newFile')}
-            onClick={(e: unknown) => {
-              const rect = (
-                e as React.MouseEvent<HTMLButtonElement>
-              ).currentTarget.getBoundingClientRect();
-              setTypeDropdown({ top: rect.bottom + 4, left: rect.left, parentId: null });
-            }}
-          />
-          <ToolbarBtn
-            icon={FolderPlus}
-            title={t('toolbar.newFolder')}
-            onClick={() => startCreating(null, 'directory')}
-          />
+          {!readOnly ? (
+            <>
+              <ToolbarBtn
+                icon={FilePlus}
+                title={t('toolbar.newFile')}
+                onClick={(e: unknown) => {
+                  const rect = (
+                    e as React.MouseEvent<HTMLButtonElement>
+                  ).currentTarget.getBoundingClientRect();
+                  setTypeDropdown({ top: rect.bottom + 4, left: rect.left, parentId: null });
+                }}
+              />
+              <ToolbarBtn
+                icon={FolderPlus}
+                title={t('toolbar.newFolder')}
+                onClick={() => startCreating(null, 'directory')}
+              />
 
-          <div
-            style={{
-              width: 1,
-              height: 14,
-              margin: '0 2px',
-              background: 'var(--color-border-ide)',
-              opacity: 0.5,
-            }}
-          />
+              <div
+                style={{
+                  width: 1,
+                  height: 14,
+                  margin: '0 2px',
+                  background: 'var(--color-border-ide)',
+                  opacity: 0.5,
+                }}
+              />
+            </>
+          ) : null}
 
           <div
             className="flex items-center"
@@ -2778,14 +2891,14 @@ export function FileExplorer({
             }}
           />
 
-          {onImportProject ? (
+          {!readOnly && onImportProject ? (
             <ToolbarBtn
               icon={FileUp}
               title={t('toolbar.importProject')}
               onClick={() => projectZipInputRef.current?.click()}
             />
           ) : null}
-          {onExportProject ? (
+          {!readOnly && onExportProject ? (
             <ToolbarBtn
               icon={FileDown}
               title={t('toolbar.exportProject')}
@@ -2808,14 +2921,14 @@ export function FileExplorer({
         className="flex-1 overflow-auto outline-none"
         tabIndex={0}
         onKeyDown={handleTreeKeyDown}
-        onContextMenu={handleRootContextMenu}
-        onDragOver={handleTreeContainerDragOver}
-        onDrop={handleTreeContainerDrop}
-        onDragEnd={handleDragEnd}
+        onContextMenu={readOnly ? suppressContextMenu : handleRootContextMenu}
+        onDragOver={readOnly ? undefined : handleTreeContainerDragOver}
+        onDrop={readOnly ? undefined : handleTreeContainerDrop}
+        onDragEnd={readOnly ? undefined : handleDragEnd}
       >
         {displayTree.length === 0 && !showRootCreateInput ? (
           <div className="px-4 pt-6 text-[11px] text-[var(--text-secondary)] opacity-60">
-            {t('empty')}
+            {emptyText ?? t('empty')}
           </div>
         ) : (
           <>
@@ -2829,10 +2942,12 @@ export function FileExplorer({
                 dirtyFileIds={dirtyFileIds}
                 savingFileIds={savingFileIds}
                 problemCountByFileId={problemCountByFileId}
+                renderNodeMeta={renderNodeMeta}
                 expandedIds={expandedIds}
                 selectedIds={selectedIds}
                 renamingId={renamingId}
                 creating={creating}
+                fileOpenTrigger={fileOpenTrigger}
                 onToggleExpand={toggleExpand}
                 onOpenFile={onOpenFile}
                 onStartRename={startRename}
@@ -2843,11 +2958,12 @@ export function FileExplorer({
                 onCancelCreate={cancelCreate}
                 onClickNode={handleNodeClick}
                 dragState={dragState}
-                onDragStart={onMoveNode ? handleDragStart : undefined}
-                onDragOver={onMoveNode ? handleDragOver : undefined}
-                onDragLeave={onMoveNode ? handleDragLeave : undefined}
-                onDrop={onMoveNode ? handleDrop : undefined}
-                onDragEnd={onMoveNode ? handleDragEnd : undefined}
+                readOnly={readOnly}
+                onDragStart={!readOnly && onMoveNode ? handleDragStart : undefined}
+                onDragOver={!readOnly && onMoveNode ? handleDragOver : undefined}
+                onDragLeave={!readOnly && onMoveNode ? handleDragLeave : undefined}
+                onDrop={!readOnly && onMoveNode ? handleDrop : undefined}
+                onDragEnd={!readOnly && onMoveNode ? handleDragEnd : undefined}
               />
             ))}
             {showRootCreateInput && (
@@ -2864,7 +2980,7 @@ export function FileExplorer({
       </div>
 
       {/* ── Context Menu ── */}
-      {contextMenu.open && (
+      {!readOnly && contextMenu.open && (
         <ContextMenuPanel
           contextMenu={contextMenu}
           closeContextMenu={closeContextMenu}
@@ -2897,7 +3013,7 @@ export function FileExplorer({
       )}
 
       {/* ── File type dropdown (toolbar + button) ── */}
-      {typeDropdown && (
+      {!readOnly && typeDropdown && (
         <FileTypeDropdown
           top={typeDropdown.top}
           left={typeDropdown.left}
@@ -2917,6 +3033,7 @@ export function FileExplorer({
           setSortBy={setSortBy}
           sortOrder={sortOrder}
           setSortOrder={setSortOrder}
+          visibleFileTypes={visibleFilterTypeSet}
           onClose={() => setFilterDropdownOpen(null)}
           t={(k, def) => {
             const r = t(k);

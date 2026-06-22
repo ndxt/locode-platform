@@ -94,7 +94,7 @@ describe('plugin context helpers', () => {
     expect(handled).toBe(false);
   });
 
-  it('exposes workspace and storage access through grouped helpers', () => {
+  it('exposes workspace and storage access through grouped helpers', async () => {
     const getWorkspaceId = vi.fn(() => 'workspace-1');
     const persistence = {
       getJSON: vi.fn(),
@@ -102,6 +102,7 @@ describe('plugin context helpers', () => {
       remove: vi.fn(),
     };
     const filesystem = {
+      listTree: vi.fn(async () => []),
       createFile: vi.fn(),
       readFile: vi.fn(),
       writeFile: vi.fn(),
@@ -116,6 +117,7 @@ describe('plugin context helpers', () => {
     expect(getPluginWorkspaceAccess(context).getWorkspaceId()).toBe('workspace-1');
     expect(getPluginStorageAccess(context).persistence).toBe(persistence);
     expect(getPluginStorageAccess(context).filesystem).toBe(filesystem);
+    await expect(getPluginStorageAccess(context).filesystem?.listTree?.()).resolves.toEqual([]);
   });
 
   it('exposes backend request access through grouped helpers', async () => {

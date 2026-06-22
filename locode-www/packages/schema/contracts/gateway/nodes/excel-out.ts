@@ -48,9 +48,14 @@ export const excelOutProps: ContractProps = [
     'templateFile',
     fileProp('模版文件', {
       required: true,
-      setter: typedValueSetter({
-        valueKinds: ['fileId', 'filePath', 'variable'],
-      }),
+      setter: {
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.xlsx,.xls',
+        defaultFolderPath: 'templates',
+        resourceLabel: 'Excel 模板文件',
+        placeholder: '应用ID:templates/模板.xlsx',
+      },
       dependsOn: {
         any: [
           { field: 'optType', value: 'template' },
@@ -63,9 +68,14 @@ export const excelOutProps: ContractProps = [
     'excelFile',
     fileProp('现有excel文件', {
       required: true,
-      setter: typedValueSetter({
-        valueKinds: ['fileId', 'filePath', 'variable'],
-      }),
+      setter: {
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.xlsx,.xls',
+        defaultFolderPath: 'excel',
+        resourceLabel: 'Excel 文件',
+        placeholder: '应用ID:excel/文件.xlsx',
+      },
       dependsOn: { field: 'optType', value: 'append' },
     }),
   ),

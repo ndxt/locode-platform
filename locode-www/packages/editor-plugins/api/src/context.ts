@@ -94,7 +94,18 @@ export interface PluginFileOption {
   typeHint?: string;
 }
 
+export interface PluginFSTreeNode {
+  id: string;
+  name: string;
+  type: 'file' | 'directory';
+  fileType?: string | undefined;
+  path: string;
+  updatedAt?: number | undefined;
+  children?: PluginFSTreeNode[] | undefined;
+}
+
 export interface PluginFileSystemService {
+  listTree?(): Promise<PluginFSTreeNode[]>;
   createFile(
     name: string,
     fileType: string,
