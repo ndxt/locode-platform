@@ -483,6 +483,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     class FakeWebSocket {
       url: string;
       onmessage?: (event: { data: string }) => void;
+      onopen?: () => void;
       onclose?: () => void;
       onerror?: () => void;
 
@@ -494,8 +495,12 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       close() {}
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
 
     const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(instance?.url).toContain('/api/agent/mcp/status/ws?applicationId=app-1');
 
     await act(async () => {
@@ -541,6 +546,42 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
+    await host.unmount();
+  });
+
+  it('does not create the realtime WebSocket while the agent API is unavailable', async () => {
+    vi.useFakeTimers();
+    let connectionCount = 0;
+    class FakeWebSocket {
+      constructor() {
+        connectionCount += 1;
+      }
+
+      close() {}
+    }
+    const fetchMock = vi.fn<() => Promise<{ ok: boolean }>>(async () => {
+      throw new Error('agent api unavailable');
+    });
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/agent/health'),
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+    );
+    expect(connectionCount).toBe(0);
+
+    fetchMock.mockResolvedValue({ ok: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(connectionCount).toBe(1);
     await host.unmount();
   });
 

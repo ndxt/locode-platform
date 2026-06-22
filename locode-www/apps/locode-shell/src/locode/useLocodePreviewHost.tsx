@@ -51,6 +51,8 @@ const LOCODE_EXTERNAL_FILE_TREE_POLL_INTERVAL_MS = 1500;
 const LOCODE_MCP_CONNECTION_TTL_MS = 75_000;
 const LOCODE_MCP_ACTIVITY_TTL_MS = 5_000;
 const LOCODE_MCP_REALTIME_FALLBACK_MS = 10_000;
+const LOCODE_MCP_REALTIME_RECONNECT_MS = 3_000;
+const LOCODE_MCP_REALTIME_UNAVAILABLE_RETRY_MS = 30_000;
 
 interface LocodeIdePollingState {
   fileTreeUpdatedAt?: string;
@@ -213,6 +215,16 @@ function resolveAgentWebSocketUrl(
     url.searchParams.set(key, value);
   });
   return url.toString();
+}
+
+function resolveAgentHttpUrl(path: string): string | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+  const pathnamePrefix = window.location.pathname.startsWith('/locode/shenbi/')
+    ? '/locode/shenbi'
+    : '';
+  return new URL(`${pathnamePrefix}${path}`, window.location.href).toString();
 }
 
 async function fetchLocodeIdePollingState(
@@ -794,7 +806,8 @@ export function useLocodePreviewHost({
     const url = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
       applicationId: activeLocodeProjectId,
     });
-    if (!url || typeof WebSocket === 'undefined') {
+    const healthUrl = resolveAgentHttpUrl('/api/agent/health');
+    if (!url || !healthUrl || typeof WebSocket === 'undefined') {
       return;
     }
 
@@ -834,11 +847,46 @@ export function useLocodePreviewHost({
       }, Math.max(0, nextRefreshAt - now));
     };
 
-    const connect = () => {
+    const scheduleReconnect = (delayMs: number) => {
       if (cancelled) {
         return;
       }
+      reconnectTimer = window.setTimeout(() => {
+        void connect();
+      }, delayMs);
+    };
+
+    const isAgentApiAvailable = async () => {
+      if (typeof fetch !== 'function') {
+        return true;
+      }
+      try {
+        const response = await fetch(healthUrl, {
+          method: 'GET',
+          cache: 'no-store',
+        });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    };
+
+    const connect = async () => {
+      if (cancelled) {
+        return;
+      }
+      if (!(await isAgentApiAvailable())) {
+        scheduleReconnect(LOCODE_MCP_REALTIME_UNAVAILABLE_RETRY_MS);
+        return;
+      }
+      if (cancelled) {
+        return;
+      }
+      let opened = false;
       socket = new WebSocket(url);
+      socket.onopen = () => {
+        opened = true;
+      };
       socket.onmessage = (event) => {
         try {
           const status = readRealtimeMcpStatus(JSON.parse(String(event.data)), Date.now());
@@ -859,11 +907,13 @@ export function useLocodePreviewHost({
         if (cancelled) {
           return;
         }
-        reconnectTimer = window.setTimeout(connect, 3000);
+        scheduleReconnect(
+          opened ? LOCODE_MCP_REALTIME_RECONNECT_MS : LOCODE_MCP_REALTIME_UNAVAILABLE_RETRY_MS,
+        );
       };
     };
 
-    connect();
+    void connect();
     return () => {
       cancelled = true;
       if (reconnectTimer !== undefined) {
