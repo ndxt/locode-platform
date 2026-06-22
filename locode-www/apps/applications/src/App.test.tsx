@@ -173,6 +173,12 @@ function getRuntimeMainByText(text: string): HTMLElement {
   return main;
 }
 
+function createPointerClientEvent(type: string, clientX: number): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clientX', { value: clientX });
+  return event;
+}
+
 describe('applications App', () => {
   afterEach(() => {
     cleanup();
@@ -181,6 +187,7 @@ describe('applications App', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     mocks.authStatus = 'authenticated';
     document.title = 'Locode Applications Runtime';
     Object.defineProperty(window, 'matchMedia', {
@@ -426,6 +433,7 @@ describe('applications App', () => {
     renderHashApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('Hash 运行页面');
+    expect(document.querySelector('.admin-sider')).toHaveStyle({ width: '220px' });
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-from-hash');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-hash');
     expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
@@ -444,6 +452,46 @@ describe('applications App', () => {
     expect(window.location.href).toBe(
       'http://localhost:3000/locode/v2/applications/#/app/app-from-hash/page/page-from-hash',
     );
+  });
+
+  it('restores, clamps, and persists the application menu width', async () => {
+    window.localStorage.setItem('locode:applications:sider-width', '340');
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    const sider = document.querySelector('.admin-sider');
+    expect(sider).toBeInstanceOf(HTMLElement);
+    expect(sider).toHaveStyle({ width: '340px' });
+
+    fireEvent(
+      screen.getByRole('separator', { name: '调整菜单宽度' }),
+      createPointerClientEvent('pointerdown', 340),
+    );
+    fireEvent(document, createPointerClientEvent('pointermove', 520));
+    fireEvent(document, createPointerClientEvent('pointerup', 520));
+
+    await waitFor(() => expect(sider).toHaveStyle({ width: '360px' }));
+    expect(window.localStorage.getItem('locode:applications:sider-width')).toBe('360');
   });
 
   it('prefers the standard route path and injects only business query params into the page', async () => {

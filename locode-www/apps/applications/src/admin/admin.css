@@ -62,6 +62,8 @@
 }
 
 .admin-sider {
+  position: relative;
+  flex: 0 0 auto !important;
   overflow-y: auto;
   overflow-x: hidden;
   background: #0f172a;
@@ -71,7 +73,7 @@
 
 .admin-sider-brand {
   height: 64px;
-  padding: 0 18px;
+  padding: 0 24px 0 18px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -97,12 +99,44 @@
 .admin-sider-menu {
   background: transparent !important;
   border-right: none !important;
-  padding: 10px 6px 0;
+  padding: 10px 12px 0 6px;
 }
 
 .admin-sider-menu.ant-menu-dark,
 .admin-sider-menu .ant-menu-sub {
   background: transparent !important;
+}
+
+.admin-sider-menu .ant-menu-title-content {
+  min-width: 0;
+}
+
+.admin-sider-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.admin-sider-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 2px;
+  height: 100%;
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.admin-sider-resize-handle:hover::after,
+.admin-sider-resize-handle:focus-visible::after {
+  background: rgba(96, 165, 250, 0.75);
 }
 
 .admin-body {
