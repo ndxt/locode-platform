@@ -187,7 +187,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
-  it('opens the application runtime entry under /applications/#/app/{applicationId}', async () => {
+  it('opens the application runtime entry under /locode/v2/applications/#/app/{applicationId}', async () => {
     const bindings = createLocodeAdminCommandBindings({
       locodeDatabaseApiClient: undefined,
       locodeDatabaseApi: undefined,
@@ -204,7 +204,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: '/applications/#/app/app-1',
+      url: '/locode/v2/applications/#/app/app-1',
     });
   });
 

@@ -325,7 +325,7 @@ function resolveLocodeIdeUrl(): URL {
   return url;
 }
 
-function buildOpenIdeUrl(applicationId: string, _topUnit: string): string {
+function buildOpenIdeUrl(applicationId: string): string {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
   const url = resolveLocodeIdeUrl();
@@ -509,9 +509,7 @@ export function createLocodeAdminCommandBindings({
       const p = isPlainRecord(payload) ? payload : {};
       const fileId = String(p.id ?? p.fileId ?? '').trim();
       return fileId
-        ? locodeDatabaseApiClient.request(
-            `/file/info/file/${encodeURIComponent(fileId)}`,
-          )
+        ? locodeDatabaseApiClient.request(`/file/info/file/${encodeURIComponent(fileId)}`)
         : {};
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.upload]: async (payload: unknown) => {
@@ -1769,7 +1767,7 @@ export function createLocodeAdminCommandBindings({
       const detailResult = await locodeDatabaseApiClient.request(
         `/app/info/detail/${applicationId}`,
       );
-      let managerResult: unknown = {};
+      let managerResult: unknown;
       try {
         managerResult = await locodeDatabaseApiClient.request(`/app/info/manager/${applicationId}`);
       } catch {
@@ -1788,14 +1786,15 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
       return {
-        url: applicationId ? `/applications/#/app/${encodeURIComponent(applicationId)}` : '',
+        url: applicationId
+          ? `/locode/v2/applications/#/app/${encodeURIComponent(applicationId)}`
+          : '',
       };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openIde]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
-      const topUnit = String(p.topUnit ?? databaseHostTopUnit ?? '');
-      return { url: buildOpenIdeUrl(applicationId, topUnit) };
+      return { url: buildOpenIdeUrl(applicationId) };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.changeManager]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
