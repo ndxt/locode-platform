@@ -266,6 +266,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [persistenceWarning, setPersistenceWarning] = React.useState<string | undefined>();
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
   const previewRef = React.useRef<HTMLDivElement | null>(null);
+  const loadedCaseTargetsRef = React.useRef(new Set<string>());
+  const failedCaseTargetsRef = React.useRef(new Set<string>());
 
   React.useEffect(() => {
     if (tabTargetFileId && state.selectedTargetId !== tabTargetFileId) {
@@ -275,6 +277,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   React.useEffect(() => {
     if (!target) return;
+    const targetId = target.id;
     if (!client) {
       setDraftBackendUnavailable(true);
       setPersistenceWarning('后端草稿未接入');
@@ -282,18 +285,23 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       store.setLoading({ loadingCases: false });
       return;
     }
+    if (loadedCaseTargetsRef.current.has(targetId) || failedCaseTargetsRef.current.has(targetId)) {
+      return;
+    }
+    loadedCaseTargetsRef.current.add(targetId);
     let disposed = false;
     setWorkbenchError(undefined);
     setPersistenceWarning(undefined);
     setDraftBackendUnavailable(false);
     store.setLoading({ loadingCases: true });
     void client
-      .list({ applicationId: backend.applicationId, targetFileId: target.id })
+      .list({ applicationId: backend.applicationId, targetFileId: targetId })
       .then((items) => {
-        if (!disposed) store.setCases(target.id, items);
+        if (!disposed) store.setCases(targetId, items);
       })
       .catch((error) => {
         if (!disposed) {
+          failedCaseTargetsRef.current.add(targetId);
           setDraftBackendUnavailable(true);
           setPersistenceWarning(formatError(error));
         }
