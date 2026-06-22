@@ -51,6 +51,53 @@ const treeWithDirectoryOnlyDb: FSTreeNode[] = [
   },
 ];
 
+const mixedTree: FSTreeNode[] = [
+  {
+    id: 'dir-1',
+    name: '业务目录',
+    type: 'directory',
+    path: '/业务目录',
+    children: [
+      {
+        id: 'page-1',
+        name: '页面',
+        type: 'file',
+        fileType: 'page',
+        path: '/业务目录/页面.page.json',
+      },
+      {
+        id: 'api-1',
+        name: '接口',
+        type: 'file',
+        fileType: 'api',
+        path: '/业务目录/接口.api.json',
+      },
+      {
+        id: 'flow-1',
+        name: '流程',
+        type: 'file',
+        fileType: 'flow',
+        path: '/业务目录/流程.flow.json',
+      },
+    ],
+  },
+  {
+    id: 'flow-only',
+    name: '只有流程',
+    type: 'directory',
+    path: '/只有流程',
+    children: [
+      {
+        id: 'flow-2',
+        name: '审批流程',
+        type: 'file',
+        fileType: 'flow',
+        path: '/只有流程/审批流程.flow.json',
+      },
+    ],
+  },
+];
+
 const multiSelectTree: FSTreeNode[] = [
   {
     id: 'dir-1',
@@ -110,6 +157,10 @@ describe('FileExplorer', () => {
       <FileExplorer
         tree={overrides.tree ?? tree}
         activeFileId={overrides.activeFileId ?? 'file-1'}
+        readOnly={overrides.readOnly}
+        visibleFileTypes={overrides.visibleFileTypes}
+        emptyText={overrides.emptyText}
+        renderNodeMeta={overrides.renderNodeMeta}
         recycleBin={overrides.recycleBin}
         dirtyFileIds={overrides.dirtyFileIds ?? new Set(['file-1'])}
         savingFileIds={overrides.savingFileIds}
@@ -612,6 +663,51 @@ describe('FileExplorer', () => {
         ]),
       );
     });
+  });
+
+  it('readOnly 模式隐藏编辑入口并禁用重命名/删除快捷键', async () => {
+    const onDeleteNode = vi.fn();
+    const onRenameNode = vi.fn();
+    renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      readOnly: true,
+      onDeleteNode,
+      onRenameNode,
+    });
+    const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    expect(screen.queryByTitle('新建文件')).not.toBeInTheDocument();
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    expect(screen.queryByText('删除')).not.toBeInTheDocument();
+
+    fireEvent.doubleClick(screen.getByText('home'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
+    expect(onDeleteNode).not.toHaveBeenCalled();
+    expect(onRenameNode).not.toHaveBeenCalled();
+  });
+
+  it('visibleFileTypes 只保留允许类型并保留包含目标文件的父目录', async () => {
+    renderExplorer({
+      tree: mixedTree,
+      activeFileId: undefined,
+      visibleFileTypes: ['page', 'api'],
+      initialExpandedIds: ['dir-1'],
+    });
+
+    expect(await screen.findByText('业务目录')).toBeInTheDocument();
+    expect(screen.getByText('页面')).toBeInTheDocument();
+    expect(screen.getByText('接口')).toBeInTheDocument();
+    expect(screen.queryByText('流程')).not.toBeInTheDocument();
+    expect(screen.queryByText('只有流程')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('视图过滤'));
+    expect(screen.getByText('页面')).toBeInTheDocument();
+    expect(screen.getByText('接口')).toBeInTheDocument();
+    expect(screen.queryByText('文档')).not.toBeInTheDocument();
   });
 
   it('右键回收站根节点可刷新和清空回收站', async () => {

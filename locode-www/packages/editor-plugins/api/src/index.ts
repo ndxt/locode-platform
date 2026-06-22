@@ -4,6 +4,7 @@ export type {
   PluginBackendRequestOptions,
   PluginBackendService,
   PluginFileOption,
+  PluginFSTreeNode,
   PluginFileSystemService,
   PluginContext,
 } from './context';

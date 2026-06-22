@@ -122,6 +122,13 @@ function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSN
   return result;
 }
 
+function cloneFsTree(nodes: FSTreeNode[]): FSTreeNode[] {
+  return nodes.map((node) => ({
+    ...node,
+    ...(node.children ? { children: cloneFsTree(node.children) } : {}),
+  }));
+}
+
 function replaceNodeInFlatTree(
   nodes: FSNodeMetadata[],
   nextNode: FSNodeMetadata,
@@ -860,6 +867,7 @@ export function useWorkspaceHost({
       return undefined;
     }
     return {
+      listTree: async () => cloneFsTree(fsTree),
       createFile: async (
         name: string,
         fileType: string,

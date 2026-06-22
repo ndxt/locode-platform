@@ -900,6 +900,63 @@ describe('AppShell', () => {
     expect(screen.getByText('Workbench Session:session-42:session-42')).toBeInTheDocument();
   });
 
+  it('allows switching from the test center workbench tab back to a regular file tab', () => {
+    const onActivateTab = vi.fn();
+    const tabs = [
+      createPageTab(),
+      {
+        kind: 'workbench' as const,
+        fileId: 'workbench:test-center',
+        viewId: 'test-center',
+        fileName: '测试中心',
+        isDirty: false,
+      },
+    ];
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.test-center-workbench',
+        name: 'Test Center Workbench Plugin',
+        contributes: {
+          workbenchViews: [
+            {
+              id: 'test-center',
+              label: '测试中心',
+              render: () => <div>Test Center Workspace Content</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    const { rerender } = render(
+      <AppShell
+        tabs={tabs}
+        activeTabId="workbench:test-center"
+        plugins={plugins}
+        onActivateTab={onActivateTab}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Test Center Workspace Content')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Page 1'));
+    expect(onActivateTab).toHaveBeenCalledWith('page-1');
+
+    rerender(
+      <AppShell
+        tabs={tabs}
+        activeTabId="page-1"
+        plugins={plugins}
+        onActivateTab={onActivateTab}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.queryByText('Test Center Workspace Content')).not.toBeInTheDocument();
+  });
+
   it('clicking a panel-backed activity item shows the sidebar panel without opening a workbench tab', () => {
     const execute = vi.fn();
     const plugins = [

@@ -48,7 +48,17 @@ export default defineConfig(({ command, mode }) => ({
     exclude: ['monaco-editor'],
   },
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
+      react: path.resolve(__dirname, 'node_modules/react'),
+      'react/jsx-runtime': path.resolve(__dirname, 'node_modules/react/jsx-runtime.js'),
+      'react/jsx-dev-runtime': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime.js'),
+      'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+      'react-dom/client': path.resolve(__dirname, 'node_modules/react-dom/client.js'),
+      'react-i18next': path.resolve(
+        __dirname,
+        '../../packages/i18n/node_modules/react-i18next/dist/es/index.js',
+      ),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -115,6 +125,10 @@ export default defineConfig(({ command, mode }) => ({
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-test-center': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/test-center/src/index.ts',
       ),
       '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
         __dirname,

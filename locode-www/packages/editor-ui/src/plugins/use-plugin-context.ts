@@ -64,6 +64,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const hasNotifications = Boolean(options.notifications);
   const hasDialogs = Boolean(options.dialogs);
   const hasFilesystem = Boolean(options.filesystem);
+  const hasFilesystemListTree = Boolean(options.filesystem?.listTree);
   const hasFilesystemExecuteFile = Boolean(options.filesystem?.executeFile);
   const hasFilesystemQueryFileOptions = Boolean(options.filesystem?.queryFileOptions);
   const hasBackend = Boolean(options.backend);
@@ -133,6 +134,11 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
 
     if (hasFilesystem) {
       context.filesystem = {
+        ...(hasFilesystemListTree
+          ? {
+              listTree: () => filesystemRef.current?.listTree?.() ?? Promise.resolve([]),
+            }
+          : {}),
         createFile: (name, fileType, content, parentId, createOptions) =>
           filesystemRef.current!.createFile(name, fileType, content, parentId, createOptions),
         readFile: (fileId) => filesystemRef.current!.readFile(fileId),
@@ -172,6 +178,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
     hasBackend,
     hasDialogs,
     hasFilesystem,
+    hasFilesystemListTree,
     hasFilesystemExecuteFile,
     hasFilesystemQueryFileOptions,
     hasNotifications,

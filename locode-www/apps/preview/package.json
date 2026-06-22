@@ -32,6 +32,7 @@
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
     "@shenbi/editor-plugin-permission": "workspace:*",
     "@shenbi/editor-plugin-shadow-docs-viewer": "workspace:*",
+    "@shenbi/editor-plugin-test-center": "workspace:*",
     "@shenbi/editor-plugin-workflow": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/engine": "workspace:*",
