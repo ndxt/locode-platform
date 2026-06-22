@@ -47,7 +47,7 @@ springdoc:
 # D:/Projects/RunData/demo_home
 framework:
   app:
-    home: /Users/codefan/projects/RunData/locode
+    home: ${LOCODE_APP_HOME:${user.home}/.locode}
     temp-dir: ${framework.app.home}/temp
     file-dir: ${framework.app.home}/files
     file-db-dir: ${framework.app.home}/dbs
