@@ -953,6 +953,20 @@ describe('AppShell', () => {
   });
 
   it('keeps the debug primary panel visible for test center instance tabs', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockImplementation(async (_workspaceId, namespace) => {
+        if (namespace === 'layout') {
+          return {
+            showSidebar: false,
+            showFileContextPanel: false,
+            activePrimaryPanelId: '',
+          };
+        }
+        return { theme: 'light', locale: 'en-US' };
+      }),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
     const tabs = [
       createPageTab(),
       {
@@ -1009,13 +1023,31 @@ describe('AppShell', () => {
     ];
 
     render(
-      <AppShell tabs={tabs} activeTabId="workbench:test-center:api-1" plugins={plugins}>
+      <AppShell
+        workspaceId="test-center-panel-restore"
+        persistenceAdapter={adapter}
+        tabs={tabs}
+        activeTabId="workbench:test-center:api-1"
+        plugins={plugins}
+      >
         <div>Content</div>
       </AppShell>,
     );
 
     expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
     expect(await screen.findByText('Debug File Tree')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(adapter.setJSON).toHaveBeenCalledWith(
+        'test-center-panel-restore',
+        'layout',
+        'workbench',
+        expect.objectContaining({
+          activePrimaryPanelId: 'test-center.files',
+          showFileContextPanel: true,
+          showSidebar: true,
+        }),
+      );
+    });
   });
 
   it('clicking a panel-backed activity item shows the sidebar panel without opening a workbench tab', () => {
