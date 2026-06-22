@@ -16,6 +16,7 @@ const TASK_TYPE_TO_HTTP_METHOD = {
 const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Input',
   'Input.Password',
+  'Input.Search',
   'Input.TextArea',
   'InputNumber',
   'Select',
