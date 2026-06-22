@@ -14,7 +14,6 @@ import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
-import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -325,7 +324,6 @@ public class MetaTable implements TableInfo {
     public static String deterministicTableId(String serviceId, String tableName) {
         String key = (serviceId == null ? "" : serviceId)
             + ":" + (tableName == null ? "" : tableName.toUpperCase(Locale.ROOT));
-        byte[] md5 = Md5Encoder.rawEncode(key.getBytes(StandardCharsets.UTF_8));
-        return new String(Base64.encodeBase64URLSafe(md5), 0, 22);
+        return Md5Encoder.encodeBase64(key.getBytes(StandardCharsets.UTF_8), true).substring(0, 22);
     }
 }
