@@ -4323,6 +4323,175 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('file setter 支持通过 filePath 解析应用文件并下载预览', async () => {
+    const onPatchProps = vi.fn();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const execute = vi.fn(async (commandId: string, payload?: unknown) => {
+      if (commandId === 'locode.projectFiles.loadLibrary') {
+        return { libraryId: 'P5r46zx8', folderId: 'P5r46zx8' };
+      }
+      if (commandId === 'locode.projectFiles.listFolder') {
+        const folderId = (payload as { folderId?: string }).folderId;
+        if (folderId === 'P5r46zx8') {
+          return [{ folderId: 'folder-blank', folderName: 'blank-cert' }];
+        }
+        if (folderId === 'folder-blank') {
+          return [{ folderId: 'folder-templates', folderName: 'templates' }];
+        }
+        if (folderId === 'folder-templates') {
+          return [{ fileId: 'file-001', fileName: '空白证书申领表.docx' }];
+        }
+      }
+      if (commandId === 'locode.projectFiles.downloadUrl') {
+        return 'http://localhost/file/download/file-001';
+      }
+      if (commandId === 'locode.projectFiles.previewUrl') {
+        return 'http://localhost/file/preview/file-001';
+      }
+      return undefined;
+    });
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Report',
+      version: '1.0.0',
+      props: defineContractProps({
+        templateFile: {
+          type: 'object',
+          default: { __type__: 'filePath', value: '' },
+          setter: {
+            type: 'file',
+            valueKinds: ['filePath', 'fileId', 'variable'],
+            accept: '.docx',
+            defaultFolderPath: 'blank-cert/templates',
+            resourceLabel: 'Word 模板文件',
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-report-1',
+      component: 'Gateway.Report',
+      props: {
+        templateFile: {
+          __type__: 'filePath',
+          value: 'P5r46zx8:blank-cert/templates/空白证书申领表.docx',
+        },
+      },
+    };
+    const pluginContext: PluginContext = { commands: { execute } };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+        pluginContext={pluginContext}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '下载' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith(
+        'locode.projectFiles.downloadUrl',
+        expect.objectContaining({ fileId: 'file-001' }),
+      );
+      expect(openSpy).toHaveBeenCalledWith(
+        'http://localhost/file/download/file-001',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith(
+        'locode.projectFiles.previewUrl',
+        expect.objectContaining({ fileId: 'file-001' }),
+      );
+    });
+
+    openSpy.mockRestore();
+  });
+
+  it('file setter 上传文件后回写应用逻辑路径', async () => {
+    const onPatchProps = vi.fn();
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.projectFiles.loadLibrary') {
+        return { libraryId: 'P5r46zx8', folderId: 'P5r46zx8' };
+      }
+      if (commandId === 'locode.projectFiles.upload') {
+        return {
+          fileId: 'file-002',
+          fileName: '新模板.docx',
+          libraryId: 'P5r46zx8',
+          folderPath: 'blank-cert/templates',
+        };
+      }
+      return undefined;
+    });
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Report',
+      version: '1.0.0',
+      props: defineContractProps({
+        templateFile: {
+          type: 'object',
+          default: { __type__: 'filePath', value: '' },
+          setter: {
+            type: 'file',
+            valueKinds: ['filePath', 'fileId', 'variable'],
+            accept: '.docx',
+            defaultFolderPath: 'blank-cert/templates',
+            resourceLabel: 'Word 模板文件',
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-report-2',
+      component: 'Gateway.Report',
+      props: {
+        templateFile: { __type__: 'filePath', value: '' },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+        pluginContext={{ commands: { execute } }}
+      />,
+    );
+
+    const file = new File(['template'], '新模板.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    fireEvent.change(screen.getByLabelText('templateFile-upload'), {
+      target: { files: [file] },
+    });
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith(
+        'locode.projectFiles.upload',
+        expect.objectContaining({
+          file,
+          libraryId: 'P5r46zx8',
+          folderPath: 'blank-cert/templates',
+          fileName: '新模板.docx',
+        }),
+      );
+      expect(onPatchProps).toHaveBeenLastCalledWith({
+        templateFile: {
+          __type__: 'filePath',
+          value: 'P5r46zx8:blank-cert/templates/新模板.docx',
+        },
+      });
+    });
+  });
+
   it('typedValue 的 list-as-map 模式兼容旧数组值回显', () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {

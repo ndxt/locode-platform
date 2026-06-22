@@ -1,21 +1,43 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {booleanProp, fileProp, mapTableProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  booleanProp,
+  fileProp,
+  mapTableProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const reportProps: ContractProps = [
-  propEntry('data', variableProp('变量， 数据集就用这个', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
-  propEntry('fileName', textProp('文书文件名', {
-    setter: typedValueSetter({ valueKinds: ['template', 'constant'], }),
-  })),
-  propEntry('templateFile', fileProp('模版文件word模版文件.docx', {
-      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
-    })
+  propEntry(
+    'data',
+    variableProp('变量， 数据集就用这个', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+    }),
+  ),
+  propEntry(
+    'fileName',
+    textProp('文书文件名', {
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+    }),
+  ),
+  propEntry(
+    'templateFile',
+    fileProp('Word 模板文件', {
+      setter: {
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.docx',
+        defaultFolderPath: 'blank-cert/templates',
+        resourceLabel: 'Word 模板文件',
+        placeholder: '应用ID:blank-cert/templates/模板.docx',
+      },
+    }),
   ),
   propEntry('toPdf', booleanProp('true | false 文件是否转换为pdf', { default: false })),
-  propEntry('pictures', mapTableProp('图片MAP',
-    '图片名', '图片路径')),
+  propEntry('pictures', mapTableProp('图片MAP', '图片名', '图片路径')),
 ];
 
 export const reportContract: GatewayNodeContract = {

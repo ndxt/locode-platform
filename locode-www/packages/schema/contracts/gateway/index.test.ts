@@ -317,7 +317,33 @@ describe('gateway contracts align with backend templates', () => {
         valueKinds: ['variable', 'template'],
       }),
     );
+    expect(reportProps.templateFile?.setter).toEqual(
+      expect.objectContaining({
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.docx',
+        defaultFolderPath: 'blank-cert/templates',
+      }),
+    );
     expect(reportProps.pictures?.setter).toEqual(expect.objectContaining({ type: 'mapTable' }));
+
+    const excelOutProps = contractPropsToRecord(getGatewayContractByKind('excel-out')?.props);
+    expect(excelOutProps.templateFile?.setter).toEqual(
+      expect.objectContaining({
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.xlsx,.xls',
+      }),
+    );
+
+    const fileCheckProps = contractPropsToRecord(getGatewayContractByKind('file-check')?.props);
+    expect(fileCheckProps.templateFile?.setter).toEqual(
+      expect.objectContaining({
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.txt',
+      }),
+    );
 
     const taskListProps = contractPropsToRecord(getGatewayContractByKind('task-list')?.props);
     expect(taskListProps.queryParams?.setter).toEqual(
