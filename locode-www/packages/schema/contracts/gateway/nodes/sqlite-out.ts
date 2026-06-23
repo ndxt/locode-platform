@@ -1,17 +1,27 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, mapTableProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  enumOption,
+  enumProp,
+  mapTableProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const sqliteOutProps: ContractProps = [
-  propEntry('data', variableProp('数据源，支持单表或多表数据', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
+  propEntry(
+    'data',
+    variableProp('数据源，支持单表或多表数据', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template', 'variable-template'] }),
+    }),
+  ),
   propEntry(
     'dataModel',
     enumProp(
       '数据模型类型，single(默认) - 列表作为表, multiTables - 多表模式',
-      [ enumOption('single', '单表'),
-        enumOption('multiTables', '多表')],
+      [enumOption('single', '单表'), enumOption('multiTables', '多表')],
       { default: 'single', setter: 'enum' },
     ),
   ),
@@ -43,9 +53,12 @@ export const sqliteOutProps: ContractProps = [
       resetOnHidden: 'default',
     }),
   ),
-  propEntry('fileName', textProp('导出的数据库文件名，支持动态模板', {
-    setter: typedValueSetter({valueKinds: ['template', 'constant']}),
-  })),
+  propEntry(
+    'fileName',
+    textProp('导出的数据库文件名，支持动态模板', {
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+    }),
+  ),
 ];
 
 export const sqliteOutContract: GatewayNodeContract = {

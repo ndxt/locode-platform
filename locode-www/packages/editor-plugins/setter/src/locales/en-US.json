@@ -905,9 +905,16 @@
       "constant": "Constant",
       "template": "Template",
       "variable": "Variable",
+      "variable-template": "Variable Template",
       "json-string": "JSON String",
       "json-string-template": "JSON Template",
       "list-as-map": "Key-Value Map"
+    },
+    "placeholders": {
+      "template": "=expr returns the original type, ${expr} joins text, #JSONPath extracts, @ escapes",
+      "variable-template": "Evaluate a template object first, for example templateObject",
+      "json-string": "{\"name\":\"Alice\"}",
+      "json-string-template": "{\"name\":\"${userName}\",\"total\":\"=price * quantity\"}"
     },
     "listAsMap": {
       "key": "Parameter Name",

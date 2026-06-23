@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `resultType`: enum; default=model; enum=state | data | file | raw | error | dump | model; setter=enum - 返回类型：model|state|data|raw|file|error|dump，默认model
-- `returnData`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=constant|template|variable - 返回数据或数据集引用，resultType 为 data/raw/file/error 时常用
+- `returnData`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=constant|template|variable|variable-template - 返回数据或数据集引用，resultType 为 data/raw/file/error 时常用
 - `resultOptions`: string; default= - 兼容旧字段，等同 resultType
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。

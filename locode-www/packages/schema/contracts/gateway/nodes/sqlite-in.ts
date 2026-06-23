@@ -15,7 +15,7 @@ export const sqliteInProps: ContractProps = [
     'file',
     fileProp('SQLite 数据库文件', {
       required: true,
-      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
     }),
   ),
   propEntry(

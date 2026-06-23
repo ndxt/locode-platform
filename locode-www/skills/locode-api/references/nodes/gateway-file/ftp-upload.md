@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `ftpServerId`: string; required; default=; setter=commandEnum, command=locode.database.listBoundResourceOptions - FTP 服务器资源ID
-- `file`: object; required; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable - 文件数据源
+- `file`: object; required; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - 文件数据源
 - `filePath`: string; expression; default=/; setter=expression - FTP 服务器上的目标路径，默认为根目录 /
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
@@ -27,4 +27,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `result`: 结果; object
-

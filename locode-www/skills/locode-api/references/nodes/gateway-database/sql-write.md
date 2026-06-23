@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `tableId`: string; required; default=; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集
+- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据集
 - `fieldMap`: object; default={}; setter=mapTable, valueKinds=constant|template - 字段映射
 - `writeType`: enum; default=insert; enum=insert | merge | update | insertIgnore; setter=enum - insert | merge | update | insertIgnore
 - `saveAsWhole`: boolean; default=false - true | false , 整体提交，还是逐条提交

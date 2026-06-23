@@ -2691,6 +2691,7 @@ function resolveTypedValueKinds(
       kind === 'constant' ||
       kind === 'template' ||
       kind === 'variable' ||
+      kind === 'variable-template' ||
       kind === 'json-string' ||
       kind === 'json-string-template' ||
       kind === 'list-as-map',
@@ -2720,6 +2721,13 @@ function resolveTypedValueKind(
   }
   if (isRecord(value) && value.__type__ === 'variable' && supportedKinds.includes('variable')) {
     return 'variable';
+  }
+  if (
+    isRecord(value) &&
+    value.__type__ === 'variable-template' &&
+    supportedKinds.includes('variable-template')
+  ) {
+    return 'variable-template';
   }
   if (
     isRecord(value) &&
@@ -2884,6 +2892,27 @@ function normalizeTypedValueVariableOptions(
       status: 'missing',
     },
   ];
+}
+
+function getTypedValuePlaceholder(
+  kind: SupportedTypedValueKind,
+  fallback: string | undefined,
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  switch (kind) {
+    case 'template':
+      return t('typedValue.placeholders.template');
+    case 'variable':
+      return fallback ?? t('typedValue.variablePlaceholder');
+    case 'variable-template':
+      return t('typedValue.placeholders.variable-template');
+    case 'json-string':
+      return t('typedValue.placeholders.json-string');
+    case 'json-string-template':
+      return t('typedValue.placeholders.json-string-template');
+    default:
+      return fallback ?? '';
+  }
 }
 
 type FileValueKind = Extract<ContractTypedValueKind, 'filePath' | 'fileId' | 'variable'>;
@@ -3684,6 +3713,11 @@ function TypedValueField({
           schema={schema}
           singleLine={true}
           disabled={readOnly}
+          placeholder={getTypedValuePlaceholder(
+            'template',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
           onChange={(text) => setDraftValue(text)}
           onBlur={() => commitDirectDraft('template', draftValue)}
           onKeyDown={(event) => {
@@ -3715,12 +3749,39 @@ function TypedValueField({
         />
       ) : null}
 
+      {currentKind === 'variable-template' ? (
+        <ExpressionInput
+          value={draftValue}
+          ariaLabel={propKey}
+          schema={schema}
+          singleLine={true}
+          disabled={readOnly}
+          placeholder={getTypedValuePlaceholder(
+            'variable-template',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
+          onChange={(text) => setDraftValue(text)}
+          onBlur={() => commitDirectDraft('variable-template', draftValue)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitDirectDraft('variable-template', draftValue);
+            }
+          }}
+          className={`w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS}`}
+        />
+      ) : null}
+
       {currentKind === 'json-string' ? (
         <textarea
           aria-label={propKey}
           value={draftValue}
           readOnly={readOnly}
-          placeholder={setter?.placeholder ?? description ?? label}
+          placeholder={getTypedValuePlaceholder(
+            'json-string',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
           onChange={(event) => setDraftValue(event.target.value)}
           onBlur={(event) => commitDirectDraft('json-string', event.target.value)}
           className="min-h-[88px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
@@ -3734,6 +3795,11 @@ function TypedValueField({
           schema={schema}
           singleLine={false}
           disabled={readOnly}
+          placeholder={getTypedValuePlaceholder(
+            'json-string-template',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
           onChange={(text) => setDraftValue(text)}
           onBlur={() => commitDirectDraft('json-string-template', draftValue)}
           className="w-full min-w-0 min-h-[88px]"

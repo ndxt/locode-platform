@@ -562,7 +562,7 @@ describe('collectGatewayDiagnostics', () => {
     );
   });
 
-  it('only validates typedValue references when returnData is variable mode', async () => {
+  it('validates typedValue references only for direct variable-like modes', async () => {
     const diagnostics = await collectGatewayDiagnostics(
       createContextDocument(
         createDocument({
@@ -601,6 +601,30 @@ describe('collectGatewayDiagnostics', () => {
                 },
               },
             },
+            {
+              id: 'end-variable-template',
+              kind: 'end',
+              label: '返回变量模板',
+              position: { x: 240, y: 480 },
+              config: {
+                returnData: {
+                  __type__: 'variable-template',
+                  value: 'missing_template',
+                },
+              },
+            },
+            {
+              id: 'end-variable-template-expression',
+              kind: 'end',
+              label: '返回变量模板表达式',
+              position: { x: 240, y: 640 },
+              config: {
+                returnData: {
+                  __type__: 'variable-template',
+                  value: 'merge(templateObject, otherObject)',
+                },
+              },
+            },
           ],
           edges: [
             {
@@ -624,6 +648,20 @@ describe('collectGatewayDiagnostics', () => {
               target: 'end-reserved',
               targetHandle: 'input',
             },
+            {
+              id: 'e4',
+              source: 'start',
+              sourceHandle: 'request',
+              target: 'end-variable-template',
+              targetHandle: 'input',
+            },
+            {
+              id: 'e5',
+              source: 'start',
+              sourceHandle: 'request',
+              target: 'end-variable-template-expression',
+              targetHandle: 'input',
+            },
           ],
         }),
       ),
@@ -635,6 +673,13 @@ describe('collectGatewayDiagnostics', () => {
           code: 'GW_TYPED_VALUE_REF_NOT_FOUND',
           anchors: expect.objectContaining({
             nodeId: 'end-variable',
+            fieldKey: 'returnData',
+          }),
+        }),
+        expect.objectContaining({
+          code: 'GW_TYPED_VALUE_REF_NOT_FOUND',
+          anchors: expect.objectContaining({
+            nodeId: 'end-variable-template',
             fieldKey: 'returnData',
           }),
         }),
@@ -651,6 +696,12 @@ describe('collectGatewayDiagnostics', () => {
         expect.objectContaining({
           anchors: expect.objectContaining({
             nodeId: 'end-reserved',
+            fieldKey: 'returnData',
+          }),
+        }),
+        expect.objectContaining({
+          anchors: expect.objectContaining({
+            nodeId: 'end-variable-template-expression',
             fieldKey: 'returnData',
           }),
         }),

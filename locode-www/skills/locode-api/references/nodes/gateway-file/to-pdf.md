@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `file`: object; required; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable - 文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式，可以是一个或多个文件
+- `file`: object; required; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - 文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式，可以是一个或多个文件
 - `fileType`: string; default=docx - 文件类型，如 doc、docx、xls、xlsx，当文件名没有扩展名时使用
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
@@ -26,4 +26,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `pdf`: PDF; any
-

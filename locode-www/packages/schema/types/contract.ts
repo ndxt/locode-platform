@@ -61,6 +61,7 @@ export type ContractTypedValueKind =
   | 'constant'
   | 'template'
   | 'variable'
+  | 'variable-template'
   | 'fileId'
   | 'filePath'
   | 'json-string'

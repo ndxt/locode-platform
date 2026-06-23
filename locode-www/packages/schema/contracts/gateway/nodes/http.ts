@@ -70,17 +70,16 @@ export const httpProps: ContractProps = [
   propEntry(
     'body',
     variableProp('请求体内容,根据bodyType格式化', {
-      setter: {
-        type: 'code',
-        languageFrom: {
-          field: 'bodyType',
-          map: {
-            json: 'json',
-            soap: 'xml',
-          },
-          fallback: 'plaintext',
-        },
-      },
+      setter: typedValueSetter({
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'variable-template',
+          'json-string',
+          'json-string-template',
+        ],
+      }),
       dependsOn: { field: 'method', op: 'in', values: ['post', 'put'] },
     }),
   ),
@@ -100,7 +99,7 @@ export const httpProps: ContractProps = [
   propEntry(
     'file',
     fileProp('文件数据,仅bodyType=file或multipart时有效', {
-      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
       dependsOn: {
         all: [
           { field: 'method', op: 'in', values: ['post', 'put'] },

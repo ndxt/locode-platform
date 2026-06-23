@@ -14,7 +14,7 @@ export const reportProps: ContractProps = [
   propEntry(
     'data',
     variableProp('变量， 数据集就用这个', {
-      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+      setter: typedValueSetter({ valueKinds: ['variable', 'template', 'variable-template'] }),
     }),
   ),
   propEntry(

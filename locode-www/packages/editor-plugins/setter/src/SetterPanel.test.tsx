@@ -2838,6 +2838,99 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('typedValue 支持 variable-template 和 JSON 字符串模式回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Http',
+      version: '1.0.0',
+      props: defineContractProps({
+        body: {
+          type: 'any',
+          default: '',
+          setter: {
+            type: 'typedValue',
+            valueKinds: [
+              'constant',
+              'template',
+              'variable',
+              'variable-template',
+              'json-string',
+              'json-string-template',
+            ],
+          },
+        },
+      }),
+    };
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-http-body',
+        component: 'Gateway.Http',
+        props: { body: 'templateObject' },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+      target: { value: 'variable-template' },
+    });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      body: {
+        __type__: 'variable-template',
+        value: 'templateObject',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+      target: { value: 'json-string' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('body-typed-kind')).toHaveValue('json-string');
+    });
+
+    const jsonTextarea = screen.getByLabelText('body');
+    fireEvent.change(jsonTextarea, { target: { value: '{"name":"Alice"}' } });
+    fireEvent.blur(jsonTextarea);
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      body: {
+        __type__: 'json-string',
+        value: '{"name":"Alice"}',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+      target: { value: 'json-string-template' },
+    });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      body: {
+        __type__: 'json-string-template',
+        value: '{"name":"Alice"}',
+      },
+    });
+  });
+
   it('typedValue 在 allowCustomVariable=false 时不能提交候选项之外的变量值', async () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {

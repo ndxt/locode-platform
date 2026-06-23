@@ -1,14 +1,17 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   booleanProp,
   colorProp,
   enumOption,
-  enumProp, expressionStringProp,
-  fileProp, fontProp,
-  numberProp, objectListProp,
+  enumProp,
+  expressionStringProp,
+  fileProp,
+  fontProp,
+  numberProp,
+  objectListProp,
   propEntry,
-  textProp, typedValueSetter,
+  textProp,
 } from '../props';
 
 export const markShadeProps: ContractProps = [
@@ -25,15 +28,18 @@ export const markShadeProps: ContractProps = [
       { setter: 'enum' },
     ),
   ),
-  propEntry('fileData', fileProp('需要添加水印的文件(S)，目前仅支持图片和pdf',{
+  propEntry(
+    'fileData',
+    fileProp('需要添加水印的文件(S)，目前仅支持图片和pdf', {
       required: true,
-      setter: typedValueSetter({  valueKinds: ['fileId', 'filePath', 'variable'], }),
-  })),
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+    }),
+  ),
   propEntry(
     'imageFile',
     fileProp('图片水印文件，仅optType=pdfImage时有效', {
       required: true,
-      setter: typedValueSetter({  valueKinds: ['fileId', 'filePath', 'variable'], }),
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
       dependsOn: { field: 'optType', value: 'pdfImage' },
     }),
   ),
@@ -101,7 +107,8 @@ export const markShadeProps: ContractProps = [
       dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
     }),
   ),
-  propEntry('textList',
+  propEntry(
+    'textList',
     objectListProp(
       '文字与位置信息',
       [
@@ -110,9 +117,9 @@ export const markShadeProps: ContractProps = [
         { key: 'text', label: '文字', prop: expressionStringProp('水印文字') },
       ],
       { x: 0, y: 0, text: '' },
-      { dependsOn: { field: 'optType', op: 'in', value: 'imageText'},
-      }
-  )),
+      { dependsOn: { field: 'optType', op: 'in', value: 'imageText' } },
+    ),
+  ),
   propEntry(
     'text',
     textProp('水印文字内容', {
@@ -131,14 +138,11 @@ export const markShadeProps: ContractProps = [
   ),
   propEntry(
     'isRepeat',
-    booleanProp(
-      'true | false 水印是否重复',
-      {
-        default: false,
-        dependsOn: { field: 'optType', value: 'pdfText' },
-        resetOnHidden: 'default',
-      },
-    ),
+    booleanProp('true | false 水印是否重复', {
+      default: false,
+      dependsOn: { field: 'optType', value: 'pdfText' },
+      resetOnHidden: 'default',
+    }),
   ),
 ];
 
