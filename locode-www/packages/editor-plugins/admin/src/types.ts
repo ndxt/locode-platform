@@ -905,7 +905,6 @@ export interface AdminCurrentTenantRow {
   databaseNumberLimit?: number | undefined;
   userNumberLimit?: number | undefined;
   unitNumberLimit?: number | undefined;
-  dataSpaceLimit?: number | undefined;
   fileSpaceLimit?: number | undefined;
   remarks?: string | undefined;
   tenantDesc?: string | undefined;
@@ -1061,7 +1060,6 @@ export interface AdminTenantRow {
   databaseNumberLimit?: number | undefined;
   userNumberLimit?: number | undefined;
   unitNumberLimit?: number | undefined;
-  dataSpaceLimit?: number | undefined;
   fileSpaceLimit?: number | undefined;
   tenantDesc?: string | undefined;
   remarks?: string | undefined;
@@ -1081,7 +1079,6 @@ export interface AdminTenantFormValues {
   databaseNumberLimit?: number | undefined;
   userNumberLimit?: number | undefined;
   unitNumberLimit?: number | undefined;
-  dataSpaceLimit?: number | undefined;
   fileSpaceLimit?: number | undefined;
 }
 

@@ -85,16 +85,19 @@ function getRequestRecord(params: Record<string, unknown> | undefined): Record<s
 function buildTenantListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const applyType = firstQueryString(input.query, ['mode', 'applyType']);
   const tenantName = firstQueryString(input.query, ['tenantName', 'keyword']);
-  const q: Record<string, unknown> = {};
+  const q: Record<string, unknown> = {
+    topUnit: input.topUnit,
+    mode: applyType ?? 'O',
+  };
   if (tenantName) q['(like)tenantName_lk'] = tenantName;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   if (applyType === 'U') {
     q.applyType = 'U';
-    q.applyStates = ['A', 'R'];
+    q['applyStates[]'] = ['A', 'R'];
   } else if (applyType === 'T') {
     q.applyType = 'T';
-    q.applyStates = ['A'];
+    q['applyStates[]'] = ['A'];
   }
   return q;
 }

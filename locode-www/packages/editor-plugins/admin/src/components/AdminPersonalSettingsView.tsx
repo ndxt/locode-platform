@@ -302,7 +302,7 @@ export function AdminPersonalSettingsView({
 
         let inflight = personalTenantInflightCache.get(cacheKey);
         if (!inflight) {
-          inflight = invoke('listTenants', { mode }).then((result) => {
+          inflight = invoke('listTenants', { query: { mode } }).then((result) => {
             if (!result.ok) {
               throw new Error(result.reason ?? '租户信息读取失败。');
             }
@@ -916,7 +916,18 @@ export function AdminPersonalSettingsView({
               ))}
             </div>
           ) : (
-            <div className="admin-empty">暂无数据。</div>
+            <div className="personal-settings-page__tenant-empty">
+              <span>暂无租户。</span>
+              {tenantMode === 'O' ? (
+                <Button
+                  type="primary"
+                  icon={<UserPlus size={16} />}
+                  onClick={() => void openJoinTenant()}
+                >
+                  添加租户
+                </Button>
+              ) : null}
+            </div>
           )}
           <Table
             className="admin-table--compact"

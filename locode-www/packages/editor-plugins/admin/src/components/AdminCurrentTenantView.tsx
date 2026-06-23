@@ -97,7 +97,6 @@ function normalizeTenant(value: unknown): AdminCurrentTenantRow | null {
     databaseNumberLimit: Number(payload.databaseNumberLimit ?? 0),
     userNumberLimit: Number(payload.userNumberLimit ?? 0),
     unitNumberLimit: Number(payload.unitNumberLimit ?? 0),
-    dataSpaceLimit: Number(payload.dataSpaceLimit ?? 0),
     fileSpaceLimit: Number(payload.fileSpaceLimit ?? 0),
     remarks: pickString(payload, 'remarks'),
     tenantDesc: pickString(payload, 'tenantDesc'),
@@ -709,11 +708,6 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                       key: 'unitNumberLimit',
                       label: '机构数量',
                       children: tenant?.unitNumberLimit ?? 0,
-                    },
-                    {
-                      key: 'dataSpaceLimit',
-                      label: '数据空间',
-                      children: tenant?.dataSpaceLimit ?? 0,
                     },
                     {
                       key: 'fileSpaceLimit',

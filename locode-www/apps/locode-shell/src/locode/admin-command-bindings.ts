@@ -2037,13 +2037,13 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
       const mode = String(p.mode ?? 'O');
+      const query = { ...p };
+      delete query.mode;
       if (mode === 'O') {
-        return locodeDatabaseApiClient.request('/sys/user/listTenant', {
-          query: p as Record<string, unknown>,
-        });
+        return locodeDatabaseApiClient.request('/sys/user/listTenant');
       }
       return locodeDatabaseApiClient.request('/sys/person/applyList', {
-        query: p as Record<string, unknown>,
+        query,
       });
     },
     [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.listAvailableTenants]: (payload: unknown) => {

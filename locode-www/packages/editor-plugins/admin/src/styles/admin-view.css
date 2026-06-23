@@ -488,9 +488,12 @@
 }
 
 .personal-settings-page__tenant-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
+  display: flex;
+  gap: 15px;
+}
+
+.personal-settings-page__tenant-item {
+  width: 230px;
 }
 
 .personal-settings-page__tenant-item .ant-card-body {
@@ -516,6 +519,16 @@
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.personal-settings-page__tenant-empty {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 13px;
 }
 
 @media (max-width: 1280px) {

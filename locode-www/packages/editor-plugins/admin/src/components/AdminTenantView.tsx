@@ -107,7 +107,6 @@ function normalizeTenant(value: unknown): AdminTenantRow | undefined {
     databaseNumberLimit: pickNumber(value, 'databaseNumberLimit'),
     userNumberLimit: pickNumber(value, 'userNumberLimit'),
     unitNumberLimit: pickNumber(value, 'unitNumberLimit'),
-    dataSpaceLimit: pickNumber(value, 'dataSpaceLimit'),
     fileSpaceLimit: pickNumber(value, 'fileSpaceLimit'),
     tenantDesc: pickString(value, 'tenantDesc'),
     remarks: pickString(value, 'remarks'),
@@ -187,7 +186,6 @@ function createDraftTenant(): AdminTenantDraft {
     databaseNumberLimit: 1,
     userNumberLimit: 1,
     unitNumberLimit: 1,
-    dataSpaceLimit: 1,
     fileSpaceLimit: 1,
     tenantDesc: '',
     remarks: '',
@@ -215,7 +213,6 @@ function toTenantFormValues(tenant: AdminTenantDraft | AdminTenantRow): AdminTen
     databaseNumberLimit: tenant.databaseNumberLimit,
     userNumberLimit: tenant.userNumberLimit,
     unitNumberLimit: tenant.unitNumberLimit,
-    dataSpaceLimit: tenant.dataSpaceLimit,
     fileSpaceLimit: tenant.fileSpaceLimit,
   };
 }
@@ -431,7 +428,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
       databaseNumberLimit: values.databaseNumberLimit,
       userNumberLimit: values.userNumberLimit,
       unitNumberLimit: values.unitNumberLimit,
-      dataSpaceLimit: values.dataSpaceLimit,
       fileSpaceLimit: values.fileSpaceLimit,
       ...(draft.isNew ? {} : { topUnit: draft.topUnit }),
     };
@@ -780,7 +776,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     databaseNumberLimit: allValues.databaseNumberLimit,
                     userNumberLimit: allValues.userNumberLimit,
                     unitNumberLimit: allValues.unitNumberLimit,
-                    dataSpaceLimit: allValues.dataSpaceLimit,
                     fileSpaceLimit: allValues.fileSpaceLimit,
                   });
                 }}
@@ -920,26 +915,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
                           value={activeTenant.unitNumberLimit ?? '-'}
-                          readOnly
-                        />
-                      )}
-                    </Form.Item>
-                    <Form.Item
-                      name="dataSpaceLimit"
-                      label="数据空间"
-                      rules={isEditing ? [{ required: true, message: '请输入数据空间限制' }] : []}
-                    >
-                      {isEditing ? (
-                        <InputNumber
-                          min={1}
-                          size="small"
-                          className="admin-form__control admin-form__control--number"
-                        />
-                      ) : (
-                        <Input
-                          size="small"
-                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={activeTenant.dataSpaceLimit ?? '-'}
                           readOnly
                         />
                       )}
