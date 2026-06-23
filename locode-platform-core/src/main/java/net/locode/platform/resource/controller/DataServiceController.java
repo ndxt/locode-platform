@@ -215,8 +215,9 @@ public class DataServiceController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
+        String h2DbId = applicationId+":H2";
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        if (dataServiceManager.getDataService(applicationId) != null) {
+        if (dataServiceManager.getDataService(h2DbId) != null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
                     I18nSupport.getMessage("error.611.h2_database_already_created"));
         }
@@ -228,7 +229,7 @@ public class DataServiceController extends BaseController {
         String dbPath = fileDbDir + File.separatorChar + "h2" + File.separatorChar + applicationId;
         String url = "jdbc:h2:file:" + dbPath;
         DataService dataService = new DataService();
-        dataService.setServiceId(applicationId);
+        dataService.setServiceId(h2DbId);
         dataService.setServiceName(applicationInfo.getAppName() + "【内置文件数据库】");
         dataService.setServiceType(DataService.TYPE_DATABASE);
         dataService.setServiceUrl(url);

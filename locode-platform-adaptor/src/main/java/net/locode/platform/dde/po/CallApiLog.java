@@ -116,7 +116,17 @@ public class CallApiLog implements ESDocument {
 
     @Override
     public JSONObject toJSONObject() {
-        return (JSONObject) JSON.toJSON(this);
+        JSONObject json = (JSONObject) JSON.toJSON(this);
+        // fastjson2 默认将 Date 序列化为 "yyyy-MM-dd HH:mm:ss.SSS"，
+        // 而 ES date 字段默认 format(strict_date_optional_time||epoch_millis) 无法解析该格式，
+        // 改为 epoch_millis（毫秒时间戳）写入 ES，确保被正确识别为 date 类型。
+        if (this.runBeginTime != null) {
+            json.put("runBeginTime", this.runBeginTime.getTime());
+        }
+        if (this.runEndTime != null) {
+            json.put("runEndTime", this.runEndTime.getTime());
+        }
+        return json;
     }
 
 }
