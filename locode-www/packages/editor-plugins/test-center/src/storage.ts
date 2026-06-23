@@ -20,6 +20,7 @@ type EmbeddedTestFileContent = Record<string, unknown> & {
 type EmbeddedBackendDraft = Record<string, unknown>;
 
 let embeddedCaseSeq = 0;
+const inFlightBackendDraftReads = new Map<string, Promise<EmbeddedBackendDraft | undefined>>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -82,6 +83,10 @@ function createCaseId(input: TestCaseDraftInput): string {
 
 function getApplicationId(context: PluginContext): string | undefined {
   return getPluginBackendAccess(context).applicationId;
+}
+
+function getBackendDraftReadKey(target: TestTargetFile): string {
+  return `${target.fileType}:${target.id}`;
 }
 
 function getDefaultContent(fileType: TestTargetFileType): TestCaseDraft['content'] {
@@ -277,16 +282,31 @@ async function readBackendDraft(
   target: TestTargetFile,
 ): Promise<EmbeddedBackendDraft | undefined> {
   const backend = getPluginBackendAccess(context);
-  if (!backend.canRequest()) {
+  const requestBackend = backend.request;
+  if (!backend.canRequest() || !requestBackend) {
     return undefined;
+  }
+  const key = getBackendDraftReadKey(target);
+  const inFlight = inFlightBackendDraftReads.get(key);
+  if (inFlight) {
+    return inFlight;
   }
   const path =
     target.fileType === 'api' ? `/dde/info/draft/${target.id}` : `/page/info/draft/${target.id}`;
-  const draft = await backend.request<unknown>(path);
-  if (!isRecord(draft)) {
-    throw new Error('后台草稿内容异常，无法加载测试用例');
+  const request = Promise.resolve(requestBackend<unknown>(path)).then((draft) => {
+    if (!isRecord(draft)) {
+      throw new Error('后台草稿内容异常，无法加载测试用例');
+    }
+    return draft;
+  });
+  inFlightBackendDraftReads.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (inFlightBackendDraftReads.get(key) === request) {
+      inFlightBackendDraftReads.delete(key);
+    }
   }
-  return draft;
 }
 
 async function writeBackendDraft(

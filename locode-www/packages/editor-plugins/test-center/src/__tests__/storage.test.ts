@@ -136,6 +136,33 @@ describe('embedded test case storage', () => {
     expect(loaded[0]?.caseId).toBe('backend-api-case');
   });
 
+  it('deduplicates concurrent backend draft reads for the same target', async () => {
+    let resolveDraft: ((value: unknown) => void) | undefined;
+    const draftPromise = new Promise<unknown>((resolve) => {
+      resolveDraft = resolve;
+    });
+    const backendRequest = vi.fn(async () => draftPromise);
+    const { context } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+
+    const firstLoad = loadEmbeddedTestCases(context, target);
+    const secondLoad = loadEmbeddedTestCases(context, target);
+
+    expect(backendRequest).toHaveBeenCalledTimes(1);
+    resolveDraft?.({
+      optApiId: 'api-1',
+      schemaProps: {
+        gatewayEditorDocument: {
+          tests: [{ ...input, caseId: 'backend-dedup-case', tags: ['backend'] }],
+        },
+      },
+    });
+    const [first, second] = await Promise.all([firstLoad, secondLoad]);
+
+    expect(first[0]?.caseId).toBe('backend-dedup-case');
+    expect(second[0]?.caseId).toBe('backend-dedup-case');
+    expect(context.filesystem?.readFile).not.toHaveBeenCalled();
+  });
+
   it('loads page tests from backend dataStructure before local VFS', async () => {
     const pageTarget: TestTargetFile = {
       id: 'page-1',

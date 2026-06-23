@@ -72,6 +72,7 @@ export function createTestCenterStore(): TestCenterStore {
       patch({ targets, ...(targetTree ? { targetTree } : {}), selectedTargetId });
     },
     selectTarget(selectedTargetId) {
+      if (state.selectedTargetId === selectedTargetId) return;
       patch({ selectedTargetId });
     },
     setActiveCase(targetFileId, caseId) {
@@ -83,6 +84,7 @@ export function createTestCenterStore(): TestCenterStore {
       });
     },
     setCaseLoadState(targetFileId, loadState) {
+      if (state.caseLoadStateByTarget[targetFileId] === loadState) return;
       patch({
         caseLoadStateByTarget: {
           ...state.caseLoadStateByTarget,

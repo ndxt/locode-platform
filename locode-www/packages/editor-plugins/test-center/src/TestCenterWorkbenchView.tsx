@@ -423,6 +423,15 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const tabTargetFileId = getTabTargetFileId(tab);
   const fallbackTarget = React.useMemo(() => createTargetFromTab(tab), [tab]);
   const target = findTarget(state, tabTargetFileId) ?? fallbackTarget;
+  const targetSnapshot = React.useMemo<TestTargetFile | undefined>(() => {
+    if (!target) return undefined;
+    return {
+      id: target.id,
+      name: target.name,
+      fileType: target.fileType,
+      ...(target.path ? { path: target.path } : {}),
+    };
+  }, [target?.fileType, target?.id, target?.name, target?.path]);
   const cases = target ? (state.casesByTarget[target.id] ?? []) : [];
   const activeCaseId = target ? state.activeCaseIdByTarget[target.id] : undefined;
   const activeCase = cases.find((item) => item.caseId === activeCaseId) ?? cases[0];
@@ -453,13 +462,13 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [state.selectedTargetId, store, tabTargetFileId]);
 
   React.useEffect(() => {
-    if (!target) return;
-    const targetId = target.id;
+    if (!targetSnapshot) return;
+    const targetId = targetSnapshot.id;
     const requestSeq = (loadCasesRequestSeqRef.current += 1);
     let disposed = false;
     setWorkbenchError(undefined);
     store.setCaseLoadState(targetId, 'loading');
-    void loadEmbeddedTestCases(context, target)
+    void loadEmbeddedTestCases(context, targetSnapshot)
       .then((items) => {
         if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
         store.setCases(targetId, items);
@@ -472,21 +481,21 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     return () => {
       disposed = true;
     };
-  }, [context, reloadCasesEpoch, store, target]);
+  }, [context, reloadCasesEpoch, store, targetSnapshot]);
 
   React.useEffect(() => {
-    if (!target) {
+    if (!targetSnapshot) {
       setSchema(undefined);
       return;
     }
     let disposed = false;
-    void loadSchema(context, target).then((value) => {
+    void loadSchema(context, targetSnapshot).then((value) => {
       if (!disposed) setSchema(value);
     });
     return () => {
       disposed = true;
     };
-  }, [context, target]);
+  }, [context, targetSnapshot]);
 
   React.useEffect(() => {
     if (!activeCase) {
