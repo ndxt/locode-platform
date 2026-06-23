@@ -1,9 +1,14 @@
 export const CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY = 'locode.codexMcp.localWorkspacePath';
+export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
 
 export const LOCODE_MCP_SERVER_RELATIVE_SCRIPT =
   'vendor/claude-lib/packages/locode-mcp/bin/locode-mcp-server.mjs';
 
-export type CodexMcpSetupMissingField = 'localWorkspacePath' | 'authToken' | 'applicationId';
+export type CodexMcpSetupMissingField =
+  | 'localWorkspacePath'
+  | 'authToken'
+  | 'applicationId'
+  | 'mcpStatusScope';
 export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
 
 export interface CodexMcpSetupInput {
@@ -12,6 +17,7 @@ export interface CodexMcpSetupInput {
   apiPrefix?: string | undefined;
   authToken?: string | undefined;
   applicationId?: string | undefined;
+  mcpStatusScope?: string | undefined;
 }
 export type LocodeMcpSetupInput = CodexMcpSetupInput;
 
@@ -21,6 +27,7 @@ interface LocodeMcpEnv {
   LOCODE_AUTH_TOKEN: string;
   LOCODE_APPLICATION_ID: string;
   LOCODE_MCP_STATUS_URL: string;
+  LOCODE_MCP_STATUS_SCOPE: string;
   LOCODE_MCP_CLIENT_NAME: string;
 }
 
@@ -30,6 +37,63 @@ export function normalizeCodexMcpWorkspacePath(value?: string | undefined): stri
 
 function normalizeText(value?: string | undefined): string {
   return (value ?? '').trim();
+}
+
+function createRandomStatusScope(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export function buildLocodeMcpStatusScopeStorageKey(input: {
+  applicationId?: string | undefined;
+  userCode?: string | undefined;
+}): string | undefined {
+  const applicationId = normalizeText(input.applicationId);
+  const userCode = normalizeText(input.userCode);
+  if (!applicationId || !userCode) {
+    return undefined;
+  }
+  return `${LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX}:${applicationId}:${userCode}`;
+}
+
+export function getOrCreateLocodeMcpStatusScope(input: {
+  applicationId?: string | undefined;
+  userCode?: string | undefined;
+}): string | undefined {
+  const key = buildLocodeMcpStatusScopeStorageKey(input);
+  if (!key || typeof localStorage === 'undefined') {
+    return undefined;
+  }
+  try {
+    const existing = normalizeText(localStorage.getItem(key) ?? undefined);
+    if (existing) {
+      return existing;
+    }
+    const next = createRandomStatusScope();
+    localStorage.setItem(key, next);
+    return next;
+  } catch {
+    return undefined;
+  }
+}
+
+export function regenerateLocodeMcpStatusScope(input: {
+  applicationId?: string | undefined;
+  userCode?: string | undefined;
+}): string | undefined {
+  const key = buildLocodeMcpStatusScopeStorageKey(input);
+  if (!key || typeof localStorage === 'undefined') {
+    return undefined;
+  }
+  try {
+    const next = createRandomStatusScope();
+    localStorage.setItem(key, next);
+    return next;
+  } catch {
+    return undefined;
+  }
 }
 
 function tomlString(value: string): string {
@@ -66,6 +130,7 @@ function buildLocodeMcpEnv(
     LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
     LOCODE_APPLICATION_ID: normalizeText(input.applicationId),
     LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),
+    LOCODE_MCP_STATUS_SCOPE: normalizeText(input.mcpStatusScope),
     LOCODE_MCP_CLIENT_NAME: clientName,
   };
 }
@@ -103,6 +168,9 @@ export function getCodexMcpSetupMissingFields(
   if (!normalizeText(input.applicationId)) {
     missingFields.push('applicationId');
   }
+  if (!normalizeText(input.mcpStatusScope)) {
+    missingFields.push('mcpStatusScope');
+  }
   return missingFields;
 }
 
@@ -138,6 +206,7 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
     `LOCODE_AUTH_TOKEN = ${tomlString(env.LOCODE_AUTH_TOKEN)}`,
     `LOCODE_APPLICATION_ID = ${tomlString(env.LOCODE_APPLICATION_ID)}`,
     `LOCODE_MCP_STATUS_URL = ${tomlString(env.LOCODE_MCP_STATUS_URL)}`,
+    `LOCODE_MCP_STATUS_SCOPE = ${tomlString(env.LOCODE_MCP_STATUS_SCOPE)}`,
     `LOCODE_MCP_CLIENT_NAME = ${tomlString(env.LOCODE_MCP_CLIENT_NAME)}`,
   ].join('\n');
 }
@@ -153,6 +222,7 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_APPLICATION_ID=${env.LOCODE_APPLICATION_ID}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
     `  -- powershell -NoProfile -ExecutionPolicy Bypass -Command ${powershellSingleQuote(command)}`,
   ].join('\n');
@@ -169,6 +239,7 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_APPLICATION_ID=${env.LOCODE_APPLICATION_ID}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
     '  --transport stdio `',
     '  locode `',

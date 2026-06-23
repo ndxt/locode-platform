@@ -127,6 +127,7 @@ interface LocodeMcpConnectionClient {
   clientName: string;
   source: string;
   lastSeenAt: string;
+  statusScope?: string;
   lastToolName?: string;
   lastActivityAt?: string;
 }
@@ -142,6 +143,7 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
   client?: LocodeBackendClient;
   mcpClientName?: string;
   mcpStatusUrl?: string;
+  mcpStatusScope?: string;
 }
 
 export class LocodeArtifactService {
@@ -149,6 +151,7 @@ export class LocodeArtifactService {
   private readonly mcpClientId = createId('mcp-client');
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
+  private readonly mcpStatusScope?: string;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
   private readonly fileOperationStageStore = new Map<string, StagedFileOperationBatch>();
   private readonly menuService: LocodeMenuService;
@@ -157,6 +160,7 @@ export class LocodeArtifactService {
     this.client = options.client ?? new LocodeBackendClient(options);
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
+    this.mcpStatusScope = normalizeString(options.mcpStatusScope);
     this.menuService = new LocodeMenuService({
       applicationId: options.applicationId,
       client: this.client,
@@ -903,6 +907,7 @@ export class LocodeArtifactService {
       clientName: this.mcpClientName,
       source: normalizeString(input.source) ?? 'stdio',
       lastSeenAt: now,
+      ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
       ...(lastToolName
         ? { lastToolName, lastActivityAt: now }
         : {
@@ -944,6 +949,7 @@ export class LocodeArtifactService {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           applicationId: this.applicationId,
+          ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
           clientId: this.mcpClientId,
           clientName: this.mcpClientName,
           source: normalizeString(input.source) ?? 'stdio',
@@ -974,6 +980,7 @@ export class LocodeArtifactService {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           applicationId: this.applicationId,
+          ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
           clientId: this.mcpClientId,
           clientName: this.mcpClientName,
           source: 'stdio',
@@ -1012,6 +1019,7 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
     },
     mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME),
     mcpStatusUrl: normalizeString(env.LOCODE_MCP_STATUS_URL),
+    mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE),
   });
 }
 
@@ -1422,6 +1430,9 @@ function normalizeMcpConnectionClient(value: unknown): LocodeMcpConnectionClient
     clientName: firstString(raw, ['clientName']) ?? 'Codex',
     source: firstString(raw, ['source']) ?? 'stdio',
     lastSeenAt,
+    ...(firstString(raw, ['statusScope'])
+      ? { statusScope: firstString(raw, ['statusScope']) }
+      : {}),
     ...(firstString(raw, ['lastToolName'])
       ? { lastToolName: firstString(raw, ['lastToolName']) }
       : {}),

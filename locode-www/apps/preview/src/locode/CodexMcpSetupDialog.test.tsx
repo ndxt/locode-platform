@@ -93,6 +93,7 @@ function renderDialog(overrides: Partial<ComponentProps<typeof CodexMcpSetupDial
       apiPrefix="/apis/locode"
       authToken="token-secret-1234"
       applicationId="app-001"
+      mcpStatusScope="scope-user-app"
       {...overrides}
     />,
   );
@@ -128,6 +129,7 @@ describe('CodexMcpSetupDialog', () => {
     const copiedText = writeText.mock.calls[0]?.[0] as string;
     expect(copiedText).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
     expect(copiedText).toContain('LOCODE_APPLICATION_ID = "app-001"');
+    expect(copiedText).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
     expect(copiedText).toContain(
       String.raw`cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"`,
     );
@@ -160,6 +162,7 @@ describe('CodexMcpSetupDialog', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0]?.[0]).toContain('"mcpServers"');
     expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_AUTH_TOKEN": "token-secret-1234"');
+    expect(writeText.mock.calls[0]?.[0]).toContain('"LOCODE_MCP_STATUS_SCOPE": "scope-user-app"');
 
     await userEvent.click(screen.getByRole('tab', { name: /OpenCode/ }));
 
@@ -176,12 +179,23 @@ describe('CodexMcpSetupDialog', () => {
     expect(writeText.mock.calls[1]?.[0]).toContain('"environment"');
   });
 
-  it('blocks copy when token or application id is missing', () => {
-    renderDialog({ authToken: undefined, applicationId: undefined });
+  it('blocks copy when token, application id, or status scope is missing', () => {
+    renderDialog({ authToken: undefined, applicationId: undefined, mcpStatusScope: undefined });
 
     const copyButtons = screen.getAllByRole('button', { name: '复制，包含真实 token' });
     expect(copyButtons[0]).toBeDisabled();
     expect(screen.getByText(/还缺少/)).toHaveTextContent('登录 token、当前应用 applicationId');
+    expect(screen.getByText(/还缺少/)).toHaveTextContent('当前用户连接范围');
+  });
+
+  it('regenerates the MCP status scope from the dialog', async () => {
+    const regenerate = vi.fn(() => 'next-scope');
+    renderDialog({ onRegenerateMcpStatusScope: regenerate });
+
+    await userEvent.click(screen.getByRole('button', { name: '重新生成' }));
+
+    expect(regenerate).toHaveBeenCalledTimes(1);
+    expect(messageMock.success).toHaveBeenCalledWith('已重新生成连接范围，请重新复制 MCP 配置');
   });
 
   it('saves the local workspace path to localStorage', async () => {

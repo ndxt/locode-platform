@@ -626,6 +626,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
     apiPrefix: '/apis/locode',
     mcpClientName: 'Codex Desktop',
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    mcpStatusScope: 'scope-user-app',
     fetchImpl,
   });
 
@@ -637,6 +638,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
   assert.equal(statusPosts.length, 1);
   const body = statusPosts[0] as Record<string, unknown>;
   assert.equal(body.applicationId, 'app1');
+  assert.equal(body.statusScope, 'scope-user-app');
   assert.equal(typeof body.clientId, 'string');
   assert.equal(body.clientName, 'Codex Desktop');
   assert.equal(body.source, 'stdio');
@@ -888,6 +890,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    mcpStatusScope: 'scope-user-app',
     fetchImpl,
   });
 
@@ -953,6 +956,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
     workspaceChange?: { fileTreeUpdatedAt?: string; reason?: string };
   };
   assert.equal(statusPost.applicationId, 'app1');
+  assert.equal((statusPost as { statusScope?: string }).statusScope, 'scope-user-app');
   assert.equal(statusPost.connected, true);
   assert.equal(statusPost.active, false);
   assert.equal(statusPost.workspaceChange?.fileTreeUpdatedAt, fileTree?.updatedAt);

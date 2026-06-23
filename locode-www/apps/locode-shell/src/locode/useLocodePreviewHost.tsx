@@ -3,6 +3,10 @@ import type React from 'react';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { CodexMcpStatus } from '@shenbi/editor-ui';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
+import {
+  getOrCreateLocodeMcpStatusScope,
+  regenerateLocodeMcpStatusScope,
+} from '../../../preview/src/locode/codex-mcp-setup';
 import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
 import type { LocodeShellContext } from './context';
 import { LocodeLoginBackground } from '../../../preview/src/locode/LocodeLoginBackground';
@@ -96,9 +100,16 @@ function readCodexMcpStatus(
   return activeClients[0]?.status ?? recentClients[0]?.status ?? createDisconnectedCodexMcpStatus();
 }
 
-function readRealtimeMcpStatus(payload: unknown, now = Date.now()): CodexMcpStatus | undefined {
+function readRealtimeMcpStatus(
+  payload: unknown,
+  expectedStatusScope: string,
+  now = Date.now(),
+): CodexMcpStatus | undefined {
   const message = parseOptionalJsonRecord(payload);
   if (message?.type === 'snapshot' && Array.isArray(message.clients)) {
+    if (message.statusScope !== expectedStatusScope) {
+      return undefined;
+    }
     const clients = Object.fromEntries(
       message.clients
         .filter(isRecord)
@@ -112,6 +123,9 @@ function readRealtimeMcpStatus(payload: unknown, now = Date.now()): CodexMcpStat
     return readCodexMcpStatus(clients, now);
   }
   if (message?.type === 'status' && isRecord(message.status)) {
+    if (message.status.statusScope !== expectedStatusScope) {
+      return undefined;
+    }
     return readCodexMcpStatus({ current: message.status }, now);
   }
   return undefined;
@@ -331,6 +345,8 @@ export interface LocodePreviewHostBindings {
     onSelectTenant: (topUnit: string) => Promise<void>;
     codexMcpStatus?: CodexMcpStatus | undefined;
     codexMcpConnected?: boolean | undefined;
+    codexMcpStatusScope?: string | undefined;
+    onRegenerateCodexMcpStatusScope?: (() => string | undefined) | undefined;
     externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
   };
 }
@@ -373,6 +389,7 @@ export function useLocodePreviewHost({
   const [codexMcpStatus, setCodexMcpStatus] = useState<CodexMcpStatus>(
     createDisconnectedCodexMcpStatus,
   );
+  const [codexMcpStatusScope, setCodexMcpStatusScope] = useState<string | undefined>(undefined);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const latestTopUnitRef = useRef<string | undefined>(undefined);
   const latestUserCodeRef = useRef<string | undefined>(undefined);
@@ -788,13 +805,44 @@ export function useLocodePreviewHost({
   ]);
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
+    const userCode = auth.state.user?.userCode?.trim();
+    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !userCode) {
+      setCodexMcpStatusScope(undefined);
+      setExternalWorkspaceChange(undefined);
+      setCodexMcpStatus(createDisconnectedCodexMcpStatus());
+      return;
+    }
+    const nextScope = getOrCreateLocodeMcpStatusScope({
+      applicationId: activeLocodeProjectId,
+      userCode,
+    });
+    setCodexMcpStatusScope(nextScope);
+    setCodexMcpStatus(createDisconnectedCodexMcpStatus());
+  }, [activeLocodeProjectId, auth.state.status, auth.state.user?.userCode]);
+
+  const regenerateCodexMcpStatusScope = useCallback(() => {
+    const userCode = auth.state.user?.userCode?.trim();
+    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !userCode) {
+      return undefined;
+    }
+    const nextScope = regenerateLocodeMcpStatusScope({
+      applicationId: activeLocodeProjectId,
+      userCode,
+    });
+    setCodexMcpStatusScope(nextScope);
+    setCodexMcpStatus(createDisconnectedCodexMcpStatus());
+    return nextScope;
+  }, [activeLocodeProjectId, auth.state.status, auth.state.user?.userCode]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !codexMcpStatusScope) {
       setExternalWorkspaceChange(undefined);
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
       return;
     }
     const url = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
       applicationId: activeLocodeProjectId,
+      statusScope: codexMcpStatusScope,
     });
     const healthUrl = resolveAgentHttpUrl('/api/agent/health');
     if (!url || !healthUrl || typeof WebSocket === 'undefined') {
@@ -880,7 +928,7 @@ export function useLocodePreviewHost({
       socket.onmessage = (event) => {
         try {
           const payload = JSON.parse(String(event.data)) as unknown;
-          const status = readRealtimeMcpStatus(payload, Date.now());
+          const status = readRealtimeMcpStatus(payload, codexMcpStatusScope, Date.now());
           if (status) {
             setCodexMcpStatus(status);
             scheduleStatusRefresh(status);
@@ -917,7 +965,7 @@ export function useLocodePreviewHost({
       }
       socket?.close();
     };
-  }, [activeLocodeProjectId, auth.state.status]);
+  }, [activeLocodeProjectId, auth.state.status, codexMcpStatusScope]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !applicationListTopUnit) {
@@ -1211,6 +1259,8 @@ export function useLocodePreviewHost({
       onSelectTenant: handleSelectTenant,
       codexMcpStatus,
       codexMcpConnected: codexMcpStatus.connected,
+      ...(codexMcpStatusScope ? { codexMcpStatusScope } : {}),
+      onRegenerateCodexMcpStatusScope: regenerateCodexMcpStatusScope,
       ...(externalWorkspaceChange ? { externalWorkspaceChange } : {}),
     },
   };

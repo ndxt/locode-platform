@@ -23,12 +23,15 @@ interface CodexMcpSetupDialogProps {
   apiPrefix?: string | undefined;
   authToken?: string | undefined;
   applicationId?: string | undefined;
+  mcpStatusScope?: string | undefined;
+  onRegenerateMcpStatusScope?: (() => string | undefined) | undefined;
 }
 
 const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
   localWorkspacePath: '本地 locode-www 路径',
   authToken: '登录 token',
   applicationId: '当前应用 applicationId',
+  mcpStatusScope: '当前用户连接范围',
 };
 
 const clientBadgeStyles: Record<McpClientKey, CSSProperties> = {
@@ -154,6 +157,8 @@ export function CodexMcpSetupDialog({
   apiPrefix,
   authToken,
   applicationId,
+  mcpStatusScope,
+  onRegenerateMcpStatusScope,
 }: CodexMcpSetupDialogProps) {
   const { message } = antd.App.useApp();
   const [localWorkspacePath, setLocalWorkspacePath] = useState('');
@@ -172,8 +177,9 @@ export function CodexMcpSetupDialog({
       apiPrefix,
       authToken,
       applicationId,
+      mcpStatusScope,
     }),
-    [apiPrefix, applicationId, authToken, baseUrl, localWorkspacePath],
+    [apiPrefix, applicationId, authToken, baseUrl, localWorkspacePath, mcpStatusScope],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
   const canCopy = missingFields.length === 0;
@@ -237,6 +243,7 @@ export function CodexMcpSetupDialog({
   };
 
   const normalizedWorkspacePath = normalizeCodexMcpWorkspacePath(localWorkspacePath);
+  const normalizedStatusScope = (mcpStatusScope ?? '').trim();
 
   return (
     <antd.Modal
@@ -283,6 +290,33 @@ export function CodexMcpSetupDialog({
             </div>
             <div style={{ color: '#111827', wordBreak: 'break-all' }}>
               {applicationId || '未进入应用'}
+            </div>
+          </div>
+          <div>
+            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>
+              LOCODE_MCP_STATUS_SCOPE
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <antd.Tag color={normalizedStatusScope ? 'green' : 'red'}>
+                {normalizedStatusScope ? '已生成' : '未生成'}
+              </antd.Tag>
+              <span style={{ color: '#111827', wordBreak: 'break-all' }}>
+                {normalizedStatusScope || '当前用户连接范围未生成'}
+              </span>
+              <antd.Button
+                size="small"
+                disabled={!onRegenerateMcpStatusScope}
+                onClick={() => {
+                  const nextScope = onRegenerateMcpStatusScope?.();
+                  if (nextScope) {
+                    void message.success('已重新生成连接范围，请重新复制 MCP 配置');
+                  } else {
+                    void message.warning('当前缺少应用或用户信息，暂不能重新生成连接范围');
+                  }
+                }}
+              >
+                重新生成
+              </antd.Button>
             </div>
           </div>
         </div>
