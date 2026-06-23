@@ -1491,6 +1491,11 @@ export function createLocodeAdminCommandBindings({
       const result = await locodeDatabaseApiClient.request(`/sys/tenant/${p.topUnit ?? ''}`);
       return await attachLogoPreviewUrl(result, locodeDatabaseApiClient);
     },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.stat]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/tenant/stat/${p.topUnit ?? ''}`);
+    },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/sys/tenant', { method: 'POST', body: payload });

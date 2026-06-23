@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
+import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
 import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from '../../../preview/src/features/project-members/project-members-host';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 
@@ -29,6 +30,25 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(request).toHaveBeenCalledWith('/dde/info/apiTree/Txuy9xgj');
+  });
+
+  it('loads tenant quotas from /sys/tenant/stat/{topUnit}', async () => {
+    const request = vi.fn(async () => ({}));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[LOCODE_ADMIN_TENANT_COMMAND_IDS.stat]!({ topUnit: 'Txuy9xgj' });
+
+    expect(request).toHaveBeenCalledWith('/sys/tenant/stat/Txuy9xgj');
   });
 
   it('passes topUnit as a query parameter when adding role power', async () => {

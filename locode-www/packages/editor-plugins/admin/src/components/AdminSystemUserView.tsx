@@ -37,6 +37,7 @@ import { CSS } from '@dnd-kit/utilities';
 import dayjs from 'dayjs';
 import {
   Check,
+  UserCheck,
   KeyRound,
   GripVertical,
   Pencil,
@@ -527,16 +528,16 @@ function SortableTableRow({ children, ...props }: SortableTableRowProps) {
     >
       {Array.isArray(children)
         ? children.map((child, index) =>
-            index === 0 && isValidElement(child)
-              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
-                  children: (
-                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
-                      <GripVertical size={14} />
-                    </span>
-                  ),
-                })
-              : child,
-          )
+          index === 0 && isValidElement(child)
+            ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+              children: (
+                <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                  <GripVertical size={14} />
+                </span>
+              ),
+            })
+            : child,
+        )
         : children}
     </tr>
   );
@@ -861,21 +862,21 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       const savedLoginName = savedUser?.loginName || values.loginName.trim();
       const savedUserRow: AdminSystemUserRow | null = savedUserCode
         ? {
-            id: savedUserCode,
-            key: savedUserCode,
-            userCode: savedUserCode,
-            loginName: savedLoginName,
-            userName: savedUserName,
-            phoneNumber: savedUser?.phoneNumber,
-            emailId: savedUser?.emailId,
-            userType: savedUser?.userType,
-            userStatus: savedUser?.userStatus,
-            jobNumber: savedUser?.jobNumber,
-            userOrder: savedUser?.userOrder,
-            userTag: savedUser?.userTag,
-            userWord: savedUser?.userWord,
-            raw: savedUser?.raw ?? {},
-          }
+          id: savedUserCode,
+          key: savedUserCode,
+          userCode: savedUserCode,
+          loginName: savedLoginName,
+          userName: savedUserName,
+          phoneNumber: savedUser?.phoneNumber,
+          emailId: savedUser?.emailId,
+          userType: savedUser?.userType,
+          userStatus: savedUser?.userStatus,
+          jobNumber: savedUser?.jobNumber,
+          userOrder: savedUser?.userOrder,
+          userTag: savedUser?.userTag,
+          userWord: savedUser?.userWord,
+          raw: savedUser?.raw ?? {},
+        }
         : null;
       setEditingUserKey('');
       setUserDraft(null);
@@ -1273,7 +1274,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                 <Button
                   size="small"
                   className="admin-icon-button"
-                  icon={<Check size={14} />}
+                  icon={<UserCheck size={14} />}
                   onClick={() => startAudit(row)}
                 />
               </Tooltip>
@@ -1287,7 +1288,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                 title={`撤销邀请（${row.userName || row.userCode}）加入？`}
                 onConfirm={() => void revokeInvite(row)}
               >
-                <Button size="small" className="admin-icon-button" icon={<Undo2 size={14} />} />
+                <Button size="small" className="admin-icon-button admin-icon-button--danger" icon={<Undo2 size={14} />} />
               </Popconfirm>
             </Tooltip>
           );
@@ -1667,9 +1668,9 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
               value={
                 roleDraft?.obtainDate || roleDraft?.secedeDate
                   ? [
-                      roleDraft.obtainDate ? dayjs(roleDraft.obtainDate) : null,
-                      roleDraft.secedeDate ? dayjs(roleDraft.secedeDate) : null,
-                    ]
+                    roleDraft.obtainDate ? dayjs(roleDraft.obtainDate) : null,
+                    roleDraft.secedeDate ? dayjs(roleDraft.secedeDate) : null,
+                  ]
                   : null
               }
               onChange={(_, dateStrings) =>
@@ -1861,8 +1862,8 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             activeKey={activeLeft}
             items={[
               { key: 'O', label: '已加入用户' },
-              { key: 'U', label: '待审核用户' },
-              { key: 'T', label: '待用户确认' },
+              { key: 'U', label: '待审核' },
+              { key: 'T', label: '租户邀请' },
             ]}
             onChange={(key) => setActiveLeft(key as AdminSystemUserLeftTab)}
           />
@@ -2035,9 +2036,9 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                   {isCreatingUser
                     ? '新建用户'
                     : activeUser?.userName ||
-                      activeUser?.loginName ||
-                      activeUser?.userCode ||
-                      '未命名用户'}
+                    activeUser?.loginName ||
+                    activeUser?.userCode ||
+                    '未命名用户'}
                 </span>
               </div>
             ) : (
@@ -2415,9 +2416,8 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
             <Input
               value={
                 passwordUser
-                  ? `${passwordUser.userName || passwordUser.loginName || passwordUser.userCode || '-'}${
-                      passwordUser.loginName ? `（${passwordUser.loginName}）` : ''
-                    }`
+                  ? `${passwordUser.userName || passwordUser.loginName || passwordUser.userCode || '-'}${passwordUser.loginName ? `（${passwordUser.loginName}）` : ''
+                  }`
                   : '-'
               }
               readOnly
@@ -2456,7 +2456,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       >
         <Form<AdminSystemUserApplyFormValues>
           form={auditForm}
-          layout="vertical"
+          labelCol={{ span: 3 }}
           className="admin-modal-form"
         >
           <Form.Item label="姓名">
@@ -2489,7 +2489,6 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                     <AdminUnitsBlock
                       pluginContext={pluginContext}
                       pageModule={pageModule}
-                      size="small"
                     />
                   </Form.Item>
                   <Form.Item
@@ -2497,14 +2496,14 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                     label="岗位"
                     rules={[{ required: true, message: '请选择岗位' }]}
                   >
-                    <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" size="small" />
+                    <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" />
                   </Form.Item>
                   <Form.Item
                     name="userRank"
                     label="职务"
                     rules={[{ required: true, message: '请选择职务' }]}
                   >
-                    <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" size="small" />
+                    <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" />
                   </Form.Item>
                 </>
               ) : (

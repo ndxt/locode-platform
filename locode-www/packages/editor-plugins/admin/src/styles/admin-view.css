@@ -490,6 +490,7 @@
 .personal-settings-page__tenant-grid {
   display: flex;
   gap: 15px;
+  flex-wrap: wrap;
 }
 
 .personal-settings-page__tenant-item {

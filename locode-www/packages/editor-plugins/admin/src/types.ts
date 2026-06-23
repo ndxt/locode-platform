@@ -902,9 +902,14 @@ export interface AdminCurrentTenantRow {
   ownUser?: string | undefined;
   ownerName?: string | undefined;
   appNumberLimit?: number | undefined;
-  databaseNumberLimit?: number | undefined;
+  appCount?: number | undefined;
+  serviceNumberLimit?: number | undefined;
+  serviceCount?: number | undefined;
   userNumberLimit?: number | undefined;
+  userCount?: number | undefined;
   unitNumberLimit?: number | undefined;
+  unitCount?: number | undefined;
+  dataSpaceLimit?: number | undefined;
   fileSpaceLimit?: number | undefined;
   remarks?: string | undefined;
   tenantDesc?: string | undefined;
@@ -1057,9 +1062,13 @@ export interface AdminTenantRow {
   ownUser?: string | undefined;
   ownerName?: string | undefined;
   appNumberLimit?: number | undefined;
-  databaseNumberLimit?: number | undefined;
+  appCount?: number | undefined;
+  serviceNumberLimit?: number | undefined;
+  serviceCount?: number | undefined;
   userNumberLimit?: number | undefined;
+  userCount?: number | undefined;
   unitNumberLimit?: number | undefined;
+  unitCount?: number | undefined;
   fileSpaceLimit?: number | undefined;
   tenantDesc?: string | undefined;
   remarks?: string | undefined;
@@ -1076,7 +1085,7 @@ export interface AdminTenantFormValues {
   logoFileId?: string | undefined;
   tenantDesc?: string | undefined;
   appNumberLimit?: number | undefined;
-  databaseNumberLimit?: number | undefined;
+  serviceNumberLimit?: number | undefined;
   userNumberLimit?: number | undefined;
   unitNumberLimit?: number | undefined;
   fileSpaceLimit?: number | undefined;
@@ -1109,8 +1118,10 @@ export interface AdminPersonalTenantRow {
   tenantName?: string | undefined;
   tenantDesc?: string | undefined;
   applyState?: string | undefined;
+  applyRemark?: string | undefined;
   approveRemark?: string | undefined;
   applied?: boolean | undefined;
+  joined?: boolean | undefined;
   raw?: Record<string, unknown> | undefined;
 }
 

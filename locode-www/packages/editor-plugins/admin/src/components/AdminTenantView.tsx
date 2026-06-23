@@ -104,9 +104,13 @@ function normalizeTenant(value: unknown): AdminTenantRow | undefined {
     ownUser: pickString(value, 'ownUser'),
     ownerName: pickString(value, 'ownerName') || pickString(value, 'ownUserName'),
     appNumberLimit: pickNumber(value, 'appNumberLimit'),
-    databaseNumberLimit: pickNumber(value, 'databaseNumberLimit'),
+    appCount: pickNumber(value, 'appCount'),
+    serviceNumberLimit: pickNumber(value, 'serviceNumberLimit'),
+    serviceCount: pickNumber(value, 'serviceCount'),
     userNumberLimit: pickNumber(value, 'userNumberLimit'),
+    userCount: pickNumber(value, 'userCount'),
     unitNumberLimit: pickNumber(value, 'unitNumberLimit'),
+    unitCount: pickNumber(value, 'unitCount'),
     fileSpaceLimit: pickNumber(value, 'fileSpaceLimit'),
     tenantDesc: pickString(value, 'tenantDesc'),
     remarks: pickString(value, 'remarks'),
@@ -118,6 +122,10 @@ function tenantStatusTag(status: string | undefined) {
   if (status === 'T') return { text: '正常', color: 'green' };
   if (status === 'F') return { text: '异常', color: 'red' };
   return { text: status || '-', color: 'default' as const };
+}
+
+function formatUsage(used: number | undefined, limit: number | undefined): string {
+  return `${used ?? 0} / ${limit ?? 0}`;
 }
 
 function revokeBlobUrl(url: string | undefined): void {
@@ -183,7 +191,7 @@ function createDraftTenant(): AdminTenantDraft {
     ownUser: '',
     ownerName: '',
     appNumberLimit: 1,
-    databaseNumberLimit: 1,
+    serviceNumberLimit: 1,
     userNumberLimit: 1,
     unitNumberLimit: 1,
     fileSpaceLimit: 1,
@@ -210,7 +218,7 @@ function toTenantFormValues(tenant: AdminTenantDraft | AdminTenantRow): AdminTen
     logoFileId: tenant.logoFileId,
     tenantDesc: tenant.tenantDesc || tenant.remarks,
     appNumberLimit: tenant.appNumberLimit,
-    databaseNumberLimit: tenant.databaseNumberLimit,
+    serviceNumberLimit: tenant.serviceNumberLimit,
     userNumberLimit: tenant.userNumberLimit,
     unitNumberLimit: tenant.unitNumberLimit,
     fileSpaceLimit: tenant.fileSpaceLimit,
@@ -425,7 +433,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
       logoFileId: String(values.logoFileId ?? '').trim(),
       tenantDesc: String(values.tenantDesc ?? '').trim(),
       appNumberLimit: values.appNumberLimit,
-      databaseNumberLimit: values.databaseNumberLimit,
+      serviceNumberLimit: values.serviceNumberLimit,
       userNumberLimit: values.userNumberLimit,
       unitNumberLimit: values.unitNumberLimit,
       fileSpaceLimit: values.fileSpaceLimit,
@@ -773,7 +781,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     logoFileId: allValues.logoFileId ?? '',
                     tenantDesc: allValues.tenantDesc ?? '',
                     appNumberLimit: allValues.appNumberLimit,
-                    databaseNumberLimit: allValues.databaseNumberLimit,
+                    serviceNumberLimit: allValues.serviceNumberLimit,
                     userNumberLimit: allValues.userNumberLimit,
                     unitNumberLimit: allValues.unitNumberLimit,
                     fileSpaceLimit: allValues.fileSpaceLimit,
@@ -854,13 +862,13 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={activeTenant.appNumberLimit ?? '-'}
+                          value={formatUsage(activeTenant.appCount, activeTenant.appNumberLimit)}
                           readOnly
                         />
                       )}
                     </Form.Item>
                     <Form.Item
-                      name="databaseNumberLimit"
+                      name="serviceNumberLimit"
                       label="数据库数量"
                       rules={isEditing ? [{ required: true, message: '请输入数据库数量限制' }] : []}
                     >
@@ -874,7 +882,10 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={activeTenant.databaseNumberLimit ?? '-'}
+                          value={formatUsage(
+                            activeTenant.serviceCount,
+                            activeTenant.serviceNumberLimit,
+                          )}
                           readOnly
                         />
                       )}
@@ -894,7 +905,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={activeTenant.userNumberLimit ?? '-'}
+                          value={formatUsage(activeTenant.userCount, activeTenant.userNumberLimit)}
                           readOnly
                         />
                       )}
@@ -914,7 +925,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                          value={activeTenant.unitNumberLimit ?? '-'}
+                          value={formatUsage(activeTenant.unitCount, activeTenant.unitNumberLimit)}
                           readOnly
                         />
                       )}
