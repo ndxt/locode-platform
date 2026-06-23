@@ -51,9 +51,9 @@ public class TenantInfo {
     @Schema(title = "剩余费用")
     private Long tenantFee;
 
-    @Column(name = "database_number_limit")
+    @Column(name = "service_number_limit")
     @Schema(title = "数据库数量限制")
-    private Long databaseNumberLimit;
+    private Long serviceNumberLimit;
 
     @Column(name = "app_number_limit")
     @Schema(title = "应用数量限制")

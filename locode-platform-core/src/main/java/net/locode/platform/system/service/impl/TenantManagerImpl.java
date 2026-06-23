@@ -193,8 +193,8 @@ public class TenantManagerImpl implements TenantManager {
         if(tenantInfo.getUserNumberLimit()==null){
             tenantInfo.setUserNumberLimit(applicationProperties.getDefaultValues().getTenant().getUserNumberLimit());
         }
-        if(tenantInfo.getDatabaseNumberLimit()==null){
-            tenantInfo.setDatabaseNumberLimit(applicationProperties.getDefaultValues().getTenant().getDatabaseNumberLimit());
+        if(tenantInfo.getServiceNumberLimit()==null){
+            tenantInfo.setServiceNumberLimit(applicationProperties.getDefaultValues().getTenant().getDatabaseNumberLimit());
         }
         if(tenantInfo.getAppNumberLimit()==null){
             tenantInfo.setAppNumberLimit(applicationProperties.getDefaultValues().getTenant().getAppNumberLimit());
@@ -357,9 +357,9 @@ public class TenantManagerImpl implements TenantManager {
             }
             break;
             case "S":{
-                if(tenantInfo.getDatabaseNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit, "")){
+                if(tenantInfo.getServiceNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            I18nSupport.getMessage("error.611.tenant_db_limit_reached", tenantInfo.getDatabaseNumberLimit()));
+                            I18nSupport.getMessage("error.611.tenant_db_limit_reached", tenantInfo.getServiceNumberLimit()));
                 }
             }
             break;
@@ -378,6 +378,22 @@ public class TenantManagerImpl implements TenantManager {
             }
             break;
         }
+    }
+
+    @Override
+    public JSONObject getTenantStat(String topUnit) {
+        TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
+        if (tenantInfo == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.tenant_not_found", topUnit));
+        }
+        // 租户基本信息（含 fileSpaceSize/fileSpaceLimit/fileSpaceStatTime 等文件空间字段）
+        JSONObject stat = JSONObject.from(tenantInfo);
+        stat.put("unitCount", unitInfoDao.countUnitByTopUnit(topUnit));
+        stat.put("userCount", userUnitDao.countUserByTopUnit(topUnit));
+        stat.put("appCount", applicationInfoDao.countApplicationByTopUnit(topUnit));
+        stat.put("serviceCount", dataServiceDao.countServicesByUnit(topUnit));
+        return stat;
     }
 
 }
