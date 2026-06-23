@@ -32,7 +32,10 @@ Every API must include:
 
 Common processing nodes:
 
-- `data-definition`: defines mock or fixed data while designing.
+- `define-data`: creates an intermediate dataset or save payload from JSONTransformer-compatible
+  values.
+- `assignment`: mutates a writable dataset for derived fields, defaults, merge, append, delete, and
+  next-code assignment.
 - `script`: transforms Gateway context roots such as `__request_params`, `__request_body`, or previous node variables.
 - `query`, `update`, `sql-query`, `sql-write`: use when the business API should bind real metadata or database logic.
 
@@ -54,7 +57,8 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
 - Except for `branch`, a node has at most one outgoing edge. For normal multi-step logic, connect
   nodes serially, for example `start -> sql-run -> script -> sql-run -> end`.
 - Do not connect multiple edges to the same `target + targetHandle`. If two upstream values are
-  needed, merge them in an upstream `script` or data-building node and connect one edge to the
+  needed, merge them in an upstream data-shaping node such as `define-data` / `assignment`, or a
+  `script` node when expressions are not enough, and connect one edge to the
   downstream input handle.
 - When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 

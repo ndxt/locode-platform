@@ -98,6 +98,8 @@ Rules:
 - String dates do not become dates automatically; use `toDate(...)` first.
 - For numeric-looking codes with leading zeroes, include a non-numeric prefix if width must be
   preserved.
+- In save APIs, pair `nextValue(...)` with an `assignment` node instead of a `script` node: query
+  the current max value, then set the target property with a `template` `=nextValue(...)` value.
 
 ## Locode Extension Functions
 
