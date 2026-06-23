@@ -17,6 +17,8 @@ type EmbeddedTestFileContent = Record<string, unknown> & {
   tests?: unknown;
 };
 
+type EmbeddedBackendDraft = Record<string, unknown>;
+
 let embeddedCaseSeq = 0;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,6 +37,11 @@ function parseJsonField<T>(value: unknown, fallback: T): T {
     }
   }
   return value as T;
+}
+
+function parseJsonRecord(value: unknown): Record<string, unknown> {
+  const parsed = parseJsonField<unknown>(value, {});
+  return isRecord(parsed) ? parsed : {};
 }
 
 function normalizeTags(value: unknown): string[] {
@@ -196,6 +203,119 @@ function serializeEmbeddedTestCase(testCase: TestCaseDraft): Record<string, unkn
   return result;
 }
 
+function getPageDraftTests(draft: EmbeddedBackendDraft): unknown[] {
+  const candidates = [
+    parseJsonRecord(draft.dataStructure),
+    parseJsonRecord(draft.structure),
+    parseJsonRecord(parseJsonRecord(draft.dataStructure).structure),
+    parseJsonRecord(parseJsonRecord(draft.structure).structure),
+  ];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate.tests)) {
+      return candidate.tests;
+    }
+  }
+  return [];
+}
+
+function setPageDraftTests(
+  draft: EmbeddedBackendDraft,
+  tests: Record<string, unknown>[],
+): EmbeddedBackendDraft {
+  const dataStructure = parseJsonRecord(draft.dataStructure ?? draft.structure);
+  if (isRecord(dataStructure.structure)) {
+    return {
+      ...draft,
+      dataStructure: {
+        ...dataStructure,
+        structure: {
+          ...dataStructure.structure,
+          tests,
+        },
+      },
+    };
+  }
+  return {
+    ...draft,
+    dataStructure: {
+      ...dataStructure,
+      tests,
+    },
+  };
+}
+
+function getApiDraftSchemaProps(draft: EmbeddedBackendDraft): Record<string, unknown> {
+  return parseJsonRecord(draft.schemaProps);
+}
+
+function getApiDraftTests(draft: EmbeddedBackendDraft): unknown[] {
+  const schemaProps = getApiDraftSchemaProps(draft);
+  const document = parseJsonRecord(schemaProps.gatewayEditorDocument);
+  return Array.isArray(document.tests) ? document.tests : [];
+}
+
+function setApiDraftTests(
+  draft: EmbeddedBackendDraft,
+  tests: Record<string, unknown>[],
+): EmbeddedBackendDraft {
+  const schemaProps = getApiDraftSchemaProps(draft);
+  const document = parseJsonRecord(schemaProps.gatewayEditorDocument);
+  return {
+    ...draft,
+    schemaProps: {
+      ...schemaProps,
+      gatewayEditorDocument: {
+        ...document,
+        tests,
+      },
+    },
+  };
+}
+
+async function readBackendDraft(
+  context: PluginContext,
+  target: TestTargetFile,
+): Promise<EmbeddedBackendDraft | undefined> {
+  const backend = getPluginBackendAccess(context);
+  if (!backend.canRequest()) {
+    return undefined;
+  }
+  const path =
+    target.fileType === 'api' ? `/dde/info/draft/${target.id}` : `/page/info/draft/${target.id}`;
+  const draft = await backend.request<unknown>(path);
+  if (!isRecord(draft)) {
+    throw new Error('后台草稿内容异常，无法加载测试用例');
+  }
+  return draft;
+}
+
+async function writeBackendDraft(
+  context: PluginContext,
+  target: TestTargetFile,
+  tests: Record<string, unknown>[],
+): Promise<boolean> {
+  const backend = getPluginBackendAccess(context);
+  if (!backend.canRequest()) {
+    return false;
+  }
+  const draft = await readBackendDraft(context, target);
+  if (!draft) {
+    return false;
+  }
+  const nextDraft =
+    target.fileType === 'api' ? setApiDraftTests(draft, tests) : setPageDraftTests(draft, tests);
+  const path = target.fileType === 'api' ? '/dde/info/draft' : '/page/info/draft';
+  const idField = target.fileType === 'api' ? 'optApiId' : 'pageId';
+  await backend.request(path, {
+    method: 'PUT',
+    body: {
+      ...nextDraft,
+      [idField]: target.id,
+    },
+  });
+  return true;
+}
+
 async function readEmbeddedFileContent(
   context: PluginContext,
   target: TestTargetFile,
@@ -215,8 +335,19 @@ export async function loadEmbeddedTestCases(
   context: PluginContext,
   target: TestTargetFile,
 ): Promise<TestCaseDraft[]> {
-  const content = await readEmbeddedFileContent(context, target);
-  const tests = Array.isArray(content.tests) ? content.tests : [];
+  let tests: unknown[] | undefined;
+  try {
+    const draft = await readBackendDraft(context, target);
+    if (draft) {
+      tests = target.fileType === 'api' ? getApiDraftTests(draft) : getPageDraftTests(draft);
+    }
+  } catch {
+    tests = undefined;
+  }
+  if (!tests) {
+    const content = await readEmbeddedFileContent(context, target);
+    tests = Array.isArray(content.tests) ? content.tests : [];
+  }
   return tests.map((item, index) =>
     normalizeTestCaseDraft(item, createFallbackInput(context, target, index)),
   );
@@ -227,17 +358,25 @@ export async function saveEmbeddedTestCases(
   target: TestTargetFile,
   testCases: TestCaseDraft[],
 ): Promise<TestCaseDraft[]> {
+  const normalized = testCases.map((testCase, index) =>
+    normalizeTestCaseDraft(testCase, createFallbackInput(context, target, index)),
+  );
+  const serialized = normalized.map(serializeEmbeddedTestCase);
+  try {
+    if (await writeBackendDraft(context, target, serialized)) {
+      return normalized;
+    }
+  } catch {
+    // Fall back to the VFS-backed path for preview/local contexts where backend draft APIs are absent.
+  }
   const filesystem = getPluginStorageAccess(context).filesystem;
   if (!filesystem?.writeFile) {
     throw new Error('文件系统写入能力未接入，无法保存测试用例');
   }
   const content = await readEmbeddedFileContent(context, target);
-  const normalized = testCases.map((testCase, index) =>
-    normalizeTestCaseDraft(testCase, createFallbackInput(context, target, index)),
-  );
   await filesystem.writeFile(target.id, {
     ...content,
-    tests: normalized.map(serializeEmbeddedTestCase),
+    tests: serialized,
   });
   return normalized;
 }

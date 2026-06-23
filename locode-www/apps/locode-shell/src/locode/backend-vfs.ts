@@ -189,6 +189,75 @@ function parseJsonObject<T>(value: unknown, fallback: T): T {
   return fallback;
 }
 
+function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+
+function extractPageDraftTests(draft: unknown): unknown[] | undefined {
+  if (!isRecord(draft)) {
+    return undefined;
+  }
+  const dataStructure = parseJsonObject<Record<string, unknown>>(draft.dataStructure, {});
+  const structure = parseJsonObject<Record<string, unknown>>(draft.structure, {});
+  const nestedDataStructure = parseJsonObject<Record<string, unknown>>(dataStructure.structure, {});
+  const nestedStructure = parseJsonObject<Record<string, unknown>>(structure.structure, {});
+  for (const candidate of [dataStructure, structure, nestedDataStructure, nestedStructure]) {
+    if (Array.isArray(candidate.tests)) {
+      return candidate.tests;
+    }
+  }
+  return undefined;
+}
+
+function applyTestsToPageDataStructure(
+  dataStructure: Record<string, unknown>,
+  tests: unknown[] | undefined,
+): Record<string, unknown> {
+  if (!tests) {
+    return dataStructure;
+  }
+  const nestedStructure = parseJsonObject<Record<string, unknown>>(dataStructure.structure, {});
+  if (Object.keys(nestedStructure).length > 0) {
+    return {
+      ...dataStructure,
+      structure: {
+        ...nestedStructure,
+        tests,
+      },
+    };
+  }
+  return {
+    ...dataStructure,
+    tests,
+  };
+}
+
+function extractApiDraftTests(draft: unknown): unknown[] | undefined {
+  if (!isRecord(draft)) {
+    return undefined;
+  }
+  const schemaProps = parseJsonObject<Record<string, unknown>>(draft.schemaProps, {});
+  const document = parseJsonObject<Record<string, unknown>>(schemaProps.gatewayEditorDocument, {});
+  return Array.isArray(document.tests) ? document.tests : undefined;
+}
+
+function applyTestsToGatewaySchemaProps(
+  schemaProps: Record<string, unknown>,
+  tests: unknown[] | undefined,
+): Record<string, unknown> {
+  if (!tests) {
+    return schemaProps;
+  }
+  const document = parseJsonObject<Record<string, unknown>>(schemaProps.gatewayEditorDocument, {});
+  return {
+    ...schemaProps,
+    gatewayEditorDocument: {
+      ...document,
+      tests,
+    },
+  };
+}
+
 export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   private readonly client = new LocodeApiClient();
 
@@ -368,7 +437,14 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(fileId);
       const pageSchema = normalizePageSchemaForDraft(node.fileType, content);
-      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
+      const { pageDefinition, dataStructure: splitDataStructure } =
+        splitPageSchemaForDraft(pageSchema);
+      const dataStructure = applyTestsToPageDataStructure(
+        splitDataStructure,
+        hasOwnKey(pageSchema as unknown as Record<string, unknown>, 'tests')
+          ? undefined
+          : extractPageDraftTests(page),
+      );
       await this.client.request('/page/info/draft', {
         method: 'PUT',
         body: {
@@ -386,6 +462,12 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     if (node.fileType === 'api') {
       const api = await this.fetchApi(fileId);
       const gatewayDocument = content as unknown as GatewayDocumentSchema;
+      const schemaProps = applyTestsToGatewaySchemaProps(
+        buildGatewaySchemaProps(gatewayDocument),
+        hasOwnKey(gatewayDocument as unknown as Record<string, unknown>, 'tests')
+          ? undefined
+          : extractApiDraftTests(api),
+      );
       await this.client.request('/dde/info/draft', {
         method: 'PUT',
         body: {
@@ -393,7 +475,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           optApiId: fileId,
           optName: this.extractSchemaName(content, node.name),
           dataOptDescJson: gatewayDocumentToBackendFlow(gatewayDocument),
-          schemaProps: buildGatewaySchemaProps(gatewayDocument),
+          schemaProps,
           extProps: buildGatewayExtProps(
             gatewayDocument,
             parseJsonObject<Record<string, unknown>>(api.extProps, {}),

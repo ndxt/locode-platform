@@ -444,7 +444,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [createTags, setCreateTags] = React.useState('manual');
   const [reloadCasesEpoch, setReloadCasesEpoch] = React.useState(0);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
-  const loadedCaseTargetsRef = React.useRef(new Set<string>());
+  const loadCasesRequestSeqRef = React.useRef(0);
 
   React.useEffect(() => {
     if (tabTargetFileId && state.selectedTargetId !== tabTargetFileId) {
@@ -455,20 +455,17 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   React.useEffect(() => {
     if (!target) return;
     const targetId = target.id;
-    if (loadedCaseTargetsRef.current.has(targetId)) {
-      return;
-    }
+    const requestSeq = (loadCasesRequestSeqRef.current += 1);
     let disposed = false;
     setWorkbenchError(undefined);
     store.setCaseLoadState(targetId, 'loading');
     void loadEmbeddedTestCases(context, target)
       .then((items) => {
-        if (disposed) return;
-        loadedCaseTargetsRef.current.add(targetId);
+        if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
         store.setCases(targetId, items);
       })
       .catch((error) => {
-        if (disposed) return;
+        if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
         store.setCaseLoadState(targetId, 'failed');
         setWorkbenchError(`加载用例失败：${formatError(error)}`);
       });
@@ -517,7 +514,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     async (nextCases: TestCaseDraft[]): Promise<TestCaseDraft[]> => {
       if (!target) return [];
       const saved = await saveEmbeddedTestCases(context, target, nextCases);
-      loadedCaseTargetsRef.current.add(target.id);
       store.setCases(target.id, saved);
       return saved;
     },
@@ -667,7 +663,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   const reloadCases = React.useCallback(() => {
     if (!target) return;
-    loadedCaseTargetsRef.current.delete(target.id);
     store.setCaseLoadState(target.id, 'idle');
     setWorkbenchError(undefined);
     setReloadCasesEpoch((value) => value + 1);

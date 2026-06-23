@@ -28,13 +28,16 @@ const input: TestCaseDraftInput = {
   content: { kind: 'api', method: 'GET' },
 };
 
-function createContext(initialContent: Record<string, unknown>) {
+function createContext(
+  initialContent: Record<string, unknown>,
+  backendRequest?: (path: string, options?: unknown) => Promise<unknown>,
+) {
   let content = initialContent;
   const writeFile = vi.fn(async (_fileId: string, nextContent: Record<string, unknown>) => {
     content = nextContent;
   });
   const context = {
-    backend: { applicationId: 'app-1' },
+    backend: { applicationId: 'app-1', request: backendRequest },
     filesystem: {
       readFile: vi.fn(async () => content),
       writeFile,
@@ -112,6 +115,97 @@ describe('embedded test case storage', () => {
       }),
     );
     expect(Array.isArray(getContent().tests)).toBe(true);
+  });
+
+  it('loads api tests from backend gateway editor document before local VFS', async () => {
+    const backendRequest = vi.fn(async () => ({
+      optApiId: 'api-1',
+      schemaProps: {
+        gatewayEditorDocument: {
+          tests: [{ ...input, caseId: 'backend-api-case', tags: ['backend'] }],
+        },
+      },
+    }));
+    const { context } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+
+    const loaded = await loadEmbeddedTestCases(context, target);
+
+    expect(backendRequest).toHaveBeenCalledWith('/dde/info/draft/api-1', undefined);
+    expect(context.filesystem?.readFile).not.toHaveBeenCalled();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]?.caseId).toBe('backend-api-case');
+  });
+
+  it('loads page tests from backend dataStructure before local VFS', async () => {
+    const pageTarget: TestTargetFile = {
+      id: 'page-1',
+      name: '查询页',
+      fileType: 'page',
+      path: '/foo.page.json',
+    };
+    const backendRequest = vi.fn(async () => ({
+      pageId: 'page-1',
+      dataStructure: {
+        tests: [
+          {
+            ...input,
+            caseId: 'backend-page-case',
+            targetFileId: 'page-1',
+            targetFileType: 'page',
+            content: { kind: 'page', steps: [] },
+          },
+        ],
+      },
+    }));
+    const { context } = createContext({ id: 'page-1', tests: [] }, backendRequest);
+
+    const loaded = await loadEmbeddedTestCases(context, pageTarget);
+
+    expect(backendRequest).toHaveBeenCalledWith('/page/info/draft/page-1', undefined);
+    expect(context.filesystem?.readFile).not.toHaveBeenCalled();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]?.caseId).toBe('backend-page-case');
+    expect(loaded[0]?.targetFileType).toBe('page');
+  });
+
+  it('saves api tests to backend gateway editor document before local VFS', async () => {
+    const backendRequest = vi.fn(async (path: string, options?: unknown) => {
+      const requestOptions = options as { method?: string } | undefined;
+      if (path === '/dde/info/draft/api-1' && !requestOptions) {
+        return {
+          optApiId: 'api-1',
+          schemaProps: {
+            gatewayEditorDocument: {
+              type: 'api-gateway',
+              nodes: [],
+              edges: [],
+            },
+          },
+        };
+      }
+      if (path === '/dde/info/draft' && requestOptions?.method === 'PUT') {
+        return { optApiId: 'api-1' };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const { context, writeFile } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+    const created = createEmbeddedTestCaseDraft(input);
+
+    const saved = await saveEmbeddedTestCases(context, target, [created]);
+
+    expect(saved).toHaveLength(1);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(backendRequest).toHaveBeenNthCalledWith(2, '/dde/info/draft', {
+      method: 'PUT',
+      body: expect.objectContaining({
+        optApiId: 'api-1',
+        schemaProps: expect.objectContaining({
+          gatewayEditorDocument: expect.objectContaining({
+            tests: [expect.objectContaining({ caseId: created.caseId })],
+          }),
+        }),
+      }),
+    });
   });
 
   it('merges blank cert examples without duplicating existing cases', () => {
