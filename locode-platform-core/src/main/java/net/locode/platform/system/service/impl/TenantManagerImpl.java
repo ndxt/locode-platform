@@ -194,7 +194,7 @@ public class TenantManagerImpl implements TenantManager {
             tenantInfo.setUserNumberLimit(applicationProperties.getDefaultValues().getTenant().getUserNumberLimit());
         }
         if(tenantInfo.getServiceNumberLimit()==null){
-            tenantInfo.setServiceNumberLimit(applicationProperties.getDefaultValues().getTenant().getDatabaseNumberLimit());
+            tenantInfo.setServiceNumberLimit(applicationProperties.getDefaultValues().getTenant().getServiceNumberLimit());
         }
         if(tenantInfo.getAppNumberLimit()==null){
             tenantInfo.setAppNumberLimit(applicationProperties.getDefaultValues().getTenant().getAppNumberLimit());
