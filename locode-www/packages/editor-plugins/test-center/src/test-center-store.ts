@@ -2,11 +2,14 @@ import { useSyncExternalStore } from 'react';
 import type { FSTreeNode } from '@shenbi/editor-core';
 import type { TestCaseDraft, TestRunResult, TestTargetFile } from './types';
 
+export type TestCaseLoadState = 'idle' | 'loading' | 'loaded' | 'failed';
+
 export interface TestCenterState {
   targets: TestTargetFile[];
   targetTree: FSTreeNode[];
   selectedTargetId?: string | undefined;
   activeCaseIdByTarget: Record<string, string | undefined>;
+  caseLoadStateByTarget: Record<string, TestCaseLoadState>;
   casesByTarget: Record<string, TestCaseDraft[]>;
   resultsByCaseId: Record<string, TestRunResult>;
   loadingTargets: boolean;
@@ -20,6 +23,7 @@ export interface TestCenterStore {
   setTargets(targets: TestTargetFile[], targetTree?: FSTreeNode[]): void;
   selectTarget(targetId: string | undefined): void;
   setActiveCase(targetFileId: string, caseId: string | undefined): void;
+  setCaseLoadState(targetFileId: string, loadState: TestCaseLoadState): void;
   setCases(targetFileId: string, cases: TestCaseDraft[]): void;
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
@@ -33,6 +37,7 @@ function createInitialState(): TestCenterState {
     targets: [],
     targetTree: [],
     activeCaseIdByTarget: {},
+    caseLoadStateByTarget: {},
     casesByTarget: {},
     resultsByCaseId: {},
     loadingTargets: false,
@@ -79,9 +84,21 @@ export function createTestCenterStore(): TestCenterStore {
         },
       });
     },
+    setCaseLoadState(targetFileId, loadState) {
+      patch({
+        caseLoadStateByTarget: {
+          ...state.caseLoadStateByTarget,
+          [targetFileId]: loadState,
+        },
+      });
+    },
     setCases(targetFileId, cases) {
       const activeCaseId = state.activeCaseIdByTarget[targetFileId];
       patch({
+        caseLoadStateByTarget: {
+          ...state.caseLoadStateByTarget,
+          [targetFileId]: 'loaded',
+        },
         casesByTarget: {
           ...state.casesByTarget,
           [targetFileId]: cases,

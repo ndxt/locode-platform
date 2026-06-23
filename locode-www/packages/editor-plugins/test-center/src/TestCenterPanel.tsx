@@ -51,6 +51,7 @@ export function buildTestCenterOpenViewPayload(
     instanceId: targetId,
     label: target ? `${target.name} · 用例` : '测试中心',
     activate: true,
+    preview: true,
     params,
   };
 }
