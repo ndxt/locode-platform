@@ -52,17 +52,13 @@ public class DataServiceDao extends BaseDaoImpl<DataService, String> {
     /**
      * 统计租户下数据个数
      * @param topUnit 用户租户
-     * @param serviceType 资源类别
+     //* @param serviceType 资源类别
      * @return 统计租户下数据个数
      */
-    public int countServicesByUnit(String topUnit, String serviceType){
+    public int countServicesByUnit(String topUnit){
         String sql = "  SELECT COUNT(1) COUNT FROM f_data_service WHERE TOP_UNIT = ?";
-        if(StringUtils.isBlank(serviceType)){
-            return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
-                    this, sql, new Object[]{topUnit}));
-        }
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
-                this, sql + " AND SERVICE_TYPE  =  ?", new Object[]{topUnit, serviceType}));
+                this, sql, new Object[]{topUnit}), 0);
     }
 
     public JSONArray listRelativeAppInfo(String databaseId) {

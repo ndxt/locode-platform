@@ -626,6 +626,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
     apiPrefix: '/apis/locode',
     mcpClientName: 'Codex Desktop',
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    mcpStatusScope: 'scope-user-app',
     fetchImpl,
   });
 
@@ -637,6 +638,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
   assert.equal(statusPosts.length, 1);
   const body = statusPosts[0] as Record<string, unknown>;
   assert.equal(body.applicationId, 'app1');
+  assert.equal(body.statusScope, 'scope-user-app');
   assert.equal(typeof body.clientId, 'string');
   assert.equal(body.clientName, 'Codex Desktop');
   assert.equal(body.source, 'stdio');
@@ -819,10 +821,15 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
 
 test('LocodeArtifactService creates missing fileId drafts and updates shared file tree', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const statusPosts: unknown[] = [];
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (parsed.hostname === 'status.example') {
+      statusPosts.push(body);
+      return jsonResponse({ ok: true });
+    }
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
@@ -882,6 +889,8 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
+    mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    mcpStatusScope: 'scope-user-app',
     fetchImpl,
   });
 
@@ -939,6 +948,19 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
     ),
     true,
   );
+  assert.equal(statusPosts.length, 1);
+  const statusPost = statusPosts[0] as {
+    applicationId?: string;
+    connected?: boolean;
+    active?: boolean;
+    workspaceChange?: { fileTreeUpdatedAt?: string; reason?: string };
+  };
+  assert.equal(statusPost.applicationId, 'app1');
+  assert.equal((statusPost as { statusScope?: string }).statusScope, 'scope-user-app');
+  assert.equal(statusPost.connected, true);
+  assert.equal(statusPost.active, false);
+  assert.equal(statusPost.workspaceChange?.fileTreeUpdatedAt, fileTree?.updatedAt);
+  assert.equal(statusPost.workspaceChange?.reason, 'file-tree-manifest-updated');
 });
 
 test('LocodeArtifactService hides internal storage module from display paths', async () => {

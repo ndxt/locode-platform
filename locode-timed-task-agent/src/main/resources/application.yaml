@@ -119,9 +119,9 @@ framework:
   default-values:
     tenant:
       use-limit-days: 365
-      database-number-limit: 2
+      service-number-limit: 2
       user-number-limit: 10
       unit-number-limit: 5
       data-space-limit: 5
       app-number-limit: 2
-      file-space-limit: 5
+      file-space-limit: 5000000000

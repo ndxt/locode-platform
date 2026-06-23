@@ -1,6 +1,7 @@
 package net.locode.platform.system.service;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.WorkGroup;
@@ -98,5 +99,12 @@ public interface TenantManager {
      * @param resourceType 资源类型 A 应用  S :数据服务源  U: 用户  D :机构
      */
     void assertCanCreateResource(String topUnit, String resourceType);
+
+    /**
+     * 查询租户统计信息
+     * @param topUnit 租户代码
+     * @return 租户基本信息及机构数量、人员数量、应用数量、文件空间
+     */
+    JSONObject getTenantStat(String topUnit);
 
 }

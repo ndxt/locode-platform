@@ -349,6 +349,8 @@ export interface PreviewShellAppProps {
   showCodexMcpSetup?: boolean | undefined;
   codexMcpStatus?: CodexMcpStatus | undefined;
   codexMcpConnected?: boolean | undefined;
+  codexMcpStatusScope?: string | undefined;
+  onRegenerateCodexMcpStatusScope?: (() => string | undefined) | undefined;
   externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
   locodeDatabaseHost?:
     | {
@@ -386,6 +388,8 @@ function PreviewShellAppContent({
   showCodexMcpSetup = false,
   codexMcpStatus,
   codexMcpConnected = false,
+  codexMcpStatusScope,
+  onRegenerateCodexMcpStatusScope,
   externalWorkspaceChange,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
@@ -1670,6 +1674,8 @@ function PreviewShellAppContent({
         apiPrefix={resolveLocodeApiPrefix()}
         authToken={getAccessToken()}
         applicationId={runtimeProjectId || undefined}
+        mcpStatusScope={codexMcpStatusScope}
+        onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
       />
       <ProjectMembersDrawer
         open={showProjectMembersDrawer}
@@ -1810,6 +1816,12 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       : {}),
     ...(previewShellProps.codexMcpConnected !== undefined
       ? { codexMcpConnected: previewShellProps.codexMcpConnected }
+      : {}),
+    ...(previewShellProps.codexMcpStatusScope !== undefined
+      ? { codexMcpStatusScope: previewShellProps.codexMcpStatusScope }
+      : {}),
+    ...(previewShellProps.onRegenerateCodexMcpStatusScope !== undefined
+      ? { onRegenerateCodexMcpStatusScope: previewShellProps.onRegenerateCodexMcpStatusScope }
       : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,

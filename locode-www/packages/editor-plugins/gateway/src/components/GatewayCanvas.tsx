@@ -189,6 +189,8 @@ export interface GatewayCanvasProps {
     | undefined;
   /** Root-level API metadata */
   documentMeta?: GatewayDocumentMeta | undefined;
+  /** Embedded test cases from document schema */
+  documentTests?: Array<Record<string, unknown>> | undefined;
   /** Callback to update root-level API metadata */
   onDocumentMetaChange?: ((meta: GatewayDocumentMeta) => void) | undefined;
 }
@@ -307,6 +309,7 @@ export function GatewayCanvas({
   onDocumentParamsChange,
   onDocumentContextSchemaChange,
   documentMeta,
+  documentTests,
   onDocumentMetaChange,
 }: GatewayCanvasProps) {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
@@ -444,6 +447,8 @@ export function GatewayCanvas({
   documentContextSchemaRef.current = documentContextSchema;
   const documentMetaRef = useRef(documentMeta);
   documentMetaRef.current = documentMeta;
+  const documentTestsRef = useRef(documentTests);
+  documentTestsRef.current = documentTests;
 
   React.useEffect(() => {
     const executeCommand = pluginContext?.commands?.execute;
@@ -497,6 +502,7 @@ export function GatewayCanvas({
             ? { contextSchema: documentContextSchemaRef.current }
             : {}),
           ...(documentMetaRef.current ? { meta: documentMetaRef.current } : {}),
+          ...(documentTestsRef.current ? { tests: documentTestsRef.current } : {}),
         }),
       );
     },

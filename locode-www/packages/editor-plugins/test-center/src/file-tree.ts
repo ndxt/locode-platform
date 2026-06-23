@@ -4,7 +4,13 @@ import {
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
 import type { FSTreeNode, FileType } from '@shenbi/editor-core';
-import type { TestCaseDraft, TestCaseStats, TestTargetFile, TestTargetFileType } from './types';
+import type {
+  TestCaseDraft,
+  TestCaseStats,
+  TestRunResult,
+  TestTargetFile,
+  TestTargetFileType,
+} from './types';
 
 const TEST_FILE_TYPES = new Set<TestTargetFileType>(['page', 'mobile', 'api']);
 
@@ -209,13 +215,33 @@ export async function loadTestTargetFiles(context: PluginContext): Promise<TestT
   return (await loadTestTargetTree(context)).targets;
 }
 
-export function buildCaseStats(cases: TestCaseDraft[]): Record<string, TestCaseStats> {
+function createEmptyCaseStats(): TestCaseStats {
+  return {
+    total: 0,
+    enabled: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    notRun: 0,
+  };
+}
+
+export function buildCaseStats(
+  cases: TestCaseDraft[],
+  resultsByCaseId: Record<string, TestRunResult> = {},
+): Record<string, TestCaseStats> {
   const stats: Record<string, TestCaseStats> = {};
   for (const testCase of cases) {
-    const existing = stats[testCase.targetFileId] ?? { total: 0, enabled: 0 };
+    const existing = stats[testCase.targetFileId] ?? createEmptyCaseStats();
+    const result = resultsByCaseId[testCase.caseId] ?? testCase.lastRun;
+    existing.targetFileType = testCase.targetFileType;
     existing.total += 1;
     if (testCase.enabled) existing.enabled += 1;
-    if (testCase.lastRun?.status) existing.lastStatus = testCase.lastRun.status;
+    if (result?.status === 'passed') existing.passed += 1;
+    if (result?.status === 'failed') existing.failed += 1;
+    if (result?.status === 'skipped') existing.skipped += 1;
+    if (!result) existing.notRun += 1;
+    if (result?.status) existing.lastStatus = result.status;
     stats[testCase.targetFileId] = existing;
   }
   return stats;

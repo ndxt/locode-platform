@@ -404,6 +404,77 @@ function parseOptionalJsonRecord(value: unknown): Record<string, unknown> | unde
   }
 }
 
+function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+
+function extractPageDraftTests(draft: unknown): unknown[] | undefined {
+  if (!isRecord(draft)) {
+    return undefined;
+  }
+  const candidates = [
+    parseOptionalJsonRecord(draft.dataStructure),
+    parseOptionalJsonRecord(draft.structure),
+    parseOptionalJsonRecord(parseOptionalJsonRecord(draft.dataStructure)?.structure),
+    parseOptionalJsonRecord(parseOptionalJsonRecord(draft.structure)?.structure),
+  ];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate?.tests)) {
+      return candidate.tests;
+    }
+  }
+  return undefined;
+}
+
+function applyTestsToPageDataStructure(
+  dataStructure: Record<string, unknown>,
+  tests: unknown[] | undefined,
+): Record<string, unknown> {
+  if (!tests) {
+    return dataStructure;
+  }
+  const nestedStructure = parseOptionalJsonRecord(dataStructure.structure);
+  if (nestedStructure) {
+    return {
+      ...dataStructure,
+      structure: {
+        ...nestedStructure,
+        tests,
+      },
+    };
+  }
+  return {
+    ...dataStructure,
+    tests,
+  };
+}
+
+function extractApiDraftTests(draft: unknown): unknown[] | undefined {
+  if (!isRecord(draft)) {
+    return undefined;
+  }
+  const schemaProps = parseOptionalJsonRecord(draft.schemaProps);
+  const document = parseOptionalJsonRecord(schemaProps?.gatewayEditorDocument);
+  return Array.isArray(document?.tests) ? document.tests : undefined;
+}
+
+function applyTestsToGatewaySchemaProps(
+  schemaProps: Record<string, unknown>,
+  tests: unknown[] | undefined,
+): Record<string, unknown> {
+  if (!tests) {
+    return schemaProps;
+  }
+  const document = parseOptionalJsonRecord(schemaProps.gatewayEditorDocument) ?? {};
+  return {
+    ...schemaProps,
+    gatewayEditorDocument: {
+      ...document,
+      tests,
+    },
+  };
+}
+
 function isSharedFileType(
   fileType: FileType | string | undefined,
 ): fileType is SharedFileTreeFileType {
@@ -705,9 +776,14 @@ function extractLegacySharedFileTreeModuleState(
 
 function createSharedFileTreeTableDesignContent(
   manifest: SharedFileTreeManifest,
+  tableDesign?: unknown,
 ): Record<string, unknown> {
+  const tableDesignPayload = parseOptionalJsonRecord(tableDesign) ?? {};
+  const locodeIde = parseOptionalJsonRecord(tableDesignPayload.locodeIde) ?? {};
   return {
+    ...tableDesignPayload,
     locodeIde: {
+      ...locodeIde,
       fileTree: manifest,
     },
   };
@@ -1947,7 +2023,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     previousState?: SharedFileTreeModuleState,
   ): Promise<void> {
     const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
-    const body = createSharedFileTreeTableDesignContent(manifest);
+    const existingTableDesign = await this.client.request<unknown>(
+      `/app/module/tableDesign/${fileModuleId}`,
+    );
+    const body = createSharedFileTreeTableDesignContent(manifest, existingTableDesign);
     const requestId = ++syncedVfsFileModuleWriteSeq;
     this.debug(
       'file-tree-table-design:put:start',
@@ -3082,7 +3161,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
     const pageSchema = normalizePageSchemaForDraft(node.fileType, content);
-    const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
+    const { pageDefinition, dataStructure: splitDataStructure } =
+      splitPageSchemaForDraft(pageSchema);
+    const preservedTests =
+      !hasOwnKey(pageSchema as unknown as Record<string, unknown>, 'tests') &&
+      existingLink?.syncStatus === 'synced'
+        ? extractPageDraftTests(
+            await this.client
+              .request<unknown>(`/page/info/draft/${remoteId}`)
+              .catch(() => undefined),
+          )
+        : undefined;
+    const dataStructure = applyTestsToPageDataStructure(splitDataStructure, preservedTests);
     const body: PageDraftPayload = {
       pageId: remoteId,
       pageName: getNodeName(node, content),
@@ -3140,6 +3230,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
+    const schemaProps = gatewayDocument
+      ? applyTestsToGatewaySchemaProps(
+          buildGatewaySchemaProps(gatewayDocument),
+          !hasOwnKey(gatewayDocument as unknown as Record<string, unknown>, 'tests') &&
+            existingLink?.syncStatus === 'synced'
+            ? extractApiDraftTests(
+                await this.client
+                  .request<unknown>(`/dde/info/draft/${remoteId}`)
+                  .catch(() => undefined),
+              )
+            : undefined,
+        )
+      : undefined;
     const body: OptApiDraftPayload = {
       optApiId: remoteId,
       optName: getNodeName(node, content),
@@ -3147,7 +3250,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       moduleId: getLocodeFileModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
       dataOptDescJson: gatewayDocument ? gatewayDocumentToBackendFlow(gatewayDocument) : content,
-      ...(gatewayDocument ? { schemaProps: buildGatewaySchemaProps(gatewayDocument) } : {}),
+      ...(schemaProps ? { schemaProps } : {}),
       ...(gatewayDocument ? { extProps: buildGatewayExtProps(gatewayDocument) } : {}),
       routeUrl: gatewayDocument ? getGatewayRouteUrl(gatewayDocument) : '/',
       taskType: gatewayDocument?.meta?.taskType ?? 'G',

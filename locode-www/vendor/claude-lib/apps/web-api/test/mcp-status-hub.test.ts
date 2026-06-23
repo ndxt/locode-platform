@@ -7,6 +7,7 @@ test('McpStatusHub stores per-application snapshots and normalizes activity', ()
   const hub = new McpStatusHub();
   const status = hub.update({
     applicationId: 'app-1',
+    statusScope: 'scope-a',
     clientId: 'codex',
     clientName: 'Codex',
     source: 'stdio',
@@ -18,10 +19,18 @@ test('McpStatusHub stores per-application snapshots and normalizes activity', ()
 
   assert.equal(status.connected, true);
   assert.equal(status.active, true);
-  assert.equal(hub.snapshot('app-2', Date.parse('2026-06-17T10:00:01.000Z')).clients.length, 0);
+  assert.equal(
+    hub.snapshot('app-2', 'scope-a', Date.parse('2026-06-17T10:00:01.000Z')).clients.length,
+    0,
+  );
+  assert.equal(
+    hub.snapshot('app-1', 'scope-b', Date.parse('2026-06-17T10:00:01.000Z')).clients.length,
+    0,
+  );
 
-  const snapshot = hub.snapshot('app-1', Date.parse('2026-06-17T10:00:01.000Z'));
+  const snapshot = hub.snapshot('app-1', 'scope-a', Date.parse('2026-06-17T10:00:01.000Z'));
   assert.equal(snapshot.type, 'snapshot');
+  assert.equal(snapshot.statusScope, 'scope-a');
   assert.equal(snapshot.clients.length, 1);
   assert.equal(snapshot.clients[0]?.lastToolName, 'mcp__locode_context__get');
 
@@ -34,12 +43,45 @@ test('McpStatusHub stores per-application snapshots and normalizes activity', ()
   assert.equal(disconnected.active, false);
 });
 
+test('McpStatusHub allows multiple clients in one scope without leaking to other scopes', () => {
+  const hub = new McpStatusHub();
+  const now = '2026-06-17T10:00:00.000Z';
+  hub.update({
+    applicationId: 'app-1',
+    statusScope: 'scope-a',
+    clientId: 'codex-1',
+    lastSeenAt: now,
+  });
+  hub.update({
+    applicationId: 'app-1',
+    statusScope: 'scope-a',
+    clientId: 'codex-2',
+    lastSeenAt: now,
+  });
+  hub.update({
+    applicationId: 'app-1',
+    statusScope: 'scope-b',
+    clientId: 'codex-3',
+    lastSeenAt: now,
+  });
+
+  assert.equal(
+    hub.snapshot('app-1', 'scope-a', Date.parse('2026-06-17T10:00:01.000Z')).clients.length,
+    2,
+  );
+  assert.equal(
+    hub.snapshot('app-1', 'scope-b', Date.parse('2026-06-17T10:00:01.000Z')).clients.length,
+    1,
+  );
+});
+
 test('MCP status HTTP endpoint accepts status reports', async () => {
   const response = await app.request('/api/agent/mcp/status', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       applicationId: 'app-route',
+      statusScope: 'scope-route',
       clientId: 'codex',
       clientName: 'Codex',
       source: 'stdio',
@@ -52,9 +94,47 @@ test('MCP status HTTP endpoint accepts status reports', async () => {
   assert.equal(response.status, 200);
   const payload = (await response.json()) as {
     ok?: boolean;
-    status?: { applicationId?: string; connected?: boolean };
+    status?: { applicationId?: string; statusScope?: string; connected?: boolean };
   };
   assert.equal(payload.ok, true);
   assert.equal(payload.status?.applicationId, 'app-route');
+  assert.equal(payload.status?.statusScope, 'scope-route');
   assert.equal(payload.status?.connected, true);
+});
+
+test('MCP status HTTP endpoint accepts workspace change reports', async () => {
+  const response = await app.request('/api/agent/mcp/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'app-route-workspace',
+      statusScope: 'scope-route-workspace',
+      clientId: 'codex',
+      clientName: 'Codex',
+      source: 'stdio',
+      connected: true,
+      active: false,
+      lastSeenAt: '2026-06-17T10:00:00.000Z',
+      workspaceChange: {
+        fileTreeUpdatedAt: '2026-06-17T10:00:01.000Z',
+        reason: 'file-tree-manifest-updated',
+      },
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    status?: {
+      applicationId?: string;
+      statusScope?: string;
+      connected?: boolean;
+      active?: boolean;
+    };
+  };
+  assert.equal(payload.ok, true);
+  assert.equal(payload.status?.applicationId, 'app-route-workspace');
+  assert.equal(payload.status?.statusScope, 'scope-route-workspace');
+  assert.equal(payload.status?.connected, true);
+  assert.equal(payload.status?.active, false);
 });

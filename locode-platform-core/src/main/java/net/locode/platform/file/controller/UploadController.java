@@ -125,6 +125,11 @@ public class UploadController extends BaseController {
     }
 
     private void checkUserUploadFilePower(FileLibraryInfo libraryInfo, FileInfo fileInfo, UserInfo userInfo){
+        // 检查租户文件空间是否充足，不足则抛出异常
+        if (!fileManager.checkTenantFileSpace(fileInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.tenant_file_space_not_enough", fileInfo.getTopUnit()));
+        }
         // 保存文件信息，返回文件信息
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){

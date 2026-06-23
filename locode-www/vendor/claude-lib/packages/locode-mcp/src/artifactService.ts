@@ -127,6 +127,7 @@ interface LocodeMcpConnectionClient {
   clientName: string;
   source: string;
   lastSeenAt: string;
+  statusScope?: string;
   lastToolName?: string;
   lastActivityAt?: string;
 }
@@ -142,6 +143,7 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
   client?: LocodeBackendClient;
   mcpClientName?: string;
   mcpStatusUrl?: string;
+  mcpStatusScope?: string;
 }
 
 export class LocodeArtifactService {
@@ -149,6 +151,7 @@ export class LocodeArtifactService {
   private readonly mcpClientId = createId('mcp-client');
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
+  private readonly mcpStatusScope?: string;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
   private readonly fileOperationStageStore = new Map<string, StagedFileOperationBatch>();
   private readonly menuService: LocodeMenuService;
@@ -157,6 +160,7 @@ export class LocodeArtifactService {
     this.client = options.client ?? new LocodeBackendClient(options);
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
+    this.mcpStatusScope = normalizeString(options.mcpStatusScope);
     this.menuService = new LocodeMenuService({
       applicationId: options.applicationId,
       client: this.client,
@@ -308,7 +312,10 @@ export class LocodeArtifactService {
         publishResult,
       });
     }
-    await this.syncSharedFileTreeManifest(syncedArtifacts, application);
+    const fileTreeUpdatedAt = await this.syncSharedFileTreeManifest(syncedArtifacts, application);
+    if (fileTreeUpdatedAt) {
+      await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
+    }
     this.stageStore.delete(stageId);
     return { stageId, committed };
   }
@@ -394,14 +401,16 @@ export class LocodeArtifactService {
       nodes = result.nodes;
       committed.push(result.preview);
     }
+    const fileTreeUpdatedAt = new Date().toISOString();
     await this.writeSharedFileTreeManifest({
       ...storageState.manifest,
       nodes: pruneEmptyDirectories(nodes),
-      updatedAt: new Date().toISOString(),
+      updatedAt: fileTreeUpdatedAt,
       ...(firstString(application.raw, ['lastUpdator', 'creator'])
         ? { updatedBy: firstString(application.raw, ['lastUpdator', 'creator']) }
         : {}),
     });
+    await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
     this.fileOperationStageStore.delete(stageId);
     return { stageId, committed };
   }
@@ -754,8 +763,8 @@ export class LocodeArtifactService {
   private async syncSharedFileTreeManifest(
     artifacts: Array<{ artifact: StagedArtifact; result: unknown }>,
     application: LocodeApplicationInfo,
-  ): Promise<void> {
-    if (artifacts.length === 0) return;
+  ): Promise<string | undefined> {
+    if (artifacts.length === 0) return undefined;
 
     const storageState = await this.readSharedFileTreeManifest(application);
     let manifest = storageState.manifest;
@@ -814,11 +823,13 @@ export class LocodeArtifactService {
     }
 
     const updatedBy = firstString(application.raw, ['lastUpdator', 'creator']);
+    const fileTreeUpdatedAt = new Date().toISOString();
     await this.writeSharedFileTreeManifest({
       ...manifest,
-      updatedAt: new Date().toISOString(),
+      updatedAt: fileTreeUpdatedAt,
       ...(updatedBy ? { updatedBy } : {}),
     });
+    return fileTreeUpdatedAt;
   }
 
   private async readSharedFileTreeManifest(
@@ -896,6 +907,7 @@ export class LocodeArtifactService {
       clientName: this.mcpClientName,
       source: normalizeString(input.source) ?? 'stdio',
       lastSeenAt: now,
+      ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
       ...(lastToolName
         ? { lastToolName, lastActivityAt: now }
         : {
@@ -937,6 +949,7 @@ export class LocodeArtifactService {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           applicationId: this.applicationId,
+          ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
           clientId: this.mcpClientId,
           clientName: this.mcpClientName,
           source: normalizeString(input.source) ?? 'stdio',
@@ -953,6 +966,35 @@ export class LocodeArtifactService {
       });
     } catch {
       // Status reporting is best effort. Existing MCP tools must keep working offline.
+    }
+  }
+
+  private async writeMcpWorkspaceChange(fileTreeUpdatedAt: string): Promise<void> {
+    if (!this.mcpStatusUrl) {
+      return;
+    }
+    const now = new Date().toISOString();
+    try {
+      await (this.options.fetchImpl ?? fetch)(this.mcpStatusUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          applicationId: this.applicationId,
+          ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
+          clientId: this.mcpClientId,
+          clientName: this.mcpClientName,
+          source: 'stdio',
+          connected: true,
+          active: false,
+          lastSeenAt: now,
+          workspaceChange: {
+            fileTreeUpdatedAt,
+            reason: 'file-tree-manifest-updated',
+          },
+        }),
+      });
+    } catch {
+      // Workspace change reporting is best effort; commit already persisted remotely.
     }
   }
 
@@ -977,6 +1019,7 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
     },
     mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME),
     mcpStatusUrl: normalizeString(env.LOCODE_MCP_STATUS_URL),
+    mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE),
   });
 }
 
@@ -1387,6 +1430,9 @@ function normalizeMcpConnectionClient(value: unknown): LocodeMcpConnectionClient
     clientName: firstString(raw, ['clientName']) ?? 'Codex',
     source: firstString(raw, ['source']) ?? 'stdio',
     lastSeenAt,
+    ...(firstString(raw, ['statusScope'])
+      ? { statusScope: firstString(raw, ['statusScope']) }
+      : {}),
     ...(firstString(raw, ['lastToolName'])
       ? { lastToolName: firstString(raw, ['lastToolName']) }
       : {}),

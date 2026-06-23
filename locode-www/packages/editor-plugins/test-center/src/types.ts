@@ -16,8 +16,13 @@ export interface TestTargetFile {
 }
 
 export interface TestCaseStats {
+  targetFileType?: TestTargetFileType | undefined;
   total: number;
   enabled: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  notRun: number;
   lastStatus?: TestRunStatus | undefined;
 }
 

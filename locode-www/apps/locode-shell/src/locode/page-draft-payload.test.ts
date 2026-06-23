@@ -22,6 +22,12 @@ describe('splitPageSchemaForDraft', () => {
       lifecycle: {
         onMount: [],
       },
+      tests: [
+        {
+          caseId: 'case-1',
+          name: '查询区域可见',
+        },
+      ],
       computed: {
         total: {
           deps: ['state.list'],
@@ -44,6 +50,7 @@ describe('splitPageSchemaForDraft', () => {
       params: schema.params,
       methods: schema.methods,
       lifecycle: schema.lifecycle,
+      tests: schema.tests,
     });
   });
 

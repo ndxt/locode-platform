@@ -1,6 +1,7 @@
 package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
@@ -173,6 +174,17 @@ public class TenantController extends BaseController {
     public TenantInfo getTenant(
             @Parameter(description = "租户机构代码") @PathVariable String topUnit) {
         return tenantManager.getTenant(topUnit);
+    }
+
+    /**
+     * 查询租户统计信息
+     */
+    @Operation(summary = "查询租户统计信息", description = "返回租户基本信息及机构数量、人员数量、应用数量、文件空间")
+    @GetMapping("/stat/{topUnit}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public JSONObject getTenantStat(@Parameter(description = "租户机构代码") @PathVariable String topUnit) {
+        return tenantManager.getTenantStat(topUnit);
     }
 
     /**

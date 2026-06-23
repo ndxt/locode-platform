@@ -101,4 +101,16 @@ public class FileInfoDao extends BaseDaoImpl<FileInfo, String> {
         result.put("totalSize", 0L);
         return result;
     }
+
+    /**
+     * 统计租户所有文件占用的总空间大小（字节）
+     * @param topUnit 租户代码
+     * @return 文件总大小（字节），无文件时返回 0
+     */
+    public long calcTenantFileSpace(String topUnit) {
+        return NumberBaseOpt.castObjectToLong(
+                DatabaseOptUtils.getScalarObjectQuery(this,
+                        "select coalesce(sum(file_size), 0) as totalSize from F_file_info where top_unit = ?",
+                        new Object[]{topUnit}), 0L);
+    }
 }

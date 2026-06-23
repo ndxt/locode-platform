@@ -51,9 +51,9 @@ public class TenantInfo {
     @Schema(title = "剩余费用")
     private Long tenantFee;
 
-    @Column(name = "database_number_limit")
-    @Schema(title = "数据库数量限制")
-    private Long databaseNumberLimit;
+    @Column(name = "service_number_limit")
+    @Schema(title = "服务数量限制")
+    private Long serviceNumberLimit;
 
     @Column(name = "app_number_limit")
     @Schema(title = "应用数量限制")
@@ -63,8 +63,16 @@ public class TenantInfo {
     @Schema(title = "文件空间限制")
     private Long fileSpaceLimit;
 
+    @Column(name = "FILE_SPACE_SIZE")
+    @Schema(title = "文件空间大小")
+    private Long fileSpaceSize;
+
+    @Column(name = "FILE_SPACE_STAT_TIME")
+    @Schema(title = "文件空间统计时间")
+    private Date fileSpaceStatTime;
+
     @Column(name = "data_space_limit")
-    @Schema(title = "数据空间限制")
+    @Schema(title = "数据空间限制，暂未启动")
     private Long dataSpaceLimit;
 
     @Column(name = "user_number_limit")

@@ -4,9 +4,10 @@ import type { FSTreeNode, FileType } from '@shenbi/editor-core';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
+import { loadTestCaseStatsIndex } from './storage';
 import type { TestCenterStore } from './test-center-store';
 import { useTestCenterState } from './test-center-store';
-import type { TestTargetFile } from './types';
+import type { TestCaseStats, TestTargetFile } from './types';
 
 interface TestCenterPanelProps {
   context: SidebarTabRenderContext;
@@ -15,23 +16,46 @@ interface TestCenterPanelProps {
 
 const TEST_CENTER_FILE_TYPES: readonly FileType[] = ['page', 'mobile', 'api'];
 const TEST_CENTER_WORKBENCH_VIEW_ID = 'test-center';
+const EMPTY_CASE_STATS: TestCaseStats = {
+  total: 0,
+  enabled: 0,
+  passed: 0,
+  failed: 0,
+  skipped: 0,
+  notRun: 0,
+};
 
 const noopCreateFile = () => {};
 const noopCreateDirectory = () => {};
 const noopDeleteNode = () => {};
 const noopRenameNode = () => {};
 
-function CaseCountMeta({ enabled, total }: { enabled: number; total: number }) {
+function isTestTargetFileNode(node: FSTreeNode) {
+  return (
+    node.type === 'file' &&
+    (TEST_CENTER_FILE_TYPES as readonly string[]).includes(String(node.fileType ?? ''))
+  );
+}
+
+export function resolveTestCenterNodeStats(
+  node: FSTreeNode,
+  statsByTarget: Record<string, TestCaseStats>,
+) {
+  if (!isTestTargetFileNode(node)) return undefined;
+  return statsByTarget[node.id] ?? EMPTY_CASE_STATS;
+}
+
+function CaseCountMeta({ stats }: { stats: TestCaseStats }) {
   return (
     <span
-      title={`${enabled}/${total} 个启用用例`}
+      title={`通过 ${stats.passed}，失败 ${stats.failed}，跳过 ${stats.skipped}，未执行 ${stats.notRun}，启用 ${stats.enabled}，总数 ${stats.total}`}
       style={{
         color: 'var(--text-secondary)',
         fontSize: 11,
         opacity: 0.72,
       }}
     >
-      {enabled}/{total}
+      {stats.passed}/{stats.total}
     </span>
   );
 }
@@ -64,8 +88,12 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
     if (!pluginContext) return;
     store.setLoading({ loadingTargets: true });
     try {
-      const { tree, targets } = await loadTestTargetTree(pluginContext);
+      const [{ tree, targets }, statsByTarget] = await Promise.all([
+        loadTestTargetTree(pluginContext),
+        loadTestCaseStatsIndex(pluginContext).catch(() => ({})),
+      ]);
       store.setTargets(targets, tree);
+      store.mergeCaseStats(statsByTarget);
     } catch {
       store.setTargets([], []);
     } finally {
@@ -78,8 +106,11 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   }, [refresh]);
 
   const stats = React.useMemo(
-    () => buildCaseStats(Object.values(state.casesByTarget).flat()),
-    [state.casesByTarget],
+    () => ({
+      ...state.caseStatsByTarget,
+      ...buildCaseStats(Object.values(state.casesByTarget).flat(), state.resultsByCaseId),
+    }),
+    [state.caseStatsByTarget, state.casesByTarget, state.resultsByCaseId],
   );
 
   const openWorkbench = React.useCallback(
@@ -99,8 +130,8 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
 
   const renderNodeMeta = React.useCallback(
     (node: FSTreeNode) => {
-      const targetStats = stats[node.id];
-      return <CaseCountMeta enabled={targetStats?.enabled ?? 0} total={targetStats?.total ?? 0} />;
+      const targetStats = resolveTestCenterNodeStats(node, stats);
+      return targetStats ? <CaseCountMeta stats={targetStats} /> : null;
     },
     [stats],
   );

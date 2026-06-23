@@ -39,6 +39,29 @@ describe('api sandbox runner', () => {
     expect(seedData).toHaveLength(3);
   });
 
+  it('treats pageNo as a page alias in sandbox list queries', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        query: { pageNo: 2, pageSize: 1 },
+        sandbox: {
+          seedData: [
+            { id: 1, name: 'Alpha' },
+            { id: 2, name: 'Beta' },
+          ],
+        },
+        assertions: [
+          { target: '$.data.page', operator: 'equals', expected: 2 },
+          { target: '$.data.total', operator: 'equals', expected: 2 },
+          { target: '$.data.list[0].id', operator: 'equals', expected: 2 },
+        ],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+  });
+
   it('simulates create/update/delete without mutating seed data', async () => {
     const seedData = [{ id: 1, name: 'Alpha' }];
     const create = await runApiTestCase(

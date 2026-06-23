@@ -7,6 +7,7 @@ const MCP_ACTIVITY_TTL_MS = 5_000;
 
 export interface McpStatusInput {
   applicationId?: string;
+  statusScope?: string;
   clientId?: string;
   clientName?: string;
   source?: string;
@@ -15,10 +16,17 @@ export interface McpStatusInput {
   lastSeenAt?: string;
   lastActivityAt?: string;
   lastToolName?: string;
+  workspaceChange?: McpWorkspaceChangeInput;
+}
+
+export interface McpWorkspaceChangeInput {
+  fileTreeUpdatedAt?: string;
+  reason?: string;
 }
 
 export interface McpClientStatus {
   applicationId: string;
+  statusScope: string;
   clientId: string;
   clientName: string;
   source: string;
@@ -32,6 +40,7 @@ export interface McpClientStatus {
 export interface McpStatusSnapshot {
   type: 'snapshot';
   applicationId: string;
+  statusScope: string;
   clients: McpClientStatus[];
 }
 
@@ -40,11 +49,21 @@ export interface McpStatusUpdate {
   status: McpClientStatus;
 }
 
-type McpStatusMessage = McpStatusSnapshot | McpStatusUpdate;
+export interface McpWorkspaceChangeUpdate {
+  type: 'workspace-change';
+  applicationId: string;
+  source: string;
+  fileTreeUpdatedAt: string;
+  reason: 'file-tree-manifest-updated';
+  detectedAt: number;
+}
+
+type McpStatusMessage = McpStatusSnapshot | McpStatusUpdate | McpWorkspaceChangeUpdate;
 
 interface WebSocketClient {
   id: string;
   applicationId: string;
+  statusScope: string;
   socket: Socket;
 }
 
@@ -58,9 +77,11 @@ export class McpStatusHub {
     if (!applicationId) {
       throw new Error('applicationId is required.');
     }
+    const statusScope = normalizeString(input.statusScope) ?? 'legacy';
     const clientId =
-      normalizeString(input.clientId) ?? createStableClientId(applicationId, input.clientName);
-    const key = statusKey(applicationId, clientId);
+      normalizeString(input.clientId) ??
+      createStableClientId(applicationId, statusScope, input.clientName);
+    const key = statusKey(applicationId, statusScope, clientId);
     const existing = this.clients.get(key);
     const active = input.active === true;
     const lastToolName = normalizeString(input.lastToolName) ?? existing?.lastToolName;
@@ -69,6 +90,7 @@ export class McpStatusHub {
       : existing?.lastActivityAt;
     const status: McpClientStatus = {
       applicationId,
+      statusScope,
       clientId,
       clientName: normalizeString(input.clientName) ?? existing?.clientName ?? 'Codex',
       source: normalizeString(input.source) ?? existing?.source ?? 'stdio',
@@ -79,17 +101,31 @@ export class McpStatusHub {
       ...(lastToolName ? { lastToolName } : {}),
     };
     this.clients.set(key, status);
-    this.broadcast(applicationId, { type: 'status', status });
+    this.broadcastStatus(applicationId, statusScope, { type: 'status', status });
+    const workspaceChange = readWorkspaceChange(
+      applicationId,
+      status.source,
+      input.workspaceChange,
+    );
+    if (workspaceChange) {
+      this.broadcastWorkspaceChange(applicationId, workspaceChange);
+    }
     return status;
   }
 
-  snapshot(applicationId: string, now = Date.now()): McpStatusSnapshot {
+  snapshot(applicationId: string, statusScope = 'legacy', now = Date.now()): McpStatusSnapshot {
     const normalizedApplicationId = normalizeString(applicationId) ?? '';
+    const normalizedStatusScope = normalizeString(statusScope) ?? 'legacy';
     return {
       type: 'snapshot',
       applicationId: normalizedApplicationId,
+      statusScope: normalizedStatusScope,
       clients: Array.from(this.clients.values())
-        .filter((client) => client.applicationId === normalizedApplicationId)
+        .filter(
+          (client) =>
+            client.applicationId === normalizedApplicationId &&
+            client.statusScope === normalizedStatusScope,
+        )
         .map((client) => normalizeRuntimeStatus(client, now))
         .filter((client) => client.connected),
     };
@@ -101,8 +137,9 @@ export class McpStatusHub {
       return false;
     }
     const applicationId = normalizeString(url.searchParams.get('applicationId') ?? undefined);
+    const statusScope = normalizeString(url.searchParams.get('statusScope') ?? undefined);
     const key = request.headers['sec-websocket-key'];
-    if (!applicationId || typeof key !== 'string') {
+    if (!applicationId || !statusScope || typeof key !== 'string') {
       socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
       socket.destroy();
       return true;
@@ -110,7 +147,7 @@ export class McpStatusHub {
 
     socket.write(buildWebSocketHandshake(key));
     const clientId = `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    this.sockets.set(clientId, { id: clientId, applicationId, socket });
+    this.sockets.set(clientId, { id: clientId, applicationId, statusScope, socket });
     socket.on('data', (chunk) => {
       if (containsCloseFrame(chunk)) {
         socket.end();
@@ -118,11 +155,22 @@ export class McpStatusHub {
     });
     socket.on('close', () => this.sockets.delete(clientId));
     socket.on('error', () => this.sockets.delete(clientId));
-    sendWebSocketJson(socket, this.snapshot(applicationId));
+    sendWebSocketJson(socket, this.snapshot(applicationId, statusScope));
     return true;
   }
 
-  private broadcast(applicationId: string, message: McpStatusMessage): void {
+  private broadcastStatus(
+    applicationId: string,
+    statusScope: string,
+    message: McpStatusMessage,
+  ): void {
+    for (const client of this.sockets.values()) {
+      if (client.applicationId !== applicationId || client.statusScope !== statusScope) continue;
+      sendWebSocketJson(client.socket, message);
+    }
+  }
+
+  private broadcastWorkspaceChange(applicationId: string, message: McpStatusMessage): void {
     for (const client of this.sockets.values()) {
       if (client.applicationId !== applicationId) continue;
       sendWebSocketJson(client.socket, message);
@@ -150,19 +198,41 @@ export function normalizeRuntimeStatus(status: McpClientStatus, now = Date.now()
   };
 }
 
-function statusKey(applicationId: string, clientId: string): string {
-  return `${applicationId}:${clientId}`;
+function statusKey(applicationId: string, statusScope: string, clientId: string): string {
+  return `${applicationId}:${statusScope}:${clientId}`;
 }
 
-function createStableClientId(applicationId: string, clientName?: string): string {
+function createStableClientId(
+  applicationId: string,
+  statusScope: string,
+  clientName?: string,
+): string {
   return createHash('sha1')
-    .update(`${applicationId}:${normalizeString(clientName) ?? 'Codex'}`)
+    .update(`${applicationId}:${statusScope}:${normalizeString(clientName) ?? 'Codex'}`)
     .digest('hex')
     .slice(0, 16);
 }
 
 function normalizeString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function readWorkspaceChange(
+  applicationId: string,
+  source: string,
+  input: McpWorkspaceChangeInput | undefined,
+): McpWorkspaceChangeUpdate | undefined {
+  if (!input) return undefined;
+  const fileTreeUpdatedAt = normalizeString(input.fileTreeUpdatedAt);
+  if (!fileTreeUpdatedAt) return undefined;
+  return {
+    type: 'workspace-change',
+    applicationId,
+    source,
+    fileTreeUpdatedAt,
+    reason: 'file-tree-manifest-updated',
+    detectedAt: Date.now(),
+  };
 }
 
 function buildWebSocketHandshake(key: string): string {

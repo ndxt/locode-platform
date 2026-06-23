@@ -17,6 +17,43 @@ function createPageContent(id: string, name: string): PageSchema {
   };
 }
 
+function createApiContent(id: string, name: string): Record<string, unknown> {
+  return {
+    id,
+    name,
+    type: 'api-gateway',
+    meta: {
+      routeUrl: '/demo/list',
+      taskType: 'G',
+    },
+    nodes: [
+      {
+        id: 'start-1',
+        kind: 'start',
+        label: 'Start',
+        position: { x: 0, y: 0 },
+        config: { path: '/demo/list', httpMethod: 'GET' },
+      },
+      {
+        id: 'end-1',
+        kind: 'end',
+        label: 'End',
+        position: { x: 200, y: 0 },
+        config: { resultType: 'data', resultDataName: 'resultData' },
+      },
+    ],
+    edges: [
+      {
+        id: 'edge-1',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ],
+  };
+}
+
 describe('LocodeBackendVfsAdapter', () => {
   afterEach(() => {
     clearLocodeModuleListCache();
@@ -319,5 +356,156 @@ describe('LocodeBackendVfsAdapter', () => {
         { id: 'page-json-id' },
       ),
     ).rejects.toThrow('后台返回的文件ID与请求不一致: page-json-id -> backend-page-id');
+  });
+
+  it('preserves backend page tests when saving page content without tests', async () => {
+    const backendTests = [{ caseId: 'case-page-1', name: '页面用例' }];
+    const request = vi.fn(
+      async (path: string, options?: { method?: string; body?: Record<string, unknown> }) => {
+        if (path === '/app/info/app-1') {
+          return { applicationId: 'app-1', appName: '测试应用', topUnit: 'unit-1' };
+        }
+        if (path === '/app/module' && options?.method === 'POST') {
+          return { moduleId: options.body?.moduleId };
+        }
+        if (path === '/app/module/list/app-1') {
+          return [
+            {
+              moduleId: 'app-1_files',
+              applicationId: 'app-1',
+              moduleName: '内部文件模块（勿删）',
+            },
+            {
+              moduleId: 'app-1_flow',
+              applicationId: 'app-1',
+              moduleName: '内部流程模块（勿删）',
+            },
+            {
+              moduleId: 'visible-module',
+              applicationId: 'app-1',
+              moduleName: '可见模块',
+            },
+          ];
+        }
+        if (path === '/page/info/draft/module/visible-module') {
+          return [{ pageId: 'page-1', pageName: 'Page 1', dataStructure: { tests: backendTests } }];
+        }
+        if (
+          path === '/dde/info/draft/module/visible-module' ||
+          path === '/flow/define/module/visible-module/map'
+        ) {
+          return [];
+        }
+        if (path === '/page/info/draft' && options?.method === 'PUT') {
+          return { pageId: options.body?.pageId };
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      },
+    );
+    vi.spyOn(LocodeApiClient.prototype, 'request').mockImplementation(
+      request as unknown as LocodeApiClient['request'],
+    );
+    const adapter = new LocodeBackendVfsAdapter({
+      source: 'locode',
+      projectId: 'app-1',
+      applicationId: 'app-1',
+      moduleId: 'visible-module',
+    });
+
+    await adapter.writeFile('app-1', 'page-1', createPageContent('page-1', 'Page 1 updated'));
+
+    expect(request).toHaveBeenCalledWith(
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          dataStructure: expect.objectContaining({
+            tests: backendTests,
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('preserves backend api tests when saving api content without tests', async () => {
+    const backendTests = [{ caseId: 'case-api-1', name: '接口用例' }];
+    const request = vi.fn(
+      async (path: string, options?: { method?: string; body?: Record<string, unknown> }) => {
+        if (path === '/app/info/app-1') {
+          return { applicationId: 'app-1', appName: '测试应用', topUnit: 'unit-1' };
+        }
+        if (path === '/app/module' && options?.method === 'POST') {
+          return { moduleId: options.body?.moduleId };
+        }
+        if (path === '/app/module/list/app-1') {
+          return [
+            {
+              moduleId: 'app-1_files',
+              applicationId: 'app-1',
+              moduleName: '内部文件模块（勿删）',
+            },
+            {
+              moduleId: 'app-1_flow',
+              applicationId: 'app-1',
+              moduleName: '内部流程模块（勿删）',
+            },
+            {
+              moduleId: 'visible-module',
+              applicationId: 'app-1',
+              moduleName: '可见模块',
+            },
+          ];
+        }
+        if (path === '/dde/info/draft/module/visible-module') {
+          return [
+            {
+              optApiId: 'api-1',
+              optName: 'API 1',
+              schemaProps: {
+                gatewayEditorDocument: {
+                  type: 'api-gateway',
+                  tests: backendTests,
+                },
+              },
+            },
+          ];
+        }
+        if (
+          path === '/page/info/draft/module/visible-module' ||
+          path === '/flow/define/module/visible-module/map'
+        ) {
+          return [];
+        }
+        if (path === '/dde/info/draft' && options?.method === 'PUT') {
+          return { optApiId: options.body?.optApiId };
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      },
+    );
+    vi.spyOn(LocodeApiClient.prototype, 'request').mockImplementation(
+      request as unknown as LocodeApiClient['request'],
+    );
+    const adapter = new LocodeBackendVfsAdapter({
+      source: 'locode',
+      projectId: 'app-1',
+      applicationId: 'app-1',
+      moduleId: 'visible-module',
+    });
+
+    await adapter.writeFile('app-1', 'api-1', createApiContent('api-1', 'API 1 updated'));
+
+    expect(request).toHaveBeenCalledWith(
+      '/dde/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          schemaProps: expect.objectContaining({
+            gatewayEditorDocument: expect.objectContaining({
+              tests: backendTests,
+            }),
+          }),
+        }),
+      }),
+    );
   });
 });

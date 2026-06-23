@@ -12,7 +12,7 @@ import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.framework.notification.MessageSender;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.system.service.CachedDataSupplier;
-import net.locode.platform.workflow.service.impl.FlowTimedTaskImpl;
+import net.locode.platform.workflow.service.FlowTimedTask;
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
@@ -63,7 +63,7 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
 
     @Autowired
     @Qualifier("flowTimedTask")
-    private FlowTimedTaskImpl flowTimedTask;
+    private FlowTimedTask flowTimedTask;
 
     @Autowired
     private SchedulerFactoryBean schedulerFactoryBean;

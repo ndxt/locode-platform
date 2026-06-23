@@ -160,7 +160,7 @@ public class ApplicationProperties {
     @Data
     public static class TenantDefaultValue{
         private Integer useLimitDays;
-        private Long databaseNumberLimit;
+        private Long serviceNumberLimit;
         private Long appNumberLimit;
         private Long fileSpaceLimit;
         private Long dataSpaceLimit;

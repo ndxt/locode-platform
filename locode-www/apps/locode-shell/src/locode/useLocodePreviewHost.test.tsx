@@ -251,218 +251,69 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     window.sessionStorage.clear();
   });
 
-  it('reports an external workspace change on the initial poll and when file tree updatedAt changes', async () => {
+  it('reports an external workspace change from realtime WebSocket events without tableDesign polling', async () => {
     vi.useFakeTimers();
-    const updatedAts = [
-      '2026-06-17T10:00:00.000Z',
-      '2026-06-17T10:00:00.000Z',
-      '2026-06-17T10:00:01.500Z',
-    ];
-    let pollIndex = 0;
-    mocks.request.mockImplementation(async (path: string) => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        const updatedAt = updatedAts[Math.min(pollIndex, updatedAts.length - 1)];
-        pollIndex += 1;
-        return {
-          locodeIde: {
-            fileTree: {
-              updatedAt,
-            },
-          },
-        };
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    let instance:
+      | {
+          url: string;
+          onmessage?: (event: { data: string }) => void;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onmessage?: (event: { data: string }) => void;
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
       }
-      return {};
-    });
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
 
     const host = await renderHost(createContext());
-
-    for (let index = 0; index < 4; index += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitForAssertion(() => {
+      expect(instance).toBeTruthy();
+    });
 
     expect(host.result.previewShellProps.externalWorkspaceChange).toBeUndefined();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'workspace-change',
+          applicationId: 'app-1',
+          source: 'stdio',
+          fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+          reason: 'file-tree-manifest-updated',
+          detectedAt: Date.parse('2026-06-17T10:00:01.500Z'),
+        }),
+      });
     });
 
     expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
       expect.objectContaining({
         applicationId: 'app-1',
-        source: 'locode-shell-poll',
-        fileTreeUpdatedAt: '2026-06-17T10:00:00.000Z',
-        reason: 'file-tree-manifest-updated',
-      }),
-    );
-    const initialChange = host.result.previewShellProps.externalWorkspaceChange;
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-
-    expect(host.result.previewShellProps.externalWorkspaceChange).toBe(initialChange);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-
-    expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
-      expect.objectContaining({
-        applicationId: 'app-1',
-        source: 'locode-shell-poll',
+        source: 'locode-mcp-realtime',
         fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
         reason: 'file-tree-manifest-updated',
       }),
     );
 
-    await host.unmount();
-  });
-
-  it('reports Codex MCP connected only while heartbeat is recent', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
-    mocks.request.mockImplementation(async (path: string) => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return {
-          locodeIde: {
-            mcpConnections: {
-              version: 1,
-              updatedAt: '2026-06-17T10:00:00.000Z',
-              clients: {
-                codex: {
-                  clientName: 'Codex',
-                  source: 'stdio',
-                  lastSeenAt: '2026-06-17T10:00:00.000Z',
-                },
-              },
-            },
-          },
-        };
-      }
-      return {};
-    });
-
-    const host = await renderHost(createContext());
-
-    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
-
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
+      await vi.advanceTimersByTimeAsync(5000);
     });
 
-    expect(host.result.previewShellProps.codexMcpConnected).toBe(true);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(76_000);
-    });
-
-    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
-
-    await host.unmount();
-  });
-
-  it('reports Codex MCP active only while the last tool heartbeat is fresh', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
-    mocks.request.mockImplementation(async (path: string) => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return {
-          locodeIde: {
-            mcpConnections: {
-              version: 1,
-              updatedAt: '2026-06-17T10:00:00.000Z',
-              clients: {
-                codex: {
-                  clientName: 'Codex',
-                  source: 'stdio',
-                  lastSeenAt: '2026-06-17T10:00:00.000Z',
-                  lastActivityAt: '2026-06-17T10:00:00.000Z',
-                  lastToolName: 'mcp__locode_context__get',
-                },
-              },
-            },
-          },
-        };
-      }
-      return {};
-    });
-
-    const host = await renderHost(createContext());
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-
-    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
-      expect.objectContaining({
-        connected: true,
-        active: true,
-        lastSeenAt: '2026-06-17T10:00:00.000Z',
-        lastActivityAt: '2026-06-17T10:00:00.000Z',
-        lastToolName: 'mcp__locode_context__get',
-      }),
-    );
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000);
-    });
-
-    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
-      expect.objectContaining({
-        connected: true,
-        active: false,
-        lastSeenAt: '2026-06-17T10:00:00.000Z',
-        lastActivityAt: '2026-06-17T10:00:00.000Z',
-        lastToolName: 'mcp__locode_context__get',
-      }),
-    );
-    expect(host.result.previewShellProps.codexMcpConnected).toBe(true);
-
-    await host.unmount();
-  });
-
-  it('does not report Codex MCP active when only the plain heartbeat is fresh', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-06-17T10:00:06.000Z'));
-    mocks.request.mockImplementation(async (path: string) => {
-      if (path === '/app/module/tableDesign/app-1_files') {
-        return {
-          locodeIde: {
-            mcpConnections: {
-              version: 1,
-              updatedAt: '2026-06-17T10:00:06.000Z',
-              clients: {
-                codex: {
-                  clientName: 'Codex',
-                  source: 'stdio',
-                  lastSeenAt: '2026-06-17T10:00:06.000Z',
-                  lastActivityAt: '2026-06-17T10:00:00.000Z',
-                  lastToolName: 'mcp__locode_context__get',
-                },
-              },
-            },
-          },
-        };
-      }
-      return {};
-    });
-
-    const host = await renderHost(createContext());
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-
-    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
-      expect.objectContaining({
-        connected: true,
-        active: false,
-        lastSeenAt: '2026-06-17T10:00:06.000Z',
-        lastActivityAt: '2026-06-17T10:00:00.000Z',
-        lastToolName: 'mcp__locode_context__get',
-      }),
+    expect(mocks.request).not.toHaveBeenCalledWith(
+      '/app/module/tableDesign/app-1_files',
+      expect.anything(),
     );
 
     await host.unmount();
@@ -501,7 +352,12 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await act(async () => {
       await Promise.resolve();
     });
+    await waitForAssertion(() => {
+      expect(instance).toBeTruthy();
+    });
     expect(instance?.url).toContain('/api/agent/mcp/status/ws?applicationId=app-1');
+    const statusScope = new URL(instance!.url).searchParams.get('statusScope');
+    expect(statusScope).toBeTruthy();
 
     await act(async () => {
       instance?.onmessage?.({
@@ -509,6 +365,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
           type: 'status',
           status: {
             applicationId: 'app-1',
+            statusScope,
             clientId: 'codex',
             clientName: 'Codex',
             source: 'stdio',
@@ -543,6 +400,62 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(70_000);
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
+    await host.unmount();
+  });
+
+  it('ignores realtime MCP status from another user scope', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    let instance:
+      | {
+          url: string;
+          onmessage?: (event: { data: string }) => void;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onmessage?: (event: { data: string }) => void;
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+
+    const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitForAssertion(() => {
+      expect(instance).toBeTruthy();
+    });
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            statusScope: 'another-user-scope',
+            clientId: 'codex',
+            clientName: 'Codex',
+            source: 'stdio',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:00.000Z',
+            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastToolName: 'mcp__locode_context__get',
+          },
+        }),
+      });
     });
 
     expect(host.result.previewShellProps.codexMcpConnected).toBe(false);

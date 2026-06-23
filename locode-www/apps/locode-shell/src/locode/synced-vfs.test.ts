@@ -432,6 +432,19 @@ function getTableDesignPutFileTree(request: { mock: { calls: unknown[][] } }):
   return options?.body?.locodeIde?.fileTree;
 }
 
+function getTableDesignPutBody(request: {
+  mock: { calls: unknown[][] };
+}): { locodeIde?: Record<string, unknown>; [key: string]: unknown } | undefined {
+  const call = request.mock.calls.find(([path, options]) => {
+    const requestOptions = options as { method?: string } | undefined;
+    return path === FILE_TREE_TABLE_DESIGN_PATH && requestOptions?.method === 'PUT';
+  });
+  const options = call?.[1] as
+    | { body?: { locodeIde?: Record<string, unknown>; [key: string]: unknown } }
+    | undefined;
+  return options?.body;
+}
+
 describe('LocodeSyncedVfsAdapter', () => {
   beforeEach(() => {
     __resetLocodeSyncedVfsCachesForTests();
@@ -610,6 +623,63 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
       1,
     );
+  });
+
+  it('preserves test center stats when writing the shared file tree tableDesign', async () => {
+    const { vfs } = createStatefulBaseVfs();
+    const testCenterStats = {
+      version: 1,
+      updatedAt: '2026-06-23T00:00:00.000Z',
+      statsByTargetId: {
+        'api-1': {
+          targetFileType: 'api',
+          total: 7,
+          enabled: 6,
+          passed: 6,
+          failed: 0,
+          skipped: 0,
+          notRun: 1,
+        },
+      },
+    };
+    const request = vi.fn(
+      async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
+        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+          return options?.method === 'PUT'
+            ? (options.body ?? {})
+            : {
+                locodeIde: {
+                  fileTree: { version: 1, applicationId: 'app-1', nodes: [], tombstones: [] },
+                  testCenterStats,
+                },
+              };
+        }
+        if (path === '/app/module/app-1_files') {
+          return {
+            moduleId: 'app-1_files',
+            applicationId: 'app-1',
+            moduleName: '内部文件模块（勿删）',
+            moduleType: 'C',
+            isInToolbar: 'F',
+          };
+        }
+        return {};
+      },
+    );
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.createDirectory('app-1', null, '考勤', { id: 'dir-attendance' });
+
+    expect(getTableDesignPutBody(request)?.locodeIde).toMatchObject({
+      testCenterStats,
+      fileTree: expect.objectContaining({
+        nodes: [expect.objectContaining({ id: 'dir-attendance' })],
+      }),
+    });
   });
 
   it('skips shared manifest writes when only manifest timestamp would change', async () => {
@@ -2910,14 +2980,15 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.writeFile('app-1', 'page-1', content);
 
+    expect(client.request).toHaveBeenNthCalledWith(1, '/page/info/draft/remote-page-1');
     expect(client.request).toHaveBeenNthCalledWith(
-      1,
+      2,
       '/page/info/draft',
       expect.objectContaining({
         method: 'PUT',
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-page-1', {
+    expect(client.request).toHaveBeenNthCalledWith(3, '/page/info/publish/remote-page-1', {
       method: 'POST',
     });
     expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
@@ -2956,8 +3027,9 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.writeFile('app-1', 'page-1', nextContent);
 
     expect(ensureLocodeInternalModulesMock).toHaveBeenCalledTimes(1);
+    expect(client.request).toHaveBeenNthCalledWith(1, '/page/info/draft/remote-page-1');
     expect(client.request).toHaveBeenNthCalledWith(
-      1,
+      2,
       '/page/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -2977,7 +3049,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-page-1', {
+    expect(client.request).toHaveBeenNthCalledWith(3, '/page/info/publish/remote-page-1', {
       method: 'POST',
     });
     expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
@@ -2986,6 +3058,52 @@ describe('LocodeSyncedVfsAdapter', () => {
         syncStatus: 'synced',
         lastSyncedDigest: nextDraftDigest,
         lastPublishedDigest: nextDraftDigest,
+      }),
+    );
+  });
+
+  it('preserves backend page tests when saving page content without a tests field', async () => {
+    const node = createNode();
+    const baseVfs = createBaseVfs(node);
+    const content = createPageSchema('Page 1 updated');
+    const backendTests = [{ caseId: 'case-page-1', name: '页面用例' }];
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path === '/page/info/draft/remote-page-1') {
+          return { pageId: 'remote-page-1', dataStructure: { tests: backendTests } };
+        }
+        return { pageId: 'remote-page-1' };
+      }),
+    };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'page-1',
+      fileType: 'page',
+      remoteId: 'remote-page-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(node, createPageSchema('Page 1')),
+      lastPublishedDigest: createDraftDigest(node, createPageSchema('Page 1')),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'page-1', content);
+
+    expect(client.request).toHaveBeenNthCalledWith(
+      2,
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          dataStructure: expect.objectContaining({
+            tests: backendTests,
+          }),
+        }),
       }),
     );
   });
@@ -3023,8 +3141,9 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.writeFile('app-1', 'mobile-1', nextContent);
 
+    expect(client.request).toHaveBeenNthCalledWith(1, '/page/info/draft/remote-mobile-1');
     expect(client.request).toHaveBeenNthCalledWith(
-      1,
+      2,
       '/page/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -3045,7 +3164,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-mobile-1', {
+    expect(client.request).toHaveBeenNthCalledWith(3, '/page/info/publish/remote-mobile-1', {
       method: 'POST',
     });
     expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
@@ -3091,8 +3210,9 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     expect(result).toEqual(renamedNode);
     expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'page-1', 'Page 1 renamed');
+    expect(client.request).toHaveBeenNthCalledWith(1, '/page/info/draft/remote-page-1');
     expect(client.request).toHaveBeenNthCalledWith(
-      1,
+      2,
       '/page/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -3102,7 +3222,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-page-1', {
+    expect(client.request).toHaveBeenNthCalledWith(3, '/page/info/publish/remote-page-1', {
       method: 'POST',
     });
   });
@@ -3139,8 +3259,9 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     expect(result).toEqual(renamedNode);
     expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'mobile-1', 'Mobile 1 renamed');
+    expect(client.request).toHaveBeenNthCalledWith(1, '/page/info/draft/remote-mobile-1');
     expect(client.request).toHaveBeenNthCalledWith(
-      1,
+      2,
       '/page/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -3150,7 +3271,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-mobile-1', {
+    expect(client.request).toHaveBeenNthCalledWith(3, '/page/info/publish/remote-mobile-1', {
       method: 'POST',
     });
     expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
@@ -3533,8 +3654,9 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     expect(result).toEqual(renamedNode);
     expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'api-1', 'API 1 renamed');
+    expect(client.request).toHaveBeenNthCalledWith(1, '/dde/info/draft/remote-api-1');
     expect(client.request).toHaveBeenNthCalledWith(
-      1,
+      2,
       '/dde/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -3544,7 +3666,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/dde/info/publish/remote-api-1', {
+    expect(client.request).toHaveBeenNthCalledWith(3, '/dde/info/publish/remote-api-1', {
       method: 'POST',
     });
   });
@@ -3574,8 +3696,9 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.writeFile('app-1', 'api-1', content);
 
+    expect(client.request).toHaveBeenNthCalledWith(1, '/dde/info/draft/remote-api-1');
     expect(client.request).toHaveBeenNthCalledWith(
-      1,
+      2,
       '/dde/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -3617,7 +3740,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/dde/info/publish/remote-api-1', {
+    expect(client.request).toHaveBeenNthCalledWith(3, '/dde/info/publish/remote-api-1', {
       method: 'POST',
     });
     expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
@@ -3625,6 +3748,62 @@ describe('LocodeSyncedVfsAdapter', () => {
         fileId: 'api-1',
         lastSyncedDigest: draftDigest,
         lastPublishedDigest: draftDigest,
+      }),
+    );
+  });
+
+  it('preserves backend gateway tests when saving api content without a tests field', async () => {
+    const node = createApiNode();
+    const baseVfs = createBaseVfs(node);
+    const content = createGatewaySchema('API 1');
+    const backendTests = [{ caseId: 'case-api-1', name: '接口用例' }];
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path === '/dde/info/draft/remote-api-1') {
+          return {
+            optApiId: 'remote-api-1',
+            schemaProps: {
+              gatewayEditorDocument: {
+                type: 'api-gateway',
+                tests: backendTests,
+              },
+            },
+          };
+        }
+        return { optApiId: 'remote-api-1' };
+      }),
+    };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'api-1',
+      fileType: 'api',
+      remoteId: 'remote-api-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify({}),
+      lastPublishedDigest: JSON.stringify({}),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'api-1', content);
+
+    expect(client.request).toHaveBeenNthCalledWith(
+      2,
+      '/dde/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          schemaProps: expect.objectContaining({
+            gatewayEditorDocument: expect.objectContaining({
+              tests: backendTests,
+            }),
+          }),
+        }),
       }),
     );
   });

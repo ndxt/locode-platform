@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { FSTreeNode } from '@shenbi/editor-core';
-import type { TestCaseDraft, TestRunResult, TestTargetFile } from './types';
+import type { TestCaseDraft, TestCaseStats, TestRunResult, TestTargetFile } from './types';
 
 export type TestCaseLoadState = 'idle' | 'loading' | 'loaded' | 'failed';
 
@@ -10,10 +10,10 @@ export interface TestCenterState {
   selectedTargetId?: string | undefined;
   activeCaseIdByTarget: Record<string, string | undefined>;
   caseLoadStateByTarget: Record<string, TestCaseLoadState>;
+  caseStatsByTarget: Record<string, TestCaseStats>;
   casesByTarget: Record<string, TestCaseDraft[]>;
   resultsByCaseId: Record<string, TestRunResult>;
   loadingTargets: boolean;
-  loadingCases: boolean;
   error?: string | undefined;
 }
 
@@ -24,11 +24,13 @@ export interface TestCenterStore {
   selectTarget(targetId: string | undefined): void;
   setActiveCase(targetFileId: string, caseId: string | undefined): void;
   setCaseLoadState(targetFileId: string, loadState: TestCaseLoadState): void;
+  setCaseStats(targetFileId: string, stats: TestCaseStats | undefined): void;
+  mergeCaseStats(statsByTarget: Record<string, TestCaseStats>): void;
   setCases(targetFileId: string, cases: TestCaseDraft[]): void;
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
   setResult(caseId: string, result: TestRunResult): void;
-  setLoading(patch: Partial<Pick<TestCenterState, 'loadingTargets' | 'loadingCases'>>): void;
+  setLoading(patch: Partial<Pick<TestCenterState, 'loadingTargets'>>): void;
   setError(error: string | undefined): void;
 }
 
@@ -38,10 +40,10 @@ function createInitialState(): TestCenterState {
     targetTree: [],
     activeCaseIdByTarget: {},
     caseLoadStateByTarget: {},
+    caseStatsByTarget: {},
     casesByTarget: {},
     resultsByCaseId: {},
     loadingTargets: false,
-    loadingCases: false,
   };
 }
 
@@ -74,6 +76,7 @@ export function createTestCenterStore(): TestCenterStore {
       patch({ targets, ...(targetTree ? { targetTree } : {}), selectedTargetId });
     },
     selectTarget(selectedTargetId) {
+      if (state.selectedTargetId === selectedTargetId) return;
       patch({ selectedTargetId });
     },
     setActiveCase(targetFileId, caseId) {
@@ -85,10 +88,28 @@ export function createTestCenterStore(): TestCenterStore {
       });
     },
     setCaseLoadState(targetFileId, loadState) {
+      if (state.caseLoadStateByTarget[targetFileId] === loadState) return;
       patch({
         caseLoadStateByTarget: {
           ...state.caseLoadStateByTarget,
           [targetFileId]: loadState,
+        },
+      });
+    },
+    setCaseStats(targetFileId, stats) {
+      const next = { ...state.caseStatsByTarget };
+      if (stats) {
+        next[targetFileId] = stats;
+      } else {
+        delete next[targetFileId];
+      }
+      patch({ caseStatsByTarget: next });
+    },
+    mergeCaseStats(statsByTarget) {
+      patch({
+        caseStatsByTarget: {
+          ...state.caseStatsByTarget,
+          ...statsByTarget,
         },
       });
     },
