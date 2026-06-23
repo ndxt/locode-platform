@@ -23,6 +23,8 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.system.dao.TenantInfoDao;
+import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
@@ -58,6 +60,9 @@ public class FileManagerImpl implements FileManager {
 
     @Autowired
     private FileDownloadAuthDao fileDownloadAuthDao;
+
+    @Autowired
+    private TenantInfoDao tenantInfoDao;
 
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(FileManagerImpl.class);
 
@@ -704,4 +709,26 @@ public class FileManagerImpl implements FileManager {
         return fileInfoDao.calcFileSizeByFolderIds(allFolderIds);
     }
 
+    @Override
+    public boolean checkTenantFileSpace(String topUnit) {
+        TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
+        // 租户不存在或未设置空间限额，视为不限
+        if (tenantInfo == null) {
+            return true;
+        }
+        Long fileSpaceLimit = tenantInfo.getFileSpaceLimit();
+        if (fileSpaceLimit == null || fileSpaceLimit <= 0) {
+            return true;
+        }
+        Long fileSpaceSize = tenantInfo.getFileSpaceSize();
+        // 统计时间不是当天，重新统计并更新
+        if (!DatetimeOpt.equalOnDay(tenantInfo.getFileSpaceStatTime(), DatetimeOpt.currentUtilDate())) {
+            fileSpaceSize = fileInfoDao.calcTenantFileSpace(topUnit);
+            tenantInfoDao.updateTenantFileSpace(topUnit, fileSpaceSize);
+        }
+        if (fileSpaceSize == null) {
+            return true;
+        }
+        return fileSpaceSize < fileSpaceLimit;
+    }
 }

@@ -270,4 +270,13 @@ public interface FileManager {
      * @return JSONObject 含 fileCount（文件数量）和 totalSize（文件总大小）
      */
     JSONObject calcFolderFileSize(String folderId);
+
+    /**
+     * 检测租户文件空间是否充足。
+     * 读取 tenant_info 的 fileSpaceLimit/fileSpaceSize/fileSpaceStatTime，
+     * 若统计时间非当天则重新统计并更新，返回当前占用是否小于限额。
+     * @param topUnit 租户代码
+     * @return true=空间充足可上传；false=空间不足
+     */
+    boolean checkTenantFileSpace(String topUnit);
 }

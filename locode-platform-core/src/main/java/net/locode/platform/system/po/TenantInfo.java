@@ -63,6 +63,14 @@ public class TenantInfo {
     @Schema(title = "文件空间限制")
     private Long fileSpaceLimit;
 
+    @Column(name = "FILE_SPACE_SIZE")
+    @Schema(title = "文件空间大小")
+    private Long fileSpaceSize;
+
+    @Column(name = "FILE_SPACE_STAT_TIME")
+    @Schema(title = "文件空间统计时间")
+    private Date fileSpaceStatTime;
+
     @Column(name = "data_space_limit")
     @Schema(title = "数据空间限制")
     private Long dataSpaceLimit;

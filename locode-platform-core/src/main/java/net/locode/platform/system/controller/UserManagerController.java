@@ -193,7 +193,7 @@ public class UserManagerController extends BaseController {
         userInfoManager.deleteUser(topUnit, userCode, true);
     }
 
-    @Operation(summary = "查询用户所有租户", description = "查询用户所有租户")
+    @Operation(summary = "查询用户所有租户; 用于切换租户和判断是否可以创建租户 creator 或者 ownUser 只要有一个是自己就不能创建租户")
     @GetMapping(value = "/listTenant")
     @WrapUpResponseBody
     @CertificateFilter
