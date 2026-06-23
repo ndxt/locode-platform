@@ -8,7 +8,9 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -46,6 +48,9 @@ public class DataServiceController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
+
+    @Autowired
+    private ApplicationResourcesManager applicationResourcesManager;
 
     @Operation(summary = "查询资源列表", description = "分页查询资源列表")
     @GetMapping
@@ -241,6 +246,13 @@ public class DataServiceController extends BaseController {
         try {
             AbstractDBConnectPools.testConnect(dataService);
             dataServiceManager.saveNewService(dataService);
+            //将数据资源和应用关联
+            ApplicationResources applicationResources = new ApplicationResources();
+            applicationResources.setApplicationId(applicationId);
+            applicationResources.setResourceId(h2DbId);
+            applicationResources.setResourceType("1");
+            applicationResources.setAssociationType("W");
+            applicationResourcesManager.configureApplicationResources(applicationResources, currentUser);
             return ResponseData.makeResponseData(dataService.getServiceId());
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());
