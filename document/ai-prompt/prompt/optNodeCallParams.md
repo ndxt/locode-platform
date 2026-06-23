@@ -27,7 +27,17 @@
 
 ### 2. 模板表达式（`__type__: "template"`）
 
-值为模板表达式，运行时通过变量上下文进行模板转换。支持嵌入变量引用和表达式计算。
+`value` 为模板，运行时基于变量上下文进行转换。转换规则与 JSONTransformer 一致（完整的 key/value 修饰符语法见 [JSONTransformer.md](JSONTransformer.md)）。
+
+当 `value` 为**字符串**时，按首字符分为三种求值方式：
+
+| 写法 | 含义 | 返回类型 |
+|---|---|---|
+| 普通字符串（默认） | **模板字符串**：把 `${表达式}` 占位符计算后替换，并与周围文字拼接 | **字符串** |
+| `=expr`（以 `=` 开头） | **计算表达式**：把 `=` 之后的内容作为表达式求值 | **任意类型**（数值 / 布尔 / 对象 / 数组等） |
+| `#jsonPath`（以 `#` 开头） | **JSONPath 提取**：按路径从变量上下文中取值，如 `#$.user.name` | 提取到的值（任意类型） |
+
+> 要点：模板表达式**默认返回字符串**；当需要返回非字符串类型（数字、布尔、对象、数组等）时，必须用 `=` 开头的计算表达式，或 `#` 开头的 JSONPath。参见 [JSONTransformer.md](JSONTransformer.md)。
 
 ```json
 {
@@ -35,32 +45,68 @@
     "__type__": "template",
     "value": "用户姓名：${userName}，年龄：${age}"
   },
-  "paramName2": {
+  "paramTotal": {
     "__type__": "template",
-    "value": "=userName + age  + '=开头的为计算表达式'"
+    "value": "=price * quantity"
   },
-  "paramName3": {
-     "subAttr" : {
-        "__type__": "template",
-        "value": "=column1 + column2, 变量也是可以嵌套的，层次没有限制"
-     },
-    "subAttr2" : "字符串常量，和变量是可以混合的，互不影响"
+  "paramList": {
+    "__type__": "template",
+    "value": "=${userList}"
+  },
+  "paramUserName": {
+    "__type__": "template",
+    "value": "#$.user.name"
+  }
+}
+```
+
+- `paramName`：普通模板字符串 → **字符串**，如 `"用户姓名：张三，年龄：18"`。
+- `paramTotal`：`=` 计算表达式 → 数值，`price * quantity` 的求值结果。
+- `paramList`：`=` 直接返回变量本身 → 原样返回 `userList`（数组/对象，类型不变，不转为字符串）。
+- `paramUserName`：`#` JSONPath → 按 `$.user.name` 从变量上下文提取的值。
+
+`value` 也可以是**嵌套的任意 JSON 结构**（对象、数组），其中每个字段都会按上述规则递归转换，层次没有限制：
+
+```json
+{
+  "paramObj": {
+    "__type__": "template",
+    "value": {
+      "sum": "=column1 + column2",
+      "label": "合计：${column3}",
+      "subAttr2": "字符串常量，与上面的计算字段互不影响"
+    }
   }
 }
 ```
 
 ### 3. 变量引用（`__type__: "variable"`）
 
-值为变量名，运行时从变量上下文中获取对应变量的值。通常用于引用数据集。
+`value` 为**表达式**，运行时在变量上下文中对该表达式求值并返回结果（任意类型）。
+
+单个变量名是表达式的最简形式——即"只含一个变量的表达式"。因此 `variable` 同时支持**单个变量**和**任意复杂度的表达式**（运算、函数、属性访问等）。通常用于原样引用某个数据集（List / Map / 对象）。
+
+> 与 `template` 的区别：`template` 的普通字符串会做模板拼接（默认返回字符串），而 `variable` 直接把整个 `value` 作为表达式求值，不做字符串拼接，适合原样取回对象/数组类型的值。可以把 `variable` 理解为 `template` 中 `=expr` 的专用快捷写法。
 
 ```json
 {
   "paramName": {
     "__type__": "variable",
     "value": "dataSetName"
+  },
+  "paramUserList": {
+    "__type__": "variable",
+    "value": "userList"
+  },
+  "paramTotal": {
+    "__type__": "variable",
+    "value": "price * quantity"
   }
 }
 ```
+
+- `paramName` / `paramUserList`：单个变量名，原样返回变量上下文中对应的值（数据集 / 数组 / 对象，类型不变）。
+- `paramTotal`：表达式 `price * quantity`，返回计算结果（数值）。
 
 ### 4. JSON 字符串（`__type__: "json-string"`）
 
@@ -178,8 +224,8 @@
 | `__type__` 值 | 说明 | value 类型 | 运行时结果 |
 |---|---|---|---|
 | （无，直接常量） | 常量值 | String/Number/Boolean | 原样返回 |
-| `template` | 模板表达式 | String（含 `${}` 占位符） | 模板转换后的值 |
-| `variable` | 变量引用 | String（变量名） | 变量上下文中的值 |
+| `template` | 模板表达式 | String（`${}` / `=expr` / `#jsonPath`）或任意 JSON 结构 | 默认字符串；`=expr` / `#jsonPath` 返回任意类型 |
+| `variable` | 变量引用 / 表达式 | String（表达式） | 表达式求值结果（任意类型） |
 | `json-string` | JSON 字符串 | String（JSON 格式） | 解析后的 JSON 对象/数组 |
 | `json-string-template` | JSON 模板字符串 | String（含 `${}` 的 JSON） | 解析并模板转换后的 JSON |
 | `list-as-map` | 列表转 Map | Array（key/value/template） | JSONObject（Map） |
