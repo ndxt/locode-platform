@@ -33,8 +33,9 @@ must call Gateway API documents.
 - `word-report-download.md`: Word/formatted document downloads using a `.docx` Freemarker template,
   `report -> end(file)`, and `end.returnData` pointing at the report node id.
 - `branch-flow.md`: branch conditions authored on the node and connected through edge handles.
-- `expression-functions.md`: backend expression helpers such as `isempty`, `isnotempty`, and
-  `count`.
+- `expression-functions.md`: common Gateway expression helpers such as `isempty`, `isnotempty`,
+  `count`, `nextValue`, and `size`; read `../expression-function-catalog.md` only when a task
+  needs the full function catalog or edge behavior.
 
 For complex Gateway nodes, prefer this pattern: one base recipe for shared rules, then small
 scenario recipes for each operation shape. Apply it next to `update`, `sql-query`, `http`, workflow,

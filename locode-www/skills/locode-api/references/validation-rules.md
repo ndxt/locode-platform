@@ -54,6 +54,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
   must not be forced into the list `objList/pageDesc` response shape.
 - Backend template syntax must not use `{{ ... }}`. Use `variable` values, `=expression`, or
   `${expression}` from `references/value-expressions.md`.
+- A plain `template` string such as `price * quantity` is literal text, not an expression. Use
+  `=price * quantity` for numeric results or `${price * quantity}` only when a string result is
+  intended.
 - Constant values must be stored directly. Do not write `{ "__type__": "constant" }`.
 - Legacy context aliases `request.query` and `request.body` are invalid; use `__request_params`
   and `__request_body`.

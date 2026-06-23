@@ -26,16 +26,18 @@ document ids in model text.
 1. Read `references/api-gateway-schema.md`.
 2. Read `references/value-expressions.md` before writing typed values, templates, variables, or
    context references.
-3. Read `references/api-patterns.md` for operation shape.
-4. Read `references/recipes/index.md`, then only the matching operation recipes.
-5. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
-6. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
-7. Read `references/nodes/index.md`, then only contracts for nodes actually used.
-8. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
+3. Read `references/expression-templates.md` only when using nested JSON templates, dynamic keys,
+   loop templates, `json-string-template`, `variable-template`, or `list-as-map`.
+4. Read `references/api-patterns.md` for operation shape.
+5. Read `references/recipes/index.md`, then only the matching operation recipes.
+6. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
+7. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
+8. Read `references/nodes/index.md`, then only contracts for nodes actually used.
+9. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
    `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
    from raw ER files, screenshots, or file-search misses.
-9. Use complete examples only as final comparison anchors.
-10. Validate according to the Environment Rule.
+10. Use complete examples only as final comparison anchors.
+11. Validate according to the Environment Rule.
 
 ## Task Router
 
@@ -49,6 +51,9 @@ document ids in model text.
 - Excel/Word/file download: `excel-download.md` or `word-report-download.md` plus the
   `sql-query`, `excel-out`, `report`, and `end` node contracts.
 - Branch/script: `branch-flow.md`, `expression-functions.md`, or `script-node.md`.
+- Complex/custom expressions: `expression-functions.md` for common Gateway functions; read
+  `references/expression-function-catalog.md` only when a task needs the full function catalog or
+  edge behavior.
 
 ## Hard Rules
 
@@ -138,6 +143,9 @@ document ids in model text.
 
 - `references/recipes/index.md`: operation recipe selector.
 - `references/nodes/index.md`: Gateway node contract selector.
+- `references/value-expressions.md`: typed values, context roots, and basic expression syntax.
+- `references/expression-templates.md`: advanced JSONTransformer templates and nested value cases.
+- `references/expression-function-catalog.md`: full backend expression function catalog.
 - `references/examples/*.api.json`: compact golden anchors for final comparison only.
 - `references/checklist.md` and `references/validation-rules.md`: final review.
 
