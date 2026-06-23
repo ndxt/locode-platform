@@ -86,6 +86,14 @@
   transition: background-color 0.12s ease;
 }
 
+/* Keep the initial loading/empty placeholder aligned with the surrounding panel.
+ * Some host themes provide a very dark Ant Design table placeholder token. */
+.admin-table--compact :where(.ant-table-tbody > tr.ant-table-placeholder > td) {
+  background: var(--bg-panel) !important;
+  border-bottom-color: var(--border-ide) !important;
+  color: var(--text-muted) !important;
+}
+
 .admin-table--compact :where(.ant-table-tbody > tr:hover > td) {
   background: var(--hover-bg);
 }
@@ -412,6 +420,22 @@
 .admin-params-list > :not(.admin-params__actions) {
   flex: 1 1 180px;
   min-width: 0;
+}
+
+.admin-params-list .ant-input {
+  color: var(--text-primary) !important;
+  background: var(--bg-panel) !important;
+  border-color: var(--border-ide) !important;
+}
+
+.admin-params-list .ant-input::placeholder {
+  color: var(--text-muted);
+}
+
+.admin-params-list .ant-input:hover,
+.admin-params-list .ant-input:focus {
+  border-color: var(--primary) !important;
+  background: var(--bg-panel) !important;
 }
 
 .admin-params-list .ant-btn {

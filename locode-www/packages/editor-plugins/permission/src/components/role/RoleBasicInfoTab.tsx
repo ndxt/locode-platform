@@ -203,10 +203,10 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                   setPendingMember((previous) =>
                     previous
                       ? {
-                        ...previous,
-                        effectiveAt: dateStrings[0] ?? '',
-                        expireAt: dateStrings[1] ?? '',
-                      }
+                          ...previous,
+                          effectiveAt: dateStrings[0] ?? '',
+                          expireAt: dateStrings[1] ?? '',
+                        }
                       : previous,
                   )
                 }
@@ -253,7 +253,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                   <Tooltip title="保存成员">
                     <Button
                       size="small"
-                      className="permission-role-member-list__save"
+                      className="permission-action--success"
                       icon={<Check size={13} />}
                       aria-label="保存成员"
                       disabled={!pendingMember?.userId}
@@ -263,7 +263,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                   <Tooltip title="取消新增">
                     <Button
                       size="small"
-                      className="permission-role-member-list__cancel"
+                      className="permission-action--danger"
                       icon={<X size={13} />}
                       aria-label="取消新增"
                       onClick={cancelAddMember}
@@ -282,7 +282,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                 >
                   <Button
                     size="small"
-                    className="permission-role-member-list__delete"
+                    className="permission-role-member-list__delete permission-action--danger"
                     icon={<Trash2 size={13} />}
                     aria-label="删除成员"
                   />
@@ -307,10 +307,10 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
       <Table<MemberTableRow>
         size="small"
         rowKey={(row) => (row.rowType === 'pending' ? row.key : row.user.id)}
-        className="permission-role-member-table"
+        className="permission-table--fill permission-role-member-table"
         columns={memberColumns}
         dataSource={memberTableRows}
-        scroll={{ y: 'calc(100vh - 350px)' }}
+        scroll={{ y: '100%' }}
         locale={{ emptyText: '暂无已关联成员' }}
         pagination={{
           current: safePage,

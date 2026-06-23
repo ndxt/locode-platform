@@ -2062,6 +2062,11 @@ export function AdminDictionaryView({
                 <span className="admin-detail-summary__title">
                   {selectedCatalogView.catalogName || '未命名字典'}
                 </span>
+                {selectedCatalogView.catalogDesc ? (
+                  <span className="admin-detail-summary__description">
+                    {selectedCatalogView.catalogDesc}
+                  </span>
+                ) : null}
                 {selectedCatalog ? (
                   <div className="admin-detail-summary__tools">
                     <Tooltip title="新增明细">

@@ -196,7 +196,7 @@ export function RoleListPanel({
                 <Tooltip title="保存">
                   <Button
                     size="small"
-                    className="permission-role-list__action-save"
+                    className="permission-action--primary"
                     icon={<Check size={14} />}
                     aria-label="保存"
                     onClick={(event) => {
@@ -208,7 +208,7 @@ export function RoleListPanel({
                 <Tooltip title="取消">
                   <Button
                     size="small"
-                    className="permission-role-list__action-cancel"
+                    className="permission-action--danger"
                     icon={<X size={14} />}
                     aria-label="取消"
                     onClick={(event) => {
@@ -227,7 +227,7 @@ export function RoleListPanel({
                   <Tooltip title="编辑角色">
                     <Button
                       size="small"
-                      className="permission-role-list__action-edit"
+                      className="permission-action--primary"
                       icon={<Pencil size={14} />}
                       aria-label="编辑角色"
                       onClick={(event) => {
@@ -249,7 +249,7 @@ export function RoleListPanel({
                     >
                       <Button
                         size="small"
-                        className="permission-role-list__action-delete"
+                        className="permission-action--danger"
                         icon={<Trash2 size={14} />}
                         aria-label="删除角色"
                         onClick={(event) => event.stopPropagation()}
@@ -293,7 +293,7 @@ export function RoleListPanel({
           <Tooltip title="新增角色">
             <Button
               size="small"
-              className="permission-role-list__create"
+              className="permission-role-list__create permission-action--primary"
               icon={<Plus size={14} />}
               aria-label="新增角色"
               onClick={startCreate}
@@ -302,12 +302,13 @@ export function RoleListPanel({
         </div>
       </div>
       <Table<PermissionRole>
+        className="permission-table--fill"
         size="small"
         rowKey="id"
         pagination={false}
         columns={columns}
         dataSource={tableRoles}
-        scroll={{ y: 'calc(100vh - 220px)' }}
+        scroll={{ y: '100%' }}
         locale={{ emptyText: '没有匹配的角色。' }}
         rowClassName={(role) =>
           role.id === selectedRoleId || role.id === CREATE_ROLE_ID

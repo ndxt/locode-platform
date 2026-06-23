@@ -3,11 +3,15 @@ import type { CSSProperties, DragEvent, KeyboardEvent } from 'react';
 import {
   Button,
   Checkbox,
+  Form,
   Input,
   InputNumber,
+  Popconfirm,
   Select,
+  Spin,
   Switch,
   Tabs,
+  Tooltip,
   message as antdMessage,
 } from 'antd';
 import type { InputRef } from 'antd';
@@ -20,7 +24,9 @@ import {
   GripVertical,
   List,
   Menu,
+  CirclePlus,
   Plus,
+  RotateCcw,
   Search,
   SquareArrowOutUpRight,
   Trash2,
@@ -824,7 +830,7 @@ function removeMenuItem(
       }
       nextItems.push({
         ...item,
-        ...(result.items.length > 0 ? { children: result.items } : {}),
+        children: result.items,
       });
       continue;
     }
@@ -2072,15 +2078,16 @@ export function MenuManagementView({
   const [menuKeyword, setMenuKeyword] = useState('');
   const [activeDetailTab, setActiveDetailTab] = useState<DetailTabKey>('basic');
   const [draft, setDraft] = useState<MenuFormValues>(() => menuToForm(DEFAULT_SELECTED_MENU));
+  const [menuForm] = Form.useForm<MenuFormValues>();
   const [draggedMenuId, setDraggedMenuId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<MenuDropTarget | null>(null);
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [pendingCreateId, setPendingCreateId] = useState<string | null>(null);
   const [pendingCreateName, setPendingCreateName] = useState('');
   const [menuRoleGrants, setMenuRoleGrants] = useState<PermissionMenuRoleGrant[]>([]);
   const [expandedRoleIds, setExpandedRoleIds] = useState(() => new Set<string>());
   const [menuFileDocument, setMenuFileDocument] = useState<MenuFileDocument | undefined>();
   const [menuDataSource, setMenuDataSource] = useState<MenuDataSource>('idle');
+  const [menuListLoading, setMenuListLoading] = useState(false);
   const [backendRoles, setBackendRoles] = useState<PermissionRole[] | undefined>();
   const pendingCreateInputRef = useRef<InputRef>(null);
 
@@ -2149,10 +2156,11 @@ export function MenuManagementView({
   }, [selectedMenu]);
 
   useEffect(() => {
-    if (pendingDeleteId && !findPermissionMenu(menus, pendingDeleteId)) {
-      setPendingDeleteId(null);
+    if (!selectedMenu || isPendingCreateSelected) {
+      return;
     }
-  }, [menus, pendingDeleteId]);
+    menuForm.setFieldsValue(draft);
+  }, [draft, isPendingCreateSelected, menuForm, selectedMenu]);
 
   useEffect(() => {
     if (pendingCreateId && !findPermissionMenu(menus, pendingCreateId)) {
@@ -2187,10 +2195,12 @@ export function MenuManagementView({
 
   useEffect(() => {
     if (!backendCanRequest) {
+      setMenuListLoading(false);
       return;
     }
     if (!backendApplicationId) {
       setMenuDataSource('backend');
+      setMenuListLoading(false);
       setMenus([]);
       setMenuRoleGrants([]);
       setSelectedId('');
@@ -2202,6 +2212,7 @@ export function MenuManagementView({
 
     let disposed = false;
     setMenuDataSource('backend');
+    setMenuListLoading(true);
     setMenus([]);
     setMenuRoleGrants([]);
     setSelectedId('');
@@ -2218,9 +2229,11 @@ export function MenuManagementView({
         setMenuRoleGrants([]);
         setSelectedId(flattened[0]?.id ?? '');
         setExpandedIds(new Set(flattened.map((item) => item.id)));
+        setMenuListLoading(false);
       })
       .catch((error) => {
         if (!disposed) {
+          setMenuListLoading(false);
           setMenus([]);
           setMenuRoleGrants([]);
           setSelectedId('');
@@ -2242,6 +2255,7 @@ export function MenuManagementView({
       return;
     }
     setMenuDataSource('backend');
+    setMenuListLoading(false);
     setBackendRoles(undefined);
     setMenus([]);
     setMenuRoleGrants([]);
@@ -2417,7 +2431,6 @@ export function MenuManagementView({
       const nextItem = createDraftMenuItem(parentId, getSiblingCount(menus, parentId) + 1);
       setPendingCreateId(nextItem.id);
       setPendingCreateName('');
-      setPendingDeleteId(null);
       setMenuKeyword('');
       setMenus((previous) => insertMenuItem(previous, parentId, nextItem));
       if (parentId) {
@@ -2582,7 +2595,6 @@ export function MenuManagementView({
       setMenus(result.items);
       setMenuRoleGrants(nextMenuRoleGrants);
       void persistMenuFile(result.items, nextMenuRoleGrants);
-      setPendingDeleteId(null);
       notifySuccess(`已删除「${item.name}」。`);
     },
     [
@@ -2684,17 +2696,17 @@ export function MenuManagementView({
     ],
   );
 
-  const handleSaveDraft = useCallback(async () => {
+  const handleSaveDraft = useCallback(async (): Promise<boolean> => {
     if (!selectedMenu) {
-      return;
+      return false;
     }
     if (selectedMenu.id === pendingCreateId) {
       await handleCommitPendingCreate();
-      return;
+      return true;
     }
     if (!draft.name.trim()) {
       notifyWarning('请输入菜单名称。');
-      return;
+      return false;
     }
 
     const nextItem = itemFromDraft(selectedMenu, draft);
@@ -2702,7 +2714,7 @@ export function MenuManagementView({
     if (menuDataSource === 'backend') {
       if (!backendApplicationId) {
         notifyWarning('当前环境缺少应用 ID，无法保存后台菜单。');
-        return;
+        return false;
       }
       try {
         await updateBackendMenuModule(backendAccess, backendApplicationId, nextItem);
@@ -2712,7 +2724,7 @@ export function MenuManagementView({
             ? `保存菜单失败：${error.message}`
             : '保存菜单失败。',
         );
-        return;
+        return false;
       }
       try {
         await syncExistingHiddenMenuPermissionApi(backendAccess, backendApplicationId, nextItem);
@@ -2732,6 +2744,7 @@ export function MenuManagementView({
     }
     await persistMenuFile(nextMenus, menuRoleGrants);
     notifySuccess(`已保存「${nextItem.name}」配置。`);
+    return true;
   }, [
     backendAccess,
     backendApplicationId,
@@ -2877,16 +2890,6 @@ export function MenuManagementView({
             <div className="permission-section-title">
               <span>菜单列表</span>
               <div className="permission-menu-list__tools">
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<Plus size={13} />}
-                  onClick={() => {
-                    void handleCreateRoot();
-                  }}
-                >
-                  新增
-                </Button>
                 <Input
                   size="small"
                   allowClear
@@ -2896,6 +2899,17 @@ export function MenuManagementView({
                   value={menuKeyword}
                   onChange={(event) => setMenuKeyword(event.target.value)}
                 />
+                <Tooltip title="新增菜单">
+                  <Button
+                    size="small"
+                    className="permission-role-list__create permission-action--primary"
+                    icon={<Plus size={14} />}
+                    aria-label="新增菜单"
+                    onClick={() => {
+                      void handleCreateRoot();
+                    }}
+                  />
+                </Tooltip>
               </div>
             </div>
             <div className="permission-menu-table">
@@ -2904,21 +2918,29 @@ export function MenuManagementView({
                 <span>状态</span>
                 <span>路由</span>
                 <span>文件名</span>
+                <span>操作</span>
               </div>
               <div className="permission-menu-table__body">
-                {visibleRows.length === 0 ? (
+                {menuListLoading ? (
+                  <div className="permission-menu-table__empty">
+                    <Spin size="small" />
+                    <span>菜单加载中...</span>
+                  </div>
+                ) : visibleRows.length === 0 ? (
                   <div className="permission-menu-table__empty">
                     <span>{menuKeyword.trim() ? '未找到匹配菜单。' : '暂无菜单。'}</span>
-                    <Button
-                      size="small"
-                      type="primary"
-                      icon={<Plus size={13} />}
-                      onClick={() => {
-                        void handleCreateRoot();
-                      }}
-                    >
-                      新增根菜单
-                    </Button>
+                    <Tooltip title="新增根菜单">
+                      <Button
+                        size="small"
+                        type="primary"
+                        icon={<Plus size={13} />}
+                        onClick={() => {
+                          void handleCreateRoot();
+                        }}
+                      >
+                        新增根菜单
+                      </Button>
+                    </Tooltip>
                   </div>
                 ) : null}
                 {visibleRows.map(({ item, depth }, rowIndex) => {
@@ -3000,23 +3022,31 @@ export function MenuManagementView({
                         <span className="permission-menu-table__drag-handle" title="拖拽排序">
                           <GripVertical size={13} />
                         </span>
-                        <button
-                          type="button"
-                          className="permission-menu-table__expand"
-                          disabled={!hasChildren}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleToggleExpand(item.id);
-                          }}
+                        <Tooltip
+                          title={hasChildren ? (isExpanded ? '收起子菜单' : '展开子菜单') : ''}
                         >
-                          {hasChildren ? (
-                            isExpanded ? (
-                              <ChevronDown size={13} />
-                            ) : (
-                              <ChevronRight size={13} />
-                            )
-                          ) : null}
-                        </button>
+                          <Button
+                            size="small"
+                            className="permission-menu-table__expand"
+                            disabled={!hasChildren}
+                            icon={
+                              hasChildren ? (
+                                isExpanded ? (
+                                  <ChevronDown size={13} />
+                                ) : (
+                                  <ChevronRight size={13} />
+                                )
+                              ) : null
+                            }
+                            aria-label={
+                              hasChildren ? (isExpanded ? '收起子菜单' : '展开子菜单') : '无子菜单'
+                            }
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleToggleExpand(item.id);
+                            }}
+                          />
+                        </Tooltip>
                         <Icon
                           size={15}
                           className={
@@ -3051,90 +3081,6 @@ export function MenuManagementView({
                         ) : (
                           <span className="permission-menu-table__text">{item.name}</span>
                         )}
-                        <span className="permission-menu-table__row-actions">
-                          {isPendingCreateRow ? (
-                            <>
-                              <button
-                                type="button"
-                                className="permission-menu-table__action-confirm"
-                                title="保存新增菜单"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  void handleCommitPendingCreate();
-                                }}
-                              >
-                                <Check size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                title="取消新增"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  handleCancelPendingCreate();
-                                }}
-                              >
-                                <X size={13} />
-                              </button>
-                            </>
-                          ) : pendingDeleteId === item.id ? (
-                            <>
-                              <button
-                                type="button"
-                                className="permission-menu-table__action-confirm"
-                                title="确认删除"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  void handleDelete(item);
-                                }}
-                              >
-                                <Check size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                title="取消删除"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setPendingDeleteId(null);
-                                }}
-                              >
-                                <X size={13} />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                title="新增同级菜单"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  void handleCreateSibling(item);
-                                }}
-                              >
-                                <Plus size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                title="新增子菜单"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  void handleCreateChild(item);
-                                }}
-                              >
-                                <Menu size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                title="删除"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setPendingDeleteId(item.id);
-                                }}
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </>
-                          )}
-                        </span>
                       </div>
                       <span>
                         {isPendingCreateRow ? (
@@ -3156,6 +3102,83 @@ export function MenuManagementView({
                           : (pageFileOptionMap.get(item.component)?.label ??
                             getMenuFileName(item.component))}
                       </span>
+                      <span className="permission-menu-table__row-actions">
+                        {isPendingCreateRow ? (
+                          <>
+                            <Tooltip title="保存新增菜单">
+                              <Button
+                                size="small"
+                                className="permission-action--primary"
+                                icon={<Check size={13} />}
+                                aria-label="保存新增菜单"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void handleCommitPendingCreate();
+                                }}
+                              />
+                            </Tooltip>
+                            <Tooltip title="取消新增">
+                              <Button
+                                size="small"
+                                className="permission-action--danger"
+                                icon={<X size={13} />}
+                                aria-label="取消新增"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleCancelPendingCreate();
+                                }}
+                              />
+                            </Tooltip>
+                          </>
+                        ) : (
+                          <>
+                            <Tooltip title="新增同级菜单">
+                              <Button
+                                size="small"
+                                className="permission-action--primary"
+                                icon={<Plus size={13} />}
+                                aria-label="新增同级菜单"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void handleCreateSibling(item);
+                                }}
+                              />
+                            </Tooltip>
+                            <Tooltip title="新增子菜单">
+                              <Button
+                                size="small"
+                                className="permission-action--primary"
+                                icon={<CirclePlus size={13} />}
+                                aria-label="新增子菜单"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void handleCreateChild(item);
+                                }}
+                              />
+                            </Tooltip>
+                            <Tooltip title="删除">
+                              <Popconfirm
+                                title={`确认删除菜单“${item.name}”吗？`}
+                                okText="删除"
+                                cancelText="取消"
+                                onConfirm={(event) => {
+                                  event?.stopPropagation();
+                                  return handleDelete(item);
+                                }}
+                                onPopupClick={(event) => event.stopPropagation()}
+                              >
+                                <Button
+                                  size="small"
+                                  className="permission-action--danger"
+                                  icon={<Trash2 size={13} />}
+                                  aria-label="删除"
+                                  onClick={(event) => event.stopPropagation()}
+                                />
+                              </Popconfirm>
+                            </Tooltip>
+                          </>
+                        )}
+                      </span>
                     </div>
                   );
                 })}
@@ -3167,34 +3190,11 @@ export function MenuManagementView({
           <div className="permission-menu-detail">
             <div className="permission-menu-detail__summary">
               {selectedMenu ? (
-                <>
-                  <div className="permission-menu-detail__summary-main">
-                    <div className="permission-menu-detail__summary-title">
-                      <span>{isPendingCreateSelected ? '新建菜单' : selectedMenu.name}</span>
-                      {isPendingCreateSelected ? (
-                        <span className="permission-status permission-status--pending">待保存</span>
-                      ) : (
-                        <span
-                          className={`permission-status permission-status--${selectedMenu.status}`}
-                        >
-                          {STATUS_LABELS[selectedMenu.status]}
-                        </span>
-                      )}
-                    </div>
-                    <div className="permission-menu-detail__summary-note">
-                      {isPendingCreateSelected
-                        ? '请在左侧输入菜单名称，按 Enter 保存。'
-                        : selectedMenu.remark || '暂无备注'}
-                    </div>
+                <div className="permission-menu-detail__summary-main">
+                  <div className="permission-menu-detail__summary-title">
+                    <span>{isPendingCreateSelected ? '新建菜单' : selectedMenu.name}</span>
                   </div>
-                  <div className="permission-menu-detail__summary-meta">
-                    <span>上级：{selectedParentName}</span>
-                    <span>路由：{isPendingCreateSelected ? '-' : selectedMenu.route || '-'}</span>
-                    <span>
-                      权限：{isPendingCreateSelected ? '-' : selectedMenu.permission || '-'}
-                    </span>
-                  </div>
-                </>
+                </div>
               ) : (
                 <span className="permission-menu-detail__summary-empty">暂无选中菜单</span>
               )}
@@ -3207,106 +3207,134 @@ export function MenuManagementView({
               <Tabs
                 activeKey={activeDetailTab}
                 onChange={(key) => setActiveDetailTab(key as DetailTabKey)}
+                tabBarExtraContent={
+                  activeDetailTab === 'basic' && selectedMenu ? (
+                    <div className="permission-role-tabs__actions">
+                      <Tooltip title="保存">
+                        <Button
+                          size="small"
+                          className="permission-action--primary"
+                          icon={<Check size={14} />}
+                          aria-label="保存"
+                          onClick={() => {
+                            void menuForm
+                              .validateFields()
+                              .then(handleSaveDraft)
+                              .catch(() => undefined);
+                          }}
+                        />
+                      </Tooltip>
+                      <Tooltip title="重置">
+                        <Button
+                          size="small"
+                          className="permission-action--danger"
+                          icon={<RotateCcw size={14} />}
+                          aria-label="重置"
+                          onClick={handleResetDraft}
+                        />
+                      </Tooltip>
+                    </div>
+                  ) : null
+                }
                 items={[
                   {
                     key: 'basic',
                     label: '基础信息',
                     children: selectedMenu ? (
-                      <div className="permission-menu-form">
-                        <label className="permission-menu-form__field">
-                          <span>上级菜单</span>
-                          <Select
-                            value={draft.parentId}
-                            options={parentOptions}
-                            onChange={(parentId) => updateDraft({ parentId })}
-                          />
-                        </label>
-                        <label className="permission-menu-form__switch">
-                          <span>是否显示</span>
-                          <Switch
-                            checked={draft.visible}
-                            onChange={(visible) => updateDraft({ visible })}
-                          />
-                        </label>
-                        <label className="permission-menu-form__field">
-                          <span>
-                            菜单名称 <b>*</b>
-                          </span>
-                          <Input
-                            value={draft.name}
-                            onChange={(event) => updateDraft({ name: event.target.value })}
-                          />
-                        </label>
-                        <label className="permission-menu-form__field">
-                          <span>路由地址</span>
-                          <Input
-                            value={draft.route}
-                            onChange={(event) => updateDraft({ route: event.target.value })}
-                          />
-                        </label>
-                        <label className="permission-menu-form__field">
-                          <span>文件</span>
+                      <Form<MenuFormValues>
+                        form={menuForm}
+                        className="permission-menu-form"
+                        layout="vertical"
+                        onValuesChange={(changedValues: Partial<MenuFormValues>) =>
+                          updateDraft(changedValues)
+                        }
+                      >
+                        <Form.Item
+                          className="permission-menu-form__field"
+                          label="上级菜单"
+                          name="parentId"
+                        >
+                          <Select options={parentOptions} />
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__switch"
+                          label="是否显示"
+                          name="visible"
+                          valuePropName="checked"
+                        >
+                          <Switch />
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__field"
+                          label="菜单名称"
+                          name="name"
+                          rules={[{ required: true, whitespace: true, message: '请输入菜单名称' }]}
+                        >
+                          <Input />
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__field"
+                          label="路由地址"
+                          name="route"
+                        >
+                          <Input />
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__field"
+                          label="文件"
+                          name="component"
+                          normalize={(value) => value ?? ''}
+                        >
                           <Select
                             showSearch
                             allowClear
-                            value={draft.component}
                             options={componentFileOptions}
                             optionFilterProp="searchText"
                             placeholder="请选择页面文件"
                             notFoundContent="暂无可选页面文件"
-                            onChange={(component) => updateDraft({ component: component ?? '' })}
                           />
-                        </label>
-                        <label className="permission-menu-form__field">
-                          <span>打开方式</span>
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__field"
+                          label="打开方式"
+                          name="openMode"
+                        >
                           <Select
-                            value={draft.openMode}
                             options={[
                               { label: '内嵌打开', value: 'internal' },
                               { label: '新窗口打开', value: 'new-tab' },
                             ]}
-                            onChange={(openMode) => updateDraft({ openMode })}
                           />
-                        </label>
-                        <label className="permission-menu-form__field">
-                          <span>权限标识</span>
-                          <Input
-                            value={draft.permission}
-                            onChange={(event) => updateDraft({ permission: event.target.value })}
-                          />
-                        </label>
-                        <label className="permission-menu-form__field permission-menu-form__icon-field">
-                          <span>图标</span>
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__field"
+                          label="权限标识"
+                          name="permission"
+                        >
+                          <Input />
+                        </Form.Item>
+                        <Form.Item className="permission-menu-form__field" label="图标" name="icon">
                           <Input
                             prefix={<List size={14} />}
                             suffix={<SquareArrowOutUpRight size={14} />}
-                            value={draft.icon}
-                            onChange={(event) => updateDraft({ icon: event.target.value })}
                           />
-                        </label>
-                        <label className="permission-menu-form__field">
-                          <span>排序</span>
-                          <InputNumber
-                            min={1}
-                            value={draft.order}
-                            onChange={(order) => updateDraft({ order: Number(order ?? 1) })}
-                          />
-                        </label>
-                        <label className="permission-menu-form__field permission-menu-form__field--wide">
-                          <span>备注</span>
-                          <Input.TextArea
-                            rows={3}
-                            value={draft.remark}
-                            onChange={(event) => updateDraft({ remark: event.target.value })}
-                          />
-                        </label>
-                        <div className="permission-menu-form__footer">
-                          <Button type="primary" onClick={handleSaveDraft}>
-                            保存
-                          </Button>
-                          <Button onClick={handleResetDraft}>重置</Button>
-                        </div>
-                      </div>
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__field"
+                          label="排序"
+                          name="order"
+                          normalize={(value) => Number(value ?? 1)}
+                        >
+                          <InputNumber min={1} />
+                        </Form.Item>
+                        <Form.Item
+                          className="permission-menu-form__field permission-menu-form__field--wide"
+                          label="备注"
+                          name="remark"
+                        >
+                          <Input.TextArea rows={3} />
+                        </Form.Item>
+                      </Form>
                     ) : (
                       <div className="permission-menu-detail__empty">暂无菜单配置。</div>
                     ),
@@ -3407,9 +3435,11 @@ function PermissionRoleSettings({
           <strong>{showRoleUsers ? visibleUserCount : '-'}</strong>
         </div>
         <div className="permission-visibility-overview__notice">{specialNotice}</div>
-        <Button type="primary" onClick={onSave}>
-          保存权限
-        </Button>
+        <Tooltip title="保存权限">
+          <Button type="primary" onClick={onSave}>
+            保存权限
+          </Button>
+        </Tooltip>
       </div>
 
       <div className="permission-role-toolbar">
@@ -3466,13 +3496,15 @@ function PermissionRoleSettings({
                   <em>{ROLE_KIND_LABELS[role.kind]}</em>
                 </div>
                 {canExpandUsers ? (
-                  <button
-                    type="button"
-                    className="permission-role-card__expand"
-                    onClick={() => onToggleRoleExpanded(role.id)}
-                  >
-                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  </button>
+                  <Tooltip title={expanded ? '收起角色用户' : '展开角色用户'}>
+                    <Button
+                      size="small"
+                      className="permission-role-card__expand"
+                      icon={expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      aria-label={expanded ? '收起角色用户' : '展开角色用户'}
+                      onClick={() => onToggleRoleExpanded(role.id)}
+                    />
+                  </Tooltip>
                 ) : null}
               </div>
               <div className="permission-role-card__desc">{role.description}</div>
@@ -3510,30 +3542,34 @@ function PermissionRoleSettings({
                         第 {currentUserPage}/{totalUserPages} 页 · 共 {roleUsers.length} 人
                       </span>
                       <div>
-                        <Button
-                          size="small"
-                          disabled={currentUserPage <= 1}
-                          onClick={() =>
-                            setRoleUserPages((previous) => ({
-                              ...previous,
-                              [role.id]: currentUserPage - 1,
-                            }))
-                          }
-                        >
-                          上一页
-                        </Button>
-                        <Button
-                          size="small"
-                          disabled={currentUserPage >= totalUserPages}
-                          onClick={() =>
-                            setRoleUserPages((previous) => ({
-                              ...previous,
-                              [role.id]: currentUserPage + 1,
-                            }))
-                          }
-                        >
-                          下一页
-                        </Button>
+                        <Tooltip title="上一页">
+                          <Button
+                            size="small"
+                            disabled={currentUserPage <= 1}
+                            onClick={() =>
+                              setRoleUserPages((previous) => ({
+                                ...previous,
+                                [role.id]: currentUserPage - 1,
+                              }))
+                            }
+                          >
+                            上一页
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title="下一页">
+                          <Button
+                            size="small"
+                            disabled={currentUserPage >= totalUserPages}
+                            onClick={() =>
+                              setRoleUserPages((previous) => ({
+                                ...previous,
+                                [role.id]: currentUserPage + 1,
+                              }))
+                            }
+                          >
+                            下一页
+                          </Button>
+                        </Tooltip>
                       </div>
                     </div>
                   </div>

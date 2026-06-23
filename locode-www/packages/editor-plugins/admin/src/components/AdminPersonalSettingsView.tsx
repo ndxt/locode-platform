@@ -57,6 +57,13 @@ import '../styles/admin-view.css';
 dayjs.extend(customParseFormat);
 dayjs.locale('zh-cn');
 
+const PERSONAL_TENANT_CACHE_TTL_MS = 1500;
+const personalTenantRowsCache = new Map<
+  string,
+  { rows: AdminPersonalTenantRow[]; expiresAt: number }
+>();
+const personalTenantInflightCache = new Map<string, Promise<AdminPersonalTenantRow[]>>();
+
 const loginTypeMap: Record<string, string> = {
   A: '自动登录',
   P: '密码',
@@ -125,6 +132,13 @@ function normalizeLoginInfos(value: unknown): AdminPersonalLoginInfoRow[] {
     accessToken: pickString(row, 'accessToken'),
     userCode: pickString(row, 'userCode'),
     raw: row,
+  }));
+}
+
+function cloneTenantRows(rows: AdminPersonalTenantRow[]): AdminPersonalTenantRow[] {
+  return rows.map((row) => ({
+    ...row,
+    raw: isRecord(row.raw) ? { ...row.raw } : row.raw,
   }));
 }
 
@@ -278,16 +292,37 @@ export function AdminPersonalSettingsView({
     async (mode: 'O' | 'U' | 'T' = tenantMode) => {
       setTenantLoading(true);
       try {
-        const result = await invoke('listTenants', { mode });
-        if (!result.ok) {
-          notifyWarning(result.reason ?? '租户信息读取失败。');
-          setTenantRows([]);
+        const cacheKey = mode;
+        const now = Date.now();
+        const cached = personalTenantRowsCache.get(cacheKey);
+        if (cached && cached.expiresAt > now) {
+          setTenantRows(cloneTenantRows(cached.rows));
           return;
         }
-        setTenantRows(normalizeTenants(result.data));
+
+        let inflight = personalTenantInflightCache.get(cacheKey);
+        if (!inflight) {
+          inflight = invoke('listTenants', { mode }).then((result) => {
+            if (!result.ok) {
+              throw new Error(result.reason ?? '租户信息读取失败。');
+            }
+            const rows = normalizeTenants(result.data);
+            personalTenantRowsCache.set(cacheKey, {
+              rows: cloneTenantRows(rows),
+              expiresAt: Date.now() + PERSONAL_TENANT_CACHE_TTL_MS,
+            });
+            return rows;
+          });
+          personalTenantInflightCache.set(cacheKey, inflight);
+        }
+
+        const rows = await inflight;
+        setTenantRows(cloneTenantRows(rows));
       } catch (error) {
+        setTenantRows([]);
         notifyError(error instanceof Error ? error.message : '租户信息读取失败。');
       } finally {
+        personalTenantInflightCache.delete(mode);
         setTenantLoading(false);
       }
     },
@@ -739,13 +774,13 @@ export function AdminPersonalSettingsView({
             onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
             items={[
               { key: 'O', label: '机构/组织/团队' },
-              { key: 'U', label: '待审核租户' },
-              { key: 'T', label: '待确认租户' },
+              { key: 'U', label: '我的申请' },
+              { key: 'T', label: '租户邀请' },
             ]}
             tabBarExtraContent={{
               right: (
                 <div className="admin-menu-tools">
-                  <Tooltip title="加入租户">
+                  <Tooltip title="加入租户申请">
                     <Button
                       size="small"
                       className="admin-icon-button"

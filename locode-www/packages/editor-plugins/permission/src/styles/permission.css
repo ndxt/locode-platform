@@ -117,13 +117,6 @@
   padding: 8px 12px 12px;
 }
 
-.permission-menu-form__footer .ant-btn {
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .permission-menu-list,
 .permission-menu-detail {
   position: relative;
@@ -144,8 +137,8 @@
 
 .permission-section-title {
   flex: 0 0 auto;
-  height: 34px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--border-ide);
   display: flex;
   align-items: center;
@@ -164,6 +157,34 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-direction: row-reverse;
+}
+
+.ant-btn.permission-action--primary {
+  color: var(--primary);
+}
+
+.ant-btn.permission-action--primary:hover {
+  color: var(--primary);
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.ant-btn.permission-action--danger {
+  color: #dc2626;
+}
+
+.ant-btn.permission-action--danger:hover {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.ant-btn.permission-action--success {
+  color: #16a34a;
+}
+
+.ant-btn.permission-action--success:hover {
+  color: #16a34a;
+  background: rgba(22, 163, 74, 0.08);
 }
 
 .permission-menu-table {
@@ -175,7 +196,7 @@
 .permission-menu-table__head,
 .permission-menu-table__row {
   display: grid;
-  grid-template-columns: minmax(190px, 1.55fr) 56px minmax(135px, 0.9fr) minmax(84px, 0.75fr);
+  grid-template-columns: minmax(180px, 1.45fr) 56px minmax(105px, 0.75fr) minmax(72px, 0.55fr) 78px;
   align-items: center;
 }
 
@@ -190,12 +211,18 @@
   font-weight: 650;
 }
 
+.permission-menu-table__head > span:last-child {
+  text-align: center;
+}
+
 .permission-menu-table__body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: visible;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .permission-menu-table__empty {
@@ -367,7 +394,8 @@
   font-weight: 650;
 }
 
-.permission-status--enabled {
+.permission-status--enabled,
+.permission-status--active {
   color: #15803d;
   background: rgba(34, 197, 94, 0.16);
 }
@@ -387,16 +415,10 @@
   background: rgba(14, 165, 233, 0.16);
 }
 
-.permission-status--active {
-  color: #15803d;
-  background: rgba(34, 197, 94, 0.16);
-}
-
 .permission-menu-table__row-actions {
-  width: 72px;
-  flex: 0 0 72px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   opacity: 0;
   pointer-events: none;
   gap: 3px;
@@ -409,7 +431,10 @@
   pointer-events: auto;
 }
 
-.permission-menu-table__row-actions button {
+.permission-menu-table__row-actions .ant-btn,
+.permission-role-tabs__actions .ant-btn,
+.permission-role-member-list__delete,
+.permission-role-member-list__actions .ant-btn {
   width: 22px;
   height: 22px;
   border: 0;
@@ -418,31 +443,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--primary);
   background: transparent;
   cursor: pointer;
 }
 
-.permission-menu-table__row-actions button:hover {
-  background: rgba(37, 99, 235, 0.08);
-}
-
-.permission-menu-table__row-actions .permission-menu-table__action-confirm {
-  color: #dc2626;
-}
-
-.permission-menu-table__row-actions .permission-menu-table__action-confirm:hover {
-  background: rgba(220, 38, 38, 0.08);
-}
-
 .permission-menu-detail__summary {
   flex: 0 0 auto;
-  padding: 10px 14px;
+  height: 36px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--border-ide);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
   background: var(--bg-panel);
 }
 
@@ -478,29 +489,6 @@
   font-weight: 500;
 }
 
-.permission-menu-detail__summary-note {
-  margin-top: 3px;
-  max-width: 560px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--text-muted);
-}
-
-.permission-menu-detail__summary-meta {
-  min-width: 300px;
-  max-width: 54%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--text-secondary);
-}
-
-.permission-menu-detail__summary-meta span,
 .permission-menu-detail__summary-empty {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -534,17 +522,53 @@
 .permission-menu-detail .ant-tabs-tabpane {
   height: 100%;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .permission-menu-form {
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px 18px;
-  padding: 14px 18px 12px;
+  gap: 10px;
+  padding: 10px;
+  box-sizing: border-box;
+  scrollbar-gutter: stable;
 }
 
 .permission-menu-form__field {
   min-width: 0;
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.permission-menu-form .ant-form-item {
+  min-width: 0;
+  margin: 0;
+}
+
+.permission-menu-form .ant-form-item-label {
+  padding: 0;
+  text-align: left;
+}
+
+.permission-menu-form .ant-form-item-label > label {
+  height: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.permission-menu-form .ant-form-item-control {
+  min-width: 0;
+}
+
+.permission-menu-form__field--wide {
+  grid-column: 1 / -1;
+}
+
+.permission-menu-form__switch {
   display: grid;
   grid-template-columns: 78px minmax(0, 1fr);
   align-items: center;
@@ -552,40 +576,13 @@
   margin: 0;
 }
 
-.permission-menu-form__field--wide {
-  grid-column: 1 / -1;
-}
-
-.permission-menu-form__field > span,
-.permission-menu-form__switch > span {
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 650;
-  color: var(--text-secondary);
-}
-
-.permission-menu-form__field b {
-  color: #ef4444;
-}
-
-.permission-menu-form__switch {
+.permission-menu-form__switch .ant-form-item-control-input-content {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
 }
 
 .permission-menu-form__field .ant-input-number {
   width: 100%;
-}
-
-.permission-menu-form__footer {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-top: 0;
 }
 
 .permission-role-settings {
@@ -876,40 +873,96 @@
   overflow: hidden;
 }
 
-.permission-role-list .ant-table-wrapper {
+.permission-table--fill.ant-table-wrapper,
+.permission-table--fill .ant-spin-nested-loading,
+.permission-table--fill .ant-spin,
+.permission-table--fill .ant-spin-container {
+  display: flex;
   flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
 }
 
-.permission-role-list .ant-table {
+.permission-table--fill.ant-table-wrapper {
+  height: 100%;
+  flex-direction: column;
+}
+
+.permission-table--fill .ant-spin-nested-loading {
+  width: 100%;
+}
+
+.permission-table--fill .ant-spin-container {
+  width: 100%;
+}
+
+.permission-table--fill .ant-table {
+  width: 100%;
   height: 100%;
 }
 
-.permission-role-list .ant-table-body {
-  overflow-y: auto !important;
+.permission-table--fill .ant-table-container {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-.permission-role-list .ant-table-container {
+.permission-table--fill .ant-table-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.75) transparent;
+}
+
+.permission-table--fill .ant-table-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.permission-table--fill .ant-table-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.75);
+}
+
+.permission-table--fill .ant-table-cell-scrollbar {
+  width: 5px;
+  min-width: 5px;
+  padding: 0 !important;
+}
+
+.permission-role-member-table {
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.permission-role-list .permission-table--fill .ant-table-container {
   border-start-start-radius: 0;
   border-start-end-radius: 0;
 }
 
-.permission-role-list .ant-table-thead > tr > th {
-  height: 32px;
+.permission-table--fill .ant-table-thead > tr > th {
   border-bottom: 1px solid var(--border-ide);
-  padding: 0 10px;
+  padding: 6px 8px !important;
   color: var(--text-secondary);
   background: var(--bg-canvas);
   font-size: 12px;
   font-weight: 650;
+  line-height: 16px;
 }
 
 .permission-role-list .ant-table-tbody > tr {
   cursor: pointer;
 }
 
-.permission-role-list .ant-table-tbody > tr > td {
+.permission-table--fill .ant-table-tbody > tr > td {
   font-size: 12px;
+}
+
+.permission-role-list .ant-table-tbody > tr > td {
   color: var(--text-secondary);
 }
 
@@ -922,7 +975,8 @@
   background: var(--hover-bg);
 }
 
-.permission-role-list__create {
+.permission-role-list__create,
+.permission-role-list__row-actions .ant-btn {
   width: 24px;
   height: 24px;
   border: 0;
@@ -930,57 +984,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--primary);
   background: transparent;
   cursor: pointer;
-}
-
-.permission-role-list__create:hover {
-  background: rgba(37, 99, 235, 0.08);
 }
 
 .permission-role-list__row-actions {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-}
-
-.permission-role-list__row-actions button {
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  cursor: pointer;
-}
-
-.permission-role-list__action-edit {
-  color: var(--primary);
-}
-
-.permission-role-list__action-save {
-  color: var(--primary);
-}
-
-.permission-role-list__action-cancel,
-.permission-role-list__action-delete {
-  color: #dc2626;
-}
-
-.permission-role-list__action-edit:hover {
-  background: rgba(37, 99, 235, 0.08);
-}
-
-.permission-role-list__action-save:hover {
-  background: rgba(37, 99, 235, 0.08);
-}
-
-.permission-role-list__action-cancel:hover,
-.permission-role-list__action-delete:hover {
-  background: rgba(220, 38, 38, 0.08);
 }
 
 .permission-role-tabs__actions {
@@ -990,25 +1001,7 @@
 }
 
 .permission-role-tabs__actions .ant-btn {
-  width: 22px;
-  height: 22px;
   min-width: 22px;
-  border: 0;
-  border-radius: 4px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-}
-
-.permission-role-tabs__actions .permission-role-tabs__action-add {
-  color: var(--primary);
-}
-
-.permission-role-tabs__actions .permission-role-tabs__action-add:hover {
-  color: var(--primary);
-  background: rgba(37, 99, 235, 0.08);
 }
 
 .permission-role-tabs__actions .ant-btn:disabled,
@@ -1025,76 +1018,18 @@
   background: transparent;
 }
 
-.permission-role-member-table {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.permission-role-member-table .ant-spin-nested-loading,
-.permission-role-member-table .ant-spin-container {
-  min-height: 0;
-}
-
-.permission-role-member-table .ant-table-body {
-  overflow-y: auto !important;
-}
-
-.permission-role-member-table .ant-table-thead > tr > th {
-  height: 32px;
-  border-bottom: 1px solid var(--border-ide);
-  padding: 0 10px;
-  color: var(--text-secondary);
-  background: var(--bg-canvas);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.permission-role-member-table .ant-table-tbody > tr > td {
-  font-size: 12px;
-}
-
 .permission-role-member-table .permission-role-user__account,
 .permission-role-member-table .permission-role-user__org {
   display: block;
 }
 
-.permission-role-member-list__delete {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 4px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #dc2626;
-  background: transparent;
-  cursor: pointer;
-}
-
-.permission-role-member-list__delete:hover {
-  background: rgba(220, 38, 38, 0.08);
-}
-
-.permission-role-member-list__actions .permission-role-member-list__save {
-  color: #16a34a;
-}
-
-.permission-role-member-list__actions .permission-role-member-list__cancel {
-  color: #dc2626;
-}
-
-.permission-role-member-list__actions .permission-role-member-list__cancel:hover {
-  background: rgba(220, 38, 38, 0.08);
-}
-
-.permission-role-member-list__actions button:disabled {
+.permission-role-member-list__actions .ant-btn:disabled {
   color: var(--text-muted);
   cursor: not-allowed;
   opacity: 0.55;
 }
 
-.permission-role-member-list__actions button:disabled:hover {
+.permission-role-member-list__actions .ant-btn:disabled:hover {
   background: transparent;
 }
 
@@ -1121,24 +1056,6 @@
 .permission-role-member-list__date {
   color: var(--text-secondary);
   white-space: nowrap;
-}
-
-.permission-role-member-list__actions button {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 4px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.permission-role-member-list__actions button:hover {
-  background: rgba(37, 99, 235, 0.08);
 }
 
 .permission-role-tab-toolbar {
@@ -1652,7 +1569,7 @@
 }
 
 .permission-menu-detail__empty {
-  margin: 18px;
+  margin: 10px;
   min-height: 150px;
   border: 1px dashed var(--border-ide);
   border-radius: 8px;
@@ -1673,16 +1590,6 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
-  }
-
-  .permission-menu-detail__summary-meta {
-    max-width: 100%;
-    min-width: 0;
-    grid-template-columns: 1fr;
-  }
-
-  .permission-menu-form__field {
-    grid-template-columns: 80px minmax(0, 1fr);
   }
 
   .permission-role-api-layout {

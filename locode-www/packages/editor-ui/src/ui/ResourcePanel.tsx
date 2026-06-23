@@ -862,11 +862,6 @@ export function ResourcePanel({
           </button>
         </div>
 
-        <div className="hidden min-w-[220px] flex-1 items-center justify-center gap-2 text-[12px] text-text-secondary xl:flex">
-          <Info size={14} />
-          <span>支持拖拽上传文件，单个文件最大 2GB</span>
-        </div>
-
         <div className="flex min-w-0 shrink items-center justify-end gap-2">
           <label className="relative hidden w-[240px] min-w-0 lg:block">
             <Search

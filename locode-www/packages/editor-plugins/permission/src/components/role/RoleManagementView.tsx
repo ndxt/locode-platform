@@ -289,7 +289,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                     <Tooltip title="新增成员">
                       <Button
                         size="small"
-                        className="permission-role-tabs__action-add"
+                        className="permission-action--primary"
                         icon={<Plus size={14} />}
                         aria-label="新增成员"
                         onClick={() => roleUserTabRef.current?.startAddMember()}

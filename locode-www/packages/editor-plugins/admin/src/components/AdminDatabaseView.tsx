@@ -3392,6 +3392,11 @@ export function AdminDatabaseView({
                   元数据：
                   {selectedDatabase.serviceName || selectedDatabase.serviceId || '未命名资源库'}
                 </span>
+                {selectedDatabase.serviceDesc ? (
+                  <span className="admin-detail-summary__description">
+                    {selectedDatabase.serviceDesc}
+                  </span>
+                ) : null}
                 <div className="admin-detail-summary__tools">
                   <Tooltip title="新建表">
                     <Button
