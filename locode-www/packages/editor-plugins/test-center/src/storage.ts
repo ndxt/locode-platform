@@ -7,6 +7,7 @@ import {
 import type {
   TestCaseDraft,
   TestCaseDraftInput,
+  TestCaseStats,
   TestCaseSource,
   TestRunResult,
   TestTargetFile,
@@ -20,6 +21,7 @@ type EmbeddedTestFileContent = Record<string, unknown> & {
 type EmbeddedBackendDraft = Record<string, unknown>;
 
 let embeddedCaseSeq = 0;
+const TEST_CENTER_STATS_VERSION = 1;
 const inFlightBackendDraftReads = new Map<string, Promise<EmbeddedBackendDraft | undefined>>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -64,6 +66,93 @@ function normalizeSource(value: unknown, fallback: TestCaseSource): TestCaseSour
   return value === 'manual' || value === 'preset' || value === 'ai' ? value : fallback;
 }
 
+function normalizeRunStatus(value: unknown): TestRunResult['status'] | undefined {
+  return value === 'passed' || value === 'failed' || value === 'skipped' ? value : undefined;
+}
+
+function normalizeStatsFileType(value: unknown): TestTargetFileType | undefined {
+  return value === 'page' || value === 'mobile' || value === 'api' ? value : undefined;
+}
+
+function normalizeStatNumber(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function normalizeTestCaseStats(value: unknown): TestCaseStats | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const stats: TestCaseStats = {
+    total: normalizeStatNumber(value.total),
+    enabled: normalizeStatNumber(value.enabled),
+    passed: normalizeStatNumber(value.passed),
+    failed: normalizeStatNumber(value.failed),
+    skipped: normalizeStatNumber(value.skipped),
+    notRun: normalizeStatNumber(value.notRun),
+  };
+  const targetFileType = normalizeStatsFileType(value.targetFileType);
+  if (targetFileType) {
+    stats.targetFileType = targetFileType;
+  }
+  const lastStatus = normalizeRunStatus(value.lastStatus);
+  if (lastStatus) {
+    stats.lastStatus = lastStatus;
+  }
+  return stats;
+}
+
+function extractTestCenterStats(tableDesign: unknown): Record<string, TestCaseStats> {
+  const payload = parseJsonRecord(tableDesign);
+  const locodeIde = parseJsonRecord(payload.locodeIde);
+  const testCenterStats = parseJsonRecord(locodeIde.testCenterStats);
+  const statsByTargetId = parseJsonRecord(testCenterStats.statsByTargetId);
+  const result: Record<string, TestCaseStats> = {};
+  for (const [targetId, value] of Object.entries(statsByTargetId)) {
+    const stats = normalizeTestCaseStats(value);
+    if (stats) {
+      result[targetId] = stats;
+    }
+  }
+  return result;
+}
+
+function buildTestCenterStatsPayload(
+  tableDesign: unknown,
+  statsByTargetId: Record<string, TestCaseStats | Record<string, unknown>>,
+): Record<string, unknown> {
+  const payload = parseJsonRecord(tableDesign);
+  const locodeIde = parseJsonRecord(payload.locodeIde);
+  const previousStats = parseJsonRecord(locodeIde.testCenterStats);
+  return {
+    ...payload,
+    locodeIde: {
+      ...locodeIde,
+      testCenterStats: {
+        ...previousStats,
+        version: TEST_CENTER_STATS_VERSION,
+        updatedAt: new Date().toISOString(),
+        statsByTargetId,
+      },
+    },
+  };
+}
+
+function serializeTestCaseStats(
+  target: TestTargetFile,
+  stats: TestCaseStats,
+): Record<string, unknown> {
+  return {
+    targetFileType: target.fileType,
+    total: stats.total,
+    enabled: stats.enabled,
+    passed: stats.passed,
+    failed: stats.failed,
+    skipped: stats.skipped,
+    notRun: stats.notRun,
+    ...(stats.lastStatus ? { lastStatus: stats.lastStatus } : {}),
+  };
+}
+
 function createSlug(value: string): string {
   return value
     .trim()
@@ -83,6 +172,10 @@ function createCaseId(input: TestCaseDraftInput): string {
 
 function getApplicationId(context: PluginContext): string | undefined {
   return getPluginBackendAccess(context).applicationId;
+}
+
+function getFileModuleId(applicationId: string): string {
+  return `${applicationId}_files`;
 }
 
 function getBackendDraftReadKey(target: TestTargetFile): string {
@@ -307,6 +400,58 @@ async function readBackendDraft(
       inFlightBackendDraftReads.delete(key);
     }
   }
+}
+
+async function readTableDesign(context: PluginContext): Promise<unknown | undefined> {
+  const backend = getPluginBackendAccess(context);
+  const requestBackend = backend.request;
+  const applicationId = backend.applicationId;
+  if (!applicationId || !backend.canRequest() || !requestBackend) {
+    return undefined;
+  }
+  return requestBackend<unknown>(`/app/module/tableDesign/${getFileModuleId(applicationId)}`);
+}
+
+async function writeTableDesign(
+  context: PluginContext,
+  tableDesign: Record<string, unknown>,
+): Promise<boolean> {
+  const backend = getPluginBackendAccess(context);
+  const requestBackend = backend.request;
+  const applicationId = backend.applicationId;
+  if (!applicationId || !backend.canRequest() || !requestBackend) {
+    return false;
+  }
+  await requestBackend(`/app/module/tableDesign/${getFileModuleId(applicationId)}`, {
+    method: 'PUT',
+    body: tableDesign,
+  });
+  return true;
+}
+
+export async function loadTestCaseStatsIndex(
+  context: PluginContext,
+): Promise<Record<string, TestCaseStats>> {
+  const tableDesign = await readTableDesign(context);
+  return extractTestCenterStats(tableDesign);
+}
+
+export async function saveTestCaseStatsForTarget(
+  context: PluginContext,
+  target: TestTargetFile,
+  stats: TestCaseStats,
+): Promise<boolean> {
+  const tableDesign = await readTableDesign(context);
+  if (tableDesign === undefined) {
+    return false;
+  }
+  const current = extractTestCenterStats(tableDesign);
+  const serialized: Record<string, Record<string, unknown>> = {};
+  for (const [targetId, value] of Object.entries(current)) {
+    serialized[targetId] = { ...value };
+  }
+  serialized[target.id] = serializeTestCaseStats(target, stats);
+  return writeTableDesign(context, buildTestCenterStatsPayload(tableDesign, serialized));
 }
 
 async function writeBackendDraft(

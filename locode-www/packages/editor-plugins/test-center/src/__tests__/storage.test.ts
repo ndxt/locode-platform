@@ -2,9 +2,11 @@ import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createEmbeddedTestCaseDraft,
+  loadTestCaseStatsIndex,
   loadEmbeddedTestCases,
   mergeTestCases,
   normalizeTestCaseDraft,
+  saveTestCaseStatsForTarget,
   saveEmbeddedTestCases,
 } from '../storage';
 import type { TestCaseDraftInput, TestTargetFile } from '../types';
@@ -193,6 +195,99 @@ describe('embedded test case storage', () => {
     expect(loaded).toHaveLength(1);
     expect(loaded[0]?.caseId).toBe('backend-page-case');
     expect(loaded[0]?.targetFileType).toBe('page');
+  });
+
+  it('loads test case stats from the file module tableDesign index', async () => {
+    const backendRequest = vi.fn(async (path: string) => {
+      if (path === '/app/module/tableDesign/app-1_files') {
+        return {
+          locodeIde: {
+            testCenterStats: {
+              version: 1,
+              statsByTargetId: {
+                'api-1': {
+                  targetFileType: 'api',
+                  total: 7,
+                  enabled: 6,
+                  passed: 5,
+                  failed: 1,
+                  skipped: 0,
+                  notRun: 1,
+                  lastStatus: 'failed',
+                },
+              },
+            },
+          },
+        };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const { context } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+
+    const stats = await loadTestCaseStatsIndex(context);
+
+    expect(stats['api-1']).toMatchObject({
+      targetFileType: 'api',
+      total: 7,
+      enabled: 6,
+      passed: 5,
+      failed: 1,
+      notRun: 1,
+      lastStatus: 'failed',
+    });
+  });
+
+  it('saves test case stats without overwriting the shared file tree tableDesign', async () => {
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      nodes: [{ id: 'api-1', type: 'file', fileType: 'api' }],
+      tombstones: [],
+    };
+    const backendRequest = vi.fn(async (path: string, options?: unknown) => {
+      const requestOptions = options as
+        | { method?: string; body?: Record<string, unknown> }
+        | undefined;
+      if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method !== 'PUT') {
+        return { locodeIde: { fileTree } };
+      }
+      if (path === '/app/module/tableDesign/app-1_files' && requestOptions?.method === 'PUT') {
+        return requestOptions.body ?? {};
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const { context } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+
+    await expect(
+      saveTestCaseStatsForTarget(context, target, {
+        targetFileType: 'api',
+        total: 7,
+        enabled: 6,
+        passed: 6,
+        failed: 0,
+        skipped: 0,
+        notRun: 1,
+        lastStatus: 'passed',
+      }),
+    ).resolves.toBe(true);
+
+    expect(backendRequest).toHaveBeenLastCalledWith('/app/module/tableDesign/app-1_files', {
+      method: 'PUT',
+      body: expect.objectContaining({
+        locodeIde: expect.objectContaining({
+          fileTree,
+          testCenterStats: expect.objectContaining({
+            statsByTargetId: expect.objectContaining({
+              'api-1': expect.objectContaining({
+                targetFileType: 'api',
+                total: 7,
+                passed: 6,
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
   });
 
   it('saves api tests to backend gateway editor document before local VFS', async () => {

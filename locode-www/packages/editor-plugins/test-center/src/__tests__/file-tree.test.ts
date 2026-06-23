@@ -123,16 +123,45 @@ describe('test target file tree', () => {
     expect(result.targets.map((item) => item.id)).toEqual(['page']);
   });
 
-  it('builds case counts and latest run status by target', () => {
+  it('builds case pass totals and latest run status by target', () => {
     const cases = [
-      { targetFileId: 'api', enabled: true, lastRun: { status: 'passed' } },
-      { targetFileId: 'api', enabled: false, lastRun: { status: 'failed' } },
+      { caseId: 'api-passed', targetFileId: 'api', enabled: true, lastRun: { status: 'passed' } },
+      { caseId: 'api-failed', targetFileId: 'api', enabled: false, lastRun: { status: 'failed' } },
+      { caseId: 'api-pending', targetFileId: 'api', enabled: true },
       { targetFileId: 'page', enabled: true },
     ] as TestCaseDraft[];
 
     expect(buildCaseStats(cases)).toMatchObject({
-      api: { total: 2, enabled: 1, lastStatus: 'failed' },
-      page: { total: 1, enabled: 1 },
+      api: {
+        total: 3,
+        enabled: 2,
+        passed: 1,
+        failed: 1,
+        skipped: 0,
+        notRun: 1,
+        lastStatus: 'failed',
+      },
+      page: { total: 1, enabled: 1, passed: 0, failed: 0, skipped: 0, notRun: 1 },
+    });
+  });
+
+  it('uses session run results before persisted lastRun when building stats', () => {
+    const cases = [
+      { caseId: 'case-1', targetFileId: 'api', enabled: true, lastRun: { status: 'failed' } },
+    ] as TestCaseDraft[];
+
+    expect(
+      buildCaseStats(cases, {
+        'case-1': {
+          status: 'passed',
+          duration: 1,
+          logs: [],
+          requestLogs: [],
+          assertionResults: [],
+        },
+      }),
+    ).toMatchObject({
+      api: { total: 1, enabled: 1, passed: 1, failed: 0, notRun: 0, lastStatus: 'passed' },
     });
   });
 });

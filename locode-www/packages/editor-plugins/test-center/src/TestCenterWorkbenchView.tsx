@@ -18,12 +18,14 @@ import {
   X,
 } from 'lucide-react';
 import { runApiTestCase } from './api-runner';
+import { buildCaseStats } from './file-tree';
 import { runPageTestCase } from './page-runner';
 import { buildPresetTestCasesForTarget } from './presets';
 import {
   createEmbeddedTestCaseDraft,
   loadEmbeddedTestCases,
   mergeTestCases,
+  saveTestCaseStatsForTarget,
   saveEmbeddedTestCases,
 } from './storage';
 import type { TestCenterStore } from './test-center-store';
@@ -378,11 +380,14 @@ function SchemaPreview({
   );
 }
 
-function makeCaseStats(cases: TestCaseDraft[]): TestCaseStats {
+function createEmptyCaseStats(): TestCaseStats {
   return {
-    total: cases.length,
-    enabled: cases.filter((item) => item.enabled).length,
-    lastStatus: [...cases].reverse().find((item) => item.lastRun)?.lastRun?.status,
+    total: 0,
+    enabled: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    notRun: 0,
   };
 }
 
@@ -472,6 +477,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       .then((items) => {
         if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
         store.setCases(targetId, items);
+        const nextStats =
+          buildCaseStats(items, store.getState().resultsByCaseId)[targetId] ??
+          createEmptyCaseStats();
+        store.setCaseStats(targetId, nextStats);
+        void saveTestCaseStatsForTarget(context, targetSnapshot, nextStats).catch(() => undefined);
       })
       .catch((error) => {
         if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
@@ -524,6 +534,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       if (!target) return [];
       const saved = await saveEmbeddedTestCases(context, target, nextCases);
       store.setCases(target.id, saved);
+      const nextStats =
+        buildCaseStats(saved, store.getState().resultsByCaseId)[target.id] ??
+        createEmptyCaseStats();
+      store.setCaseStats(target.id, nextStats);
+      void saveTestCaseStatsForTarget(context, target, nextStats).catch(() => undefined);
       return saved;
     },
     [context, store, target],
@@ -677,7 +692,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     setReloadCasesEpoch((value) => value + 1);
   }, [store, target]);
 
-  const stats = React.useMemo(() => makeCaseStats(cases), [cases]);
+  const stats = React.useMemo(
+    () => (target ? (buildCaseStats(cases, state.resultsByCaseId)[target.id] ?? createEmptyCaseStats()) : createEmptyCaseStats()),
+    [cases, state.resultsByCaseId, target],
+  );
   const caseLoadState = target ? (state.caseLoadStateByTarget[target.id] ?? 'idle') : 'idle';
   const isLoadingCases = caseLoadState === 'loading';
 
@@ -693,7 +711,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <div className="test-center-section-title">{target.name}</div>
             <div className="test-center-muted">
               {target.path ? `${target.path} · ` : ''}
-              {stats.enabled}/{stats.total} 个启用用例
+              {stats.total} 个用例 · {stats.enabled} 启用 · {stats.passed} 通过 ·{' '}
+              {stats.failed} 失败 · {stats.notRun} 未执行
             </div>
           </div>
           <div className="test-center-actions">

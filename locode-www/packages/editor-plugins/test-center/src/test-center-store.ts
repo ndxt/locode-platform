@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { FSTreeNode } from '@shenbi/editor-core';
-import type { TestCaseDraft, TestRunResult, TestTargetFile } from './types';
+import type { TestCaseDraft, TestCaseStats, TestRunResult, TestTargetFile } from './types';
 
 export type TestCaseLoadState = 'idle' | 'loading' | 'loaded' | 'failed';
 
@@ -10,6 +10,7 @@ export interface TestCenterState {
   selectedTargetId?: string | undefined;
   activeCaseIdByTarget: Record<string, string | undefined>;
   caseLoadStateByTarget: Record<string, TestCaseLoadState>;
+  caseStatsByTarget: Record<string, TestCaseStats>;
   casesByTarget: Record<string, TestCaseDraft[]>;
   resultsByCaseId: Record<string, TestRunResult>;
   loadingTargets: boolean;
@@ -23,6 +24,8 @@ export interface TestCenterStore {
   selectTarget(targetId: string | undefined): void;
   setActiveCase(targetFileId: string, caseId: string | undefined): void;
   setCaseLoadState(targetFileId: string, loadState: TestCaseLoadState): void;
+  setCaseStats(targetFileId: string, stats: TestCaseStats | undefined): void;
+  mergeCaseStats(statsByTarget: Record<string, TestCaseStats>): void;
   setCases(targetFileId: string, cases: TestCaseDraft[]): void;
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
@@ -37,6 +40,7 @@ function createInitialState(): TestCenterState {
     targetTree: [],
     activeCaseIdByTarget: {},
     caseLoadStateByTarget: {},
+    caseStatsByTarget: {},
     casesByTarget: {},
     resultsByCaseId: {},
     loadingTargets: false,
@@ -89,6 +93,23 @@ export function createTestCenterStore(): TestCenterStore {
         caseLoadStateByTarget: {
           ...state.caseLoadStateByTarget,
           [targetFileId]: loadState,
+        },
+      });
+    },
+    setCaseStats(targetFileId, stats) {
+      const next = { ...state.caseStatsByTarget };
+      if (stats) {
+        next[targetFileId] = stats;
+      } else {
+        delete next[targetFileId];
+      }
+      patch({ caseStatsByTarget: next });
+    },
+    mergeCaseStats(statsByTarget) {
+      patch({
+        caseStatsByTarget: {
+          ...state.caseStatsByTarget,
+          ...statsByTarget,
         },
       });
     },

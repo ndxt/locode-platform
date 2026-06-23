@@ -432,6 +432,19 @@ function getTableDesignPutFileTree(request: { mock: { calls: unknown[][] } }):
   return options?.body?.locodeIde?.fileTree;
 }
 
+function getTableDesignPutBody(request: {
+  mock: { calls: unknown[][] };
+}): { locodeIde?: Record<string, unknown>; [key: string]: unknown } | undefined {
+  const call = request.mock.calls.find(([path, options]) => {
+    const requestOptions = options as { method?: string } | undefined;
+    return path === FILE_TREE_TABLE_DESIGN_PATH && requestOptions?.method === 'PUT';
+  });
+  const options = call?.[1] as
+    | { body?: { locodeIde?: Record<string, unknown>; [key: string]: unknown } }
+    | undefined;
+  return options?.body;
+}
+
 describe('LocodeSyncedVfsAdapter', () => {
   beforeEach(() => {
     __resetLocodeSyncedVfsCachesForTests();
@@ -610,6 +623,63 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
       1,
     );
+  });
+
+  it('preserves test center stats when writing the shared file tree tableDesign', async () => {
+    const { vfs } = createStatefulBaseVfs();
+    const testCenterStats = {
+      version: 1,
+      updatedAt: '2026-06-23T00:00:00.000Z',
+      statsByTargetId: {
+        'api-1': {
+          targetFileType: 'api',
+          total: 7,
+          enabled: 6,
+          passed: 6,
+          failed: 0,
+          skipped: 0,
+          notRun: 1,
+        },
+      },
+    };
+    const request = vi.fn(
+      async (path: string, options?: { body?: Record<string, unknown>; method?: string }) => {
+        if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+          return options?.method === 'PUT'
+            ? (options.body ?? {})
+            : {
+                locodeIde: {
+                  fileTree: { version: 1, applicationId: 'app-1', nodes: [], tombstones: [] },
+                  testCenterStats,
+                },
+              };
+        }
+        if (path === '/app/module/app-1_files') {
+          return {
+            moduleId: 'app-1_files',
+            applicationId: 'app-1',
+            moduleName: '内部文件模块（勿删）',
+            moduleType: 'C',
+            isInToolbar: 'F',
+          };
+        }
+        return {};
+      },
+    );
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.createDirectory('app-1', null, '考勤', { id: 'dir-attendance' });
+
+    expect(getTableDesignPutBody(request)?.locodeIde).toMatchObject({
+      testCenterStats,
+      fileTree: expect.objectContaining({
+        nodes: [expect.objectContaining({ id: 'dir-attendance' })],
+      }),
+    });
   });
 
   it('skips shared manifest writes when only manifest timestamp would change', async () => {

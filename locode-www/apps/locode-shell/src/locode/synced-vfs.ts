@@ -776,9 +776,14 @@ function extractLegacySharedFileTreeModuleState(
 
 function createSharedFileTreeTableDesignContent(
   manifest: SharedFileTreeManifest,
+  tableDesign?: unknown,
 ): Record<string, unknown> {
+  const tableDesignPayload = parseOptionalJsonRecord(tableDesign) ?? {};
+  const locodeIde = parseOptionalJsonRecord(tableDesignPayload.locodeIde) ?? {};
   return {
+    ...tableDesignPayload,
     locodeIde: {
+      ...locodeIde,
       fileTree: manifest,
     },
   };
@@ -2018,7 +2023,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     previousState?: SharedFileTreeModuleState,
   ): Promise<void> {
     const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
-    const body = createSharedFileTreeTableDesignContent(manifest);
+    const existingTableDesign = await this.client.request<unknown>(
+      `/app/module/tableDesign/${fileModuleId}`,
+    );
+    const body = createSharedFileTreeTableDesignContent(manifest, existingTableDesign);
     const requestId = ++syncedVfsFileModuleWriteSeq;
     this.debug(
       'file-tree-table-design:put:start',
