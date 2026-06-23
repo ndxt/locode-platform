@@ -13,7 +13,6 @@ import { useLocodeAuth } from './auth';
 import {
   createAndHydrateLocodeApplication,
   ensureLocodeInternalModules,
-  getLocodeFileModuleId,
   getLocodeApplicationDetail,
   getLocodePersonalAppSet,
   listLocodeApplications,
@@ -47,17 +46,10 @@ interface UseLocodePreviewHostOptions {
 
 type LocodeAuthDialogView = 'login' | 'register' | 'forgot';
 const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
-const LOCODE_EXTERNAL_FILE_TREE_POLL_INTERVAL_MS = 1500;
 const LOCODE_MCP_CONNECTION_TTL_MS = 75_000;
 const LOCODE_MCP_ACTIVITY_TTL_MS = 5_000;
-const LOCODE_MCP_REALTIME_FALLBACK_MS = 10_000;
 const LOCODE_MCP_REALTIME_RECONNECT_MS = 3_000;
 const LOCODE_MCP_REALTIME_UNAVAILABLE_RETRY_MS = 30_000;
-
-interface LocodeIdePollingState {
-  fileTreeUpdatedAt?: string;
-  codexMcpStatus: CodexMcpStatus;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -76,25 +68,6 @@ function parseOptionalJsonRecord(value: unknown): Record<string, unknown> | unde
   } catch {
     return undefined;
   }
-}
-
-function readLocodeIdePollingState(
-  tableDesign: unknown,
-  now = Date.now(),
-): LocodeIdePollingState {
-  if (!isRecord(tableDesign)) {
-    return { codexMcpStatus: createDisconnectedCodexMcpStatus() };
-  }
-  const locodeIde = parseOptionalJsonRecord(tableDesign.locodeIde);
-  const fileTree = parseOptionalJsonRecord(locodeIde?.fileTree);
-  const updatedAt = typeof fileTree?.updatedAt === 'string' ? fileTree.updatedAt.trim() : '';
-  const mcpConnections = parseOptionalJsonRecord(locodeIde?.mcpConnections);
-  const clients = parseOptionalJsonRecord(mcpConnections?.clients);
-  const codexMcpStatus = readCodexMcpStatus(clients, now);
-  return {
-    ...(updatedAt ? { fileTreeUpdatedAt: updatedAt } : {}),
-    codexMcpStatus,
-  };
 }
 
 function createDisconnectedCodexMcpStatus(): CodexMcpStatus {
@@ -142,6 +115,33 @@ function readRealtimeMcpStatus(payload: unknown, now = Date.now()): CodexMcpStat
     return readCodexMcpStatus({ current: message.status }, now);
   }
   return undefined;
+}
+
+function readRealtimeWorkspaceChange(
+  payload: unknown,
+  expectedApplicationId: string,
+): LocodeExternalWorkspaceChange | undefined {
+  const message = parseOptionalJsonRecord(payload);
+  if (message?.type !== 'workspace-change') {
+    return undefined;
+  }
+  const applicationId =
+    typeof message.applicationId === 'string' ? message.applicationId.trim() : '';
+  const fileTreeUpdatedAt =
+    typeof message.fileTreeUpdatedAt === 'string' ? message.fileTreeUpdatedAt.trim() : '';
+  if (!applicationId || applicationId !== expectedApplicationId || !fileTreeUpdatedAt) {
+    return undefined;
+  }
+  return {
+    applicationId,
+    source: 'locode-mcp-realtime',
+    fileTreeUpdatedAt,
+    reason: 'file-tree-manifest-updated',
+    detectedAt:
+      typeof message.detectedAt === 'number' && Number.isFinite(message.detectedAt)
+        ? message.detectedAt
+        : Date.now(),
+  };
 }
 
 function readMcpConnectionClient(
@@ -225,15 +225,6 @@ function resolveAgentHttpUrl(path: string): string | undefined {
     ? '/locode/shenbi'
     : '';
   return new URL(`${pathnamePrefix}${path}`, window.location.href).toString();
-}
-
-async function fetchLocodeIdePollingState(
-  client: LocodeApiClient,
-  applicationId: string,
-): Promise<LocodeIdePollingState> {
-  const fileModuleId = getLocodeFileModuleId(applicationId);
-  const tableDesign = await client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
-  return readLocodeIdePollingState(tableDesign);
 }
 
 function normalizeTopUnit(value: string | undefined): string | undefined {
@@ -382,7 +373,6 @@ export function useLocodePreviewHost({
   const [codexMcpStatus, setCodexMcpStatus] = useState<CodexMcpStatus>(
     createDisconnectedCodexMcpStatus,
   );
-  const lastMcpRealtimeAtRef = useRef(0);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const latestTopUnitRef = useRef<string | undefined>(undefined);
   const latestUserCodeRef = useRef<string | undefined>(undefined);
@@ -799,7 +789,7 @@ export function useLocodePreviewHost({
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
-      lastMcpRealtimeAtRef.current = 0;
+      setExternalWorkspaceChange(undefined);
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
       return;
     }
@@ -889,15 +879,18 @@ export function useLocodePreviewHost({
       };
       socket.onmessage = (event) => {
         try {
-          const status = readRealtimeMcpStatus(JSON.parse(String(event.data)), Date.now());
-          if (!status) {
-            return;
+          const payload = JSON.parse(String(event.data)) as unknown;
+          const status = readRealtimeMcpStatus(payload, Date.now());
+          if (status) {
+            setCodexMcpStatus(status);
+            scheduleStatusRefresh(status);
           }
-          lastMcpRealtimeAtRef.current = Date.now();
-          setCodexMcpStatus(status);
-          scheduleStatusRefresh(status);
+          const workspaceChange = readRealtimeWorkspaceChange(payload, activeLocodeProjectId);
+          if (workspaceChange) {
+            setExternalWorkspaceChange(workspaceChange);
+          }
         } catch {
-          // Ignore malformed status messages; the polling fallback remains active.
+          // Ignore malformed realtime messages; MCP status will decay by TTL.
         }
       };
       socket.onerror = () => {
@@ -925,71 +918,6 @@ export function useLocodePreviewHost({
       socket?.close();
     };
   }, [activeLocodeProjectId, auth.state.status]);
-
-  useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
-      setExternalWorkspaceChange(undefined);
-      setCodexMcpStatus(createDisconnectedCodexMcpStatus());
-      return;
-    }
-    let cancelled = false;
-    let timer: number | undefined;
-    let initialized = false;
-    let baselineUpdatedAt: string | undefined;
-
-    const scheduleNextPoll = () => {
-      timer = window.setTimeout(poll, LOCODE_EXTERNAL_FILE_TREE_POLL_INTERVAL_MS);
-    };
-
-    const poll = async () => {
-      try {
-        const pollingState = await fetchLocodeIdePollingState(locodeClient, activeLocodeProjectId);
-        if (cancelled) {
-          return;
-        }
-        if (Date.now() - lastMcpRealtimeAtRef.current > LOCODE_MCP_REALTIME_FALLBACK_MS) {
-          setCodexMcpStatus(pollingState.codexMcpStatus);
-        }
-        const updatedAt = pollingState.fileTreeUpdatedAt;
-        if (!initialized) {
-          initialized = true;
-          baselineUpdatedAt = updatedAt;
-          if (updatedAt) {
-            setExternalWorkspaceChange({
-              applicationId: activeLocodeProjectId,
-              source: 'locode-shell-poll',
-              fileTreeUpdatedAt: updatedAt,
-              reason: 'file-tree-manifest-updated',
-              detectedAt: Date.now(),
-            });
-          }
-        } else if (updatedAt && updatedAt !== baselineUpdatedAt) {
-          baselineUpdatedAt = updatedAt;
-          setExternalWorkspaceChange({
-            applicationId: activeLocodeProjectId,
-            source: 'locode-shell-poll',
-            fileTreeUpdatedAt: updatedAt,
-            reason: 'file-tree-manifest-updated',
-            detectedAt: Date.now(),
-          });
-        }
-      } catch {
-        // Polling is best effort; normal VFS calls still surface actionable errors.
-      } finally {
-        if (!cancelled) {
-          scheduleNextPoll();
-        }
-      }
-    };
-
-    scheduleNextPoll();
-    return () => {
-      cancelled = true;
-      if (timer !== undefined) {
-        window.clearTimeout(timer);
-      }
-    };
-  }, [auth.state.status, activeLocodeProjectId, locodeClient]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !applicationListTopUnit) {

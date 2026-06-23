@@ -58,3 +58,33 @@ test('MCP status HTTP endpoint accepts status reports', async () => {
   assert.equal(payload.status?.applicationId, 'app-route');
   assert.equal(payload.status?.connected, true);
 });
+
+test('MCP status HTTP endpoint accepts workspace change reports', async () => {
+  const response = await app.request('/api/agent/mcp/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'app-route-workspace',
+      clientId: 'codex',
+      clientName: 'Codex',
+      source: 'stdio',
+      connected: true,
+      active: false,
+      lastSeenAt: '2026-06-17T10:00:00.000Z',
+      workspaceChange: {
+        fileTreeUpdatedAt: '2026-06-17T10:00:01.000Z',
+        reason: 'file-tree-manifest-updated',
+      },
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    status?: { applicationId?: string; connected?: boolean; active?: boolean };
+  };
+  assert.equal(payload.ok, true);
+  assert.equal(payload.status?.applicationId, 'app-route-workspace');
+  assert.equal(payload.status?.connected, true);
+  assert.equal(payload.status?.active, false);
+});

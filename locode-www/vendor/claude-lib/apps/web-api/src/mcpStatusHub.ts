@@ -15,6 +15,12 @@ export interface McpStatusInput {
   lastSeenAt?: string;
   lastActivityAt?: string;
   lastToolName?: string;
+  workspaceChange?: McpWorkspaceChangeInput;
+}
+
+export interface McpWorkspaceChangeInput {
+  fileTreeUpdatedAt?: string;
+  reason?: string;
 }
 
 export interface McpClientStatus {
@@ -40,7 +46,16 @@ export interface McpStatusUpdate {
   status: McpClientStatus;
 }
 
-type McpStatusMessage = McpStatusSnapshot | McpStatusUpdate;
+export interface McpWorkspaceChangeUpdate {
+  type: 'workspace-change';
+  applicationId: string;
+  source: string;
+  fileTreeUpdatedAt: string;
+  reason: 'file-tree-manifest-updated';
+  detectedAt: number;
+}
+
+type McpStatusMessage = McpStatusSnapshot | McpStatusUpdate | McpWorkspaceChangeUpdate;
 
 interface WebSocketClient {
   id: string;
@@ -80,6 +95,14 @@ export class McpStatusHub {
     };
     this.clients.set(key, status);
     this.broadcast(applicationId, { type: 'status', status });
+    const workspaceChange = readWorkspaceChange(
+      applicationId,
+      status.source,
+      input.workspaceChange,
+    );
+    if (workspaceChange) {
+      this.broadcast(applicationId, workspaceChange);
+    }
     return status;
   }
 
@@ -163,6 +186,24 @@ function createStableClientId(applicationId: string, clientName?: string): strin
 
 function normalizeString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function readWorkspaceChange(
+  applicationId: string,
+  source: string,
+  input: McpWorkspaceChangeInput | undefined,
+): McpWorkspaceChangeUpdate | undefined {
+  if (!input) return undefined;
+  const fileTreeUpdatedAt = normalizeString(input.fileTreeUpdatedAt);
+  if (!fileTreeUpdatedAt) return undefined;
+  return {
+    type: 'workspace-change',
+    applicationId,
+    source,
+    fileTreeUpdatedAt,
+    reason: 'file-tree-manifest-updated',
+    detectedAt: Date.now(),
+  };
 }
 
 function buildWebSocketHandshake(key: string): string {

@@ -1,6 +1,6 @@
 export interface LocodeExternalWorkspaceChange {
   applicationId: string;
-  source: 'locode-shell-poll';
+  source: 'locode-mcp-realtime';
   fileTreeUpdatedAt: string;
   reason: 'file-tree-manifest-updated';
   detectedAt: number;
