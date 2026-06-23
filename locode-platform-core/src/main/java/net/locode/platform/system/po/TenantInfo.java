@@ -52,7 +52,7 @@ public class TenantInfo {
     private Long tenantFee;
 
     @Column(name = "service_number_limit")
-    @Schema(title = "数据库数量限制")
+    @Schema(title = "服务数量限制")
     private Long serviceNumberLimit;
 
     @Column(name = "app_number_limit")
@@ -72,7 +72,7 @@ public class TenantInfo {
     private Date fileSpaceStatTime;
 
     @Column(name = "data_space_limit")
-    @Schema(title = "数据空间限制")
+    @Schema(title = "数据空间限制，暂未启动")
     private Long dataSpaceLimit;
 
     @Column(name = "user_number_limit")
