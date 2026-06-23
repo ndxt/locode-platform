@@ -12,6 +12,7 @@ import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowTimedTask;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +28,7 @@ import java.util.List;
  */
 @Component("flowTimedTask")
 @Transactional
-public class FlowTimedTaskImpl {
+public class FlowTimedTaskImpl implements FlowTimedTask {
 
     private static final Logger logger = LoggerFactory.getLogger(FlowTimedTaskImpl.class);
 
@@ -395,6 +396,7 @@ public class FlowTimedTaskImpl {
         }
     }
 
+    @Override
     @Transactional
     public void doFlowTimerJob() {
         runEventTask(100);

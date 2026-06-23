@@ -26,6 +26,7 @@ import {
   Search,
   Send,
   Trash2,
+  Undo2,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -236,12 +237,12 @@ function normalizeUnitRow(value: unknown): AdminSystemUnitRow | undefined {
   if (!unitCode) return undefined;
   const children = Array.isArray(value.children)
     ? value.children
-        .map((child) => normalizeUnitRow(child))
-        .filter((child): child is AdminSystemUnitRow => Boolean(child))
+      .map((child) => normalizeUnitRow(child))
+      .filter((child): child is AdminSystemUnitRow => Boolean(child))
     : Array.isArray(value.subUnits)
       ? value.subUnits
-          .map((child) => normalizeUnitRow(child))
-          .filter((child): child is AdminSystemUnitRow => Boolean(child))
+        .map((child) => normalizeUnitRow(child))
+        .filter((child): child is AdminSystemUnitRow => Boolean(child))
       : undefined;
   return {
     id: unitCode || unitName,
@@ -2211,7 +2212,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                       size="small"
                       danger
                       className="admin-icon-button admin-icon-button--danger"
-                      icon={<Trash2 size={14} />}
+                      icon={<Undo2 size={14} />}
                       disabled={rowLocked || isRejected}
                     />
                   </Popconfirm>
@@ -2363,15 +2364,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     }
     return (
       <div className="admin-menu-tools">
-        <Tooltip title="新增机构用户">
-          <Button
-            size="small"
-            className="admin-icon-button"
-            icon={<Plus size={14} />}
-            disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
-            onClick={openCreateUnitUser}
-          />
-        </Tooltip>
         <Tooltip title="邀请用户">
           <Button
             size="small"
@@ -2379,6 +2371,15 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             icon={<UserPlus size={14} />}
             disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
             onClick={openCreatePendingInvite}
+          />
+        </Tooltip>
+        <Tooltip title="新增机构用户">
+          <Button
+            size="small"
+            className="admin-icon-button"
+            icon={<Plus size={14} />}
+            disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
+            onClick={openCreateUnitUser}
           />
         </Tooltip>
       </div>
@@ -2772,7 +2773,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                   },
                   {
                     key: 'pendingUsers',
-                    label: '待用户确认',
+                    label: '租户邀请',
                     children: (
                       <>
                         <div className="admin-params-list">
@@ -2831,7 +2832,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               tableLayout="fixed"
                               scroll={{ y: '100%' }}
                               locale={{
-                                emptyText: pendingLoading ? '正在加载...' : '暂无待用户确认数据。',
+                                emptyText: pendingLoading ? '正在加载...' : '暂无租户邀请数据。',
                               }}
                             />
                           )}
@@ -3079,9 +3080,8 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
               className="admin-form__control admin-form__control--input admin-form__control--readonly"
               value={
                 inviteTargetUser
-                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${
-                      inviteTargetUser.loginName || inviteTargetUser.userCode
-                    }）`
+                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${inviteTargetUser.loginName || inviteTargetUser.userCode
+                  }）`
                   : '-'
               }
               readOnly

@@ -46,7 +46,7 @@ export function GrantMatrixTable({
             gridTemplateColumns: `minmax(340px, 380px) repeat(${Math.max(
               roles.length,
               1,
-            )}, minmax(116px, 140px))`,
+            )}, minmax(116px, 120px))`,
           }}
         >
           <div className="permission-grant-matrix__cell permission-grant-matrix__cell--header permission-grant-matrix__resource-header">

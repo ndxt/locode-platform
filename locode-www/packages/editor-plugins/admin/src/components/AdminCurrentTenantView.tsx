@@ -94,15 +94,23 @@ function normalizeTenant(value: unknown): AdminCurrentTenantRow | null {
     ownUser: pickString(payload, 'ownUser'),
     ownerName: pickString(payload, 'ownerName') || pickString(payload, 'ownUserName'),
     appNumberLimit: Number(payload.appNumberLimit ?? 0),
-    databaseNumberLimit: Number(payload.databaseNumberLimit ?? 0),
+    appCount: Number(payload.appCount ?? 0),
+    serviceNumberLimit: Number(payload.serviceNumberLimit ?? 0),
+    serviceCount: Number(payload.serviceCount ?? 0),
     userNumberLimit: Number(payload.userNumberLimit ?? 0),
+    userCount: Number(payload.userCount ?? 0),
     unitNumberLimit: Number(payload.unitNumberLimit ?? 0),
+    unitCount: Number(payload.unitCount ?? 0),
     dataSpaceLimit: Number(payload.dataSpaceLimit ?? 0),
     fileSpaceLimit: Number(payload.fileSpaceLimit ?? 0),
     remarks: pickString(payload, 'remarks'),
     tenantDesc: pickString(payload, 'tenantDesc'),
     raw: payload,
   };
+}
+
+function formatUsage(used: number | undefined, limit: number | undefined): string {
+  return `${used ?? 0} / ${limit ?? 0}`;
 }
 
 function normalizeAdmin(value: unknown): AdminTenantAdminRow | undefined {
@@ -693,28 +701,28 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                     {
                       key: 'appNumberLimit',
                       label: '应用数量',
-                      children: tenant?.appNumberLimit ?? 0,
+                      children: formatUsage(tenant?.appCount, tenant?.appNumberLimit),
                     },
                     {
-                      key: 'databaseNumberLimit',
+                      key: 'serviceNumberLimit',
                       label: '数据库数量',
-                      children: tenant?.databaseNumberLimit ?? 0,
+                      children: formatUsage(tenant?.serviceCount, tenant?.serviceNumberLimit),
                     },
                     {
                       key: 'userNumberLimit',
                       label: '用户数量',
-                      children: tenant?.userNumberLimit ?? 0,
+                      children: formatUsage(tenant?.userCount, tenant?.userNumberLimit),
                     },
                     {
                       key: 'unitNumberLimit',
                       label: '机构数量',
-                      children: tenant?.unitNumberLimit ?? 0,
+                      children: formatUsage(tenant?.unitCount, tenant?.unitNumberLimit),
                     },
-                    {
-                      key: 'dataSpaceLimit',
-                      label: '数据空间',
-                      children: tenant?.dataSpaceLimit ?? 0,
-                    },
+                    // {
+                    //   key: 'dataSpaceLimit',
+                    //   label: '数据空间',
+                    //   children: tenant?.dataSpaceLimit ?? 0,
+                    // },
                     {
                       key: 'fileSpaceLimit',
                       label: '文件空间',

@@ -157,7 +157,6 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  flex-direction: row-reverse;
 }
 
 .ant-btn.permission-action--primary {
@@ -1063,7 +1062,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 10px;
   border-bottom: 1px solid var(--border-ide);
 }
 
@@ -1190,7 +1189,7 @@
 }
 
 .permission-role-api-row {
-  grid-template-columns: 18px 54px minmax(80px, 0.8fr) minmax(140px, 1.2fr) minmax(130px, 1fr);
+  grid-template-columns: 18px 40px minmax(80px, 0.8fr) minmax(140px, 1.2fr) minmax(130px, 1fr);
   border-top: 1px solid var(--border-ide);
   color: var(--text-secondary);
   cursor: pointer;
@@ -1226,6 +1225,7 @@
   font-weight: 700;
   color: var(--primary);
   background: var(--primary-bg);
+  min-width: 40px;
 }
 
 .permission-api-method--POST,

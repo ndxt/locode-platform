@@ -12,7 +12,7 @@ import {
   Tag,
   Tooltip,
 } from 'antd';
-import { UserPlus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
 import { LOCODE_ADMIN_USER_COMMAND_IDS } from '../admin/user-admin-host';
@@ -265,7 +265,6 @@ export function ProjectMembersDrawer({
               <Button
                 type="primary"
                 size="small"
-                icon={<UserPlus size={14} />}
                 loading={submitting}
                 disabled={!selectedUserCode}
                 onClick={() => void handleAddMember()}
@@ -294,7 +293,6 @@ export function ProjectMembersDrawer({
               <Button
                 type="primary"
                 size="small"
-                icon={<UserPlus size={14} />}
                 loading={submitting}
                 disabled={!selectedUserCode}
                 onClick={() => void handleAddMember()}
@@ -315,11 +313,10 @@ export function ProjectMembersDrawer({
                   <div className="project-members-drawer__member-main">
                     <Avatar
                       size={30}
-                      className={`project-members-drawer__avatar ${
-                        index % 2 === 0
+                      className={`project-members-drawer__avatar ${index % 2 === 0
                           ? 'project-members-drawer__avatar--blue'
                           : 'project-members-drawer__avatar--teal'
-                      }`}
+                        }`}
                     >
                       {name.slice(0, 1)}
                     </Avatar>

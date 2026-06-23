@@ -3,6 +3,7 @@
  *
  * Tenant endpoints:
  *   list:    GET  /apis/sys/tenant/list
+ *   stat:    GET  /apis/sys/tenant/stat/{topUnit}
  *   create:  POST /apis/sys/tenant
  *   update:  PUT  /apis/sys/tenant
  *   delete:  POST /apis/sys/tenant/blankOut
@@ -34,6 +35,7 @@ import {
 export const LOCODE_ADMIN_TENANT_COMMAND_IDS = {
   list: 'locode.admin.tenant.list',
   get: 'locode.admin.tenant.get',
+  stat: 'locode.admin.tenant.stat',
   create: 'locode.admin.tenant.create',
   update: 'locode.admin.tenant.update',
   delete: 'locode.admin.tenant.delete',
@@ -93,6 +95,18 @@ function normalizeTenantRow(value: unknown): Record<string, unknown> | undefined
   return { ...row, id: topUnit ?? '', key: topUnit ?? '' };
 }
 
+function mergeTenantWithStat(tenant: unknown, stat: unknown): Record<string, unknown> {
+  const tenantRecord =
+    tenant && typeof tenant === 'object' && !Array.isArray(tenant)
+      ? (tenant as Record<string, unknown>)
+      : {};
+  const statRecord =
+    stat && typeof stat === 'object' && !Array.isArray(stat)
+      ? (stat as Record<string, unknown>)
+      : {};
+  return { ...tenantRecord, ...statRecord };
+}
+
 export function createLocodeTenantAdminHostAdapter({
   executeCommand,
 }: {
@@ -111,8 +125,11 @@ export function createLocodeTenantAdminHostAdapter({
           if (pageModule.viewId === 'admin.tenant.current') {
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-            const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit });
-            return { ok: true, data: result };
+            const [tenant, stat] = await Promise.all([
+              executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit }),
+              executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.stat, { topUnit }),
+            ]);
+            return { ok: true, data: mergeTenantWithStat(tenant, stat) };
           }
           const params = buildListParams(topUnit, request);
           if (!params)
@@ -135,8 +152,11 @@ export function createLocodeTenantAdminHostAdapter({
         case 'getCurrentTenant': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit });
-          return { ok: true, data: result };
+          const [tenant, stat] = await Promise.all([
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit }),
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.stat, { topUnit }),
+          ]);
+          return { ok: true, data: mergeTenantWithStat(tenant, stat) };
         }
 
         case 'detail': {
@@ -147,10 +167,11 @@ export function createLocodeTenantAdminHostAdapter({
             ) ?? topUnit;
           if (!targetTopUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, {
-            topUnit: targetTopUnit,
-          });
-          return { ok: true, data: result };
+          const [tenant, stat] = await Promise.all([
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit: targetTopUnit }),
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.stat, { topUnit: targetTopUnit }),
+          ]);
+          return { ok: true, data: mergeTenantWithStat(tenant, stat) };
         }
 
         case 'listTenantAdmins': {
