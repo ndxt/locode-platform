@@ -290,6 +290,7 @@ export interface GatewayDocumentSchema {
   contextSchema?: GatewayDocumentContextSchema | undefined;
   meta?: GatewayDocumentMeta | undefined;
   viewport?: { x: number; y: number; zoom: number } | undefined;
+  tests?: Array<Record<string, unknown>> | undefined;
 }
 
 // ---------------------------------------------------------------------------

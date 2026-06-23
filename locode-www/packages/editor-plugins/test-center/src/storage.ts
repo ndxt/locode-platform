@@ -1,238 +1,282 @@
 import {
   getPluginBackendAccess,
-  type PluginBackendRequestOptions,
+  getPluginStorageAccess,
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
+
 import type {
   TestCaseDraft,
-  TestCaseDraftClient,
   TestCaseDraftInput,
   TestCaseSource,
   TestRunResult,
+  TestTargetFile,
   TestTargetFileType,
 } from './types';
 
-const TEST_CASE_DRAFT_ENDPOINT = '/ide/test-cases/draft';
+type EmbeddedTestFileContent = Record<string, unknown> & {
+  tests?: unknown;
+};
+
+let embeddedCaseSeq = 0;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function parseJsonField<T>(value: unknown, fallback: T): T {
+  if (value == null) {
+    return fallback;
+  }
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return fallback;
     try {
-      return JSON.parse(trimmed) as T;
+      return JSON.parse(value) as T;
     } catch {
       return fallback;
     }
   }
-  if (value === undefined || value === null) return fallback;
   return value as T;
-}
-
-function unwrapBackendPayload(value: unknown): unknown {
-  if (!isRecord(value)) return value;
-  if (Array.isArray(value.data)) return value.data;
-  if (isRecord(value.data)) return value.data;
-  if (Array.isArray(value.rows)) return value.rows;
-  if (Array.isArray(value.items)) return value.items;
-  return value;
-}
-
-function listFromBackendPayload(value: unknown): unknown[] {
-  const payload = unwrapBackendPayload(value);
-  if (Array.isArray(payload)) return payload;
-  if (isRecord(payload) && Array.isArray(payload.records)) return payload.records;
-  if (isRecord(payload) && Array.isArray(payload.list)) return payload.list;
-  return [];
-}
-
-function stringField(record: Record<string, unknown>, key: string): string | undefined {
-  const value = record[key];
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
-function booleanField(record: Record<string, unknown>, key: string, fallback: boolean): boolean {
-  const value = record[key];
-  return typeof value === 'boolean' ? value : fallback;
 }
 
 function normalizeTags(value: unknown): string[] {
   const parsed = parseJsonField<unknown>(value, []);
-  if (!Array.isArray(parsed)) return [];
-  return parsed.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
-function normalizeSource(value: unknown): TestCaseSource {
-  return value === 'manual' || value === 'preset' || value === 'ai' ? value : 'manual';
+function normalizeFileType(value: unknown, fallback: TestTargetFileType): TestTargetFileType {
+  return value === 'page' || value === 'mobile' || value === 'api' ? value : fallback;
 }
 
-function normalizeTargetFileType(value: unknown): TestTargetFileType {
-  return value === 'mobile' || value === 'api' ? value : 'page';
+function normalizeSource(value: unknown, fallback: TestCaseSource): TestCaseSource {
+  return value === 'manual' || value === 'preset' || value === 'ai' ? value : fallback;
 }
 
-function fallbackCaseId(input: TestCaseDraftInput): string {
-  return [
-    'local',
-    input.targetFileId.replace(/[^A-Za-z0-9_-]/g, '_'),
-    input.name.replace(/[^A-Za-z0-9_-]/g, '_'),
-    Date.now().toString(36),
-  ].join('-');
+function createSlug(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fa5]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
 }
 
-let localDraftSequence = 0;
+function createCaseId(input: TestCaseDraftInput): string {
+  if (input.source === 'preset') {
+    return `preset-${input.targetFileId}-${createSlug(input.name) || 'case'}`;
+  }
+  embeddedCaseSeq += 1;
+  return `case-${input.targetFileId}-${Date.now()}-${embeddedCaseSeq}`;
+}
 
-export function createLocalTestCaseDraft(input: TestCaseDraftInput): TestCaseDraft {
-  localDraftSequence += 1;
-  const now = new Date().toISOString();
+function getApplicationId(context: PluginContext): string | undefined {
+  return getPluginBackendAccess(context).applicationId;
+}
+
+function getDefaultContent(fileType: TestTargetFileType): TestCaseDraft['content'] {
+  if (fileType === 'api') {
+    return { kind: 'api', executionMode: 'sandbox', assertions: [] };
+  }
+  return { kind: 'page', steps: [], assertions: [] };
+}
+
+function createFallbackInput(
+  context: PluginContext,
+  target: TestTargetFile,
+  index: number,
+): TestCaseDraftInput {
+  return {
+    applicationId: getApplicationId(context),
+    targetFileId: target.id,
+    targetFileType: target.fileType,
+    targetPath: target.path,
+    name: `用例 ${index + 1}`,
+    enabled: true,
+    source: 'manual',
+    tags: [],
+    content: getDefaultContent(target.fileType),
+  };
+}
+
+export function normalizeTestCaseDraft(
+  value: unknown,
+  fallback: TestCaseDraftInput,
+): TestCaseDraft {
+  const record = isRecord(value) ? value : {};
+  const createdAt =
+    typeof record.createdAt === 'string' ? record.createdAt : new Date().toISOString();
+  const updatedAt = typeof record.updatedAt === 'string' ? record.updatedAt : createdAt;
+  const targetFileType = normalizeFileType(record.targetFileType, fallback.targetFileType);
+  const content = parseJsonField<TestCaseDraft['content']>(
+    record.content ?? record.contentJson,
+    fallback.content ?? getDefaultContent(targetFileType),
+  );
+  const lastRun = parseJsonField<TestRunResult | undefined>(
+    record.lastRun ?? record.lastRunJson,
+    fallback.lastRun,
+  );
+
+  return {
+    caseId:
+      typeof record.caseId === 'string' && record.caseId.trim()
+        ? record.caseId
+        : createCaseId(fallback),
+    applicationId:
+      typeof record.applicationId === 'string' && record.applicationId.trim()
+        ? record.applicationId
+        : fallback.applicationId,
+    targetFileId:
+      typeof record.targetFileId === 'string' && record.targetFileId.trim()
+        ? record.targetFileId
+        : fallback.targetFileId,
+    targetFileType,
+    targetPath:
+      typeof record.targetPath === 'string' && record.targetPath.trim()
+        ? record.targetPath
+        : fallback.targetPath,
+    name: typeof record.name === 'string' && record.name.trim() ? record.name : fallback.name,
+    enabled:
+      typeof record.enabled === 'boolean'
+        ? record.enabled
+        : typeof fallback.enabled === 'boolean'
+          ? fallback.enabled
+          : true,
+    source: normalizeSource(record.source, fallback.source ?? 'manual'),
+    tags: normalizeTags(record.tags ?? record.tagsJson ?? fallback.tags),
+    content,
+    lastRun,
+    createdBy: typeof record.createdBy === 'string' ? record.createdBy : undefined,
+    updatedBy: typeof record.updatedBy === 'string' ? record.updatedBy : undefined,
+    createdAt,
+    updatedAt,
+  };
+}
+
+export function createEmbeddedTestCaseDraft(input: TestCaseDraftInput): TestCaseDraft {
+  const timestamp = new Date().toISOString();
   return normalizeTestCaseDraft(
     {
-      caseId: [
-        'local',
-        input.targetFileId.replace(/[^A-Za-z0-9_-]/g, '_'),
-        Date.now().toString(36),
-        localDraftSequence.toString(36),
-      ].join('-'),
-      applicationId: input.applicationId,
-      targetFileId: input.targetFileId,
-      targetFileType: input.targetFileType,
-      targetPath: input.targetPath,
-      name: input.name,
-      enabled: input.enabled,
-      source: input.source,
-      tags: input.tags ?? [],
-      content: input.content,
-      lastRun: input.lastRun,
-      createdAt: now,
-      updatedAt: now,
+      ...input,
+      caseId: createCaseId(input),
+      createdAt: timestamp,
+      updatedAt: timestamp,
     },
     input,
   );
 }
 
-export function normalizeTestCaseDraft(
-  value: unknown,
-  fallback?: TestCaseDraftInput,
-): TestCaseDraft {
-  const record = isRecord(value) ? value : {};
-  const caseId =
-    stringField(record, 'caseId') ??
-    stringField(record, 'id') ??
-    stringField(record, 'draftId') ??
-    (fallback ? fallbackCaseId(fallback) : `local-${Date.now().toString(36)}`);
-  const targetFileId =
-    stringField(record, 'targetFileId') ??
-    fallback?.targetFileId ??
-    stringField(record, 'fileId') ??
-    '';
-  const content = parseJsonField(
-    record.content ?? record.contentJson,
-    fallback?.content ?? { kind: 'page' },
-  );
-  const draft: TestCaseDraft = {
-    caseId,
-    targetFileId,
-    targetFileType: normalizeTargetFileType(record.targetFileType ?? fallback?.targetFileType),
-    name: stringField(record, 'name') ?? fallback?.name ?? '未命名用例',
-    enabled: booleanField(record, 'enabled', fallback?.enabled ?? true),
-    source: normalizeSource(record.source ?? fallback?.source),
-    tags: normalizeTags(record.tags ?? record.tagsJson ?? fallback?.tags),
-    content: content as TestCaseDraft['content'],
+function serializeEmbeddedTestCase(testCase: TestCaseDraft): Record<string, unknown> {
+  const result: Record<string, unknown> = {
+    caseId: testCase.caseId,
+    applicationId: testCase.applicationId,
+    targetFileId: testCase.targetFileId,
+    targetFileType: testCase.targetFileType,
+    targetPath: testCase.targetPath,
+    name: testCase.name,
+    enabled: testCase.enabled,
+    source: testCase.source,
+    tags: testCase.tags,
+    content: testCase.content,
+    createdAt: testCase.createdAt,
+    updatedAt: testCase.updatedAt,
   };
-  const applicationId = stringField(record, 'applicationId') ?? fallback?.applicationId;
-  if (applicationId) draft.applicationId = applicationId;
-  const targetPath = stringField(record, 'targetPath') ?? fallback?.targetPath;
-  if (targetPath) draft.targetPath = targetPath;
-  const lastRun = parseJsonField<TestRunResult | undefined>(
-    record.lastRun ?? record.lastRunJson ?? fallback?.lastRun,
-    undefined,
+  if (testCase.lastRun) {
+    result.lastRun = testCase.lastRun;
+  }
+  if (testCase.createdBy) {
+    result.createdBy = testCase.createdBy;
+  }
+  if (testCase.updatedBy) {
+    result.updatedBy = testCase.updatedBy;
+  }
+  return result;
+}
+
+async function readEmbeddedFileContent(
+  context: PluginContext,
+  target: TestTargetFile,
+): Promise<EmbeddedTestFileContent> {
+  const filesystem = getPluginStorageAccess(context).filesystem;
+  if (!filesystem?.readFile) {
+    throw new Error('文件系统读取能力未接入，无法加载测试用例');
+  }
+  const content = await filesystem.readFile(target.id);
+  if (!isRecord(content)) {
+    throw new Error('目标文件内容异常，无法加载测试用例');
+  }
+  return content as EmbeddedTestFileContent;
+}
+
+export async function loadEmbeddedTestCases(
+  context: PluginContext,
+  target: TestTargetFile,
+): Promise<TestCaseDraft[]> {
+  const content = await readEmbeddedFileContent(context, target);
+  const tests = Array.isArray(content.tests) ? content.tests : [];
+  return tests.map((item, index) =>
+    normalizeTestCaseDraft(item, createFallbackInput(context, target, index)),
   );
-  if (lastRun) draft.lastRun = lastRun;
-  const createdBy = stringField(record, 'createdBy');
-  if (createdBy) draft.createdBy = createdBy;
-  const updatedBy = stringField(record, 'updatedBy');
-  if (updatedBy) draft.updatedBy = updatedBy;
-  const createdAt = stringField(record, 'createdAt');
-  if (createdAt) draft.createdAt = createdAt;
-  const updatedAt = stringField(record, 'updatedAt');
-  if (updatedAt) draft.updatedAt = updatedAt;
-  return draft;
 }
 
-function serializeDraftPayload(input: Partial<TestCaseDraftInput>) {
-  const payload: Record<string, unknown> = { ...input };
-  if (input.tags) payload.tagsJson = JSON.stringify(input.tags);
-  if (input.content) payload.contentJson = JSON.stringify(input.content);
-  if (input.lastRun) payload.lastRunJson = JSON.stringify(input.lastRun);
-  delete payload.tags;
-  delete payload.content;
-  delete payload.lastRun;
-  return payload;
-}
-
-function withQuery(query: Record<string, unknown>): PluginBackendRequestOptions {
-  const filtered: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== null && value !== '') {
-      filtered[key] = value;
-    }
+export async function saveEmbeddedTestCases(
+  context: PluginContext,
+  target: TestTargetFile,
+  testCases: TestCaseDraft[],
+): Promise<TestCaseDraft[]> {
+  const filesystem = getPluginStorageAccess(context).filesystem;
+  if (!filesystem?.writeFile) {
+    throw new Error('文件系统写入能力未接入，无法保存测试用例');
   }
-  return { method: 'GET', query: filtered };
+  const content = await readEmbeddedFileContent(context, target);
+  const normalized = testCases.map((testCase, index) =>
+    normalizeTestCaseDraft(testCase, createFallbackInput(context, target, index)),
+  );
+  await filesystem.writeFile(target.id, {
+    ...content,
+    tests: normalized.map(serializeEmbeddedTestCase),
+  });
+  return normalized;
 }
 
-export function createTestCaseDraftClient(context: PluginContext): TestCaseDraftClient | undefined {
-  const backend = getPluginBackendAccess(context);
-  if (!backend.canRequest()) return undefined;
+export function mergeTestCases(
+  existing: TestCaseDraft[],
+  incoming: TestCaseDraft[],
+): TestCaseDraft[] {
+  const next = [...existing];
 
-  async function request(path: string, options?: PluginBackendRequestOptions) {
-    const result = await backend.request<unknown>(path, options);
-    return unwrapBackendPayload(result);
-  }
-
-  return {
-    async list(input) {
-      const response = await request(
-        TEST_CASE_DRAFT_ENDPOINT,
-        withQuery({
-          applicationId: input.applicationId ?? backend.applicationId,
-          targetFileId: input.targetFileId,
-        }),
+  incoming.forEach((testCase) => {
+    const isBlankCertExample = testCase.tags.includes('blank-cert-apply-query');
+    let index = next.findIndex((item) => item.caseId === testCase.caseId);
+    if (index < 0 && isBlankCertExample) {
+      index = next.findIndex(
+        (item) => item.tags.includes('blank-cert-apply-query') && item.name === testCase.name,
       );
-      return listFromBackendPayload(response).map((item) => normalizeTestCaseDraft(item));
-    },
-    async create(input) {
-      const response = await request(TEST_CASE_DRAFT_ENDPOINT, {
-        method: 'POST',
-        body: serializeDraftPayload(input),
-      });
-      return normalizeTestCaseDraft(response, input);
-    },
-    async update(caseId, patch) {
-      const response = await request(`${TEST_CASE_DRAFT_ENDPOINT}/${encodeURIComponent(caseId)}`, {
-        method: 'PUT',
-        body: serializeDraftPayload(patch),
-      });
-      return normalizeTestCaseDraft(response, patch as TestCaseDraftInput);
-    },
-    async remove(caseId) {
-      await request(`${TEST_CASE_DRAFT_ENDPOINT}/${encodeURIComponent(caseId)}`, {
-        method: 'DELETE',
-      });
-    },
-    async batch(input) {
-      const response = await request(`${TEST_CASE_DRAFT_ENDPOINT}/batch`, {
-        method: 'POST',
-        body: {
-          items: input.map(serializeDraftPayload),
-        },
-      });
-      const items = listFromBackendPayload(response);
-      if (items.length) {
-        return items.map((item, index) => normalizeTestCaseDraft(item, input[index]));
-      }
-      return input.map((item) => normalizeTestCaseDraft(item, item));
-    },
-  };
+    }
+    if (index < 0 && testCase.source === 'preset') {
+      index = next.findIndex(
+        (item) =>
+          item.source === 'preset' &&
+          item.targetFileId === testCase.targetFileId &&
+          item.name === testCase.name,
+      );
+    }
+    if (index >= 0) {
+      const current = next[index];
+      if (!current) return;
+      next[index] = {
+        ...testCase,
+        caseId: current.caseId,
+        createdAt: current.createdAt,
+        createdBy: current.createdBy,
+      };
+    } else {
+      next.push(testCase);
+    }
+  });
+
+  return next;
 }

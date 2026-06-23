@@ -20,7 +20,12 @@ import {
 import { runApiTestCase } from './api-runner';
 import { runPageTestCase } from './page-runner';
 import { buildPresetTestCasesForTarget } from './presets';
-import { createLocalTestCaseDraft, createTestCaseDraftClient } from './storage';
+import {
+  createEmbeddedTestCaseDraft,
+  loadEmbeddedTestCases,
+  mergeTestCases,
+  saveEmbeddedTestCases,
+} from './storage';
 import type { TestCenterStore } from './test-center-store';
 import { useTestCenterState } from './test-center-store';
 import type {
@@ -385,6 +390,16 @@ function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function executionModeText(testCase: TestCaseDraft | undefined): string {
+  if (!testCase) return '';
+  if (testCase.content.kind === 'api') {
+    return testCase.content.executionMode === 'remoteDebug'
+      ? '执行模式：真实 Debug'
+      : '执行模式：Sandbox 本地模拟';
+  }
+  return '执行模式：页面 DOM 预览';
+}
+
 function updateCaseLocally(
   testCase: TestCaseDraft,
   patch: Partial<TestCaseDraftInput>,
@@ -415,15 +430,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     ? (state.resultsByCaseId[activeCase.caseId] ?? activeCase.lastRun)
     : undefined;
   const backend = React.useMemo(() => getPluginBackendAccess(context), [context]);
-  const client = React.useMemo(() => createTestCaseDraftClient(context), [context]);
   const [name, setName] = React.useState('');
   const [enabled, setEnabled] = React.useState(true);
   const [tags, setTags] = React.useState('');
   const [jsonText, setJsonText] = React.useState('');
   const [schema, setSchema] = React.useState<PageSchema | undefined>();
   const [busy, setBusy] = React.useState(false);
-  const [draftBackendUnavailable, setDraftBackendUnavailable] = React.useState(false);
-  const [persistenceWarning, setPersistenceWarning] = React.useState<string | undefined>();
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
   const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
   const [createName, setCreateName] = React.useState('');
@@ -433,7 +445,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [reloadCasesEpoch, setReloadCasesEpoch] = React.useState(0);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
   const loadedCaseTargetsRef = React.useRef(new Set<string>());
-  const failedCaseTargetsRef = React.useRef(new Set<string>());
 
   React.useEffect(() => {
     if (tabTargetFileId && state.selectedTargetId !== tabTargetFileId) {
@@ -444,39 +455,27 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   React.useEffect(() => {
     if (!target) return;
     const targetId = target.id;
-    if (!client) {
-      setDraftBackendUnavailable(true);
-      setPersistenceWarning('后端草稿未接入');
-      setWorkbenchError(undefined);
-      store.setCaseLoadState(targetId, 'failed');
-      return;
-    }
-    if (loadedCaseTargetsRef.current.has(targetId) || failedCaseTargetsRef.current.has(targetId)) {
+    if (loadedCaseTargetsRef.current.has(targetId)) {
       return;
     }
     let disposed = false;
     setWorkbenchError(undefined);
-    setPersistenceWarning(undefined);
-    setDraftBackendUnavailable(false);
     store.setCaseLoadState(targetId, 'loading');
-    void client
-      .list({ applicationId: backend.applicationId, targetFileId: targetId })
+    void loadEmbeddedTestCases(context, target)
       .then((items) => {
+        if (disposed) return;
         loadedCaseTargetsRef.current.add(targetId);
         store.setCases(targetId, items);
       })
       .catch((error) => {
-        failedCaseTargetsRef.current.add(targetId);
+        if (disposed) return;
         store.setCaseLoadState(targetId, 'failed');
-        if (!disposed) {
-          setDraftBackendUnavailable(true);
-          setPersistenceWarning(formatError(error));
-        }
+        setWorkbenchError(`加载用例失败：${formatError(error)}`);
       });
     return () => {
       disposed = true;
     };
-  }, [backend.applicationId, client, reloadCasesEpoch, store, target]);
+  }, [context, reloadCasesEpoch, store, target]);
 
   React.useEffect(() => {
     if (!target) {
@@ -514,8 +513,19 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     setCreateTags('manual');
   }, [target]);
 
+  const persistCases = React.useCallback(
+    async (nextCases: TestCaseDraft[]): Promise<TestCaseDraft[]> => {
+      if (!target) return [];
+      const saved = await saveEmbeddedTestCases(context, target, nextCases);
+      loadedCaseTargetsRef.current.add(target.id);
+      store.setCases(target.id, saved);
+      return saved;
+    },
+    [context, store, target],
+  );
+
   const saveActiveCase = React.useCallback(async () => {
-    if (!activeCase) return;
+    if (!target || !activeCase) return;
     let content: TestCaseDraft['content'];
     try {
       content = JSON.parse(jsonText) as TestCaseDraft['content'];
@@ -534,30 +544,18 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     };
     setBusy(true);
     try {
-      let saved: TestCaseDraft;
-      if (client) {
-        try {
-          saved = await client.update(activeCase.caseId, patch);
-          setDraftBackendUnavailable(false);
-          setPersistenceWarning(undefined);
-        } catch (error) {
-          saved = updateCaseLocally(activeCase, patch);
-          setDraftBackendUnavailable(true);
-          setPersistenceWarning(formatError(error));
-        }
-      } else {
-        saved = updateCaseLocally(activeCase, patch);
-        setDraftBackendUnavailable(true);
-        setPersistenceWarning('后端草稿未接入');
-      }
-      store.upsertCase(saved);
+      const savedCase = updateCaseLocally(activeCase, patch);
+      await persistCases(
+        cases.map((item) => (item.caseId === activeCase.caseId ? savedCase : item)),
+      );
+      store.setActiveCase(target.id, savedCase.caseId);
       setWorkbenchError(undefined);
     } catch (error) {
-      setWorkbenchError(formatError(error));
+      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [activeCase, client, enabled, jsonText, name, store, tags]);
+  }, [activeCase, cases, enabled, jsonText, name, persistCases, store, tags, target]);
 
   const createCase = React.useCallback(async () => {
     if (!target) return;
@@ -572,37 +570,24 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           .filter(Boolean),
         templateId: createTemplateId,
       });
-      let created: TestCaseDraft;
-      if (client) {
-        try {
-          created = await client.create(input);
-          setDraftBackendUnavailable(false);
-          setPersistenceWarning(undefined);
-        } catch (error) {
-          created = createLocalTestCaseDraft(input);
-          setDraftBackendUnavailable(true);
-          setPersistenceWarning(formatError(error));
-        }
-      } else {
-        created = createLocalTestCaseDraft(input);
-        setDraftBackendUnavailable(true);
-        setPersistenceWarning('后端草稿未接入');
-      }
-      store.upsertCase(created);
+      const created = createEmbeddedTestCaseDraft(input);
+      await persistCases([...cases, created]);
+      store.setActiveCase(target.id, created.caseId);
       setCreateDialogOpen(false);
       setWorkbenchError(undefined);
     } catch (error) {
-      setWorkbenchError(formatError(error));
+      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
     } finally {
       setBusy(false);
     }
   }, [
     backend.applicationId,
-    client,
+    cases,
     createEnabled,
     createName,
     createTags,
     createTemplateId,
+    persistCases,
     store,
     target,
   ]);
@@ -611,63 +596,41 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     if (!target) return;
     setBusy(true);
     try {
-      const drafts = buildPresetTestCasesForTarget(target, schema).map((draft) => ({
-        ...draft,
-        applicationId: backend.applicationId,
-      }));
-      let saved: TestCaseDraft[];
-      if (client) {
-        try {
-          saved = await client.batch(drafts);
-          setDraftBackendUnavailable(false);
-          setPersistenceWarning(undefined);
-        } catch (error) {
-          saved = drafts.map((draft) => createLocalTestCaseDraft(draft));
-          setDraftBackendUnavailable(true);
-          setPersistenceWarning(formatError(error));
-        }
-      } else {
-        saved = drafts.map((draft) => createLocalTestCaseDraft(draft));
-        setDraftBackendUnavailable(true);
-        setPersistenceWarning('后端草稿未接入');
+      const drafts = buildPresetTestCasesForTarget(target, schema)
+        .map((draft) => ({
+          ...draft,
+          applicationId: backend.applicationId,
+        }))
+        .map((draft) => createEmbeddedTestCaseDraft(draft));
+      const saved = await persistCases(mergeTestCases(cases, drafts));
+      const firstPreset = saved.find((item) => drafts.some((draft) => draft.caseId === item.caseId));
+      if (firstPreset) {
+        store.setActiveCase(target.id, firstPreset.caseId);
       }
-      for (const item of saved) store.upsertCase(item);
       setWorkbenchError(undefined);
     } catch (error) {
-      setWorkbenchError(formatError(error));
+      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [backend.applicationId, client, schema, store, target]);
+  }, [backend.applicationId, cases, persistCases, schema, store, target]);
 
   const removeCase = React.useCallback(async () => {
     if (!target || !activeCase) return;
     setBusy(true);
     try {
-      if (client) {
-        try {
-          await client.remove(activeCase.caseId);
-          setDraftBackendUnavailable(false);
-          setPersistenceWarning(undefined);
-        } catch (error) {
-          setDraftBackendUnavailable(true);
-          setPersistenceWarning(formatError(error));
-        }
-      } else {
-        setDraftBackendUnavailable(true);
-        setPersistenceWarning('后端草稿未接入');
-      }
-      store.removeCase(target.id, activeCase.caseId);
+      await persistCases(cases.filter((item) => item.caseId !== activeCase.caseId));
       setWorkbenchError(undefined);
     } catch (error) {
-      setWorkbenchError(formatError(error));
+      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [activeCase, client, store, target]);
+  }, [activeCase, cases, persistCases, target]);
 
   const runOne = React.useCallback(
     async (testCase: TestCaseDraft) => {
+      if (!target) return;
       setBusy(true);
       try {
         const storage = getPluginStorageAccess(context);
@@ -682,29 +645,18 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             });
         store.setResult(testCase.caseId, result);
         const localUpdated = updateCaseLocally(testCase, { lastRun: result });
-        store.upsertCase(localUpdated);
-        if (client) {
-          try {
-            const updated = await client.update(testCase.caseId, { lastRun: result });
-            store.upsertCase(updated);
-            setDraftBackendUnavailable(false);
-            setPersistenceWarning(undefined);
-          } catch (error) {
-            setDraftBackendUnavailable(true);
-            setPersistenceWarning(formatError(error));
-          }
-        } else {
-          setDraftBackendUnavailable(true);
-          setPersistenceWarning('后端草稿未接入');
-        }
+        const currentCases = store.getState().casesByTarget[target.id] ?? cases;
+        await persistCases(
+          currentCases.map((item) => (item.caseId === testCase.caseId ? localUpdated : item)),
+        );
         setWorkbenchError(undefined);
       } catch (error) {
-        setWorkbenchError(formatError(error));
+        setWorkbenchError(`执行或保存结果失败：${formatError(error)}`);
       } finally {
         setBusy(false);
       }
     },
-    [client, context, store],
+    [cases, context, persistCases, store, target],
   );
 
   const runEnabled = React.useCallback(async () => {
@@ -716,15 +668,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const reloadCases = React.useCallback(() => {
     if (!target) return;
     loadedCaseTargetsRef.current.delete(target.id);
-    failedCaseTargetsRef.current.delete(target.id);
     store.setCaseLoadState(target.id, 'idle');
-    setPersistenceWarning(undefined);
     setWorkbenchError(undefined);
     setReloadCasesEpoch((value) => value + 1);
   }, [store, target]);
 
   const stats = React.useMemo(() => makeCaseStats(cases), [cases]);
-  const showPersistenceWarning = !client || draftBackendUnavailable;
   const caseLoadState = target ? (state.caseLoadStateByTarget[target.id] ?? 'idle') : 'idle';
   const isLoadingCases = caseLoadState === 'loading';
 
@@ -777,8 +726,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <button
               type="button"
               className="test-center-icon-action"
-              title="刷新草稿用例"
-              aria-label="刷新草稿用例"
+              title="刷新用例"
+              aria-label="刷新用例"
               disabled={busy || isLoadingCases}
               onClick={() => reloadCases()}
             >
@@ -864,12 +813,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           </div>
         ) : null}
 
-        {showPersistenceWarning ? (
-          <div className="test-center-warning">
-            后端草稿未接入，当前用例仅保存在本次会话，可继续生成和执行。
-            {persistenceWarning ? <span> {persistenceWarning}</span> : null}
-          </div>
-        ) : null}
         {workbenchError ? <div className="test-center-error">{workbenchError}</div> : null}
         {isLoadingCases ? <div className="test-center-empty">正在加载用例...</div> : null}
 
@@ -958,9 +901,18 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               <section className="test-center-card">
                 <div className="test-center-card-title">
                   执行结果
+                  {activeCase ? (
+                    <span className="test-center-muted">{executionModeText(activeCase)}</span>
+                  ) : null}
                   <span className={resultClass(activeResult)}>{statusText(activeResult)}</span>
                 </div>
                 <div className="test-center-result-list">
+                  {(activeResult?.logs ?? []).map((item, index) => (
+                    <div key={`${item.timestamp}-${index}`} className="test-center-assertion-row">
+                      <span>{item.level}</span>
+                      <span>{item.message}</span>
+                    </div>
+                  ))}
                   {(activeResult?.assertionResults ?? []).map((item, index) => (
                     <div key={`${item.name}-${index}`} className="test-center-assertion-row">
                       <CheckCircle2 size={14} />
@@ -975,7 +927,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 </div>
               </section>
               <section className="test-center-card">
-                <div className="test-center-card-title">请求日志</div>
+                <div className="test-center-card-title">
+                  请求日志
+                  {activeCase ? (
+                    <span className="test-center-muted">{executionModeText(activeCase)}</span>
+                  ) : null}
+                </div>
                 <pre>{JSON.stringify(activeResult?.requestLogs ?? [], null, 2)}</pre>
               </section>
               <section className="test-center-card">

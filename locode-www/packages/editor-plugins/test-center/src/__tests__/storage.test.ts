@@ -1,11 +1,20 @@
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  createLocalTestCaseDraft,
-  createTestCaseDraftClient,
+  createEmbeddedTestCaseDraft,
+  loadEmbeddedTestCases,
+  mergeTestCases,
   normalizeTestCaseDraft,
+  saveEmbeddedTestCases,
 } from '../storage';
-import type { TestCaseDraftInput } from '../types';
+import type { TestCaseDraftInput, TestTargetFile } from '../types';
+
+const target: TestTargetFile = {
+  id: 'api-1',
+  name: '正常查询',
+  fileType: 'api',
+  path: '/foo.api.json',
+};
 
 const input: TestCaseDraftInput = {
   applicationId: 'app-1',
@@ -19,82 +28,109 @@ const input: TestCaseDraftInput = {
   content: { kind: 'api', method: 'GET' },
 };
 
-describe('test case draft storage', () => {
-  it('normalizes json columns from backend draft rows', () => {
-    const draft = normalizeTestCaseDraft({
-      caseId: 'case-1',
-      targetFileId: 'api-1',
-      targetFileType: 'api',
-      name: 'case',
-      enabled: true,
-      source: 'ai',
-      tagsJson: '["ai","smoke"]',
-      contentJson: '{"kind":"api","method":"GET"}',
-      lastRunJson:
-        '{"status":"passed","duration":1,"logs":[],"requestLogs":[],"assertionResults":[]}',
-    });
+function createContext(initialContent: Record<string, unknown>) {
+  let content = initialContent;
+  const writeFile = vi.fn(async (_fileId: string, nextContent: Record<string, unknown>) => {
+    content = nextContent;
+  });
+  const context = {
+    backend: { applicationId: 'app-1' },
+    filesystem: {
+      readFile: vi.fn(async () => content),
+      writeFile,
+    },
+  } as unknown as PluginContext;
+  return {
+    context,
+    writeFile,
+    getContent: () => content,
+  };
+}
+
+describe('embedded test case storage', () => {
+  it('normalizes legacy json columns from draft rows', () => {
+    const draft = normalizeTestCaseDraft(
+      {
+        caseId: 'case-1',
+        targetFileId: 'api-1',
+        targetFileType: 'api',
+        name: 'case',
+        enabled: true,
+        source: 'ai',
+        tagsJson: '["ai","smoke"]',
+        contentJson: '{"kind":"api","method":"GET"}',
+        lastRunJson:
+          '{"status":"passed","duration":1,"logs":[],"requestLogs":[],"assertionResults":[]}',
+      },
+      input,
+    );
 
     expect(draft.tags).toEqual(['ai', 'smoke']);
     expect(draft.content).toMatchObject({ kind: 'api', method: 'GET' });
     expect(draft.lastRun?.status).toBe('passed');
   });
 
-  it('creates local session drafts when backend persistence is unavailable', () => {
-    const draft = createLocalTestCaseDraft(input);
+  it('creates embedded drafts with stable preset ids and metadata', () => {
+    const draft = createEmbeddedTestCaseDraft({
+      ...input,
+      source: 'preset',
+      tags: ['preset', 'blank-cert-apply-query'],
+    });
 
-    expect(draft.caseId).toMatch(/^local-api-1-/);
+    expect(draft.caseId).toBe('preset-api-1-正常查询');
     expect(draft.targetFileId).toBe('api-1');
     expect(draft.targetFileType).toBe('api');
-    expect(draft.tags).toEqual(['smoke']);
+    expect(draft.tags).toEqual(['preset', 'blank-cert-apply-query']);
     expect(draft.content).toMatchObject({ kind: 'api', method: 'GET' });
     expect(draft.createdAt).toBeDefined();
   });
 
-  it('uses the backend draft endpoints', async () => {
-    const request = vi.fn(async (path: string, options?: unknown) => {
-      if (path.endsWith('/batch')) return { data: [{ ...input, caseId: 'case-batch' }] };
-      if (
-        options &&
-        typeof options === 'object' &&
-        (options as { method?: string }).method === 'GET'
-      ) {
-        return { data: [{ ...input, caseId: 'case-list' }] };
-      }
-      if (
-        options &&
-        typeof options === 'object' &&
-        (options as { method?: string }).method === 'POST'
-      ) {
-        return { data: { ...input, caseId: 'case-create' } };
-      }
-      if (
-        options &&
-        typeof options === 'object' &&
-        (options as { method?: string }).method === 'PUT'
-      ) {
-        return { data: { ...input, caseId: 'case-update', name: 'updated' } };
-      }
-      return { data: null };
+  it('reads and writes tests on the target file content', async () => {
+    const { context, writeFile, getContent } = createContext({
+      id: 'api-1',
+      type: 'api-gateway',
+      tests: [{ ...input, caseId: 'case-existing', tagsJson: '["smoke"]' }],
     });
-    const client = createTestCaseDraftClient({
-      backend: { applicationId: 'app-1', request },
-    } as PluginContext);
 
-    expect(client).toBeDefined();
-    await expect(client?.list({ targetFileId: 'api-1' })).resolves.toHaveLength(1);
-    await expect(client?.create(input)).resolves.toMatchObject({ caseId: 'case-create' });
-    await expect(client?.update('case-create', { name: 'updated' })).resolves.toMatchObject({
-      name: 'updated',
+    const loaded = await loadEmbeddedTestCases(context, target);
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]?.caseId).toBe('case-existing');
+
+    const created = createEmbeddedTestCaseDraft({ ...input, name: '分页查询' });
+    const saved = await saveEmbeddedTestCases(context, target, [...loaded, created]);
+
+    expect(saved).toHaveLength(2);
+    expect(writeFile).toHaveBeenCalledWith(
+      'api-1',
+      expect.objectContaining({
+        id: 'api-1',
+        type: 'api-gateway',
+        tests: expect.arrayContaining([
+          expect.objectContaining({ caseId: 'case-existing' }),
+          expect.objectContaining({ caseId: created.caseId, name: '分页查询' }),
+        ]),
+      }),
+    );
+    expect(Array.isArray(getContent().tests)).toBe(true);
+  });
+
+  it('merges blank cert examples without duplicating existing cases', () => {
+    const existing = createEmbeddedTestCaseDraft({
+      ...input,
+      source: 'preset',
+      tags: ['preset', 'blank-cert-apply-query'],
     });
-    await expect(client?.batch([input])).resolves.toHaveLength(1);
-    await expect(client?.remove('case-create')).resolves.toBeUndefined();
-    expect(request).toHaveBeenCalledWith(
-      '/ide/test-cases/draft',
-      expect.objectContaining({ method: 'GET' }),
-    );
-    expect(request).toHaveBeenCalledWith(
-      '/ide/test-cases/draft/case-create',
-      expect.objectContaining({ method: 'DELETE' }),
-    );
+    const incoming = createEmbeddedTestCaseDraft({
+      ...input,
+      source: 'preset',
+      tags: ['preset', 'blank-cert-apply-query'],
+      content: { kind: 'api', method: 'GET', query: { pageNo: 1 } },
+    });
+
+    const merged = mergeTestCases([existing], [incoming]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.caseId).toBe(existing.caseId);
+    expect(merged[0]?.content).toMatchObject({ kind: 'api', query: { pageNo: 1 } });
   });
 });

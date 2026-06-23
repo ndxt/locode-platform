@@ -3,6 +3,7 @@ import type { GatewayDocumentSchema } from './types';
 import {
   applyGatewayMetaToDocument,
   backendDraftToGatewayDocument,
+  buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
 
@@ -550,5 +551,28 @@ describe('backend-flow', () => {
     expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).not.toHaveProperty(
       'resultDataName',
     );
+  });
+
+  it('persists embedded tests in gateway editor document schema props', () => {
+    const document = {
+      ...createBranchDocument(),
+      tests: [
+        {
+          caseId: 'case-1',
+          name: '正常查询',
+        },
+      ],
+    };
+
+    const schemaProps = buildGatewaySchemaProps(document);
+    const storedDocument = schemaProps.gatewayEditorDocument as GatewayDocumentSchema;
+    expect(storedDocument.tests).toEqual(document.tests);
+
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: document.id,
+      optName: document.name,
+      schemaProps,
+    });
+    expect(rebuilt.tests).toEqual(document.tests);
   });
 });

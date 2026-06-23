@@ -23,6 +23,58 @@ function targetBase(target: TestTargetFile) {
   return target.path ? { ...base, targetPath: target.path } : base;
 }
 
+const BLANK_CERT_APPLY_QUERY_API_ID = 'a5b7c9d0';
+const BLANK_CERT_APPLY_QUERY_PAGE_ID = 'b5ecfb54';
+const BLANK_CERT_APPLY_QUERY_ROUTE = '/blank-cert-apply/list';
+
+const BLANK_CERT_APPLY_QUERY_SEED_DATA = [
+  {
+    applyId: 'APPLY-20260618-001',
+    applyOrganization: '南京市',
+    applyOrgCode: 'NJ',
+    areaCode: 'NJ',
+    applyDate: '2026-06-18 09:30:00',
+    blankCertType: '1',
+    blankCertTypeText: '外资批准证',
+    applyNum: 20,
+    isAgree: '0',
+    isAgreeText: '待审核',
+    isCollar: '0',
+    isCollarText: '未出库',
+    uncollarDays: 5,
+  },
+  {
+    applyId: 'APPLY-20260617-002',
+    applyOrganization: '苏州市',
+    applyOrgCode: 'SZ',
+    areaCode: 'SZ',
+    applyDate: '2026-06-17 15:20:00',
+    blankCertType: '2',
+    blankCertTypeText: '港澳台批准证',
+    applyNum: 8,
+    isAgree: '1',
+    isAgreeText: '同意',
+    isCollar: '1',
+    isCollarText: '已出库',
+    uncollarDays: 0,
+  },
+  {
+    applyId: 'APPLY-20260616-003',
+    applyOrganization: '南京市',
+    applyOrgCode: 'NJ',
+    areaCode: 'NJ',
+    applyDate: '2026-06-16 11:05:00',
+    blankCertType: '1',
+    blankCertTypeText: '外资批准证',
+    applyNum: 12,
+    isAgree: '1',
+    isAgreeText: '同意',
+    isCollar: '0',
+    isCollarText: '未出库',
+    uncollarDays: 7,
+  },
+];
+
 function apiCase(
   target: TestTargetFile,
   name: string,
@@ -60,6 +112,124 @@ function pageCase(
       ...(schema ? { schemaSnapshot: schema } : {}),
     },
   };
+}
+
+function blankCertApplyQueryApiCase(
+  target: TestTargetFile,
+  name: string,
+  query: Record<string, unknown>,
+  assertions: ApiTestCaseContent['assertions'],
+  enabled = true,
+): TestCaseDraftInput {
+  return {
+    ...apiCase(target, name, 'GET', {
+      path: BLANK_CERT_APPLY_QUERY_ROUTE,
+      query,
+      sandbox: {
+        seedData: BLANK_CERT_APPLY_QUERY_SEED_DATA,
+        idField: 'applyId',
+      },
+      assertions,
+    }),
+    enabled,
+    tags: ['preset', 'blank-cert-apply-query'],
+  };
+}
+
+function buildBlankCertApplyQueryApiTestCases(target: TestTargetFile): TestCaseDraftInput[] {
+  return [
+    blankCertApplyQueryApiCase(target, '正常查询第一页', { pageNo: 1, pageSize: 15 }, [
+      { target: 'status', operator: 'equals', expected: 200 },
+      { target: '$.data.total', operator: 'equals', expected: 3 },
+      { target: '$.data.list', operator: 'exists' },
+    ]),
+    blankCertApplyQueryApiCase(
+      target,
+      '按地区筛选南京市',
+      { areaCode: 'NJ', pageNo: 1, pageSize: 15 },
+      [
+        { target: '$.data.total', operator: 'equals', expected: 2 },
+        { target: '$.data.list[0].applyOrganization', operator: 'equals', expected: '南京市' },
+      ],
+    ),
+    blankCertApplyQueryApiCase(
+      target,
+      '按证书类型筛选',
+      { blankCertType: '1', pageNo: 1, pageSize: 15 },
+      [
+        { target: '$.data.total', operator: 'equals', expected: 2 },
+        {
+          target: '$.data.list[0].blankCertTypeText',
+          operator: 'contains',
+          expected: '外资批准证',
+        },
+      ],
+    ),
+    blankCertApplyQueryApiCase(target, '分页第二页', { pageNo: 2, pageSize: 1 }, [
+      { target: '$.data.page', operator: 'equals', expected: 2 },
+      { target: '$.data.list[0].applyId', operator: 'equals', expected: 'APPLY-20260617-002' },
+    ]),
+    blankCertApplyQueryApiCase(
+      target,
+      '申请时间倒序',
+      { sortField: 'applyDate', sortOrder: 'desc', pageNo: 1, pageSize: 15 },
+      [
+        { target: '$.data.list[0].applyId', operator: 'equals', expected: 'APPLY-20260618-001' },
+        { target: '$.data.list[0].applyDate', operator: 'contains', expected: '2026-06-18' },
+      ],
+    ),
+    blankCertApplyQueryApiCase(
+      target,
+      '空结果查询',
+      { areaCode: 'NO_SUCH', pageNo: 1, pageSize: 15 },
+      [{ target: '$.data.total', operator: 'equals', expected: 0 }],
+    ),
+    blankCertApplyQueryApiCase(
+      target,
+      '失败示例：错误总数断言',
+      { pageNo: 1, pageSize: 15 },
+      [{ target: '$.data.total', operator: 'equals', expected: 999 }],
+      false,
+    ),
+  ];
+}
+
+function buildBlankCertApplyQueryPageTestCases(
+  target: TestTargetFile,
+  schema?: PageSchema,
+): TestCaseDraftInput[] {
+  return [
+    pageCase(
+      target,
+      '查询区域可见',
+      [
+        { type: 'assertVisible', locator: { nodeId: 'search-card' }, name: '查询卡片可见' },
+        { type: 'assertVisible', locator: { nodeId: 'search-form' }, name: '查询表单可见' },
+      ],
+      schema,
+    ),
+    pageCase(
+      target,
+      '点击查询按钮',
+      [
+        { type: 'click', locator: { nodeId: 'btn-search' }, name: '点击查询按钮' },
+        { type: 'assertVisible', locator: { nodeId: 'result-table' }, name: '结果表格仍可见' },
+      ],
+      schema,
+    ),
+    pageCase(
+      target,
+      '表格分页可见',
+      [
+        { type: 'assertVisible', locator: { nodeId: 'result-table' }, name: '结果表格可见' },
+        { type: 'assertTablePage', expected: '1', name: '分页区域显示第一页' },
+      ],
+      schema,
+    ),
+  ].map((item) => ({
+    ...item,
+    tags: ['preset', 'blank-cert-apply-query'],
+  }));
 }
 
 function walkNode(node: SchemaNode | SchemaNode[] | unknown, visit: (node: SchemaNode) => void) {
@@ -296,6 +466,12 @@ export function buildPresetTestCasesForTarget(
   target: TestTargetFile,
   schema?: PageSchema,
 ): TestCaseDraftInput[] {
+  if (target.id === BLANK_CERT_APPLY_QUERY_API_ID) {
+    return buildBlankCertApplyQueryApiTestCases(target);
+  }
+  if (target.id === BLANK_CERT_APPLY_QUERY_PAGE_ID) {
+    return buildBlankCertApplyQueryPageTestCases(target, schema);
+  }
   return target.fileType === 'api'
     ? buildApiPresetTestCases(target)
     : buildPagePresetTestCases(target, schema);

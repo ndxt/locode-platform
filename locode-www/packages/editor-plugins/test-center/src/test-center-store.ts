@@ -13,7 +13,6 @@ export interface TestCenterState {
   casesByTarget: Record<string, TestCaseDraft[]>;
   resultsByCaseId: Record<string, TestRunResult>;
   loadingTargets: boolean;
-  loadingCases: boolean;
   error?: string | undefined;
 }
 
@@ -28,7 +27,7 @@ export interface TestCenterStore {
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
   setResult(caseId: string, result: TestRunResult): void;
-  setLoading(patch: Partial<Pick<TestCenterState, 'loadingTargets' | 'loadingCases'>>): void;
+  setLoading(patch: Partial<Pick<TestCenterState, 'loadingTargets'>>): void;
   setError(error: string | undefined): void;
 }
 
@@ -41,7 +40,6 @@ function createInitialState(): TestCenterState {
     casesByTarget: {},
     resultsByCaseId: {},
     loadingTargets: false,
-    loadingCases: false,
   };
 }
 

@@ -43,6 +43,7 @@ interface ApiSandboxResponse {
 
 const FILTER_QUERY_KEYS = new Set([
   'page',
+  'pageNo',
   'current',
   'pageSize',
   'size',
@@ -224,7 +225,7 @@ function applyListQuery(
   records: Record<string, unknown>[],
   query: Record<string, unknown> | undefined,
 ) {
-  const page = toPositiveInt(query?.page ?? query?.current, 1);
+  const page = toPositiveInt(query?.page ?? query?.pageNo ?? query?.current, 1);
   const pageSize = toPositiveInt(query?.pageSize ?? query?.size, 10);
   const sortField = typeof query?.sortField === 'string' ? query.sortField : query?.sortBy;
   const sortOrder = String(query?.sortOrder ?? query?.order ?? '').toLowerCase();
@@ -283,6 +284,12 @@ function runSandbox(content: ApiTestCaseContent): ApiSandboxResponse {
   const records = cloneRecords(content.sandbox?.seedData);
   const path = content.path ?? '';
   const expected = content.expected;
+  const request = {
+    query: content.query,
+    params: content.params,
+    headers: content.headers,
+    body: content.body,
+  };
 
   if (expected?.response !== undefined) {
     return {
@@ -292,7 +299,7 @@ function runSandbox(content: ApiTestCaseContent): ApiSandboxResponse {
         method,
         path,
         status: expected.status ?? 200,
-        request: content,
+        request,
         response: expected.response,
       },
     };
@@ -333,7 +340,7 @@ function runSandbox(content: ApiTestCaseContent): ApiSandboxResponse {
       method,
       path,
       status,
-      request: content,
+      request,
       response: data,
     },
   };
@@ -386,6 +393,7 @@ export async function runApiTestCase(
 
   try {
     if (content.executionMode === 'remoteDebug') {
+      logs.push(log('info', '执行模式：真实 Debug'));
       const remote = options.remoteExecutor;
       if (!remote) {
         return finalResult(
@@ -432,6 +440,7 @@ export async function runApiTestCase(
       );
     }
 
+    logs.push(log('info', '执行模式：Sandbox 本地模拟'));
     const sandbox = runSandbox(content);
     requestLogs.push(sandbox.requestLog);
     const assertionResults = [
