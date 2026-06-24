@@ -13,6 +13,7 @@ import { ExpressionContent } from '@shenbi/expression-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import type {
@@ -37,17 +38,6 @@ const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,
 };
-
-const PARAM_TYPES = [
-  '日期型',
-  '字符串',
-  '双精度浮点型',
-  '整型',
-  '浮点型',
-  '长整型',
-  '日期时间型',
-  '布尔型',
-];
 
 const RULE_TYPE_LABELS: Record<string, string> = {
   yw: '业务类型',
@@ -920,16 +910,11 @@ export function AdminValidationRuleView({
                                     name={[field.name, 'type']}
                                     rules={[{ required: true, message: '请选择参数类型' }]}
                                   >
-                                    <Select
-                                      size="small"
+                                    <AdminDictsBlock
+                                      pluginContext={pluginContext}
+                                      catalogCode="fieldType"
                                       className="admin-form__control admin-form__control--select"
                                       placeholder="请选择字段类型"
-                                      options={PARAM_TYPES.map((item) => ({
-                                        label: item,
-                                        value: item,
-                                      }))}
-                                      showSearch
-                                      popupMatchSelectWidth={false}
                                     />
                                   </Form.Item>
                                 ) : (

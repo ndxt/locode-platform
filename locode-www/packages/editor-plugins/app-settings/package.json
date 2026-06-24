@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-ui": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",
     "antd": "^6.3.0",

@@ -528,7 +528,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
+  gap: 10px 20px;
   padding: 10px;
   box-sizing: border-box;
   scrollbar-gutter: stable;

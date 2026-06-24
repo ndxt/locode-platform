@@ -1,21 +1,36 @@
 import React from 'react';
 import {
   App,
+  Avatar,
   Button,
   Empty,
   Form,
   Input,
+  Popconfirm,
   Select,
   Space,
   Spin,
   Switch,
+  Tag,
   Tooltip,
   Upload,
 } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { MonacoDialog } from '@shenbi/monaco-tools';
-import { CloudUpload, Code2, Copy, Info, Save, Shield, Trash2, SquareFunction } from 'lucide-react';
+import {
+  CloudUpload,
+  Code2,
+  Copy,
+  Info,
+  Save,
+  Shield,
+  SquareFunction,
+  Trash2,
+  UsersRound,
+  X,
+} from 'lucide-react';
 import { APP_SETTINGS_APPLICATION_COMMAND_IDS } from './settings-workbench-commands';
 import './style.css';
 
@@ -54,6 +69,22 @@ type SettingsScriptItem = {
 };
 
 type HostUrlAction = 'preview' | 'openIde';
+
+type ProjectMember = {
+  userCode: string;
+  userName: string;
+  roleCode: string;
+  authDesc: string;
+};
+
+type ProjectMemberUserOption = { label: string; value: string };
+
+const PROJECT_MEMBER_COMMAND_IDS = {
+  listMembers: 'locode.projectMembers.list',
+  addMember: 'locode.projectMembers.add',
+  removeMember: 'locode.projectMembers.remove',
+  listUsers: 'locode.admin.user.list',
+} as const;
 
 const DEFAULT_FORM_VALUES: SettingsFormValues = {
   applicationId: '',
@@ -182,6 +213,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function pickString(record: Record<string, unknown>, key: string): string {
   const value = record[key];
   return typeof value === 'string' ? value : value == null ? '' : String(value);
+}
+
+function extractRows(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) return value.filter(isRecord);
+  if (!isRecord(value)) return [];
+  for (const candidate of [value.objList, value.rows, value.list, value.data]) {
+    if (Array.isArray(candidate)) return candidate.filter(isRecord);
+  }
+  return [];
 }
 
 function parseObjectField(value: unknown): Record<string, unknown> {
@@ -367,6 +407,15 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const [saving, setSaving] = React.useState(false);
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
   const [settingsState, setSettingsState] = React.useState<SettingsViewState | null>(null);
+  const [projectMembersLoading, setProjectMembersLoading] = React.useState(true);
+  const [projectMembersSubmitting, setProjectMembersSubmitting] = React.useState(false);
+  const [projectMembers, setProjectMembers] = React.useState<ProjectMember[]>([]);
+  const [projectMemberUserOptions, setProjectMemberUserOptions] = React.useState<
+    ProjectMemberUserOption[]
+  >([]);
+  const [selectedProjectMemberUserCode, setSelectedProjectMemberUserCode] = React.useState<
+    string | undefined
+  >();
   const commandAccess = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const feedbackAccess = React.useMemo(
     () => getPluginFeedbackAccess(pluginContext),
@@ -432,6 +481,104 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       return (await commandAccess.execute(commandId, payload)) as T;
     },
     [commandAccess],
+  );
+
+  const loadProjectMembers = React.useCallback(async () => {
+    if (!applicationId) {
+      setProjectMembers([]);
+      return;
+    }
+    setProjectMembersLoading(true);
+    try {
+      const result = await executeHostCommand<unknown>(PROJECT_MEMBER_COMMAND_IDS.listMembers, {
+        applicationId,
+      });
+      setProjectMembers(
+        extractRows(result).map((row) => ({
+          userCode: pickString(row, 'userCode'),
+          userName: pickString(row, 'userName'),
+          roleCode: pickString(row, 'roleCode'),
+          authDesc: pickString(row, 'authDesc'),
+        })),
+      );
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '项目组员加载失败');
+    } finally {
+      setProjectMembersLoading(false);
+    }
+  }, [applicationId, executeHostCommand, notifyError]);
+
+  React.useEffect(() => {
+    void loadProjectMembers();
+  }, [loadProjectMembers]);
+
+  React.useEffect(() => {
+    const currentTopUnit = pluginContext.backend?.topUnit;
+    if (!currentTopUnit) return;
+    void executeHostCommand<unknown>(PROJECT_MEMBER_COMMAND_IDS.listUsers, {
+      topUnit: currentTopUnit,
+      pageSize: -1,
+    })
+      .then((result) => {
+        const memberCodes = new Set(projectMembers.map((member) => member.userCode));
+        setProjectMemberUserOptions(
+          extractRows(result)
+            .map((row) => {
+              const value = pickString(row, 'userCode') || pickString(row, 'id');
+              const name = pickString(row, 'userName') || pickString(row, 'name');
+              return value && !memberCodes.has(value)
+                ? { value, label: name ? `${name} (${value})` : value }
+                : null;
+            })
+            .filter((item): item is ProjectMemberUserOption => Boolean(item)),
+        );
+      })
+      .catch((error: unknown) =>
+        notifyError(error instanceof Error ? error.message : '可选成员加载失败'),
+      );
+  }, [executeHostCommand, notifyError, pluginContext.backend?.topUnit, projectMembers]);
+
+  const handleAddProjectMember = React.useCallback(async () => {
+    if (!applicationId || !selectedProjectMemberUserCode) return;
+    setProjectMembersSubmitting(true);
+    try {
+      await executeHostCommand(PROJECT_MEMBER_COMMAND_IDS.addMember, {
+        applicationId,
+        userCode: selectedProjectMemberUserCode,
+        roleCode: 'developer',
+      });
+      setSelectedProjectMemberUserCode(undefined);
+      notifySuccess('添加成功');
+      await loadProjectMembers();
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '添加失败');
+    } finally {
+      setProjectMembersSubmitting(false);
+    }
+  }, [
+    applicationId,
+    executeHostCommand,
+    loadProjectMembers,
+    notifyError,
+    notifySuccess,
+    selectedProjectMemberUserCode,
+  ]);
+
+  const handleRemoveProjectMember = React.useCallback(
+    async (userCode: string) => {
+      if (!applicationId) return;
+      setProjectMembersSubmitting(true);
+      try {
+        await executeHostCommand(PROJECT_MEMBER_COMMAND_IDS.removeMember, { applicationId, userCode });
+        notifySuccess('移除成功');
+        await loadProjectMembers();
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '移除失败');
+      } finally {
+        setProjectMembersSubmitting(false);
+      }
+    },
+    [applicationId, executeHostCommand, loadProjectMembers, notifyError, notifySuccess],
   );
 
   const loadSettings = React.useCallback(
@@ -668,25 +815,107 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   if (!applicationId) {
     return (
       <div className="settings-workbench">
-        <main className="settings-workbench__body" aria-label="应用设置">
-          <Empty description="缺少应用上下文" />
-        </main>
+        <Empty description="缺少应用上下文" />
       </div>
     );
   }
 
   return (
-    <div className="settings-workbench">
-      <main className="settings-workbench__body" aria-label="应用设置">
-        <Spin spinning={loading}>
-          <Form
-            form={form}
-            className="settings-basic-form"
-            disabled={working}
-            initialValues={DEFAULT_FORM_VALUES}
-            labelCol={{ span: 6 }}
-            wrapperCol={{ flex: 'auto' }}
+    <ResizableSplitPane
+      className="settings-workbench"
+      defaultLeftWidth={320}
+      minLeftWidth={260}
+      minRightWidth={560}
+      resizerLabel="调整项目组员和设置项区域宽度"
+    >
+      <aside className="settings-members-pane">
+        <header className="settings-members-pane__header">
+          <h2 className="settings-section-title">
+            <UsersRound size={18} color="#1668dc" />
+            <span>项目组员</span>
+          </h2>
+        </header>
+        <div className="settings-members-pane__toolbar">
+          <Select
+            allowClear
+            showSearch
+            placeholder="选择成员"
+            value={selectedProjectMemberUserCode}
+            options={projectMemberUserOptions}
+            optionFilterProp="label"
+            onChange={setSelectedProjectMemberUserCode}
+          />
+          <Button
+            type="primary"
+            loading={projectMembersSubmitting}
+            disabled={!selectedProjectMemberUserCode}
+            onClick={() => void handleAddProjectMember()}
           >
+            添加
+          </Button>
+        </div>
+        {projectMembersLoading ? (
+          <div className="settings-members-pane__loading">
+            <Spin />
+          </div>
+        ) : projectMembers.length === 0 ? (
+          <Empty description="暂无项目组员" />
+        ) : (
+          <div className="settings-members-pane__list">
+            {projectMembers.map((member, index) => {
+              const name = member.userName.trim() || member.userCode;
+              const isManager = member.roleCode.toLowerCase() === 'manager';
+              return (
+                <div className="settings-members-pane__item" key={member.userCode}>
+                  <div className="settings-members-pane__member">
+                    <Avatar
+                      className={
+                        index % 2
+                          ? 'settings-members-pane__avatar settings-members-pane__avatar--teal'
+                          : 'settings-members-pane__avatar'
+                      }
+                      size={30}
+                    >
+                      {name.slice(0, 1)}
+                    </Avatar>
+                    <div>
+                      <div className="settings-members-pane__name">
+                        {name} {member.roleCode ? <Tag>{member.roleCode}</Tag> : null}
+                      </div>
+                      <div className="settings-members-pane__description">
+                        {member.authDesc.trim() || member.userCode}
+                      </div>
+                    </div>
+                  </div>
+                  {isManager ? (
+                    <Tag color="gold">管理员</Tag>
+                  ) : (
+                    <Tooltip title="移除成员">
+                      <Popconfirm
+                        title={`确认移除成员 ${name} 吗？`}
+                        okText="移除"
+                        cancelText="取消"
+                        okButtonProps={{ danger: true, loading: projectMembersSubmitting }}
+                        onConfirm={() => handleRemoveProjectMember(member.userCode)}
+                      >
+                        <Button type="text" size="small" danger icon={<X size={13} />} />
+                      </Popconfirm>
+                    </Tooltip>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </aside>
+      <Form
+        form={form}
+        className="settings-basic-form"
+        disabled={working}
+        initialValues={DEFAULT_FORM_VALUES}
+        labelCol={{ span: 6 }}
+        wrapperCol={{ flex: 'auto' }}
+      >
             <div className="settings-basic-form__header">
               <h2 className="settings-section-title">
                 <Info size={18} color="#1668dc" />
@@ -696,7 +925,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 <Button
                   type="primary"
                   className="settings-save-button"
-                  loading={saving}
+                  loading={saving || loading}
                   onClick={() => void handleSave()}
                 >
                   <Save size={14} />
@@ -705,8 +934,8 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 <Button
                   danger
                   className="settings-save-button"
-                  loading={working}
-                  disabled={working}
+                  loading={working || loading}
+                  disabled={working || loading}
                   onClick={() => void handleDelete()}
                 >
                   <Trash2 size={14} />
@@ -844,9 +1073,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 </div>
               </section>
             </div>
-          </Form>
-        </Spin>
-      </main>
-    </div>
+      </Form>
+    </ResizableSplitPane>
   );
 }
