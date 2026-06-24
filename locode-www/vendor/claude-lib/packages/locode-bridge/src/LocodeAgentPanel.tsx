@@ -45,7 +45,23 @@ import {
   type WebUiEvent,
 } from '@local/claude-code-agent-web-ui';
 import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web';
-import { LocodeArtifactService } from '@local/claude-code-agent-locode-mcp';
+import {
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_FILE_READ_TOOL_NAME,
+  LOCODE_FILE_SEARCH_TOOL_NAME,
+  LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+  LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
+  LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LocodeArtifactService,
+} from '@local/claude-code-agent-locode-mcp';
 import {
   createLocodeWorkspaceAdapter,
   type LocodeWorkspaceAdapter,
@@ -99,7 +115,10 @@ const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
 const DATABASE_METADATA_TOOL_PROMPT_HINT =
-  `dbMetadataTools: use ${LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME} for new ER draft tables, ` +
+  `dbMetadataTools: use ${LOCODE_DB_LIST_RESOURCES_TOOL_NAME} and ` +
+  `${LOCODE_DB_READ_CONTEXT_TOOL_NAME} before generating APIs/pages that depend on tables, ` +
+  `${LOCODE_DB_READ_TABLE_DATA_TOOL_NAME} only for small sample validation, ` +
+  `${LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME} for new ER draft tables, ` +
   `${LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME} to save draft columns, ` +
   `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} before publishing SQL, ` +
   `${LOCODE_DB_PUBLISH_TABLE_TOOL_NAME} to publish confirmed drafts, and ` +
@@ -109,16 +128,21 @@ const MENU_SYNC_TOOL_PROMPT_HINT =
   `menu changes and ${LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME} to sync ModuleInfo/RolePower; ` +
   'do not write a .menu.json file for live backend menus';
 const DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT =
-  `dbMetadataTools: design mode may read hidden DB context and use ` +
+  `dbMetadataTools: design mode may read hidden DB context, use ` +
+  `${LOCODE_DB_LIST_RESOURCES_TOOL_NAME}/${LOCODE_DB_READ_CONTEXT_TOOL_NAME}, and use ` +
   `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} for SQL preview only; do not sync metadata, ` +
-  'create drafts, save draft columns, or publish tables';
+  'read table data samples, create drafts, save draft columns, or publish tables';
 const DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT =
   `menuContextTools: design mode may use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} to read live ` +
   'menu context only; do not sync generated menus or write backend menu resources';
 const LOCODE_ARTIFACT_TOOL_PROMPT_HINT =
-  'artifactTools: use mcp__locode_context__get, mcp__locode_file__read, ' +
-  'mcp__locode_artifact__validate, mcp__locode_artifact__stage, and only after confirmation ' +
-  'mcp__locode_artifact__commit for page/api/flow backend drafts';
+  `artifactTools: use ${LOCODE_CONTEXT_GET_TOOL_NAME}, ${LOCODE_FILE_SEARCH_TOOL_NAME}, and ` +
+  `${LOCODE_FILE_READ_TOOL_NAME} to inspect existing page/api/flow drafts; use ` +
+  `${LOCODE_ARTIFACT_VALIDATE_TOOL_NAME} and ${LOCODE_ARTIFACT_DIFF_TOOL_NAME} before ` +
+  `${LOCODE_ARTIFACT_STAGE_TOOL_NAME}; only after confirmation use ${LOCODE_ARTIFACT_COMMIT_TOOL_NAME}; ` +
+  `use ${LOCODE_GATEWAY_RUN_TOOL_NAME} for confirmed Gateway runtime validation, and ` +
+  `${LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME}/${LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME}/` +
+  `${LOCODE_FLOW_LIST_LOGS_TOOL_NAME} for workflow diagnosis`;
 const DEFAULT_CHAT_MODE: LocodeChatMode = 'assistant';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';

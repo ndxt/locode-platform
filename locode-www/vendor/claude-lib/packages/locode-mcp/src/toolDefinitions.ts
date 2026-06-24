@@ -1,8 +1,17 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
+export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
+export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
+export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
+export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
 export const LOCODE_ARTIFACT_COMMIT_TOOL_NAME = 'mcp__locode_artifact__commit';
+export const LOCODE_GATEWAY_RUN_TOOL_NAME = 'mcp__locode_gateway__run';
+export const LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME = 'mcp__locode_flow__list_instances';
+export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_instance_graph';
+export const LOCODE_FLOW_LIST_LOGS_TOOL_NAME = 'mcp__locode_flow__list_logs';
 export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
 export const LOCODE_MENU_VALIDATE_TOOL_NAME = 'mcp__locode_menu__validate';
 export const LOCODE_MENU_STAGE_TOOL_NAME = 'mcp__locode_menu__stage';
@@ -28,6 +37,42 @@ export const LOCODE_ARTIFACT_TOOLS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+    description:
+      'List Locode database resources bound to the current application and referenceable database resources for metadata-aware generation.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+    description:
+      'Read database ER metadata context for the current application, optionally focused on one table by resourceId, tableId, tableName, or tableKey.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+    description:
+      'Read a small page of backend table data by tableId for validation, preview data checks, or sample-driven API/page generation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tableId: { type: 'string' },
+        pageNo: { type: 'number' },
+        pageSize: { type: 'number' },
+      },
+      required: ['tableId'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: LOCODE_FILE_READ_TOOL_NAME,
     description: 'Read a Locode page/api/flow draft as editor JSON by fileId or path.',
     inputSchema: {
@@ -39,6 +84,26 @@ export const LOCODE_ARTIFACT_TOOLS = [
       },
       additionalProperties: false,
     },
+  },
+  {
+    name: LOCODE_FILE_SEARCH_TOOL_NAME,
+    description:
+      'Search Locode page/api/flow drafts by id, name, path, route, module id, or file type before reading a specific file.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        limit: { type: 'number' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+    description:
+      'Diff generated Locode page/api/flow JSON against existing backend drafts without writing data.',
+    inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
@@ -61,6 +126,55 @@ export const LOCODE_ARTIFACT_TOOLS = [
         stageId: { type: 'string' },
       },
       required: ['stageId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_GATEWAY_RUN_TOOL_NAME,
+    description:
+      'Run a published Locode Gateway API draft through /dde/run/{fileId} for representative request/response validation. In app runtime this asks for user confirmation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        method: { enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        query: { type: 'object' },
+        body: {},
+      },
+      required: ['fileId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+    description:
+      'List workflow runtime instances from /flow/manager with optional backend query filters.',
+    inputSchema: { type: 'object', additionalProperties: true },
+  },
+  {
+    name: LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+    description:
+      'Read one workflow instance detail, graph, and node runtime information by flowInstId.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flowInstId: { type: 'string' },
+      },
+      required: ['flowInstId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
+    description: 'Read workflow runtime logs, warnings, node logs, or user logs for diagnosis.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { enum: ['logs', 'warnings', 'node', 'user'] },
+        flowInstId: { type: 'string' },
+        nodeInstId: { type: 'string' },
+        userCode: { type: 'string' },
+      },
       additionalProperties: false,
     },
   },
@@ -131,6 +245,8 @@ export const LOCODE_ARTIFACT_TOOLS = [
   description: string;
   inputSchema: ToolInputSchema;
 }>;
+
+export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
 
 function artifactBatchInputSchema(): ToolInputSchema {
   return {

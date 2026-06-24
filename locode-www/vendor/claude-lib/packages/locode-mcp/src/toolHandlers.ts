@@ -1,15 +1,24 @@
 import type { LocodeArtifactService } from './artifactService.js';
 import type { LocodeArtifactInput, LocodeFileOperation, LocodeMenuOperation } from './types.js';
 import {
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
   LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
+  LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+  LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
+  LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
@@ -23,6 +32,27 @@ export async function executeLocodeArtifactTool(
   input: unknown,
 ): Promise<unknown> {
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
+  if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
+  if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readDatabaseContext({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+    });
+  }
+  if (name === LOCODE_DB_READ_TABLE_DATA_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.tableId !== 'string' || !parsed.tableId.trim()) {
+      throw new Error('tableId is required.');
+    }
+    return await service.readDatabaseTableData({
+      tableId: parsed.tableId.trim(),
+      ...(typeof parsed.pageNo === 'number' ? { pageNo: parsed.pageNo } : {}),
+      ...(typeof parsed.pageSize === 'number' ? { pageSize: parsed.pageSize } : {}),
+    });
+  }
   if (name === LOCODE_FILE_READ_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     return await service.readFile({
@@ -30,6 +60,17 @@ export async function executeLocodeArtifactTool(
       path: typeof parsed.path === 'string' ? parsed.path : undefined,
       fileType: isArtifactType(parsed.fileType) ? parsed.fileType : undefined,
     });
+  }
+  if (name === LOCODE_FILE_SEARCH_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.searchFiles({
+      ...(typeof parsed.query === 'string' ? { query: parsed.query } : {}),
+      ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
+      ...(typeof parsed.limit === 'number' ? { limit: parsed.limit } : {}),
+    });
+  }
+  if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {
+    return await service.diffArtifacts({ artifacts: readArtifacts(input) });
   }
   if (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME) {
     return service.validateArtifacts(readArtifacts(input));
@@ -43,6 +84,37 @@ export async function executeLocodeArtifactTool(
       throw new Error('stageId is required.');
     }
     return await service.commitStage(parsed.stageId.trim());
+  }
+  if (name === LOCODE_GATEWAY_RUN_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
+      throw new Error('fileId is required.');
+    }
+    return await service.runGateway({
+      fileId: parsed.fileId.trim(),
+      ...(typeof parsed.method === 'string' ? { method: parsed.method } : {}),
+      ...(isRecord(parsed.query) ? { query: parsed.query } : {}),
+      ...(Object.prototype.hasOwnProperty.call(parsed, 'body') ? { body: parsed.body } : {}),
+    });
+  }
+  if (name === LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME) {
+    return await service.listFlowInstances(isRecord(input) ? input : {});
+  }
+  if (name === LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.flowInstId !== 'string' || !parsed.flowInstId.trim()) {
+      throw new Error('flowInstId is required.');
+    }
+    return await service.getFlowInstanceGraph({ flowInstId: parsed.flowInstId.trim() });
+  }
+  if (name === LOCODE_FLOW_LIST_LOGS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.listFlowLogs({
+      ...(isFlowLogKind(parsed.kind) ? { kind: parsed.kind } : {}),
+      ...(typeof parsed.flowInstId === 'string' ? { flowInstId: parsed.flowInstId } : {}),
+      ...(typeof parsed.nodeInstId === 'string' ? { nodeInstId: parsed.nodeInstId } : {}),
+      ...(typeof parsed.userCode === 'string' ? { userCode: parsed.userCode } : {}),
+    });
   }
   if (name === LOCODE_MENU_LIST_TOOL_NAME) return await service.listMenus();
   if (name === LOCODE_MENU_VALIDATE_TOOL_NAME) {
@@ -90,6 +162,10 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
 
 function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {
   return value === 'page' || value === 'mobile' || value === 'api' || value === 'flow';
+}
+
+function isFlowLogKind(value: unknown): value is 'logs' | 'warnings' | 'node' | 'user' {
+  return value === 'logs' || value === 'warnings' || value === 'node' || value === 'user';
 }
 
 function readMenuOperations(input: unknown): LocodeMenuOperation[] {

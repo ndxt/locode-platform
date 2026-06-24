@@ -1,9 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
+  LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
+  LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
+  LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+  LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
+  LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LocodeArtifactService,
@@ -34,6 +43,15 @@ test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', asyn
 
 test('Locode MCP tool list includes menu management tools', () => {
   const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
+  assert.equal(toolNames.includes('mcp__locode_db__list_resources'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__read_context'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__read_table_data'), true);
+  assert.equal(toolNames.includes('mcp__locode_file__search'), true);
+  assert.equal(toolNames.includes('mcp__locode_artifact__diff'), true);
+  assert.equal(toolNames.includes('mcp__locode_gateway__run'), true);
+  assert.equal(toolNames.includes('mcp__locode_flow__list_instances'), true);
+  assert.equal(toolNames.includes('mcp__locode_flow__get_instance_graph'), true);
+  assert.equal(toolNames.includes('mcp__locode_flow__list_logs'), true);
   assert.equal(toolNames.includes('mcp__locode_menu__list'), true);
   assert.equal(toolNames.includes('mcp__locode_menu__validate'), true);
   assert.equal(toolNames.includes('mcp__locode_menu__stage'), true);
@@ -42,6 +60,270 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('mcp__locode_file_operation__validate'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__stage'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__commit'), true);
+});
+
+test('Locode database tools list resources, read metadata context, and sample rows', async () => {
+  const requests: Array<{ method: string; pathname: string; search: string }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    requests.push({ method, pathname: parsed.pathname, search: parsed.search });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db1', serviceName: '业务库', asDefault: 'T' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/service')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db2', serviceName: '备用库' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/tables/db1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [{ tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' }],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/table/table1')) {
+      return jsonResponse({
+        code: 0,
+        data: { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/columns/table1')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ columnName: 'CERT_NO', propertyName: 'certNo' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/data/table1/list')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ certNo: 'ORD0001' }], pageDesc: { totalRows: 1 } },
+      });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const resources = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+    {},
+  )) as Awaited<ReturnType<LocodeArtifactService['listDatabaseResources']>>;
+  assert.equal(resources.defaultResource?.serviceId, 'db1');
+  assert.equal(resources.referenceableResources[0]?.serviceId, 'db2');
+
+  const context = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_CONTEXT_TOOL_NAME, {
+    tableName: 'cert_apply',
+  })) as Awaited<ReturnType<LocodeArtifactService['readDatabaseContext']>>;
+  assert.equal(context.context.resourceId, 'db1');
+  assert.equal(context.tableContext?.tableId, 'table1');
+  assert.equal(context.tableContext?.columns[0]?.propertyName, 'certNo');
+  assert.deepEqual(context.issues, []);
+
+  const rows = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_TABLE_DATA_TOOL_NAME, {
+    tableId: 'table1',
+    pageSize: 5,
+  })) as Awaited<ReturnType<LocodeArtifactService['readDatabaseTableData']>>;
+  assert.deepEqual(rows.rows, [{ certNo: 'ORD0001' }]);
+  assert.equal(rows.total, 1);
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.pathname.endsWith('/res/data/table1/list') && request.search.includes('pageSize=5'),
+    ),
+    true,
+  );
+});
+
+test('Locode file search, artifact diff, and Gateway run tools use backend drafts', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const existingApiDoc = { ...apiDoc, id: 'api1', name: '接口一' };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '接口模块' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/mod1')) {
+      return jsonResponse({ code: 0, data: [{ pageId: 'page1', pageName: '页面一' }] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/mod1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ optApiId: 'api1', optName: '接口一', routeUrl: '/api/one' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/flow/define/module/mod1/map')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api1',
+          optName: '接口一',
+          routeUrl: '/api/one',
+          schemaProps: { gatewayEditorDocument: existingApiDoc },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/run/api1')) {
+      return jsonResponse({ code: 0, data: { success: true, body } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const search = (await executeLocodeArtifactTool(service, LOCODE_FILE_SEARCH_TOOL_NAME, {
+    query: '接口',
+    fileType: 'api',
+  })) as Awaited<ReturnType<LocodeArtifactService['searchFiles']>>;
+  assert.equal(search.total, 1);
+  assert.equal(search.results[0]?.fileId, 'api1');
+
+  const diff = (await executeLocodeArtifactTool(service, LOCODE_ARTIFACT_DIFF_TOOL_NAME, {
+    artifacts: [
+      { fileType: 'api', fileId: 'api1', content: { ...existingApiDoc, name: '接口二' } },
+    ],
+  })) as Awaited<ReturnType<LocodeArtifactService['diffArtifacts']>>;
+  assert.equal(diff[0]?.operation, 'update');
+  assert.equal(diff[0]?.changed, true);
+  assert.equal(
+    diff[0]?.changes.some((change) => change.path === '$.name' && change.type === 'changed'),
+    true,
+  );
+
+  const run = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
+    fileId: 'api1',
+    method: 'POST',
+    body: { certNo: 'ORD0001' },
+  })) as Awaited<ReturnType<LocodeArtifactService['runGateway']>>;
+  assert.equal(run.status, 200);
+  assert.deepEqual(run.data, { success: true, body: { certNo: 'ORD0001' } });
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'POST' &&
+        request.pathname.endsWith('/dde/run/api1') &&
+        (request.body as { certNo?: string }).certNo === 'ORD0001',
+    ),
+    true,
+  );
+});
+
+test('Locode flow runtime tools list instances, instance graph, and logs', async () => {
+  const requests: Array<{ method: string; pathname: string; search: string }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    requests.push({ method, pathname: parsed.pathname, search: parsed.search });
+
+    if (parsed.pathname.endsWith('/flow/manager')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [{ flowInstId: 'inst1', flowName: '审批流程' }],
+          pageDesc: { totalRows: 1, pageNo: 2, pageSize: 10 },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/flow/manager/instance/inst1')) {
+      return jsonResponse({ code: 0, data: { flowInstId: 'inst1', status: 'running' } });
+    }
+    if (parsed.pathname.endsWith('/flow/view/flowGraph/inst1')) {
+      return jsonResponse({ code: 0, data: { nodes: [{ id: 'node1' }] } });
+    }
+    if (parsed.pathname.endsWith('/flow/view/nodes/inst1')) {
+      return jsonResponse({ code: 0, data: [{ nodeInstId: 'nodeInst1' }] });
+    }
+    if (parsed.pathname.endsWith('/flow/manager/flowLogs/inst1')) {
+      return jsonResponse({ code: 0, data: { objList: [{ message: 'started' }] } });
+    }
+    if (parsed.pathname.endsWith('/flow/manager/warnings/inst1')) {
+      return jsonResponse({ code: 0, data: [{ message: 'warning' }] });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const instances = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+    { flowStatus: 'running', pageNo: 2 },
+  )) as Awaited<ReturnType<LocodeArtifactService['listFlowInstances']>>;
+  assert.equal(instances.total, 1);
+  assert.equal(instances.rows[0]?.flowInstId, 'inst1');
+  assert.equal(instances.pageNo, 2);
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.pathname.endsWith('/flow/manager') && request.search.includes('flowStatus=running'),
+    ),
+    true,
+  );
+
+  const graph = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+    {
+      flowInstId: 'inst1',
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['getFlowInstanceGraph']>>;
+  assert.equal((graph.instance as { status?: string }).status, 'running');
+  assert.deepEqual(graph.graph, { nodes: [{ id: 'node1' }] });
+  assert.deepEqual(graph.nodes, [{ nodeInstId: 'nodeInst1' }]);
+
+  const logs = (await executeLocodeArtifactTool(service, LOCODE_FLOW_LIST_LOGS_TOOL_NAME, {
+    flowInstId: 'inst1',
+  })) as Awaited<ReturnType<LocodeArtifactService['listFlowLogs']>>;
+  assert.equal(logs.kind, 'logs');
+  assert.equal(logs.logs[0]?.message, 'started');
+
+  const warnings = (await executeLocodeArtifactTool(service, LOCODE_FLOW_LIST_LOGS_TOOL_NAME, {
+    kind: 'warnings',
+    flowInstId: 'inst1',
+  })) as Awaited<ReturnType<LocodeArtifactService['listFlowLogs']>>;
+  assert.equal(warnings.logs[0]?.message, 'warning');
 });
 
 test('Locode menu list normalizes backend module tree', async () => {
@@ -1296,6 +1578,16 @@ const flowDoc = {
     },
   ],
 };
+
+function emptyFileTree(): Record<string, unknown> {
+  return {
+    version: 1,
+    applicationId: 'app1',
+    updatedAt: '2026-06-17T10:00:00.000Z',
+    nodes: [],
+    tombstones: [],
+  };
+}
 
 function jsonResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {

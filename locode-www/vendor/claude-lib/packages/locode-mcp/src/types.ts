@@ -206,3 +206,154 @@ export interface LocodeFileOperationCommitResult {
   stageId: string;
   committed: LocodeFileOperationPreview[];
 }
+
+export interface LocodeFileSearchInput {
+  query?: string;
+  fileType?: LocodeArtifactType;
+  limit?: number;
+}
+
+export interface LocodeFileSearchResult {
+  query?: string;
+  fileType?: LocodeArtifactType;
+  total: number;
+  results: LocodeArtifactRef[];
+}
+
+export interface LocodeArtifactDiffInput {
+  artifacts: LocodeArtifactInput[];
+}
+
+export interface LocodeArtifactDiffChange {
+  path: string;
+  type: 'added' | 'removed' | 'changed';
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface LocodeArtifactDiffResult {
+  artifactIndex: number;
+  fileType: LocodeArtifactType;
+  fileId?: string;
+  name?: string;
+  path?: string;
+  operation: 'create' | 'update' | 'unknown';
+  changed: boolean;
+  changes: LocodeArtifactDiffChange[];
+}
+
+export interface LocodeDatabaseResourceSummary {
+  serviceId: string;
+  serviceName?: string;
+  dbtype?: string;
+  serviceUrl?: string;
+  serviceDesc?: string;
+  asDefault?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseTableOption {
+  tableId: string;
+  tableName: string;
+  tableLabelName?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseResourceListResult {
+  application: LocodeApplicationInfo;
+  boundResources: LocodeDatabaseResourceSummary[];
+  referenceableResources: LocodeDatabaseResourceSummary[];
+  defaultResource?: LocodeDatabaseResourceSummary;
+}
+
+export interface LocodeDatabaseReadContextInput {
+  resourceId?: string;
+  tableId?: string;
+  tableName?: string;
+  tableKey?: string;
+}
+
+export interface LocodeDatabaseReadContextResult {
+  resource: LocodeDatabaseResourceSummary;
+  context: {
+    type: 'database-er-ai-context';
+    version: 1;
+    resourceId: string;
+    resourceName?: string;
+    tables: LocodeDatabaseTableOption[];
+  };
+  tableContext?: {
+    type: 'database-er-ai-table-context';
+    version: 1;
+    tableId: string;
+    tableName: string;
+    tableLabelName?: string;
+    columns: Record<string, unknown>[];
+    rawTable: Record<string, unknown>;
+  };
+  issues: string[];
+}
+
+export interface LocodeDatabaseReadTableDataInput {
+  tableId: string;
+  pageNo?: number;
+  pageSize?: number;
+}
+
+export interface LocodeDatabaseReadTableDataResult {
+  tableId: string;
+  rows: Record<string, unknown>[];
+  pageNo: number;
+  pageSize: number;
+  total?: number;
+}
+
+export interface LocodeGatewayRunInput {
+  fileId: string;
+  method?: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+
+export interface LocodeGatewayRunResult {
+  fileId: string;
+  method: string;
+  status: number;
+  data: unknown;
+  duration: number;
+  error?: unknown;
+}
+
+export interface LocodeFlowListInstancesInput {
+  [key: string]: unknown;
+}
+
+export interface LocodeFlowListInstancesResult {
+  rows: Record<string, unknown>[];
+  total: number;
+  pageNo?: number;
+  pageSize?: number;
+}
+
+export interface LocodeFlowGetInstanceGraphInput {
+  flowInstId: string;
+}
+
+export interface LocodeFlowGetInstanceGraphResult {
+  flowInstId: string;
+  instance?: unknown;
+  graph: unknown;
+  nodes?: unknown;
+}
+
+export interface LocodeFlowListLogsInput {
+  kind?: 'logs' | 'warnings' | 'node' | 'user';
+  flowInstId?: string;
+  nodeInstId?: string;
+  userCode?: string;
+}
+
+export interface LocodeFlowListLogsResult {
+  kind: 'logs' | 'warnings' | 'node' | 'user';
+  logs: Record<string, unknown>[];
+}
