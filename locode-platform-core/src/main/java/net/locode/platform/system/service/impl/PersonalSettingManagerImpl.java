@@ -184,6 +184,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
             //刷新缓存
             CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
             CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
+            SecurityMetadata.evictUserPowerInfo(userUnit.getUserCode());
         } else {
             existApply.setApplyState("R");
             tenantMemberApplyDao.updateObject(existApply);
@@ -221,6 +222,8 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         userUnitDao.deleteUserUnitByUser(topUnit, userInfo.getUserCode());
         workGroupDao.deleteUserFromTenant(topUnit, userInfo.getUserCode());
         userRoleDao.deleteUserRoleByUserCode(topUnit, userInfo.getUserCode());
+        CodeRepositoryCache.evictCache("UserInfo", topUnit);
+        CodeRepositoryCache.evictCache("UserUnit", topUnit);
         SecurityMetadata.evictUserPowerInfo(userInfo.getUserCode());
     }
 

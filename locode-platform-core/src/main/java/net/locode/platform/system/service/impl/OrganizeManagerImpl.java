@@ -320,6 +320,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
         //刷新缓存
         CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
         CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
+        SecurityMetadata.evictUserPowerInfo(userUnit.getUserCode());
     }
 
     @Override
