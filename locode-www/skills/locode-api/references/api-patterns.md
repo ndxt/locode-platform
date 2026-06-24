@@ -131,7 +131,10 @@ express.
 - Gateway context roots belong in `queryParams` values, not SQL text. For example map
   `queryParams.userName` to `${__request_params.userName}`, then write `[:(like)userName| ...]` or
   `:userName` in SQL.
-- Default `isAppendRequestParams` to `false`; bind required params explicitly.
+- For simple GET/DELETE SQL lookups where named SQL params exactly match URL params, set
+  `isAppendRequestParams: true` and omit duplicate same-name `queryParams`; this lets URL params
+  feed the SQL binding map directly. Use explicit `queryParams` with `isAppendRequestParams: false`
+  when params need renaming, defaults, derived expressions, or POST/PUT body extraction.
 - For paged SQL list APIs, set `isPaging: true`, `isReturnPageInfo: true`, and include
   `pageNo/pageSize` in `queryParams` because current backend reads paging from the final SQL
   parameter map.
@@ -140,7 +143,9 @@ express.
   `node_sql.fieldName` is valid only when `firstRowAsObject: true`.
 - SQL result fields are consumed as camelCase after backend conversion. Downstream branch
   expressions, `script` nodes, and `sql-run.runParams` should use `stockNum` / `stockId`, not
-  physical names such as `stock_num` / `stock_id`.
+  physical names such as `stock_num` / `stock_id`. For computed one-row results returned directly
+  to pages, quoted Oracle aliases such as `AS "nextCertNumber"` are acceptable to keep the response
+  shape stable without a script node.
 - Use fixed `order by` unless dynamic sorting is backed by an explicit whitelist/mapping before it
   reaches SQL. Do not bind raw request text through `inplace`.
 - `extraFilters` replaces literal `{condition}` with generated filter SQL. Data-scope permission

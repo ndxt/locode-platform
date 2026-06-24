@@ -26,7 +26,7 @@ export const sqlWriteProps: ContractProps = [
   propEntry(
     'data',
     variableProp('数据集', {
-      setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+      setter: typedValueSetter({ valueKinds: ['variable', 'template', 'variable-template'] }),
     }),
   ),
   propEntry('fieldMap', mapTableProp('字段映射', '数据库中的字段', '表达式')),

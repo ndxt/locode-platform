@@ -54,6 +54,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
   must not be forced into the list `objList/pageDesc` response shape.
 - Backend template syntax must not use `{{ ... }}`. Use `variable` values, `=expression`, or
   `${expression}` from `references/value-expressions.md`.
+- A plain `template` string such as `price * quantity` is literal text, not an expression. Use
+  `=price * quantity` for numeric results or `${price * quantity}` only when a string result is
+  intended.
 - Constant values must be stored directly. Do not write `{ "__type__": "constant" }`.
 - Legacy context aliases `request.query` and `request.body` are invalid; use `__request_params`
   and `__request_body`.
@@ -90,12 +93,17 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - SQL query `queryParams` must use raw constants or `template` typed values. A
   `{ "__type__": "variable" }` value is invalid for generated SqlQuery params because the editor
   contract only exposes `constant|template`.
+- Simple GET/DELETE SQL lookups whose named SQL params exactly match URL params should set
+  `isAppendRequestParams: true` and omit duplicate same-name `queryParams`; explicit `queryParams`
+  are for renamed/defaulted/derived values.
 - SQL query `queryParams` must not bind POST/PUT body fields directly from `__request_body`.
   Extract body fields in an upstream script node and bind them with templates such as
   `=node_body.applyId`. `isAppendRequestParams` only appends `__request_params`, not body fields.
 - SQL query result columns should not be aliased to camelCase, such as `goods_id AS goodsId`.
   `Gateway.SqlQuery` automatically converts returned `snake_case` column names to camelCase; when
-  an alias is needed for expressions or duplicate names, use a stable `snake_case` alias.
+  an alias is needed for expressions or duplicate names, use a stable `snake_case` alias. Computed
+  one-row SQL results returned directly to pages may use quoted Oracle camelCase aliases such as
+  `AS "nextCertNumber"`.
 - Branch expressions and downstream `runParams` values should use the converted camelCase key, such
   as `node_query_stock.stockId`. JS `scriptText` helpers that read SQL node result objects should
   tolerate both converted camelCase and raw SQL/Oracle aliases such as `stockNum`, `stock_num`, and

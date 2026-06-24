@@ -41,7 +41,7 @@ export const updateProps: ContractProps = [
     ...variableProp(
       '待更新的数据集。new/update/merge/updateWithVersion 使用对象字段，delete/softDelete 使用主键 Map；都必须使用原始元数据 propertyName，例如 userCode、userName；只有元数据字段名就是 id 时才用 id。不要使用过滤后缀 id_eq / userCode_eq，也不要使用物理列名。删除主键字段应和请求参数同名，例如 userCode -> __request_params.userCode，不要改成 id。',
     ),
-    setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
+    setter: typedValueSetter({ valueKinds: ['variable', 'template', 'variable-template'] }),
     required: true,
   }),
   propEntry(

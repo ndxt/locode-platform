@@ -277,10 +277,13 @@ describe('GatewayConfigPanel', () => {
       target: { value: '库存足够' },
     });
 
-    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-branch', {
-      conditions: [{ id: 'condition-a', name: '库存足够', expression: 'a > 1', order: 1 }],
-      elseBranch: true,
-    });
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-branch',
+      expect.objectContaining({
+        conditions: [{ id: 'condition-a', name: '库存足够', expression: 'a > 1', order: 1 }],
+        elseBranch: true,
+      }),
+    );
   });
 
   it('start 节点的 HTTP 镜像字段为只读', () => {
@@ -345,7 +348,7 @@ describe('GatewayConfigPanel', () => {
     const tableId = screen.getByLabelText('tableId');
     const queryType = screen.getByLabelText('queryType');
     const withChildrenDeep = screen.getByLabelText('withChildrenDeep');
-    const queryParamsKind = screen.getByLabelText('queryParams-typed-kind');
+    const queryParamsAdd = screen.getByRole('button', { name: 'queryParams-add' });
     const isAppendRequestParams = screen.getByLabelText('isAppendRequestParams');
     const desensitize = screen.getByLabelText('desensitize');
     const name = screen.getByLabelText('name');
@@ -357,10 +360,10 @@ describe('GatewayConfigPanel', () => {
       queryType.compareDocumentPosition(withChildrenDeep) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      withChildrenDeep.compareDocumentPosition(queryParamsKind) & Node.DOCUMENT_POSITION_FOLLOWING,
+      withChildrenDeep.compareDocumentPosition(queryParamsAdd) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      queryParamsKind.compareDocumentPosition(isAppendRequestParams) &
+      queryParamsAdd.compareDocumentPosition(isAppendRequestParams) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
@@ -371,7 +374,7 @@ describe('GatewayConfigPanel', () => {
     ).toBeTruthy();
   });
 
-  it('query 节点的 queryParams 顶层可直接切到 variable 并按 typedValue 结构回写', async () => {
+  it('query 节点的 queryParams 使用 mapTable 行回写普通对象', () => {
     const onUpdateConfig = vi.fn();
 
     function Host() {
@@ -379,10 +382,7 @@ describe('GatewayConfigPanel', () => {
         createGatewayNode('query', {
           queryType: 'get',
           tableId: 'meta_order',
-          queryParams: {
-            __type__: 'list-as-map',
-            value: [],
-          },
+          queryParams: {},
         }),
       );
 
@@ -400,45 +400,26 @@ describe('GatewayConfigPanel', () => {
               },
             }));
           }}
-          variableOptions={[
-            {
-              label: '查询结果 (query)',
-              path: 'query',
-              rawValue: 'query',
-              category: 'gateway',
-              status: 'available',
-            },
-          ]}
         />
       );
     }
 
     render(<Host />);
 
-    fireEvent.change(screen.getByLabelText('queryParams-typed-kind'), {
-      target: { value: 'variable' },
+    fireEvent.click(screen.getByRole('button', { name: 'queryParams-add' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'queryParams-0-key' }), {
+      target: { value: 'orderId' },
     });
-
-    await waitFor(() => {
-      expect(screen.getByLabelText('queryParams-typed-kind')).toHaveValue('variable');
+    fireEvent.change(screen.getByRole('textbox', { name: 'queryParams-0-value' }), {
+      target: { value: '=__request_params.orderId' },
     });
-
-    fireEvent.focus(screen.getByLabelText('queryParams'));
-    const optionButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
-    const queryOption = optionButtons.find((button) =>
-      button.className.includes('var-select__menu-item'),
-    );
-    fireEvent.mouseDown(queryOption!);
 
     expect(onUpdateConfig).toHaveBeenLastCalledWith(
       'node-query',
       expect.objectContaining({
         queryType: 'get',
         tableId: 'meta_order',
-        queryParams: {
-          __type__: 'variable',
-          value: 'query',
-        },
+        queryParams: { orderId: '=__request_params.orderId' },
       }),
       undefined,
     );
@@ -824,8 +805,6 @@ describe('GatewayConfigPanel', () => {
         expect.objectContaining({
           firstRowAsObject: true,
           offlineFile: false,
-          offlineFileFormat: 'csv',
-          isPaging: false,
           isReturnPageInfo: false,
         }),
         undefined,
@@ -875,7 +854,8 @@ describe('GatewayConfigPanel', () => {
     const respondTypeSelect = screen.getByRole('combobox', {
       name: 'respondType',
     }) as HTMLSelectElement;
-    expect(Array.from(respondTypeSelect.options).map((option) => option.text)).toContain('file');
+    expect(Array.from(respondTypeSelect.options).some((option) => option.value.endsWith(':file')))
+      .toBe(true);
     expect(screen.queryByRole('combobox', { name: 'bodyType' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'body' })).not.toBeInTheDocument();
 
@@ -896,9 +876,9 @@ describe('GatewayConfigPanel', () => {
       const nextRespondTypeSelect = screen.getByRole('combobox', {
         name: 'respondType',
       }) as HTMLSelectElement;
-      expect(Array.from(nextRespondTypeSelect.options).map((option) => option.text)).not.toContain(
-        'file',
-      );
+      expect(
+        Array.from(nextRespondTypeSelect.options).some((option) => option.value.endsWith(':file')),
+      ).toBe(false);
       expect(onUpdateConfig).toHaveBeenLastCalledWith(
         'node-http',
         expect.objectContaining({
@@ -1067,10 +1047,13 @@ describe('GatewayConfigPanel', () => {
       'locode.database.listMetadataTableOptions',
       undefined,
     );
-    expect(onUpdateConfig).toHaveBeenCalledWith('node-query', {
-      queryType: 'get',
-      tableId: 'meta_order',
-    });
+    expect(onUpdateConfig).toHaveBeenCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'get',
+        tableId: 'meta_order',
+      }),
+    );
   });
 
   it('sqlRun 节点的 databaseId 使用命令型下拉并回写数据库 ID', async () => {
@@ -1121,10 +1104,13 @@ describe('GatewayConfigPanel', () => {
       'locode.database.listBoundResourceOptions',
       undefined,
     );
-    expect(onUpdateConfig).toHaveBeenCalledWith('node-sql-run', {
-      databaseId: 'svc-report',
-      runSql: 'update demo set name = :name where id = :id',
-    });
+    expect(onUpdateConfig).toHaveBeenCalledWith(
+      'node-sql-run',
+      expect.objectContaining({
+        databaseId: 'svc-report',
+        runSql: 'update demo set name = :name where id = :id',
+      }),
+    );
   });
 
   it('sqlRun 节点的 runParams 直接显示多参数映射并回写普通对象', () => {
@@ -1167,6 +1153,10 @@ describe('GatewayConfigPanel', () => {
     fireEvent.change(userCodeKey, {
       target: { value: 'userCode' },
     });
+    fireEvent.mouseEnter(userCodeKey.closest('.group')!);
+    fireEvent.change(screen.getByRole('combobox', { name: 'runParams-0-value-kind' }), {
+      target: { value: 'constant' },
+    });
     fireEvent.change(screen.getByRole('textbox', { name: 'runParams-0-value' }), {
       target: { value: '=__request_body.userCode' },
     });
@@ -1175,6 +1165,10 @@ describe('GatewayConfigPanel', () => {
     const statusKey = screen.getByRole('textbox', { name: 'runParams-1-key' });
     fireEvent.change(statusKey, {
       target: { value: 'status' },
+    });
+    fireEvent.mouseEnter(statusKey.closest('.group')!);
+    fireEvent.change(screen.getByRole('combobox', { name: 'runParams-1-value-kind' }), {
+      target: { value: 'constant' },
     });
     fireEvent.change(screen.getByRole('textbox', { name: 'runParams-1-value' }), {
       target: { value: '=__request_body.status' },

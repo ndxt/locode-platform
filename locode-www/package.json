@@ -6,6 +6,7 @@
   "scripts": {
     "test": "pnpm -r run test",
     "skills:pack": "node scripts/package-skills.mjs",
+    "skills:sync:locode": "node scripts/sync-locode-skills.mjs",
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --write .",

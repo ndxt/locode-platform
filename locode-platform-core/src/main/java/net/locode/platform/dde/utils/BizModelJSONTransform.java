@@ -68,15 +68,15 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
     //这个需要将对象转换为字符串，效率比较低
     @Override
     public Object extractJSONPathValue(String jsonPath) {
-        if(jsonPath.startsWith("$.")){
-            return JSONOpt.extractValueByPath(getTopStackData(), jsonPath);
+        if(jsonPath.length()>2 && jsonPath.charAt(0) =='$' && jsonPath.charAt(1) != '.'){
+            int dotPos = jsonPath.indexOf('.');
+            if (dotPos <= 0) return null;
+            String dataSetName = jsonPath.substring(0, dotPos);
+            Object currentDateSet = this.bizModel.getDataSet(dataSetName);
+            if (currentDateSet == null) return null;
+            return JSONOpt.extractValueByPath(currentDateSet, "$" + jsonPath.substring(dotPos));
         }
-        int dotPos = jsonPath.indexOf('.');
-        if(dotPos<=0) return null;
-        String dataSetName = jsonPath.substring(0, dotPos);
-        Object currentDateSet = this.bizModel.getDataSet(dataSetName);
-        if(currentDateSet == null) return null;
-        return JSONOpt.extractValueByPath(currentDateSet, "$"+jsonPath.substring(dotPos));
+        return JSONOpt.extractValueByPath(getTopStackData(), jsonPath);
     }
 
     @Override

@@ -19,7 +19,7 @@ export const excelOutProps: ContractProps = [
     variableProp('数据集名.变量名', {
       required: true,
       setter: typedValueSetter({
-        valueKinds: ['variable', 'template'],
+        valueKinds: ['variable', 'template', 'variable-template'],
       }),
     }),
   ),

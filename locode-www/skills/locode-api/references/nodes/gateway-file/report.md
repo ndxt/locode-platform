@@ -10,9 +10,9 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 变量， 数据集就用这个
+- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 变量， 数据集就用这个
 - `fileName`: string; setter=typedValue, valueKinds=template|constant - 文书文件名
-- `templateFile`: object; default={"**type**":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable - 模版文件word模版文件.docx
+- `templateFile`: object; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - 模版文件word模版文件.docx
 - `toPdf`: boolean; default=false - true | false 文件是否转换为pdf
 - `pictures`: object; default={}; setter=mapTable, valueKinds=constant|template - 图片MAP
 - `name`: string; default= - 节点名称，用于生成后台节点 name。

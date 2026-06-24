@@ -1,6 +1,6 @@
 ---
 name: locode-api
-description: Creates, reviews, and validates Locode api-gateway JSON files when Codex needs Gateway API documents, nodes, edges, request params, query/detail/save/delete flows, or page callGateway targets.
+description: Creates, reviews, and validates Locode api-gateway JSON files when Codex needs Gateway API documents, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.
 ---
 
 # Locode API
@@ -26,16 +26,20 @@ document ids in model text.
 1. Read `references/api-gateway-schema.md`.
 2. Read `references/value-expressions.md` before writing typed values, templates, variables, or
    context references.
-3. Read `references/api-patterns.md` for operation shape.
-4. Read `references/recipes/index.md`, then only the matching operation recipes.
-5. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
-6. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
-7. Read `references/nodes/index.md`, then only contracts for nodes actually used.
-8. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
-   `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
-   from raw ER files, screenshots, or file-search misses.
-9. Use complete examples only as final comparison anchors.
-10. Validate according to the Environment Rule.
+3. For business data shaping, derived/default fields, payload assembly, or next-code generation,
+   read `references/recipes/data-shaping-define-assignment.md` before considering `script`.
+4. Read `references/expression-templates.md` only when using nested JSON templates, dynamic keys,
+   loop templates, `json-string-template`, `variable-template`, or `list-as-map`.
+5. Read `references/api-patterns.md` for operation shape.
+6. Read `references/recipes/index.md`, then only the matching operation recipes.
+7. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
+8. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
+9. Read `references/nodes/index.md`, then only contracts for nodes actually used.
+10. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
+    `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
+    from raw ER files, screenshots, or file-search misses.
+11. Use complete examples only as final comparison anchors.
+12. Validate according to the Environment Rule.
 
 ## Task Router
 
@@ -46,9 +50,15 @@ document ids in model text.
 - Save/delete through metadata: use `update` node contract and CRUD recipe.
 - SQL list/detail: `sql-query-base.md` plus list/detail recipe.
 - SQL write: `sql-run-base.md` plus update/batch recipe.
+- Business data shaping, derived/default fields, request payload assembly, max-number/next-code
+  generation, property assignment, merge, append, or delete: `data-shaping-define-assignment.md`,
+  `expression-functions.md`, and the `define-data` / `assignment` node contracts.
 - Excel/Word/file download: `excel-download.md` or `word-report-download.md` plus the
   `sql-query`, `excel-out`, `report`, and `end` node contracts.
 - Branch/script: `branch-flow.md`, `expression-functions.md`, or `script-node.md`.
+- Complex/custom expressions: `expression-functions.md` for common Gateway functions; read
+  `references/expression-function-catalog.md` only when a task needs the full function catalog or
+  edge behavior.
 
 ## Hard Rules
 
@@ -73,10 +83,12 @@ document ids in model text.
   metadata-backed tables.
 - Use metadata `propertyName` for public params, body fields, response fields, metadata
   `queryParams`, and `update.data`. Keep physical names only in `.db.json` and raw SQL.
-- SQL query result aliases should stay `snake_case` in SQL, while normal Gateway expressions and
-  `runParams` should use converted camelCase. JS `scriptText` helpers that read SQL node results
-  must tolerate both camelCase and SQL/Oracle forms such as `applyId`, `apply_id`, and `APPLY_ID`
-  because script nodes may receive Java Map objects before conversion is visible.
+- SQL query result aliases should normally stay `snake_case` in SQL, while normal Gateway
+  expressions and `runParams` should use converted camelCase. For computed single-row SQL results
+  returned directly to pages, quoted Oracle camelCase aliases such as `AS "nextCertNumber"` are
+  allowed. JS `scriptText` helpers that read SQL node results must tolerate both camelCase and
+  SQL/Oracle forms such as `applyId`, `apply_id`, and `APPLY_ID` because script nodes may receive
+  Java Map objects before conversion is visible.
 - Backend context roots are fixed: GET/DELETE read `__request_params`; POST/PUT object payloads
   read `__request_body`; POST/PUT file payloads read `__request_file`.
 - `sql-query.config.queryParams` uses raw constants or `template` typed values only. Do not use
@@ -86,6 +98,11 @@ document ids in model text.
   params with templates such as `{ "__type__": "template", "value": "=node_body.applyId" }`.
   Do not bind `sql-query.queryParams` directly to `__request_body`, and do not rely on
   `isAppendRequestParams` for body fields because it only appends `__request_params`.
+- For simple GET/DELETE `sql-query` lookups where SQL named params exactly match URL request
+  params, prefer `isAppendRequestParams: true` and omit duplicate same-name `queryParams`. Do not
+  add an empty/constant `queryParams.blankCertType` over the incoming request value. When SQL
+  bindings are unclear, pass `__debugSql=true` to print merged/translated params in backend
+  error-level logs.
 - Backend session roots are fixed: `DoApiController` stores the current `UserInfo` Java object in
   `__session_user` and `LoginInfo` in `__session_login`. The current user's display name is
   `UserInfo.userName` / Java getter `getUserName()`. Typed values may use
@@ -98,7 +115,11 @@ document ids in model text.
 - Except for `branch`, a node has at most one outgoing edge. Chain normal multi-step Gateway APIs
   as `A -> B -> C`; do not fan out from a normal node and merge later.
 - Do not connect multiple edges to the same `target + targetHandle`. If a node needs combined
-  input, merge or build the data in an upstream `script` node, then connect one edge to that input.
+  input, merge or build the data in an upstream data-shaping node or `script` node, then connect one
+  edge to that input.
+- Prefer `define-data` and `assignment` for deterministic business data shaping. Do not add a
+  `script` node just to set defaults, copy request fields, merge payload fields, assign
+  `nextValue(...)`, append a list item, or delete an object property.
 - Use backend value syntax: variable values are direct expressions such as
   `__request_params.userName`; template values use `=expression` or `${expression}`. Do not
   generate `{{ ... }}`, `request.query`, `request.body`, JavaScript fallback, or JavaScript ternary
@@ -131,6 +152,11 @@ document ids in model text.
 
 - `references/recipes/index.md`: operation recipe selector.
 - `references/nodes/index.md`: Gateway node contract selector.
+- `references/value-expressions.md`: typed values, context roots, and basic expression syntax.
+- `references/expression-templates.md`: advanced JSONTransformer templates and nested value cases.
+- `references/recipes/data-shaping-define-assignment.md`: use `define-data` and `assignment` for
+  derived fields, save payload assembly, max-number/next-code generation, merge, append, and delete.
+- `references/expression-function-catalog.md`: full backend expression function catalog.
 - `references/examples/*.api.json`: compact golden anchors for final comparison only.
 - `references/checklist.md` and `references/validation-rules.md`: final review.
 

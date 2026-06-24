@@ -1,9 +1,18 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  enumOption,
+  enumProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const esWriteProps: ContractProps = [
-  propEntry('databaseId', textProp('ES 数据库资源ID', {
+  propEntry(
+    'databaseId',
+    textProp('ES 数据库资源ID', {
       required: true,
       setter: {
         type: 'commandEnum',
@@ -11,12 +20,15 @@ export const esWriteProps: ContractProps = [
       },
     }),
   ),
-  propEntry('index', textProp('索引名', {
-    required: true,
-    setter: typedValueSetter({
-      valueKinds: ['constant', 'template'],
+  propEntry(
+    'index',
+    textProp('索引名', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
     }),
-  })),
+  ),
   propEntry(
     'optType',
     enumProp(
@@ -33,17 +45,20 @@ export const esWriteProps: ContractProps = [
   propEntry(
     'documentId',
     textProp(
-      '主键字段名，所有操作类型都需要：insert/update/merge时为数据中的主键字段名，delete时为要删除的文档ID', {
+      '主键字段名，所有操作类型都需要：insert/update/merge时为数据中的主键字段名，delete时为要删除的文档ID',
+      {
         required: true,
         setter: typedValueSetter({
           valueKinds: ['constant', 'template'],
         }),
-      })),
+      },
+    ),
+  ),
   propEntry(
     'data',
     variableProp('写入的数据', {
       setter: typedValueSetter({
-        valueKinds: ['variable', 'template'],
+        valueKinds: ['variable', 'template', 'variable-template'],
       }),
       dependsOn: { field: 'optType', op: 'ne', value: 'delete' },
     }),

@@ -31,7 +31,9 @@ export const endProps: ContractProps = [
   propEntry(
     'returnData',
     variableProp('返回数据或数据集引用，resultType 为 data/raw/file/error 时常用', {
-      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template', 'variable', 'variable-template'],
+      }),
     }),
   ),
   propEntry('resultOptions', textProp('兼容旧字段，等同 resultType', { default: '' })),

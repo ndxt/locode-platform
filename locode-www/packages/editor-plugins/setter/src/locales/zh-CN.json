@@ -905,9 +905,16 @@
       "constant": "常量",
       "template": "模板",
       "variable": "变量",
+      "variable-template": "变量模板",
       "json-string": "JSON 字符串",
       "json-string-template": "JSON 模板",
       "list-as-map": "键值映射"
+    },
+    "placeholders": {
+      "template": "=表达式返回原类型，${表达式} 拼接字符串，#JSONPath 取值，@ 转义",
+      "variable-template": "先求值得到模板对象，例如 templateObject",
+      "json-string": "{\"name\":\"Alice\"}",
+      "json-string-template": "{\"name\":\"${userName}\",\"total\":\"=price * quantity\"}"
     },
     "listAsMap": {
       "key": "请求参数名",
