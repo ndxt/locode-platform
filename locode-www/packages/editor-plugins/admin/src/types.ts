@@ -1290,6 +1290,7 @@ export interface AdminSystemUnitPendingRow extends Record<string, unknown> {
   userRank?: string | undefined;
   userRankText?: string | undefined;
   applyState?: string | undefined;
+  applyRemark?: string | undefined;
   raw?: Record<string, unknown> | undefined;
 }
 

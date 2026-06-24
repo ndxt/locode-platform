@@ -332,6 +332,7 @@ function normalizePendingUsers(value: unknown): AdminSystemUserPendingRow[] {
         userRank: pickString(row, 'userRank'),
         userRankText: pickString(row, 'userRankText'),
         applyState: pickString(row, 'applyState'),
+        applyRemark: pickString(row, 'applyRemark'),
         raw: { ...row },
       };
     })
@@ -784,6 +785,8 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       return;
     }
     setRelationTab('userUnits');
+    setEditingUserKey('');
+    setUserDraft(null);
     setUserUnits([]);
     setUserRoles([]);
     setRelationLoading(false);
@@ -1258,7 +1261,12 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const pendingColumns = useMemo<TableColumnsType<AdminSystemUserPendingRow>>(
     () => [
       { title: '用户ID', dataIndex: 'userCode', ellipsis: true, render: (value) => value || '-' },
-      { title: '姓名', dataIndex: 'userName', ellipsis: true, render: (value) => value || '-' },
+      {
+        title: '姓名',
+        dataIndex: 'userName',
+        ellipsis: true,
+        render: (value) => value || '-',
+      },
       { title: '登录名', dataIndex: 'loginName', ellipsis: true, render: (value) => value || '-' },
       { title: '部门', dataIndex: 'unitName', ellipsis: true, render: (value) => value || '-' },
       {
@@ -1270,7 +1278,9 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
         render: (_, row) => {
           if (activeLeft === 'U') {
             return (
-              <Tooltip title="审核加入">
+              <Tooltip
+                title={row.applyRemark ? `申请理由：${row.applyRemark}` : '审核加入'}
+              >
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -2064,7 +2074,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
                     />
                   </Tooltip>
                 </>
-              ) : selectedUser ? (
+              ) : selectedUser && activeLeft === 'O' ? (
                 <Tooltip title="修改用户">
                   <Button
                     size="small"

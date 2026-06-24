@@ -58,6 +58,7 @@ dayjs.extend(customParseFormat);
 dayjs.locale('zh-cn');
 
 const PERSONAL_TENANT_CACHE_TTL_MS = 1500;
+const LOCODE_TENANT_LIST_CHANGED_EVENT = 'locode:tenant-list-changed';
 const personalTenantRowsCache = new Map<
   string,
   { rows: AdminPersonalTenantRow[]; expiresAt: number }
@@ -263,6 +264,11 @@ export function AdminPersonalSettingsView({
   const notifySuccess = useCallback((text: string) => void messageApiRef.current.success(text), []);
   const notifyWarning = useCallback((text: string) => void messageApiRef.current.warning(text), []);
   const notifyError = useCallback((text: string) => void messageApiRef.current.error(text), []);
+  const notifyTenantListChanged = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(LOCODE_TENANT_LIST_CHANGED_EVENT));
+    }
+  }, []);
 
   const refreshProfile = useCallback(async () => {
     const result = await invoke('getProfile');
@@ -616,7 +622,11 @@ export function AdminPersonalSettingsView({
   }, [invoke, joinTenantQuery, notifyError, notifyWarning]);
 
   const applyJoinTenant = useCallback(
-    async (row: AdminPersonalTenantRow, applyRemark?: string): Promise<boolean> => {
+    async (
+      row: AdminPersonalTenantRow,
+      applyRemark?: string,
+      options?: { refreshJoinTenant?: boolean },
+    ): Promise<boolean> => {
       const result = await invoke('applyJoinTenant', {
         topUnit: row.topUnit,
         inviterUserCode: profile.userCode,
@@ -628,8 +638,11 @@ export function AdminPersonalSettingsView({
         return false;
       }
       notifySuccess('申请成功');
-      await openJoinTenant();
+      if (options?.refreshJoinTenant !== false) {
+        await openJoinTenant();
+      }
       await refreshTenants('U');
+      setTenantMode('U');
       return true;
     },
     [invoke, notifyError, notifySuccess, openJoinTenant, profile.userCode, refreshTenants],
@@ -648,7 +661,11 @@ export function AdminPersonalSettingsView({
     const values = await reapplyForm.validateFields();
     setReapplySaving(true);
     try {
-      const applied = await applyJoinTenant(reapplyTenant, String(values.applyRemark ?? '').trim());
+      const applied = await applyJoinTenant(
+        reapplyTenant,
+        String(values.applyRemark ?? '').trim(),
+        { refreshJoinTenant: false },
+      );
       if (applied) {
         setReapplyTenant(null);
         reapplyForm.resetFields();
@@ -865,6 +882,9 @@ export function AdminPersonalSettingsView({
                   <div className="personal-settings-page__tenant-desc">
                     {item.tenantDesc || '-'}
                   </div>
+                  {tenantMode === 'U' && item.applyRemark ? (
+                    <Tag color="gold">申请理由：{item.applyRemark}</Tag>
+                  ) : null}
                   {tenantMode === 'U' && item.applyState === 'R' ? (
                     <Tag color="red">已拒绝：{item.approveRemark || '未填写'}</Tag>
                   ) : null}
@@ -881,6 +901,7 @@ export function AdminPersonalSettingsView({
                               notifySuccess('已退出');
                               await refreshTenants('O');
                               await refreshProfile();
+                              notifyTenantListChanged();
                             } else {
                               notifyError(result.reason ?? '退出失败。');
                             }
@@ -941,6 +962,7 @@ export function AdminPersonalSettingsView({
                                 notifySuccess('已同意');
                                 await refreshTenants('T');
                                 await refreshProfile();
+                                notifyTenantListChanged();
                               } else {
                                 notifyError(result.reason ?? '操作失败。');
                               }
@@ -1382,6 +1404,7 @@ export function AdminPersonalSettingsView({
       <Modal
         title="搜索并申请加入租户"
         open={joinTenantOpen}
+        width={700}
         mask={{ closable: false }}
         centered
         destroyOnHidden
@@ -1421,7 +1444,7 @@ export function AdminPersonalSettingsView({
                 render: (_: unknown, row: AdminPersonalTenantRow) =>
                   row.joined ? (
                     <span className="admin-table__actions">
-                      <Tag color="blue">已加入</Tag>
+                      <Tag color="green">已加入</Tag>
                     </span>
                   ) : row.applied ? (
                     <Tag color="green">已申请</Tag>

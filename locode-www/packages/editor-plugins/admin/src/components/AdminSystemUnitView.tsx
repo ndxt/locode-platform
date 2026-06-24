@@ -2259,19 +2259,12 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       {
         title: '操作',
         key: 'actions',
-        width: 64,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_value, row) => {
           const invited = pendingInviteDisabledCodes.includes(row.userCode);
           return invited ? (
-            <Tooltip title="已邀请">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<Check size={14} />}
-                disabled
-              />
-            </Tooltip>
+            <Tag color="green">已邀请</Tag>
           ) : (
             <Tooltip title="邀请用户">
               <Button
@@ -2359,7 +2352,10 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   );
 
   const relationTabExtraContent = useMemo(() => {
-    if (effectiveRelationTab !== 'unitUsers' || relationTabEditingUnit) {
+    if (
+      (effectiveRelationTab !== 'unitUsers' && effectiveRelationTab !== 'pendingUsers') ||
+      relationTabEditingUnit
+    ) {
       return null;
     }
     return (
@@ -2373,15 +2369,17 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             onClick={openCreatePendingInvite}
           />
         </Tooltip>
-        <Tooltip title="新增机构用户">
-          <Button
-            size="small"
-            className="admin-icon-button"
-            icon={<Plus size={14} />}
-            disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
-            onClick={openCreateUnitUser}
-          />
-        </Tooltip>
+        {effectiveRelationTab === 'unitUsers' ? (
+          <Tooltip title="新增机构用户">
+            <Button
+              size="small"
+              className="admin-icon-button"
+              icon={<Plus size={14} />}
+              disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
+              onClick={openCreateUnitUser}
+            />
+          </Tooltip>
+        ) : null}
       </div>
     );
   }, [

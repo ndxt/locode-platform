@@ -498,7 +498,9 @@
 }
 
 .personal-settings-page__tenant-item .ant-card-body {
-  padding: 14px;
+  padding: 10px;
+  gap: 5px;
+  display: grid;
 }
 
 .personal-settings-page__tenant-title {
@@ -508,14 +510,11 @@
 }
 
 .personal-settings-page__tenant-desc {
-  margin-top: 6px;
-  min-height: 40px;
   color: var(--text-secondary);
   font-size: 13px;
 }
 
 .personal-settings-page__tenant-actions {
-  margin-top: 10px;
   display: flex;
   justify-content: flex-end;
   gap: 8px;

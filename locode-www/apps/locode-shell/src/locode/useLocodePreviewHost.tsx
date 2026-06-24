@@ -653,6 +653,32 @@ export function useLocodePreviewHost({
     notifyWarning,
   ]);
 
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated') {
+      return;
+    }
+    const refreshTenantOptions = () => {
+      void listLocodeUserTenants(locodeClient)
+        .then((result) => {
+          const tenants = result.filter((tenant) => tenant.topUnit !== 'system');
+          setTenantOptions(tenants);
+          setSelectedTopUnit((previous) => {
+            if (previous && tenants.some((tenant) => tenant.topUnit === previous)) {
+              return previous;
+            }
+            return tenants[0]?.topUnit;
+          });
+        })
+        .catch(() => {
+          notifyWarning('租户列表加载失败。');
+        });
+    };
+    window.addEventListener('locode:tenant-list-changed', refreshTenantOptions);
+    return () => {
+      window.removeEventListener('locode:tenant-list-changed', refreshTenantOptions);
+    };
+  }, [auth.state.status, locodeClient, notifyWarning]);
+
   const handleSelectTenant = useCallback(
     async (topUnit: string) => {
       const nextTopUnit = topUnit.trim();
