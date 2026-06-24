@@ -46,6 +46,28 @@
      ```
    - 不建议跳过钩子，必要时可使用：`git commit --no-verify`。
 
+## 同步本地 Locode Skills
+
+仓库内的 `skills/locode*` 是 Locode 相关 Codex skills 的来源。更新这些 skills 后，可以一键同步到本机 Codex skills 目录：
+
+```bash
+pnpm skills:sync:locode
+```
+
+脚本默认从 `skills/` 读取所有 `locode*` 目录，并覆盖同步到：
+
+```text
+C:\Users\zhang\.codex\skills
+```
+
+同步前可先预览将要覆盖的目录：
+
+```bash
+node scripts/sync-locode-skills.mjs --dry-run
+```
+
+同步完成后需要重启 Codex，更新后的 skills 才会被重新发现并自动触发。
+
 ## 创建新包 (Create New Package)
 
 本项目使用 [Plop.js](https://plopjs.com/) 来标准化新包的创建流程。
