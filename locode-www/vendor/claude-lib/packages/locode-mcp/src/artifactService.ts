@@ -15,6 +15,9 @@ import {
   getGatewayRouteUrl,
   type LocodeGatewayDocument,
 } from './gatewayDraft.js';
+import { LocodeDatabaseService } from './databaseService.js';
+import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
+import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
 import {
   mergeLocodePageDraftToSchema,
@@ -35,8 +38,25 @@ import type {
   LocodeFileOperationPreview,
   LocodeFileOperationStageResult,
   LocodeFileOperationValidationResult,
+  LocodeFileSearchInput,
+  LocodeFileSearchResult,
   LocodeFileTreeNode,
   LocodeFileTreeResult,
+  LocodeArtifactDiffInput,
+  LocodeArtifactDiffResult,
+  LocodeDatabaseReadContextInput,
+  LocodeDatabaseReadContextResult,
+  LocodeDatabaseReadTableDataInput,
+  LocodeDatabaseReadTableDataResult,
+  LocodeDatabaseResourceListResult,
+  LocodeFlowGetInstanceGraphInput,
+  LocodeFlowGetInstanceGraphResult,
+  LocodeFlowListInstancesInput,
+  LocodeFlowListInstancesResult,
+  LocodeFlowListLogsInput,
+  LocodeFlowListLogsResult,
+  LocodeGatewayRunInput,
+  LocodeGatewayRunResult,
   LocodeMenuCommitResult,
   LocodeMenuOperation,
   LocodeMenuStageResult,
@@ -155,6 +175,9 @@ export class LocodeArtifactService {
   private readonly stageStore = new Map<string, StagedArtifact[]>();
   private readonly fileOperationStageStore = new Map<string, StagedFileOperationBatch>();
   private readonly menuService: LocodeMenuService;
+  private readonly databaseService: LocodeDatabaseService;
+  private readonly flowRuntimeService: LocodeFlowRuntimeService;
+  private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
@@ -165,6 +188,13 @@ export class LocodeArtifactService {
       applicationId: options.applicationId,
       client: this.client,
     });
+    this.databaseService = new LocodeDatabaseService({
+      applicationId: options.applicationId,
+      client: this.client,
+      getApplicationInfo: () => this.getApplicationInfo(),
+    });
+    this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
+    this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client);
   }
 
   get applicationId(): string {
@@ -413,6 +443,105 @@ export class LocodeArtifactService {
     await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
     this.fileOperationStageStore.delete(stageId);
     return { stageId, committed };
+  }
+
+  async searchFiles(input: LocodeFileSearchInput = {}): Promise<LocodeFileSearchResult> {
+    const context = await this.getContext();
+    const query = normalizeString(input.query)?.toLowerCase();
+    const limit = normalizePositiveLimit(input.limit, 50);
+    const results = context.artifacts.filter((artifact) => {
+      if (input.fileType && artifact.fileType !== input.fileType) return false;
+      if (!query) return true;
+      return [
+        artifact.fileId,
+        artifact.fileType,
+        artifact.name,
+        artifact.path,
+        artifact.routeUrl,
+        artifact.moduleId,
+      ]
+        .filter((value): value is string => Boolean(value))
+        .some((value) => value.toLowerCase().includes(query));
+    });
+    return {
+      ...(query ? { query } : {}),
+      ...(input.fileType ? { fileType: input.fileType } : {}),
+      total: results.length,
+      results: results.slice(0, limit),
+    };
+  }
+
+  async diffArtifacts(input: LocodeArtifactDiffInput): Promise<LocodeArtifactDiffResult[]> {
+    const artifacts = Array.isArray(input.artifacts) ? input.artifacts : [];
+    return await Promise.all(
+      artifacts.map(async (artifact, artifactIndex): Promise<LocodeArtifactDiffResult> => {
+        const base = {
+          artifactIndex,
+          fileType: artifact.fileType,
+          ...(artifact.fileId ? { fileId: artifact.fileId } : {}),
+          ...(artifact.name ? { name: artifact.name } : {}),
+          ...(artifact.path ? { path: artifact.path } : {}),
+        };
+        try {
+          const current = await this.readFile({
+            fileId: artifact.fileId,
+            path: artifact.path,
+            fileType: artifact.fileType,
+          });
+          const changes = diffJson(current.content, artifact.content);
+          return {
+            ...base,
+            operation: 'update',
+            changed: changes.length > 0,
+            changes,
+          };
+        } catch {
+          const changes = diffJson(undefined, artifact.content);
+          return {
+            ...base,
+            operation: artifact.fileId || artifact.path ? 'unknown' : 'create',
+            changed: changes.length > 0,
+            changes,
+          };
+        }
+      }),
+    );
+  }
+
+  async listDatabaseResources(): Promise<LocodeDatabaseResourceListResult> {
+    return await this.databaseService.listResources();
+  }
+
+  async readDatabaseContext(
+    input: LocodeDatabaseReadContextInput = {},
+  ): Promise<LocodeDatabaseReadContextResult> {
+    return await this.databaseService.readContext(input);
+  }
+
+  async readDatabaseTableData(
+    input: LocodeDatabaseReadTableDataInput,
+  ): Promise<LocodeDatabaseReadTableDataResult> {
+    return await this.databaseService.readTableData(input);
+  }
+
+  async runGateway(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
+    return await this.gatewayRuntimeService.run(input);
+  }
+
+  async listFlowInstances(
+    input: LocodeFlowListInstancesInput = {},
+  ): Promise<LocodeFlowListInstancesResult> {
+    return await this.flowRuntimeService.listInstances(input);
+  }
+
+  async getFlowInstanceGraph(
+    input: LocodeFlowGetInstanceGraphInput,
+  ): Promise<LocodeFlowGetInstanceGraphResult> {
+    return await this.flowRuntimeService.getInstanceGraph(input);
+  }
+
+  async listFlowLogs(input: LocodeFlowListLogsInput): Promise<LocodeFlowListLogsResult> {
+    return await this.flowRuntimeService.listLogs(input);
   }
 
   async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {
@@ -1021,6 +1150,54 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
     mcpStatusUrl: normalizeString(env.LOCODE_MCP_STATUS_URL),
     mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE),
   });
+}
+
+function normalizePositiveLimit(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isInteger(parsed) && parsed > 0) return parsed;
+  }
+  return fallback;
+}
+
+function diffJson(
+  before: unknown,
+  after: unknown,
+  path = '$',
+  changes: LocodeArtifactDiffResult['changes'] = [],
+): LocodeArtifactDiffResult['changes'] {
+  if (changes.length >= 200) return changes;
+  if (Object.is(before, after)) return changes;
+  if (isDiffContainer(before) && isDiffContainer(after)) {
+    const beforeRecord = before as Record<string, unknown>;
+    const afterRecord = after as Record<string, unknown>;
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+    for (const key of [...keys].sort()) {
+      if (changes.length >= 200) break;
+      const childPath =
+        Array.isArray(after) || Array.isArray(before) ? `${path}[${key}]` : `${path}.${key}`;
+      if (!Object.prototype.hasOwnProperty.call(beforeRecord, key)) {
+        changes.push({ path: childPath, type: 'added', after: afterRecord[key] });
+      } else if (!Object.prototype.hasOwnProperty.call(afterRecord, key)) {
+        changes.push({ path: childPath, type: 'removed', before: beforeRecord[key] });
+      } else {
+        diffJson(beforeRecord[key], afterRecord[key], childPath, changes);
+      }
+    }
+    return changes;
+  }
+  changes.push({
+    path,
+    type: before === undefined ? 'added' : after === undefined ? 'removed' : 'changed',
+    ...(before !== undefined ? { before } : {}),
+    ...(after !== undefined ? { after } : {}),
+  });
+  return changes;
+}
+
+function isDiffContainer(value: unknown): value is Record<string, unknown> | unknown[] {
+  return value !== null && typeof value === 'object';
 }
 
 function validateArtifactInput(

@@ -1,6 +1,10 @@
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactService } from './artifactService.js';
-import { LOCODE_ARTIFACT_COMMIT_TOOL_NAME, LOCODE_ARTIFACT_TOOLS } from './toolDefinitions.js';
+import {
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_TOOLS,
+  LOCODE_GATEWAY_RUN_TOOL_NAME,
+} from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
 
 export function createLocodeArtifactRuntimeTools(
@@ -12,18 +16,24 @@ export function createLocodeArtifactRuntimeTools(
     (definition): RuntimeTool => ({
       ...definition,
       async *execute(input, context) {
-        if (definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
+        if (
+          definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
+          definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+        ) {
           const permission = yield* context.services.permissionChannel.request({
-            requestId: `locode-artifact-${Date.now()}`,
+            requestId: `locode-${definition.name}-${Date.now()}`,
             toolUseId: context.toolUseId,
             toolName: definition.name,
             input,
-            message: '提交已暂存的 Locode 页面/接口/流程草稿到后台？',
+            message:
+              definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
+                ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
+                : '执行 Locode Gateway API 进行运行时验证？',
             preview: { input },
             agentId: context.agentId,
           });
           if (permission.behavior === 'deny') {
-            return toolError(permission.message ?? 'User rejected Locode artifact commit.', input);
+            return toolError(permission.message ?? `User rejected ${definition.name}.`, input);
           }
         } else {
           yield* noToolEvents();

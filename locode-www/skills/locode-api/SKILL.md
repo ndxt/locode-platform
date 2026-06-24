@@ -23,23 +23,33 @@ document ids in model text.
 
 ## Progressive Workflow
 
-1. Read `references/api-gateway-schema.md`.
-2. Read `references/value-expressions.md` before writing typed values, templates, variables, or
+1. In live backend mode, call `mcp__locode_context__get` first, then use
+   `mcp__locode_file__search` / `mcp__locode_file__read` to inspect related existing
+   page/api/flow drafts before editing or replacing them.
+2. For single-table CRUD or SQL/metadata APIs, use `locode-db` live tools
+   `mcp__locode_db__list_resources` and `mcp__locode_db__read_context` before selecting table ids,
+   fields, or metadata nodes.
+3. Read `references/api-gateway-schema.md`.
+4. Read `references/value-expressions.md` before writing typed values, templates, variables, or
    context references.
-3. For business data shaping, derived/default fields, payload assembly, or next-code generation,
+5. For business data shaping, derived/default fields, payload assembly, or next-code generation,
    read `references/recipes/data-shaping-define-assignment.md` before considering `script`.
-4. Read `references/expression-templates.md` only when using nested JSON templates, dynamic keys,
+6. Read `references/expression-templates.md` only when using nested JSON templates, dynamic keys,
    loop templates, `json-string-template`, `variable-template`, or `list-as-map`.
-5. Read `references/api-patterns.md` for operation shape.
-6. Read `references/recipes/index.md`, then only the matching operation recipes.
-7. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
-8. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
-9. Read `references/nodes/index.md`, then only contracts for nodes actually used.
-10. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
+7. Read `references/api-patterns.md` for operation shape.
+8. Read `references/recipes/index.md`, then only the matching operation recipes.
+9. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
+10. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
+11. Read `references/nodes/index.md`, then only contracts for nodes actually used.
+12. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
     `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
     from raw ER files, screenshots, or file-search misses.
-11. Use complete examples only as final comparison anchors.
-12. Validate according to the Environment Rule.
+13. Before staging or committing backend drafts, call `mcp__locode_artifact__validate` and
+    `mcp__locode_artifact__diff` on the generated API JSON.
+14. After a confirmed commit of an API that can be safely exercised, call
+    `mcp__locode_gateway__run` with a representative request to validate runtime input/output.
+15. Use complete examples only as final comparison anchors.
+16. Validate according to the Environment Rule.
 
 ## Task Router
 
@@ -120,6 +130,9 @@ document ids in model text.
 - Prefer `define-data` and `assignment` for deterministic business data shaping. Do not add a
   `script` node just to set defaults, copy request fields, merge payload fields, assign
   `nextValue(...)`, append a list item, or delete an object property.
+- For next-code generation, query the current max code first, then use `assignment` with
+  `nextValue(maxCode)` or `prevValue(maxCode)` when the value can be numeric, date, or string-code
+  based; the backend function adapts by input type.
 - Use backend value syntax: variable values are direct expressions such as
   `__request_params.userName`; template values use `=expression` or `${expression}`. Do not
   generate `{{ ... }}`, `request.query`, `request.body`, JavaScript fallback, or JavaScript ternary

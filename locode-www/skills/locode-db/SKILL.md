@@ -11,15 +11,21 @@ Keep cross-file coordination in `locode`, page JSON in `locode-page`, and Gatewa
 
 ## Live ER Workflow
 
-1. Resolve the bound database resource before doing DB work. If no bound/referenceable DB resource exists, stop DB metadata work for this turn.
-2. Read `references/metadata-patterns.md`, then read the hidden `database-er-ai-context` index and only the target `database-er-ai-table-context` file.
+1. Resolve database resources with `mcp__locode_db__list_resources` before doing DB work. If no
+   bound/referenceable DB resource exists, stop DB metadata work for this turn.
+2. Read DB metadata with `mcp__locode_db__read_context`; pass `resourceId` when multiple database
+   resources exist, and pass `tableId` / `tableName` / `tableKey` when a target table is known.
+3. Read `references/metadata-patterns.md`, then use the returned `database-er-ai-context` index and
+   only the target `database-er-ai-table-context` content.
    For Page/Gateway/API generation, use runtime `columns`; for ER table-structure design, use `draftColumns` with `metadataColumns` / `physicalColumns` as comparison sources.
-3. For a new business table in live Locode, call `mcp__locode_db__create_draft_table` instead of creating `.db.json`.
-4. For changing an existing table structure, call `mcp__locode_db__save_draft_table_columns`; this saves `/res/table` draft only.
-5. Treat `defaultValue` as a SQL default expression. Use `0` for numeric defaults, `CURRENT_TIMESTAMP` for SQL expressions, and quoted SQL string literals such as `'abc'` for string defaults.
-6. Before creating a real table or applying real DDL, call `mcp__locode_db__preview_publish_table_sql`, show/consider the SQL, then call `mcp__locode_db__publish_table` only after confirmation.
-7. For an existing `physical_only` table that needs metadata nodes, call `mcp__locode_db__sync_metadata`; do not create a local metadata file.
-8. After any create/save/sync/publish tool call, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before continuing.
+4. Use `mcp__locode_db__read_table_data` only when a small page of sample rows is necessary for
+   validation or field-shape confirmation; do not use it as a substitute for metadata.
+5. For a new business table in live Locode, call `mcp__locode_db__create_draft_table` instead of creating `.db.json`.
+6. For changing an existing table structure, call `mcp__locode_db__save_draft_table_columns`; this saves `/res/table` draft only.
+7. Treat `defaultValue` as a SQL default expression. Use `0` for numeric defaults, `CURRENT_TIMESTAMP` for SQL expressions, and quoted SQL string literals such as `'abc'` for string defaults.
+8. Before creating a real table or applying real DDL, call `mcp__locode_db__preview_publish_table_sql`, show/consider the SQL, then call `mcp__locode_db__publish_table` only after confirmation.
+9. For an existing `physical_only` table that needs metadata nodes, call `mcp__locode_db__sync_metadata`; do not create a local metadata file.
+10. After any create/save/sync/publish tool call, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before continuing.
 
 ## Offline `.db.json` Fallback
 
@@ -49,6 +55,8 @@ For offline `.db.json` only, use the declarative tool `skill_locode-db_generate_
 - In live Locode, create/modify metadata by table-structure draft tools, not by local folder or `.db.json` creation.
 - A bound database resource is required before metadata table creation, metadata lookup, table sync, draft save, publish, or Gateway metadata query/update generation.
 - Existing metadata state must come from `database-er-ai-context` plus the target `database-er-ai-table-context`. Do not classify tables from ER raw graph JSON, module `table-design`, old sidecars, screenshots, or missing file-search results.
+- Prefer `mcp__locode_db__read_context` over local file search for metadata lookup; file search can
+  miss hidden DB AI context and is not authoritative for live metadata.
 - `classification: "metadata_backed"` plus `metadataTableId` means Gateway metadata `query` / `update` may use that id.
 - `classification: "physical_only"` means the real table exists but metadata nodes require `mcp__locode_db__sync_metadata` first, or the API must use SQL nodes.
 - In target table context, `columns` / `columnsSource` describe runtime fields usable by Page/Gateway/API work and intentionally prefer metadata, then physical, then draft.
