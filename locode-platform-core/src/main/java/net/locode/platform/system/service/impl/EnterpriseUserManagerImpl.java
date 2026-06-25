@@ -5,8 +5,10 @@ import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Pretreatment;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.system.dao.*;
@@ -133,6 +135,12 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             ctx = new InitialLdapContext(env, null);
             Map<String, UnitInfo> allUnits = synchroniseUnits(ctx, directory, topUnit, now);
             synchroniseUsers(ctx, directory, topUnit, now, allUnits);
+            // 同步完成后统一刷新本租户缓存：批量同步涉及大量用户/机构/角色变更，
+            // 逐条 evict 会重复失效整个租户缓存，故同步结束后统一 evict 一次。
+            CodeRepositoryCache.evictCache("UserInfo", topUnit);
+            CodeRepositoryCache.evictCache("UnitInfo", topUnit);
+            CodeRepositoryCache.evictCache("UserUnit", topUnit);
+            CodeRepositoryCache.evictCache("RoleUser", topUnit);
             return 0;
         } catch (NamingException e) {
             logger.error("同步LDAP用户目录失败: {}", e.getMessage(), e);
@@ -508,6 +516,11 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             userUnit.setUserStation(directory.getDefaultStation());
             userUnitDao.saveNewObject(userUnit);
         }
+        // LDAP 登录按需创建单用户后，刷新本租户缓存及该用户权限缓存
+        CodeRepositoryCache.evictCache("UserInfo", topUnit);
+        CodeRepositoryCache.evictCache("UserUnit", topUnit);
+        CodeRepositoryCache.evictCache("RoleUser", topUnit);
+        SecurityMetadata.evictUserPowerInfo(userInfo.getUserCode());
         return userInfo;
     }
 

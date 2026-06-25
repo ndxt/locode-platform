@@ -2,9 +2,8 @@ package net.locode.platform.dde.engine.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.common.CachedMap;
-import com.centit.support.common.ICachedObject;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.framework.cache.RefreshableCache;
 import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.utils.ApiRouteTree;
 import net.locode.platform.dde.utils.ConstantValue;
@@ -26,10 +25,14 @@ import java.util.List;
 @Transactional(rollbackFor = Exception.class)
 public class RouteMetadataImpl implements RouteMetadata {
     protected static final Logger logger = LoggerFactory.getLogger(RouteMetadataImpl.class);
+    /** 默认刷新周期（秒） */
+    private static final long DEFAULT_FRESH_PERIOD = 900L;
+
     /**
      * 缓存API元数据树 ； applicationId -> apiRouteTree
+     * 模式 B（refreshAfterWrite）：读不阻塞，过期返回旧值 + 后台刷新；配合主动 evict 保证发布即时生效。
      */
-    private final CachedMap<String, ApiRouteTree> optTreeNodeCache;
+    private final RefreshableCache<String, ApiRouteTree> optTreeNodeCache;
 
     @Autowired
     private OptApiInfoDao optApiInfoDao;
@@ -65,8 +68,8 @@ public class RouteMetadataImpl implements RouteMetadata {
     }
 
     public RouteMetadataImpl() {
-        optTreeNodeCache = new CachedMap<>(this::buildMetadataTree,
-            ICachedObject.DEFAULT_REFRESH_PERIOD);
+        optTreeNodeCache = RefreshableCache.refreshing(this::buildMetadataTree,
+            DEFAULT_FRESH_PERIOD, 2 * 3600L, null);
     }
 
     private ApiRouteTree buildMetadataTree(String appId){
@@ -107,9 +110,13 @@ public class RouteMetadataImpl implements RouteMetadata {
         return routeTree;
     }
 
+    /**
+     * 失效指定应用的 API 路由树缓存（下次访问重建）。
+     * @param applicationId 应用ID（缓存按 applicationId 为 key，注意不是 topUnit）
+     */
     @Override
-    public void rebuildMetadataTree(String topUnit){
-        optTreeNodeCache.evictIdentifiedCache(topUnit);
+    public void rebuildMetadataTree(String applicationId){
+        optTreeNodeCache.evictIdentifiedCache(applicationId);
     }
 
     @Override
@@ -138,6 +145,7 @@ public class RouteMetadataImpl implements RouteMetadata {
     public String getPublishedApiId(String topUnit, String url, String method){
         List<String> pieces = parseRouteUrl(url);
         ApiRouteTree routeNode = optTreeNodeCache.getCachedValue(topUnit);
+        if(routeNode == null) return null;
         ApiRouteTree apiNode = routeNode.getChildNode(method);
         for(String piece: pieces){
             if(apiNode==null) return null;

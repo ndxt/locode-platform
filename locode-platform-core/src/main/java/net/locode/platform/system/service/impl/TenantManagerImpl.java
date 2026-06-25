@@ -10,6 +10,7 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
@@ -230,6 +231,10 @@ public class TenantManagerImpl implements TenantManager {
         UnitInfo unitInfo = saveUnitInfoByTenantInfo(tenantInfo);
         saveUserUnitByTenantAndUnit(tenantInfo.getOwnUser(), unitInfo);
         initTenantDictionary(tenantInfo.getTopUnit(), tenantInfo.getOwnUser());
+        // 刷新新建租户的机构与用户机构缓存（鉴权 isTenantUser 走 userUnitsMap、机构查询走 unitInfoRepo）。
+        // 注：内置字典 catalogCode 为 topUnit+suffix（全新 key，缓存中不存在），无需刷 DataDictionary。
+        CodeRepositoryCache.evictCache("UnitInfo", tenantInfo.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", tenantInfo.getTopUnit());
     }
 
     @Override

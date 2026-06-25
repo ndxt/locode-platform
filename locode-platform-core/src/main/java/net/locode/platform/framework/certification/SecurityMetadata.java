@@ -2,8 +2,9 @@ package net.locode.platform.framework.certification;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.common.CachedMap;
-import com.centit.support.common.ICachedObject;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import net.locode.platform.framework.cache.RefreshableCache;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -14,15 +15,25 @@ import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.CachedDataSupplier;
 import org.apache.commons.lang3.StringUtils;
 
+import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * 权限相关的元数据
+ *
+ * <p>底层已由 centit {@code CachedMap} 替换为 {@link RefreshableCache}（Caffeine）：
+ * <ul>
+ *   <li>{@code apiRolesRepo}：模式 A（ttl），loader 返回 null 时用 emptyList 占位（judgePower 对 null/empty 等价）。</li>
+ *   <li>{@code userPowersRepo}：外层改 Caffeine {@code Cache} + {@code softValues} + {@code maximumSize}，
+ *       长期不活跃用户的内层缓存由 GC/容量自动回收，根治原裸 ConcurrentMap 的内存泄漏（P0-3）。</li>
+ * </ul>
+ *
  * @author codefan@sina.com 2025-9-23
  */
 public class SecurityMetadata {
+
+    /** 默认刷新周期（秒） */
+    private static final long DEFAULT_FRESH_PERIOD = 900L;
 
     public static CachedDataSupplier cachedDataSupplier;
 
@@ -30,23 +41,32 @@ public class SecurityMetadata {
         SecurityMetadata.cachedDataSupplier = cachedDataSupplier;
     }
 
-    private final static CachedMap<String, List<String>> apiRolesRepo
-            = new CachedMap<>( (apiId) -> SecurityMetadata.cachedDataSupplier.listRoleCodesByApiId(apiId),
-            ICachedObject.DEFAULT_REFRESH_PERIOD);
+    private final static RefreshableCache<String, List<String>> apiRolesRepo
+            = RefreshableCache.ttl((apiId) -> SecurityMetadata.cachedDataSupplier.listRoleCodesByApiId(apiId),
+                DEFAULT_FRESH_PERIOD, Collections.emptyList());
 
-    private final static ConcurrentMap<String, CachedMap<String, UserPowerInfo>> userPowersRepo
-            = new ConcurrentHashMap<>();
+    /**
+     * 用户权限缓存：外层按 userCode（Caffeine Cache + softValues + maximumSize，自动回收），
+     * 内层按 topUnit（RefreshableCache，900s TTL）。
+     */
+    private final static Cache<String, RefreshableCache<String, UserPowerInfo>> userPowersRepo
+            = Caffeine.newBuilder()
+                .maximumSize(50_000)
+                .softValues()
+                .expireAfterAccess(Duration.ofHours(2))
+                .recordStats()
+                .build();
 
-    public static CachedMap<String, UserPowerInfo> fetchUserPowerInfo(String userCode) {
-        return userPowersRepo.computeIfAbsent(userCode,
-            uc -> new CachedMap<>((topUnit) -> SecurityMetadata.fetchUserRoles(topUnit, uc),
-                    ICachedObject.DEFAULT_REFRESH_PERIOD));
+    public static RefreshableCache<String, UserPowerInfo> fetchUserPowerInfo(String userCode) {
+        return userPowersRepo.get(userCode,
+            uc -> RefreshableCache.ttl((topUnit) -> SecurityMetadata.fetchUserRoles(topUnit, uc),
+                    DEFAULT_FRESH_PERIOD, null));
     }
 
     public static void evictUserPowerInfo(String userCode) {
-        if(userPowersRepo.containsKey(userCode)) {
-            userPowersRepo.get(userCode).evictCache();
-        }
+        // invalidate 外层条目（连同内层缓存一并丢弃）；userPowersRepo 为 Caffeine Cache + softValues + maximumSize，
+        // 长期不活跃用户由 expireAfterAccess/GC 自动回收，根治内存泄漏（P0-3）。
+        userPowersRepo.invalidate(userCode);
     }
 
     public static void evictRolePowerCache(String mapKey){
@@ -60,13 +80,13 @@ public class SecurityMetadata {
     }
 
     public static UserPowerInfo getUserPowerInfo(String topUnit, String userCode){
-        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
+        RefreshableCache<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         return cachedMap.getCachedValue(topUnit);
     }
 
     public static List<String> getUserRolesByTopUnit(String topUnit, String userCode){
-        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
+        RefreshableCache<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
@@ -74,7 +94,7 @@ public class SecurityMetadata {
     }
 
     public static Set<String> getUserAppsByTopUnit(String topUnit, String userCode){
-        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
+        RefreshableCache<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
@@ -82,7 +102,7 @@ public class SecurityMetadata {
     }
 
     public static GroupRole getUserGroupRole(String topUnit, String userCode, String groupId){
-        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
+        RefreshableCache<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;

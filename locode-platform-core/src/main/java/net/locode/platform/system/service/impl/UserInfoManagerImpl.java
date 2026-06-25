@@ -154,11 +154,13 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
         userInfoDao.updateObject(new String[]{"lastAccessToken", "userStatus"}, userInfo);
+        evictUserInfoByUser(userCode);
     }
 
     @Override
     public void updateUserInfo(UserInfo userInfo) {
         userInfoDao.updateUserInfo(userInfo);
+        evictUserInfoByUser(userInfo.getUserCode());
     }
 
     @Override
@@ -172,6 +174,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         userInfo.setUserCode(userCode);
         userInfo.setLoginName(loginName);
         userInfoDao.updateObject(new String[]{"loginName"}, userInfo);
+        evictUserInfoByUser(userCode);
     }
 
     @Override
@@ -184,6 +187,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         userInfo.setUserCode(userCode);
         userInfo.setPhoneNumber(phoneNumber);
         userInfoDao.updateObject(new String[]{"phoneNumber"}, userInfo);
+        evictUserInfoByUser(userCode);
     }
 
     @Override
@@ -196,6 +200,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         userInfo.setUserCode(userCode);
         userInfo.setEmailId(emailId);
         userInfoDao.updateObject(new String[]{"emailId"}, userInfo);
+        evictUserInfoByUser(userCode);
     }
 
     /**
@@ -244,6 +249,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         DatabaseOptUtils.doExecuteSql(userInfoDao,
                 "update F_USER_INFO set USER_STATUS = ? where USER_CODE = ?",
                 new Object[]{userStatus, userCode});
+        evictUserInfoByUser(userCode);
     }
 
     @Override
@@ -292,6 +298,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
             workGroupDao.deleteUserFromTenant(topUnit, userCode);
             userRoleDao.deleteUserRoleByUserCode(topUnit, userCode);
             logger.info("自行注册的用户已从本租户中移除，不能直接删除！");
+            evictUserCaches(topUnit, userCode);
             return;
         }
         List<String> allTenants = userUnitDao.listUserTenantCodes(userCode);
@@ -300,6 +307,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
             workGroupDao.deleteUserFromTenant(topUnit, userCode);
             userRoleDao.deleteUserRoleByUserCode(topUnit, userCode);
             logger.info("用户属于多个租户，已从本租户中移除，不能直接删除！");
+            evictUserCaches(topUnit, userCode);
             return;
         }
         if(force){
@@ -312,11 +320,29 @@ public class UserInfoManagerImpl implements UserInfoManager {
             userInfoDao.updateObject(new String[]{"userStatus"}, userInfo);
         }
         //刷新缓存
+        evictUserCaches(topUnit, userCode);
+    }
+
+    /**
+     * 刷新与单个用户相关的缓存（用户信息、用户机构、角色用户、用户权限）。
+     * deleteUser 的各分支统一调用，避免提前 return 时漏刷。机构本身未变，无需刷新 UnitInfo。
+     */
+    private void evictUserCaches(String topUnit, String userCode){
         CodeRepositoryCache.evictCache("UserInfo", topUnit);
-        CodeRepositoryCache.evictCache("UnitInfo", topUnit);
         CodeRepositoryCache.evictCache("UserUnit", topUnit);
         CodeRepositoryCache.evictCache("RoleUser", topUnit);
         SecurityMetadata.evictUserPowerInfo(userCode);
+    }
+
+    /**
+     * 用户信息变更后，刷新该用户所属全部租户的用户信息缓存。
+     * UserInfo 表无 topUnit 字段（用户可属多租户），需反查全部租户逐个 evict。
+     */
+    private void evictUserInfoByUser(String userCode){
+        List<String> topUnits = userUnitDao.listUserTenantCodes(userCode);
+        if(topUnits != null){
+            topUnits.forEach(tu -> CodeRepositoryCache.evictCache("UserInfo", tu));
+        }
     }
 
 }

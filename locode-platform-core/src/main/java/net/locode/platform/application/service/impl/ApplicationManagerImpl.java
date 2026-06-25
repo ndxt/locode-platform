@@ -15,12 +15,14 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.dde.dao.RolePowerDao;
+import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMapColumn;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
@@ -35,6 +37,7 @@ import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
@@ -42,10 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * 应用管理服务实现类
@@ -262,10 +262,16 @@ public class ApplicationManagerImpl implements ApplicationManager {
         existingApp.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // 已删除状态
         existingApp.setLastUpdator(currentUser.getUserCode());
         existingApp.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        // 删除角色、角色权限、用户角色关系
+        // 删除角色、角色权限、用户角色关系（删除前先收集受影响的 API 与用户，用于刷新鉴权缓存）
         List<RoleInfo> roles = roleInfoDao.listAllRoleByApplication(applicationId);
+        Set<String> affectedApiIds = new HashSet<>();
+        Set<String> affectedUserCodes = new HashSet<>();
         if(roles != null && !roles.isEmpty()){
             for (RoleInfo role : roles){
+                List<RolePower> rolePowers = rolePowerDao.listObjectsByProperties(Map.of("roleCode", role.getRoleCode()));
+                rolePowers.forEach(rp -> affectedApiIds.add(rp.getOptApiId()));
+                List<UserRole> roleUsers = userRoleDao.listRoleUsers(role.getRoleCode());
+                roleUsers.forEach(ur -> affectedUserCodes.add(ur.getUserCode()));
                 rolePowerDao.deleteRolePowersByRole(role.getRoleCode());
                 userRoleDao.deleteUserRoleByRoleCode(role.getRoleCode());
                 roleInfoDao.deleteObjectById(role.getRoleCode());
@@ -274,6 +280,11 @@ public class ApplicationManagerImpl implements ApplicationManager {
         //暂未删除 页面、api、工作流、模块 和 应用
         rolePowerDao.deleteRolePowersByApp(applicationId);
         applicationInfoDao.updateObject(existingApp);
+        //刷新缓存：删除应用连带清理大量 RolePower/UserRole，需逐个 evict 鉴权缓存，
+        //否则被删角色的用户在 judgePower 中仍被放行（权限回收延迟）。
+        affectedApiIds.forEach(SecurityMetadata::evictRolePowerCache);
+        affectedUserCodes.forEach(SecurityMetadata::evictUserPowerInfo);
+        CodeRepositoryCache.evictCache("RoleUser", existingApp.getTopUnit());
     }
 
     @Override

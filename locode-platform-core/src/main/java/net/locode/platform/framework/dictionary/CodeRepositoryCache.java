@@ -1,9 +1,8 @@
 package net.locode.platform.framework.dictionary;
 
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.common.CachedMap;
-import com.centit.support.common.ICachedObject;
 import com.centit.support.common.ListAppendMap;
+import net.locode.platform.framework.cache.RefreshableCache;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -19,7 +18,12 @@ import java.util.*;
 /**
  * 系统数据缓存
  * 为了减少缓存大小，缓存只用于数据字典映射 和 权限引擎
- * 框架所有数据缓存的地方  缓存时间默认为半小时
+ * 框架所有数据缓存的地方 缓存时间默认为 15 分钟（900 秒）
+ *
+ * <p>底层已由 centit {@code CachedMap} 替换为 {@link RefreshableCache}（Caffeine），
+ * 获得 single-flight 防击穿、maximumSize 防泄漏、recordStats 可观测。
+ * 对外方法名（{@code evictCache}/{@code setAllCacheFreshPeriod}）保持不变，调用方零改动。
+ *
  * @author codefan@sina.com
  * 2025-9-23
  */
@@ -30,6 +34,9 @@ public final class CodeRepositoryCache {
     }
 
     private static final Logger logger = LoggerFactory.getLogger(CodeRepositoryCache.class);
+
+    /** 默认刷新周期（秒），对应原 ICachedObject.DEFAULT_REFRESH_PERIOD */
+    private static final long DEFAULT_FRESH_PERIOD = 900L;
 
     public static volatile CachedDataSupplier cachedDataSupplier;
 
@@ -163,45 +170,47 @@ public final class CodeRepositoryCache {
     /**
      * 缓存用户信息, 按照租户隔离
      */
-    public static CachedMap<String, ListAppendMap<UserInfo>> userInfoRepo =
-        new CachedMap<>( (topUnit) -> new ListAppendMap<>(
+    public static RefreshableCache<String, ListAppendMap<UserInfo>> userInfoRepo =
+        RefreshableCache.ttl(
+            (topUnit) -> new ListAppendMap<>(
                 CodeRepositoryCache.cachedDataSupplier.listAllUsersByTenant(topUnit), UserInfo::getUserCode),
-            ICachedObject.DEFAULT_REFRESH_PERIOD);
+            DEFAULT_FRESH_PERIOD, null);
     /**
      * 缓存机构信息, 按照租户隔离
      */
-    public static CachedMap<String, ListAppendMap<UnitInfo>> unitInfoRepo =
-        new CachedMap<>((topUnit)->{
+    public static RefreshableCache<String, ListAppendMap<UnitInfo>> unitInfoRepo =
+        RefreshableCache.ttl((topUnit)->{
             List<UnitInfo> allUnits = CodeRepositoryCache.cachedDataSupplier.listAllUnitsByTenant(topUnit);
             CollectionsOpt.sortAsTree(allUnits,
                 ( p,  c) -> StringUtils.equals(p.getUnitCode(),c.getParentUnit()));
             return new ListAppendMap<>(allUnits, UnitInfo::getUnitCode);
-         }, ICachedObject.DEFAULT_REFRESH_PERIOD);
+         }, DEFAULT_FRESH_PERIOD, null);
 
 
 
     /**
      * 用户机构缓存
      */
-    public static CachedMap<String, UserUnitCache> userUnitsMap =
-            new CachedMap<>((topUnit)-> new UserUnitCache(CodeRepositoryCache.cachedDataSupplier.listUserUnitsByTenant(topUnit)),
-                    ICachedObject.DEFAULT_REFRESH_PERIOD);
+    public static RefreshableCache<String, UserUnitCache> userUnitsMap =
+            RefreshableCache.ttl((topUnit)-> new UserUnitCache(CodeRepositoryCache.cachedDataSupplier.listUserUnitsByTenant(topUnit)),
+                    DEFAULT_FRESH_PERIOD, null);
 
     /**
-     * 权限相关缓存
+     * 权限相关缓存（嵌套：外层按租户、内层按角色码）
      */
-    public static CachedMap<String, CachedMap<String, List<UserRole>>> roleUsersRepo =
-            new CachedMap<>((topUnit)->
-                    new CachedMap<>( (sRoleCode)-> CodeRepositoryCache.cachedDataSupplier.listRoleUsersByTenant(topUnit, sRoleCode),
-                            ICachedObject.DEFAULT_REFRESH_PERIOD),
-                    ICachedObject.NOT_REFRESH_PERIOD);
+    public static RefreshableCache<String, RefreshableCache<String, List<UserRole>>> roleUsersRepo =
+        RefreshableCache.ttl((topUnit)->
+                RefreshableCache.ttl(
+                    (sRoleCode) -> CodeRepositoryCache.cachedDataSupplier.listRoleUsersByTenant(topUnit, sRoleCode),
+                    DEFAULT_FRESH_PERIOD, null),
+                30L * 24 * 3600L, null);
+
     /**
      * 数据字典相关缓存
      */
-    public static CachedMap<String, ListAppendMap<DataDictionary>> dictionaryRepo =
-        new CachedMap<>((sCatalog)-> new ListAppendMap<>(
+    public static RefreshableCache<String, ListAppendMap<DataDictionary>> dictionaryRepo =
+        RefreshableCache.ttl((sCatalog)-> new ListAppendMap<>(
                 CodeRepositoryCache.cachedDataSupplier.listDataDictionaries(sCatalog), DataDictionary::getDataCode),
-            ICachedObject.DEFAULT_REFRESH_PERIOD);
+            DEFAULT_FRESH_PERIOD, null);
 
 }
-

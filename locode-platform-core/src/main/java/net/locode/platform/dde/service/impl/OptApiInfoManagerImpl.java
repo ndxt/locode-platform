@@ -10,6 +10,7 @@ import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
@@ -32,6 +33,9 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Autowired
     private OptApiDraftDao optApiDraftDao;
+
+    @Autowired
+    private RouteMetadata routeMetadata;
 
     @Override
     public OptApiInfo getOptApiInfo(String optApiId) {
@@ -78,14 +82,22 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public void moveToRecycleBin(String optApiId) {
+        OptApiInfo apiInfo = optApiInfoDao.getObjectById(optApiId);
         optApiDraftDao.moveToRecycleBin(optApiId);
         optApiInfoDao.moveToRecycleBin(optApiId);
+        if(apiInfo != null){
+            routeMetadata.rebuildMetadataTree(apiInfo.getApplicationId());
+        }
     }
 
     @Override
     public void recoverFromRecycleBin(String optApiId) {
         optApiDraftDao.recoverFromRecycleBin(optApiId);
         optApiInfoDao.recoverFromRecycleBin(optApiId);
+        OptApiInfo apiInfo = optApiInfoDao.getObjectById(optApiId);
+        if(apiInfo != null){
+            routeMetadata.rebuildMetadataTree(apiInfo.getApplicationId());
+        }
     }
 
     @Override
@@ -94,6 +106,9 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
                 "applicationId", applicationId, "deleted", "T", "optApiId_in", optApiIds);
         optApiInfoDao.deleteObjectsByProperties(idMap);
         optApiDraftDao.deleteObjectsByProperties(idMap);
+        if(StringUtils.isNotBlank(applicationId)) {
+            routeMetadata.rebuildMetadataTree(applicationId);
+        }
     }
 
     @Override
@@ -130,6 +145,8 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         }
         apiDraft.setPublishTime(now);
         optApiDraftDao.updateObject(new String[]{"publishTime"}, apiDraft);
+        // 刷新路由树缓存，使新发布的 API 路由立即生效（不再等 15 分钟 TTL）
+        routeMetadata.rebuildMetadataTree(apiInfo.getApplicationId());
         return apiInfo;
     }
 
