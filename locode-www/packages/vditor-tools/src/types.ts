@@ -30,6 +30,11 @@ export type VditorUploadHandler = (
   files: File[],
 ) => Promise<VditorUploadResult> | VditorUploadResult;
 
+export type VditorUploadCommandExecutor = (
+  commandId: string,
+  payload?: unknown,
+) => unknown | Promise<unknown>;
+
 export interface LocodeVditorUploadOptions {
   action?: string | undefined;
   topUnit?: string | undefined;
@@ -40,7 +45,15 @@ export interface LocodeVditorUploadOptions {
   withCredentials?: boolean | undefined;
   headers?: Record<string, string> | undefined;
   extraData?: Record<string, string | number | boolean | undefined> | undefined;
+  commandExecutor?: VditorUploadCommandExecutor | undefined;
+  backend?:
+    | {
+        applicationId?: string | undefined;
+        topUnit?: string | undefined;
+      }
+    | undefined;
   uploadHandler?: VditorUploadHandler | undefined;
+  onError?: ((message: string, raw?: VditorUploadResult) => void) | undefined;
   resolveUrl?: ((file: VditorUploadFile, raw: VditorUploadResult) => string) | undefined;
 }
 

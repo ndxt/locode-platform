@@ -1,7 +1,14 @@
+import { message } from 'antd';
 import type { LocodeVditorUploadOptions, VditorUploadFile, VditorUploadResult } from './types';
 
 const DEFAULT_UPLOAD_ACTION = '/apis/locode/file/upload/whole';
 const DEFAULT_FIELD_NAME = 'file';
+const DEFAULT_LIBRARY_ID = 'locode';
+const STATIC_FOLDER_PATH = 'static';
+const LOCODE_PROJECT_FILE_COMMAND_IDS = {
+  loadLibrary: 'locode.projectFiles.loadLibrary',
+  upload: 'locode.projectFiles.upload',
+} as const;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -18,6 +25,37 @@ function pickString(record: Record<string, unknown>, keys: string[]): string {
     }
   }
   return '';
+}
+
+function pickOptionString(value: unknown): string {
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return '';
+}
+
+function resolveUploadContext(options: LocodeVditorUploadOptions, library?: unknown) {
+  const libraryRecord = isPlainRecord(library) ? library : {};
+  const applicationId =
+    pickOptionString(options.applicationId) ||
+    pickOptionString(options.libraryId) ||
+    pickString(libraryRecord, ['applicationId', 'libraryId']) ||
+    pickOptionString(options.backend?.applicationId) ||
+    DEFAULT_LIBRARY_ID;
+  const libraryId =
+    pickOptionString(options.libraryId) ||
+    pickString(libraryRecord, ['libraryId', 'applicationId']) ||
+    applicationId;
+  const topUnit = pickOptionString(options.topUnit) || pickOptionString(options.backend?.topUnit);
+
+  return {
+    applicationId,
+    libraryId,
+    topUnit,
+  };
 }
 
 function collectUploadFiles(value: unknown): VditorUploadFile[] {
@@ -42,6 +80,63 @@ function collectUploadFiles(value: unknown): VditorUploadFile[] {
     : nested;
 }
 
+function getUploadErrorMessage(raw: unknown): string {
+  if (!isPlainRecord(raw)) {
+    return '';
+  }
+
+  const messageText = pickString(raw, ['message', 'originMessage', 'reason', 'msg', 'error']);
+  if (messageText) {
+    return messageText;
+  }
+
+  return (
+    getUploadErrorMessage(raw.data) ||
+    getUploadErrorMessage(raw.result) ||
+    getUploadErrorMessage(raw.file)
+  );
+}
+
+function isErrorUploadResult(raw: VditorUploadResult): boolean {
+  if (!isPlainRecord(raw)) {
+    return false;
+  }
+
+  const code = raw.code;
+  if (typeof code === 'number') {
+    return code !== 0;
+  }
+  if (typeof code === 'string' && code.trim()) {
+    return code.trim() !== '0';
+  }
+
+  return Boolean(getUploadErrorMessage(raw));
+}
+
+function notifyUploadError(
+  errorMessage: string,
+  options: LocodeVditorUploadOptions,
+  raw?: VditorUploadResult,
+): void {
+  if (!errorMessage) {
+    return;
+  }
+
+  options.onError?.(errorMessage, raw);
+  void message.error(errorMessage);
+}
+
+function buildVditorUploadError(fileNames: string[], errorMessage: string): string {
+  return JSON.stringify({
+    msg: errorMessage,
+    code: 1,
+    data: {
+      errFiles: fileNames,
+      succMap: {},
+    },
+  });
+}
+
 export function getVditorPreviewUrl(file: VditorUploadFile): string {
   const explicitUrl = pickString(file, ['previewUrl', 'fileUrl', 'url']);
   if (explicitUrl) {
@@ -57,6 +152,11 @@ export function normalizeVditorUploadResponse(
   raw: VditorUploadResult,
   resolveUrl?: LocodeVditorUploadOptions['resolveUrl'],
 ): string {
+  const rawErrorMessage = getUploadErrorMessage(raw);
+  if (rawErrorMessage && isErrorUploadResult(raw)) {
+    return buildVditorUploadError(fileNames, rawErrorMessage);
+  }
+
   const uploadedFiles = collectUploadFiles(raw);
   const succMap = fileNames.reduce<Record<string, string>>((map, fileName, index) => {
     const uploadedFile = uploadedFiles[index] ?? uploadedFiles[0];
@@ -71,8 +171,10 @@ export function normalizeVditorUploadResponse(
     return map;
   }, {});
 
+  const errorMessage = rawErrorMessage || '上传失败，后台未返回文件地址。';
+
   return JSON.stringify({
-    msg: Object.keys(succMap).length > 0 ? '' : '上传失败，后台未返回文件地址。',
+    msg: Object.keys(succMap).length > 0 ? '' : errorMessage,
     code: Object.keys(succMap).length > 0 ? 0 : 1,
     data: {
       errFiles: Object.keys(succMap).length === fileNames.length ? [] : fileNames,
@@ -89,12 +191,11 @@ async function uploadOneFile(
   formData.append(options.fieldName ?? DEFAULT_FIELD_NAME, file);
 
   const params = new URLSearchParams();
+  const uploadContext = resolveUploadContext(options);
   const data = {
     ...options.extraData,
-    topUnit: options.topUnit,
-    applicationId: options.applicationId,
-    libraryId: options.libraryId ?? options.applicationId,
-    folderPath: options.folderPath,
+    ...uploadContext,
+    folderPath: STATIC_FOLDER_PATH,
     fileName: file.name,
   };
 
@@ -104,23 +205,58 @@ async function uploadOneFile(
     }
   });
 
+  const headers = new Headers({ Accept: 'application/json', ...options.headers });
   const requestInit: RequestInit = {
     method: 'POST',
     body: formData,
     credentials: options.withCredentials === false ? 'same-origin' : 'include',
-    ...(options.headers ? { headers: options.headers } : {}),
+    headers,
   };
+  const queryString = params.toString();
 
   const response = await fetch(
-    `${options.action ?? DEFAULT_UPLOAD_ACTION}?${params.toString()}`,
+    `${options.action ?? DEFAULT_UPLOAD_ACTION}${queryString ? `?${queryString}` : ''}`,
     requestInit,
   );
 
+  const raw = (await response.json()) as VditorUploadResult;
+
   if (!response.ok) {
-    throw new Error(`上传失败：${response.status}`);
+    const errorMessage = getUploadErrorMessage(raw) || `上传失败：${response.status}`;
+    throw new Error(errorMessage);
   }
 
-  return (await response.json()) as VditorUploadResult;
+  return raw;
+}
+
+async function uploadWithProjectFileCommand(
+  files: File[],
+  options: LocodeVditorUploadOptions,
+): Promise<VditorUploadResult | undefined> {
+  const commandExecutor = options.commandExecutor;
+  if (!commandExecutor) {
+    return undefined;
+  }
+
+  const library = await commandExecutor(LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary);
+  const uploadContext = resolveUploadContext(options, library);
+
+  const uploadedFiles = await Promise.all(
+    files.map((file) =>
+      commandExecutor(LOCODE_PROJECT_FILE_COMMAND_IDS.upload, {
+        file,
+        fileName: file.name,
+        folderPath: STATIC_FOLDER_PATH,
+        applicationId: uploadContext.applicationId,
+        libraryId: uploadContext.libraryId,
+        ...(uploadContext.topUnit ? { topUnit: uploadContext.topUnit } : {}),
+      }),
+    ),
+  );
+
+  return {
+    files: uploadedFiles.filter(isPlainRecord),
+  };
 }
 
 export function createLocodeVditorUpload(options: LocodeVditorUploadOptions = {}) {
@@ -128,17 +264,27 @@ export function createLocodeVditorUpload(options: LocodeVditorUploadOptions = {}
     accept: 'image/*,.md,.markdown,.txt,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar',
     multiple: true,
     handler: async (files: File[]) => {
-      const raw = options.uploadHandler
-        ? await options.uploadHandler(files)
-        : {
-            files: await Promise.all(files.map((file) => uploadOneFile(file, options))),
-          };
+      const fileNames = files.map((file) => file.name);
 
-      return normalizeVditorUploadResponse(
-        files.map((file) => file.name),
-        raw,
-        options.resolveUrl,
-      );
+      try {
+        const raw = options.uploadHandler
+          ? await options.uploadHandler(files)
+          : ((await uploadWithProjectFileCommand(files, options)) ?? {
+              files: await Promise.all(files.map((file) => uploadOneFile(file, options))),
+            });
+        const uploadResponse = normalizeVditorUploadResponse(fileNames, raw, options.resolveUrl);
+        const parsedResponse = JSON.parse(uploadResponse) as { code?: number; msg?: string };
+
+        if (parsedResponse.code !== 0 && parsedResponse.msg) {
+          notifyUploadError(parsedResponse.msg, options, raw);
+        }
+
+        return uploadResponse;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : '上传失败。';
+        notifyUploadError(errorMessage, options);
+        return buildVditorUploadError(fileNames, errorMessage);
+      }
     },
   };
 }
