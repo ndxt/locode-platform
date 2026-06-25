@@ -84,6 +84,8 @@ framework:
     mobile-max-concurrent-login: 1     # -1=不限制，N=最多N个并发session
     exceed-strategy: kick-oldest        # 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
     pc-os-prefixes: windows,win,macos,mac,linux,ubuntu,web  # PC端操作系统前缀集合
+    max-try-times: 5                    # 登录失败最大尝试次数，-1=不限制；超过则锁定账号
+    lock-minutes: 15                    # 账号锁定时长（分钟）
   session-redis:
     host: cloud.centit.com
     port: 31729
@@ -119,6 +121,18 @@ framework:
     allowed-headers: "*"
     allow-credentials: true
     max-age: 3600
+  # CSRF 防护（来源校验，作为 SameSite=Lax 的第二道防线）
+  # 合法来源白名单复用 cors.allowed-origins，此处仅配置豁免来源校验的写操作接口
+  csrf:
+    enabled: false           # 默认关闭，用于等保测试时打开
+    exclude-paths:           # 豁免的公开写接口（无有效 session，CSRF 攻击无意义）
+      - /sys/auth/login
+      - /sys/auth/autoLogin
+      - /sys/auth/logout
+      - /sys/auth/checkCaptcha
+      - /sys/auth/sendVerifyCode
+      - /sys/auth/beginSlide
+      - /sys/third/
   # 安全响应头
   security-headers:
     enabled: true
