@@ -2,11 +2,11 @@ package net.locode.platform.framework.dictionary;
 
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.common.CachedObject;
 import com.centit.support.common.ListAppendMap;
 import com.centit.support.compiler.Lexer;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import net.locode.platform.framework.cache.CachedSupplier;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 public final class CodeRepositoryUtil {
 
@@ -30,22 +31,29 @@ public final class CodeRepositoryUtil {
 
     private static final Logger logger = LoggerFactory.getLogger(CodeRepositoryUtil.class);
 
-    public final static Cache<String, CachedObject<Map<String, String>>> extendedCodeRepo =
+    public final static Cache<String, CachedSupplier<Map<String, String>>> extendedCodeRepo =
         Caffeine.newBuilder().maximumSize(10_000).recordStats().build();
 
     public static boolean hasExtendedDictionary(String dataCatalog){
         return extendedCodeRepo.getIfPresent(dataCatalog) != null;
     }
 
+    /** 注册静态字典（如 JSON 表达式字典），永不自动过期，可通过 evictExtendedCodeRepo 手动失效。 */
     public static void registerExtendedCodeRepo(String catalog, Map<String, String> repo){
-        CachedObject<Map<String, String>> cachedObject =
-            new CachedObject<>(()-> repo, CachedObject.NOT_REFRESH_PERIOD * 600);//50年不更新
-        cachedObject.setFreshData(repo);
-        extendedCodeRepo.put(catalog, cachedObject);
+        extendedCodeRepo.put(catalog, new CachedSupplier<>(() -> repo, 0L, repo));
     }
 
-    public static void registerExtendedCodeRepo(String catalog, CachedObject<Map<String, String>> repo){
-        extendedCodeRepo.put(catalog, repo);
+    /**
+     * 注册动态字典（如 SQL 查询字典），按指定 TTL 定期刷新。
+     * 替代旧的 {@code registerExtendedCodeRepo(catalog, CachedObject)} 接口。
+     *
+     * @param supplier 数据加载函数，每次 TTL 过期时执行（如执行 SQL 查询）
+     * @param ttlSec   刷新周期（秒）
+     */
+    public static void registerExtendedCodeRepo(String catalog,
+                                                 Supplier<Map<String, String>> supplier,
+                                                 long ttlSec) {
+        extendedCodeRepo.put(catalog, new CachedSupplier<>(supplier, ttlSec, Collections.emptyMap()));
     }
 
     /** 失效指定扩展字典缓存（扩展字典数据变更后调用） */
@@ -170,9 +178,9 @@ public final class CodeRepositoryUtil {
             }
 
             default:
-                CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
+                CachedSupplier<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
                 if(extendRepo != null){
-                    return extendRepo.getCachedTarget();
+                    return extendRepo.get();
                 }
                 sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
                 List<DataDictionary> dcMap = getDictionary(sCatalog);
@@ -317,9 +325,9 @@ public final class CodeRepositoryUtil {
                 }
                 default:
                     sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
-                    CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
+                    CachedSupplier<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
                     if(extendRepo != null){
-                        String svalue = extendRepo.getCachedTarget().get(sKey);
+                        String svalue = extendRepo.get().get(sKey);
                         return svalue != null ? svalue : defaultValue;
                     }
                     DataDictionary dictPiece = getDataPiece(topUnit, sCatalog, sKey);
@@ -404,9 +412,9 @@ public final class CodeRepositoryUtil {
                 }
                 default:
                     sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
-                    CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
+                    CachedSupplier<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
                     if(extendRepo != null){
-                        for(Map.Entry<String, String> ent : extendRepo.getCachedTarget().entrySet()) {
+                        for(Map.Entry<String, String> ent : extendRepo.get().entrySet()) {
                             if(StringUtils.equals(ent.getValue(), sValue)){
                                 return ent.getKey();
                             }

@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
-import com.centit.support.common.CachedObject;
 import com.centit.support.common.ICachedObject;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -971,11 +970,10 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 String catalogCode = Md5Encoder.encodeBase64(tableInfo.getServiceId() + sqlStr, true);
                 if (!CodeRepositoryUtil.hasExtendedDictionary(catalogCode)) {
                     CodeRepositoryUtil.registerExtendedCodeRepo(catalogCode,
-                        new CachedObject<>(
-                            new SqlDictionaryMapSupplier(
-                                metaDataCache.getDataService(tableInfo.getServiceId()),
-                                sqlStr),
-                            ICachedObject.KEEP_FRESH_PERIOD * 3));
+                        new SqlDictionaryMapSupplier(
+                            metaDataCache.getDataService(tableInfo.getServiceId()),
+                            sqlStr),
+                        ICachedObject.KEEP_FRESH_PERIOD * 3);  // 180s TTL，SQL 字典定期刷新
                 }
                 DictionaryMapColumn dictionaryMapColumn = new DictionaryMapColumn(
                     mc.getPropertyName(),
