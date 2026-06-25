@@ -9,10 +9,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@shenbi/expression-tools': path.resolve(
-        __dirname,
-        '../../expression-tools/src/index.ts',
-      ),
+      '@shenbi/expression-tools': path.resolve(__dirname, '../../expression-tools/src/index.ts'),
+      '@shenbi/vditor-tools': path.resolve(__dirname, '../../vditor-tools/src/index.ts'),
       '@shenbi/editor-plugin-admin': path.resolve(__dirname, './src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
     },
