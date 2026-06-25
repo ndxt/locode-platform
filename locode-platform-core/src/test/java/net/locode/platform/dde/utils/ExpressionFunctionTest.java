@@ -37,7 +37,7 @@ class ExpressionFunctionTest {
         assertNumber(3, expression("floor(3.9)"));
         assertNumber(4, expression("ceil(3.1)"));
         assertNumber(4, expression("sqrt(16)"));
-        assertNumber(Math.exp(2), expression("exp(2, 3)"));
+        assertNumber(8, expression("exp(2, 3)"));
         assertNumber(2, expression("log(100)"));
     }
 
