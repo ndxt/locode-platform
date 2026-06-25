@@ -15,6 +15,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.dde.service.impl.OptApiInfoCache;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -49,6 +50,9 @@ public abstract class DoApiController extends BaseController {
     protected OptApiInfoManager optApiInfoManager;
 
     @Autowired
+    protected OptApiInfoCache optApiInfoCache;
+
+    @Autowired
     protected RunOptApi runOptApi;
 
     @Qualifier("applicationTaskExecutor")
@@ -57,8 +61,6 @@ public abstract class DoApiController extends BaseController {
 
     @Autowired
     protected MultipartResolver multipartResolver;
-
-    protected Map<String, OptApiInfo> optApiCachedMap = new ConcurrentHashMap<>(10000);
 
     protected void judgePower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud, HttpServletRequest request){
         List<String> needRoles = SecurityMetadata.getApiRoleList(optApiInfo.getOptApiId());
@@ -274,18 +276,8 @@ public abstract class DoApiController extends BaseController {
         if (ConstantValue.RUN_TYPE_DEBUG.equals(runType)) {
             optApiInfo = optApiInfoManager.getOptApiDraft(optApiId);
         } else {
-            Date apiPublishTime = optApiInfoManager.getApiPublishTime(optApiId);
-            if (apiPublishTime == null) {
-                optApiCachedMap.remove(optApiId);
-                optApiInfo = null;
-            } else {
-                OptApiInfo cachedApi = optApiCachedMap.get(optApiId);
-                if (cachedApi == null || DatetimeOpt.compareTwoDate(apiPublishTime, cachedApi.getPublishTime()) != 0) {
-                    cachedApi = optApiInfoManager.getOptApiInfo(optApiId);
-                    optApiCachedMap.put(optApiId, cachedApi);
-                }
-                optApiInfo = cachedApi;
-            }
+            // OptApiInfoCache 用 publish_time 版本号校验保证强一致（compute single-flight 重载）
+            optApiInfo = optApiInfoCache.get(optApiId);
         }
 
         if (optApiInfo == null) {

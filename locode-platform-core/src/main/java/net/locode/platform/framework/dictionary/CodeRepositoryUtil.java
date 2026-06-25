@@ -5,6 +5,8 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ListAppendMap;
 import com.centit.support.compiler.Lexer;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -28,11 +30,11 @@ public final class CodeRepositoryUtil {
 
     private static final Logger logger = LoggerFactory.getLogger(CodeRepositoryUtil.class);
 
-    public final static Map<String, CachedObject<Map<String, String>>> extendedCodeRepo =
-        new ConcurrentHashMap<>(16);
+    public final static Cache<String, CachedObject<Map<String, String>>> extendedCodeRepo =
+        Caffeine.newBuilder().maximumSize(10_000).recordStats().build();
 
     public static boolean hasExtendedDictionary(String dataCatalog){
-        return extendedCodeRepo.containsKey(dataCatalog);
+        return extendedCodeRepo.getIfPresent(dataCatalog) != null;
     }
 
     public static void registerExtendedCodeRepo(String catalog, Map<String, String> repo){
@@ -44,6 +46,16 @@ public final class CodeRepositoryUtil {
 
     public static void registerExtendedCodeRepo(String catalog, CachedObject<Map<String, String>> repo){
         extendedCodeRepo.put(catalog, repo);
+    }
+
+    /** 失效指定扩展字典缓存（扩展字典数据变更后调用） */
+    public static void evictExtendedCodeRepo(String catalog){
+        extendedCodeRepo.invalidate(catalog);
+    }
+
+    /** 清空全部扩展字典缓存 */
+    public static void evictAllExtendedCodeRepo(){
+        extendedCodeRepo.invalidateAll();
     }
 
     public static List<UserInfo> listAllUsers(String topUnit) {
@@ -158,7 +170,7 @@ public final class CodeRepositoryUtil {
             }
 
             default:
-                CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
+                CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
                 if(extendRepo != null){
                     return extendRepo.getCachedTarget();
                 }
@@ -305,7 +317,7 @@ public final class CodeRepositoryUtil {
                 }
                 default:
                     sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
-                    CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
+                    CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
                     if(extendRepo != null){
                         String svalue = extendRepo.getCachedTarget().get(sKey);
                         return svalue != null ? svalue : defaultValue;
@@ -392,7 +404,7 @@ public final class CodeRepositoryUtil {
                 }
                 default:
                     sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
-                    CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
+                    CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
                     if(extendRepo != null){
                         for(Map.Entry<String, String> ent : extendRepo.getCachedTarget().entrySet()) {
                             if(StringUtils.equals(ent.getValue(), sValue)){
