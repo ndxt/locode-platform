@@ -57,9 +57,10 @@ public class CallApiLogDao {
     }
 
     public void saveLog(CallApiLog callApiLog) {
-        if(StringUtils.length(callApiLog.getOtherMessage())> 10240){
+        if(StringUtils.length(callApiLog.getOtherMessage()) > 10240){
             logger.error("日志信息 ：{} otherMessage length is ：{}",
                     callApiLog.getTaskId(), StringUtils.length(callApiLog.getOtherMessage()));
+            callApiLog.setOtherMessage(callApiLog.getOtherMessage().substring(0, 10240));
         }
         callApiLogIndexer.saveNewDocument(callApiLog);
     }
@@ -76,6 +77,7 @@ public class CallApiLogDao {
             if (StringUtils.length(log.getOtherMessage()) > 10240) {
                 logger.error("日志信息 ：{} otherMessage length is ：{}",
                         log.getTaskId(), StringUtils.length(log.getOtherMessage()));
+                log.setOtherMessage(log.getOtherMessage().substring(0, 10240));
             }
         }
         callApiLogIndexer.saveNewDocuments(callApiLogs);
