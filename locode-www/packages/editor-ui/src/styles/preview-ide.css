@@ -1812,3 +1812,60 @@ body {
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
   }
 }
+
+/* ---- Inspector File ID Bar ---- */
+.inspector__file-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-border-ide);
+  background: var(--color-bg-panel);
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.inspector__file-id-label {
+  font-size: 10px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.inspector__file-id-value {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-family:
+    'JetBrains Mono',
+    'Fira Code',
+    Consolas,
+    monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.inspector__file-id-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.inspector__file-id-copy:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-primary);
+}
