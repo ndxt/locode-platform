@@ -54,12 +54,18 @@ public class RolePowerManagerImpl implements RolePowerManager {
     public void deleteRole(String roleCode) {
         RoleInfo roleInfo = roleInfoDao.getObjectById(roleCode);
         if(roleInfo==null) return;
+        // 删除前先收集受影响的 API 与用户（删除后将无法查询）
+        List<RolePower> affectedApis = rolePowerDao.listObjectsByProperties(Map.of("roleCode", roleCode));
+        List<UserRole> affectedUsers = userRoleDao.listRoleUsers(roleCode);
         // 先删除相关的权限和用户角色关系
         rolePowerDao.deleteRolePowersByRole(roleCode);
         userRoleDao.deleteUserRoleByRoleCode(roleCode);
         // 再删除角色本身
         roleInfoDao.deleteObjectById(roleCode);
-        //刷新缓存
+        //刷新缓存：鉴权链路依赖 apiRolesRepo(API需要的角色) 与 userPowersRepo(用户拥有的角色)，
+        //两者都缓存着已删除的角色，若不刷新，judgePower 求交集仍会命中，导致权限回收延迟。
+        affectedApis.forEach(rp -> SecurityMetadata.evictRolePowerCache(rp.getOptApiId()));
+        affectedUsers.forEach(ur -> SecurityMetadata.evictUserPowerInfo(ur.getUserCode()));
         CodeRepositoryCache.evictCache("RoleUser", roleInfo.getTopUnit());
     }
 

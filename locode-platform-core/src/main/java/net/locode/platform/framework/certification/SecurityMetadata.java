@@ -44,9 +44,9 @@ public class SecurityMetadata {
     }
 
     public static void evictUserPowerInfo(String userCode) {
-        if(userPowersRepo.containsKey(userCode)) {
-            userPowersRepo.get(userCode).evictCache();
-        }
+        // 移除外层条目（连同内层缓存一并丢弃），下次访问时由 fetchUserPowerInfo 经 computeIfAbsent 重建。
+        // 修复内存泄漏：原实现只 evict 内层、不 remove 外层 key，导致 userPowersRepo 外层 Map 条目永不回收。
+        userPowersRepo.remove(userCode);
     }
 
     public static void evictRolePowerCache(String mapKey){
