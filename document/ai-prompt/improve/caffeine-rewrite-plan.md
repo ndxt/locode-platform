@@ -286,15 +286,22 @@ public class VersionedCache<K, V> {
 
 ## 八、验证
 
-### 8.1 单元测试（`framework.cache` 包，用假 `Ticker` 避免 flaky）
+### 8.1 单元测试（`framework.cache` 包，✅ 已实现）
 
-- **single-flight**：N=50 线程并发 `getCachedValue(sameKey)`，loader 调用 = 1。
-- **模式 C 版本号**：版本号变更 → 重载；版本号不变 → 返回缓存（loader 不调）；版本号查不到 → invalidate。
-- **maximumSize**：写入超限后 size 收敛；**W-TinyLFU** 命中率优于 FIFO（可用 `stats().hitRate()` 观察）。
-- **refreshAfterWrite**：到期后访问返回旧值 + 后台刷新（loader 在另一线程异步执行）。
-- **softValues**：注入弱引用 + GC 触发，条目被回收。
-- **recordStats**：`stats()` 返回非零命中/加载计数。
-- **null 回退 / evict / 嵌套 roleUsersRepo**：同 v1。
+测试文件：
+- `locode-platform-core/src/test/.../framework/cache/RefreshableCacheTest.java`（9 个测试）
+- `locode-platform-core/src/test/.../framework/cache/VersionedCacheTest.java`（6 个测试）
+
+全部测试用 `AtomicLong` 假时钟（`Ticker`）驱动，无 `Thread.sleep` flaky。覆盖：
+
+- **single-flight**：50/30 线程并发冷启动/版本变更，loader 调用次数分别 = 1/2
+- **TTL 过期**（假 Ticker 精确控制）：过期前命中缓存，过期后重新 load
+- **evictIdentifiedCache / evictAll**：精确失效单 key / 清空全部
+- **null 回退不缓存**：loader 返回 null → 返回 fallback，下次仍触发 loader
+- **setFreshPeriod**：运行时调整 TTL，新 TTL 对后续条目生效
+- **recordStats**：hitCount / loadCount 统计正确
+- **maximumSize**：超限后 evictionCount > 0（W-TinyLFU 淘汰）
+- **VersionedCache 版本校验**：命中/变更/key 消失/主动 evict 全路径
 
 ### 8.2 集成 / 一致性验证
 
