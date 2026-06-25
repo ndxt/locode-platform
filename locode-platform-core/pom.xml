@@ -226,5 +226,11 @@
             <version>1.22.2</version>
         </dependency>
 
+        <!-- Caffeine：框架缓存（CodeRepositoryCache / SecurityMetadata / MetaDataCache / RouteMetadata 等），版本由 Spring Boot BOM 管理 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
     </dependencies>
 </project>

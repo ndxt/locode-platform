@@ -43,4 +43,19 @@ public interface MetaDataCache {
      * @return 表的元数据
      */
     MetaTable getTableInfoAll(String tableId);
+
+    /**
+     * 失效指定表的元数据缓存（元数据表/列变更后调用，使改动即时生效，不再等 30s TTL）
+     */
+    void evictTableInfo(String tableId);
+
+    /**
+     * 失效指定数据源的缓存（数据源变更后调用）
+     */
+    void evictDataService(String serviceId);
+
+    /**
+     * 清空全部元数据缓存
+     */
+    void evictAll();
 }

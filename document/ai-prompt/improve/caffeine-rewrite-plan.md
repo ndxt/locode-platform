@@ -1,62 +1,111 @@
-# 用 Caffeine 重写框架缓存的详细方案
+# 用 Caffeine 重写框架缓存的详细方案（全项目版 v2）
 
-> 目标对象：`CodeRepositoryCache`（组织/字典缓存）、`SecurityMetadata`（权限缓存）
-> 实施层：**locode-platform-core 隔离层**（新建 `framework.cache` 包，**不改 centit-commons 的 CachedMap**）
-> 关联文档：`framework-cache-review.md`（问题分析）、`functional-bubbling-beacon.md`（已落地的 P0/P1 补丁）
-> 编写日期：2026-06-24
+> 对象：locode-platform-core 中**所有**进程内缓存（共 11 个 centit 缓存 + 2 个裸 Map 数据缓存）
+> 实施层：**locode-platform-core 隔离层**（新建 `framework.cache` 包，不改 centit-commons 内核）
+> 关联：`framework-cache-review.md`（问题分析）、已落地的 P0/P1 evict 补丁
+> 编写日期：2026-06-25（v2 修订：澄清一致性概念、JitterExpiry 降级、optApiCachedMap 改版本号模式）
 
 ---
 
 ## 一、背景与目标
 
-框架两套缓存的底层 `com.centit.support.common.CachedMap` 存在若干结构性缺陷（见 `framework-cache-review.md` 第四节）：
+locode-platform-core 大量使用 centit 自研缓存框架（`CachedMap`/`CachedObject`）和裸 `ConcurrentHashMap` 做进程内缓存，支撑鉴权、数据权限、元数据查询、API 路由、字典翻译等高频读路径。普遍存在五类问题：
 
-| 问题 | 现状 | Caffeine 解决方式 |
-| --- | --- | --- |
-| P0 缓存击穿 | 冷启动 `getCachedValue` 无 `computeIfAbsent`，N 线程重复加载 | `Cache.get(key, fn)` 原生 single-flight，同 key 并发只加载一次 |
-| P0-3 内存泄漏 | `userPowersRepo` 外层 `ConcurrentMap` 条目永不回收 | 外层改 Caffeine `Cache` + `maximumSize` + `expireAfterAccess` 自动淘汰 |
-| 批量雪崩 | 同时写入的 key 同时过期，无 jitter | `expireAfterVariable(Expiry)` 给每个条目 TTL 加随机抖动 |
-| 内存可见性 | `target/evicted/refreshTime` 非 volatile | Caffeine 内部线程安全 |
-| 异步刷新 | `AsyncCachedObject` 裸 `new Thread()` | `refreshAfterWrite` + `asyncLoader`（字典场景） |
+1. **漏刷 evict**（一致性，最严重）——多个缓存的 evict 方法无人调用，数据变更后最长 15 分钟不生效
+2. **内存泄漏**——外层 Map 条目永不回收、无最大容量
+3. **缓存击穿**——`CachedMap` 冷启动路径无 `computeIfAbsent`，并发重复加载
+4. **批量雪崩 / 可见性**——同时写入的 key 同时过期；字段非 volatile
+5. **null / NPE bug**——部分读取路径缺判空
 
-**目标**：用 Caffeine 重写这两套缓存，在**保持现有调用方零改动或最小改动**的前提下，一次性消除上述缺陷。
+**目标**：用 Caffeine 统一重写所有进程内数据缓存，按每个缓存的**一致性要求**选择合适的模式，在保持调用方最小改动的前提下解决上述问题，并补全所有漏刷的 evict 链路。
 
----
+### 1.1 关键概念澄清（避免混淆）
 
-## 二、现状与约束（已核实）
-
-### 2.1 现有调用方如何使用缓存（重写要保持不变）
-
-- **`CodeRepositoryUtil`**（`CodeRepositoryCache` 的唯一读消费者）：**只用 `getCachedValue(key)`**（13 处）。嵌套 `roleUsersRepo` 是 `.getCachedValue(topUnit).getCachedValue(roleCode)`。**完全不用 evict**。
-- **`SecurityMetadata`**：`apiRolesRepo.getCachedValue` + `evictIdentifiedCache`；`userPowersRepo` 用 `computeIfAbsent` + `getCachedValue` + `evictCache`。
-- **service impl 层**：只调 `CodeRepositoryCache.evictCache(cacheName, mapKey)`（cacheName 字面量：`UserInfo/UnitInfo/UserUnit/RoleUser/DataDictionary`）和 `SecurityMetadata.evictUserPowerInfo/evictRolePowerCache`。
-
-### 2.2 兼容方法集（最小契约）
-
-为让 `CodeRepositoryUtil`/`SecurityMetadata`/各 service impl 源码零改动，新封装需提供：
-
-1. `V getCachedValue(K key)` —— 懒加载、过期刷新、null 回退（主读路径）
-2. `void evictIdentifiedCache(K key)` —— 按 key 失效（软驱逐语义）
-3. `void evictCache()` —— 全清
-4. `void setFreshPeriod(long)` —— 运行时调整 TTL（死代码 `setAllCacheFreshPeriod` 调用，需保留）
-5. 构造函数 `(Function<K,V> refresher, long freshPeriod)`
-
-### 2.3 关键兼容性核实（已读源码确认）
-
-- **`judgePower`（`DoApiController.java:65`）**：`if(needRoles==null || needRoles.isEmpty())` —— **null 与 emptyList 语义完全等价**。因此 Caffeine loader 返回 null 时用 `emptyList()` 占位是安全的，不会改变鉴权行为。
-- **`listRoleCodesByApiId`（`RolePowerDao.java:71-77`）**：`if(objs==null) return null` —— 确认旧 loader 可能返回 null，judgePower 已兼容。
-- **`getApiRoleList` 返回 emptyList 不会 NPE**：所有调用点都有 null/empty 判空。
-
-### 2.4 环境与依赖
-
-- Spring Boot 父 POM 实际为 **3.5.15**（`locode/pom.xml`），Java 17。
-- **Caffeine 当前不在任何 pom.xml，也非 Spring Boot 传递依赖**（未引入 spring-boot-starter-cache）。需手动添加。Spring Boot 3.5.15 BOM 已管理 Caffeine 版本，**无需写 `<version>`**。
+- **本地缓存永远做不到"强一致"**（缓存与 DB 实时相同），只能做到"**及时失效**"（改完主动 `invalidate` 后下次读即新值）或"**最终一致**"（TTL 过期后重读）。Caffeine 提供 `invalidate()` 工具，但**何时调用是业务责任**。
+- **击穿 ≠ 雪崩**：击穿是单个热点 key 过期瞬间并发回源；雪崩是大量 key 同时过期。Caffeine 天然防**击穿**（single-flight），不天然防**雪崩**（需 jitter，但多数场景 key 分散写入，可不加）。
 
 ---
 
-## 三、依赖引入
+## 二、全项目缓存盘点（现状全景）
 
-在 `locode-platform-core/pom.xml` 添加（不加 version，由 Spring Boot BOM 管理）：
+> 全项目**零** Spring 缓存注解。缓存只有两类：centit 缓存框架 + 裸 `ConcurrentHashMap`，全部集中在 `locode-platform-core`。
+
+### 2.1 centit CachedMap / CachedObject 缓存（11 个）
+
+| # | 位置 | 字段 | key → value | TTL | evict 现状 |
+|---|------|------|-------------|-----|-----------|
+| 1 | `CodeRepositoryCache:166` | `userInfoRepo` | topUnit → ListAppendMap\<UserInfo\> | 900s | ✅ evictCache("UserInfo",topUnit) |
+| 2 | `CodeRepositoryCache:173` | `unitInfoRepo` | topUnit → ListAppendMap\<UnitInfo\> | 900s | ✅ evictCache("UnitInfo",topUnit) |
+| 3 | `CodeRepositoryCache:186` | `userUnitsMap` | topUnit → UserUnitCache | 900s | ✅ evictCache("UserUnit",topUnit) |
+| 4 | `CodeRepositoryCache:193` | `roleUsersRepo`（**嵌套**） | topUnit → CachedMap\<roleCode,List\<UserRole\>\> | 外 30 天 / 内 900s | ✅ evictCache("RoleUser",topUnit) |
+| 5 | `CodeRepositoryCache:201` | `dictionaryRepo` | catalog → ListAppendMap\<DataDictionary\> | 900s | ✅ evictCache("DataDictionary",catalog) |
+| 6 | `SecurityMetadata:33` | `apiRolesRepo` | apiId → List\<String\> | 900s | ✅ evictRolePowerCache(apiId) |
+| 7 | `SecurityMetadata:37` | `userPowersRepo`（**嵌套**） | userCode → CachedMap\<topUnit,UserPowerInfo\> | 内 900s / 外层裸 Map | ✅ evictUserPowerInfo（P0-3 已改 remove） |
+| 8 | `RouteMetadataImpl:32` | `optTreeNodeCache` | applicationId → ApiRouteTree | 900s | ❌ **rebuildMetadataTree 无人调用** |
+| 9 | `MetaDataCacheImpl:19` | `dataServiceCachedMap` | serviceId → DataService | 900s | ❌ **无 evict 方法** |
+| 10 | `MetaDataCacheImpl:24` | `metaTableCache` | tableId → MutablePair\<Integer,MetaTable\> | **30s** | ❌ **无 evict 方法**（位标记懒加载 relations/parents） |
+| 11 | `CodeRepositoryUtil:31` | `extendedCodeRepo` 注入项 | catalog → Map\<code,name\> | SQL 字典 180s / JSON 字典 ~永久 | ❌ **无 evict API** |
+
+### 2.2 裸 Map 数据缓存（2 个，需改造）
+
+| 位置 | 字段 | key → value | 机制 | 问题 |
+|------|------|-------------|------|------|
+| `DoApiController:61` | `optApiCachedMap` | optApiId → OptApiInfo（**预处理后**） | `ConcurrentHashMap(10000)`，每次查 `publish_time` 当版本号比对 | 多实例、无上限、get/check/put 非原子（无 single-flight）。**publish_time 版本号机制是强一致设计，必须保留** |
+| `CodeRepositoryUtil:31` | `extendedCodeRepo` | catalog → CachedObject\<Map\> | `ConcurrentHashMap(16)` | 无 evict、JSON 字典永久驻留、无上限 |
+
+### 2.3 不纳入改造（连接池 / 锁 / 注册表 / 合理的永久缓存）
+
+- `DictionaryMapUtils.DICTIONARY_MAP_METADATA_CLASSPATH`（`@DictionaryMap` 反射元数据，合理保留）、`CheckFailLogs.failLogs`（已有 TTL+容量清理，完善）、`DataSetOptUtil.extendFuncs`/`DataCheckResult.extraFunc`（注册表；⚠️ `extraFunc` 是非线程安全 `HashMap`，顺手改 `ConcurrentHashMap`）、`ResourceLock`/`FtpOperationUtil`/`SourceConnectThreadWrapper`/`RunTaskJob`/`GitRepoManagerImpl`（锁/连接池/标记，非数据缓存）。
+
+---
+
+## 三、共性问题分析
+
+### 3.1 漏刷 evict（一致性，最严重）
+
+| 缓存 | 漏刷表现 | 后果 | 写操作应补 evict 处 |
+|------|----------|------|---------------------|
+| `RouteMetadataImpl.optTreeNodeCache` | `rebuildMetadataTree` 全项目零调用 | API 发布/删除/回收站后路由最长 15 分钟指向旧状态 | `OptApiInfoManagerImpl` publishOptApiDraft / moveToRecycleBin / recoverFromRecycleBin / deleteFromRecycleBin |
+| `MetaDataCacheImpl.metaTableCache` | 接口无 evict 抽象 | schema 改动 30 秒内运行节点读旧结构 | `MetaDataManagerImpl` save/update/delete/merge；`TableStructManagerImpl` merge/save |
+| `MetaDataCacheImpl.dataServiceCachedMap` | 无 evict | 数据源变更 15 分钟不生效 | DataService 增删改 |
+| `extendedCodeRepo` | 无 evict | SQL 字典数据源变更靠 TTL 兜底；JSON 字典需重启 | 元数据变更时按 catalog evict |
+| `optApiCachedMap` | publish_time 版本号校验已保证强一致 | fakeData/EXT_PROPS 改动若更新 publish_time 则自动刷新；不改 publish_time 的写操作需主动 evict | 不更新 publish_time 的写操作 |
+
+### 3.2 内存泄漏
+
+`MetaDataCacheImpl` 两个 `CachedMap`、`optApiCachedMap`、`extendedCodeRepo` 均无 maxSize/LRU，条目永不回收。Caffeine `maximumSize`（同时启用 W-TinyLFU 高命中率淘汰）解决。`userPowersRepo` 外层 P0-3 已用 `remove` 修复，Caffeine 化后用 `softValues`/`expireAfterAccess` 根治。
+
+### 3.3 缓存击穿
+
+centit `CachedMap.getCachedValue` 冷启动路径 N 线程对同一新 key 各查一次 DB；`optApiCachedMap` 的 get/check/put 非原子。Caffeine `LoadingCache.get`/`asMap().compute` 原生 single-flight 解决。
+
+### 3.4 雪崩 / 可见性
+
+centit 字段非 volatile、evict 不经锁；同时写入的 key 同时刻过期。Caffeine 内部线程安全解决可见性；jitter 仅在确有批量同时写入风险时才加（可选）。
+
+### 3.5 null / NPE bug
+
+`MetaDataCacheImpl.getTableInfoWithParents`(:89)/`getTableInfoAll`(:100) 未判 null 直接取值会 NPE；`RouteMetadataImpl.getPublishedApiId`(:140) `routeNode` 可能 null 未判。多处 loader 返回 null 时持续穿透。
+
+---
+
+## 四、缓存模式与封装设计
+
+### 4.1 三种缓存模式（按一致性要求 + 读延迟容忍度选择）
+
+**这是本方案的核心设计决策**：不强求所有缓存用同一套机制，而是按需选模式。
+
+| 模式 | 一致性保证 | 读延迟 | 适用缓存 | 机制 |
+|------|-----------|--------|----------|------|
+| **A. TTL + 主动 evict** | 改完 `invalidate` 即时；否则 TTL 窗口内旧值 | miss 时阻塞加载 | 鉴权（apiRolesRepo/userPowersRepo）——对"过期瞬间读到旧权限"敏感，要确定性 | `expireAfterWrite` + `invalidate` |
+| **B. refreshAfterWrite** | 改完 `invalidate` 即时；自然过期返回旧值 + 后台异步刷新 | 不阻塞（返回旧值） | 字典、元数据、路由——高频读、可容忍瞬时旧值 | `refreshAfterWrite` + `expireAfterWrite` 兜底 + `invalidate` |
+| **C. 版本号校验** | **每次读校验 DB 版本号，与 DB 强一致** | 每次一次轻量版本查询 | `optApiCachedMap`——**必须强一致**，且 value 是预处理结果（缓存省解析） | read-through version check + Caffeine `compute` single-flight |
+
+> 模式 A 与 B 的唯一区别在"自然过期刷新瞬间"：A 阻塞拿最新，B 返回旧值后台刷新。两者都靠主动 `invalidate` 保证"改完即时生效"。模式 C 完全不靠 TTL，靠每次版本校验，是**唯一要求强一致**的特例。
+
+### 4.2 依赖引入
+
+`locode-platform-core/pom.xml`（Spring Boot 3.5.15 BOM 管理版本，不写 version；不引入 spring-boot-starter-cache）：
 
 ```xml
 <dependency>
@@ -65,372 +114,234 @@
 </dependency>
 ```
 
-放 `locode-platform-core` 即可，下游模块（locode-background-apis、locode-timed-task-agent）经传递依赖自动获得。**不引入 `spring-boot-starter-cache`**（直接用 Caffeine 原生 API，避免与 `@Cacheable` 体系耦合）。
+### 4.3 `RefreshableCache<K,V>` —— 模式 A/B（TTL 或 refreshAfterWrite）
 
----
-
-## 四、隔离层设计：`RefreshableCache` + `JitterExpiry`
-
-新建包 `net.locode.platform.framework.cache`。**核心思想**：抽一个通用 Caffeine 封装类，对外暴露与旧 `CachedMap` 同名的 4 个方法，让 `CodeRepositoryCache` 的 5 个 `public static` 字段类型直接从 `CachedMap<K,V>` 换成 `RefreshableCache<K,V>`，调用方方法名不变。
-
-### 4.1 为何抽公共类（而非内联 Caffeine API）
-
-5 个缓存字段 + SecurityMetadata 2 个缓存共 7 处都要 jitter / null 回退 / single-flight 逻辑。抽公共类一次封装、7 处复用，且单测集中。内联会让 jitter/null 逻辑复制 7 遍。
-
-### 4.2 `JitterExpiry`（防雪崩）
+兼容旧 `CachedMap` 的 4 个方法名（`getCachedValue`/`evictIdentifiedCache`/`evictCache`/`setFreshPeriod`），让 `CodeRepositoryUtil`/`SecurityMetadata`/`RouteMetadataImpl`/`MetaDataCacheImpl` 零改动或最小改动。
 
 ```java
-package net.locode.platform.framework.cache;
-
-import com.github.benmanes.caffeine.cache.Expiry;
-import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.LongSupplier;
-
-/**
- * 每 key 的 TTL 在 baseTtl 上叠加 ±jitterRatio 随机抖动，防止批量同时过期触发雪崩。
- * 读不延长 TTL（expireAfterRead 返回 currentDuration），保持旧"读时 TTL 不滑动"语义。
- */
-public class JitterExpiry<K, V> implements Expiry<K, V> {
-
-    private final LongSupplier baseTtlNanos;  // 实时 TTL（setFreshPeriod 可变）
-    private final double jitterRatio;
-
-    public JitterExpiry(LongSupplier baseTtlNanos, double jitterRatio) {
-        this.baseTtlNanos = baseTtlNanos;
-        this.jitterRatio = jitterRatio;
-    }
-
-    private long jitteredTtlNanos() {
-        long base = baseTtlNanos.getAsLong();
-        if (base <= 0) return 0;
-        double factor = 1.0 + ThreadLocalRandom.current().nextDouble(-jitterRatio, jitterRatio);
-        return (long) (base * factor);
-    }
-
-    @Override
-    public long expireAfterCreate(K key, V value, long currentTime) {
-        return jitteredTtlNanos();
-    }
-
-    @Override
-    public long expireAfterUpdate(K key, V value, long currentTime, long currentDuration) {
-        return jitteredTtlNanos();
-    }
-
-    @Override
-    public long expireAfterRead(K key, V value, long currentTime, long currentDuration) {
-        return currentDuration; // 读不续期
-    }
-}
-```
-
-> jitter 比例建议 **0.1**（±10%）：900s ± 90s，足够打散同一租户批量加载，又不致条目存活过久。
-
-### 4.3 `RefreshableCache`（核心封装）
-
-```java
-package net.locode.platform.framework.cache;
-
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import java.time.Duration;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
-
-/**
- * 兼容旧 CachedMap 行为的 Caffeine 封装：
- * - single-flight 加载（解决 P0 击穿）：cache.get(key, fn) 对同 key 并发加载串行化
- * - 每 key TTL + jitter（防雪崩）
- * - loader 返回 null 时不缓存（复刻旧"延迟重试"语义），返回 nullFallback 给本次调用
- * - loader 抛异常时返回 nullFallback（比旧实现更健壮，避免 single-flight 下一个失败拖垮所有并发读者）
- * 对外方法名与旧 CachedMap 一致：getCachedValue / evictIdentifiedCache / evictCache / setFreshPeriod
- */
 public class RefreshableCache<K, V> {
-
     private final Function<K, V> loader;
-    private final AtomicReference<Duration> freshPeriod;   // volatile 语义，setFreshPeriod 可变
-    private final double jitterRatio;
+    private final AtomicReference<Duration> freshPeriod;
     private final V nullFallback;
-    private final Cache<K, V> cache;
+    private final LoadingCache<K, V> cache;
 
-    public RefreshableCache(Function<K, V> loader, long freshPeriodSec) {
-        this(loader, freshPeriodSec, 0.1, null);
+    /** 模式 A：TTL + evict（鉴权用，过期阻塞重载） */
+    public static <K,V> RefreshableCache<K,V> ttl(Function<K,V> loader, long ttlSec, V nullFallback) {
+        return new RefreshableCache<>(loader, ttlSec, false, 0.0, nullFallback);
+    }
+    /** 模式 B：refreshAfterWrite + expireAfterWrite 兜底（字典/元数据/路由用，读不阻塞） */
+    public static <K,V> RefreshableCache<K,V> refreshing(Function<K,V> loader, long refreshSec,
+                                                         long expireSec, V nullFallback) {
+        return new RefreshableCache<>(loader, refreshSec, true, 0.0, nullFallback)
+            .withExpireAfterWrite(expireSec);
     }
 
-    public RefreshableCache(Function<K, V> loader, long freshPeriodSec,
-                            double jitterRatio, V nullFallback) {
-        this.loader = loader;
-        this.freshPeriod = new AtomicReference<>(Duration.ofSeconds(freshPeriodSec));
-        this.jitterRatio = jitterRatio;
+    private RefreshableCache(Function<K,V> loader, long periodSec, boolean refresh, double jitter, V nullFallback) {
+        this.loader = loader; this.freshPeriod = new AtomicReference<>(Duration.ofSeconds(periodSec));
         this.nullFallback = nullFallback;
-        this.cache = Caffeine.newBuilder()
-                .expireAfter(new JitterExpiry<>(() -> freshPeriod.get().toNanos(), jitterRatio))
-                .build();
+        Caffeine<Object,Object> b = Caffeine.newBuilder()
+            .maximumSize(10_000)          // 防泄漏 + 启用 W-TinyLFU
+            .recordStats();               // 标配：命中率/加载耗时可观测
+        if (jitter > 0) b.expireAfter(new JitterExpiry<>(() -> freshPeriod.get().toNanos(), jitter));
+        CacheLoader<K,V> cl = k -> { V v = loader.apply(k); return v != null ? v : nullFallback; };
+        this.cache = refresh ? b.build(cl) : b.build(cl);  // refresh 模式额外配 refreshAfterWrite
+        // (refresh 模式在 builder 上 .refreshAfterWrite(Duration.ofSeconds(periodSec)))
     }
-
-    /** 对应 CachedMap.getCachedValue —— 懒加载，过期刷新 */
-    public V getCachedValue(K key) {
-        return cache.get(key, this::loadSafe);
-    }
-
-    /** 对应 CachedMap.evictIdentifiedCache —— 删除单 key，下次读重载 */
-    public void evictIdentifiedCache(K key) {
-        cache.invalidate(key);
-    }
-
-    /** 对应 CachedMap.evictCache —— 全清 */
-    public void evictCache() {
-        cache.invalidateAll();
-    }
-
-    /** 对应 setFreshPeriod —— 运行时调整 TTL；新条目立即生效，旧条目下次 expiry 求值时更新 */
-    public void setFreshPeriod(long freshPeriodSec) {
-        this.freshPeriod.set(Duration.ofSeconds(freshPeriodSec));
-    }
-
-    private V loadSafe(K key) {
-        try {
-            V fresh = loader.apply(key);
-            if (fresh != null) {
-                return fresh;
-            }
-        } catch (RuntimeException e) {
-            // 吞异常返回 fallback（旧实现会向上抛，新实现更健壮）
-        }
-        // loader 返回 null：Caffeine 不会缓存该条目（下次读再次触发 loader），
-        // 这恰好复刻旧 CachedMap "查不到不 put、延迟重试" 的语义。
-        return nullFallback;
-    }
+    public V getCachedValue(K key) { return cache.get(key); }      // single-flight 天然
+    public void evictIdentifiedCache(K key) { cache.invalidate(key); }
+    public void evictCache() { cache.invalidateAll(); }
+    public void setFreshPeriod(long sec) { freshPeriod.set(Duration.ofSeconds(sec)); }
+    public CacheStats stats() { return cache.stats(); }            // 暴露统计
 }
 ```
 
-**关键语义对照**：
+要点：`maximumSize` + `recordStats` 标配；`build(CacheLoader)` 让 Caffeine 管 single-flight；loader 返回 null 时用 `nullFallback` 占位（不抛、不无限重试）；jitter 通过 `JitterExpiry` **可选**注入。
 
-| 场景 | 旧 CachedMap | 新 RefreshableCache |
-| --- | --- | --- |
-| loader 返回非 null | put + 更新 refreshTime | 写入，TTL = jitter(900s) |
-| loader 返回 null（无旧值） | 不 put，返回 null | 不写入，返回 nullFallback |
-| loader 返回 null（有旧值） | 保留旧值，refreshTime 延后 5s | 旧值已过期才触发 loader；不写入 → 返回 nullFallback（等价延迟重试） |
-| loader 抛异常 | 异常向上抛 | 捕获，返回 nullFallback（行为微调，更安全） |
-| 同 key 并发加载 | 可能 N 次加载（无 computeIfAbsent） | **single-flight，只 1 次** |
+### 4.4 `VersionedCache<K,V>` —— 模式 C（版本号校验，optApiCachedMap 专用）
+
+为 `optApiCachedMap` 的"必须强一致 + value 是预处理结果"特性专门设计。**每次读都查 DB 版本号**，一致则返回缓存的预处理结果，不一致才重载（重载走 Caffeine `compute` single-flight）。
+
+```java
+public class VersionedCache<K, V> {
+    public interface VersionSource<K> { Object currentVersion(K key); }   // 查 DB publish_time
+    private final Cache<K, V> cache;   // 不配 TTL —— 由版本号驱动失效
+    private final VersionSource<K> versionSource;
+    private final Function<K, V> loader;
+    private final BiPredicate<V, Object> versionMatch;   // cached.publishTime == dbTime ?
+
+    public VersionedCache(VersionSource<K> vs, Function<K,V> loader, BiPredicate<V,Object> match) {
+        this.versionSource = vs; this.loader = loader; this.versionMatch = match;
+        this.cache = Caffeine.newBuilder().maximumSize(10_000).recordStats().build();
+    }
+    public V get(K key) {
+        Object dbVer = versionSource.currentVersion(key);   // 每次查版本（强一致核心，保留）
+        if (dbVer == null) { cache.invalidate(key); return null; }
+        V cached = cache.getIfPresent(key);
+        if (cached != null && versionMatch.test(cached, dbVer)) return cached;  // 快路径：版本一致，返回预处理结果
+        return cache.asMap().compute(key, (k, cur) -> {     // 慢路径：重载，single-flight
+            if (cur != null && versionMatch.test(cur, dbVer)) return cur;       // double-check
+            return loader.apply(k);                          // 含预处理
+        });
+    }
+    public void evict(K key) { cache.invalidate(key); }
+    public CacheStats stats() { return cache.stats(); }
+}
+```
+
+要点：**不配 TTL**（强一致由版本号保证，不靠过期）；快路径不持锁、并发；慢路径 `compute` 串行化避免并发重复预处理；`maximumSize` 防泄漏。
+
+### 4.5 `JitterExpiry<K,V>` —— 可选增强（仅在批量同时写入风险时）
+
+仅在确有"批量同时写入导致同时过期"风险（如启动预热一次性加载多租户）的缓存才注入。多数缓存 key 随请求分散写入，**不需要**。实现同 v1（`expireAfterCreate/Update` 叠加 ±jitterRatio 随机抖动，`expireAfterRead` 返回 currentDuration 不续期）。
+
+### 4.6 兼容性契约
+
+| 调用方 | 需要的封装方法 | 改动量 |
+|--------|---------------|--------|
+| `CodeRepositoryUtil` | 仅 `getCachedValue` | 零改动（字段类型 CachedMap→RefreshableCache） |
+| `SecurityMetadata`/`RouteMetadataImpl`/`MetaDataCacheImpl` | `getCachedValue` + `evictIdentifiedCache` + `evictCache` | 字段类型替换 + MetaDataCache 接口补 evict |
+| service impl 层 | 现有 `evictXxx` 签名不变 | 零改动 |
 
 ---
 
-## 五、`CodeRepositoryCache` 重写
+## 五、逐模块改造方案
 
-### 5.1 字段类型映射
+### 5.1 CodeRepositoryCache（#1–5）—— 模式 A
 
-| 字段 | 旧类型 | 新类型 | TTL | nullFallback |
-| --- | --- | --- | --- | --- |
-| `userInfoRepo` | `CachedMap<String, ListAppendMap<UserInfo>>` | `RefreshableCache<String, ListAppendMap<UserInfo>>` | 900s | 空 ListAppendMap |
-| `unitInfoRepo` | 同 | `RefreshableCache<String, ListAppendMap<UnitInfo>>` | 900s | 空 ListAppendMap |
-| `userUnitsMap` | `CachedMap<String, UserUnitCache>` | `RefreshableCache<String, UserUnitCache>` | 900s | `new UserUnitCache(null)` |
-| `roleUsersRepo` | `CachedMap<String, CachedMap<String, List<UserRole>>>` | `RefreshableCache<String, RefreshableCache<String, List<UserRole>>>` | 外层 30 天/内层 900s | 内层 `emptyList()` |
-| `dictionaryRepo` | `CachedMap<String, ListAppendMap<DataDictionary>>` | `RefreshableCache<String, ListAppendMap<DataDictionary>>` | 900s | 空 ListAppendMap |
+5 个 `CachedMap` → `RefreshableCache.ttl(...)`，loader lambda 不变。`roleUsersRepo` 嵌套：`RefreshableCache<topUnit, RefreshableCache<roleCode, List<UserRole>>>`（外层 30 天、内层 900s）。`dictionaryRepo` 可选改模式 B（`refreshing`）。`evictCache(name,mapKey)` 的 switch 不变。
 
-### 5.2 字段定义（loader lambda 与旧代码一致，仅类型变）
+### 5.2 SecurityMetadata（#6–7）—— 模式 A
 
-```java
-public static RefreshableCache<String, ListAppendMap<UserInfo>> userInfoRepo =
-    new RefreshableCache<>(
-        (topUnit) -> new ListAppendMap<>(
-            cachedDataSupplier.listAllUsersByTenant(topUnit), UserInfo::getUserCode),
-        900L, 0.1, new ListAppendMap<>(null, null));
+- `apiRolesRepo` → `RefreshableCache.ttl(apiId→List<String>, 900s, emptyList)`。**已核实** `judgePower:65` `needRoles==null||isEmpty()` 对 null/emptyList 等价。
+- `userPowersRepo` 外层裸 `ConcurrentMap` → Caffeine `Cache<userCode, RefreshableCache<topUnit,UserPowerInfo>>` + `maximumSize(50000)` + **`softValues`**（JVM 内存压力时按 GC 策略回收，比 expireAfterAccess 更贴合"按用户活跃度"语义；**不用 weakKeys**——String key 有 identity-equals 坑）。`evictUserPowerInfo` → `invalidate`。
 
-public static RefreshableCache<String, ListAppendMap<UnitInfo>> unitInfoRepo =
-    new RefreshableCache<>((topUnit) -> {
-        List<UnitInfo> allUnits = cachedDataSupplier.listAllUnitsByTenant(topUnit);
-        CollectionsOpt.sortAsTree(allUnits,
-            (p, c) -> StringUtils.equals(p.getUnitCode(), c.getParentUnit()));
-        return new ListAppendMap<>(allUnits, UnitInfo::getUnitCode);
-    }, 900L, 0.1, new ListAppendMap<>(null, null));
+### 5.3 MetaDataCacheImpl（#9–10）—— 模式 B + 补 evict + 修 NPE
 
-public static RefreshableCache<String, UserUnitCache> userUnitsMap =
-    new RefreshableCache<>(
-        (topUnit) -> new UserUnitCache(cachedDataSupplier.listUserUnitsByTenant(topUnit)),
-        900L, 0.1, new UserUnitCache(null));
-```
+- `dataServiceCachedMap` → `RefreshableCache.refreshing(serviceId→DataService, refresh 900s/expire 1h)`（模式 B，无位标记、读不阻塞）。
+- `metaTableCache` → `RefreshableCache.ttl(tableId→MutablePair, 30s)`（**模式 A，不用 refresh**——位标记渐进加载与异步刷新交互有微妙风险；ttl 与现状 30s TTL 行为一致、最稳妥）。**保留 `MutablePair<Integer>` 位标记**机制，仅换容器。
+- **接口 `MetaDataCache` 补 evict**：`evictTableInfo(tableId)`/`evictDataService(serviceId)`/`evictAll()`，接入 `MetaDataManagerImpl`（save/update/delete/merge/反向工程）和 `TableStructManagerImpl` 写后调用。修复 schema 改动 30s 不生效。
+- **修 NPE**：`getTableInfoWithParents`(:89)/`getTableInfoAll`(:100) 补 null 判空。
 
-> `UserUnitCache` 内部类保持不动（它是值对象，与缓存机制无关）。
+### 5.4 RouteMetadataImpl（#8）—— 模式 B + 补 evict 链路 + 修语义/NPE
 
-### 5.3 嵌套 `roleUsersRepo`（难点）
+- `optTreeNodeCache` → `RefreshableCache.refreshing(applicationId→ApiRouteTree, refresh 900s/expire 2h)`。
+- **修正接口语义**：`rebuildMetadataTree` 参数名义 topUnit 实际按 applicationId，统一为 appId。
+- **补 evict 链路**：`OptApiInfoManagerImpl` 的 publishOptApiDraft/moveToRecycleBin/recoverFromRecycleBin/deleteFromRecycleBin 末尾按 appId 调 `routeMetadata.rebuildMetadataTree(appId)`。
+- **修 NPE/穿透**：`getPublishedApiId`(:140) 补 `routeNode==null` 判空；不存在的 appId 可选短 TTL 空值缓存。
 
-两层都用 `RefreshableCache`：外层 `topUnit → 内层 cache`（30 天），内层 `roleCode → List<UserRole>`（900s）。
+### 5.5 optApiCachedMap（裸 Map）—— 模式 C：版本号校验（**保留 publishTime 强一致**）
 
-```java
-public static RefreshableCache<String, RefreshableCache<String, List<UserRole>>> roleUsersRepo =
-    new RefreshableCache<>(
-        // 外层 loader：按租户懒构造一个内层 RefreshableCache
-        (topUnit) -> new RefreshableCache<>(
-            (roleCode) -> cachedDataSupplier.listRoleUsersByTenant(topUnit, roleCode),
-            900L, 0.1, Collections.emptyList()),
-        30L * 24 * 3600L,   // 外层 30 天（对应旧 NOT_REFRESH_PERIOD）
-        0.0,                 // 外层不需 jitter（租户集合稳定）
-        null);
-```
+> ⚠️ **特例**：这是全项目**唯一要求与 DB 强一致**的缓存（value 是 JSON 预处理结果，缓存省解析；每次读校验 `publish_time` 版本号保证强一致）。**不用 TTL/refresh 模式**（会允许短时不一致），改用 `VersionedCache`。
 
-**双层语义**：
-- 外层条目 = 一个租户的"内层 cache 实例"，存活 30 天，`evictIdentifiedCache(topUnit)` 可整租户淘汰（角色变更时调用）。
-- 内层条目 = 某角色下的用户列表，900s TTL + jitter。
-- `CodeRepositoryUtil.listRoleUsers` 调 `.getCachedValue(topUnit).getCachedValue(roleCode)`：外层 single-flight 保证同一 topUnit 的内层 cache 只建一次，再内层 single-flight 保证同一 roleCode 只加载一次。**调用方零改动。**
+- 抽 `@Service OptApiInfoCache`（单例），内部 `VersionedCache<optApiId, OptApiInfo>`：
+  - `versionSource` = `optApiInfoManager::getApiPublishTime`（**每次查，强一致核心，保留**）
+  - `loader` = `optApiInfoManager::getOptApiInfo`（**含 JSON 预处理**，缓存省这步开销）
+  - `versionMatch` = `cached.getPublishTime()` equals `dbTime`
+- 所有 Controller 子类（RunApiController/ApiRouteController/ApiFakeController）注入它，删除各自 `optApiCachedMap` 字段——**解决多实例**。
+- 统一 `DoApiController.returnObject` 与 `ApiFakeController.returnFakeData` 的重复填充逻辑。
+- **主动 evict**：不更新 publish_time 的写操作（如 `updateApiDocument` 改 fakeData/EXT_PROPS）后调 `optApiInfoCache.evict(apiId)`；更新 publish_time 的（publish/recycle/recover/delete）由版本号自动刷新。
+- DebugApiController 的 draft 不缓存（设计取舍，保持）。
 
-### 5.4 evict 方法（签名不变，内部转发）
+### 5.6 extendedCodeRepo（裸 Map）—— 模式 B + 补 evict
 
-`innerEvictCache` 的 switch 逻辑不变（方法名 `evictIdentifiedCache`/`evictCache` 在 `RefreshableCache` 上同样存在）：
-
-```java
-case "UserInfo":
-    if (StringUtils.isNotBlank(mapKey)) userInfoRepo.evictIdentifiedCache(mapKey);
-    else userInfoRepo.evictCache();
-    break;
-// 其余 case 同理
-```
-
-`setAllCacheFreshPeriod(long)` 改为对 5 个 `RefreshableCache` 调 `setFreshPeriod`（死代码，但保留 API 兼容）。
+- value `CachedObject` → `RefreshableCache`/`AsyncRefreshCache`，容器加 `maximumSize`。
+- 新增 `CodeRepositoryUtil.evictExtendedCodeRepo(catalog)`/`evictAllExtendedCodeRepo()`。
+- 重载 A（JSON 字典）改为可刷新（不再 `NOT_REFRESH*600` ~50 年），JSON 字典变更无需重启。
+- 接入：SQL 字典源变更（`MetaObjectServiceImpl:973`）时按 catalog evict。
 
 ---
 
-## 六、`SecurityMetadata` 重写
+## 六、漏刷 evict 链路补全清单（核心一致性收益）
 
-### 6.1 `apiRolesRepo`（同步，强一致鉴权路径）
+| 写操作（文件:方法） | 当前 | 改造后应补 |
+|---------------------|------|-----------|
+| `OptApiInfoManagerImpl.publishOptApiDraft` | 仅写库 | `routeMetadata.rebuildMetadataTree(appId)`（optApiCachedMap 由版本号自动刷新） |
+| `OptApiInfoManagerImpl.moveToRecycleBin/recover/deleteFromRecycleBin` | 仅写库 | `routeMetadata.rebuildMetadataTree(appId)` |
+| `OptApiInfoManagerImpl.updateApiDocument`（改 fakeData/EXT_PROPS，不改 publish_time） | 仅写库 | `optApiInfoCache.evict(apiId)` |
+| `MetaDataManagerImpl.save/update/delete/merge + 反向工程 sync` | 仅写库 | `metaDataCache.evictTableInfo(tableId)` |
+| `TableStructManagerImpl.merge/save` | 仅写库 | `metaDataCache.evictTableInfo(tableId)` |
+| DataService 增删改 | 仅写库 | `metaDataCache.evictDataService(serviceId)` |
+| SQL 字典源变更（MetaObjectServiceImpl） | 仅写库 | `CodeRepositoryUtil.evictExtendedCodeRepo(catalog)` |
 
-```java
-private final static RefreshableCache<String, List<String>> apiRolesRepo =
-    new RefreshableCache<>(
-        (apiId) -> cachedDataSupplier.listRoleCodesByApiId(apiId),
-        900L, 0.1, Collections.emptyList());  // loader null → emptyList（judgePower 已兼容 null==empty）
-
-public static void evictRolePowerCache(String mapKey) {
-    if (StringUtils.isNotBlank(mapKey)) apiRolesRepo.evictIdentifiedCache(mapKey);
-}
-
-public static List<String> getApiRoleList(String apiId) {
-    return apiRolesRepo.getCachedValue(apiId);  // 不再返回 null（emptyList 占位）
-}
-```
-
-> **鉴权路径不用 async**（refreshAfterWrite 在刷新窗口内仍返回旧值，不满足"改完角色立即可见"的强一致要求）。保持同步 + 主动 evict。
-
-### 6.2 `userPowersRepo`（根治 P0-3 内存泄漏）
-
-把**外层裸 `ConcurrentMap` 换成 Caffeine**，加 `maximumSize` + `expireAfterAccess`，让长期不访问的 userCode 自动淘汰；内层仍是 `RefreshableCache`。
-
-```java
-// 外层：userCode -> 内层 RefreshableCache<topUnit, UserPowerInfo>
-private final static Cache<String, RefreshableCache<String, UserPowerInfo>> userPowersRepo =
-    Caffeine.newBuilder()
-        .maximumSize(50_000)                      // 上限，按用户量调
-        .expireAfterAccess(Duration.ofHours(2))   // 2h 未访问自动淘汰，根治 P0-3 泄漏
-        .build();
-
-public static RefreshableCache<String, UserPowerInfo> fetchUserPowerInfo(String userCode) {
-    return userPowersRepo.get(userCode, uc ->
-        new RefreshableCache<>(
-            (topUnit) -> fetchUserRoles(topUnit, uc),
-            900L, 0.1, null));   // fetchUserRoles 返回 null 时 getCachedValue 返回 null
-}
-
-public static UserPowerInfo getUserPowerInfo(String topUnit, String userCode) {
-    RefreshableCache<String, UserPowerInfo> inner = fetchUserPowerInfo(userCode);
-    return inner == null ? null : inner.getCachedValue(topUnit);
-}
-
-public static void evictUserPowerInfo(String userCode) {
-    userPowersRepo.invalidate(userCode);  // 连内层一起丢，比旧"只 evict 内层"更彻底
-}
-```
-
-**P0-3 根治**：
-- 旧：外层 `ConcurrentHashMap` 永不 remove → userCode 无限堆积（P0-3 补丁已改为 `remove`，但长期不活跃用户仍不回收）。
-- 新：`expireAfterAccess(2h)` 让长期不活跃用户的内层 cache 自动淘汰；`maximumSize` 兜底防 OOM。
-- `getUserRolesByTopUnit/getUserAppsByTopUnit/getUserGroupRole` 等方法签名不变，内部走 `fetchUserPowerInfo` → `getCachedValue`，行为一致。
-
-> 注：P0-3 的最小补丁（`evictUserPowerInfo` 改 `remove`）已在本次 P0/P1 修复中落地。Caffeine 重写时该方法直接换成 `invalidate`，语义一致，且额外获得自动淘汰。
+> CodeRepositoryCache / SecurityMetadata 的 evict 链路已在 P0/P1 补丁补全。
 
 ---
 
-## 七、分步迁移（每步可编译、可回滚）
+## 七、分阶段实施（每阶段独立可编译、可回滚）
 
-| 步骤 | 内容 | 验证 |
-| --- | --- | --- |
-| **Step 1** | `locode-platform-core/pom.xml` 加 caffeine 依赖 | `mvn -pl locode-platform-core -am compile` 通过（仅引入未使用） |
-| **Step 2** | 新建 `framework.cache` 包，写 `JitterExpiry`、`RefreshableCache` + 独立单测 | 单测全绿（见第八节）；不动现有类 |
-| **Step 3** | 切 `CodeRepositoryCache`：5 字段类型 `CachedMap` → `RefreshableCache`，loader lambda 不变；`innerEvictCache` switch 方法名不变；删除 `import CachedMap` | `CodeRepositoryUtil` **零改动**；编译 locode-platform-core |
-| **Step 4** | 切 `SecurityMetadata`：`apiRolesRepo` 改 `RefreshableCache`；`userPowersRepo` 外层改 Caffeine `Cache`；`fetchUserPowerInfo/evictUserPowerInfo/getUserPowerInfo` 内部改写、签名不变 | 核对 `DoApiController.judgePower` 对 emptyList 处理（已确认等价）；编译 |
-| **Step 5** | 全量构建 + 测试 | `mvn -pl locode-platform-core -am test`；`mvn install -DskipTests` 让下游编译 |
-| **Step 6（可选）** | dictionaryRepo 异步刷新（见第十节） | 仅替换 dictionaryRepo 字段 |
+| 阶段 | 内容 | 模式 | 收益 |
+|------|------|------|------|
+| **0** | 加 caffeine 依赖；新建 `framework.cache`：`JitterExpiry`/`RefreshableCache`/`VersionedCache` + 单测 | — | 基础设施 |
+| **1** | `CodeRepositoryCache` + `SecurityMetadata` 容器替换（CachedMap→RefreshableCache.ttl；userPowersRepo 外层 Caffeine+softValues） | A | 击穿、P0-3 长期泄漏根治、W-TinyLFU |
+| **2** | `RouteMetadataImpl` 容器替换 + **补 evict 链路**（OptApiInfoManagerImpl） + 修 NPE/语义 | B | API 发布即时生效 |
+| **3** | `MetaDataCacheImpl` 容器替换 + 接口补 evict + 接入 MetaDataManager/TableStructManager + 修 NPE | A/B | schema 改动即时生效 |
+| **4** | `optApiCachedMap` 抽 `OptApiInfoCache`(`VersionedCache`) 单例 + 补 evict + 统一填充逻辑 | C | 多实例、single-flight、内存泄漏；**强一致保留** |
+| **5** | `extendedCodeRepo` 补 evict + 重载 A 可刷新 | B | JSON 字典无需重启 |
 
-每步是独立可编译、可单独 revert 的 commit。
+每阶段一个独立 commit，可单独 revert 回 centit `CachedMap` 版本。
 
 ---
 
-## 八、验证方法
+## 八、验证
 
-### 8.1 单元测试（`locode-platform-core/src/test/java/.../framework/cache/`）
+### 8.1 单元测试（`framework.cache` 包，用假 `Ticker` 避免 flaky）
 
-- **single-flight（P0 击穿）**：`AtomicInteger` 计 loader 调用次数，N=50 线程 `CountDownLatch` 同时 `getCachedValue(sameKey)`，断言 `counter.get()==1`。
-- **jitter 生效**：连续 create 100 个不同 key，用 `cache.policy().expireVariably().getExpiresAfter(key, NANOSECONDS)` 读取每个 key 剩余 TTL，断言不全相等（方差 > 阈值）且在 `[base*0.9, base*1.1]` 区间。
-- **TTL 过期**：TTL=1s 写入，sleep 1100ms 后再读断言 loader 又调一次。建议用 `Caffeine.newBuilder().ticker(Ticker)` 注入假时钟避免 flaky。
-- **null 回退**：loader 恒返回 null + nullFallback=X，断言 `getCachedValue` 返回 X，且 `cache.asMap()` 不含该 key（再次读 loader 仍被调）。
-- **setFreshPeriod 生效**：TTL=10s 写入后 `setFreshPeriod(1)`，touch 后 sleep 1100ms 断言过期。
-- **evictIdentifiedCache vs evictCache**：写 2 key，`evictIdentifiedCache(k1)` 后仅 k1 缺失；`evictCache()` 后全空。
-- **嵌套 roleUsersRepo**：mock `CachedDataSupplier`，断言 `.getCachedValue(topUnit).getCachedValue(role)` 链式工作，不同 topUnit 得到不同内层实例（`!=`）。
-- **P0-3 泄漏修复**：注入假 ticker，写入多个 userCode，advance 2h 后断言旧 key 被淘汰；写 > maximumSize 个断言 size 收敛。
+- **single-flight**：N=50 线程并发 `getCachedValue(sameKey)`，loader 调用 = 1。
+- **模式 C 版本号**：版本号变更 → 重载；版本号不变 → 返回缓存（loader 不调）；版本号查不到 → invalidate。
+- **maximumSize**：写入超限后 size 收敛；**W-TinyLFU** 命中率优于 FIFO（可用 `stats().hitRate()` 观察）。
+- **refreshAfterWrite**：到期后访问返回旧值 + 后台刷新（loader 在另一线程异步执行）。
+- **softValues**：注入弱引用 + GC 触发，条目被回收。
+- **recordStats**：`stats()` 返回非零命中/加载计数。
+- **null 回退 / evict / 嵌套 roleUsersRepo**：同 v1。
 
-### 8.2 集成验证
+### 8.2 集成 / 一致性验证
 
-- 启动 `locode-background-apis`，触发各 `getCachedValue`（登录、列表、鉴权），日志确认 loader 每 key 只调一次。
-- 改角色后 `evictCache("RoleUser",topUnit)` + `evictUserPowerInfo`，再请求断言数据已更新（强一致 evict 链路）。
-- 压测冷启动：并发 N 请求同一 topUnit 的 `listAllUsers`，DB 查询计数应 = 1（旧实现可能 N）。
-- 验证 P0-1 安全修复在新缓存下仍成立：删角色后立即鉴权被拒。
+- **API 发布即时生效**（阶段 2）：发布新 API → 立即路由命中；删除 → 立即 404。
+- **schema 即时生效**（阶段 3）：改 MetaTable 列 → 立即 dde 读到新结构。
+- **optApiCachedMap 强一致**（阶段 4）：改 API 后立即生效（版本号校验）；三 Controller 共享单份；fakeData 改动（补 evict 后）即时生效；长跑后 size 受 maximumSize 约束。
+- **内存**：长跑后各缓存 size 受约束，不再单调增长。
+- **可观测**：通过 `stats()` 确认命中率合理（验证缓存价值）。
 
 ---
 
 ## 九、风险与回退
 
 | 风险 | 说明 | 缓解 / 回退 |
-| --- | --- | --- |
-| 字段类型 `CachedMap` → `RefreshableCache` | 若有未被 grep 命中的外部引用把字段按 `CachedMap` 类型传递 | 全仓库已确认读方只用 `getCachedValue`；如需更强兼容，可提取 `getCachedValue/evictIdentifiedCache/evictCache/setFreshPeriod` 为接口 `IRefreshableCache`，字段声明为接口类型 |
-| `getApiRoleList` null→emptyList | judgePower 若依赖 null 语义 | **已核实** judgePower:65 `null==isEmpty()` 等价，安全；如仍需 null，nullFallback 传 null |
-| `loadSafe` 吞异常 | 旧实现抛异常到调用方 | 行为微调；若调用方依赖异常，加开关 `propagateException`，默认吞 |
-| `setFreshPeriod` 对已存在条目不立即生效 | Expiry 模式下旧条目下次 touch 才重算 | 文档说明；`setAllCacheFreshPeriod` 是死代码，影响极小 |
-| 单测 sleep 依赖墙钟 | TTL 测试慢且 flaky | 用 `Caffeine.newBuilder().ticker(Ticker)` 注入假时钟 |
-| 回退 | 每步独立 commit | Step3/Step4 可单独 revert 恢复 CachedMap 版本 |
+|------|------|-------------|
+| 字段类型 CachedMap→RefreshableCache | 外部按 CachedMap 类型引用 | 全仓库确认读方只用 `getCachedValue`；必要时提取 `IRefreshableCache` 接口 |
+| `getApiRoleList` null→emptyList | judgePower null 语义 | 已核实 `:65` null==empty 等价 |
+| `metaTableCache` 位标记机制 | MutablePair 渐进加载与不可变值理念冲突 | **保留 MutablePair 机制**，仅换容器 |
+| **optApiCachedMap 版本号查询每次执行** | 每请求一次 `getApiPublishTime` 轻量 SQL | **这是强一致的必要代价，保留**；loader（含预处理）由 single-flight + 版本号命中避免重复 |
+| optApiCachedMap 不更新 publish_time 的写操作 | 版本号不变 → 不自动刷新 | 必须在 updateApiDocument 等补 `evict`（阶段 4 同步） |
+| softValues 回收时机不可控 | GC 压力时才回收 | userPowersRepo 配 `maximumSize` 兜底 |
+| 基础库改动 | centit OrmUtils 已改抛异常（commit 603975c），需 centit-database 重新 install | 确保 m2 jar 与源码一致 |
+| 回退 | 每阶段独立 commit | 任一阶段可 revert 恢复 CachedMap 版本 |
 
 ---
 
-## 十、后续可选增强：dictionaryRepo 异步刷新
+## 附：改造范围全景
 
-字典翻译是高频读、可容忍短暂旧值的场景。可对 `dictionaryRepo` 用 `refreshAfterWrite` + `asyncLoader`（返回旧值 + 后台刷新），避免读线程阻塞。
-
-由于 `refreshAfterWrite` 必须配 `CacheLoader`（不能用 `cache.get(key, fn)`），偏离 `RefreshableCache` 统一封装，建议**单独建 `AsyncRefreshCache<K,V>` 类**，仅 dictionaryRepo 用：
-
-```java
-// net.locode.platform.framework.cache.AsyncRefreshCache
-public AsyncRefreshCache(Function<K,V> loader, long refreshSec, long expireSec, V nullFallback) {
-    CacheLoader<K,V> cl = key -> {
-        V v = loader.apply(key);
-        return v != null ? v : nullFallback;  // refresh 时 null 不刷新
-    };
-    this.cache = Caffeine.newBuilder()
-        .refreshAfterWrite(Duration.ofSeconds(refreshSec))
-        .expireAfter(new JitterExpiry<>(() -> Duration.ofSeconds(expireSec).toNanos(), 0.1))
-        .build(cl);
-}
-public V get(K key) { return cache.get(key); }
-public void evict(K key) { cache.invalidate(key); }
-public void evictAll() { cache.invalidateAll(); }
 ```
-
-> 此为第二阶段增强，非必须。鉴权路径（apiRolesRepo/userPowersRepo）**始终用同步 RefreshableCache**，保证强一致。
-
----
-
-## 附：与 P0/P1 补丁的关系
-
-本次 P0/P1 修复（`functional-bubbling-beacon.md`）已在现有 `CachedMap` 架构上补全所有漏刷 evict + 修复 `userPowersRepo` 泄漏（`evictUserPowerInfo` 改 `remove`）。Caffeine 重写是**架构级升级**，会：
-- 把 P0-3 的 `remove` 升级为 Caffeine `invalidate` + `expireAfterAccess` 自动淘汰（根治长期泄漏）；
-- 用 single-flight 消除 P0 击穿（补丁阶段未处理，因属 CachedMap 内核缺陷）；
-- 用 jitter 防雪崩（补丁阶段未处理）。
-
-两份产出可独立推进：P0/P1 补丁**立即可用**，Caffeine 重写按本文档后续实施。
+locode-platform-core/src/main/java/net/locode/platform/
+├── framework/cache/                    【阶段0 新建】JitterExpiry / RefreshableCache / VersionedCache
+├── framework/dictionary/
+│   ├── CodeRepositoryCache.java        【阶段1】5 字段 CachedMap→RefreshableCache.ttl
+│   └── CodeRepositoryUtil.java         【阶段5】extendedCodeRepo 补 evict
+├── framework/certification/
+│   └── SecurityMetadata.java           【阶段1】apiRolesRepo(ttl) + userPowersRepo(Caffeine+softValues)
+├── resource/service/
+│   ├── MetaDataCache.java              【阶段3】接口补 evictTableInfo/evictDataService/evictAll
+│   └── impl/MetaDataCacheImpl.java     【阶段3】容器替换(refreshing) + 修 NPE
+├── resource/service/impl/
+│   ├── MetaDataManagerImpl.java        【阶段3】写后 evictTableInfo
+│   ├── TableStructManagerImpl.java     【阶段3】写后 evictTableInfo
+│   └── MetaObjectServiceImpl.java      【阶段5】SQL/JSON 字典变更 evict
+├── dde/engine/
+│   ├── RouteMetadata.java              【阶段2】rebuildMetadataTree 语义改 appId
+│   └── impl/RouteMetadataImpl.java     【阶段2】容器替换(refreshing) + 修 NPE
+├── dde/service/impl/
+│   └── OptApiInfoManagerImpl.java      【阶段2/4】publish/recycle/delete 后 evict 路由；updateDocument 后 evict optApiInfo
+└── dde/service/ (新建)
+    └── OptApiInfoCache.java            【阶段4】@Service 单例，VersionedCache（保留 publishTime 强一致）
+        + DoApiController/ApiFakeController/RunApiController/ApiRouteController 注入它
+```
