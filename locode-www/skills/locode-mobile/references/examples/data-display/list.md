@@ -91,7 +91,7 @@ Use this default structure for generated management lists:
               {
                 "type": "navigate",
                 "to": {
-                  "pageId": "1234abcd",
+                  "pageId": "1234abcd0001",
                   "query": {
                     "userCode": "{{ record.userCode }}"
                   },

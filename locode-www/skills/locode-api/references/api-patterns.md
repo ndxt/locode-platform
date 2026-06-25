@@ -73,7 +73,7 @@ metadata `query` / `update` directly. If it also has `hasPhysical: true`, that i
 context, not a reason to call the table physical-only.
 
 The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated
-metadata table ids are 8-character lowercase hex values only for brand-new local metadata that has
+metadata table ids are 12-character lowercase hex values only for brand-new local metadata that has
 not been synced to the backend yet. Existing backend-synced metadata must keep the authoritative id
 exposed by the target table context `metadataTableId`. Use SQL nodes only for physical-only tables,
 cross-table joins, aggregation, or logic that metadata nodes cannot express.
@@ -84,11 +84,11 @@ Resolve metadata node `tableId` in this order:
    `classification: "metadata_backed"`.
 2. Immediately after sync, refresh/re-read the derived index and target table context and use its
    updated `metadataTableId`.
-3. Use a generated 8-character DB table node id only when you are creating a new local metadata
+3. Use a generated 12-character DB table node id only when you are creating a new local metadata
    definition in the same output and no backend metadata id exists yet.
 
 Do not generate or preserve a short id for an already-synced table. The correct id is the derived
-context `metadataTableId`. A value like `5291b7dc` is wrong if the matching table already has
+context `metadataTableId`. A value like `5291b7dc0004` is wrong if the matching table already has
 target table context has `metadataTableId = "tkr2I7vSr6c7P__dV1QbA"`.
 
 Grey ER tables require the derived context before node generation:

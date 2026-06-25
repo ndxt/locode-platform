@@ -2,10 +2,10 @@
 
 Use this checklist before finalizing page JSON.
 
-- Page has stable 8-character lowercase hex `id` and user-facing `name`.
+- Page has stable 12-character lowercase hex `id` and user-facing `name`.
 - New standard pages set top-level `viewport`: list/table pages use fixed `1200 × 800`; form/detail content pages use `mode: "content"` with `widthMode: "fill"` so the editor shows `100% × auto`.
 - Static `Model.props.fileId`, `callGateway.gatewayFileId`, and `downloadGateway.gatewayFileId`
-  references use 8-character lowercase hex ids.
+  references use 12-character lowercase hex ids.
 - No page uses `component: "PageEmbed"`; embedded child pages use `Model`.
 - Page has `body` as an object or array.
 - Page root layout has appropriate padding: standard backend templates usually use `24`, compact embedded pages may use `0`, and minimal custom pages may use `8`.

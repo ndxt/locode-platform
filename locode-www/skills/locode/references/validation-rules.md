@@ -17,7 +17,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - DB metadata documents should be JSON objects with `id`, `name`, `nodes`, `edges`, and `groups`.
 - Menu documents should be JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
 - Flow documents must be JSON objects with `id`, `name`, `type: "workflow-flow"`, `attrs`, `nodes`, and `edges`.
-- Page/API/DB/menu/flow document ids, DB table node ids, metadata `config.tableId`, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be unique 8-character lowercase hex ids.
+- Page/API/DB/menu/flow document ids, DB table node ids, metadata `config.tableId`, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be unique 12-character lowercase hex ids.
 - In a real workspace, each document top-level `id` should match that file's actual `fileId`; do not silently rewrite mismatches during review.
 - API nodes must include one `start` node and one `end` node.
 - API edges must reference existing node ids.
@@ -42,7 +42,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page `Spin` nodes must use `props.description`, not deprecated `props.tip`.
 - Page `Modal` / `Drawer` nodes must use `props.destroyOnHidden`, not deprecated `props.destroyOnClose`.
 - Page `Drawer` nodes must use `props.size`, not deprecated `props.width` / `props.height`.
-- DB table nodes must include 8-character lowercase hex `id`, `type: "table"`, `data.tableName`, and `data.columns`.
+- DB table nodes must include 12-character lowercase hex `id`, `type: "table"`, `data.tableName`, and `data.columns`.
 - Menu items must include route, component, permission, status, visible, and open mode fields.
 - Flow documents must include exactly one start node, at least one end node, and edges that reference existing workflow node ids.
 - Flow interaction nodes for approval should include `optCode`, `optType`, and role assignment fields.

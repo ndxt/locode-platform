@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
 const TIMELINE_TEXT_PATTERN = /动态|日志|记录|进展|审批意见|history|log|record|progress/i;
 
@@ -22,7 +22,7 @@ function usage() {
       '',
       'Spec fields:',
       '  pageKind: "list" | "form" | "detail"',
-      '  pageId: 8-character lowercase hex page id',
+      '  pageId: 12-character lowercase hex page id',
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? } where values are api ids or { id, method }',
       '  primaryKey?: metadata propertyName used by params, rowKey, detail, save, and delete',
@@ -57,7 +57,7 @@ function readSpec(specPath) {
 
 function assertLocodeId(label, value) {
   if (!LOCODE_ID_PATTERN.test(value ?? '')) {
-    throw new Error(`${label} must be an 8-character lowercase hex id`);
+    throw new Error(`${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
   }
 }
 

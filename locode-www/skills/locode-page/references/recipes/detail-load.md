@@ -31,7 +31,7 @@ primary key is actually named `id`.
       { "type": "setState", "key": "loading", "value": true },
       {
         "type": "callGateway",
-        "gatewayFileId": "4d8c2e5f",
+        "gatewayFileId": "4d8c2e5fa004",
         "params": "{{ { userCode: params.userCode } }}",
         "onSuccess": [{ "type": "setState", "key": "detail", "value": "{{ response || {} }}" }],
         "onError": [
@@ -82,6 +82,6 @@ primary key is actually named `id`.
 - `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
 - Metadata-backed detail params use the real primary key `propertyName`, for example `userCode`; do not rename it to `id` unless the metadata primary key is actually `id`.
 - In route-jump detail pages, the source list row action must pass the same primary key through both `navigate.to.query.userCode` and `navigate.to.params.userCode`; this page then reads `params.userCode` for `fetchDetail`.
-- Replace `4d8c2e5f` with the actual detail API id.
+- Replace `4d8c2e5fa004` with the actual detail API id.
 - Use `Descriptions.props.dataSource` once and `Descriptions.Item.props.name` for fields.
 - Prefer watcher with `immediate: true` when the same detail page can receive different primary key param values.

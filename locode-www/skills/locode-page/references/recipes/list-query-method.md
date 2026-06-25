@@ -12,7 +12,7 @@ the actual list-query API id.
     { "type": "setState", "key": "loading", "value": true },
     {
       "type": "callGateway",
-      "gatewayFileId": "9f1b6a72",
+      "gatewayFileId": "9f1b6a72a001",
       "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }, ((params.sorter || state.sorter).sort && (params.sorter || state.sorter).order ? { sort: (params.sorter || state.sorter).sort, order: (params.sorter || state.sorter).order } : {})) }}",
       "onSuccess": [
         { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },

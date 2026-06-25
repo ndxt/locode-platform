@@ -15,7 +15,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 - Live backend sync payloads are JSON objects with `menus`, optional `menuRoleGrants`, and optional `openAfterSync`.
 - Offline menu documents are JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
-- Menu document ids must match `/^[0-9a-f]{8}$/`.
+- Menu document ids must match `/^(?:[0-9a-f]{12}|[0-9a-f]{8})$/`.
 - `menus` must be a non-empty array.
 - Each menu item must include `id`, `parentId`, `name`, `order`, `status`, `route`, `component`, `permission`, `icon`, `visible`, `cache`, `external`, `externalUrl`, `openMode`, and `remark`.
 - `status` must be `enabled` or `hidden`.

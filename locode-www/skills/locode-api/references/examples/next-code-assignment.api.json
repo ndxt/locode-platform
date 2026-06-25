@@ -1,5 +1,5 @@
 {
-  "id": "b4c9d2e1",
+  "id": "b4c9d2e1a00e",
   "name": "保存证书申请编号",
   "type": "api-gateway",
   "meta": {
@@ -102,7 +102,7 @@
         "y": 250
       },
       "config": {
-        "tableId": "7a3e9b24",
+        "tableId": "7a3e9b24a008",
         "updateType": "merge",
         "data": {
           "__type__": "variable",

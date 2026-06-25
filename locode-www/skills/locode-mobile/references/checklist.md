@@ -3,7 +3,7 @@
 Use this checklist before finalizing `.mobile.json`.
 
 - File uses `.mobile.json` suffix or Web file type `mobile`.
-- Page has stable 8-character lowercase hex `id` and user-facing `name`.
+- Page has stable 12-character lowercase hex `id` and user-facing `name`.
 - New pages set `surface: "mobile"` and a phone content `viewport`, normally
   `{ "mode": "content", "widthMode": "fixed", "width": 375 }`.
 - Page root and all component nodes have unique stable ids.
@@ -23,7 +23,7 @@ Use this checklist before finalizing `.mobile.json`.
   `component`, `props`, `events`, or nested `children`.
 - Render-time expressions in `props`, `children`, `if`, `show`, and `loop` do not read `event.*`;
   event values are read inside `events.*` ActionChains and passed through params.
-- Gateway calls use real 8-character ids and explicit `method` for POST/PUT/DELETE/PATCH.
+- Gateway calls use real 12-character ids and explicit `method` for POST/PUT/DELETE/PATCH.
 - List pages use `List` with repeated `List.Item` summaries, mobile search/filter, optional
   `PullToRefresh`, optional `InfiniteScroll`, and mobile empty/loading/error states.
 - Card-like list rows use `List.props.mode = "card"`; standalone `Card` is reserved for non-row

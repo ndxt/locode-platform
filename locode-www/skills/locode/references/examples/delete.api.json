@@ -1,5 +1,5 @@
 {
-  "id": "6c5f8d20",
+  "id": "6c5f8d20a003",
   "name": "用户删除",
   "type": "api-gateway",
   "meta": {
@@ -25,7 +25,7 @@
       "label": "元数据删除",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "7a3e9b24",
+        "tableId": "7a3e9b24a008",
         "updateType": "delete",
         "data": { "__type__": "variable", "value": "__request_params" },
         "name": "删除用户"

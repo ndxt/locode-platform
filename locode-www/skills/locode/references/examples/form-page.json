@@ -1,5 +1,5 @@
 {
-  "id": "5b7d2f10",
+  "id": "5b7d2f10a005",
   "name": "用户表单",
   "viewport": { "mode": "content", "widthMode": "fill" },
   "params": { "userCode": "" },
@@ -23,7 +23,7 @@
             { "type": "setState", "key": "loading", "value": true },
             {
               "type": "callGateway",
-              "gatewayFileId": "4d8c2e5f",
+              "gatewayFileId": "4d8c2e5fa004",
               "params": { "userCode": "{{ params.userCode }}" },
               "onSuccess": [
                 { "type": "setState", "key": "formValues", "value": "{{ response || {} }}" },
@@ -54,7 +54,7 @@
         { "type": "setState", "key": "submitting", "value": true },
         {
           "type": "callGateway",
-          "gatewayFileId": "e7a30b91",
+          "gatewayFileId": "e7a30b91a002",
           "method": "POST",
           "data": "{{ Object.assign({}, state.isEdit ? {} : { addTime: new Date().toISOString().slice(0, 19).replace('T', ' ') }, params.values, state.isEdit ? { userCode: state.recordId || params.userCode, updateTime: new Date().toISOString().slice(0, 19).replace('T', ' ') } : {}) }}",
           "onSuccess": [

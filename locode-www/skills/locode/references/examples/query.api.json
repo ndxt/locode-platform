@@ -1,5 +1,5 @@
 {
-  "id": "9f1b6a72",
+  "id": "9f1b6a72a001",
   "name": "用户查询",
   "type": "api-gateway",
   "meta": { "taskType": "G", "routeUrl": "/users/list", "requestBodyType": "obj" },
@@ -22,7 +22,7 @@
       "label": "元数据列表查询",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "7a3e9b24",
+        "tableId": "7a3e9b24a008",
         "queryType": "list",
         "queryParams": {
           "(like)userName_lk": {

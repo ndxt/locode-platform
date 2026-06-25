@@ -1,5 +1,5 @@
 {
-  "id": "c3a9e460",
+  "id": "c3a9e460a006",
   "name": "用户详情",
   "viewport": { "mode": "content", "widthMode": "fill" },
   "params": { "userCode": "" },
@@ -16,7 +16,7 @@
         { "type": "setState", "key": "loading", "value": true },
         {
           "type": "callGateway",
-          "gatewayFileId": "4d8c2e5f",
+          "gatewayFileId": "4d8c2e5fa004",
           "params": { "userCode": "{{ params.userCode }}" },
           "onSuccess": [{ "type": "setState", "key": "detail", "value": "{{ response || {} }}" }],
           "onFinally": [{ "type": "setState", "key": "loading", "value": false }]

@@ -7,7 +7,7 @@ Use this reference before writing or reviewing a `.mobile.json` document.
 A mobile document is a normal Locode PageSchema JSON object with mobile file type and mobile
 contracts:
 
-- `id`: stable 8-character lowercase hex page id.
+- `id`: stable 12-character lowercase hex page id.
 - `name`: user-facing mobile page name.
 - `surface`: must be `"mobile"` for new `.mobile.json` files.
 - `viewport`: phone design viewport. New pages use

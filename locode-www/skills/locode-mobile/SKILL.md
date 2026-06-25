@@ -123,7 +123,7 @@ mobile page document ids in model text.
   page-request state before appending. Append results must be de-duplicated by stable business key;
   never add `index` to `loop.key` just to hide duplicate rows.
 - Route-jump CRUD must use `navigate.to.pageId` or `navigate.to.fileId` with the target mobile page's
-  real 8-character id. Detail/edit actions pass the real business primary key in both `to.query` and
+  real 12-character id. Detail/edit actions pass the real business primary key in both `to.query` and
   `to.params`; target pages declare and read the same `params.<primaryKey>`. When a detail page
   navigates to edit or calls mutation APIs, use `state.detail.<primaryKey> || params.<primaryKey>`
   so actions still work when the detail API response omits the primary key.
@@ -191,7 +191,7 @@ mobile page document ids in model text.
 - `scripts/generate-mobile-component-refs.mjs`: regenerates component references from current mobile
   contracts.
 - `scripts/generate-mobile-example-refs.mjs`: regenerates progressive example indexes from Ant Design Mobile official source docs and demos.
-- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 12-character lowercase hex
   mobile document ids.
 
 ## Validation

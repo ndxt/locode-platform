@@ -6,7 +6,7 @@ Use this reference before writing or reviewing a page JSON document.
 
 A page document is a JSON object. Common fields:
 
-- `id`: stable 8-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
+- `id`: stable 12-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
 - `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.
 - `state`: page-local state fields with `type` and `default`.
@@ -65,7 +65,7 @@ can cause editor selection ambiguity and React list key warnings.
 }
 ```
 
-- `navigate.to.pageId` / `navigate.to.fileId` must be the target page's real 8-character page id.
+- `navigate.to.pageId` / `navigate.to.fileId` must be the target page's real 12-character page id.
   For route-jump CRUD, put the real metadata primary key in both `to.query` and `to.params`;
   target pages declare the same key in top-level `params` / `paramsSchema` and read
   `params.<primaryKey>` for detail/edit loading.

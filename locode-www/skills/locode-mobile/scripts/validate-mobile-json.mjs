@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
 const PC_ONLY_COMPONENTS = new Set([
   'Table',
   'Descriptions',
@@ -1457,7 +1457,7 @@ function validateMobilePage(filePath, doc) {
     errors.push(`${filePath}: mobile page file should use .mobile.json suffix`);
   }
   if (typeof doc.id !== 'string' || !LOCODE_ID_PATTERN.test(doc.id)) {
-    errors.push(`${filePath}: page id must be an 8-character lowercase hex id`);
+    errors.push(`${filePath}: page id must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
   }
   if (typeof doc.name !== 'string' || !doc.name.trim())
     errors.push(`${filePath}: missing string name`);

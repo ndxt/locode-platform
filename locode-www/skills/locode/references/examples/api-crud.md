@@ -6,7 +6,7 @@ Use this file as the single example for metadata-backed Gateway CRUD APIs. Repla
 
 ```json
 {
-  "id": "9f1b6a72",
+  "id": "9f1b6a72a001",
   "name": "获取考勤审批列表",
   "type": "api-gateway",
   "params": {
@@ -29,7 +29,7 @@ Use this file as the single example for metadata-backed Gateway CRUD APIs. Repla
       "label": "元数据列表查询",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "7a3e9b24",
+        "tableId": "7a3e9b24a008",
         "queryType": "list",
         "queryParams": {
           "(like)employeeName_lk": {
@@ -86,7 +86,7 @@ Use the same `start -> query -> end` shape with:
 {
   "config": { "httpMethod": "GET", "path": "/attendance/approval/detail" },
   "queryNodeConfig": {
-    "tableId": "7a3e9b24",
+    "tableId": "7a3e9b24a008",
     "queryType": "get",
     "withChildrenDeep": 0,
     "isAppendRequestParams": true,
@@ -103,7 +103,7 @@ Use `start -> update -> end` with:
 {
   "config": { "httpMethod": "POST", "path": "/attendance/approval/save" },
   "updateNodeConfig": {
-    "tableId": "7a3e9b24",
+    "tableId": "7a3e9b24a008",
     "updateType": "merge",
     "data": { "__type__": "variable", "value": "__request_body" },
     "name": "保存考勤审批"
@@ -119,7 +119,7 @@ Use `start -> update -> end` with:
 {
   "config": { "httpMethod": "POST", "path": "/attendance/approval/delete" },
   "updateNodeConfig": {
-    "tableId": "7a3e9b24",
+    "tableId": "7a3e9b24a008",
     "updateType": "delete",
     "data": { "__type__": "variable", "value": "__request_params" },
     "name": "删除考勤审批"

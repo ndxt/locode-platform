@@ -1,5 +1,5 @@
 {
-  "id": "82e4a1c9",
+  "id": "82e4a1c9a007",
   "name": "用户列表",
   "viewport": { "mode": "fixed", "width": 1200, "height": 800 },
   "state": {
@@ -18,7 +18,7 @@
         { "type": "setState", "key": "loading", "value": true },
         {
           "type": "callGateway",
-          "gatewayFileId": "9f1b6a72",
+          "gatewayFileId": "9f1b6a72a001",
           "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }) }}",
           "onSuccess": [
             { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
@@ -66,7 +66,7 @@
         {
           "type": "navigate",
           "to": {
-            "pageId": "5b7d2f10",
+            "pageId": "5b7d2f10a005",
             "query": { "userCode": "{{ params.record.userCode }}" },
             "params": { "userCode": "{{ params.record.userCode }}" }
           }
@@ -79,7 +79,7 @@
         {
           "type": "navigate",
           "to": {
-            "pageId": "c3a9e460",
+            "pageId": "c3a9e460a006",
             "query": { "userCode": "{{ params.record.userCode }}" },
             "params": { "userCode": "{{ params.record.userCode }}" }
           }
@@ -91,7 +91,7 @@
       "body": [
         {
           "type": "callGateway",
-          "gatewayFileId": "6c5f8d20",
+          "gatewayFileId": "6c5f8d20a003",
           "method": "DELETE",
           "params": { "userCode": "{{ params.record.userCode }}" },
           "onSuccess": [

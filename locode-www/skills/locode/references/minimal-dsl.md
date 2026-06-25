@@ -23,12 +23,12 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 
 ## Ids
 
-- DB/page/API/flow document ids, offline single menu document id, and DB table node ids are 8-character lowercase hex ids.
+- DB/page/API/flow document ids, offline single menu document id, and DB table node ids are 12-character lowercase hex ids.
 - Generate ids with `skill_locode_generate_locode_id` and `count`.
 - Keep a key-to-id map such as `menu`, `db`, `table`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
 - For new files, the generated document id is the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
 - For existing files, preserve the existing real `fileId` / top-level `id` and do not regenerate document ids.
-- Component ids, menu item ids, method names, Gateway node ids, workflow node ids, and edge ids are readable local ids, not 8-character document ids.
+- Component ids, menu item ids, method names, Gateway node ids, workflow node ids, and edge ids are readable local ids, not 12-character document ids.
 
 ## Ordinary CRUD Shape
 

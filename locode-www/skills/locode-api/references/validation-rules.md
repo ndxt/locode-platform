@@ -16,7 +16,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - API must include `type: "api-gateway"`.
 - In a real workspace, the API top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
 - API must include string `id` and `name`.
-- API document `id` must be a unique 8-character lowercase hex id in the checked output root.
+- API document `id` must be a unique 12-character lowercase hex id in the checked output root.
 - API must include `nodes` and `edges` arrays.
 - Gateway node ids must be expression-safe backend dataset names matching
   `[A-Za-z_][A-Za-z0-9_]*`; use `node_query`, not `node-query`.
@@ -45,9 +45,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `script` nodes must include non-empty `config.scriptText` with a `runOpt(bizModel)` function.
   Do not generate legacy `config.code` or `config.variableName`; backend ignores them.
 - `query` and `update` metadata nodes must include a non-empty `config.tableId`. For brand-new
-  unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
+  unsynced local metadata this may be a 12-character lowercase hex generated DB table id; for
   backend-synced metadata it must be the real metadata id from the derived AI context
-  `metadataTableId`, even when it is not 8-character hex.
+  `metadataTableId`, even when it is not 12-character hex.
 - List query APIs should return `objList` and `pageDesc`; metadata list `pageDesc` must use
   `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail `queryType: "get"` APIs should return the single object directly from the query node and

@@ -43,7 +43,7 @@ with the actual delete API id.
   "body": [
     {
       "type": "callGateway",
-      "gatewayFileId": "6c5f8d20",
+      "gatewayFileId": "6c5f8d20a003",
       "method": "DELETE",
       "params": { "userCode": "{{ params.record.userCode }}" },
       "onSuccess": [

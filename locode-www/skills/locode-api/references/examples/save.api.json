@@ -1,5 +1,5 @@
 {
-  "id": "e7a30b91",
+  "id": "e7a30b91a002",
   "name": "保存考勤审批",
   "type": "api-gateway",
   "meta": { "taskType": "P", "routeUrl": "/attendance/approval/save", "requestBodyType": "obj" },
@@ -17,7 +17,7 @@
       "label": "元数据合并保存",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "7a3e9b24",
+        "tableId": "7a3e9b24a008",
         "updateType": "merge",
         "data": { "__type__": "variable", "value": "__request_body" },
         "withChildrenDeep": 0,

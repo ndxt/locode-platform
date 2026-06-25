@@ -72,15 +72,15 @@ function apiDoc({ id, name, taskType, method, path: routePath, nodeKind, nodeId,
   };
 }
 
-const tableId = '7a3e9b24';
+const tableId = '7a3e9b24a008';
 const ids = {
-  list: '1111aaaa',
-  form: '2222bbbb',
-  detail: '3333cccc',
-  query: 'a1b2c3d4',
-  get: 'b2c3d4e5',
-  save: 'c3d4e5f6',
-  delete: 'd4e5f6a7',
+  list: '1111aaaa0001',
+  form: '2222bbbb0002',
+  detail: '3333cccc0003',
+  query: 'a1b2c3d4a018',
+  get: 'b2c3d4e5a019',
+  save: 'c3d4e5f6a01a',
+  delete: 'd4e5f6a7a01b',
 };
 
 const fields = [

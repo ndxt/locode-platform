@@ -95,7 +95,7 @@ Select all`; record `List.Item.props.prefix` shows a `Checkbox`; tapping the row
   `index` to the loop key as a workaround for duplicate API rows; fix the append data instead.
 - `onMount` loads page 1; repeated early `InfiniteScroll` calls must not duplicate or corrupt
   pagination.
-- Route-jump targets use `navigate.to.pageId`/`fileId` with 8-character target page ids. Detail/edit
+- Route-jump targets use `navigate.to.pageId`/`fileId` with 12-character target page ids. Detail/edit
   actions send the business primary key in both `to.query` and `to.params`; form submit success uses
   the supported `message` action and navigates back with `result.changed`.
 - Add `lifecycle.onShow` for cached-route mutation returns. It should inspect `event.result`; when

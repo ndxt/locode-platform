@@ -52,7 +52,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - When the user explicitly says approval, workflow approval, pending approval, todo approval, or an equivalent approval process, generate a standalone `<业务>流程.flow.json` document.
 - Local files must use the `.flow.json` suffix. Web/IndexedDB file creation must set `fileType: "flow"`.
 - Standalone workflow documents must use top-level `type: "workflow-flow"`.
-- Generated `.flow` document ids must be stable 8-character lowercase hex ids. When importing an existing backend `flowCode`, preserve the existing code if the surrounding project already depends on it.
+- Generated `.flow` document ids must be stable 12-character lowercase hex ids. When importing an existing backend `flowCode`, preserve the existing code if the surrounding project already depends on it.
 - Use the declarative id tool instead of inventing generated `.flow` document ids in model text.
 - The minimal approval workflow is `start -> commonly -> end`.
 - In approval `.flow` documents, the `commonly` interaction node must set `properties.optCode` to the approval handling page id or the workspace file option value for that page.
@@ -74,7 +74,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - Do not put PageSchema ActionChain arrays inside `.flow.json`; workflow-flow documents use `nodes` / `edges`.
 - Put reusable user-triggered flows in `methods`; put page startup logic in `lifecycle.onMount` / `onLoad`; put reactive logic in `watchers[].handler`; put datasource callbacks in `dataSources.*.onSuccess` / `onError` / `onFinally`.
 - Use `callGateway` for backend calls; do not use `fetch` unless the user explicitly requests direct HTTP.
-- Static `callGateway.gatewayFileId` values must be 8-character lowercase hex API document ids.
+- Static `callGateway.gatewayFileId` values must be 12-character lowercase hex API document ids.
 - Use `tryCatch` around submit, delete, and multi-step async workflows with loading state cleanup in `finally`.
 - Use `confirm` before destructive operations.
 - Use `validate` before form submission when a Form component is involved.
@@ -99,7 +99,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - `references/examples/submit-flow.json`: form validation and submit workflow.
 - `references/examples/delete-flow.json`: confirm and delete workflow.
 - `references/examples/approval-flow.flow.json`: minimal approval workflow-flow document.
-- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex workflow document ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 12-character lowercase hex workflow document ids.
 
 ## Validation
 

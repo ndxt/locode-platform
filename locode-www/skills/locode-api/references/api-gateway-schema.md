@@ -6,7 +6,7 @@ Use this reference before writing or reviewing a Gateway API JSON document.
 
 An API document is a JSON object:
 
-- `id`: stable 8-character lowercase hex API id used by page `callGateway.gatewayFileId`; for new files it must also be the real workspace/backend `fileId`.
+- `id`: stable 12-character lowercase hex API id used by page `callGateway.gatewayFileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing API name.
 - `type`: must be `api-gateway`.
 - `meta`: API runtime metadata; `meta.taskType` decides which backend context roots exist.

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
 const DATABASE_TYPES = new Set(['generic', 'mysql', 'oracle', 'postgresql', 'sqlserver']);
 const RELATION_TYPES = new Set(['1:1', '1:N', 'N:1', 'N:N']);
 const SYNC_STATES = new Set(['added', 'modified', 'deleted', 'synced']);
@@ -54,7 +54,7 @@ function validateId(filePath, label, value) {
     return false;
   }
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
     return false;
   }
   return true;
@@ -143,7 +143,7 @@ function validateDb(filePath, doc) {
       continue;
     }
     if (!allowExistingRuntimeId && !LOCODE_ID_PATTERN.test(node.id)) {
-      errors.push(`${filePath}: table node id "${node.id}" must be an 8-character lowercase hex id`);
+      errors.push(`${filePath}: table node id "${node.id}" must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate table node id "${node.id}"`);
     nodeIds.add(node.id);

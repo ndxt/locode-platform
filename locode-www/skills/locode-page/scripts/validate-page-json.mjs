@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
 const HTTP_BODY_METHODS = new Set(['POST', 'PUT']);
 const TASK_TYPE_TO_HTTP_METHOD = {
@@ -106,7 +106,7 @@ function validateLocodeId(filePath, label, value, { allowDynamic = false } = {})
   }
   if (allowDynamic && isDynamicRef(value)) return;
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
   }
 }
 

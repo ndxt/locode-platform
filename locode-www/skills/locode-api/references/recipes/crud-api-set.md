@@ -13,7 +13,7 @@ Use this when generating or reviewing the API files used by one list/form/detail
 
 ## Consistency rules
 
-- All four API document ids must be 8-character lowercase hex ids.
+- All four API document ids must be 12-character lowercase hex ids.
 - `query.config.tableId` and `update.config.tableId` must reference the same metadata table id for ordinary single-table CRUD.
 - Metadata column `propertyName` is the runtime API field key. Pages, API `params`,
   `__request_params`, `__request_body`, response objects, detail primary key params, and `update.data`

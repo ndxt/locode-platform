@@ -30,7 +30,7 @@ Use the index only to find the target table context. Use the target table contex
 - Gateway metadata `query` / `update` nodes must use target context `metadataTableId` when `classification: "metadata_backed"`.
 - Existing backend metadata ids may be long backend ids. Preserve them.
 - Never use ER node ids, `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, Gateway node ids, API ids, or generated short ids as a backend metadata `tableId`.
-- Generated 8-character lowercase hex ids are only for offline `.db.json` document/table nodes before backend metadata exists.
+- Generated 12-character lowercase hex ids are only for offline `.db.json` document/table nodes before backend metadata exists.
 
 ## Draft Table Columns
 
@@ -53,7 +53,7 @@ Use `mcp__locode_db__save_draft_table_columns` to save these fields to `/res/tab
 
 Only for explicit file output/offline fallback, the runtime document is `DatabaseERDocument`:
 
-- `id`: DB document id, generated as 8-character lowercase hex.
+- `id`: DB document id, generated as 12-character lowercase hex.
 - `name`: database metadata document name.
 - `databaseType`: optional; use `generic`, `mysql`, `oracle`, `postgresql`, or `sqlserver`.
 - `nodes`: table graph nodes.
@@ -70,7 +70,7 @@ Each table is a React Flow node:
 
 ```json
 {
-  "id": "7a3e9b24",
+  "id": "7a3e9b24a008",
   "type": "table",
   "position": { "x": 80, "y": 80 },
   "data": {

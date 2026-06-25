@@ -20,10 +20,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every action must be an object with a known `type`.
 - Required fields for common action nodes must be present.
 - Nested ActionChain fields must be arrays.
-- Static `callGateway.gatewayFileId` values must be 8-character lowercase hex ids.
+- Static `callGateway.gatewayFileId` values must be 12-character lowercase hex ids.
 - `delay`, `debounce`, and `throttle` wait values must be numbers.
 - `.flow` documents must include `id`, `name`, `type: "workflow-flow"`, `attrs`, `nodes`, and `edges`.
-- Generated `.flow` ids must be 8-character lowercase hex ids.
+- Generated `.flow` ids must be 12-character lowercase hex ids.
 - `.flow` node types must be one of `start`, `commonly`, `auto`, `child`, `synchro`, `end`, `branch`, `parallel`, `instance`, `converge`, or `youli`.
 - `.flow` start nodes must appear exactly once; end nodes must appear at least once.
 - `.flow` edges must reference existing `startNodeId` and `endNodeId`.

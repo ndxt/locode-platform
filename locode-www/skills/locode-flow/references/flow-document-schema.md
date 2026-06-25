@@ -7,14 +7,14 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
 - Local file suffix: `.flow.json`.
 - Web/IndexedDB file type: `flow`.
 - Top-level `type`: `workflow-flow`.
-- Generated `id`: 8-character lowercase hex short UUID.
+- Generated `id`: 12-character lowercase hex short UUID.
 - Preserve an imported backend `flowCode` only when the existing project already depends on that code.
 
 ## Top-Level Shape
 
 ```json
 {
-  "id": "4f8a91c2",
+  "id": "4f8a91c2a00a",
   "name": "考勤审批流程",
   "type": "workflow-flow",
   "attrs": {
@@ -50,7 +50,7 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
     "type": "commonly",
     "limitType": "N",
     "expireOpt": "O",
-    "optCode": "6e3d9a21",
+    "optCode": "6e3d9a21a017",
     "optType": "A",
     "roleType": "EN",
     "powerExp": "hasRole('attendance-approver')"
@@ -58,7 +58,7 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
 }
 ```
 
-- `id` is a readable graph-local id; it does not need the 8-character document-id rule.
+- `id` is a readable graph-local id; it does not need the 12-character document-id rule.
 - `type` must be one of the workflow node types in `workflow-nodes/index.md`.
 - `x` and `y` must be numbers.
 - `properties.nodeType` should match the selected workflow node contract.

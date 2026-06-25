@@ -1,5 +1,5 @@
 {
-  "id": "4d5e6f70",
+  "id": "4d5e6f70a015",
   "name": "菜单",
   "type": "permission-menu",
   "menus": [
@@ -10,7 +10,7 @@
       "order": 10,
       "status": "enabled",
       "route": "/users",
-      "component": "82e4a1c9",
+      "component": "82e4a1c9a007",
       "permission": "users:list",
       "icon": "icon-user",
       "visible": true,

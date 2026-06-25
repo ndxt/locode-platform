@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { PageSchema } from '@shenbi/schema';
 import { LocodeBackendClient, type LocodeBackendClientOptions } from './client.js';
 import {
@@ -1795,7 +1796,7 @@ function stageSummary(
 }
 
 function createShortId(): string {
-  return Math.random().toString(16).slice(2, 10).padEnd(8, '0').slice(0, 8);
+  return randomBytes(6).toString('hex');
 }
 
 function buildLocodeFileTreeResult(

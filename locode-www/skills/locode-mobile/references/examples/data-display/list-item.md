@@ -63,7 +63,7 @@ Clickable drill-down row:
       {
         "type": "navigate",
         "to": {
-          "pageId": "1234abcd",
+          "pageId": "1234abcd0001",
           "query": {
             "userCode": "{{ record.userCode }}"
           },

@@ -128,7 +128,7 @@ Use the Form values for editable quantities, not only `state.details`.
 ```json
 {
   "type": "callGateway",
-  "gatewayFileId": "00000000",
+  "gatewayFileId": "000000000000",
   "method": "POST",
   "data": {
     "details": "{{ (params.values.details || []).map(function(detail, index) { var row = state.details[index] || {}; return Object.assign({}, row, detail); }) }}"

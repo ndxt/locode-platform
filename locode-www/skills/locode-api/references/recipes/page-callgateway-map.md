@@ -5,13 +5,13 @@ with the actual API file ids.
 
 ## Page method to API map
 
-| Page method                  | API type     | Sample id  | Request field | Method rule         | Expected result         |
-| ---------------------------- | ------------ | ---------- | ------------- | ------------------- | ----------------------- |
-| `query`                      | list query   | `9f1b6a72` | `params`      | omit or `GET`       | `{ objList, pageDesc }` |
-| `loadDetail` / `fetchDetail` | detail query | `4d8c2e5f` | `params`      | omit or `GET`       | one object              |
-| `handleSubmit`               | save         | `e7a30b91` | `data`        | explicit `POST`     | saved object or result  |
-| `handleDeleteRow`            | destructive  | `6c5f8d20` | `params`      | exact target method | operation metadata      |
-| explicit batch delete        | destructive  | `6c5f8d20` | `data/params` | exact target method | operation metadata      |
+| Page method                  | API type     | Sample id      | Request field | Method rule         | Expected result         |
+| ---------------------------- | ------------ | -------------- | ------------- | ------------------- | ----------------------- |
+| `query`                      | list query   | `9f1b6a72a001` | `params`      | omit or `GET`       | `{ objList, pageDesc }` |
+| `loadDetail` / `fetchDetail` | detail query | `4d8c2e5fa004` | `params`      | omit or `GET`       | one object              |
+| `handleSubmit`               | save         | `e7a30b91a002` | `data`        | explicit `POST`     | saved object or result  |
+| `handleDeleteRow`            | destructive  | `6c5f8d20a003` | `params`      | exact target method | operation metadata      |
+| explicit batch delete        | destructive  | `6c5f8d20a003` | `data/params` | exact target method | operation metadata      |
 
 ## Page action shapes
 
@@ -22,7 +22,7 @@ These snippets are PageSchema action expressions. Page actions may use `{{ ... }
 ```json
 {
   "type": "callGateway",
-  "gatewayFileId": "9f1b6a72",
+  "gatewayFileId": "9f1b6a72a001",
   "params": "{{ Object.assign({}, state.filterValues, state.pagination) }}"
 }
 ```
@@ -30,7 +30,7 @@ These snippets are PageSchema action expressions. Page actions may use `{{ ... }
 ```json
 {
   "type": "callGateway",
-  "gatewayFileId": "e7a30b91",
+  "gatewayFileId": "e7a30b91a002",
   "method": "POST",
   "data": "{{ params.values }}"
 }
@@ -39,7 +39,7 @@ These snippets are PageSchema action expressions. Page actions may use `{{ ... }
 ```json
 {
   "type": "callGateway",
-  "gatewayFileId": "6c5f8d20",
+  "gatewayFileId": "6c5f8d20a003",
   "method": "DELETE",
   "params": "{{ { userCode: params.record.userCode } }}"
 }
@@ -47,7 +47,7 @@ These snippets are PageSchema action expressions. Page actions may use `{{ ... }
 
 ## Rules
 
-- `gatewayFileId` must be the target API document's real 8-character lowercase hex id.
+- `gatewayFileId` must be the target API document's real 12-character lowercase hex id.
 - Page `callGateway` defaults to GET. If the target API `meta.taskType` is `P`, `U`, or `D`, set `method` to `POST`, `PUT`, or `DELETE` explicitly.
 - GET-like query/detail APIs normally use action `params`.
 - Save APIs normally use action `data`, which becomes `__request_body`.

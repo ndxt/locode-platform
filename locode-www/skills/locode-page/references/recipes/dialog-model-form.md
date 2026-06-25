@@ -67,7 +67,7 @@ For route-jump add/edit, use `navigate` instead of this recipe.
       "id": "model-record-form",
       "component": "Model",
       "props": {
-        "fileId": "5b7d2f10",
+        "fileId": "5b7d2f10a005",
         "params": "{{ dialogPayload || {} }}"
       }
     }

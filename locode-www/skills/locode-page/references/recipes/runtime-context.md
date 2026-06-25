@@ -42,7 +42,7 @@ Pass nested page params with:
 {
   "component": "Model",
   "props": {
-    "fileId": "5b7d2f10",
+    "fileId": "5b7d2f10a005",
     "params": "{{ dialogPayload || {} }}"
   }
 }

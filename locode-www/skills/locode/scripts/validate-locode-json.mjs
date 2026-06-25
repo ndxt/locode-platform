@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
 const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Input',
   'Input.Password',
@@ -101,7 +101,7 @@ function validateLocodeId(filePath, label, value, { allowDynamic = false } = {})
   }
   if (allowDynamic && isDynamicRef(value)) return;
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
   }
 }
 
@@ -1078,7 +1078,7 @@ function validateApi(filePath, doc) {
       );
     } else if (!LOCODE_ID_PATTERN.test(tableId)) {
       errors.push(
-        `${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId must be an 8-character lowercase hex metadata table id`,
+        `${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId must be a 12-character lowercase hex metadata table id; legacy 8-character lowercase hex ids are accepted`,
       );
     }
   }
@@ -1250,7 +1250,7 @@ function validateDb(filePath, doc) {
     }
     if (!LOCODE_ID_PATTERN.test(node.id)) {
       errors.push(
-        `${filePath}: DB table node id "${node.id}" must be an 8-character lowercase hex id`,
+        `${filePath}: DB table node id "${node.id}" must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`,
       );
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate DB table node id "${node.id}"`);

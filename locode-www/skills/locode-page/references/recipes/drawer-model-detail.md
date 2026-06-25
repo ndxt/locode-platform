@@ -38,7 +38,7 @@ For route-jump detail, use `navigate` instead of this recipe.
       "id": "model-record-detail",
       "component": "Model",
       "props": {
-        "fileId": "c3a9e460",
+        "fileId": "c3a9e460a006",
         "params": "{{ dialogPayload || {} }}"
       }
     }

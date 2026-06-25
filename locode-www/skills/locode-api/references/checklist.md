@@ -2,7 +2,7 @@
 
 Use this checklist before finalizing Gateway API JSON.
 
-- API has stable 8-character lowercase hex `id` and user-facing `name`.
+- API has stable 12-character lowercase hex `id` and user-facing `name`.
 - `type` is exactly `api-gateway`.
 - Gateway node choices were made from `references/nodes/index.md`.
 - Detailed node contracts were read only for the node kinds actually used.

@@ -1,7 +1,7 @@
 {
   "schema": "claude-web-skill-tool/v1",
   "name": "generate_locode_id",
-  "description": "Generate one or more 8-character lowercase hexadecimal Locode workflow document ids. Pass count greater than 1 to return { ids: [...] }; a single id returns { id }.",
+  "description": "Generate one or more 12-character lowercase hexadecimal Locode workflow document ids. Pass count greater than 1 to return { ids: [...] }; a single id returns { id }.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,7 +17,7 @@
   },
   "runner": {
     "kind": "randomId",
-    "length": 8,
+    "length": 12,
     "alphabet": "hex",
     "countInput": "count",
     "output": "array"

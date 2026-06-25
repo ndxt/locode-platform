@@ -68,7 +68,7 @@ should be a stable readable business id such as `attendance-approval`.
 - Do not create menu entries for workflow definition `.flow.json` files. Flow files are opened by the workflow editor, not by runtime business navigation.
 - Live backend deliverable shape is a sync tool payload with `menus`, optional `menuRoleGrants`, and `openAfterSync`.
 - Offline deliverable shape is a document with `id`, `name`, `type: "permission-menu"`, `menus`, and optional `menuRoleGrants`.
-- Offline menu document `id` must be a stable 8-character lowercase hex short UUID.
+- Offline menu document `id` must be a stable 12-character lowercase hex short UUID.
 - Each item in `menus` must follow `PermissionMenuItem`: `id`, `parentId`, `name`, `order`, `status`, `route`, `component`, `permission`, `icon`, `visible`, `cache`, `external`, `externalUrl`, `openMode`, `remark`, optional `children`.
 - `component` must match an existing page id from sync context page options. In live backend sync and generated JSON, use the target list/todo page document id.
 - `permission` must be a stable colon-delimited key such as `attendance:approval:list`.
@@ -82,7 +82,7 @@ should be a stable readable business id such as `attendance-approval`.
 - `references/checklist.md`: menu review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/attendance-menu.menu.json`: compact menu example.
-- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex menu document ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 12-character lowercase hex menu document ids.
 
 ## Validation
 

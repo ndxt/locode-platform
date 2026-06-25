@@ -38,7 +38,7 @@ primary key is actually named `id`.
           { "type": "setState", "key": "loading", "value": true },
           {
             "type": "callGateway",
-            "gatewayFileId": "4d8c2e5f",
+            "gatewayFileId": "4d8c2e5fa004",
             "params": "{{ { userCode: params.userCode } }}",
             "onSuccess": [
               { "type": "setState", "key": "formValues", "value": "{{ response || {} }}" },
@@ -63,7 +63,7 @@ primary key is actually named `id`.
       { "type": "setState", "key": "submitting", "value": true },
       {
         "type": "callGateway",
-        "gatewayFileId": "e7a30b91",
+        "gatewayFileId": "e7a30b91a002",
         "method": "POST",
         "data": "{{ Object.assign({}, state.isEdit ? {} : { addTime: new Date().toISOString().slice(0, 19).replace('T', ' ') }, params.values, state.isEdit ? { userCode: state.recordId || params.userCode } : {}, state.isEdit ? { updateTime: new Date().toISOString().slice(0, 19).replace('T', ' ') } : {}) }}",
         "onSuccess": [
@@ -120,7 +120,7 @@ primary key is actually named `id`.
 - `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
 - Metadata-backed edit params use the real primary key `propertyName`, for example `userCode`; do not rename it to `id` unless the metadata primary key is actually `id`.
 - In route-jump edit pages, the source list row action must pass the same primary key through both `navigate.to.query.userCode` and `navigate.to.params.userCode`; this page then reads `params.userCode` for `loadDetail`.
-- Replace `4d8c2e5f` and `e7a30b91` with actual detail and save API ids.
+- Replace `4d8c2e5fa004` and `e7a30b91a002` with actual detail and save API ids.
 - `callGateway` defaults to GET; save APIs using `data` must set `method` to the target API method, usually `"POST"`.
 - Replace `record-form-ref` with the actual Form component id/ref used in the page.
 - Use exact component name `Form.Item`.

@@ -33,7 +33,7 @@ Offline generated menu output should be a single application-level wrapper docum
 
 ```json
 {
-  "id": "9a7b6c5d",
+  "id": "9a7b6c5da00c",
   "name": "菜单",
   "type": "permission-menu",
   "menus": [],
