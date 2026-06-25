@@ -36,7 +36,7 @@ public final class CodeRepositoryCache {
     private static final Logger logger = LoggerFactory.getLogger(CodeRepositoryCache.class);
 
     /** 默认刷新周期（秒），对应原 ICachedObject.DEFAULT_REFRESH_PERIOD */
-    private static final long DEFAULT_FRESH_PERIOD = 900L;
+    public static final long DEFAULT_FRESH_PERIOD = 900L;
 
     public static volatile CachedDataSupplier cachedDataSupplier;
 

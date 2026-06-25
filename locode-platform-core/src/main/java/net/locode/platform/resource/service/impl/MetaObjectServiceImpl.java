@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
-import com.centit.support.common.ICachedObject;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.ObjectTranslate;
@@ -16,6 +15,7 @@ import com.centit.support.database.orm.OrmUtils;
 import com.centit.support.database.utils.*;
 import com.centit.support.security.Md5Encoder;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMapColumn;
@@ -973,7 +973,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                         new SqlDictionaryMapSupplier(
                             metaDataCache.getDataService(tableInfo.getServiceId()),
                             sqlStr),
-                        ICachedObject.KEEP_FRESH_PERIOD * 3);  // 180s TTL，SQL 字典定期刷新
+                            CodeRepositoryCache.DEFAULT_FRESH_PERIOD * 3);  // 180s TTL，SQL 字典定期刷新
                 }
                 DictionaryMapColumn dictionaryMapColumn = new DictionaryMapColumn(
                     mc.getPropertyName(),
