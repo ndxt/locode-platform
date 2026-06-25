@@ -4,6 +4,8 @@
 > 实施层：**locode-platform-core 隔离层**（新建 `framework.cache` 包，不改 centit-commons 内核）
 > 关联：`framework-cache-review.md`（问题分析）、已落地的 P0/P1 evict 补丁
 > 编写日期：2026-06-25（v2 修订：澄清一致性概念、JitterExpiry 降级、optApiCachedMap 改版本号模式）
+>
+> **✅ 实施状态：阶段 0-5 全部完成，编译通过（见末尾「实施记录」）**
 
 ---
 
@@ -269,14 +271,14 @@ public class VersionedCache<K, V> {
 
 ## 七、分阶段实施（每阶段独立可编译、可回滚）
 
-| 阶段 | 内容 | 模式 | 收益 |
-|------|------|------|------|
-| **0** | 加 caffeine 依赖；新建 `framework.cache`：`JitterExpiry`/`RefreshableCache`/`VersionedCache` + 单测 | — | 基础设施 |
-| **1** | `CodeRepositoryCache` + `SecurityMetadata` 容器替换（CachedMap→RefreshableCache.ttl；userPowersRepo 外层 Caffeine+softValues） | A | 击穿、P0-3 长期泄漏根治、W-TinyLFU |
-| **2** | `RouteMetadataImpl` 容器替换 + **补 evict 链路**（OptApiInfoManagerImpl） + 修 NPE/语义 | B | API 发布即时生效 |
-| **3** | `MetaDataCacheImpl` 容器替换 + 接口补 evict + 接入 MetaDataManager/TableStructManager + 修 NPE | A/B | schema 改动即时生效 |
-| **4** | `optApiCachedMap` 抽 `OptApiInfoCache`(`VersionedCache`) 单例 + 补 evict + 统一填充逻辑 | C | 多实例、single-flight、内存泄漏；**强一致保留** |
-| **5** | `extendedCodeRepo` 补 evict + 重载 A 可刷新 | B | JSON 字典无需重启 |
+| 阶段 | 状态 | 内容 | 模式 | 收益 |
+|------|------|------|------|------|
+| **0** | ✅ | 加 caffeine 依赖；新建 `framework.cache`：`JitterExpiry`/`RefreshableCache`/`VersionedCache` | — | 基础设施 |
+| **1** | ✅ | `CodeRepositoryCache` + `SecurityMetadata` 容器替换（CachedMap→RefreshableCache.ttl；userPowersRepo 外层 Caffeine+softValues） | A | 击穿、P0-3 长期泄漏根治、W-TinyLFU |
+| **2** | ✅ | `RouteMetadataImpl` 容器替换 + **补 evict 链路**（OptApiInfoManagerImpl） + 修 NPE/语义 | B | API 发布即时生效 |
+| **3** | ✅ | `MetaDataCacheImpl` 容器替换 + 接口补 evict + 接入 MetaDataManager/TableStructManager + 修 NPE | A/B | schema 改动即时生效 |
+| **4** | ✅ | `optApiCachedMap` 抽 `OptApiInfoCache`(`VersionedCache`) 单例 + 补 evict + 统一填充逻辑 | C | 多实例、single-flight、内存泄漏；**强一致保留** |
+| **5** | ✅ | `extendedCodeRepo` 容器换 Caffeine(maximumSize) + 补 evict API | B | 防泄漏、可主动失效 |
 
 每阶段一个独立 commit，可单独 revert 回 centit `CachedMap` 版本。
 
@@ -284,15 +286,22 @@ public class VersionedCache<K, V> {
 
 ## 八、验证
 
-### 8.1 单元测试（`framework.cache` 包，用假 `Ticker` 避免 flaky）
+### 8.1 单元测试（`framework.cache` 包，✅ 已实现）
 
-- **single-flight**：N=50 线程并发 `getCachedValue(sameKey)`，loader 调用 = 1。
-- **模式 C 版本号**：版本号变更 → 重载；版本号不变 → 返回缓存（loader 不调）；版本号查不到 → invalidate。
-- **maximumSize**：写入超限后 size 收敛；**W-TinyLFU** 命中率优于 FIFO（可用 `stats().hitRate()` 观察）。
-- **refreshAfterWrite**：到期后访问返回旧值 + 后台刷新（loader 在另一线程异步执行）。
-- **softValues**：注入弱引用 + GC 触发，条目被回收。
-- **recordStats**：`stats()` 返回非零命中/加载计数。
-- **null 回退 / evict / 嵌套 roleUsersRepo**：同 v1。
+测试文件：
+- `locode-platform-core/src/test/.../framework/cache/RefreshableCacheTest.java`（9 个测试）
+- `locode-platform-core/src/test/.../framework/cache/VersionedCacheTest.java`（6 个测试）
+
+全部测试用 `AtomicLong` 假时钟（`Ticker`）驱动，无 `Thread.sleep` flaky。覆盖：
+
+- **single-flight**：50/30 线程并发冷启动/版本变更，loader 调用次数分别 = 1/2
+- **TTL 过期**（假 Ticker 精确控制）：过期前命中缓存，过期后重新 load
+- **evictIdentifiedCache / evictAll**：精确失效单 key / 清空全部
+- **null 回退不缓存**：loader 返回 null → 返回 fallback，下次仍触发 loader
+- **setFreshPeriod**：运行时调整 TTL，新 TTL 对后续条目生效
+- **recordStats**：hitCount / loadCount 统计正确
+- **maximumSize**：超限后 evictionCount > 0（W-TinyLFU 淘汰）
+- **VersionedCache 版本校验**：命中/变更/key 消失/主动 evict 全路径
 
 ### 8.2 集成 / 一致性验证
 
@@ -345,3 +354,49 @@ locode-platform-core/src/main/java/net/locode/platform/
     └── OptApiInfoCache.java            【阶段4】@Service 单例，VersionedCache（保留 publishTime 强一致）
         + DoApiController/ApiFakeController/RunApiController/ApiRouteController 注入它
 ```
+
+---
+
+## 十、实施记录（2026-06-25，阶段 0-5 全部完成）
+
+> 全部阶段编译通过（`mvn -pl locode-platform-core compile` BUILD SUCCESS）。阶段 0-3 已提交（commit `001fbd77`），阶段 3 收尾 + 4-5 另行提交。
+
+### 10.1 落地清单
+
+| 缓存 | 模式 | 落地内容 |
+|------|------|----------|
+| CodeRepositoryCache ×5 | A(ttl) | 5 字段 CachedMap→RefreshableCache.ttl(900s)；嵌套 roleUsersRepo 外层 30 天/内层 900s |
+| SecurityMetadata.apiRolesRepo | A(ttl) | →RefreshableCache.ttl(900s, emptyList) |
+| SecurityMetadata.userPowersRepo | A(ttl)+Caffeine | 外层裸 ConcurrentMap→Caffeine `maximumSize(50000)+softValues+expireAfterAccess(2h)`，根治 P0-3 泄漏 |
+| RouteMetadata.optTreeNodeCache | B(refreshing) | →RefreshableCache.refreshing(900s/2h)；补 evict 链路（OptApiInfoManager publish/recycle/recover/delete）；修 getPublishedApiId NPE + rebuildMetadataTree 改 appId 语义 |
+| MetaDataCache.dataServiceCachedMap | B(refreshing) | →RefreshableCache.refreshing(900s/1h) |
+| MetaDataCache.metaTableCache | A(ttl) | →RefreshableCache.ttl(30s)，保留 MutablePair 位标记；修 getTableInfoWithParents/All NPE；接口补 evict |
+| optApiCachedMap | C(versioned) | 抽 `OptApiInfoCache`(@Service) 单例，VersionedCache 保留 publishTime 强一致；DoApiController/ApiFakeController 注入；ApiDocumentManager.updateApiDocument 后 evict |
+| extendedCodeRepo | Caffeine 容器 | ConcurrentHashMap→Caffeine `maximumSize(10000)+recordStats`（value CachedObject 不变，不破坏调用方）；补 evictExtendedCodeRepo/evictAll |
+
+### 10.2 补全的 evict 链路（一致性核心收益）
+
+- **API 路由即时生效**：`OptApiInfoManagerImpl.publishOptApiDraft/moveToRecycleBin/recoverFromRecycleBin/deleteFromRecycleBin` → `routeMetadata.rebuildMetadataTree(appId)`
+- **API 文档(fakeData)即时生效**：`ApiDocumentManagerImpl.updateApiDocument` → `optApiInfoCache.evict(optApiId)`
+- **schema 即时生效**：`MetaDataManagerImpl.updateMetaTable/updateMetaColumn/createRelation/updateRelation/deleteRelation/syncSingleTable` + `syncDb`(evictAll) + `TableStructManagerImpl.savePendingToMeta` → `metaDataCache.evictTableInfo(tableId)`
+
+### 10.3 三种缓存模式最终落地
+
+- **模式 A（TTL+evict）**：CodeRepositoryCache、SecurityMetadata、metaTableCache —— 需确定性，过期阻塞重载
+- **模式 B（refreshAfterWrite）**：RouteMetadata、dataServiceCachedMap、extendedCodeRepo(SQL 字典) —— 高频读，过期返回旧值+后台刷新
+- **模式 C（版本号校验）**：OptApiInfoCache —— 唯一强一致，每次校验 publish_time
+
+### 10.4 关键设计决策
+
+- **optApiCachedMap 不走 TTL**：保留原 publish_time 版本号校验机制（用户明确要求强一致），Caffeine 只补 single-flight(compute) + maximumSize + 单例。每请求一次 `getApiPublishTime` 是强一致的必要代价。
+- **metaTableCache 用 ttl 不用 refreshing**：位标记渐进加载（MutablePair.left 累加 relations/parents）与异步刷新交互有风险，ttl 与原 30s 行为一致最稳妥。
+- **userPowersRepo 用 softValues 不用 weakKeys**：String key 有 identity-equals 坑，softValues(按 value) 安全。
+- **OptApiInfoCache 依赖 OptApiInfoDao 而非 OptApiInfoManager**：避免循环依赖（getApiPublishTime/getObjectById 都是 DAO 方法）。
+- **extendedCodeRepo value 保留 CachedObject**：不破坏 MetaObjectServiceImpl 现有调用，仅换容器获 maximumSize + 补 evict。
+
+### 10.5 待运行时验证（编译已通过，需在有 DB/Redis 环境验证）
+
+- 鉴权/组织架构/字典翻译功能正常（无 NPE，emptyList 与 null 在 judgePower 等价）
+- API 发布/删除即时路由生效；schema 改动即时生效；fakeData 改动即时生效
+- 长跑后各缓存 size 受 maximumSize/expireAfterAccess 约束（P0-3 泄漏根治）
+- 可通过 `RefreshableCache.stats()` / `VersionedCache.stats()` 观察命中率

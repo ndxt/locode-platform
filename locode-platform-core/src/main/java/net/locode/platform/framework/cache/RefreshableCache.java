@@ -36,10 +36,12 @@ public class RefreshableCache<K, V> {
 
     private final LoadingCache<K, V> cache;
     private final AtomicReference<Duration> freshPeriod;
+    private final V nullFallback;
 
-    private RefreshableCache(LoadingCache<K, V> cache, AtomicReference<Duration> freshPeriod) {
+    private RefreshableCache(LoadingCache<K, V> cache, AtomicReference<Duration> freshPeriod, V nullFallback) {
         this.cache = cache;
         this.freshPeriod = freshPeriod;
+        this.nullFallback = nullFallback;
     }
 
     /** 创建 Builder（必须提供 loader 和 null 时的占位值）。 */
@@ -60,7 +62,9 @@ public class RefreshableCache<K, V> {
 
     /** 懒加载，过期按模式刷新（single-flight）。对应旧 CachedMap.getCachedValue。 */
     public V getCachedValue(K key) {
-        return cache.get(key);
+        // load 返回 null 时 Caffeine 不缓存条目（下次读仍触发 loader），getCachedValue 返回 nullFallback
+        V v = cache.get(key);
+        return v != null ? v : nullFallback;
     }
 
     /** 失效单 key，下次读重载。对应旧 CachedMap.evictIdentifiedCache。 */
@@ -76,6 +80,11 @@ public class RefreshableCache<K, V> {
     /** 运行时调整 TTL。注：仅 ttl 模式生效（经 JitterExpiry 动态读取）；refreshing 模式的 refreshAfterWrite 为固定值。 */
     public void setFreshPeriod(long ttlSec) {
         freshPeriod.set(Duration.ofSeconds(ttlSec));
+    }
+
+    /** 触发 Caffeine 内部维护（驱逐超限条目、清理过期条目），供测试和管理使用。 */
+    public void cleanUp() {
+        cache.cleanUp();
     }
 
     public CacheStats stats() {
@@ -149,11 +158,15 @@ public class RefreshableCache<K, V> {
                 }
             }
             CacheLoader<K, V> cacheLoader = k -> {
-                V v = loader.apply(k);
-                // v == null 时不缓存（Caffeine load 返回 null 不入条目），返回 nullFallback 给本次调用
-                return v != null ? v : nullFallback;
+                try {
+                    // loader 返回 null → Caffeine 不缓存（下次读仍触发 loader，复刻旧"延迟重试"语义）
+                    // nullFallback 只在 getCachedValue 层处理，不传给 Caffeine
+                    return loader.apply(k);
+                } catch (RuntimeException ignore) {
+                    return null;  // 异常也不缓存，下次重试
+                }
             };
-            return new RefreshableCache<>(builder.build(cacheLoader), freshPeriod);
+            return new RefreshableCache<>(builder.build(cacheLoader), freshPeriod, this.nullFallback);
         }
     }
 }

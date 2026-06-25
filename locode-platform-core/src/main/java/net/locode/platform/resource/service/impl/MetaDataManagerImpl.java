@@ -15,6 +15,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
@@ -54,6 +55,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Autowired
     private TableStructDao tableStructDao;
+
+    @Autowired
+    private MetaDataCache metaDataCache;
 
 
     public MetaDataManagerImpl(){
@@ -98,6 +102,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
         if (triple.getMiddle() != null && !triple.getMiddle().isEmpty()) {
             updateSyncData(recorder, triple.getMiddle());
         }
+        // 批量反向工程同步涉及多表增删改，整体 evict 最稳妥（sync 是低频管理操作）
+        metaDataCache.evictAll();
         if (tableNames == null) {
             return new JSONArray();
         }
@@ -119,6 +125,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
             if(metaTables != null && !metaTables.isEmpty()){
                 deleteSyncData(metaTables);
             }
+        }
+        // 同步后失效该表元数据缓存，使变更即时生效
+        if(StringUtils.isNotBlank(tableId)) {
+            metaDataCache.evictTableInfo(tableId);
         }
     }
 
@@ -464,6 +474,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void updateMetaTable(MetaTable metaTable) {
         metaTableDao.updateObject(metaTable);
+        metaDataCache.evictTableInfo(metaTable.getTableId());
     }
 
     @Override
@@ -534,16 +545,22 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void createRelation(MetaRelation relation) {
         metaRelationDao.saveNewObject(relation);
+        metaDataCache.evictTableInfo(relation.getParentTableId());
     }
 
     @Override
     public void updateRelation(MetaRelation relation) {
         metaRelationDao.updateObject(relation);
+        metaDataCache.evictTableInfo(relation.getParentTableId());
     }
 
     @Override
     public void deleteRelation(String relationId) {
+        MetaRelation relation = metaRelationDao.getObjectById(relationId);
         metaRelationDao.deleteObjectById(relationId);
+        if(relation != null){
+            metaDataCache.evictTableInfo(relation.getParentTableId());
+        }
     }
 
     @Override
@@ -554,6 +571,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void updateMetaColumn(MetaColumn metaColumn) {
         metaColumnDao.updateObject(metaColumn);
+        metaDataCache.evictTableInfo(metaColumn.getTableId());
     }
 
     @Override

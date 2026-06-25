@@ -349,6 +349,8 @@ public class TableStructManagerImpl implements TableStructManager {
                 metaColumnDao.saveNewObject(p);
             }
        }
+        // 发布 TableStruct 到 MetaTable 后失效元数据缓存，使新结构即时生效
+        metaDataCache.evictTableInfo(pendingTable.getTableId());
     }
 
     public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {

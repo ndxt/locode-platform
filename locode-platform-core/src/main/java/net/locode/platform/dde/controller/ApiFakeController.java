@@ -2,7 +2,6 @@ package net.locode.platform.dde.controller;
 
 
 import com.alibaba.fastjson2.JSON;
-import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.json.JSONTransformer;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
-import java.util.Date;
 import java.util.List;
 
 /**
@@ -44,20 +42,8 @@ public class ApiFakeController extends DoApiController {
                                 HttpServletRequest request, HttpServletResponse response) throws IOException {
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
 
-        // 获取接口信息
-        OptApiInfo optApiInfo;
-        Date apiPublishTime = optApiInfoManager.getApiPublishTime(optApiId);
-        if(apiPublishTime==null){
-            optApiCachedMap.remove(optApiId);
-            optApiInfo = null;
-        } else {
-            OptApiInfo cachedApi = optApiCachedMap.get(optApiId);
-            if (cachedApi == null || DatetimeOpt.compareTwoDate(apiPublishTime, cachedApi.getPublishTime()) != 0) {
-                cachedApi = optApiInfoManager.getOptApiInfo(optApiId);
-                optApiCachedMap.put(optApiId, cachedApi);
-            }
-            optApiInfo = cachedApi;
-        }
+        // 获取接口信息（OptApiInfoCache 版本号校验保证强一致）
+        OptApiInfo optApiInfo = optApiInfoCache.get(optApiId);
         if (optApiInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     getI18nMessage("dde.604.api_not_found", request, optApiId));
