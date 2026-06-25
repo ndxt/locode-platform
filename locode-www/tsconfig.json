@@ -37,6 +37,7 @@
       "@shenbi/editor-plugin-dictionary": ["packages/editor-plugins/dictionary/src/index.ts"],
       "@shenbi/expression-tools": ["packages/expression-tools/src/index.ts"],
       "@shenbi/formula-tools": ["packages/formula-tools/src/index.ts"],
+      "@shenbi/vditor-tools": ["packages/vditor-tools/src/index.ts"],
       "@shenbi/editor-plugin-permission": ["packages/editor-plugins/permission/src/index.ts"],
       "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
     }

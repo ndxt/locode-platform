@@ -29,6 +29,7 @@
     "@shenbi/formula-tools": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
+    "@shenbi/vditor-tools": "workspace:*",
     "antd": "^6.3.0",
     "antd-mobile": "^5.42.3",
     "crypto-js": "^4.2.0",

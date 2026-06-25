@@ -1,0 +1,107 @@
+.vditor-tools-content,
+.vditor-tools-dialog-trigger-textarea {
+  --vditor-tools-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
+  --vditor-tools-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));
+  --vditor-tools-bg-editor: var(--color-bg-editor, var(--bg-editor, #ffffff));
+  --vditor-tools-border: var(--color-border-ide, var(--border-ide, #dbe3ef));
+  --vditor-tools-border-hover: var(--color-border-hover, var(--border-hover, #cbd5e1));
+  --vditor-tools-text: var(--color-text-primary, var(--text-primary, #142033));
+  --vditor-tools-text-secondary: var(--color-text-secondary, var(--text-secondary, #475569));
+  --vditor-tools-text-muted: var(--color-text-muted, var(--text-muted, #64748b));
+  --vditor-tools-primary: var(--color-primary, var(--primary, #2563eb));
+  --vditor-tools-primary-bg: var(--color-primary-bg, var(--primary-bg, #eff6ff));
+  --vditor-tools-shadow: rgba(15, 23, 42, 0.04);
+}
+
+.theme-dark .vditor-tools-content,
+.theme-dark .vditor-tools-dialog-trigger-textarea,
+.theme-cursor .vditor-tools-content,
+.theme-cursor .vditor-tools-dialog-trigger-textarea,
+.theme-webstorm-dark .vditor-tools-content,
+.theme-webstorm-dark .vditor-tools-dialog-trigger-textarea,
+[data-theme='dark'] .vditor-tools-content,
+[data-theme='dark'] .vditor-tools-dialog-trigger-textarea {
+  --vditor-tools-bg-panel: var(--color-bg-panel, var(--bg-panel, #1f1f1f));
+  --vditor-tools-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #141414));
+  --vditor-tools-bg-editor: var(--color-bg-editor, var(--bg-editor, #1f1f1f));
+  --vditor-tools-border: var(--color-border-ide, var(--border-ide, #303030));
+  --vditor-tools-border-hover: var(--color-border-hover, var(--border-hover, #424242));
+  --vditor-tools-text: var(--color-text-primary, var(--text-primary, rgba(255, 255, 255, 0.88)));
+  --vditor-tools-text-secondary: var(
+    --color-text-secondary,
+    var(--text-secondary, rgba(255, 255, 255, 0.65))
+  );
+  --vditor-tools-text-muted: var(--color-text-muted, var(--text-muted, rgba(255, 255, 255, 0.45)));
+  --vditor-tools-primary: var(--color-primary, var(--primary, #1677ff));
+  --vditor-tools-primary-bg: var(--color-primary-bg, var(--primary-bg, rgba(22, 119, 255, 0.18)));
+  --vditor-tools-shadow: rgba(0, 0, 0, 0.24);
+}
+
+.vditor-tools-dialog-trigger-textarea {
+  width: 100%;
+  min-height: 72px;
+  border: 1px solid var(--vditor-tools-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--vditor-tools-text);
+  background: var(--vditor-tools-bg-panel);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.vditor-tools-dialog-trigger-textarea:focus {
+  border-color: var(--vditor-tools-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vditor-tools-primary) 16%, transparent);
+  outline: none;
+}
+
+.vditor-tools-dialog-trigger-textarea:disabled {
+  color: var(--vditor-tools-text-muted);
+  background: var(--vditor-tools-bg-canvas);
+  cursor: not-allowed;
+}
+
+.vditor-tools-content {
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--vditor-tools-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vditor-tools-bg-panel);
+}
+
+.vditor-tools-content .vditor {
+  border: 0;
+  background: var(--vditor-tools-bg-editor);
+  color: var(--vditor-tools-text);
+}
+
+.vditor-tools-content .vditor-toolbar,
+.vditor-tools-content .vditor-status {
+  border-color: var(--vditor-tools-border);
+  background: var(--vditor-tools-bg-panel);
+  color: var(--vditor-tools-text-secondary);
+}
+
+.vditor-tools-content .vditor-reset,
+.vditor-tools-content .vditor-ir,
+.vditor-tools-content .vditor-sv,
+.vditor-tools-content .vditor-wysiwyg {
+  color: var(--vditor-tools-text);
+}
+
+.vditor-tools-content .vditor-toolbar__item button:hover {
+  background: var(--vditor-tools-primary-bg);
+}
+
+.vditor-tools-dialog-footer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}

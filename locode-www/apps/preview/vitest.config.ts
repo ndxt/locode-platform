@@ -103,6 +103,7 @@ export default defineConfig({
       ),
       '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
+      '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',

@@ -16,6 +16,7 @@
     "@shenbi/expression-tools": "workspace:*",
     "@shenbi/formula-tools": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",
+    "@shenbi/vditor-tools": "workspace:*",
     "@stomp/stompjs": "^7.3.0",
     "antd": "^6.3.0",
     "axios": "^1.13.2",

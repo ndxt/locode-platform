@@ -57,10 +57,8 @@ export default defineConfig({
         __dirname,
         '../../packages/expression-tools/src/index.ts',
       ),
-      '@shenbi/formula-tools': path.resolve(
-        __dirname,
-        '../../packages/formula-tools/src/index.ts',
-      ),
+      '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
+      '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
       '@shenbi/editor-plugin-database-er': path.resolve(
         __dirname,
         '../../packages/editor-plugins/database-er/src/index.ts',
