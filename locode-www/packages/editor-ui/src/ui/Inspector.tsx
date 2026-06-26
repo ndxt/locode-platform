@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import type {
   EventAssistNavigateTarget,
@@ -189,6 +190,21 @@ export function Inspector({
   const activeTabDefinition =
     availableTabs.find((tab) => tab.id === activeTab) ?? availableTabs[0] ?? undefined;
 
+  const inspectorFileId = activeFile?.id;
+  const [fileIdCopied, setFileIdCopied] = useState(false);
+  const handleCopyFileId = useCallback(async () => {
+    if (!inspectorFileId || !navigator.clipboard?.writeText) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(inspectorFileId);
+      setFileIdCopied(true);
+      window.setTimeout(() => setFileIdCopied(false), 2000);
+    } catch {
+      // 复制失败：静默，用户可重试
+    }
+  }, [inspectorFileId]);
+
   return (
     <div className="w-full h-full bg-bg-panel border-l border-border-ide flex flex-col shrink-0 overflow-hidden">
       <div className="h-8 border-b border-border-ide flex shrink-0 bg-bg-activity-bar px-1">
@@ -202,6 +218,22 @@ export function Inspector({
           />
         ))}
       </div>
+
+      {inspectorFileId ? (
+        <div className="inspector__file-id" title={inspectorFileId}>
+          <span className="inspector__file-id-label">文件ID</span>
+          <span className="inspector__file-id-value">{inspectorFileId}</span>
+          <button
+            type="button"
+            className="inspector__file-id-copy"
+            onClick={() => void handleCopyFileId()}
+            title={fileIdCopied ? '已复制' : '复制文件ID'}
+            aria-label={fileIdCopied ? '已复制' : '复制文件ID'}
+          >
+            {fileIdCopied ? <Check size={12} /> : <Copy size={12} />}
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex-1 w-full flex flex-col min-h-0 overflow-hidden">
         {activeTabDefinition ? (

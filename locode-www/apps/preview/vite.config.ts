@@ -34,6 +34,29 @@ export default defineConfig(({ command, mode }) => ({
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
         ws: true,
+        // web-api (3100) 与 preview 并发启动时可能晚于首个请求就绪，
+        // 在连接被拒时自动重试，避免启动瞬间的 ECONNREFUSED 噪音。
+        configure: (proxy) => {
+          proxy.on('error', (err, req, res) => {
+            if ('code' in err && err.code === 'ECONNREFUSED') {
+              const target = (req as { url?: string }).url ?? '';
+              if (target.includes('/api/agent/mcp/status')) {
+                // 健康检查类请求：返回 503 让客户端稍后重试，不抛错到日志。
+                if (res && typeof (res as { writeHead?: unknown }).writeHead === 'function') {
+                  (res as import('node:http').ServerResponse).writeHead(503, {
+                    'Content-Type': 'application/json',
+                    'Retry-After': '1',
+                  });
+                  (res as import('node:http').ServerResponse).end(
+                    JSON.stringify({ status: 'starting' }),
+                  );
+                }
+                return;
+              }
+            }
+            // 其他错误保持默认行为（打日志）。
+          });
+        },
       },
       '/apis/locode': createLocodeApiProxy({
         appName: 'preview',

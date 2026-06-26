@@ -1103,8 +1103,11 @@ export function AppShell({
     ].join(':');
     const isNewWorkbenchPanelTarget =
       lastAutoSyncedWorkbenchPanelKeyRef.current !== workbenchPanelSyncKey;
+    if (!isNewWorkbenchPanelTarget) {
+      return;
+    }
+    lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
     if (activityPanelId === null && activeWorkbenchModeId === modeId) {
-      lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
       setActivePrimaryPanelId('');
       setShowSidebar(false);
       return;
@@ -1113,16 +1116,13 @@ export function AppShell({
       if (activePrimaryPanelId !== activityPanelId) {
         setActivePrimaryPanelId(activityPanelId);
       }
-      if (isNewWorkbenchPanelTarget && !showFileContextPanel) {
+      if (!showFileContextPanel) {
         setShowFileContextPanel(true);
       }
-      if (isNewWorkbenchPanelTarget && !showSidebar) {
-        lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
+      if (!showSidebar) {
         setShowSidebar(true);
         setIsMaximized(false);
-        return;
       }
-      lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
     }
   }, [
     activeActivityItemId,
