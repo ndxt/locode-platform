@@ -1,0 +1,101 @@
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  '' close;
+}
+
+server {
+  listen 80;
+  server_name _;
+
+  root /usr/share/nginx/html;
+  index index.html;
+
+  gzip on;
+  gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
+
+  location = / {
+    return 302 /locode/shenbi/;
+  }
+
+  location = /release.json {
+    add_header Cache-Control "no-store";
+    try_files /release.json =404;
+  }
+
+  location /api/agent/ {
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_pass ${AGENT_API_ORIGIN};
+  }
+
+  location /locode/shenbi/api/agent/ {
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_pass ${AGENT_API_ORIGIN};
+  }
+
+  location /locode/v2/api/ {
+    proxy_ssl_server_name on;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_pass ${LOCODE_BACKEND_ORIGIN};
+  }
+
+  location /locode/shenbi/api/locode/ {
+    rewrite ^/locode/shenbi/api/locode/?(.*)$ /locode/v2/api/$1 break;
+    proxy_ssl_server_name on;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_pass ${LOCODE_BACKEND_ORIGIN};
+  }
+
+  location /apis/locode/ {
+    rewrite ^/apis/locode/?(.*)$ /locode/v2/api/$1 break;
+    proxy_ssl_server_name on;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_pass ${LOCODE_BACKEND_ORIGIN};
+  }
+
+  location /locode/shenbi/api/ {
+    rewrite ^/locode/shenbi/api/?(.*)$ /locode/v2/api/$1 break;
+    proxy_ssl_server_name on;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_pass ${LOCODE_BACKEND_ORIGIN};
+  }
+
+  location /locode/shenbi/ {
+    try_files $uri $uri/ /locode/shenbi/index.html;
+  }
+
+  location /locode/v2/applications/ {
+    try_files $uri $uri/ /locode/v2/applications/index.html;
+  }
+
+  location / {
+    try_files $uri $uri/ =404;
+  }
+}
