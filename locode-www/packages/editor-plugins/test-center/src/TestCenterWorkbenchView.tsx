@@ -553,7 +553,13 @@ function getPassRateText(result: TestRunResult | undefined): string {
 
 function getExecutionTime(result: TestRunResult | undefined): string {
   const latestLog = result?.logs[result.logs.length - 1];
-  return latestLog?.timestamp ?? '-';
+  if (!latestLog?.timestamp) return '-';
+  const date = new Date(latestLog.timestamp);
+  if (Number.isNaN(date.getTime())) return latestLog.timestamp;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 function isBodyInputMethod(method: ApiTestCaseContent['method'] | undefined): boolean {
@@ -1266,7 +1272,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   <MonacoContent
                     value={apiInputJsonText}
                     language="json"
-                    height={520}
+                    height={280}
                     wordWrap="on"
                     className="test-center-json-editor"
                     onChange={setApiInputJsonText}
@@ -1447,7 +1453,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       <MonacoContent
                         value={apiExpectedJsonText}
                         language="json"
-                        height={420}
+                        height={360}
                         wordWrap="on"
                         className="test-center-json-editor"
                         onChange={setApiExpectedJsonText}
@@ -1485,7 +1491,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                         <MonacoContent
                           value={actualResponseJsonText}
                           language="json"
-                          height={420}
+                          height={360}
                           wordWrap="on"
                           readOnly
                           className="test-center-json-editor"

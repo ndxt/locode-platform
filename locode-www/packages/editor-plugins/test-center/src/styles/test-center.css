@@ -525,6 +525,11 @@
   font-size: 12px;
 }
 
+.test-center-result-metrics span {
+  flex: none;
+  white-space: nowrap;
+}
+
 .test-center-result-metrics strong {
   min-width: 0;
   overflow: hidden;
