@@ -233,6 +233,48 @@ describe('TitleBar', () => {
     expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
 
+  it('shows project package import/export actions before Locode MCP setup', () => {
+    const onImportProject = vi.fn();
+    const onExportProject = vi.fn();
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onImportProject,
+      onExportProject,
+      onOpenCodexMcpSetup,
+    });
+
+    const importButton = screen.getByRole('button', { name: '导入项目包' });
+    const exportButton = screen.getByRole('button', { name: '导出项目包' });
+    const mcpButton = screen.getByRole('button', { name: 'Locode MCP 配置' });
+
+    expect(
+      importButton.compareDocumentPosition(exportButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      exportButton.compareDocumentPosition(mcpButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(importButton.querySelector('.lucide-package-open')).not.toBeNull();
+    expect(exportButton.querySelector('.lucide-package-check')).not.toBeNull();
+    expect(mcpButton.querySelector('.lucide-plug-zap')).not.toBeNull();
+
+    fireEvent.click(exportButton);
+    expect(onExportProject).toHaveBeenCalledTimes(1);
+
+    const input = document.querySelector('input[accept=".zip,application/zip"]');
+    expect(input).not.toBeNull();
+    fireEvent.click(importButton);
+    fireEvent.change(input!, {
+      target: {
+        files: [new File(['{}'], 'project.zip', { type: 'application/zip' })],
+      },
+    });
+    expect(onImportProject).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(mcpButton);
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
+  });
+
   it('shows Locode MCP setup as connected when a recent heartbeat exists', () => {
     const onOpenCodexMcpSetup = vi.fn();
     renderTitleBar({
