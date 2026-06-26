@@ -41,15 +41,21 @@ document ids in model text.
 9. For metadata nodes, read `metadata-query-base.md` plus the smallest list/detail recipe.
 10. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
 11. Read `references/nodes/index.md`, then only contracts for nodes actually used.
-12. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
+    The index already lists `ports:` for every node kind; use it as the port-id source of truth.
+12. **Before generating any `edges[].sourceHandle` / `targetHandle`, re-read the `Ports` section
+    of every node contract that will appear as a source or target.** Do not infer port names from
+    memory. Different node kinds use different conventions
+    (e.g. `script` is `input`/`output`, while `sql-run` is `params`/`result`); the contract is
+    the only place that is correct.
+13. For single-table CRUD, resolve DB metadata through `locode-db` and the derived
     `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
     from raw ER files, screenshots, or file-search misses.
-13. Before staging or committing backend drafts, call `mcp__locode_artifact__validate` and
+14. Before staging or committing backend drafts, call `mcp__locode_artifact__validate` and
     `mcp__locode_artifact__diff` on the generated API JSON.
-14. After a confirmed commit of an API that can be safely exercised, call
+15. After a confirmed commit of an API that can be safely exercised, call
     `mcp__locode_gateway__run` with a representative request to validate runtime input/output.
-15. Use complete examples only as final comparison anchors.
-16. Validate according to the Environment Rule.
+16. Use complete examples only as final comparison anchors.
+17. Validate according to the Environment Rule.
 
 ## Task Router
 
@@ -81,10 +87,39 @@ document ids in model text.
   `user-query.api.json` unless the project convention or user request is English.
 - Every API document uses `type: "api-gateway"`, one `start`, one `end`, uppercase HTTP method,
   stable route path, and valid node/edge references.
-- Every edge must set `sourceHandle` and `targetHandle` from the selected node contracts' `Ports`.
-  Do not use generic handles such as `result` unless that exact port id appears in the contract.
-  For example, `sql-query` outputs `rows`, so `sql-query -> end` uses
-  `sourceHandle: "rows"` and `targetHandle: "result"`.
+- Every edge must set `sourceHandle` and `targetHandle` **from the selected node contracts' `Ports`**.
+  The contract is the only source of truth; do not infer port names from memory. Different node
+  kinds use different conventions, so always re-read the contract before writing edges.
+  - Read `references/nodes/index.md` for a quick port list per node kind.
+  - For a `script` node the ports are `input` and `output` (NOT `params` / `result`).
+  - For `sql-query` the output is `rows` (not `result`); for `sql-run` the output is `result`.
+  - For `start` the only output is `request`; for `end` the only input is `result`.
+  - Example: `sql-query -> end` uses `sourceHandle: "rows"` and `targetHandle: "result"`.
+  - Example: `script -> sql-run` uses `sourceHandle: "output"` and `targetHandle: "params"`.
+  - Anti-example (the bug behind broken renders): `script -> sql-run` with `sourceHandle: "result"`
+    looks plausible because `sql-run` also has a `result` port, but the contract for `script`
+    declares `output`, not `result`, so ReactFlow finds no matching source Handle and the edge
+    is not drawn.
+  - Common port-id table for the most-used nodes (always re-check the contract for any new
+    node kind):
+
+    | node kind     | inputs      | outputs                |
+    | ------------- | ----------- | ---------------------- |
+    | `start`       | —           | `request`              |
+    | `end`         | `result`    | —                      |
+    | `sql-query`   | `params`    | `rows`                 |
+    | `sql-run`     | `params`    | `result`               |
+    | `script`      | `input`     | `output`               |
+    | `branch`      | `condition` | condition ids + `else` |
+    | `define-data` | —           | `output`               |
+    | `assignment`  | `input`     | `output`               |
+    | `call-module` | `params`    | `result`               |
+
+  Backend never reads `sourceHandle` / `targetHandle`; it walks the DAG by `nodeId`. These port
+  ids exist purely to drive the ReactFlow editor's Handle matching, so a wrong id only breaks
+  the visual render — but the bug is silent because the JSON still parses and validates
+  structurally. Always re-read the contract.
+
 - Mutating APIs set `meta.exitWhenError: true` unless the user explicitly asks for best-effort
   behavior.
 - Prefer metadata `query` for list/detail and metadata `update` for create/update/delete when the

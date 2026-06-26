@@ -26,8 +26,22 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every edge `source` and `target` must reference an existing node id.
 - Every edge `sourceHandle` must match one output port id from the source node contract, and
   every `targetHandle` must match one input port id from the target node contract. Do not use
-  generic handles. Example: `sql-query` uses `sourceHandle: "rows"` when connected to `end`, not
-  `sourceHandle: "result"`.
+  generic handles, and do not infer port names from memory. Re-read the source/target node
+  contract (or `references/nodes/index.md`) before writing edges. Common ports:
+
+  | node kind   | inputs   | outputs   |
+  | ----------- | -------- | --------- |
+  | `start`     | —        | `request` |
+  | `end`       | `result` | —         |
+  | `sql-query` | `params` | `rows`    |
+  | `sql-run`   | `params` | `result`  |
+  | `script`    | `input`  | `output`  |
+
+  Example: `sql-query` uses `sourceHandle: "rows"` when connected to `end`, not
+  `sourceHandle: "result"`. Example: `script -> sql-run` uses
+  `sourceHandle: "output"`, `targetHandle: "params"` — writing `result` here is a
+  silent bug that breaks the editor render while the JSON still validates.
+
 - Except for `branch`, a node must not have multiple outgoing edges. Use serial execution such as
   `A -> B -> C`, or add an explicit `branch` node when the flow must split by condition.
 - Multiple edges must not connect to the same `target + targetHandle`; a downstream input handle

@@ -19,6 +19,21 @@ Use this checklist before finalizing Gateway API JSON.
 - Every edge references existing source and target node ids.
 - Every edge handle matches the selected node contracts: source handles use output port ids,
   target handles use input port ids, and `sql-query` outgoing edges use `sourceHandle: "rows"`.
+  Before writing edges, re-read the `Ports` section of the source and target node contracts
+  (or the per-kind port list in `references/nodes/index.md`). Do not infer port names from
+  memory. The five most-used kinds are:
+
+  | node kind   | inputs   | outputs   |
+  | ----------- | -------- | --------- |
+  | `start`     | —        | `request` |
+  | `end`       | `result` | —         |
+  | `sql-query` | `params` | `rows`    |
+  | `sql-run`   | `params` | `result`  |
+  | `script`    | `input`  | `output`  |
+
+  Note that `script` uses `input`/`output`, NOT `params`/`result` (a common mistake that
+  silently breaks the editor render while the JSON still validates).
+
 - Except for `branch`, no node has more than one outgoing edge; normal multi-step logic is
   connected serially.
 - No two edges connect into the same `target + targetHandle`; data is merged upstream before a
