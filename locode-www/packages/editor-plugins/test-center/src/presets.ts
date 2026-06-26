@@ -26,6 +26,17 @@ function targetBase(target: TestTargetFile) {
 const BLANK_CERT_APPLY_QUERY_API_ID = 'a5b7c9d0';
 const BLANK_CERT_APPLY_QUERY_PAGE_ID = 'b5ecfb54';
 const BLANK_CERT_APPLY_QUERY_ROUTE = '/blank-cert-apply/list';
+const LIST_QUERY_KEYS = new Set([
+  'page',
+  'pageNo',
+  'current',
+  'pageSize',
+  'size',
+  'sortField',
+  'sortBy',
+  'sortOrder',
+  'order',
+]);
 
 const BLANK_CERT_APPLY_QUERY_SEED_DATA = [
   {
@@ -100,6 +111,60 @@ function apiCase(
   };
 }
 
+function toPositiveInt(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return Math.floor(parsed);
+}
+
+function comparePresetValue(left: unknown, right: unknown): number {
+  if (typeof left === 'number' && typeof right === 'number') return left - right;
+  return String(left ?? '').localeCompare(String(right ?? ''), 'zh-Hans-CN', { numeric: true });
+}
+
+function buildStandardListResponse(
+  records: Record<string, unknown>[],
+  query: Record<string, unknown> = {},
+) {
+  const page = toPositiveInt(query.page ?? query.pageNo ?? query.current, 1);
+  const pageSize = toPositiveInt(query.pageSize ?? query.size, 10);
+  const sortField = typeof query.sortField === 'string' ? query.sortField : query.sortBy;
+  const sortOrder = String(query.sortOrder ?? query.order ?? '').toLowerCase();
+  let filtered = [...records];
+
+  for (const [key, value] of Object.entries(query)) {
+    if (LIST_QUERY_KEYS.has(key) || value === undefined || value === null || value === '') {
+      continue;
+    }
+    filtered = filtered.filter((item) => {
+      const actual = item[key];
+      if (typeof actual === 'string' || typeof value === 'string') {
+        return String(actual ?? '').includes(String(value));
+      }
+      return actual === value;
+    });
+  }
+
+  if (typeof sortField === 'string' && sortField) {
+    filtered.sort((left, right) => {
+      const delta = comparePresetValue(left[sortField], right[sortField]);
+      return sortOrder === 'desc' || sortOrder === 'descend' ? -delta : delta;
+    });
+  }
+
+  const total = filtered.length;
+  const start = (page - 1) * pageSize;
+  return {
+    code: 0,
+    data: {
+      list: filtered.slice(start, start + pageSize),
+      total,
+      page,
+      pageSize,
+    },
+  };
+}
+
 function pageCase(
   target: TestTargetFile,
   name: string,
@@ -128,6 +193,10 @@ function blankCertApplyQueryApiCase(
     ...apiCase(target, name, 'GET', {
       path: BLANK_CERT_APPLY_QUERY_ROUTE,
       query,
+      expected: {
+        status: 200,
+        response: buildStandardListResponse(BLANK_CERT_APPLY_QUERY_SEED_DATA, query),
+      },
       sandbox: {
         seedData: BLANK_CERT_APPLY_QUERY_SEED_DATA,
         idField: 'applyId',
@@ -297,6 +366,10 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
   return [
     apiCase(target, '正常查询', 'GET', {
       query: { page: 1, pageSize: 10 },
+      expected: {
+        status: 200,
+        response: buildStandardListResponse(seedData, { page: 1, pageSize: 10 }),
+      },
       sandbox: { seedData },
       assertions: [
         { target: 'status', operator: 'equals', expected: 200 },
@@ -307,6 +380,10 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
     }),
     apiCase(target, '分页边界', 'GET', {
       query: { page: 2, pageSize: 2 },
+      expected: {
+        status: 200,
+        response: buildStandardListResponse(seedData, { page: 2, pageSize: 2 }),
+      },
       sandbox: { seedData },
       assertions: [
         { target: '$.code', operator: 'equals', expected: 0 },
@@ -316,6 +393,15 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
     }),
     apiCase(target, '排序 asc/desc', 'GET', {
       query: { page: 1, pageSize: 10, sortField: 'createdAt', sortOrder: 'desc' },
+      expected: {
+        status: 200,
+        response: buildStandardListResponse(seedData, {
+          page: 1,
+          pageSize: 10,
+          sortField: 'createdAt',
+          sortOrder: 'desc',
+        }),
+      },
       sandbox: { seedData },
       assertions: [
         { target: '$.code', operator: 'equals', expected: 0 },
@@ -324,6 +410,15 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
     }),
     apiCase(target, '组合筛选', 'GET', {
       query: { status: 'enabled', name: 'a', page: 1, pageSize: 10 },
+      expected: {
+        status: 200,
+        response: buildStandardListResponse(seedData, {
+          status: 'enabled',
+          name: 'a',
+          page: 1,
+          pageSize: 10,
+        }),
+      },
       sandbox: { seedData },
       assertions: [
         { target: '$.code', operator: 'equals', expected: 0 },
@@ -341,6 +436,10 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
     }),
     apiCase(target, '空结果', 'GET', {
       query: { name: '__empty__', page: 1, pageSize: 10 },
+      expected: {
+        status: 200,
+        response: buildStandardListResponse(seedData, { name: '__empty__', page: 1, pageSize: 10 }),
+      },
       sandbox: { seedData },
       assertions: [
         { target: '$.code', operator: 'equals', expected: 0 },
@@ -350,26 +449,40 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
     }),
     apiCase(target, '创建成功', 'POST', {
       body: { name: 'Delta', status: 'enabled' },
+      expected: {
+        status: 200,
+        response: { code: 0, data: { id: 4, name: 'Delta', status: 'enabled' } },
+      },
       sandbox: { seedData },
       assertions: [{ target: '$.data.name', operator: 'equals', expected: 'Delta' }],
     }),
     apiCase(target, '更新成功', 'PUT', {
       body: { id: 1, name: 'Alpha Updated' },
+      expected: {
+        status: 200,
+        response: {
+          code: 0,
+          data: { id: 1, name: 'Alpha Updated', status: 'enabled', createdAt: '2026-01-01' },
+        },
+      },
       sandbox: { seedData },
       assertions: [{ target: '$.data.name', operator: 'equals', expected: 'Alpha Updated' }],
     }),
     apiCase(target, '删除成功', 'DELETE', {
-      params: { id: 1 },
+      body: { id: 1 },
+      expected: { status: 200, response: { code: 0, data: null } },
       sandbox: { seedData },
       assertions: [{ target: '$.data', operator: 'equals', expected: null }],
     }),
     apiCase(target, '权限/业务错误', 'GET', {
       expected: { status: 403, response: { code: 403, message: '无权限' } },
+      sandbox: { mockStatus: 403, mockResponse: { code: 403, message: '无权限' } },
       assertions: [{ target: '$.code', operator: 'equals', expected: 403 }],
     }),
     apiCase(target, '重复提交', 'POST', {
       body: { requestId: `preset-${idSuffix()}` },
       expected: { status: 409, response: { code: 409, message: '重复提交' } },
+      sandbox: { mockStatus: 409, mockResponse: { code: 409, message: '重复提交' } },
       assertions: [{ target: '$.code', operator: 'equals', expected: 409 }],
     }),
   ];

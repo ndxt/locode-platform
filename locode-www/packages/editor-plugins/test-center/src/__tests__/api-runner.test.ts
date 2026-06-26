@@ -86,7 +86,7 @@ describe('api sandbox runner', () => {
       apiCase({
         kind: 'api',
         method: 'DELETE',
-        params: { id: 1 },
+        body: { id: 1 },
         sandbox: { seedData },
         assertions: [{ target: '$.data', operator: 'equals', expected: null }],
       }),
@@ -106,6 +106,18 @@ describe('api sandbox runner', () => {
         expected: {
           status: 200,
           response: {
+            data: {
+              list: [{ id: 1 }],
+              detail: { id: 1 },
+              name: 'Alpha',
+              count: 1,
+              enabled: true,
+              deletedAt: null,
+            },
+          },
+        },
+        sandbox: {
+          mockResponse: {
             data: {
               list: [{ id: 1 }],
               detail: { id: 1 },
@@ -147,6 +159,7 @@ describe('api sandbox runner', () => {
           status: 200,
           response: { data: { requestId: `REQ-${Date.now()}` } },
         },
+        sandbox: { mockResponse: { data: { requestId: `REQ-${Date.now()}` } } },
         assertions: [{ target: '$.data.requestId', operator: 'exists' }],
       }),
     );
@@ -168,6 +181,7 @@ describe('api sandbox runner', () => {
           status: 200,
           response: { data: { list: { id: 1 } } },
         },
+        sandbox: { mockResponse: { data: { list: { id: 1 } } } },
         assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
       }),
     );
@@ -194,6 +208,53 @@ describe('api sandbox runner', () => {
 
     expect(result.status).toBe('passed');
     expect(result.snapshot).toMatchObject({ code: 0 });
+  });
+
+  it('does not use expected.response as sandbox response', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        query: { page: 1, pageSize: 10 },
+        expected: {
+          status: 200,
+          response: { code: 0, data: { total: 999, list: [{ id: 999 }] } },
+        },
+        sandbox: { seedData: [{ id: 1, name: 'Alpha' }] },
+        assertions: [
+          { target: '$.data.total', operator: 'equals', expected: 1 },
+          { target: '$.data.list[0].id', operator: 'equals', expected: 1 },
+        ],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.snapshot).toMatchObject({ code: 0, data: { total: 1 } });
+  });
+
+  it('uses sandbox mockResponse and mockStatus for fixed simulated responses', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        expected: {
+          status: 200,
+          response: { code: 0, data: { value: 'expected-only' } },
+        },
+        sandbox: {
+          mockStatus: 202,
+          mockResponse: { code: 0, data: { value: 'mocked' } },
+        },
+        assertions: [
+          { target: 'status', operator: 'equals', expected: 202 },
+          { target: '$.data.value', operator: 'equals', expected: 'mocked' },
+        ],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.snapshot).toEqual({ code: 0, data: { value: 'mocked' } });
+    expect(result.requestLogs[0]).toMatchObject({ status: 202 });
   });
 
   it('does not compare expected.response when remote assertions pass', async () => {

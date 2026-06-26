@@ -7,7 +7,30 @@ import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-p
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TestCenterWorkbenchView } from '../TestCenterWorkbenchView';
 import { createTestCenterStore } from '../test-center-store';
-import type { TestCaseDraft, TestCaseContent, TestRunResult, TestTargetFile } from '../types';
+import type {
+  ApiTestCaseContent,
+  TestCaseDraft,
+  TestCaseContent,
+  TestRunResult,
+  TestTargetFile,
+} from '../types';
+
+vi.mock('@shenbi/monaco-tools', async () => {
+  const ReactModule = await import('react');
+  type MockMonacoProps = {
+    value?: string | undefined;
+    readOnly?: boolean | undefined;
+    onChange?: ((value: string) => void) | undefined;
+  };
+  return {
+    MonacoContent: ({ value = '', readOnly, onChange }: MockMonacoProps) =>
+      ReactModule.createElement('textarea', {
+        value,
+        readOnly,
+        onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => onChange?.(event.target.value),
+      }),
+  };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,6 +72,12 @@ function createTab(target: TestTargetFile): WorkbenchViewRenderContext {
   };
 }
 
+function changeTextareaValue(textarea: HTMLTextAreaElement, value: string) {
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  valueSetter?.call(textarea, value);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 async function renderWorkbench(options: {
   target: TestTargetFile;
   testCase: TestCaseDraft;
@@ -61,11 +90,12 @@ async function renderWorkbench(options: {
   store.setCases(target.id, [testCase]);
   store.setActiveCase(target.id, testCase.caseId);
   if (result) store.setResult(testCase.caseId, result);
+  const writeFile = vi.fn(async (_fileId: string, _content: unknown) => undefined);
 
   const context = {
     filesystem: {
       readFile: vi.fn(async () => fileContent ?? { tests: [testCase] }),
-      writeFile: vi.fn(async () => undefined),
+      writeFile,
     },
   } as unknown as PluginContext;
 
@@ -83,7 +113,7 @@ async function renderWorkbench(options: {
   await act(async () => {
     await Promise.resolve();
   });
-  return container;
+  return Object.assign(container, { writeFile });
 }
 
 describe('TestCenterWorkbenchView result panel', () => {
@@ -100,6 +130,7 @@ describe('TestCenterWorkbenchView result panel', () => {
       executionMode: 'sandbox',
       method: 'GET',
       path: '/api/list',
+      query: { pageNo: 1, pageSize: 15 },
       expected: { status: 200, response },
       assertions: [
         { target: 'status', operator: 'equals', expected: 200 },
@@ -138,17 +169,35 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(text).toContain('通过率');
     expect(text).toContain('100%');
     expect(text).toContain('断言数');
-    expect(text).toContain('2/2');
+    expect(text).toContain('2');
     expect(text).toContain('12 ms');
-    expect(text).toContain('字段路径');
-    expect(text).toContain('类型正确');
-    expect(text).toContain('$.data.list');
-    expect(text).toContain('预期输出 vs 实际输出');
+    expect(text).toContain('输入参数（JSON）');
+    expect(text).not.toContain('字段路径');
+    expect(text).not.toContain('$.data.list');
+    expect(text).toContain('预期结果 vs 实际结果');
     expect(text).toContain('一致 3');
-    expect(text).toContain('"code": 0');
+    const textareas = Array.from(container.querySelectorAll('textarea'));
+    expect(textareas[0]?.value).toContain('"pageNo": 1');
+    expect(textareas[0]?.value).not.toContain('"method"');
+    expect(textareas[0]?.value).not.toContain('"path"');
+    expect(textareas[0]?.value).not.toContain('"executionMode"');
+    const detailToggle = container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    );
+    expect(detailToggle?.textContent).toContain('断言明细 / 运行日志');
+    await act(async () => {
+      detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const expandedText = container.textContent ?? '';
+    expect(expandedText).toContain('字段路径');
+    expect(expandedText).toContain('类型正确');
+    expect(expandedText).toContain('$.data.list');
+    expect(
+      textareas.some((item) => item.value.includes('"code": 0')),
+    ).toBe(true);
   });
 
-  it('shows assertion-rule empty state when expected.response is missing', async () => {
+  it('shows editable expected result area when expected.response is missing', async () => {
     const target: TestTargetFile = {
       id: 'api-2',
       name: '查询接口',
@@ -191,8 +240,8 @@ describe('TestCenterWorkbenchView result panel', () => {
 
     const container = await renderWorkbench({ target, testCase, result });
 
-    expect(container.textContent).toContain('未配置完整预期输出，当前以断言规则为准');
-    expect(container.textContent).toContain('实际输出 Actual');
+    expect(container.textContent).toContain('预期结果 Expected');
+    expect(container.textContent).toContain('实际结果 Actual');
   });
 
   it('shows failed assertion details with expected and actual values', async () => {
@@ -240,9 +289,90 @@ describe('TestCenterWorkbenchView result panel', () => {
     const text = container.textContent ?? '';
 
     expect(text).toContain('失败');
-    expect(text).toContain('array');
-    expect(text).toContain('object');
-    expect(text).toContain('$.data.list 类型断言失败，期望 array，实际 object');
+    expect(text).not.toContain('$.data.list 类型断言失败，期望 array，实际 object');
+    const detailToggle = container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    );
+    await act(async () => {
+      detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const expandedText = container.textContent ?? '';
+    expect(expandedText).toContain('array');
+    expect(expandedText).toContain('object');
+    expect(expandedText).toContain('$.data.list 类型断言失败，期望 array，实际 object');
+  });
+
+  it('saves GET input JSON back to query', async () => {
+    const target: TestTargetFile = {
+      id: 'api-4',
+      name: 'GET 接口',
+      fileType: 'api',
+      path: '/api/get.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/get',
+      query: { pageNo: 1 },
+      expected: { status: 200, response: { code: 0 } },
+      assertions: [],
+    });
+
+    const container = await renderWorkbench({ target, testCase });
+    const inputEditor = container.querySelectorAll('textarea')[0]!;
+    await act(async () => {
+      changeTextareaValue(inputEditor, '{ "pageNo": 2, "pageSize": 10 }');
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="保存用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    const saved = container.writeFile.mock.calls.at(-1)?.[1] as { tests?: TestCaseDraft[] };
+    const content = saved.tests?.[0]?.content as ApiTestCaseContent;
+    expect(content.query).toEqual({ pageNo: 2, pageSize: 10 });
+    expect(content.body).toBeUndefined();
+  });
+
+  it('saves POST input JSON back to body and clears empty expected.response', async () => {
+    const target: TestTargetFile = {
+      id: 'api-5',
+      name: 'POST 接口',
+      fileType: 'api',
+      path: '/api/post.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'POST',
+      path: '/api/post',
+      body: { name: '旧值' },
+      expected: { status: 200, response: { code: 0, data: { name: '旧值' } } },
+      assertions: [],
+    });
+
+    const container = await renderWorkbench({ target, testCase });
+    const textareas = container.querySelectorAll('textarea');
+    await act(async () => {
+      changeTextareaValue(textareas[0]!, '{ "name": "新值" }');
+      changeTextareaValue(textareas[1]!, '');
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="保存用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    const saved = container.writeFile.mock.calls.at(-1)?.[1] as { tests?: TestCaseDraft[] };
+    const content = saved.tests?.[0]?.content as ApiTestCaseContent;
+    expect(content.body).toEqual({ name: '新值' });
+    expect(content.query).toBeUndefined();
+    expect(content.expected?.status).toBe(200);
+    expect(content.expected?.response).toBeUndefined();
   });
 
   it('keeps the page preview path outside the API output comparison', async () => {
@@ -268,6 +398,6 @@ describe('TestCenterWorkbenchView result panel', () => {
     const text = container.textContent ?? '';
 
     expect(text).toContain('页面运行预览');
-    expect(text).not.toContain('预期输出 vs 实际输出');
+    expect(text).not.toContain('预期结果 vs 实际结果');
   });
 });

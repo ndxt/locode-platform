@@ -62,6 +62,8 @@ export interface ApiExpectedResponse {
 export interface ApiSandboxDataset {
   seedData?: Record<string, unknown>[] | undefined;
   idField?: string | undefined;
+  mockStatus?: number | undefined;
+  mockResponse?: unknown | undefined;
 }
 
 export interface ApiTestCaseContent {

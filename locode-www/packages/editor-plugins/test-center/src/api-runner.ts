@@ -328,16 +328,17 @@ function runSandbox(content: ApiTestCaseContent): ApiSandboxResponse {
     body: content.body,
   };
 
-  if (expected?.response !== undefined) {
+  if (content.sandbox?.mockResponse !== undefined) {
+    const mockStatus = content.sandbox.mockStatus ?? expected?.status ?? 200;
     return {
-      status: expected.status ?? 200,
-      data: expected.response,
+      status: mockStatus,
+      data: content.sandbox.mockResponse,
       requestLog: {
         method,
         path,
-        status: expected.status ?? 200,
+        status: mockStatus,
         request,
-        response: expected.response,
+        response: content.sandbox.mockResponse,
       },
     };
   }
