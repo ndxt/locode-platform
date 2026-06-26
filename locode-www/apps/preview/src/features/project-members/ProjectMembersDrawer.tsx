@@ -12,9 +12,10 @@ import {
   Tag,
   Tooltip,
 } from 'antd';
-import { X } from 'lucide-react';
+import { MessageCircle, Users, X } from 'lucide-react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
+import { ProjectImPanel, type ImChatTarget } from '../../im';
 import { LOCODE_ADMIN_USER_COMMAND_IDS } from '../admin/user-admin-host';
 import {
   LOCODE_PROJECT_MEMBER_COMMAND_IDS,
@@ -27,11 +28,43 @@ interface ProjectMembersDrawerProps {
   onClose: () => void;
   pluginContext: PluginContext;
   applicationId?: string | undefined;
+  projectName?: string | undefined;
 }
 
 interface ProjectMemberUserOption {
   label: string;
   value: string;
+}
+
+const PROJECT_MEMBER_AVATAR_TONES = [
+  'blue',
+  'teal',
+  'violet',
+  'rose',
+  'amber',
+  'green',
+  'cyan',
+  'indigo',
+] as const;
+
+function getStableToneIndex(value: string, fallback: number): number {
+  const source = value.trim();
+  if (!source) {
+    return fallback % PROJECT_MEMBER_AVATAR_TONES.length;
+  }
+  let hash = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    hash = (hash * 31 + source.charCodeAt(index)) >>> 0;
+  }
+  return hash % PROJECT_MEMBER_AVATAR_TONES.length;
+}
+
+function getMemberAvatarToneClass(member: LocodeProjectMemberRow, index: number): string {
+  const tone =
+    PROJECT_MEMBER_AVATAR_TONES[
+      getStableToneIndex(member.userCode || member.userName || '', index)
+    ];
+  return `project-members-drawer__avatar--${tone}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -97,6 +130,7 @@ export function ProjectMembersDrawer({
   onClose,
   pluginContext,
   applicationId,
+  projectName,
 }: ProjectMembersDrawerProps) {
   const { message: messageApi } = App.useApp();
   const commandAccess = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
@@ -109,6 +143,9 @@ export function ProjectMembersDrawer({
   const [members, setMembers] = React.useState<LocodeProjectMemberRow[]>([]);
   const [userOptions, setUserOptions] = React.useState<ProjectMemberUserOption[]>([]);
   const [selectedUserCode, setSelectedUserCode] = React.useState<string | undefined>(undefined);
+  const [activeChatTarget, setActiveChatTarget] = React.useState<ImChatTarget | undefined>(
+    undefined,
+  );
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -180,8 +217,9 @@ export function ProjectMembersDrawer({
     if (!open) {
       return;
     }
+    setActiveChatTarget(undefined);
     void loadMembers();
-  }, [loadMembers, open]);
+  }, [applicationId, loadMembers, open]);
 
   React.useEffect(() => {
     if (!open) {
@@ -233,6 +271,131 @@ export function ProjectMembersDrawer({
     [applicationId, executeCommand, loadMembers, notifyError, notifySuccess],
   );
 
+  const openGroupChat = React.useCallback(() => {
+    setActiveChatTarget(undefined);
+  }, []);
+
+  const openPrivateChat = React.useCallback((member: LocodeProjectMemberRow) => {
+    const title = member.userName?.trim() || member.userCode;
+    setActiveChatTarget({
+      type: 'private',
+      id: member.userCode,
+      title,
+    });
+  }, []);
+
+  const memberToolbar = (
+    <div className="project-members-drawer__toolbar project-members-drawer__toolbar--bordered">
+      <Space size={8} wrap className="project-members-drawer__toolbar-inner">
+        <Select
+          allowClear
+          showSearch
+          placeholder="选择成员"
+          value={selectedUserCode}
+          size="small"
+          className="project-members-drawer__member-select"
+          options={userOptions}
+          optionFilterProp="label"
+          onChange={(value) => setSelectedUserCode(value)}
+        />
+        <Button
+          type="primary"
+          size="small"
+          loading={submitting}
+          disabled={!selectedUserCode}
+          onClick={() => void handleAddMember()}
+        >
+          添加
+        </Button>
+        <Button
+          size="small"
+          type={activeChatTarget ? 'default' : 'primary'}
+          icon={<Users size={14} />}
+          onClick={openGroupChat}
+        >
+          项目群聊
+        </Button>
+      </Space>
+    </div>
+  );
+
+  const memberList =
+    members.length === 0 ? (
+      <Empty className="project-members-drawer__empty" description="暂无项目组员" />
+    ) : (
+      <div className="project-members-drawer__list">
+        {members.map((member, index) => {
+          const name = member.userName?.trim() || member.userCode;
+          const canRemove = member.roleCode?.toLowerCase() !== 'manager';
+          const avatarToneClass = getMemberAvatarToneClass(member, index);
+          const isCurrentUser = member.userCode === pluginContext.backend?.userCode;
+          const isActivePrivateChat =
+            activeChatTarget?.type === 'private' && activeChatTarget.id === member.userCode;
+          return (
+            <div key={member.userCode} className="project-members-drawer__list-item">
+              <button
+                type="button"
+                className="project-members-drawer__member-main project-members-drawer__member-main--button"
+                onClick={() => openPrivateChat(member)}
+              >
+                <Avatar
+                  size={30}
+                  className={`project-members-drawer__avatar ${avatarToneClass}`}
+                >
+                  {name.slice(0, 1)}
+                </Avatar>
+                <span className="project-members-drawer__member-content">
+                  <Space size={6} wrap className="project-members-drawer__title">
+                    <span className="project-members-drawer__name">{name}</span>
+                    {member.roleCode ? (
+                      <Tag className="project-members-drawer__role-tag">{member.roleCode}</Tag>
+                    ) : null}
+                  </Space>
+                  <span className="project-members-drawer__description">
+                    {member.authDesc?.trim() || member.userCode}
+                  </span>
+                </span>
+              </button>
+              <div className="project-members-drawer__row-actions">
+                <Tooltip title={isCurrentUser ? '不能和自己私聊' : '私聊'}>
+                  <Button
+                    type={isActivePrivateChat ? 'primary' : 'text'}
+                    size="small"
+                    icon={<MessageCircle size={13} />}
+                    disabled={isCurrentUser}
+                    onClick={() => openPrivateChat(member)}
+                  />
+                </Tooltip>
+                {canRemove ? (
+                  <Tooltip title="移除成员">
+                    <Popconfirm
+                      title={`确认移除成员 ${name} 吗？`}
+                      okText="移除"
+                      cancelText="取消"
+                      okButtonProps={{ danger: true, loading: submitting }}
+                      onConfirm={() => handleRemoveMember(member.userCode)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        icon={<X size={13} />}
+                        loading={submitting}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                ) : (
+                  <Tag color="gold" className="project-members-drawer__tag">
+                    管理员
+                  </Tag>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+
   return (
     <Drawer
       title="项目组员"
@@ -240,6 +403,8 @@ export function ProjectMembersDrawer({
       open={open}
       onClose={onClose}
       destroyOnHidden
+      size={820}
+      className="project-members-drawer"
     >
       {!applicationId ? (
         <Empty description="缺少当前项目上下文" />
@@ -247,119 +412,22 @@ export function ProjectMembersDrawer({
         <div className="project-members-drawer__loading">
           <Spin />
         </div>
-      ) : members.length === 0 ? (
-        <>
-          <div className="project-members-drawer__toolbar">
-            <Space size={8} wrap className="project-members-drawer__toolbar-inner">
-              <Select
-                allowClear
-                showSearch
-                placeholder="选择成员"
-                value={selectedUserCode}
-                size="small"
-                className="project-members-drawer__member-select"
-                options={userOptions}
-                optionFilterProp="label"
-                onChange={(value) => setSelectedUserCode(value)}
-              />
-              <Button
-                type="primary"
-                size="small"
-                loading={submitting}
-                disabled={!selectedUserCode}
-                onClick={() => void handleAddMember()}
-              >
-                添加
-              </Button>
-            </Space>
-          </div>
-          <Empty description="暂无项目组员" />
-        </>
       ) : (
-        <>
-          <div className="project-members-drawer__toolbar project-members-drawer__toolbar--bordered">
-            <Space size={8} wrap className="project-members-drawer__toolbar-inner">
-              <Select
-                allowClear
-                showSearch
-                placeholder="选择成员"
-                value={selectedUserCode}
-                size="small"
-                className="project-members-drawer__member-select"
-                options={userOptions}
-                optionFilterProp="label"
-                onChange={(value) => setSelectedUserCode(value)}
-              />
-              <Button
-                type="primary"
-                size="small"
-                loading={submitting}
-                disabled={!selectedUserCode}
-                onClick={() => void handleAddMember()}
-              >
-                添加
-              </Button>
-            </Space>
+        <div className="project-members-drawer__layout">
+          <div className="project-members-drawer__members-pane">
+            {memberToolbar}
+            {memberList}
           </div>
-          <div className="project-members-drawer__list">
-            {members.map((member, index) => {
-              const name = member.userName?.trim() || member.userCode;
-              const canRemove = member.roleCode?.toLowerCase() !== 'manager';
-              return (
-                <div
-                  key={member.userCode}
-                  className="project-members-drawer__list-item"
-                >
-                  <div className="project-members-drawer__member-main">
-                    <Avatar
-                      size={30}
-                      className={`project-members-drawer__avatar ${index % 2 === 0
-                          ? 'project-members-drawer__avatar--blue'
-                          : 'project-members-drawer__avatar--teal'
-                        }`}
-                    >
-                      {name.slice(0, 1)}
-                    </Avatar>
-                    <div className="project-members-drawer__member-content">
-                      <Space size={6} wrap className="project-members-drawer__title">
-                        <span className="project-members-drawer__name">{name}</span>
-                        {member.roleCode ? (
-                          <Tag className="project-members-drawer__role-tag">{member.roleCode}</Tag>
-                        ) : null}
-                      </Space>
-                      <span className="project-members-drawer__description">
-                        {member.authDesc?.trim() || member.userCode}
-                      </span>
-                    </div>
-                  </div>
-                  {canRemove ? (
-                    <Tooltip title="移除成员">
-                      <Popconfirm
-                        title={`确认移除成员 ${name} 吗？`}
-                        okText="移除"
-                        cancelText="取消"
-                        okButtonProps={{ danger: true, loading: submitting }}
-                        onConfirm={() => handleRemoveMember(member.userCode)}
-                      >
-                        <Button
-                          type="text"
-                          size="small"
-                          danger
-                          icon={<X size={13} />}
-                          loading={submitting}
-                        />
-                      </Popconfirm>
-                    </Tooltip>
-                  ) : (
-                    <Tag color="gold" className="project-members-drawer__tag">
-                      管理员
-                    </Tag>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </>
+          <ProjectImPanel
+            applicationId={applicationId}
+            topUnit={pluginContext.backend?.topUnit}
+            currentUserCode={pluginContext.backend?.userCode}
+            projectName={projectName}
+            members={members}
+            activeTarget={activeChatTarget}
+            onOpenGroupChat={openGroupChat}
+          />
+        </div>
       )}
     </Drawer>
   );

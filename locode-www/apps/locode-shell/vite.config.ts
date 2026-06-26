@@ -13,6 +13,7 @@ export default defineConfig(({ command }) => ({
       '/apis/locode': {
         target: 'https://cloud.centit.com/locode/v2',
         changeOrigin: true,
+        ws: true,
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
       },
       // '/apis/locode': {

@@ -78,6 +78,7 @@ import { usePreviewProjectState } from './hooks/usePreviewProjectState';
 import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
+import { ImConnectionProvider, type BackendRequest } from './im';
 import { ProjectMembersDrawer } from './features/project-members/ProjectMembersDrawer';
 import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from './features/project-members/project-members-host';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
@@ -1125,6 +1126,25 @@ function PreviewShellAppContent({
     () => (stableLocodeDatabaseHost ? new LocodeApiClient() : undefined),
     [stableLocodeDatabaseHost],
   );
+  const imBackendRequest = useMemo<BackendRequest | undefined>(
+    () =>
+      locodeDatabaseApiClient
+        ? <T,>(
+            path: string,
+            requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+          ) => locodeDatabaseApiClient.request<T>(path, requestOptions)
+        : undefined,
+    [locodeDatabaseApiClient],
+  );
+  const imConnectionResetKey = useMemo(
+    () =>
+      [
+        locodeHostUserCode ?? '',
+        locodeHostTopUnit ?? '',
+        locodeHostApplicationId ?? runtimeProjectId ?? '',
+      ].join(':'),
+    [locodeHostApplicationId, locodeHostTopUnit, locodeHostUserCode, runtimeProjectId],
+  );
   const locodeDatabaseApi = useMemo<LocodeDatabaseResourceApi | undefined>(
     () =>
       locodeDatabaseApiClient
@@ -1425,7 +1445,11 @@ function PreviewShellAppContent({
   const forcedOpenDialogId = resolveForcedOpenDialogId(activeSchema, canvasState.breadcrumbItems);
 
   return (
-    <>
+    <ImConnectionProvider
+      enabled={Boolean(imBackendRequest)}
+      request={imBackendRequest}
+      resetKey={imConnectionResetKey}
+    >
       <AppShell
         workspaceId={workspaceId}
         persistenceAdapter={persistenceAdapter}
@@ -1682,6 +1706,11 @@ function PreviewShellAppContent({
         onClose={() => setShowProjectMembersDrawer(false)}
         pluginContext={pluginContext}
         applicationId={locodeHostApplicationId || runtimeProjectId || undefined}
+        projectName={
+          (title ?? getProjectDisplayName(projectState.activeProjectConfig)) ||
+          runtimeProjectId ||
+          undefined
+        }
       />
       {DialogPortal}
       {!disableProjectChrome &&
@@ -1713,7 +1742,7 @@ function PreviewShellAppContent({
             }
           />
         )}
-    </>
+    </ImConnectionProvider>
   );
 }
 
