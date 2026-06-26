@@ -483,6 +483,8 @@ function isCleanup(value: unknown): value is EditorPluginCleanup {
   return typeof value === 'function';
 }
 
+const FILES_PRIMARY_PANEL_ID = 'files';
+
 function resolveActivityItemPanelId(
   item: ActivityBarItemContribution,
   panels: PrimaryPanelContribution[],
@@ -551,6 +553,14 @@ function resolveWorkbenchViewActivityItem(
     }
     return item.target?.type === 'workbenchView' && item.target.viewId === viewId;
   });
+}
+
+function resolvePanelActivityItem(
+  panelId: string,
+  items: ActivityBarItemContribution[],
+  panels: PrimaryPanelContribution[],
+): ActivityBarItemContribution | undefined {
+  return items.find((item) => resolveActivityItemPanelId(item, panels) === panelId);
 }
 
 function isElementTarget(target: EventTarget | null): target is HTMLElement {
@@ -1091,9 +1101,6 @@ export function AppShell({
       modeId,
       resolvedActivityItems,
     );
-    if (activityItem && activeActivityItemId !== activityItem.id) {
-      setActiveActivityItemId(activityItem.id);
-    }
     const workbenchPanelSyncKey = [
       modeId,
       activeWorkbenchTab.fileId,
@@ -1107,6 +1114,9 @@ export function AppShell({
       return;
     }
     lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
+    if (activityItem && activeActivityItemId !== activityItem.id) {
+      setActiveActivityItemId(activityItem.id);
+    }
     if (activityPanelId === null && activeWorkbenchModeId === modeId) {
       setActivePrimaryPanelId('');
       setShowSidebar(false);
@@ -1639,9 +1649,26 @@ export function AppShell({
     (fileId: string) => {
       const nextTab = tabs?.find((tab) => tab.fileId === fileId);
       setActiveWorkbenchModeId(getTabWorkbenchModeId(nextTab, workbenchViews));
+      if (nextTab && nextTab.fileId !== activeTabId && isFileTabState(nextTab)) {
+        const filesActivityItem = resolvePanelActivityItem(
+          FILES_PRIMARY_PANEL_ID,
+          resolvedActivityItems,
+          primaryPanels,
+        );
+        const filesPanelId = filesActivityItem
+          ? resolveActivityItemPanelId(filesActivityItem, primaryPanels)
+          : undefined;
+        if (filesActivityItem && filesPanelId) {
+          setActiveActivityItemId(filesActivityItem.id);
+          setActivePrimaryPanelId(filesPanelId);
+          setShowFileContextPanel(true);
+          setShowSidebar(true);
+          setIsMaximized(false);
+        }
+      }
       onActivateTab?.(fileId);
     },
-    [onActivateTab, tabs, workbenchViews],
+    [activeTabId, onActivateTab, primaryPanels, resolvedActivityItems, tabs, workbenchViews],
   );
   const hostCommands = React.useMemo(
     () =>
