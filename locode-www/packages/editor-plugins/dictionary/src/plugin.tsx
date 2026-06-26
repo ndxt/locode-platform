@@ -22,6 +22,12 @@ const dictionaryPlugin = defineEditorPlugin({
         icon: BookText,
         section: 'main',
         target: { type: 'panel', panelId: 'dictionary' },
+        relatedViewIds: [
+          'dictionary.dict',
+          'dictionary.validation',
+          'dictionary.permissionExpression',
+          'dictionary.constant',
+        ],
       },
     ],
     primaryPanels: [

@@ -81,8 +81,8 @@ describe('ActivityBar', () => {
     expect(searchItem?.label).toBe('搜索');
   });
 
-  it('支持覆盖内置图标项并响应点击', () => {
-    const onClick = vi.fn();
+  it('支持覆盖内置图标项并响应选择', () => {
+    const onSelectItem = vi.fn();
     const items: ActivityBarItemContribution[] = [
       {
         id: 'debug',
@@ -90,14 +90,14 @@ describe('ActivityBar', () => {
         icon: Rocket,
         order: 40,
         section: 'main',
-        onClick,
       },
     ];
-    render(<ActivityBar items={items} />);
+    render(<ActivityBar items={items} onSelectItem={onSelectItem} />);
 
     const debugItem = screen.getByLabelText('调试台');
     fireEvent.click(debugItem);
-    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onSelectItem).toHaveBeenCalledTimes(1);
+    expect(onSelectItem.mock.calls[0]?.[0]?.id).toBe('debug');
     expect(debugItem).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByLabelText('Debug')).toBeNull();
   });
