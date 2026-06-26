@@ -42,8 +42,14 @@ export const filesLocaleResources = {
       saveCurrentFile: '保存当前文件',
       newFile: '新建文件',
       newFolder: '新建文件夹',
+      syncManifest: '同步 Manifest',
       refresh: '刷新',
       collapseAll: '全部折叠',
+    },
+    sync: {
+      merge: '合并同步',
+      pullManifest: '从 Manifest 同步',
+      pushLocal: '同步到 Manifest',
     },
     filter: {
       view: '视图过滤',
@@ -129,8 +135,14 @@ export const filesLocaleResources = {
       saveCurrentFile: 'Save current file',
       newFile: 'New File',
       newFolder: 'New Folder',
+      syncManifest: 'Sync Manifest',
       refresh: 'Refresh',
       collapseAll: 'Collapse All',
+    },
+    sync: {
+      merge: 'Merge Sync',
+      pullManifest: 'Sync from Manifest',
+      pushLocal: 'Sync to Manifest',
     },
     filter: {
       view: 'View filter',

@@ -20,6 +20,10 @@ import {
   FolderInput,
   Copy,
   Plug,
+  CloudCog,
+  CloudDownload,
+  CloudUpload,
+  GitMerge,
   Filter,
   Check,
   ArrowUp,
@@ -33,6 +37,7 @@ import type {
   FileType,
   RecycleFileMetadata,
   RecycleFileTarget,
+  SharedFileTreeSyncMode,
 } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
@@ -70,6 +75,7 @@ export interface FileExplorerProps {
     | ((nodeId: string, newParentId: string | null, afterNodeId: string | null) => void | Promise<void>)
     | undefined;
   onCopyNode?: ((nodeId: string, targetParentId: string | null) => void | Promise<void>) | undefined;
+  onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
 }
@@ -416,16 +422,19 @@ function MenuItemBtn({
   children,
   onClick,
   danger,
+  disabled,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   danger?: boolean;
+  disabled?: boolean | undefined;
 }) {
   const [hover, setHover] = useState(false);
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
@@ -436,12 +445,15 @@ function MenuItemBtn({
         padding: '5px 12px',
         fontSize: 12,
         border: 'none',
-        cursor: 'pointer',
+        cursor: disabled ? 'default' : 'pointer',
         textAlign: 'left',
-        color: hover
-          ? 'var(--color-text-primary)'
-          : danger
-            ? 'var(--color-danger)'
+        opacity: disabled ? 0.5 : 1,
+        color: disabled
+          ? 'var(--color-text-secondary)'
+          : hover
+            ? 'var(--color-text-primary)'
+            : danger
+              ? 'var(--color-danger)'
             : 'var(--color-text-secondary)',
         background: hover ? 'var(--color-hover-bg)' : 'transparent',
         transition: 'background 0.1s, color 0.1s',
@@ -714,6 +726,93 @@ function FilterSortDropdown({
         </span>
         <span>{t('sort.changeAsc', '降序排列')}</span>
       </MenuItemBtn>
+    </div>
+  );
+}
+
+function SharedFileTreeSyncDropdown({
+  top,
+  left,
+  syncing,
+  onSelect,
+  onClose,
+  t,
+}: {
+  top: number;
+  left: number;
+  syncing: boolean;
+  onSelect: (mode: SharedFileTreeSyncMode) => void;
+  onClose: () => void;
+  t: (key: string, _def: string) => string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const raf = requestAnimationFrame(() => {
+      document.addEventListener('mousedown', handleClick);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('mousedown', handleClick);
+    };
+  }, [onClose]);
+
+  const items: Array<{
+    mode: SharedFileTreeSyncMode;
+    icon: React.ElementType;
+    label: string;
+  }> = [
+    {
+      mode: 'merge',
+      icon: GitMerge,
+      label: t('sync.merge', '合并同步'),
+    },
+    {
+      mode: 'pullManifest',
+      icon: CloudDownload,
+      label: t('sync.pullManifest', '从 Manifest 同步'),
+    },
+    {
+      mode: 'pushLocal',
+      icon: CloudUpload,
+      label: t('sync.pushLocal', '同步到 Manifest'),
+    },
+  ];
+
+  return (
+    <div
+      ref={ref}
+      style={{
+        position: 'fixed',
+        zIndex: 50,
+        minWidth: 170,
+        borderRadius: 5,
+        border: '1px solid var(--color-border-ide)',
+        background: 'var(--color-bg-panel)',
+        padding: '4px 0',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
+        top,
+        left,
+      }}
+    >
+      {items.map((item) => (
+        <MenuItemBtn
+          key={item.mode}
+          disabled={syncing}
+          onClick={() => {
+            onSelect(item.mode);
+            onClose();
+          }}
+        >
+          <item.icon size={14} style={{ color: 'var(--color-text-secondary)' }} />
+          <span>{item.label}</span>
+        </MenuItemBtn>
+      ))}
     </div>
   );
 }
@@ -1703,6 +1802,7 @@ export function FileExplorer({
   onRefresh,
   onMoveNode,
   onCopyNode,
+  onSyncSharedFileTree,
   confirmDelete,
   dialogPortal,
 }: FileExplorerProps) {
@@ -1742,6 +1842,11 @@ export function FileExplorer({
     top: number;
     left: number;
   } | null>(null);
+  const [syncDropdownOpen, setSyncDropdownOpen] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const [syncingSharedFileTree, setSyncingSharedFileTree] = useState(false);
 
   const [filterType, setFilterType] = useState<FileExplorerFilterType>('all');
   const [sortBy, setSortBy] = useState<FileExplorerSortBy>('type');
@@ -2823,6 +2928,21 @@ export function FileExplorer({
 
   const showRootCreateInput = creating && creating.parentId === null;
 
+  const handleSharedFileTreeSync = useCallback(
+    async (mode: SharedFileTreeSyncMode) => {
+      if (!onSyncSharedFileTree || syncingSharedFileTree) {
+        return;
+      }
+      setSyncingSharedFileTree(true);
+      try {
+        await onSyncSharedFileTree(mode);
+      } finally {
+        setSyncingSharedFileTree(false);
+      }
+    },
+    [onSyncSharedFileTree, syncingSharedFileTree],
+  );
+
   // Open type dropdown for toolbar "+" button  (handleToolbarNewFile removed – use ref directly)
 
   return (
@@ -2850,6 +2970,19 @@ export function FileExplorer({
                 title={t('toolbar.newFolder')}
                 onClick={() => startCreating(null, 'directory')}
               />
+              {onSyncSharedFileTree ? (
+                <ToolbarBtn
+                  icon={syncingSharedFileTree ? Loader2 : CloudCog}
+                  title={t('toolbar.syncManifest')}
+                  disabled={syncingSharedFileTree}
+                  onClick={(e: unknown) => {
+                    const rect = (
+                      e as React.MouseEvent<HTMLButtonElement>
+                    ).currentTarget.getBoundingClientRect();
+                    setSyncDropdownOpen({ top: rect.bottom + 4, left: rect.left });
+                  }}
+                />
+              ) : null}
 
               <div
                 style={{
@@ -3059,6 +3192,21 @@ export function FileExplorer({
           left={typeDropdown.left}
           onSelect={(ft) => startCreating(typeDropdown.parentId, 'file', ft)}
           onClose={() => setTypeDropdown(null)}
+        />
+      )}
+
+      {/* ── Shared file tree manifest sync dropdown ── */}
+      {!readOnly && onSyncSharedFileTree && syncDropdownOpen && (
+        <SharedFileTreeSyncDropdown
+          top={syncDropdownOpen.top}
+          left={syncDropdownOpen.left}
+          syncing={syncingSharedFileTree}
+          onSelect={(mode) => void handleSharedFileTreeSync(mode)}
+          onClose={() => setSyncDropdownOpen(null)}
+          t={(k, def) => {
+            const r = t(k);
+            return r === k ? def : r;
+          }}
         />
       )}
 

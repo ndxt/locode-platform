@@ -38,6 +38,8 @@ type WorkspaceFilesHostSource = Pick<
   | 'refreshFsTree'
   | 'handleMoveNode'
   | 'handleCopyNode'
+  | 'sharedFileTreeSyncSupported'
+  | 'handleSyncSharedFileTree'
 >;
 
 export interface FilesHostAdapter {
@@ -102,6 +104,9 @@ export function createWorkspaceFilesHostAdapter(
       onRefresh: workspace.refreshFsTree,
       onMoveNode: workspace.handleMoveNode,
       onCopyNode: workspace.handleCopyNode,
+      ...(workspace.sharedFileTreeSyncSupported
+        ? { onSyncSharedFileTree: workspace.handleSyncSharedFileTree }
+        : {}),
       ...(workspace.recycleBinSupported
         ? {
             recycleBin: {
