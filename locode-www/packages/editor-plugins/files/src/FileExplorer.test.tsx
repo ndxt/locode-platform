@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileExplorer } from './FileExplorer';
 import type { FSTreeNode } from '@shenbi/editor-core';
@@ -130,6 +130,38 @@ const multiSelectTree: FSTreeNode[] = [
   },
 ];
 
+const nestedMultiSelectTree: FSTreeNode[] = [
+  {
+    id: 'dir-1',
+    name: 'pages',
+    type: 'directory',
+    path: '/pages',
+    children: [
+      {
+        id: 'dir-child',
+        name: 'nested',
+        type: 'directory',
+        path: '/pages/nested',
+        children: [
+          {
+            id: 'file-1',
+            name: 'home',
+            type: 'file',
+            fileType: 'page',
+            path: '/pages/nested/home.page.json',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dir-2',
+    name: 'archive',
+    type: 'directory',
+    path: '/archive',
+  },
+];
+
 describe('FileExplorer', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
@@ -177,10 +209,11 @@ describe('FileExplorer', () => {
         onCreateDirectory={onCreateDirectory}
         onDeleteNode={overrides.onDeleteNode ?? onDeleteNode}
         onRenameNode={overrides.onRenameNode ?? onRenameNode}
-        onRefresh={onRefresh}
+        onRefresh={overrides.onRefresh ?? onRefresh}
         onExportProject={overrides.onExportProject}
         onImportProject={overrides.onImportProject}
         onMoveNode={overrides.onMoveNode}
+        onCopyNode={overrides.onCopyNode}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -505,11 +538,13 @@ describe('FileExplorer', () => {
     expectSelected('dir-1', false);
   });
 
-  it('右键已选节点会保留 selection，并显示批量删除菜单', async () => {
+  it('右键已选节点会保留 selection，并显示批量复制/移动/删除菜单', async () => {
     renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
+      onMoveNode: vi.fn(),
+      onCopyNode: vi.fn(),
     });
 
     fireEvent.click(await screen.findByText('home'), { ctrlKey: true });
@@ -518,6 +553,8 @@ describe('FileExplorer', () => {
 
     expectSelected('file-1');
     expectSelected('file-2');
+    expect(screen.getByText('移动 2 项')).toBeInTheDocument();
+    expect(screen.getByText('复制 2 项')).toBeInTheDocument();
     expect(screen.getByText('删除 2 项')).toBeInTheDocument();
     expect(screen.queryByText('重命名')).not.toBeInTheDocument();
   });
@@ -540,10 +577,91 @@ describe('FileExplorer', () => {
     expect(screen.getByText('重命名')).toBeInTheDocument();
   });
 
+  it('多选复制会按裁剪后的可见顺序串行调用 onCopyNode，并在完成后刷新一次', async () => {
+    let resolveFirstCopy!: () => void;
+    const copySteps: string[] = [];
+    const onCopyNode = vi.fn((nodeId: string) => {
+      copySteps.push(`start:${nodeId}`);
+      if (nodeId === 'file-1') {
+        return new Promise<void>((resolve) => {
+          resolveFirstCopy = () => {
+            copySteps.push(`finish:${nodeId}`);
+            resolve();
+          };
+        });
+      }
+      copySteps.push(`finish:${nodeId}`);
+      return Promise.resolve();
+    });
+    const { onRefresh } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onCopyNode,
+    });
+
+    fireEvent.click(await screen.findByText('home'), { ctrlKey: true });
+    fireEvent.click(screen.getByText('settings'), { ctrlKey: true });
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    fireEvent.click(screen.getByText('复制 2 项'));
+
+    const dialog = screen.getByRole('dialog', { name: '复制到' });
+    fireEvent.click(within(dialog).getByText('根目录'));
+    fireEvent.click(within(dialog).getByText('确定'));
+
+    await waitFor(() => {
+      expect(onCopyNode).toHaveBeenCalledTimes(1);
+    });
+    expect(copySteps).toEqual(['start:file-1']);
+
+    resolveFirstCopy();
+
+    await waitFor(() => {
+      expect(onCopyNode).toHaveBeenCalledTimes(2);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(onCopyNode).toHaveBeenNthCalledWith(1, 'file-1', null);
+    expect(onCopyNode).toHaveBeenNthCalledWith(2, 'file-2', null);
+    expect(copySteps).toEqual([
+      'start:file-1',
+      'finish:file-1',
+      'start:file-2',
+      'finish:file-2',
+    ]);
+  });
+
+  it('多选移动会裁剪父子重复选择，并禁止选择源目录及其子目录作为目标', async () => {
+    const onMoveNode = vi.fn(async () => undefined);
+    const { onRefresh } = renderExplorer({
+      tree: nestedMultiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1', 'dir-child'],
+      onMoveNode,
+    });
+
+    fireEvent.click(await screen.findByText('pages'), { ctrlKey: true });
+    fireEvent.click(screen.getByText('nested'), { ctrlKey: true });
+    fireEvent.contextMenu(getNodeRow('dir-1'));
+    fireEvent.click(screen.getByText('移动 2 项'));
+
+    const dialog = screen.getByRole('dialog', { name: '移动到' });
+    expect(within(dialog).queryByText('pages')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('nested')).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByText('archive'));
+    fireEvent.click(within(dialog).getByText('确定'));
+
+    await waitFor(() => {
+      expect(onMoveNode).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(onMoveNode).toHaveBeenCalledWith('dir-1', 'dir-2', null);
+  });
+
   it('批量删除只弹一次确认，并按裁剪后的节点调用 onDeleteNode', async () => {
     const confirmDelete = vi.fn(() => true);
     const onDeleteNode = vi.fn();
-    renderExplorer({
+    const { onRefresh } = renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
@@ -559,6 +677,7 @@ describe('FileExplorer', () => {
     await waitFor(() => {
       expect(confirmDelete).toHaveBeenCalledTimes(1);
       expect(onDeleteNode).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
     });
     expect(confirmDelete).toHaveBeenCalledWith('确定删除选中的 2 项？');
     expect(onDeleteNode).toHaveBeenCalledWith('dir-1');
