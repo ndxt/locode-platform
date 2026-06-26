@@ -65,15 +65,17 @@ export interface FileExplorerProps {
   onOpenFile: (fileId: string) => void;
   onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
-  onDeleteNode: (nodeId: string) => void;
+  onDeleteNode: (nodeId: string) => void | Promise<void>;
   onRenameNode: (nodeId: string, newName: string) => void;
   onRefresh: () => void;
   onExportProject?: (() => void | Promise<void>) | undefined;
   onImportProject?:
     | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
     | undefined;
-  onMoveNode?: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
-  onCopyNode?: (nodeId: string, targetParentId: string | null) => void;
+  onMoveNode?:
+    | ((nodeId: string, newParentId: string | null, afterNodeId: string | null) => void | Promise<void>)
+    | undefined;
+  onCopyNode?: ((nodeId: string, targetParentId: string | null) => void | Promise<void>) | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
 }
@@ -224,8 +226,9 @@ interface CreatingState {
 
 interface DirectoryActionState {
   mode: 'move' | 'copy';
-  nodeId: string;
-  nodeName: string;
+  nodeIds: string[];
+  requestedCount: number;
+  sourceName: string;
   selectedParentId: string | null;
 }
 
@@ -1467,10 +1470,10 @@ function ContextMenuPanel({
     fileType?: FileType | undefined,
   ) => void;
   startRename: (id: string) => void;
-  openDirectoryAction: (mode: 'move' | 'copy', node: ExplorerTreeNode) => void;
+  openDirectoryAction: (mode: 'move' | 'copy', nodeIds: string[]) => void;
   canMoveNode: boolean;
   canCopyNode: boolean;
-  handleDeleteNodes: (ids: string[]) => void;
+  handleDeleteNodes: (ids: string[]) => void | Promise<void>;
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
   handleClearRecycleBin: () => void;
@@ -1617,39 +1620,45 @@ function ContextMenuPanel({
         <>
           <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
           {contextMenu.selectedNodeIds.length <= 1 && (
-            <>
-              <MenuItemBtn
-                onClick={() => {
-                  closeContextMenu();
-                  startRename(contextMenu.node!.id);
-                }}
-              >
-                <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
-                <span>{t('menu.rename')}</span>
-              </MenuItemBtn>
-              {canMoveNode && (
-                <MenuItemBtn
-                  onClick={() => {
-                    closeContextMenu();
-                    openDirectoryAction('move', contextMenu.node!);
-                  }}
-                >
-                  <FolderInput size={14} style={{ color: 'var(--color-text-secondary)' }} />
-                  <span>{t('menu.moveTo')}</span>
-                </MenuItemBtn>
-              )}
-              {canCopyNode && (
-                <MenuItemBtn
-                  onClick={() => {
-                    closeContextMenu();
-                    openDirectoryAction('copy', contextMenu.node!);
-                  }}
-                >
-                  <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
-                  <span>{t('menu.copyTo')}</span>
-                </MenuItemBtn>
-              )}
-            </>
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                startRename(contextMenu.node!.id);
+              }}
+            >
+              <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>{t('menu.rename')}</span>
+            </MenuItemBtn>
+          )}
+          {canMoveNode && (
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                openDirectoryAction('move', contextMenu.selectedNodeIds);
+              }}
+            >
+              <FolderInput size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>
+                {contextMenu.selectedNodeIds.length > 1
+                  ? t('menu.moveMultiple', { count: contextMenu.selectedNodeIds.length })
+                  : t('menu.moveTo')}
+              </span>
+            </MenuItemBtn>
+          )}
+          {canCopyNode && (
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                openDirectoryAction('copy', contextMenu.selectedNodeIds);
+              }}
+            >
+              <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>
+                {contextMenu.selectedNodeIds.length > 1
+                  ? t('menu.copyMultiple', { count: contextMenu.selectedNodeIds.length })
+                  : t('menu.copyTo')}
+              </span>
+            </MenuItemBtn>
           )}
           <MenuItemBtn
             danger
@@ -1949,16 +1958,17 @@ export function FileExplorer({
     if (!directoryAction) {
       return [];
     }
+    const sourceIds = new Set(directoryAction.nodeIds);
     const options: DirectoryPickerOption[] = [
       { id: null, name: t('dialog.rootDirectory'), depth: 0 },
     ];
     const isSourceOrDescendant = (candidateId: string): boolean => {
-      if (candidateId === directoryAction.nodeId) {
+      if (sourceIds.has(candidateId)) {
         return true;
       }
       let cursor = rawParentLookup.get(candidateId) ?? null;
       while (cursor) {
-        if (cursor === directoryAction.nodeId) {
+        if (sourceIds.has(cursor)) {
           return true;
         }
         cursor = rawParentLookup.get(cursor) ?? null;
@@ -2229,32 +2239,103 @@ export function FileExplorer({
     [],
   );
 
-  const openDirectoryAction = useCallback(
-    (mode: 'move' | 'copy', node: ExplorerTreeNode) => {
-      setDirectoryAction({
-        mode,
-        nodeId: node.id,
-        nodeName: node.name,
-        selectedParentId: rawParentLookup.get(node.id) ?? null,
+  const pruneNestedNodeIds = useCallback(
+    (nodeIds: string[]): string[] => {
+      const selected = new Set(nodeIds);
+      return nodeIds.filter((id) => {
+        let cursor = parentLookup.get(id) ?? null;
+        while (cursor) {
+          if (selected.has(cursor)) {
+            return false;
+          }
+          cursor = parentLookup.get(cursor) ?? null;
+        }
+        return true;
       });
     },
-    [rawParentLookup],
+    [parentLookup],
   );
 
-  const confirmDirectoryAction = useCallback(() => {
+  const getOrderedNormalNodeIds = useCallback(
+    (nodeIds: string[]): string[] => {
+      const requested = new Set(nodeIds);
+      const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
+      for (const id of nodeIds) {
+        if (!orderedIds.includes(id) && availableNodeIds.has(id)) {
+          orderedIds.push(id);
+        }
+      }
+      return pruneNestedNodeIds(orderedIds).filter(
+        (id) => {
+          const node = nodeLookup.get(id);
+          return Boolean(node) && getExplorerNodeKind(node) === 'normal';
+        },
+      );
+    },
+    [availableNodeIds, nodeLookup, orderedNodeIds, pruneNestedNodeIds],
+  );
+
+  const openDirectoryAction = useCallback(
+    (mode: 'move' | 'copy', nodeIds: string[]) => {
+      const actionNodeIds = getOrderedNormalNodeIds(nodeIds);
+      if (actionNodeIds.length === 0) {
+        return;
+      }
+      const firstNodeId = actionNodeIds[0];
+      if (!firstNodeId) {
+        return;
+      }
+      const parentIds = new Set(actionNodeIds.map((id) => rawParentLookup.get(id) ?? null));
+      const firstNode = nodeLookup.get(firstNodeId);
+      const sourceName =
+        actionNodeIds.length > 1
+          ? mode === 'move'
+            ? t('menu.moveMultiple', { count: actionNodeIds.length })
+            : t('menu.copyMultiple', { count: actionNodeIds.length })
+          : (firstNode?.name ?? '');
+      setDirectoryAction({
+        mode,
+        nodeIds: actionNodeIds,
+        requestedCount: nodeIds.length,
+        sourceName,
+        selectedParentId:
+          parentIds.size === 1 ? (parentIds.values().next().value as string | null) : null,
+      });
+    },
+    [getOrderedNormalNodeIds, nodeLookup, rawParentLookup, t],
+  );
+
+  const confirmDirectoryAction = useCallback(async () => {
     if (!directoryAction) {
       return;
     }
-    if (directoryAction.mode === 'move') {
-      const currentParentId = rawParentLookup.get(directoryAction.nodeId) ?? null;
-      if (directoryAction.selectedParentId !== currentParentId) {
-        onMoveNode?.(directoryAction.nodeId, directoryAction.selectedParentId, null);
+    let didMutate = false;
+    try {
+      if (directoryAction.mode === 'move') {
+        for (const nodeId of directoryAction.nodeIds) {
+          const currentParentId = rawParentLookup.get(nodeId) ?? null;
+          if (directoryAction.selectedParentId === currentParentId) {
+            continue;
+          }
+          await onMoveNode?.(nodeId, directoryAction.selectedParentId, null);
+          didMutate = true;
+        }
+      } else {
+        for (const nodeId of directoryAction.nodeIds) {
+          await onCopyNode?.(nodeId, directoryAction.selectedParentId);
+          didMutate = true;
+        }
       }
-    } else {
-      onCopyNode?.(directoryAction.nodeId, directoryAction.selectedParentId);
+      if (didMutate && directoryAction.requestedCount > 1) {
+        await onRefresh();
+      }
+      setDirectoryAction(null);
+    } catch {
+      if (didMutate && directoryAction.requestedCount > 1) {
+        await onRefresh();
+      }
     }
-    setDirectoryAction(null);
-  }, [directoryAction, onCopyNode, onMoveNode, rawParentLookup]);
+  }, [directoryAction, onCopyNode, onMoveNode, onRefresh, rawParentLookup]);
 
   // Close context menu on outside click. File type dropdown manages its own outside-click
   // handling so the opening toolbar click is not immediately treated as a close signal.
@@ -2301,23 +2382,6 @@ export function FileExplorer({
   );
 
   const cancelCreate = useCallback(() => setCreating(null), []);
-
-  const pruneNestedNodeIds = useCallback(
-    (nodeIds: string[]): string[] => {
-      const selected = new Set(nodeIds);
-      return nodeIds.filter((id) => {
-        let cursor = parentLookup.get(id) ?? null;
-        while (cursor) {
-          if (selected.has(cursor)) {
-            return false;
-          }
-          cursor = parentLookup.get(cursor) ?? null;
-        }
-        return true;
-      });
-    },
-    [parentLookup],
-  );
 
   const handleRestoreRecycleNodes = useCallback(
     (targets: RecycleFileTarget[]) => {
@@ -2414,8 +2478,18 @@ export function FileExplorer({
         return next;
       });
       setSelectionAnchorId((prev) => (prev && targetNodeIds.includes(prev) ? undefined : prev));
-      for (const nodeId of targetNodeIds) {
-        onDeleteNode(nodeId);
+      let didDelete = false;
+      try {
+        for (const nodeId of targetNodeIds) {
+          await onDeleteNode(nodeId);
+          didDelete = true;
+        }
+      } catch {
+        // Host callbacks already surface the operation failure.
+      } finally {
+        if (didDelete && orderedIds.length > 1) {
+          await onRefresh();
+        }
       }
     },
     [
@@ -2423,6 +2497,7 @@ export function FileExplorer({
       confirmDelete,
       readOnly,
       onDeleteNode,
+      onRefresh,
       nodeLookup,
       orderedNodeIds,
       pruneNestedNodeIds,
@@ -2699,7 +2774,7 @@ export function FileExplorer({
           }
         }
       }
-      onMoveNode(dragNodeId, newParentId, afterNodeId);
+      void onMoveNode(dragNodeId, newParentId, afterNodeId);
       updateDragState(null);
     },
     [
@@ -2749,7 +2824,7 @@ export function FileExplorer({
         updateDragState(null);
         return;
       }
-      onMoveNode(dragNodeId, null, afterNodeId);
+      void onMoveNode(dragNodeId, null, afterNodeId);
       updateDragState(null);
     },
     [onMoveNode, siblingsMap, parentLookup, nodeLookup, clearAutoExpandTimer, updateDragState],
@@ -2999,7 +3074,7 @@ export function FileExplorer({
       {directoryAction && (
         <DirectoryPickerDialog
           mode={directoryAction.mode}
-          sourceName={directoryAction.nodeName}
+          sourceName={directoryAction.sourceName}
           options={directoryPickerOptions}
           selectedParentId={directoryAction.selectedParentId}
           onSelect={(parentId) =>
