@@ -47,6 +47,7 @@ function createWorkspace() {
     handleRenameNode: vi.fn(),
     refreshFsTree: vi.fn(),
     handleMoveNode: vi.fn(),
+    handleCopyNode: vi.fn(),
     handleExportProjectZip: vi.fn(),
     handleImportProjectZip: vi.fn(),
   };
@@ -67,8 +68,8 @@ describe('files-host-adapter', () => {
     expect(adapter.explorerProps.statusText).toBe('Unsaved');
     expect(adapter.explorerProps.canSaveActiveFile).toBe(true);
     expect(adapter.explorerProps.recycleBin).toBeUndefined();
-    expect(adapter.explorerProps.onExportProject).toBe(workspace.handleExportProjectZip);
-    expect(adapter.explorerProps.onImportProject).toBe(workspace.handleImportProjectZip);
+    expect('onExportProject' in adapter.explorerProps).toBe(false);
+    expect('onImportProject' in adapter.explorerProps).toBe(false);
     adapter.closeActiveFile();
     expect(workspace.handleCloseTab).toHaveBeenCalledWith('page-1');
   });

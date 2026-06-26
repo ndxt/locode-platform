@@ -210,8 +210,6 @@ describe('FileExplorer', () => {
         onDeleteNode={overrides.onDeleteNode ?? onDeleteNode}
         onRenameNode={overrides.onRenameNode ?? onRenameNode}
         onRefresh={overrides.onRefresh ?? onRefresh}
-        onExportProject={overrides.onExportProject}
-        onImportProject={overrides.onImportProject}
         onMoveNode={overrides.onMoveNode}
         onCopyNode={overrides.onCopyNode}
         confirmDelete={overrides.confirmDelete}
@@ -263,25 +261,15 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('事项管理元数据')).not.toBeInTheDocument();
   });
 
-  it('shows page/api/docs project import and export actions when handlers are provided', async () => {
-    const onExportProject = vi.fn();
-    const onImportProject = vi.fn();
-    renderExplorer({
-      onExportProject,
-      onImportProject,
-    });
+  it('does not show project package import and export actions in the file tree toolbar', async () => {
+    renderExplorer();
 
-    fireEvent.click(screen.getByLabelText('导出页面/手机/API/文档工程'));
-    expect(onExportProject).toHaveBeenCalledTimes(1);
-
-    const input = document.querySelector('input[accept=".zip,application/zip"]');
-    expect(input).not.toBeNull();
-    fireEvent.change(input!, {
-      target: {
-        files: [new File(['{}'], 'project.zip', { type: 'application/zip' })],
-      },
+    await waitFor(() => {
+      expect(screen.getByText('home')).toBeInTheDocument();
     });
-    expect(onImportProject).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('导入项目包')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('导出项目包')).not.toBeInTheDocument();
+    expect(document.querySelector('input[accept=".zip,application/zip"]')).toBeNull();
   });
 
   it('auto-expands ancestors for the active file', async () => {

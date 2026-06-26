@@ -1595,6 +1595,8 @@ function PreviewShellAppContent({
           },
           [fileEditor.sessions],
         )}
+        onImportProject={workspaceState.handleImportProjectZip}
+        onExportProject={workspaceState.handleExportProjectZip}
         onOpenCodexMcpSetup={
           canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
         }

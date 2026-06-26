@@ -10,7 +10,6 @@ import {
   FolderPlus,
   RefreshCw,
   ChevronsDownUp,
-  FileDown,
   Trash2,
   Pencil,
   Save,
@@ -18,7 +17,6 @@ import {
   Workflow,
   BookOpen,
   FilePlus,
-  FileUp,
   FolderInput,
   Copy,
   Plug,
@@ -68,10 +66,6 @@ export interface FileExplorerProps {
   onDeleteNode: (nodeId: string) => void | Promise<void>;
   onRenameNode: (nodeId: string, newName: string) => void;
   onRefresh: () => void;
-  onExportProject?: (() => void | Promise<void>) | undefined;
-  onImportProject?:
-    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
-    | undefined;
   onMoveNode?:
     | ((nodeId: string, newParentId: string | null, afterNodeId: string | null) => void | Promise<void>)
     | undefined;
@@ -1707,8 +1701,6 @@ export function FileExplorer({
   onDeleteNode,
   onRenameNode,
   onRefresh,
-  onExportProject,
-  onImportProject,
   onMoveNode,
   onCopyNode,
   confirmDelete,
@@ -1737,7 +1729,6 @@ export function FileExplorer({
   const autoExpandTimerRef = useRef<number | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const newFileBtnRef = useRef<HTMLButtonElement>(null);
-  const projectZipInputRef = useRef<HTMLInputElement>(null);
   const [toolbarHover, setToolbarHover] = useState(false);
 
   // New-file type dropdown (from toolbar + button)
@@ -2839,16 +2830,6 @@ export function FileExplorer({
       className="h-full flex flex-col text-[13px] text-[var(--text-primary)] bg-[var(--bg-sidebar)]"
       ref={containerRef}
     >
-      {!readOnly && onImportProject ? (
-        <input
-          ref={projectZipInputRef}
-          type="file"
-          accept=".zip,application/zip"
-          className="hidden"
-          style={{ display: 'none' }}
-          onChange={onImportProject}
-        />
-      ) : null}
       {/* ── Section header + toolbar ── */}
       <div className="flex items-center px-3 gap-0.5" style={{ paddingTop: 10, paddingBottom: 4 }}>
         <span className="flex items-center gap-0.5 w-full">
@@ -2966,22 +2947,6 @@ export function FileExplorer({
             }}
           />
 
-          {!readOnly && onImportProject ? (
-            <ToolbarBtn
-              icon={FileUp}
-              title={t('toolbar.importProject')}
-              onClick={() => projectZipInputRef.current?.click()}
-            />
-          ) : null}
-          {!readOnly && onExportProject ? (
-            <ToolbarBtn
-              icon={FileDown}
-              title={t('toolbar.exportProject')}
-              onClick={() => {
-                void onExportProject();
-              }}
-            />
-          ) : null}
           <ToolbarBtn icon={RefreshCw} title={t('toolbar.refresh')} onClick={onRefresh} />
           <ToolbarBtn
             icon={ChevronsDownUp}

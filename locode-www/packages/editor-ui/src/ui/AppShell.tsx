@@ -133,6 +133,10 @@ interface AppShellProps {
   /** Optional externally-controlled page debug runtime epoch */
   pageDebugRunEpoch?: number;
   toolbarExtra?: React.ReactNode;
+  onImportProject?:
+    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
+    | undefined;
+  onExportProject?: (() => void | Promise<void>) | undefined;
   onOpenCodexMcpSetup?: (() => void) | undefined;
   codexMcpStatus?: CodexMcpStatus | undefined;
   codexMcpConnected?: boolean | undefined;
@@ -705,6 +709,8 @@ export function AppShell({
   pageDebugActive,
   pageDebugRunEpoch,
   toolbarExtra,
+  onImportProject,
+  onExportProject,
   onOpenCodexMcpSetup,
   codexMcpStatus,
   codexMcpConnected = false,
@@ -3660,6 +3666,8 @@ export function AppShell({
         onClearLocalDatabases={onClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
+        onImportProject={onImportProject}
+        onExportProject={onExportProject}
         onOpenCodexMcpSetup={onOpenCodexMcpSetup}
         codexMcpStatus={codexMcpStatus}
         codexMcpConnected={codexMcpConnected}
