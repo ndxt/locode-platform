@@ -11,6 +11,8 @@ import {
   type FSNodeMetadata,
   type RecycleFileMetadata,
   type RecycleFileTarget,
+  type SharedFileTreeDiffItem,
+  type SharedFileTreeInspectionResult,
   type SharedFileTreeSyncMode,
   type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
@@ -190,6 +192,11 @@ interface SharedFileTreeModuleState {
   exists: boolean;
   source: 'tableDesign' | 'legacyModuleConfig' | 'empty';
   moduleInfo?: Record<string, unknown> | undefined;
+}
+
+interface LocalSharedFileTreeInspectionNodes {
+  nodes: SharedFileTreeDiffItem[];
+  skippedLocal: SharedFileTreeDiffItem[];
 }
 
 interface RemoteDraftVersion {
@@ -831,6 +838,80 @@ function hasSharedTombstone(
   );
 }
 
+function sharedManifestNodeToDiffItem(
+  node: SharedFileTreeNode,
+  reason: SharedFileTreeDiffItem['reason'],
+  detail?: string | undefined,
+): SharedFileTreeDiffItem {
+  return {
+    id: node.id,
+    name: node.name,
+    type: node.type,
+    source: reason === 'metadataDifferent' ? 'both' : 'manifest',
+    reason,
+    ...(node.type === 'file' ? { fileType: node.fileType } : {}),
+    parentId: node.parentId,
+    ...(detail ? { detail } : {}),
+  };
+}
+
+function sharedTombstoneToDiffItem(tombstone: SharedFileTreeTombstone): SharedFileTreeDiffItem {
+  return {
+    id: tombstone.id,
+    name: tombstone.fileType ? `${tombstone.fileType}:${tombstone.id}` : tombstone.id,
+    type: 'unknown',
+    source: 'manifest',
+    reason: 'manifestTombstone',
+    ...(tombstone.fileType ? { fileType: tombstone.fileType } : {}),
+    detail: tombstone.deletedAt,
+  };
+}
+
+function localSharedNodeToDiffItem(
+  node: FSNodeMetadata,
+  reason: SharedFileTreeDiffItem['reason'],
+  detail?: string | undefined,
+): SharedFileTreeDiffItem {
+  return {
+    id: node.id,
+    name: node.name,
+    type: node.type === 'directory' ? 'directory' : 'file',
+    source: reason === 'metadataDifferent' ? 'both' : 'local',
+    reason,
+    ...(node.type === 'file' && node.fileType ? { fileType: node.fileType } : {}),
+    parentId: node.parentId,
+    ...(detail ? { detail } : {}),
+  };
+}
+
+function getSharedFileTreeMetadataDifferenceDetail(
+  localNode: SharedFileTreeDiffItem,
+  manifestNode: SharedFileTreeNode,
+): string | undefined {
+  const details: string[] = [];
+  if (localNode.type !== manifestNode.type) {
+    details.push(`类型: VFS ${localNode.type} / Manifest ${manifestNode.type}`);
+  }
+  if (localNode.name !== manifestNode.name) {
+    details.push(`名称: VFS ${localNode.name} / Manifest ${manifestNode.name}`);
+  }
+  if ((localNode.parentId ?? null) !== manifestNode.parentId) {
+    details.push(
+      `父级: VFS ${localNode.parentId ?? 'root'} / Manifest ${manifestNode.parentId ?? 'root'}`,
+    );
+  }
+  if (
+    localNode.type === 'file' &&
+    manifestNode.type === 'file' &&
+    localNode.fileType !== manifestNode.fileType
+  ) {
+    details.push(
+      `文件类型: VFS ${localNode.fileType ?? 'unknown'} / Manifest ${manifestNode.fileType}`,
+    );
+  }
+  return details.length > 0 ? details.join('；') : undefined;
+}
+
 function addSharedTombstones(
   manifest: SharedFileTreeManifest,
   tombstones: SharedFileTreeTombstone[],
@@ -1278,6 +1359,67 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       manifestChanged: pulled.manifestChanged || pushed.manifestChanged,
       changedFileIds: Array.from(new Set([...pulled.changedFileIds, ...pushed.changedFileIds])),
       skippedFileIds: Array.from(new Set([...pulled.skippedFileIds, ...pushed.skippedFileIds])),
+    };
+  }
+
+  async inspectSharedFileTree(projectId: string): Promise<SharedFileTreeInspectionResult> {
+    await this.ensureFileModule();
+    const storageState = await this.readSharedFileTreeManifestStorage(
+      projectId,
+      'inspectSharedFileTree',
+    );
+    const manifest = storageState.manifest;
+    const manifestNodes = excludeAgentRuntimeManifestNodes(manifest.nodes).filter(
+      (node) =>
+        !hasSharedTombstone(manifest, {
+          id: node.id,
+          remoteId: node.type === 'file' ? node.remoteId : undefined,
+        }),
+    );
+    const manifestById = new Map(manifestNodes.map((node) => [node.id, node]));
+    const local = await this.collectLocalSharedFileTreeInspectionNodes(projectId);
+    const localById = new Map(local.nodes.map((node) => [node.id, node]));
+    const localOnly: SharedFileTreeDiffItem[] = [];
+    const manifestOnly: SharedFileTreeDiffItem[] = [];
+    const metadataDifferent: SharedFileTreeDiffItem[] = [];
+
+    for (const localNode of local.nodes) {
+      const manifestNode = manifestById.get(localNode.id);
+      if (!manifestNode) {
+        localOnly.push({
+          ...localNode,
+          source: 'local',
+          reason: 'localOnly',
+        });
+        continue;
+      }
+      const detail = getSharedFileTreeMetadataDifferenceDetail(localNode, manifestNode);
+      if (detail) {
+        metadataDifferent.push({
+          ...localNode,
+          source: 'both',
+          reason: 'metadataDifferent',
+          detail,
+        });
+      }
+    }
+
+    for (const manifestNode of manifestNodes) {
+      if (!localById.has(manifestNode.id)) {
+        manifestOnly.push(sharedManifestNodeToDiffItem(manifestNode, 'manifestOnly'));
+      }
+    }
+
+    return {
+      localNodeCount: local.nodes.length,
+      manifestNodeCount: manifestNodes.length,
+      localOnly,
+      manifestOnly,
+      metadataDifferent,
+      skippedLocal: local.skippedLocal,
+      tombstones: manifest.tombstones.map(sharedTombstoneToDiffItem),
+      inspectedAt: new Date().toISOString(),
+      manifestUpdatedAt: manifest.updatedAt,
     };
   }
 
@@ -2309,6 +2451,41 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ),
       tombstones: existingManifest.tombstones,
     };
+  }
+
+  private async collectLocalSharedFileTreeInspectionNodes(
+    projectId: string,
+  ): Promise<LocalSharedFileTreeInspectionNodes> {
+    const nodes = await this.baseVfs.listTree(projectId);
+    const sharedNodes: SharedFileTreeDiffItem[] = [];
+    const skippedLocal: SharedFileTreeDiffItem[] = [];
+
+    for (const node of nodes) {
+      if (isAgentRuntimeNode(node)) {
+        continue;
+      }
+      if (node.type === 'directory') {
+        sharedNodes.push(localSharedNodeToDiffItem(node, 'localOnly'));
+        continue;
+      }
+      if (!isSharedFileType(node.fileType)) {
+        continue;
+      }
+      const link = await loadLocodeDraftLink(projectId, node.id);
+      if (link?.syncStatus === 'synced') {
+        sharedNodes.push(localSharedNodeToDiffItem(node, 'localOnly'));
+        continue;
+      }
+      skippedLocal.push(
+        localSharedNodeToDiffItem(
+          node,
+          'skippedLocal',
+          link ? `草稿状态: ${link.syncStatus}` : '缺少远端草稿映射',
+        ),
+      );
+    }
+
+    return { nodes: sharedNodes, skippedLocal };
   }
 
   private async buildSharedFileTreeManifestFromLocal(

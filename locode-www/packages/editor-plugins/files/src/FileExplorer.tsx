@@ -37,6 +37,7 @@ import type {
   FileType,
   RecycleFileMetadata,
   RecycleFileTarget,
+  SharedFileTreeInspectionResult,
   SharedFileTreeSyncMode,
 } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
@@ -72,9 +73,19 @@ export interface FileExplorerProps {
   onRenameNode: (nodeId: string, newName: string) => void;
   onRefresh: () => void;
   onMoveNode?:
-    | ((nodeId: string, newParentId: string | null, afterNodeId: string | null) => void | Promise<void>)
+    | ((
+        nodeId: string,
+        newParentId: string | null,
+        afterNodeId: string | null,
+      ) => void | Promise<void>)
     | undefined;
-  onCopyNode?: ((nodeId: string, targetParentId: string | null) => void | Promise<void>) | undefined;
+  onCopyNode?:
+    | ((nodeId: string, targetParentId: string | null) => void | Promise<void>)
+    | undefined;
+  sharedFileTreeInspection?: SharedFileTreeInspectionResult | undefined;
+  sharedFileTreeInspectionLoading?: boolean | undefined;
+  sharedFileTreeInspectionError?: string | undefined;
+  onInspectSharedFileTree?: (() => Promise<SharedFileTreeInspectionResult | undefined>) | undefined;
   onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
@@ -454,7 +465,7 @@ function MenuItemBtn({
             ? 'var(--color-text-primary)'
             : danger
               ? 'var(--color-danger)'
-            : 'var(--color-text-secondary)',
+              : 'var(--color-text-secondary)',
         background: hover ? 'var(--color-hover-bg)' : 'transparent',
         transition: 'background 0.1s, color 0.1s',
         whiteSpace: 'nowrap',
@@ -734,16 +745,26 @@ function SharedFileTreeSyncDropdown({
   top,
   left,
   syncing,
+  inspection,
+  inspectionLoading,
+  inspectionError,
   onSelect,
   onClose,
+  onMouseEnter,
+  onMouseLeave,
   t,
 }: {
   top: number;
   left: number;
   syncing: boolean;
+  inspection?: SharedFileTreeInspectionResult | undefined;
+  inspectionLoading?: boolean | undefined;
+  inspectionError?: string | undefined;
   onSelect: (mode: SharedFileTreeSyncMode) => void;
   onClose: () => void;
-  t: (key: string, _def: string) => string;
+  onMouseEnter?: React.MouseEventHandler<HTMLDivElement> | undefined;
+  onMouseLeave?: React.MouseEventHandler<HTMLDivElement> | undefined;
+  t: (key: string, _def: string, values?: Record<string, string | number>) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -783,23 +804,146 @@ function SharedFileTreeSyncDropdown({
       label: t('sync.pushLocal', '同步到 Manifest'),
     },
   ];
+  const diffRows = inspection
+    ? [
+        {
+          key: 'localOnly',
+          label: t('sync.diffLocalOnly', 'VFS 独有'),
+          count: inspection.localOnly.length,
+          items: inspection.localOnly,
+        },
+        {
+          key: 'manifestOnly',
+          label: t('sync.diffManifestOnly', 'Manifest 独有'),
+          count: inspection.manifestOnly.length,
+          items: inspection.manifestOnly,
+        },
+        {
+          key: 'metadataDifferent',
+          label: t('sync.diffMetadataDifferent', '元数据不同'),
+          count: inspection.metadataDifferent.length,
+          items: inspection.metadataDifferent,
+        },
+        {
+          key: 'skippedLocal',
+          label: t('sync.diffSkippedLocal', '跳过本地草稿'),
+          count: inspection.skippedLocal.length,
+          items: inspection.skippedLocal,
+        },
+        {
+          key: 'tombstones',
+          label: t('sync.diffTombstones', '删除记录'),
+          count: inspection.tombstones.length,
+          items: inspection.tombstones,
+        },
+      ]
+    : [];
+  const totalDiffCount = diffRows.reduce((sum, row) => sum + row.count, 0);
+  const previewNames = (items: SharedFileTreeInspectionResult['localOnly']) =>
+    items
+      .slice(0, 2)
+      .map((item) => item.name)
+      .join('、');
 
   return (
     <div
       ref={ref}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       style={{
         position: 'fixed',
         zIndex: 50,
-        minWidth: 170,
+        minWidth: 260,
         borderRadius: 5,
         border: '1px solid var(--color-border-ide)',
         background: 'var(--color-bg-panel)',
-        padding: '4px 0',
+        padding: '6px 0',
         boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
         top,
         left,
       }}
     >
+      <div
+        style={{
+          padding: '6px 10px 8px',
+          borderBottom: '1px solid var(--color-border-ide)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            fontSize: 12,
+            fontWeight: 600,
+            color: 'var(--color-text-primary)',
+          }}
+        >
+          <span>{t('sync.diffTitle', 'VFS / Manifest 差异')}</span>
+          {inspectionLoading ? (
+            <Loader2 size={12} className="animate-spin" />
+          ) : inspection ? (
+            <span style={{ color: 'var(--color-text-secondary)', fontWeight: 400 }}>
+              {t('sync.diffTotal', '共 {{count}} 项', { count: totalDiffCount })}
+            </span>
+          ) : null}
+        </div>
+        {inspectionError ? (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-danger)' }}>
+            {t('sync.diffLoadFailed', '差异加载失败')}: {inspectionError}
+          </div>
+        ) : inspectionLoading && !inspection ? (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            {t('sync.diffLoading', '正在读取差异...')}
+          </div>
+        ) : inspection ? (
+          totalDiffCount === 0 ? (
+            <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              {t('sync.diffClean', '两边暂未发现差异')}
+            </div>
+          ) : (
+            <div style={{ marginTop: 6, display: 'grid', gap: 4 }}>
+              {diffRows
+                .filter((row) => row.count > 0)
+                .map((row) => (
+                  <div
+                    key={row.key}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '88px 32px minmax(0, 1fr)',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      color: 'var(--color-text-secondary)',
+                    }}
+                  >
+                    <span>{row.label}</span>
+                    <span style={{ color: 'var(--color-text-primary)', fontWeight: 600 }}>
+                      {row.count}
+                    </span>
+                    <span
+                      title={row.items.map((item) => item.detail ?? item.name).join('\n')}
+                      style={{
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {previewNames(row.items)}
+                      {row.count > 2 ? ` +${row.count - 2}` : ''}
+                    </span>
+                  </div>
+                ))}
+            </div>
+          )
+        ) : (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            {t('sync.diffUnavailable', '移动到按钮上时读取差异')}
+          </div>
+        )}
+      </div>
       {items.map((item) => (
         <MenuItemBtn
           key={item.mode}
@@ -1510,12 +1654,20 @@ function ToolbarBtn({
   icon: Icon,
   title,
   onClick,
+  onFocus,
+  onBlur,
+  onMouseEnter,
+  onMouseLeave,
   disabled,
   isActive,
 }: {
   icon: React.ElementType;
   title: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onFocus?: React.FocusEventHandler<HTMLButtonElement> | undefined;
+  onBlur?: React.FocusEventHandler<HTMLButtonElement> | undefined;
+  onMouseEnter?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onMouseLeave?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   disabled?: boolean | undefined;
   isActive?: boolean | undefined;
 }) {
@@ -1525,8 +1677,16 @@ function ToolbarBtn({
       label={title}
       onClick={onClick}
       disabled={disabled}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onMouseEnter={(event) => {
+        setHover(true);
+        onMouseEnter?.(event);
+      }}
+      onMouseLeave={(event) => {
+        setHover(false);
+        onMouseLeave?.(event);
+      }}
       className={`
         flex h-[22px] w-[22px] items-center justify-center rounded border-0 transition-all
         ${isActive && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-primary)]' : ''}
@@ -1802,6 +1962,10 @@ export function FileExplorer({
   onRefresh,
   onMoveNode,
   onCopyNode,
+  sharedFileTreeInspection,
+  sharedFileTreeInspectionLoading,
+  sharedFileTreeInspectionError,
+  onInspectSharedFileTree,
   onSyncSharedFileTree,
   confirmDelete,
   dialogPortal,
@@ -1847,6 +2011,10 @@ export function FileExplorer({
     left: number;
   } | null>(null);
   const [syncingSharedFileTree, setSyncingSharedFileTree] = useState(false);
+  const syncDropdownCloseTimerRef = useRef<number | undefined>(undefined);
+  const syncInspectionPromiseRef = useRef<Promise<
+    SharedFileTreeInspectionResult | undefined
+  > | null>(null);
 
   const [filterType, setFilterType] = useState<FileExplorerFilterType>('all');
   const [sortBy, setSortBy] = useState<FileExplorerSortBy>('type');
@@ -2361,12 +2529,10 @@ export function FileExplorer({
           orderedIds.push(id);
         }
       }
-      return pruneNestedNodeIds(orderedIds).filter(
-        (id) => {
-          const node = nodeLookup.get(id);
-          return Boolean(node) && getExplorerNodeKind(node) === 'normal';
-        },
-      );
+      return pruneNestedNodeIds(orderedIds).filter((id) => {
+        const node = nodeLookup.get(id);
+        return Boolean(node) && getExplorerNodeKind(node) === 'normal';
+      });
     },
     [availableNodeIds, nodeLookup, orderedNodeIds, pruneNestedNodeIds],
   );
@@ -2928,6 +3094,46 @@ export function FileExplorer({
 
   const showRootCreateInput = creating && creating.parentId === null;
 
+  const keepSyncDropdownOpen = useCallback(() => {
+    clearTimeout(syncDropdownCloseTimerRef.current);
+  }, []);
+
+  const scheduleCloseSyncDropdown = useCallback(() => {
+    clearTimeout(syncDropdownCloseTimerRef.current);
+    syncDropdownCloseTimerRef.current = window.setTimeout(() => {
+      setSyncDropdownOpen(null);
+    }, 240);
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearTimeout(syncDropdownCloseTimerRef.current);
+    },
+    [],
+  );
+
+  const requestSharedFileTreeInspection = useCallback(() => {
+    if (!onInspectSharedFileTree || syncInspectionPromiseRef.current) {
+      return;
+    }
+    const promise = onInspectSharedFileTree()
+      .catch(() => undefined)
+      .finally(() => {
+        syncInspectionPromiseRef.current = null;
+      });
+    syncInspectionPromiseRef.current = promise;
+  }, [onInspectSharedFileTree]);
+
+  const openSyncDropdownFromButton = useCallback(
+    (button: HTMLButtonElement) => {
+      keepSyncDropdownOpen();
+      const rect = button.getBoundingClientRect();
+      setSyncDropdownOpen({ top: rect.bottom + 4, left: rect.left });
+      requestSharedFileTreeInspection();
+    },
+    [keepSyncDropdownOpen, requestSharedFileTreeInspection],
+  );
+
   const handleSharedFileTreeSync = useCallback(
     async (mode: SharedFileTreeSyncMode) => {
       if (!onSyncSharedFileTree || syncingSharedFileTree) {
@@ -2975,11 +3181,12 @@ export function FileExplorer({
                   icon={syncingSharedFileTree ? Loader2 : CloudCog}
                   title={t('toolbar.syncManifest')}
                   disabled={syncingSharedFileTree}
-                  onClick={(e: unknown) => {
-                    const rect = (
-                      e as React.MouseEvent<HTMLButtonElement>
-                    ).currentTarget.getBoundingClientRect();
-                    setSyncDropdownOpen({ top: rect.bottom + 4, left: rect.left });
+                  onFocus={(e) => openSyncDropdownFromButton(e.currentTarget)}
+                  onBlur={scheduleCloseSyncDropdown}
+                  onMouseEnter={(e) => openSyncDropdownFromButton(e.currentTarget)}
+                  onMouseLeave={scheduleCloseSyncDropdown}
+                  onClick={(e) => {
+                    openSyncDropdownFromButton(e.currentTarget);
                   }}
                 />
               ) : null}
@@ -3201,11 +3408,25 @@ export function FileExplorer({
           top={syncDropdownOpen.top}
           left={syncDropdownOpen.left}
           syncing={syncingSharedFileTree}
+          inspection={sharedFileTreeInspection}
+          inspectionLoading={sharedFileTreeInspectionLoading}
+          inspectionError={sharedFileTreeInspectionError}
           onSelect={(mode) => void handleSharedFileTreeSync(mode)}
-          onClose={() => setSyncDropdownOpen(null)}
-          t={(k, def) => {
-            const r = t(k);
-            return r === k ? def : r;
+          onClose={() => {
+            clearTimeout(syncDropdownCloseTimerRef.current);
+            setSyncDropdownOpen(null);
+          }}
+          onMouseEnter={keepSyncDropdownOpen}
+          onMouseLeave={scheduleCloseSyncDropdown}
+          t={(k, def, values) => {
+            const r = values ? t(k, values) : t(k);
+            if (r !== k) {
+              return r;
+            }
+            return Object.entries(values ?? {}).reduce(
+              (text, [key, value]) => text.replace(`{{${key}}}`, String(value)),
+              def,
+            );
           }}
         />
       )}

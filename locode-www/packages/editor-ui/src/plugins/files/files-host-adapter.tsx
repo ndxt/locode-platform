@@ -39,6 +39,10 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleMoveNode'
   | 'handleCopyNode'
   | 'sharedFileTreeSyncSupported'
+  | 'sharedFileTreeInspection'
+  | 'sharedFileTreeInspectionLoading'
+  | 'sharedFileTreeInspectionError'
+  | 'handleInspectSharedFileTree'
   | 'handleSyncSharedFileTree'
 >;
 
@@ -105,7 +109,13 @@ export function createWorkspaceFilesHostAdapter(
       onMoveNode: workspace.handleMoveNode,
       onCopyNode: workspace.handleCopyNode,
       ...(workspace.sharedFileTreeSyncSupported
-        ? { onSyncSharedFileTree: workspace.handleSyncSharedFileTree }
+        ? {
+            sharedFileTreeInspection: workspace.sharedFileTreeInspection,
+            sharedFileTreeInspectionLoading: workspace.sharedFileTreeInspectionLoading,
+            sharedFileTreeInspectionError: workspace.sharedFileTreeInspectionError,
+            onInspectSharedFileTree: workspace.handleInspectSharedFileTree,
+            onSyncSharedFileTree: workspace.handleSyncSharedFileTree,
+          }
         : {}),
       ...(workspace.recycleBinSupported
         ? {
