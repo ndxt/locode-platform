@@ -27,6 +27,7 @@ describe('editor-plugin-ai-usage', () => {
         label: 'AI 使用统计',
         order: 60,
         target: { type: 'panel', panelId: 'ai-usage' },
+        relatedViewIds: [AI_USAGE_STATS_VIEW_ID, AI_USAGE_DETAILS_VIEW_ID],
       }),
     ]);
     expect(plugin.contributes?.activityBarItems?.[0]?.closeAuxiliaryOnSelect).toBeUndefined();
