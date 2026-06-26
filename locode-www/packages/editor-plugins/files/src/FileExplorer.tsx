@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Braces,
   ChevronRight,
   ChevronDown,
   FileCode,
@@ -270,7 +271,7 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
     fileType: 'react-page',
     labelZh: 'React 页面',
     labelEn: 'React Page',
-    icon: FileCode,
+    icon: Braces,
     iconColor: 'text-cyan-400',
   },
   {
@@ -329,8 +330,9 @@ const FILE_TYPE_ORDER: Record<string, number> = {
 function getFileIcon(fileType?: FileType): React.ElementType {
   switch (fileType) {
     case 'page':
-    case 'react-page':
       return FileCode;
+    case 'react-page':
+      return Braces;
     case 'mobile':
       return Smartphone;
     case 'api':
@@ -353,6 +355,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'react-page':
+      return '#22d3ee';
     case 'mobile':
       return '#818cf8';
     case 'api':
@@ -375,6 +379,8 @@ function getFileTypeColor(fileType: FileType): string {
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'react-page':
+      return '#22d3ee';
     case 'mobile':
       return '#818cf8';
     case 'api':

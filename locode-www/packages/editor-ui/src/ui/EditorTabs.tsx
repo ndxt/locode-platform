@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Braces,
   X,
   FileCode,
   FileText,
@@ -21,8 +22,9 @@ import { useTranslation } from '@shenbi/i18n';
 function getFileTabIcon(fileType?: FileType) {
   switch (fileType) {
     case 'page':
-    case 'react-page':
       return FileCode;
+    case 'react-page':
+      return Braces;
     case 'mobile':
       return Smartphone;
     case 'api':

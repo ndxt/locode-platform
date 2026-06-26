@@ -1,0 +1,122 @@
+import { monaco, setupMonacoWorkers } from '@shenbi/monaco-tools';
+
+const REACT_PAGE_HOST_DEPS_DTS = `
+declare namespace JSX {
+  interface Element {}
+  interface IntrinsicElements {
+    [elementName: string]: any;
+  }
+}
+
+declare module 'react' {
+  export type ReactNode = any;
+  export type ComponentType<P = any> = (props: P) => any;
+  export type Dispatch<A> = (value: A) => void;
+  export type SetStateAction<S> = S | ((previousState: S) => S);
+
+  export function createElement(type: any, props?: any, ...children: any[]): any;
+  export function useMemo<T>(factory: () => T, deps: any[] | undefined): T;
+  export function useCallback<T extends (...args: any[]) => any>(
+    callback: T,
+    deps: any[] | undefined,
+  ): T;
+  export function useEffect(effect: () => void | (() => void), deps?: any[]): void;
+  export function useRef<T>(initialValue: T): { current: T };
+  export function useState<S>(initialState: S | (() => S)): [S, Dispatch<SetStateAction<S>>];
+
+  export const Fragment: any;
+
+  const React: {
+    createElement: typeof createElement;
+    Fragment: typeof Fragment;
+    useCallback: typeof useCallback;
+    useEffect: typeof useEffect;
+    useMemo: typeof useMemo;
+    useRef: typeof useRef;
+    useState: typeof useState;
+  };
+  export default React;
+}
+
+declare module 'antd' {
+  export const Alert: any;
+  export const Badge: any;
+  export const Button: any;
+  export const Card: any;
+  export const Col: any;
+  export const DatePicker: any;
+  export const Divider: any;
+  export const Empty: any;
+  export const Flex: any;
+  export const Form: any;
+  export const Input: any;
+  export const InputNumber: any;
+  export const Layout: any;
+  export const Modal: any;
+  export const Popconfirm: any;
+  export const Progress: any;
+  export const Radio: any;
+  export const Row: any;
+  export const Select: any;
+  export const Space: any;
+  export const Statistic: any;
+  export const Steps: any;
+  export const Switch: any;
+  export const Table: any;
+  export const Tabs: any;
+  export const Tag: any;
+  export const TimePicker: any;
+  export const Tooltip: any;
+  export const Typography: any;
+
+  const antd: Record<string, any>;
+  export default antd;
+}
+
+declare module 'lucide-react' {
+  export const ChevronDown: any;
+  export const ChevronRight: any;
+  export const CircleCheck: any;
+  export const CircleX: any;
+  export const Download: any;
+  export const Edit: any;
+  export const Eye: any;
+  export const FileText: any;
+  export const Plus: any;
+  export const RefreshCw: any;
+  export const Save: any;
+  export const Search: any;
+  export const Trash2: any;
+  export const Upload: any;
+
+  const icons: Record<string, any>;
+  export default icons;
+}
+`;
+
+let reactPageMonacoReady = false;
+
+export function setupReactPageMonaco(): void {
+  if (reactPageMonacoReady) {
+    return;
+  }
+
+  setupMonacoWorkers();
+
+  const defaults = monaco.languages.typescript.typescriptDefaults;
+  defaults.setCompilerOptions({
+    ...defaults.getCompilerOptions(),
+    allowNonTsExtensions: true,
+    allowSyntheticDefaultImports: true,
+    esModuleInterop: true,
+    jsx: monaco.languages.typescript.JsxEmit.React,
+    module: monaco.languages.typescript.ModuleKind.ESNext,
+    moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
+    noEmit: true,
+    skipLibCheck: true,
+    target: monaco.languages.typescript.ScriptTarget.ES2020,
+  });
+  defaults.addExtraLib(REACT_PAGE_HOST_DEPS_DTS, 'file:///locode/react-page-host-deps.d.ts');
+
+  reactPageMonacoReady = true;
+}

@@ -18,6 +18,7 @@ export interface MonacoContentProps {
   className?: string | undefined;
   style?: CSSProperties | undefined;
   theme?: string | undefined;
+  modelUri?: string | undefined;
   onChange?: (value: string) => void;
 }
 

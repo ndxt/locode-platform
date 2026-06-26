@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
 import * as Icons from 'lucide-react';
 import { MonacoContent } from '@shenbi/monaco-tools';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import { compileReactPageSource } from './react-page-compiler';
+import { setupReactPageMonaco } from './react-page-monaco';
 import { createReactPageTemplate } from './react-page-template';
 
 function resolveSource(content: CanvasRendererRenderContext['content'], fileName?: string): string {
@@ -57,10 +58,18 @@ export function ReactPageEditor({
   document,
 }: CanvasRendererRenderContext) {
   const fileKey = file.id ?? file.path ?? file.name ?? 'react-page';
+  const monacoModelUri = useMemo(
+    () => `file:///locode/react-pages/${encodeURIComponent(fileKey)}.page.tsx`,
+    [fileKey],
+  );
   const externalSource = useMemo(() => resolveSource(content, file.name), [content, file.name]);
   const [source, setSource] = useState(externalSource);
   const previousFileKeyRef = useRef(fileKey);
   const lastExternalSourceRef = useRef(externalSource);
+
+  useLayoutEffect(() => {
+    setupReactPageMonaco();
+  }, []);
 
   useEffect(() => {
     if (previousFileKeyRef.current !== fileKey) {
@@ -120,8 +129,10 @@ export function ReactPageEditor({
         </div>
         <div className="min-h-0 flex-1">
           <MonacoContent
+            key={monacoModelUri}
             value={source}
             language="typescript"
+            modelUri={monacoModelUri}
             height="100%"
             fontSize={13}
             wordWrap="off"
