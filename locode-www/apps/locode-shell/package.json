@@ -21,6 +21,7 @@
     "@shenbi/editor-plugin-workflow": "workspace:*",
     "@shenbi/editor-plugin-gitlab-sync": "workspace:*",
     "@shenbi/editor-plugin-gateway": "workspace:*",
+    "@shenbi/editor-plugin-im": "workspace:*",
     "@shenbi/editor-plugin-database-er": "workspace:*",
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",

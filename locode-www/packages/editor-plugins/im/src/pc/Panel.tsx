@@ -3,27 +3,17 @@ import Chat, { Bubble, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
 import { Alert, Button, Empty, Spin, Tooltip } from 'antd';
 import { MessageCircle, RadioTower, RefreshCw, Users } from 'lucide-react';
-import { useImConnection } from '../core/ImConnectionProvider';
+import { useConnection } from '../core/connection-provider';
 import {
-  getImMessageTimestamp,
-  isGroupImMessageForTarget,
-  isPrivateImMessageForTarget,
-  sortImMessages,
+  getMessageTimestamp,
+  isGroupMessageForTarget,
+  isPrivateMessageForTarget,
+  sortMessages,
 } from '../core/message-utils';
-import type { ImChatTarget, ImGroup, ImMessage, ImProjectMember } from '../core/types';
-import './style.css';
+import type { ChatTarget, Group, Message, PanelProps, Member } from '../types';
+import '../style.css';
 
-interface ProjectImPanelProps {
-  applicationId?: string | undefined;
-  topUnit?: string | undefined;
-  currentUserCode?: string | undefined;
-  projectName?: string | undefined;
-  members: ImProjectMember[];
-  activeTarget?: ImChatTarget | undefined;
-  onOpenGroupChat?: (() => void) | undefined;
-}
-
-function getMemberName(members: ImProjectMember[], userCode?: string): string {
+function getMemberName(members: Member[], userCode?: string): string {
   if (!userCode) {
     return '';
   }
@@ -32,12 +22,12 @@ function getMemberName(members: ImProjectMember[], userCode?: string): string {
 }
 
 function toChatMessage(
-  message: ImMessage,
-  input: { currentUserCode?: string | undefined; members: ImProjectMember[] },
+  message: Message,
+  input: { currentUserCode?: string | undefined; members: Member[] },
 ): MessageProps {
   const sender = message.sender ?? '';
   const isSelf = sender && sender === input.currentUserCode;
-  const createdAt = getImMessageTimestamp(message);
+  const createdAt = getMessageTimestamp(message);
   return {
     _id:
       message.msgId ||
@@ -50,7 +40,7 @@ function toChatMessage(
     ...(createdAt ? { createdAt } : {}),
     position: message.msgType === 'S' ? 'center' : isSelf ? 'right' : 'left',
     hasTime: true,
-    status: 'sent',
+    status: message.failed ? 'fail' : message.pending ? 'pending' : 'sent',
     user: {
       name: isSelf ? '我' : message.senderName?.trim() || getMemberName(input.members, sender),
     },
@@ -62,7 +52,7 @@ function renderMessageContent(message: MessageProps) {
   return <Bubble content={text} />;
 }
 
-export function ProjectImPanel({
+export function Panel({
   applicationId,
   topUnit,
   currentUserCode,
@@ -70,7 +60,7 @@ export function ProjectImPanel({
   members,
   activeTarget,
   onOpenGroupChat,
-}: ProjectImPanelProps) {
+}: PanelProps) {
   const {
     api,
     connected,
@@ -78,18 +68,19 @@ export function ProjectImPanel({
     clearError: clearConnectionError,
     messages,
     mergeMessages,
+    setActiveConversation,
     sendPrivateMessage,
     sendGroupMessage,
     markChatRead,
     markGroupRead,
-  } = useImConnection();
+  } = useConnection();
   const [loading, setLoading] = React.useState(false);
   const [groupLoading, setGroupLoading] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
-  const [projectGroup, setProjectGroup] = React.useState<ImGroup | undefined>(undefined);
+  const [projectGroup, setProjectGroup] = React.useState<Group | undefined>(undefined);
   const activeError = error ?? connectionError;
 
-  const resolvedTarget = React.useMemo<ImChatTarget | undefined>(() => {
+  const resolvedTarget = React.useMemo<ChatTarget | undefined>(() => {
     if (activeTarget?.type === 'private') {
       return activeTarget;
     }
@@ -105,7 +96,7 @@ export function ProjectImPanel({
 
   const chatMessages = React.useMemo(
     () =>
-      sortImMessages(messages).map((message) => toChatMessage(message, { currentUserCode, members })),
+      sortMessages(messages).map((message) => toChatMessage(message, { currentUserCode, members })),
     [currentUserCode, members, messages],
   );
 
@@ -186,13 +177,13 @@ export function ProjectImPanel({
     }
     if (
       resolvedTarget.type === 'group' &&
-      isGroupImMessageForTarget(latestMessage, resolvedTarget.id)
+      isGroupMessageForTarget(latestMessage, resolvedTarget.id)
     ) {
       markGroupRead(resolvedTarget.id);
     }
     if (
       resolvedTarget.type === 'private' &&
-      isPrivateImMessageForTarget(latestMessage, resolvedTarget.id, currentUserCode)
+      isPrivateMessageForTarget(latestMessage, resolvedTarget.id, currentUserCode)
     ) {
       markChatRead(resolvedTarget.id);
     }
@@ -203,15 +194,24 @@ export function ProjectImPanel({
       return [];
     }
     return chatMessages.filter((message) => {
-      const raw = message.content?.raw as ImMessage | undefined;
+      const raw = message.content?.raw as Message | undefined;
       if (!raw) {
         return true;
       }
       return resolvedTarget.type === 'group'
-        ? isGroupImMessageForTarget(raw, resolvedTarget.id)
-        : isPrivateImMessageForTarget(raw, resolvedTarget.id, currentUserCode);
+        ? isGroupMessageForTarget(raw, resolvedTarget.id)
+        : isPrivateMessageForTarget(raw, resolvedTarget.id, currentUserCode);
     });
   }, [chatMessages, currentUserCode, resolvedTarget]);
+
+  React.useEffect(() => {
+    if (!resolvedTarget) {
+      setActiveConversation(undefined);
+      return;
+    }
+    setActiveConversation(`${resolvedTarget.type === 'group' ? 'G' : 'C'}:${resolvedTarget.id}`);
+    return () => setActiveConversation(undefined);
+  }, [resolvedTarget, setActiveConversation]);
 
   const handleSend = React.useCallback(
     (type: string, content: string) => {
@@ -233,7 +233,7 @@ export function ProjectImPanel({
 
   if (!api) {
     return (
-      <div className="project-im-panel project-im-panel--empty">
+      <div className="chat-panel chat-panel--empty">
         <Empty description="当前宿主未提供后端服务" />
       </div>
     );
@@ -241,35 +241,28 @@ export function ProjectImPanel({
 
   if (!applicationId || !topUnit) {
     return (
-      <div className="project-im-panel project-im-panel--empty">
+      <div className="chat-panel chat-panel--empty">
         <Empty description="缺少项目或租户上下文" />
       </div>
     );
   }
 
   return (
-    <div className="project-im-panel">
-      <div className="project-im-panel__header">
-        <div className="project-im-panel__title">
-          {resolvedTarget?.type === 'private' ? (
-            <MessageCircle size={16} />
-          ) : (
-            <Users size={16} />
-          )}
-          <span>{resolvedTarget?.title || '项目群聊'}</span>
-        </div>
-        <div className="project-im-panel__actions">
+    <div className="chat-panel">
+      <div className="chat-panel__header">
+        <div className="chat-panel__title">{resolvedTarget?.title || '项目群聊'}</div>
+        <div className="chat-panel__actions">
           {activeTarget?.type === 'private' ? (
             <Button size="small" icon={<Users size={14} />} onClick={onOpenGroupChat}>
               群聊
             </Button>
           ) : null}
-          <Tooltip title={connected ? '长连接已连接' : '长连接重连中'}>
+          <Tooltip title={connected ? '已连接' : '重连中'}>
             <span
               className={
                 connected
-                  ? 'project-im-panel__status project-im-panel__status--online'
-                  : 'project-im-panel__status'
+                  ? 'chat-panel__status chat-panel__status--online'
+                  : 'chat-panel__status'
               }
             >
               <RadioTower size={14} />
@@ -288,7 +281,7 @@ export function ProjectImPanel({
       </div>
       {activeError ? (
         <Alert
-          className="project-im-panel__alert"
+          className="chat-panel__alert"
           type="warning"
           showIcon
           title={activeError}
@@ -301,15 +294,15 @@ export function ProjectImPanel({
         />
       ) : null}
       {groupLoading && !resolvedTarget ? (
-        <div className="project-im-panel__loading">
+        <div className="chat-panel__loading">
           <Spin />
         </div>
       ) : !resolvedTarget ? (
-        <div className="project-im-panel__empty">
+        <div className="chat-panel__empty">
           <Empty description="正在准备项目会话" />
         </div>
       ) : (
-        <div className="project-im-panel__chat">
+        <div className="chat-panel__chat">
           <Chat
             messages={visibleMessages}
             renderMessageContent={renderMessageContent}

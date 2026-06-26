@@ -1,25 +1,11 @@
 import { Client, type IMessage, type StompHeaders, type StompSubscription } from '@stomp/stompjs';
-import { getAccessToken, resolveLocodeApiPrefix } from '../../../../locode-shell/src/locode/client';
-import type { ImMessage } from './types';
-
-export type ImSocketEvent =
-  | { type: 'connected' }
-  | { type: 'disconnected' }
-  | { type: 'message'; payload: ImMessage }
-  | { type: 'receipt'; payload: ImMessage }
-  | { type: 'online'; payload: ImMessage }
-  | { type: 'error'; payload: ImMessage };
-
-type ImSocketListener = (event: ImSocketEvent) => void;
-interface SockJsFactory {
-  new (url: string, reserved?: unknown, options?: unknown): WebSocket;
-  (url: string, reserved?: unknown, options?: unknown): WebSocket;
-}
-
-interface ImStompClientOptions {
-  tokenProvider?: (() => string | undefined) | undefined;
-  endpoint?: string | undefined;
-}
+import type {
+  Message,
+  SockJsFactory,
+  SocketEvent,
+  SocketListener,
+  StompClientOptions,
+} from '../types';
 
 const DESTINATIONS = {
   privateSend: '/im/chat/send/',
@@ -46,19 +32,19 @@ function loadSockJsFactory(): Promise<SockJsFactory> {
   return sockJsFactoryPromise;
 }
 
-function safeJsonParse(text?: string): ImMessage {
+function safeJsonParse(text?: string): Message {
   if (!text) {
     return { msgType: 'E', content: '' };
   }
   try {
-    return JSON.parse(text) as ImMessage;
+    return JSON.parse(text) as Message;
   } catch {
     return { msgType: 'E', content: text };
   }
 }
 
 function resolveEndpoint(endpoint?: string, token?: string): string {
-  const apiPrefix = endpoint?.trim() || `${resolveLocodeApiPrefix()}/ws`;
+  const apiPrefix = endpoint?.trim() || '/apis/ws';
   const url = new URL(apiPrefix, window.location.origin);
   if (token) {
     url.searchParams.set('accessToken', token);
@@ -77,19 +63,19 @@ function buildConnectHeaders(token?: string): StompHeaders {
   };
 }
 
-export class ImStompClient {
+export class StompClient {
   private client: Client | null = null;
   private connectSeq = 0;
   private subscriptions: StompSubscription[] = [];
-  private listeners = new Set<ImSocketListener>();
+  private listeners = new Set<SocketListener>();
 
-  constructor(private readonly options: ImStompClientOptions = {}) {}
+  constructor(private readonly options: StompClientOptions = {}) {}
 
   get connected(): boolean {
     return this.client?.connected === true;
   }
 
-  addListener(listener: ImSocketListener): () => void {
+  addListener(listener: SocketListener): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -101,7 +87,7 @@ export class ImStompClient {
       return;
     }
     const connectSeq = ++this.connectSeq;
-    const token = this.options.tokenProvider?.() ?? getAccessToken();
+    const token = this.options.tokenProvider?.();
     const endpoint = resolveEndpoint(this.options.endpoint, token);
     let SockJS: SockJsFactory;
     try {
@@ -157,7 +143,12 @@ export class ImStompClient {
     this.listeners.clear();
   }
 
-  sendPrivateMessage(receiver: string, content: string, contentType = 'text'): boolean {
+  sendPrivateMessage(
+    receiver: string,
+    content: string,
+    contentType = 'text',
+    extra?: Record<string, unknown>,
+  ): boolean {
     if (!receiver || !content.trim()) {
       return false;
     }
@@ -166,10 +157,16 @@ export class ImStompClient {
       receiver,
       content,
       contentType,
+      ...extra,
     });
   }
 
-  sendGroupMessage(groupId: string, content: string, contentType = 'text'): boolean {
+  sendGroupMessage(
+    groupId: string,
+    content: string,
+    contentType = 'text',
+    extra?: Record<string, unknown>,
+  ): boolean {
     if (!groupId || !content.trim()) {
       return false;
     }
@@ -178,6 +175,7 @@ export class ImStompClient {
       groupId,
       content,
       contentType,
+      ...extra,
     });
   }
 
@@ -218,7 +216,7 @@ export class ImStompClient {
     return true;
   }
 
-  private emit(event: ImSocketEvent): void {
+  private emit(event: SocketEvent): void {
     this.listeners.forEach((listener) => listener(event));
   }
 }

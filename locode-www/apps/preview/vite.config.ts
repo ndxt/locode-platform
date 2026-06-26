@@ -26,6 +26,12 @@ export default defineConfig(({ command, mode }) => ({
   base: command === 'build' ? '/locode/shenbi/' : '/',
   define: {
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
+    global: 'globalThis',
+    process: JSON.stringify({
+      env: {
+        NODE_ENV: mode,
+      },
+    }),
   },
   plugins: [react(), tailwindcss()],
   server: {
@@ -69,6 +75,7 @@ export default defineConfig(({ command, mode }) => ({
   appType: 'spa',
   optimizeDeps: {
     exclude: ['monaco-editor'],
+    include: ['react-draggable'],
   },
   resolve: {
     dedupe: ['react', 'react-dom'],

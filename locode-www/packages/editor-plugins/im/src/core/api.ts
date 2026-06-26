@@ -1,24 +1,16 @@
 import type {
-  ImConversation,
-  ImGroup,
-  ImGroupMember,
-  ImMessage,
-  ImPageResult,
-  ImProjectMember,
-} from './types';
-import { sortImMessages } from './message-utils';
+  BackendRequest,
+  Conversation,
+  Group,
+  GroupMember,
+  Message,
+  Member,
+  PageQuery,
+  PageResult,
+} from '../types';
+import { sortMessages } from './message-utils';
 
-export type BackendRequest = <T>(
-  path: string,
-  options?: { method?: string; query?: Record<string, unknown>; body?: unknown },
-) => Promise<T>;
-
-interface PageQuery {
-  pageSize?: number | undefined;
-  currentPage?: number | undefined;
-}
-
-const PROJECT_GROUP_NOTICE_PREFIX = 'locode-project-im:';
+const GROUP_NOTICE_PREFIX = 'locode-project-im:';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -45,22 +37,18 @@ function normalizeRows<T>(payload: unknown): T[] {
   return [];
 }
 
-function normalizePageResult<T>(payload: unknown): ImPageResult<T> {
+function normalizePageResult<T>(payload: unknown): PageResult<T> {
   return {
     objList: normalizeRows<T>(payload),
     ...(isRecord(payload) && isRecord(payload.pageDesc) ? { pageDesc: payload.pageDesc } : {}),
   };
 }
 
-export function sortMessagesAscending(messages: ImMessage[]): ImMessage[] {
-  return sortImMessages(messages);
+export function buildProjectGroupNotice(applicationId: string): string {
+  return `${GROUP_NOTICE_PREFIX}${applicationId}`;
 }
 
-export function buildProjectImGroupNotice(applicationId: string): string {
-  return `${PROJECT_GROUP_NOTICE_PREFIX}${applicationId}`;
-}
-
-export function buildProjectImGroupName(input: {
+export function buildProjectGroupName(input: {
   applicationId: string;
   projectName?: string | undefined;
 }): string {
@@ -68,12 +56,12 @@ export function buildProjectImGroupName(input: {
   return name ? `${name} 项目群` : `项目群 ${input.applicationId}`;
 }
 
-function isProjectGroup(group: ImGroup, applicationId: string, groupName: string): boolean {
+function isProjectGroup(group: Group, applicationId: string, groupName: string): boolean {
   const notice = group.groupNotice?.trim();
-  return notice === buildProjectImGroupNotice(applicationId) || group.groupName === groupName;
+  return notice === buildProjectGroupNotice(applicationId) || group.groupName === groupName;
 }
 
-function compactMemberCodes(members: ImProjectMember[], currentUserCode?: string | undefined) {
+function compactMemberCodes(members: Member[], currentUserCode?: string | undefined) {
   const memberCodes = new Set<string>();
   if (currentUserCode?.trim()) {
     memberCodes.add(currentUserCode.trim());
@@ -86,10 +74,10 @@ function compactMemberCodes(members: ImProjectMember[], currentUserCode?: string
   return [...memberCodes];
 }
 
-export class ImApi {
+export class Api {
   constructor(private readonly request: BackendRequest) {}
 
-  async listChatMessages(otherUser: string, query: PageQuery = {}): Promise<ImMessage[]> {
+  async listChatMessages(otherUser: string, query: PageQuery = {}): Promise<Message[]> {
     const payload = await this.request<unknown>('/im/message/chat', {
       query: {
         otherUser,
@@ -97,17 +85,17 @@ export class ImApi {
         currentPage: query.currentPage ?? 1,
       },
     });
-    return sortMessagesAscending(normalizePageResult<ImMessage>(payload).objList);
+    return sortMessages(normalizePageResult<Message>(payload).objList);
   }
 
-  async listGroupMessages(groupId: string, query: PageQuery = {}): Promise<ImMessage[]> {
+  async listGroupMessages(groupId: string, query: PageQuery = {}): Promise<Message[]> {
     const payload = await this.request<unknown>(`/im/message/group/${encodeURIComponent(groupId)}`, {
       query: {
         pageSize: query.pageSize ?? 80,
         currentPage: query.currentPage ?? 1,
       },
     });
-    return sortMessagesAscending(normalizePageResult<ImMessage>(payload).objList);
+    return sortMessages(normalizePageResult<Message>(payload).objList);
   }
 
   async markChatRead(sender: string): Promise<void> {
@@ -129,17 +117,17 @@ export class ImApi {
     });
   }
 
-  async listConversations(query: PageQuery = {}): Promise<ImConversation[]> {
+  async listConversations(query: PageQuery = {}): Promise<Conversation[]> {
     const payload = await this.request<unknown>('/im/message/conversations', {
       query: {
         pageSize: query.pageSize ?? 50,
         currentPage: query.currentPage ?? 1,
       },
     });
-    return normalizePageResult<ImConversation>(payload).objList;
+    return normalizePageResult<Conversation>(payload).objList;
   }
 
-  async getMyGroups(topUnit: string, query: PageQuery = {}): Promise<ImGroup[]> {
+  async getMyGroups(topUnit: string, query: PageQuery = {}): Promise<Group[]> {
     const payload = await this.request<unknown>('/im/group/my', {
       query: {
         topUnit,
@@ -147,10 +135,10 @@ export class ImApi {
         currentPage: query.currentPage ?? 1,
       },
     });
-    return normalizePageResult<ImGroup>(payload).objList;
+    return normalizePageResult<Group>(payload).objList;
   }
 
-  async searchGroups(topUnit: string, groupName: string): Promise<ImGroup[]> {
+  async searchGroups(topUnit: string, groupName: string): Promise<Group[]> {
     const payload = await this.request<unknown>('/im/group/search', {
       query: {
         topUnit,
@@ -158,29 +146,29 @@ export class ImApi {
         pageSize: -1,
       },
     });
-    return normalizePageResult<ImGroup>(payload).objList;
+    return normalizePageResult<Group>(payload).objList;
   }
 
   async createGroup(input: {
     topUnit: string;
     groupName: string;
     groupNotice?: string | undefined;
-  }): Promise<ImGroup> {
-    return await this.request<ImGroup>('/im/group', {
+  }): Promise<Group> {
+    return await this.request<Group>('/im/group', {
       method: 'POST',
       body: input,
     });
   }
 
-  async listGroupMembers(groupId: string): Promise<ImGroupMember[]> {
+  async listGroupMembers(groupId: string): Promise<GroupMember[]> {
     const payload = await this.request<unknown>(`/im/group/${encodeURIComponent(groupId)}/members`, {
       query: { pageSize: -1 },
     });
-    return normalizePageResult<ImGroupMember>(payload).objList;
+    return normalizePageResult<GroupMember>(payload).objList;
   }
 
-  async addGroupMember(groupId: string, userCode: string): Promise<ImGroupMember | undefined> {
-    return await this.request<ImGroupMember>(`/im/group/${encodeURIComponent(groupId)}/members`, {
+  async addGroupMember(groupId: string, userCode: string): Promise<GroupMember | undefined> {
+    return await this.request<GroupMember>(`/im/group/${encodeURIComponent(groupId)}/members`, {
       method: 'POST',
       body: { userCode },
     });
@@ -190,11 +178,11 @@ export class ImApi {
     applicationId: string;
     topUnit: string;
     projectName?: string | undefined;
-    members: ImProjectMember[];
+    members: Member[];
     currentUserCode?: string | undefined;
-  }): Promise<ImGroup> {
-    const groupName = buildProjectImGroupName(input);
-    const groupNotice = buildProjectImGroupNotice(input.applicationId);
+  }): Promise<Group> {
+    const groupName = buildProjectGroupName(input);
+    const groupNotice = buildProjectGroupNotice(input.applicationId);
     const myGroups = await this.getMyGroups(input.topUnit);
     let group = myGroups.find((item) => isProjectGroup(item, input.applicationId, groupName));
 
@@ -239,12 +227,6 @@ export class ImApi {
   }
 }
 
-export function createImApi(request: BackendRequest): ImApi {
-  return new ImApi(request);
-}
-
-export function normalizeConversationTitle(value: unknown): string {
-  return isRecord(value)
-    ? pickString(value, 'targetName') || pickString(value, 'groupName') || pickString(value, 'userName')
-    : '';
+export function createApi(request: BackendRequest): Api {
+  return new Api(request);
 }

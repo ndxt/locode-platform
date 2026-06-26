@@ -18,6 +18,7 @@ import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugin-ai-usage';
 import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
+import { createImPlugin } from '@shenbi/editor-plugin-im';
 import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
 import {
   ClaudeWebDatabase,
@@ -27,7 +28,6 @@ import {
 import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
-import { createProjectMembersPlugin } from './features/project-members/project-members-plugin';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
@@ -453,10 +453,10 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     create: () => databaseErPlugin,
   },
   {
-    id: 'shenbi.plugin.project-members',
+    id: 'shenbi.plugin.im',
     order: 56.33,
     when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
-    create: createProjectMembersPlugin,
+    create: createImPlugin,
   },
   {
     id: 'shenbi.plugin.admin',
