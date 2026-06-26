@@ -113,6 +113,14 @@ function canBindPort(port) {
   });
 }
 
+async function findAvailablePort(startPort) {
+  let port = startPort;
+  while (!(await canBindPort(port))) {
+    port += 1;
+  }
+  return port;
+}
+
 const options = parseArgs(process.argv.slice(2));
 
 if (options.help) {
@@ -138,9 +146,14 @@ const applicationsPort = resolvePort(
   process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
   8888,
 );
+const previewBasePort = resolvePort(process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT, 5173);
+const previewPort = await findAvailablePort(previewBasePort);
 const shouldStartWebApi = await canBindPort(webApiPort);
 const shouldStartApplications = await canBindPort(applicationsPort);
 
+if (previewPort !== previewBasePort) {
+  console.log(`[preview:web] Preview port ${previewBasePort} is in use; using ${previewPort}.`);
+}
 if (!shouldStartWebApi) {
   console.log(`[preview:web] Reusing existing web-api on port ${webApiPort}; skip start.`);
 }
@@ -166,6 +179,7 @@ try {
   child = spawn(pnpmInvocation.command, pnpmInvocation.args, {
     env: {
       ...process.env,
+      PREVIEW_PORT: String(previewPort),
       ...(preset ? { LOCODE_API_PRESET: preset } : {}),
     },
     stdio: 'inherit',
