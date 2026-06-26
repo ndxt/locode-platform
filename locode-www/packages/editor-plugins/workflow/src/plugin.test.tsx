@@ -10,6 +10,7 @@ describe('createFlowManagementPlugin', () => {
     const source = readFileSync(join(currentDir, 'plugin.tsx'), 'utf8');
 
     expect(source).toContain("target: { type: 'panel', panelId: 'workflow' }");
+    expect(source).toContain("relatedFileTypes: ['flow']");
     expect(source).toContain("relatedViewIds: ['workflow.instances', 'workflow.instance']");
   });
 });

@@ -92,6 +92,30 @@ function createDictTab() {
   };
 }
 
+function createFlowTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'flow-1',
+    filePath: '/flow-1.flow.json',
+    fileType: 'flow' as const,
+    fileName: 'Flow 1',
+    schema: { id: 'flow-1', name: 'Flow 1', type: 'workflow-flow', nodes: [], edges: [] },
+    isDirty: false,
+  };
+}
+
+function createMenuTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'menu-1',
+    filePath: '/menu-1.menu.json',
+    fileType: 'menu' as const,
+    fileName: 'Menu 1',
+    schema: { id: 'menu-1', name: 'Menu 1' },
+    isDirty: false,
+  };
+}
+
 function createMarkdownTab() {
   return {
     kind: 'file' as const,
@@ -163,6 +187,7 @@ function createFilesAiUsageSyncPlugin() {
             type: 'panel',
             panelId: 'files',
           },
+          relatedFileTypes: ['page', 'mobile', 'api', 'md'],
         },
         {
           id: 'ai-usage',
@@ -215,6 +240,7 @@ function createFilesTestCenterSyncPlugin() {
             type: 'panel',
             panelId: 'files',
           },
+          relatedFileTypes: ['page', 'mobile', 'api', 'md'],
         },
         {
           id: 'debug',
@@ -273,6 +299,18 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'files',
           },
+          relatedFileTypes: ['page', 'mobile', 'api', 'md'],
+        },
+        {
+          id: 'data',
+          label: '数据库',
+          icon: MockIcon,
+          order: 30,
+          target: {
+            type: 'panel',
+            panelId: 'data',
+          },
+          relatedFileTypes: ['db'],
         },
         {
           id: 'workflow',
@@ -283,6 +321,7 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'workflow',
           },
+          relatedFileTypes: ['flow'],
           relatedViewIds: ['workflow.instances', 'workflow.instance'],
         },
         {
@@ -294,6 +333,7 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'dictionary',
           },
+          relatedFileTypes: ['dict'],
           relatedViewIds: [
             'dictionary.dict',
             'dictionary.validation',
@@ -310,6 +350,7 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'permission',
           },
+          relatedFileTypes: ['menu'],
           relatedViewIds: ['permission.menu', 'permission.role', 'permission.grant'],
         },
       ],
@@ -318,6 +359,11 @@ function createFilesWorkbenchRelatedSyncPlugin() {
           id: 'files',
           label: 'Files',
           render: () => <div>Files Panel</div>,
+        },
+        {
+          id: 'data',
+          label: '数据库',
+          render: () => <div>Data Panel</div>,
         },
         {
           id: 'workflow',
@@ -1532,6 +1578,131 @@ describe('AppShell', () => {
     }
   });
 
+  it('syncs file tabs to their related activity panels by file type', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const activateSpy = vi.fn();
+    const tabs = [
+      createPageTab(),
+      createApiTab(),
+      createDbTab(),
+      createDictTab(),
+      createFlowTab(),
+      createMenuTab(),
+      createMarkdownTab(),
+    ];
+    const plugins = [createFilesWorkbenchRelatedSyncPlugin()];
+
+    function ControlledShell() {
+      const [activeTabId, setActiveTabId] = React.useState('page-1');
+      const handleActivateTab = (fileId: string) => {
+        activateSpy(fileId);
+        setActiveTabId(fileId);
+      };
+      return (
+        <AppShell
+          workspaceId="file-type-activity-panel-sync"
+          persistenceAdapter={adapter}
+          tabs={tabs}
+          activeTabId={activeTabId}
+          plugins={plugins}
+          onActivateTab={handleActivateTab}
+        >
+          <div>File Canvas</div>
+        </AppShell>
+      );
+    }
+
+    render(<ControlledShell />);
+
+    expect(await screen.findByText('Files Panel')).toBeInTheDocument();
+    const targets = [
+      { tabLabel: 'API 1', fileId: 'api-1', panelLabel: 'Files Panel', activityLabel: 'Files' },
+      { tabLabel: 'DB 1', fileId: 'db-1', panelLabel: 'Data Panel', activityLabel: '数据库' },
+      {
+        tabLabel: 'Dictionary 1',
+        fileId: 'dict-1',
+        panelLabel: 'Dictionary Panel',
+        activityLabel: '资源',
+      },
+      {
+        tabLabel: 'Flow 1',
+        fileId: 'flow-1',
+        panelLabel: 'Workflow Panel',
+        activityLabel: '流程管理',
+      },
+      {
+        tabLabel: 'Menu 1',
+        fileId: 'menu-1',
+        panelLabel: 'Permission Panel',
+        activityLabel: '权限管理',
+      },
+      { tabLabel: 'README', fileId: 'readme-1', panelLabel: 'Files Panel', activityLabel: 'Files' },
+    ];
+
+    for (const target of targets) {
+      fireEvent.click(screen.getByText(target.tabLabel));
+      expect(activateSpy).toHaveBeenCalledWith(target.fileId);
+      expect(await screen.findByText(target.panelLabel)).toBeInTheDocument();
+      const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+      expect(activityBar).not.toBeNull();
+      expect(
+        within(activityBar as HTMLElement).getByRole('button', { name: target.activityLabel }),
+      ).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+
+  it('falls back to Files for file tabs without related file type activity panels', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const activateSpy = vi.fn();
+    const tabs = [createPageTab(), createDbTab()];
+    const plugins = [createFilesAiUsageSyncPlugin()];
+
+    function ControlledShell() {
+      const [activeTabId, setActiveTabId] = React.useState('page-1');
+      const handleActivateTab = (fileId: string) => {
+        activateSpy(fileId);
+        setActiveTabId(fileId);
+      };
+      return (
+        <AppShell
+          workspaceId="file-type-panel-sync-fallback"
+          persistenceAdapter={adapter}
+          tabs={tabs}
+          activeTabId={activeTabId}
+          plugins={plugins}
+          onActivateTab={handleActivateTab}
+        >
+          <div>File Canvas</div>
+        </AppShell>
+      );
+    }
+
+    render(<ControlledShell />);
+
+    expect(await screen.findByText('Files Panel')).toBeInTheDocument();
+    const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    expect(activityBar).not.toBeNull();
+    fireEvent.click(
+      within(activityBar as HTMLElement).getByRole('button', { name: 'AI 使用统计' }),
+    );
+    expect(await screen.findByText('AI Usage Panel')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('DB 1'));
+    expect(activateSpy).toHaveBeenCalledWith('db-1');
+    expect(await screen.findByText('Files Panel')).toBeInTheDocument();
+    expect(screen.queryByText('AI Usage Panel')).not.toBeInTheDocument();
+    expect(within(activityBar as HTMLElement).getByRole('button', { name: 'Files' }))
+      .toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('syncs activity panels when switching between related workbench tabs and file tabs', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
@@ -1714,6 +1885,51 @@ describe('AppShell', () => {
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('keeps the Files panel when clicking Files activity even if the activated file has another default panel', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const activateSpy = vi.fn();
+    const tabs = [createDbTab(), createSettingsWorkbenchTab()];
+    const plugins = [createFilesWorkbenchRelatedSyncPlugin(), createSettingsWorkbenchPlugin()];
+
+    function ControlledShell() {
+      const [activeTabId, setActiveTabId] = React.useState('workbench:settings');
+      const handleActivateTab = (fileId: string) => {
+        activateSpy(fileId);
+        setActiveTabId(fileId);
+      };
+      return (
+        <AppShell
+          workspaceId="files-activity-keeps-files-panel-for-db-tab"
+          persistenceAdapter={adapter}
+          tabs={tabs}
+          activeTabId={activeTabId}
+          plugins={plugins}
+          onActivateTab={handleActivateTab}
+        >
+          <div>File Canvas</div>
+        </AppShell>
+      );
+    }
+
+    render(<ControlledShell />);
+
+    expect(screen.getByText('应用设置')).toBeInTheDocument();
+    const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    expect(activityBar).not.toBeNull();
+    fireEvent.click(within(activityBar as HTMLElement).getByRole('button', { name: 'Files' }));
+
+    expect(activateSpy).toHaveBeenCalledWith('db-1');
+    expect(await screen.findByText('Files Panel')).toBeInTheDocument();
+    expect(screen.queryByText('Data Panel')).not.toBeInTheDocument();
+    expect(
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Files' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('keeps a manually selected activity panel while staying on the same file tab', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
@@ -1794,6 +2010,53 @@ describe('AppShell', () => {
     );
 
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
+    expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
+    expect(screen.queryByText('应用设置')).not.toBeInTheDocument();
+  });
+
+  it('restores a related file-type panel after switching back from a standalone workbench tab', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const tabs = [createDbTab(), createSettingsWorkbenchTab()];
+    const plugins = [createFilesWorkbenchRelatedSyncPlugin(), createSettingsWorkbenchPlugin()];
+
+    const { rerender } = render(
+      <AppShell
+        workspaceId="standalone-workbench-db-panel-restore"
+        persistenceAdapter={adapter}
+        tabs={tabs}
+        activeTabId="workbench:settings"
+        plugins={plugins}
+      >
+        <div>File Canvas</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('应用设置')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByText('DB 1'));
+    expect(await screen.findByText('Data Panel')).toBeInTheDocument();
+    expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
+
+    rerender(
+      <AppShell
+        workspaceId="standalone-workbench-db-panel-restore"
+        persistenceAdapter={adapter}
+        tabs={tabs}
+        activeTabId="db-1"
+        plugins={plugins}
+      >
+        <div>File Canvas</div>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText('Data Panel')).toBeInTheDocument();
     expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
     expect(screen.queryByText('应用设置')).not.toBeInTheDocument();
   });

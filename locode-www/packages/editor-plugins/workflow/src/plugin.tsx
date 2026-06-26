@@ -65,6 +65,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           order: 6,
           section: 'main',
           target: { type: 'panel', panelId: 'workflow' },
+          relatedFileTypes: ['flow'],
           relatedViewIds: ['workflow.instances', 'workflow.instance'],
         },
       ],

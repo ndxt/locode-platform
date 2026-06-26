@@ -27,19 +27,29 @@ vi.mock('@shenbi/i18n', () => {
     });
   }
 
+  function translate(namespace: string, key: string, options?: Record<string, unknown>): string {
+    const resources = i18nMockState.namespaces.get(namespace);
+    const value = readTranslation(resources ? readTranslation(resources, 'zh-CN') : undefined, key);
+    return typeof value === 'string' ? interpolate(value, options) : key;
+  }
+
   return {
     registerTranslationNamespace(namespace: string, resources: TranslationTree) {
       i18nMockState.namespaces.set(namespace, resources);
     },
+    i18n: {
+      t(key: string, options?: Record<string, unknown>) {
+        const namespace = typeof options?.ns === 'string' ? options.ns : '';
+        return namespace ? translate(namespace, key, options) : key;
+      },
+    },
+    useCurrentLocale() {
+      return 'zh-CN';
+    },
     useTranslation(namespace: string) {
       return {
         t(key: string, options?: Record<string, unknown>) {
-          const resources = i18nMockState.namespaces.get(namespace);
-          const value = readTranslation(
-            resources ? readTranslation(resources, 'zh-CN') : undefined,
-            key,
-          );
-          return typeof value === 'string' ? interpolate(value, options) : key;
+          return translate(namespace, key, options);
         },
       };
     },

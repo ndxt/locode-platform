@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { databaseErPlugin } from './plugin';
+
+vi.mock('./components/ErCanvas', () => ({
+  ERCanvasRenderer: () => null,
+}));
 
 describe('databaseErPlugin', () => {
   it('contributes the database primary panel, db file-context panel, and db canvas renderer', () => {
     expect(databaseErPlugin.contributes?.activityBarItems?.map((item) => item.id)).toEqual(['data']);
+    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual(['db']);
     expect(databaseErPlugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['data']);
     expect(databaseErPlugin.contributes?.fileContextPanels?.map((panel) => panel.id)).toEqual(['database.groups']);
     expect(databaseErPlugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes)).toEqual([['db']]);

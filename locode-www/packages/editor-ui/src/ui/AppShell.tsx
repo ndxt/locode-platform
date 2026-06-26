@@ -569,6 +569,31 @@ function resolvePanelActivityItem(
   return items.find((item) => resolveActivityItemPanelId(item, panels) === panelId);
 }
 
+function resolveFileTabActivityPanel(
+  fileType: string | undefined,
+  items: ActivityBarItemContribution[],
+  panels: PrimaryPanelContribution[],
+): { activityItem: ActivityBarItemContribution; panelId: string } | undefined {
+  const relatedActivityItem = fileType
+    ? items.find((item) => item.relatedFileTypes?.includes(fileType))
+    : undefined;
+  const relatedPanelId = relatedActivityItem
+    ? resolveActivityItemPanelId(relatedActivityItem, panels)
+    : undefined;
+  if (relatedActivityItem && relatedPanelId) {
+    return { activityItem: relatedActivityItem, panelId: relatedPanelId };
+  }
+
+  const filesActivityItem = resolvePanelActivityItem(FILES_PRIMARY_PANEL_ID, items, panels);
+  const filesPanelId = filesActivityItem
+    ? resolveActivityItemPanelId(filesActivityItem, panels)
+    : undefined;
+  if (!filesActivityItem || !filesPanelId) {
+    return undefined;
+  }
+  return { activityItem: filesActivityItem, panelId: filesPanelId };
+}
+
 function isElementTarget(target: EventTarget | null): target is HTMLElement {
   return (
     Boolean(target) &&
@@ -1671,8 +1696,8 @@ export function AppShell({
       showSidebar,
     ],
   );
-  const syncFilePrimaryPanelForMode = React.useCallback(
-    (modeId: WorkbenchModeId): boolean => {
+  const syncActivityPanelForMode = React.useCallback(
+    (panelId: string, modeId: WorkbenchModeId): boolean => {
       const nextPrimaryPanels = allPrimaryPanels.filter(
         (panel) => (panel.modeId ?? 'ide') === modeId,
       );
@@ -1681,19 +1706,42 @@ export function AppShell({
           (item.modeId ?? 'ide') === modeId &&
           !shouldHideActivityItemInWorkbenchMode(item, modeId),
       );
-      const filesActivityItem = resolvePanelActivityItem(
-        FILES_PRIMARY_PANEL_ID,
+      const activityItem = resolvePanelActivityItem(panelId, nextActivityItems, nextPrimaryPanels);
+      const resolvedPanelId = activityItem
+        ? resolveActivityItemPanelId(activityItem, nextPrimaryPanels)
+        : undefined;
+      if (!activityItem || !resolvedPanelId) {
+        return false;
+      }
+      setActiveActivityItemId(activityItem.id);
+      setActivePrimaryPanelId(resolvedPanelId);
+      setShowFileContextPanel(true);
+      setShowSidebar(true);
+      setIsMaximized(false);
+      return true;
+    },
+    [allPrimaryPanels, allResolvedActivityItems],
+  );
+  const syncFilePrimaryPanelForTab = React.useCallback(
+    (fileTab: FileTabState, modeId: WorkbenchModeId): boolean => {
+      const nextPrimaryPanels = allPrimaryPanels.filter(
+        (panel) => (panel.modeId ?? 'ide') === modeId,
+      );
+      const nextActivityItems = allResolvedActivityItems.filter(
+        (item) =>
+          (item.modeId ?? 'ide') === modeId &&
+          !shouldHideActivityItemInWorkbenchMode(item, modeId),
+      );
+      const activityPanel = resolveFileTabActivityPanel(
+        fileTab.fileType,
         nextActivityItems,
         nextPrimaryPanels,
       );
-      const filesPanelId = filesActivityItem
-        ? resolveActivityItemPanelId(filesActivityItem, nextPrimaryPanels)
-        : undefined;
-      if (!filesActivityItem || !filesPanelId) {
+      if (!activityPanel) {
         return false;
       }
-      setActiveActivityItemId(filesActivityItem.id);
-      setActivePrimaryPanelId(filesPanelId);
+      setActiveActivityItemId(activityPanel.activityItem.id);
+      setActivePrimaryPanelId(activityPanel.panelId);
       setShowFileContextPanel(true);
       setShowSidebar(true);
       setIsMaximized(false);
@@ -1764,10 +1812,10 @@ export function AppShell({
       return;
     }
     const modeId = getTabWorkbenchModeId(activeFileTab, workbenchViews);
-    if (syncFilePrimaryPanelForMode(modeId)) {
+    if (syncFilePrimaryPanelForTab(activeFileTab, modeId)) {
       pendingFilePanelSyncTabIdRef.current = undefined;
     }
-  }, [activeFileTab, syncFilePrimaryPanelForMode, workbenchViews]);
+  }, [activeFileTab, syncFilePrimaryPanelForTab, workbenchViews]);
   const handleActivateEditorTab = React.useCallback(
     (fileId: string) => {
       layoutInteractionVersionRef.current += 1;
@@ -1783,7 +1831,7 @@ export function AppShell({
         );
         if (isFileTabState(nextTab)) {
           pendingFilePanelSyncTabIdRef.current = nextTab.fileId;
-          if (syncFilePrimaryPanelForMode(nextModeId)) {
+          if (syncFilePrimaryPanelForTab(nextTab, nextModeId)) {
             if (activeTabId === nextTab.fileId) {
               pendingFilePanelSyncTabIdRef.current = undefined;
             }
@@ -1822,7 +1870,7 @@ export function AppShell({
       activeTabId,
       allResolvedActivityItems,
       onActivateTab,
-      syncFilePrimaryPanelForMode,
+      syncFilePrimaryPanelForTab,
       tabs,
       workbenchViews,
     ],
@@ -2848,10 +2896,9 @@ export function AppShell({
       if (panelId === FILES_PRIMARY_PANEL_ID) {
         const filesTab = resolveFilesActivityTab();
         setActiveWorkbenchModeId('ide');
-        syncFilePrimaryPanelForMode('ide');
+        syncActivityPanelForMode(FILES_PRIMARY_PANEL_ID, 'ide');
         if (filesTab && filesTab.fileId !== activeEditorTab?.fileId) {
           optimisticActiveEditorTabIdRef.current = filesTab.fileId;
-          pendingFilePanelSyncTabIdRef.current = filesTab.fileId;
           onActivateTab?.(filesTab.fileId);
         }
         return;
