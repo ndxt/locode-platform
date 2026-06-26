@@ -24,6 +24,7 @@ describe('createDictionaryPlugin', () => {
       type: 'panel',
       panelId: 'dictionary',
     });
+    expect(plugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual(['dict']);
     expect(plugin.contributes?.activityBarItems?.[0]?.relatedViewIds).toEqual([
       'dictionary.dict',
       'dictionary.validation',
