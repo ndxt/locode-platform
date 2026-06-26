@@ -39,6 +39,18 @@ interface CommonJsModule {
 
 type ModuleRequire = (specifier: string) => never;
 
+function normalizeTsxFileName(fileName: string | undefined): string {
+  const trimmed = fileName?.trim();
+  const resolved = trimmed && trimmed.length > 0 ? trimmed : 'react-page.page.tsx';
+  if (/\.[cm]?[jt]sx$/i.test(resolved)) {
+    return resolved;
+  }
+  if (/\.[cm]?[jt]s$/i.test(resolved)) {
+    return resolved.replace(/\.[cm]?[jt]s$/i, '.tsx');
+  }
+  return `${resolved}.tsx`;
+}
+
 function formatDiagnostic(diagnostic: ts.Diagnostic): ReactPageDiagnostic {
   const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
   if (!diagnostic.file || diagnostic.start === undefined) {
@@ -84,7 +96,7 @@ export function compileReactPageSource(
   options?: { fileName?: string | undefined },
 ): ReactPageCompileResult {
   const compiled = ts.transpileModule(source, {
-    fileName: options?.fileName ?? 'react-page.page.tsx',
+    fileName: normalizeTsxFileName(options?.fileName),
     reportDiagnostics: true,
     compilerOptions: {
       target: ts.ScriptTarget.ES2020,

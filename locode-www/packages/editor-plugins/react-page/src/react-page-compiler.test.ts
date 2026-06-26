@@ -13,6 +13,14 @@ describe('compileReactPageSource', () => {
     }
   });
 
+  it('treats extensionless file names as TSX sources', () => {
+    const result = compileReactPageSource(createReactPageTemplate('测试'), {
+      fileName: '测试',
+    });
+
+    expect(result.ok).toBe(true);
+  });
+
   it('returns diagnostics for TSX syntax errors', () => {
     const result = compileReactPageSource('export default function Page() { return <main>; }');
 
