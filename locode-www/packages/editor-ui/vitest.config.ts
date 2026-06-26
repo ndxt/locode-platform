@@ -29,6 +29,10 @@ export default defineConfig({
         __dirname,
         '../editor-plugins/setter/src/index.ts',
       ),
+      '@shenbi/monaco-tools': path.resolve(
+        __dirname,
+        '../editor-plugins/setter/src/test/monaco-tools.mock.tsx',
+      ),
       '@shenbi/expression-input': path.resolve(__dirname, '../expression-input/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../schema/types/index.ts'),
     },

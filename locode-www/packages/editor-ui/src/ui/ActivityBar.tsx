@@ -258,7 +258,6 @@ export function ActivityBar({
           return;
         }
         setActiveId(item.id);
-        item.onClick?.();
         onSelectItem?.(item);
       }}
     />
