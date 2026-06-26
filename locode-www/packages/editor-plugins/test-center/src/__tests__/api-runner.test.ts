@@ -98,6 +98,134 @@ describe('api sandbox runner', () => {
     expect(seedData).toEqual([{ id: 1, name: 'Alpha' }]);
   });
 
+  it('supports typeOf assertions for JSON value kinds', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        expected: {
+          status: 200,
+          response: {
+            data: {
+              list: [{ id: 1 }],
+              detail: { id: 1 },
+              name: 'Alpha',
+              count: 1,
+              enabled: true,
+              deletedAt: null,
+            },
+          },
+        },
+        assertions: [
+          { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+          { target: '$.data.detail', operator: 'typeOf', expected: 'object' },
+          { target: '$.data.name', operator: 'typeOf', expected: 'string' },
+          { target: '$.data.count', operator: 'typeOf', expected: 'number' },
+          { target: '$.data.enabled', operator: 'typeOf', expected: 'boolean' },
+          { target: '$.data.deletedAt', operator: 'typeOf', expected: 'null' },
+        ],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.assertionResults.map((item) => item.actual)).toEqual([
+      'array',
+      'object',
+      'string',
+      'number',
+      'boolean',
+      'null',
+    ]);
+  });
+
+  it('passes exists assertions without pinning dynamic field values', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        expected: {
+          status: 200,
+          response: { data: { requestId: `REQ-${Date.now()}` } },
+        },
+        assertions: [{ target: '$.data.requestId', operator: 'exists' }],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.assertionResults[0]).toMatchObject({
+      target: '$.data.requestId',
+      operator: 'exists',
+      passed: true,
+    });
+  });
+
+  it('reports clear messages for failed type assertions', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        expected: {
+          status: 200,
+          response: { data: { list: { id: 1 } } },
+        },
+        assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
+      }),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.assertionResults[0]?.message).toBe(
+      '$.data.list 类型断言失败，期望 array，实际 object',
+    );
+  });
+
+  it('passes by assertions when expected.response is absent', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        query: { page: 1, pageSize: 10 },
+        sandbox: { seedData: [{ id: 1, name: 'Alpha' }] },
+        assertions: [
+          { target: '$.code', operator: 'equals', expected: 0 },
+          { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+        ],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.snapshot).toMatchObject({ code: 0 });
+  });
+
+  it('does not compare expected.response when remote assertions pass', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        executionMode: 'remoteDebug',
+        method: 'GET',
+        expected: {
+          status: 200,
+          response: { code: 0, data: { value: 'expected' } },
+        },
+        assertions: [
+          { target: 'status', operator: 'equals', expected: 200 },
+          { target: '$.code', operator: 'equals', expected: 0 },
+        ],
+      }),
+      {
+        remoteExecutor: {
+          executeFile: async () => ({
+            status: 200,
+            data: { code: 0, data: { value: 'actual' } },
+            duration: 12,
+          }),
+        },
+      },
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.snapshot).toEqual({ code: 0, data: { value: 'actual' } });
+  });
+
   it('fails on request schema and assertion errors', async () => {
     const result = await runApiTestCase(
       apiCase({

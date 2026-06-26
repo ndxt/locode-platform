@@ -1,0 +1,273 @@
+/**
+ * @vitest-environment jsdom
+ */
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TestCenterWorkbenchView } from '../TestCenterWorkbenchView';
+import { createTestCenterStore } from '../test-center-store';
+import type { TestCaseDraft, TestCaseContent, TestRunResult, TestTargetFile } from '../types';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const roots: Root[] = [];
+
+afterEach(() => {
+  act(() => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
+  document.body.innerHTML = '';
+});
+
+function createCase(target: TestTargetFile, content: TestCaseContent): TestCaseDraft {
+  const base: TestCaseDraft = {
+    caseId: `case-${target.id}`,
+    targetFileId: target.id,
+    targetFileType: target.fileType,
+    name: target.fileType === 'api' ? '正常查询第一页' : '页面基础可见性',
+    enabled: true,
+    source: 'manual',
+    tags: ['manual'],
+    content,
+  };
+  return target.path ? { ...base, targetPath: target.path } : base;
+}
+
+function createTab(target: TestTargetFile): WorkbenchViewRenderContext {
+  return {
+    fileId: `${target.id}-tests`,
+    fileName: `${target.name} · 用例`,
+    viewId: 'test-center.workbench',
+    instanceId: target.id,
+    params: {
+      targetFileId: target.id,
+      targetFileType: target.fileType,
+      targetName: target.name,
+      targetPath: target.path,
+    },
+  };
+}
+
+async function renderWorkbench(options: {
+  target: TestTargetFile;
+  testCase: TestCaseDraft;
+  result?: TestRunResult | undefined;
+  fileContent?: Record<string, unknown> | undefined;
+}) {
+  const { target, testCase, result, fileContent } = options;
+  const store = createTestCenterStore();
+  store.setTargets([target]);
+  store.setCases(target.id, [testCase]);
+  store.setActiveCase(target.id, testCase.caseId);
+  if (result) store.setResult(testCase.caseId, result);
+
+  const context = {
+    filesystem: {
+      readFile: vi.fn(async () => fileContent ?? { tests: [testCase] }),
+      writeFile: vi.fn(async () => undefined),
+    },
+  } as unknown as PluginContext;
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+
+  await act(async () => {
+    root.render(
+      <TestCenterWorkbenchView context={context} tab={createTab(target)} store={store} />,
+    );
+    await Promise.resolve();
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return container;
+}
+
+describe('TestCenterWorkbenchView result panel', () => {
+  it('shows API summary, assertion rows and expected/actual output', async () => {
+    const target: TestTargetFile = {
+      id: 'api-1',
+      name: '空白证申请查询',
+      fileType: 'api',
+      path: '/api/list.api.json',
+    };
+    const response = { code: 0, data: { total: 0, list: [] } };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/list',
+      expected: { status: 200, response },
+      assertions: [
+        { target: 'status', operator: 'equals', expected: 200 },
+        { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+      ],
+    });
+    const result: TestRunResult = {
+      status: 'passed',
+      duration: 18,
+      logs: [{ level: 'info', message: '开始执行接口用例', timestamp: '2026-06-26T10:00:00.000Z' }],
+      requestLogs: [{ method: 'GET', path: '/api/list', status: 200, response, duration: 12 }],
+      assertionResults: [
+        {
+          name: 'status',
+          target: 'status',
+          operator: 'equals',
+          passed: true,
+          expected: 200,
+          actual: 200,
+        },
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: true,
+          expected: 'array',
+          actual: 'array',
+        },
+      ],
+      snapshot: response,
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('通过率');
+    expect(text).toContain('100%');
+    expect(text).toContain('断言数');
+    expect(text).toContain('2/2');
+    expect(text).toContain('12 ms');
+    expect(text).toContain('字段路径');
+    expect(text).toContain('类型正确');
+    expect(text).toContain('$.data.list');
+    expect(text).toContain('预期输出 vs 实际输出');
+    expect(text).toContain('一致 3');
+    expect(text).toContain('"code": 0');
+  });
+
+  it('shows assertion-rule empty state when expected.response is missing', async () => {
+    const target: TestTargetFile = {
+      id: 'api-2',
+      name: '查询接口',
+      fileType: 'api',
+      path: '/api/query.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/query',
+      expected: { status: 200 },
+      assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
+    });
+    const result: TestRunResult = {
+      status: 'passed',
+      duration: 8,
+      logs: [],
+      requestLogs: [
+        {
+          method: 'GET',
+          path: '/api/query',
+          status: 200,
+          response: { code: 0, data: { list: [] } },
+          duration: 8,
+        },
+      ],
+      assertionResults: [
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: true,
+          expected: 'array',
+          actual: 'array',
+        },
+      ],
+      snapshot: { code: 0, data: { list: [] } },
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+
+    expect(container.textContent).toContain('未配置完整预期输出，当前以断言规则为准');
+    expect(container.textContent).toContain('实际输出 Actual');
+  });
+
+  it('shows failed assertion details with expected and actual values', async () => {
+    const target: TestTargetFile = {
+      id: 'api-3',
+      name: '失败接口',
+      fileType: 'api',
+      path: '/api/fail.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/fail',
+      assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
+    });
+    const result: TestRunResult = {
+      status: 'failed',
+      duration: 5,
+      logs: [],
+      requestLogs: [
+        {
+          method: 'GET',
+          path: '/api/fail',
+          status: 200,
+          response: { code: 0, data: { list: { id: 1 } } },
+          duration: 5,
+        },
+      ],
+      assertionResults: [
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: false,
+          expected: 'array',
+          actual: 'object',
+          message: '$.data.list 类型断言失败，期望 array，实际 object',
+        },
+      ],
+      snapshot: { code: 0, data: { list: { id: 1 } } },
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('失败');
+    expect(text).toContain('array');
+    expect(text).toContain('object');
+    expect(text).toContain('$.data.list 类型断言失败，期望 array，实际 object');
+  });
+
+  it('keeps the page preview path outside the API output comparison', async () => {
+    const target: TestTargetFile = {
+      id: 'page-1',
+      name: '查询页面',
+      fileType: 'page',
+      path: '/page/query.page.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'page',
+      steps: [{ type: 'assertVisible', locator: { css: '[data-shenbi-node-id]' } }],
+    });
+
+    const container = await renderWorkbench({
+      target,
+      testCase,
+      fileContent: {
+        body: { id: 'root', component: 'Container', props: { children: '页面根节点' } },
+        tests: [testCase],
+      },
+    });
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('页面运行预览');
+    expect(text).not.toContain('预期输出 vs 实际输出');
+  });
+});

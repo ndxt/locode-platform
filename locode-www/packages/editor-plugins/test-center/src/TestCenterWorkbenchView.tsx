@@ -16,6 +16,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  XCircle,
 } from 'lucide-react';
 import { runApiTestCase } from './api-runner';
 import { buildCaseStats } from './file-tree';
@@ -34,6 +35,7 @@ import type {
   TestCaseDraft,
   TestCaseDraftInput,
   TestCaseStats,
+  TestAssertionResult,
   TestRunResult,
   TestTargetFile,
 } from './types';
@@ -174,18 +176,31 @@ function buildDefaultCase(
       method: 'GET' as const,
       path: target.path,
       expected: { status: 200 },
-      assertions: [{ target: 'status', operator: 'equals' as const, expected: 200 }],
+      assertions: [
+        { target: 'status', operator: 'equals' as const, expected: 200 },
+        { target: '$.code', operator: 'equals' as const, expected: 0 },
+      ],
       sandbox: { seedData: [] },
     };
     const contentByTemplate: Record<string, TestCaseDraftInput['content']> = {
       'api-normal-query': {
         ...queryBase,
         query: { page: 1, pageSize: 10 },
+        assertions: [
+          ...queryBase.assertions,
+          { target: '$.data.list', operator: 'typeOf' as const, expected: 'array' },
+          { target: '$.data.total', operator: 'typeOf' as const, expected: 'number' },
+        ],
       },
       'api-pagination': {
         ...queryBase,
         query: { page: 1, pageSize: 10 },
         expected: { status: 200, template: 'standardList' },
+        assertions: [
+          ...queryBase.assertions,
+          { target: '$.data.list', operator: 'typeOf' as const, expected: 'array' },
+          { target: '$.data.page', operator: 'typeOf' as const, expected: 'number' },
+        ],
       },
       'api-sort': {
         ...queryBase,
@@ -405,6 +420,126 @@ function executionModeText(testCase: TestCaseDraft | undefined): string {
   return '执行模式：页面 DOM 预览';
 }
 
+function assertionOperatorText(operator: TestAssertionResult['operator']): string {
+  switch (operator) {
+    case 'equals':
+      return '值相等';
+    case 'notEquals':
+      return '值不相等';
+    case 'contains':
+      return '包含';
+    case 'exists':
+      return '字段存在';
+    case 'notExists':
+      return '字段不存在';
+    case 'gt':
+      return '大于';
+    case 'gte':
+      return '大于等于';
+    case 'lt':
+      return '小于';
+    case 'lte':
+      return '小于等于';
+    case 'matches':
+      return '正则匹配';
+    case 'typeOf':
+      return '类型正确';
+    default:
+      return '校验';
+  }
+}
+
+function formatDisplayValue(value: unknown): string {
+  if (value === undefined) return '-';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function formatJson(value: unknown): string {
+  if (value === undefined) return '';
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
+
+function getLatestRequestLog(result: TestRunResult | undefined) {
+  if (!result?.requestLogs.length) return undefined;
+  return result.requestLogs[result.requestLogs.length - 1];
+}
+
+function getActualResponse(result: TestRunResult | undefined): unknown {
+  if (!result) return undefined;
+  if (result.snapshot !== undefined) return result.snapshot;
+  return getLatestRequestLog(result)?.response;
+}
+
+function collectComparableJsonPaths(
+  value: unknown,
+  prefix = '$',
+  output = new Map<string, string>(),
+) {
+  if (Array.isArray(value)) {
+    if (!value.length) output.set(prefix, '[]');
+    value.forEach((item, index) => collectComparableJsonPaths(item, `${prefix}[${index}]`, output));
+    return output;
+  }
+  if (isRecord(value)) {
+    const entries = Object.entries(value);
+    if (!entries.length) output.set(prefix, '{}');
+    for (const [key, item] of entries) {
+      collectComparableJsonPaths(item, `${prefix}.${key}`, output);
+    }
+    return output;
+  }
+  output.set(prefix, formatDisplayValue(value));
+  return output;
+}
+
+function buildJsonCompareSummary(expected: unknown, actual: unknown) {
+  if (expected === undefined) {
+    return { matched: 0, different: 0, missing: 0, extra: 0 };
+  }
+  const expectedPaths = collectComparableJsonPaths(expected);
+  const actualPaths =
+    actual === undefined ? new Map<string, string>() : collectComparableJsonPaths(actual);
+  let matched = 0;
+  let different = 0;
+  let missing = 0;
+  for (const [path, expectedValue] of expectedPaths) {
+    if (!actualPaths.has(path)) {
+      missing += 1;
+    } else if (actualPaths.get(path) === expectedValue) {
+      matched += 1;
+    } else {
+      different += 1;
+    }
+  }
+  let extra = 0;
+  for (const path of actualPaths.keys()) {
+    if (!expectedPaths.has(path)) extra += 1;
+  }
+  return { matched, different, missing, extra };
+}
+
+function getPassRateText(result: TestRunResult | undefined): string {
+  if (!result) return '-';
+  const total = result.assertionResults.length;
+  if (!total) return result.status === 'passed' ? '无断言' : '0%';
+  const passed = result.assertionResults.filter((item) => item.passed).length;
+  return `${Math.round((passed / total) * 100)}%`;
+}
+
+function getExecutionTime(result: TestRunResult | undefined): string {
+  const latestLog = result?.logs[result.logs.length - 1];
+  return latestLog?.timestamp ?? '-';
+}
+
 function updateCaseLocally(
   testCase: TestCaseDraft,
   patch: Partial<TestCaseDraftInput>,
@@ -443,6 +578,21 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const activeResult = activeCase
     ? (state.resultsByCaseId[activeCase.caseId] ?? activeCase.lastRun)
     : undefined;
+  const activeIsApiCase = activeCase ? isApiTestCaseContent(activeCase.content) : false;
+  const expectedResponse =
+    activeCase && isApiTestCaseContent(activeCase.content)
+      ? activeCase.content.expected?.response
+      : undefined;
+  const actualResponse = getActualResponse(activeResult);
+  const latestRequestLog = getLatestRequestLog(activeResult);
+  const assertionCount = activeResult?.assertionResults.length ?? 0;
+  const assertionPassedCount =
+    activeResult?.assertionResults.filter((item) => item.passed).length ?? 0;
+  const responseTime = latestRequestLog?.duration ?? activeResult?.duration;
+  const responseCompareSummary = React.useMemo(
+    () => buildJsonCompareSummary(expectedResponse, actualResponse),
+    [actualResponse, expectedResponse],
+  );
   const backend = React.useMemo(() => getPluginBackendAccess(context), [context]);
   const [name, setName] = React.useState('');
   const [enabled, setEnabled] = React.useState(true);
@@ -623,7 +773,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         }))
         .map((draft) => createEmbeddedTestCaseDraft(draft));
       const saved = await persistCases(mergeTestCases(cases, drafts));
-      const firstPreset = saved.find((item) => drafts.some((draft) => draft.caseId === item.caseId));
+      const firstPreset = saved.find((item) =>
+        drafts.some((draft) => draft.caseId === item.caseId),
+      );
       if (firstPreset) {
         store.setActiveCase(target.id, firstPreset.caseId);
       }
@@ -693,7 +845,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [store, target]);
 
   const stats = React.useMemo(
-    () => (target ? (buildCaseStats(cases, state.resultsByCaseId)[target.id] ?? createEmptyCaseStats()) : createEmptyCaseStats()),
+    () =>
+      target
+        ? (buildCaseStats(cases, state.resultsByCaseId)[target.id] ?? createEmptyCaseStats())
+        : createEmptyCaseStats(),
     [cases, state.resultsByCaseId, target],
   );
   const caseLoadState = target ? (state.caseLoadStateByTarget[target.id] ?? 'idle') : 'idle';
@@ -711,8 +866,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <div className="test-center-section-title">{target.name}</div>
             <div className="test-center-muted">
               {target.path ? `${target.path} · ` : ''}
-              {stats.total} 个用例 · {stats.enabled} 启用 · {stats.passed} 通过 ·{' '}
-              {stats.failed} 失败 · {stats.notRun} 未执行
+              {stats.total} 个用例 · {stats.enabled} 启用 · {stats.passed} 通过 · {stats.failed}{' '}
+              失败 · {stats.notRun} 未执行
             </div>
           </div>
           <div className="test-center-actions">
@@ -921,7 +1076,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 <div className="test-center-card-title">用例 JSON</div>
                 <textarea value={jsonText} onChange={(event) => setJsonText(event.target.value)} />
               </section>
-              <section className="test-center-card">
+              <section className="test-center-card test-center-result-card">
                 <div className="test-center-card-title">
                   执行结果
                   {activeCase ? (
@@ -929,39 +1084,142 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   ) : null}
                   <span className={resultClass(activeResult)}>{statusText(activeResult)}</span>
                 </div>
-                <div className="test-center-result-list">
-                  {(activeResult?.logs ?? []).map((item, index) => (
-                    <div key={`${item.timestamp}-${index}`} className="test-center-assertion-row">
-                      <span>{item.level}</span>
-                      <span>{item.message}</span>
-                    </div>
-                  ))}
-                  {(activeResult?.assertionResults ?? []).map((item, index) => (
-                    <div key={`${item.name}-${index}`} className="test-center-assertion-row">
-                      <CheckCircle2 size={14} />
-                      <span>{item.name}</span>
-                      <strong>{item.passed ? '通过' : '失败'}</strong>
-                    </div>
-                  ))}
+                <div className="test-center-result-panel">
+                  {activeResult ? (
+                    <>
+                      <div className="test-center-result-summary">
+                        <div>
+                          <span>通过率</span>
+                          <strong>{getPassRateText(activeResult)}</strong>
+                        </div>
+                        <div>
+                          <span>断言数</span>
+                          <strong>
+                            {assertionPassedCount}/{assertionCount}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>响应时间</span>
+                          <strong>{responseTime === undefined ? '-' : `${responseTime} ms`}</strong>
+                        </div>
+                        <div>
+                          <span>执行环境</span>
+                          <strong>{executionModeText(activeCase).replace('执行模式：', '')}</strong>
+                        </div>
+                        <div>
+                          <span>执行时间</span>
+                          <strong>{getExecutionTime(activeResult)}</strong>
+                        </div>
+                      </div>
+                      <div className="test-center-assertion-table" aria-label="断言结果列表">
+                        <div className="test-center-assertion-table-head">
+                          <span>字段路径</span>
+                          <span>规则</span>
+                          <span>预期</span>
+                          <span>实际</span>
+                          <span>状态</span>
+                        </div>
+                        {activeResult.assertionResults.map((item, index) => (
+                          <div
+                            key={`${item.name}-${index}`}
+                            className={`test-center-assertion-table-row${
+                              item.passed ? '' : ' is-failed'
+                            }`}
+                          >
+                            <span title={item.target ?? item.name}>{item.target ?? item.name}</span>
+                            <span>{assertionOperatorText(item.operator)}</span>
+                            <span title={formatDisplayValue(item.expected)}>
+                              {formatDisplayValue(item.expected)}
+                            </span>
+                            <span title={formatDisplayValue(item.actual)}>
+                              {formatDisplayValue(item.actual)}
+                            </span>
+                            <strong title={item.message}>
+                              {item.passed ? (
+                                <CheckCircle2 size={14} aria-hidden="true" />
+                              ) : (
+                                <XCircle size={14} aria-hidden="true" />
+                              )}
+                              {item.passed ? '通过' : '失败'}
+                            </strong>
+                            {!item.passed && item.message ? (
+                              <div className="test-center-assertion-message">{item.message}</div>
+                            ) : null}
+                          </div>
+                        ))}
+                        {!activeResult.assertionResults.length ? (
+                          <div className="test-center-empty">暂无断言明细</div>
+                        ) : null}
+                      </div>
+                      {activeResult.logs.length ? (
+                        <div className="test-center-run-logs">
+                          <div className="test-center-muted">运行日志</div>
+                          {activeResult.logs.map((item, index) => (
+                            <div key={`${item.timestamp}-${index}`}>
+                              <span>{item.level}</span>
+                              <span>{item.message}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="test-center-empty">暂无执行结果</div>
+                  )}
                   {activeResult?.error ? (
                     <div className="test-center-error">{activeResult.error}</div>
                   ) : null}
-                  {!activeResult ? <div className="test-center-empty">暂无执行结果</div> : null}
                 </div>
               </section>
-              <section className="test-center-card">
-                <div className="test-center-card-title">
-                  请求日志
-                  {activeCase ? (
-                    <span className="test-center-muted">{executionModeText(activeCase)}</span>
-                  ) : null}
-                </div>
-                <pre>{JSON.stringify(activeResult?.requestLogs ?? [], null, 2)}</pre>
-              </section>
-              <section className="test-center-card">
-                <div className="test-center-card-title">页面运行预览</div>
-                <SchemaPreview schema={schema} previewRef={previewRef} />
-              </section>
+              {activeIsApiCase ? (
+                <section className="test-center-card test-center-card-wide">
+                  <div className="test-center-card-title">
+                    预期输出 vs 实际输出
+                    <span className="test-center-compare-stats">
+                      <span>一致 {responseCompareSummary.matched}</span>
+                      <span>差异 {responseCompareSummary.different}</span>
+                      <span>缺失 {responseCompareSummary.missing}</span>
+                      <span>额外字段 {responseCompareSummary.extra}</span>
+                    </span>
+                  </div>
+                  <div className="test-center-io-compare">
+                    <div className="test-center-json-pane">
+                      <div className="test-center-json-pane-title">预期输出 Expected</div>
+                      {expectedResponse === undefined ? (
+                        <div className="test-center-empty">
+                          未配置完整预期输出，当前以断言规则为准
+                        </div>
+                      ) : (
+                        <pre>{formatJson(expectedResponse)}</pre>
+                      )}
+                    </div>
+                    <div className="test-center-json-pane">
+                      <div className="test-center-json-pane-title">实际输出 Actual</div>
+                      {actualResponse === undefined ? (
+                        <div className="test-center-empty">暂无实际输出，请先执行用例</div>
+                      ) : (
+                        <pre>{formatJson(actualResponse)}</pre>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              ) : (
+                <>
+                  <section className="test-center-card">
+                    <div className="test-center-card-title">
+                      请求日志
+                      {activeCase ? (
+                        <span className="test-center-muted">{executionModeText(activeCase)}</span>
+                      ) : null}
+                    </div>
+                    <pre>{JSON.stringify(activeResult?.requestLogs ?? [], null, 2)}</pre>
+                  </section>
+                  <section className="test-center-card">
+                    <div className="test-center-card-title">页面运行预览</div>
+                    <SchemaPreview schema={schema} previewRef={previewRef} />
+                  </section>
+                </>
+              )}
             </div>
           </>
         ) : (

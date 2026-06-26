@@ -90,7 +90,10 @@ function apiCase(
       method,
       path: target.path,
       expected: { status: 200 },
-      assertions: [{ target: 'status', operator: 'equals', expected: 200 }],
+      assertions: [
+        { target: 'status', operator: 'equals', expected: 200 },
+        { target: '$.code', operator: 'equals', expected: 0 },
+      ],
       sandbox: { seedData: [] },
       ...content,
     },
@@ -136,53 +139,67 @@ function blankCertApplyQueryApiCase(
   };
 }
 
+function standardListAssertions(
+  extra: NonNullable<ApiTestCaseContent['assertions']> = [],
+): NonNullable<ApiTestCaseContent['assertions']> {
+  return [
+    { target: 'status', operator: 'equals', expected: 200 },
+    { target: '$.code', operator: 'equals', expected: 0 },
+    { target: '$.data', operator: 'typeOf', expected: 'object' },
+    { target: '$.data.total', operator: 'typeOf', expected: 'number' },
+    { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+    ...extra,
+  ];
+}
+
 function buildBlankCertApplyQueryApiTestCases(target: TestTargetFile): TestCaseDraftInput[] {
   return [
-    blankCertApplyQueryApiCase(target, '正常查询第一页', { pageNo: 1, pageSize: 15 }, [
-      { target: 'status', operator: 'equals', expected: 200 },
-      { target: '$.data.total', operator: 'equals', expected: 3 },
-      { target: '$.data.list', operator: 'exists' },
-    ]),
+    blankCertApplyQueryApiCase(
+      target,
+      '正常查询第一页',
+      { pageNo: 1, pageSize: 15 },
+      standardListAssertions([{ target: '$.data.list[0].applyId', operator: 'exists' }]),
+    ),
     blankCertApplyQueryApiCase(
       target,
       '按地区筛选南京市',
       { areaCode: 'NJ', pageNo: 1, pageSize: 15 },
-      [
-        { target: '$.data.total', operator: 'equals', expected: 2 },
-        { target: '$.data.list[0].applyOrganization', operator: 'equals', expected: '南京市' },
-      ],
+      standardListAssertions([
+        { target: '$.data.total', operator: 'gte', expected: 1 },
+        { target: '$.data.list[0].areaCode', operator: 'equals', expected: 'NJ' },
+      ]),
     ),
     blankCertApplyQueryApiCase(
       target,
       '按证书类型筛选',
       { blankCertType: '1', pageNo: 1, pageSize: 15 },
-      [
-        { target: '$.data.total', operator: 'equals', expected: 2 },
-        {
-          target: '$.data.list[0].blankCertTypeText',
-          operator: 'contains',
-          expected: '外资批准证',
-        },
-      ],
+      standardListAssertions([
+        { target: '$.data.total', operator: 'gte', expected: 1 },
+        { target: '$.data.list[0].blankCertType', operator: 'equals', expected: '1' },
+      ]),
     ),
-    blankCertApplyQueryApiCase(target, '分页第二页', { pageNo: 2, pageSize: 1 }, [
-      { target: '$.data.page', operator: 'equals', expected: 2 },
-      { target: '$.data.list[0].applyId', operator: 'equals', expected: 'APPLY-20260617-002' },
-    ]),
+    blankCertApplyQueryApiCase(
+      target,
+      '分页第二页',
+      { pageNo: 2, pageSize: 1 },
+      standardListAssertions([
+        { target: '$.data.page', operator: 'equals', expected: 2 },
+        { target: '$.data.list[0].applyId', operator: 'exists' },
+      ]),
+    ),
     blankCertApplyQueryApiCase(
       target,
       '申请时间倒序',
       { sortField: 'applyDate', sortOrder: 'desc', pageNo: 1, pageSize: 15 },
-      [
-        { target: '$.data.list[0].applyId', operator: 'equals', expected: 'APPLY-20260618-001' },
-        { target: '$.data.list[0].applyDate', operator: 'contains', expected: '2026-06-18' },
-      ],
+      standardListAssertions([
+        { target: '$.data.list[0].applyDate', operator: 'typeOf', expected: 'string' },
+      ]),
     ),
     blankCertApplyQueryApiCase(
       target,
       '空结果查询',
       { areaCode: 'NO_SUCH', pageNo: 1, pageSize: 15 },
-      [{ target: '$.data.total', operator: 'equals', expected: 0 }],
+      standardListAssertions([{ target: '$.data.total', operator: 'equals', expected: 0 }]),
     ),
     blankCertApplyQueryApiCase(
       target,
@@ -283,23 +300,36 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
       sandbox: { seedData },
       assertions: [
         { target: 'status', operator: 'equals', expected: 200 },
-        { target: '$.data.total', operator: 'gte', expected: 0 },
+        { target: '$.code', operator: 'equals', expected: 0 },
+        { target: '$.data.total', operator: 'typeOf', expected: 'number' },
+        { target: '$.data.list', operator: 'typeOf', expected: 'array' },
       ],
     }),
     apiCase(target, '分页边界', 'GET', {
       query: { page: 2, pageSize: 2 },
       sandbox: { seedData },
-      assertions: [{ target: '$.data.page', operator: 'equals', expected: 2 }],
+      assertions: [
+        { target: '$.code', operator: 'equals', expected: 0 },
+        { target: '$.data.page', operator: 'equals', expected: 2 },
+        { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+      ],
     }),
     apiCase(target, '排序 asc/desc', 'GET', {
       query: { page: 1, pageSize: 10, sortField: 'createdAt', sortOrder: 'desc' },
       sandbox: { seedData },
-      assertions: [{ target: '$.data.list[0].id', operator: 'equals', expected: 3 }],
+      assertions: [
+        { target: '$.code', operator: 'equals', expected: 0 },
+        { target: '$.data.list[0].createdAt', operator: 'exists' },
+      ],
     }),
     apiCase(target, '组合筛选', 'GET', {
       query: { status: 'enabled', name: 'a', page: 1, pageSize: 10 },
       sandbox: { seedData },
-      assertions: [{ target: '$.data.total', operator: 'gte', expected: 1 }],
+      assertions: [
+        { target: '$.code', operator: 'equals', expected: 0 },
+        { target: '$.data.total', operator: 'gte', expected: 1 },
+        { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+      ],
     }),
     apiCase(target, '必填参数缺失', 'GET', {
       requestSchema: { required: ['id'] },
@@ -312,7 +342,11 @@ export function buildApiPresetTestCases(target: TestTargetFile): TestCaseDraftIn
     apiCase(target, '空结果', 'GET', {
       query: { name: '__empty__', page: 1, pageSize: 10 },
       sandbox: { seedData },
-      assertions: [{ target: '$.data.total', operator: 'equals', expected: 0 }],
+      assertions: [
+        { target: '$.code', operator: 'equals', expected: 0 },
+        { target: '$.data.total', operator: 'equals', expected: 0 },
+        { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+      ],
     }),
     apiCase(target, '创建成功', 'POST', {
       body: { name: 'Delta', status: 'enabled' },
