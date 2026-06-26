@@ -270,10 +270,15 @@
 .test-center-workbench {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  grid-template-columns: minmax(260px, var(--test-center-case-width, 340px)) 12px minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   background: #eef2f7;
+}
+
+.test-center-workbench--resizing,
+.test-center-workbench--resizing * {
+  user-select: none;
 }
 
 .test-center-case-column,
@@ -426,9 +431,8 @@
 
 .test-center-top-row {
   display: grid;
-  grid-template-columns:
-    minmax(320px, 1fr) 12px
-    minmax(280px, var(--test-center-result-width, 360px));
+  grid-template-columns: minmax(320px, 1fr) minmax(300px, 360px);
+  gap: 12px;
   flex: none;
   height: var(--test-center-top-height, 220px);
   min-height: 150px;
@@ -722,6 +726,8 @@
   position: relative;
   flex: none;
   outline: none;
+  touch-action: none;
+  z-index: 2;
 }
 
 .test-center-layout-resizer--vertical {
@@ -762,9 +768,14 @@
 
 .test-center-layout-resizer:hover::before,
 .test-center-layout-resizer:focus-visible::before,
+.test-center-workbench--resizing .test-center-layout-resizer::before,
 .test-center-detail-grid--resizing .test-center-layout-resizer::before {
   background: #2563eb;
   box-shadow: 0 0 0 2px rgb(37 99 235 / 0.12);
+}
+
+.test-center-workbench-resizer {
+  background: #eef2f7;
 }
 
 .test-center-json-actions {

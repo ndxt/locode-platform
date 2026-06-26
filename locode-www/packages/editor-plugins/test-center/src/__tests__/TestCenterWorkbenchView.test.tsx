@@ -78,6 +78,26 @@ function changeTextareaValue(textarea: HTMLTextAreaElement, value: string) {
   textarea.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+function createTestPointerEvent(
+  type: string,
+  point: { x: number; y: number },
+): PointerEvent | MouseEvent {
+  const EventCtor =
+    typeof PointerEvent === 'function'
+      ? PointerEvent
+      : (MouseEvent as unknown as typeof PointerEvent);
+  const event = new EventCtor(type, {
+    bubbles: true,
+    clientX: point.x,
+    clientY: point.y,
+    pointerId: 1,
+  });
+  if (!('pointerId' in event)) {
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+  }
+  return event;
+}
+
 async function dragSeparator(
   container: HTMLElement,
   label: string,
@@ -86,18 +106,18 @@ async function dragSeparator(
 ) {
   const separator = container.querySelector<HTMLElement>(`[aria-label="${label}"]`);
   expect(separator).toBeTruthy();
+  separator!.setPointerCapture = vi.fn();
+  separator!.releasePointerCapture = vi.fn();
   await act(async () => {
-    separator?.dispatchEvent(
-      new MouseEvent('mousedown', { bubbles: true, clientX: start.x, clientY: start.y }),
-    );
+    separator?.dispatchEvent(createTestPointerEvent('pointerdown', start));
     await Promise.resolve();
   });
   await act(async () => {
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: end.x, clientY: end.y }));
+    separator?.dispatchEvent(createTestPointerEvent('pointermove', end));
     await Promise.resolve();
   });
   await act(async () => {
-    window.dispatchEvent(new MouseEvent('mouseup', { clientX: end.x, clientY: end.y }));
+    separator?.dispatchEvent(createTestPointerEvent('pointerup', end));
     await Promise.resolve();
   });
 }
@@ -262,7 +282,17 @@ describe('TestCenterWorkbenchView result panel', () => {
     };
 
     const container = await renderWorkbench({ target, testCase, result });
+    const workbench = container.querySelector<HTMLElement>('.test-center-workbench')!;
     const layout = container.querySelector<HTMLElement>('.test-center-detail-grid')!;
+
+    await dragSeparator(
+      container,
+      '调整用例目录宽度',
+      { x: 340, y: 160 },
+      { x: 380, y: 160 },
+    );
+    expect(workbench.style.getPropertyValue('--test-center-case-width')).toBe('380px');
+    expect(container.querySelector('[aria-label="调整输入和执行结果宽度"]')).toBeNull();
 
     await dragSeparator(
       container,
@@ -271,14 +301,6 @@ describe('TestCenterWorkbenchView result panel', () => {
       { x: 500, y: 280 },
     );
     expect(layout.style.getPropertyValue('--test-center-top-height')).toBe('280px');
-
-    await dragSeparator(
-      container,
-      '调整输入和执行结果宽度',
-      { x: 820, y: 120 },
-      { x: 780, y: 120 },
-    );
-    expect(layout.style.getPropertyValue('--test-center-result-width')).toBe('400px');
 
     await dragSeparator(
       container,

@@ -76,26 +76,30 @@ interface TestCaseTemplate {
 
 type JsonPanelId = 'input' | 'expected' | 'actual';
 type LayoutResizeKind =
-  | 'top-result-width'
+  | 'case-width'
   | 'top-height'
   | 'compare-left'
   | 'assertion-height';
 
 interface LayoutResizeState {
   kind: LayoutResizeKind;
+  pointerId: number;
   startX: number;
   startY: number;
+  startCaseColumnWidth: number;
   startTopHeight: number;
-  startTopResultWidth: number;
   startCompareLeftRatio: number;
   startAssertionHeight: number;
+  workbenchWidth: number;
   containerWidth: number;
   containerHeight: number;
   compareWidth: number;
 }
 
-const TOP_RESULT_WIDTH_DEFAULT = 360;
-const TOP_RESULT_WIDTH_MIN = 280;
+const CASE_COLUMN_WIDTH_DEFAULT = 340;
+const CASE_COLUMN_WIDTH_MIN = 260;
+const CASE_COLUMN_WIDTH_MAX = 520;
+const DETAIL_COLUMN_MIN_WIDTH = 720;
 const TOP_HEIGHT_DEFAULT = 220;
 const TOP_HEIGHT_MIN = 150;
 const COMPARE_LEFT_RATIO_DEFAULT = 0.5;
@@ -676,7 +680,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [apiExpectedJsonText, setApiExpectedJsonText] = React.useState('');
   const [resultDetailsOpen, setResultDetailsOpen] = React.useState(false);
   const [expandedJsonPanel, setExpandedJsonPanel] = React.useState<JsonPanelId | undefined>();
-  const [topResultWidth, setTopResultWidth] = React.useState(TOP_RESULT_WIDTH_DEFAULT);
+  const [caseColumnWidth, setCaseColumnWidth] = React.useState(CASE_COLUMN_WIDTH_DEFAULT);
   const [topHeight, setTopHeight] = React.useState(TOP_HEIGHT_DEFAULT);
   const [compareLeftRatio, setCompareLeftRatio] = React.useState(COMPARE_LEFT_RATIO_DEFAULT);
   const [assertionHeight, setAssertionHeight] = React.useState(ASSERTION_HEIGHT_DEFAULT);
@@ -691,6 +695,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [createTags, setCreateTags] = React.useState('manual');
   const [reloadCasesEpoch, setReloadCasesEpoch] = React.useState(0);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
+  const workbenchRef = React.useRef<HTMLDivElement | null>(null);
   const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
   const compareCardRef = React.useRef<HTMLElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
@@ -1193,7 +1198,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   return (
     <div
+      ref={workbenchRef}
       className={`test-center-workbench${layoutResize ? ' test-center-workbench--resizing' : ''}`}
+      style={workbenchStyle}
     >
       <div className="test-center-case-column">
         <div className="test-center-section-header">
@@ -1350,6 +1357,18 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         </div>
       </div>
 
+      <div
+        className="test-center-layout-resizer test-center-layout-resizer--vertical test-center-workbench-resizer"
+        role="separator"
+        aria-label="调整用例目录宽度"
+        aria-orientation="vertical"
+        tabIndex={0}
+        onPointerDown={startLayoutResize('case-width')}
+        onPointerMove={moveLayoutResize}
+        onPointerUp={finishLayoutResize}
+        onPointerCancel={finishLayoutResize}
+      />
+
       <div className="test-center-detail-column">
         {activeCase ? (
           <>
@@ -1462,14 +1481,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     />
                   )}
                 </section>
-                <div
-                  className="test-center-layout-resizer test-center-layout-resizer--vertical"
-                  role="separator"
-                  aria-label="调整输入和执行结果宽度"
-                  aria-orientation="vertical"
-                  tabIndex={0}
-                  onMouseDown={startLayoutResize('top-result-width')}
-                />
                 <section className="test-center-card test-center-result-card">
                   <div className="test-center-card-title">
                     <span>执行结果</span>
@@ -1509,7 +1520,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     aria-label="调整顶部区域高度"
                     aria-orientation="horizontal"
                     tabIndex={0}
-                    onMouseDown={startLayoutResize('top-height')}
+                    onPointerDown={startLayoutResize('top-height')}
+                    onPointerMove={moveLayoutResize}
+                    onPointerUp={finishLayoutResize}
+                    onPointerCancel={finishLayoutResize}
                   />
                   <section
                     ref={compareCardRef}
@@ -1570,7 +1584,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                         aria-label="调整预期和实际结果宽度"
                         aria-orientation="vertical"
                         tabIndex={0}
-                        onMouseDown={startLayoutResize('compare-left')}
+                        onPointerDown={startLayoutResize('compare-left')}
+                        onPointerMove={moveLayoutResize}
+                        onPointerUp={finishLayoutResize}
+                        onPointerCancel={finishLayoutResize}
                       />
                       <div className="test-center-json-pane">
                         <div className="test-center-json-pane-title">
@@ -1620,7 +1637,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       aria-label="调整断言区域高度"
                       aria-orientation="horizontal"
                       tabIndex={0}
-                      onMouseDown={startLayoutResize('assertion-height')}
+                      onPointerDown={startLayoutResize('assertion-height')}
+                      onPointerMove={moveLayoutResize}
+                      onPointerUp={finishLayoutResize}
+                      onPointerCancel={finishLayoutResize}
                     />
                   ) : null}
                   <section
