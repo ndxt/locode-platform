@@ -21,6 +21,7 @@ import { useTranslation } from '@shenbi/i18n';
 function getFileTabIcon(fileType?: FileType) {
   switch (fileType) {
     case 'page':
+    case 'react-page':
       return FileCode;
     case 'mobile':
       return Smartphone;

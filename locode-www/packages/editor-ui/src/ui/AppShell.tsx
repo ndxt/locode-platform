@@ -120,7 +120,15 @@ import {
   getTabWorkbenchModeId,
 } from './workbench-mode';
 
-const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db', 'md']);
+const TOOLBAR_FILE_TYPES = new Set<FileType>([
+  'page',
+  'mobile',
+  'api',
+  'flow',
+  'db',
+  'md',
+  'react-page',
+]);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
 
 interface AppShellProps {

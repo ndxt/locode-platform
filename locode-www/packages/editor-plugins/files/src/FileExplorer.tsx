@@ -267,6 +267,13 @@ const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'page', labelZh: '页面', labelEn: 'Page', icon: FileCode, iconColor: 'text-primary' },
   {
+    fileType: 'react-page',
+    labelZh: 'React 页面',
+    labelEn: 'React Page',
+    icon: FileCode,
+    iconColor: 'text-cyan-400',
+  },
+  {
     fileType: 'mobile',
     labelZh: '手机',
     labelEn: 'Mobile',
@@ -305,22 +312,24 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'mobile', 'api', 'md'].includes(option.fileType),
+  ['page', 'react-page', 'mobile', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
-  mobile: 2,
-  api: 3,
-  flow: 4,
-  db: 5,
-  dict: 6,
-  md: 7,
+  'react-page': 2,
+  mobile: 3,
+  api: 4,
+  flow: 5,
+  db: 6,
+  dict: 7,
+  md: 8,
 };
 
 function getFileIcon(fileType?: FileType): React.ElementType {
   switch (fileType) {
     case 'page':
+    case 'react-page':
       return FileCode;
     case 'mobile':
       return Smartphone;

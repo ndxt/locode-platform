@@ -158,7 +158,11 @@ function getRemoteFileTreeRefresh(
 
 function isReloadableExternalFileType(fileType: string | undefined): boolean {
   return Boolean(
-    fileType && (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow'),
+    fileType &&
+      (isPageSchemaFileType(fileType) ||
+        fileType === 'api' ||
+        fileType === 'flow' ||
+        fileType === 'react-page'),
   );
 }
 

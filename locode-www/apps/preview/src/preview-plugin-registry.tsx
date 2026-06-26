@@ -16,6 +16,7 @@ import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
+import { createReactPagePlugin } from '@shenbi/editor-plugin-react-page';
 import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugin-ai-usage';
 import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
 import { createImPlugin } from '@shenbi/editor-plugin-im';
@@ -31,7 +32,16 @@ import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './p
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
-const FILE_TAB_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db', 'dict', 'md']);
+const FILE_TAB_TYPES = new Set<FileType>([
+  'page',
+  'mobile',
+  'api',
+  'flow',
+  'db',
+  'dict',
+  'md',
+  'react-page',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -509,6 +519,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 60,
     when: () => true,
     create: () => createPageCanvasPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.react-page',
+    order: 62,
+    when: () => true,
+    create: () => createReactPagePlugin(),
   },
   {
     id: 'shenbi.plugin.files',

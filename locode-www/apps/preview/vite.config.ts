@@ -181,6 +181,10 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../packages/editor-plugins/page-canvas/src/index.ts',
       ),
+      '@shenbi/editor-plugin-react-page': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/react-page/src/index.ts',
+      ),
       'monaco-editor': path.resolve(
         __dirname,
         '../../packages/monaco-tools/node_modules/monaco-editor',
