@@ -17,6 +17,15 @@ export interface CopyNodeResult {
   nodes: FSNodeMetadata[];
 }
 
+export type SharedFileTreeSyncMode = 'merge' | 'pullManifest' | 'pushLocal';
+
+export interface SharedFileTreeSyncResult {
+  localChanged: boolean;
+  manifestChanged: boolean;
+  changedFileIds: string[];
+  skippedFileIds: string[];
+}
+
 export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
 
 export interface RecycleFileTarget {
@@ -72,6 +81,11 @@ export interface VirtualFileSystemAdapter {
     targetParentId: string | null,
     options?: CopyNodeOptions,
   ): Promise<CopyNodeResult>;
+
+  syncSharedFileTree?(
+    projectId: string,
+    mode: SharedFileTreeSyncMode,
+  ): Promise<SharedFileTreeSyncResult>;
 
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;

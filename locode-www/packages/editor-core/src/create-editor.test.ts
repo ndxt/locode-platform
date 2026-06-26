@@ -528,6 +528,44 @@ describe('createEditor', () => {
     expect(treeChanged).toHaveBeenCalledTimes(3);
   });
 
+  it('dispatches shared file tree sync and emits tree refresh events', async () => {
+    const vfs = createMemoryVFS();
+    const syncResult = {
+      localChanged: true,
+      manifestChanged: false,
+      changedFileIds: ['page-1'],
+      skippedFileIds: ['page-draft'],
+    };
+    const syncSharedFileTree = vi.fn(async () => syncResult);
+    Object.assign(vfs, { syncSharedFileTree });
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs,
+      projectId: 'project-1',
+    });
+    const treeChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+
+    await expect(editor.commands.execute('fs.syncSharedFileTree', { mode: 'merge' })).resolves.toBe(
+      syncResult,
+    );
+
+    expect(syncSharedFileTree).toHaveBeenCalledWith('project-1', 'merge');
+    expect(treeChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects shared file tree sync when the VFS does not support it', async () => {
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs: createMemoryVFS(),
+      projectId: 'project-1',
+    });
+
+    await expect(
+      editor.commands.execute('fs.syncSharedFileTree', { mode: 'merge' }),
+    ).rejects.toThrow('VFS shared file tree sync is not supported');
+  });
+
   it('workbench.openView reuses the same singleton non-file tab when no instanceId is provided', async () => {
     const initial = createSchema('page-active');
     const vfs = createMemoryVFS(initial);

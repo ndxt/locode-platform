@@ -1294,6 +1294,112 @@ describe('useWorkspaceHost', () => {
     expect(execute).toHaveBeenCalledWith('fs.copy', { nodeId: 'page-1', targetParentId: null });
   });
 
+  it('syncs the shared file tree through the core command and refreshes contexts', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const syncResult = {
+      localChanged: true,
+      manifestChanged: true,
+      changedFileIds: ['page-1'],
+      skippedFileIds: ['page-local-draft'],
+    };
+    const execute = vi.fn(async (commandId: string) =>
+      commandId === 'fs.syncSharedFileTree' ? syncResult : undefined,
+    );
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+    const vfs = {
+      ...createVfs(),
+      syncSharedFileTree: vi.fn(async () => syncResult),
+    };
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+    });
+
+    await waitFor(() => {
+      expect(result.current.sharedFileTreeSyncSupported).toBe(true);
+    });
+    vfs.listTree.mockClear();
+
+    await act(async () => {
+      await result.current.handleSyncSharedFileTree('merge');
+    });
+
+    expect(execute).toHaveBeenCalledWith('fs.syncSharedFileTree', { mode: 'merge' });
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalled();
+    });
+    expect(notifications.success).toHaveBeenCalledWith(
+      '合并同步完成：本地更新 1 项，Manifest 已更新，跳过 1 项',
+    );
+  });
+
+  it('does not expose shared file tree sync when the VFS does not support it', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.vfsInitialized).toBe(true);
+    });
+    expect(result.current.sharedFileTreeSyncSupported).toBe(false);
+  });
+
   it('coalesces overlapping filesystem tree refresh requests', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

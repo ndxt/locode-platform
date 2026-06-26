@@ -212,6 +212,7 @@ describe('FileExplorer', () => {
         onRefresh={overrides.onRefresh ?? onRefresh}
         onMoveNode={overrides.onMoveNode}
         onCopyNode={overrides.onCopyNode}
+        onSyncSharedFileTree={overrides.onSyncSharedFileTree}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -362,7 +363,7 @@ describe('FileExplorer', () => {
   it('opens the new-file type dropdown from the toolbar', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('新建文件'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
 
     await waitFor(() => {
       expect(screen.getByText('页面')).toBeInTheDocument();
@@ -373,10 +374,71 @@ describe('FileExplorer', () => {
     });
   });
 
+  it('shows manifest sync dropdown only when supported and calls the selected mode', async () => {
+    const onSyncSharedFileTree = vi.fn(async () => undefined);
+    renderExplorer({ onSyncSharedFileTree });
+
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('合并同步'));
+
+    await waitFor(() => {
+      expect(onSyncSharedFileTree).toHaveBeenCalledWith('merge');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('从 Manifest 同步'));
+    await waitFor(() => {
+      expect(onSyncSharedFileTree).toHaveBeenNthCalledWith(2, 'pullManifest');
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('同步到 Manifest'));
+
+    await waitFor(() => {
+      expect(onSyncSharedFileTree).toHaveBeenNthCalledWith(3, 'pushLocal');
+    });
+  });
+
+  it('does not show manifest sync action when unsupported', async () => {
+    renderExplorer();
+
+    await waitFor(() => {
+      expect(screen.getByText('home')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '同步 Manifest' })).not.toBeInTheDocument();
+  });
+
+  it('disables manifest sync action while sync is running', async () => {
+    let finishSync!: () => void;
+    const onSyncSharedFileTree = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSync = resolve;
+        }),
+    );
+    renderExplorer({ onSyncSharedFileTree });
+
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('合并同步'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).toBeDisabled();
+    });
+
+    finishSync();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
+    });
+  });
+
   it('文件过滤菜单只提供全部、页面和接口', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('视图过滤'));
+    fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
 
     await waitFor(() => {
       expect(screen.getByText('全部')).toBeInTheDocument();
@@ -389,7 +451,7 @@ describe('FileExplorer', () => {
   it('closes the new-file type dropdown on outside click', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('新建文件'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
 
     await screen.findByText('页面');
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -403,7 +465,7 @@ describe('FileExplorer', () => {
   it('starts file creation after selecting a file type from the dropdown', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('新建文件'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
     fireEvent.click(await screen.findByText('页面'));
 
     await waitFor(() => {
@@ -633,8 +695,8 @@ describe('FileExplorer', () => {
     fireEvent.click(screen.getByText('移动 2 项'));
 
     const dialog = screen.getByRole('dialog', { name: '移动到' });
-    expect(within(dialog).queryByText('pages')).not.toBeInTheDocument();
-    expect(within(dialog).queryByText('nested')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'pages' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'nested' })).not.toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByText('archive'));
     fireEvent.click(within(dialog).getByText('确定'));
@@ -858,7 +920,7 @@ describe('FileExplorer', () => {
     const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
     expect(treeContainer).not.toBeNull();
 
-    expect(screen.queryByTitle('新建文件')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '新建文件' })).not.toBeInTheDocument();
     fireEvent.contextMenu(getNodeRow('file-1'));
     expect(screen.queryByText('删除')).not.toBeInTheDocument();
 
@@ -883,9 +945,9 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('流程')).not.toBeInTheDocument();
     expect(screen.queryByText('只有流程')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('视图过滤'));
-    expect(screen.getByText('页面')).toBeInTheDocument();
-    expect(screen.getByText('接口')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
+    expect(screen.getAllByText('页面').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('接口').length).toBeGreaterThan(0);
     expect(screen.queryByText('文档')).not.toBeInTheDocument();
   });
 

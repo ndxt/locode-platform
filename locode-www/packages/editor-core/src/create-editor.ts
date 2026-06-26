@@ -15,6 +15,7 @@ import {
 import type {
   RecycleFileTarget,
   RecycleFileType,
+  SharedFileTreeSyncMode,
   VirtualFileSystemAdapter,
 } from './adapters/virtual-fs';
 import {
@@ -102,6 +103,16 @@ function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget
       fileType: target.fileType,
     };
   });
+}
+
+function readSharedFileTreeSyncMode(args: unknown): SharedFileTreeSyncMode {
+  if (!isRecord(args) || typeof args.mode !== 'string') {
+    throw new Error('fs.syncSharedFileTree expects args: { mode }');
+  }
+  if (args.mode !== 'merge' && args.mode !== 'pullManifest' && args.mode !== 'pushLocal') {
+    throw new Error('fs.syncSharedFileTree expects mode: merge | pullManifest | pushLocal');
+  }
+  return args.mode;
 }
 
 function isSchemaNode(value: unknown): boolean {
@@ -1391,6 +1402,21 @@ function registerVFSCommands(
       const nodes = await vfs.listTree(projectId);
       eventBus.emit('fs:treeChanged', undefined);
       return nodes;
+    },
+  });
+
+  commands.register({
+    id: 'fs.syncSharedFileTree',
+    label: 'Sync Shared File Tree',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.syncSharedFileTree) {
+        throw new Error('VFS shared file tree sync is not supported');
+      }
+      const mode = readSharedFileTreeSyncMode(args);
+      const result = await vfs.syncSharedFileTree(projectId, mode);
+      eventBus.emit('fs:treeChanged', undefined);
+      return result;
     },
   });
 

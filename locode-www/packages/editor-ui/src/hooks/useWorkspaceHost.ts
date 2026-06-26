@@ -24,6 +24,8 @@ import {
   hasSchemaContent,
   type RecycleFileMetadata,
   type RecycleFileTarget,
+  type SharedFileTreeSyncMode,
+  type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import type { PluginFileOption, PluginFileSystemService } from '@shenbi/editor-plugin-api';
@@ -47,6 +49,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'unknown error';
+}
+
+function getSharedFileTreeSyncModeLabel(mode: SharedFileTreeSyncMode): string {
+  if (mode === 'pullManifest') {
+    return '从 Manifest 同步';
+  }
+  if (mode === 'pushLocal') {
+    return '同步到 Manifest';
+  }
+  return '合并同步';
+}
+
+function formatSharedFileTreeSyncSuccessMessage(
+  mode: SharedFileTreeSyncMode,
+  result: SharedFileTreeSyncResult,
+): string {
+  const label = getSharedFileTreeSyncModeLabel(mode);
+  const changedFileCount = result.changedFileIds.length;
+  const skippedFileCount = result.skippedFileIds.length;
+  if (!result.localChanged && !result.manifestChanged && skippedFileCount === 0) {
+    return `${label}完成：未发现差异`;
+  }
+  const localChangeText = result.localChanged
+    ? changedFileCount > 0
+      ? `本地更新 ${changedFileCount} 项`
+      : '本地已更新'
+    : '本地无变化';
+  const parts = [localChangeText, result.manifestChanged ? 'Manifest 已更新' : 'Manifest 无变化'];
+  if (skippedFileCount > 0) {
+    parts.push(`跳过 ${skippedFileCount} 项`);
+  }
+  return `${label}完成：${parts.join('，')}`;
 }
 
 function isRecycleFileType(value: unknown): value is RecycleFileMetadata['fileType'] {
@@ -318,6 +352,7 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   restoreRecycleFiles?: VirtualFileSystemAdapter['restoreRecycleFiles'];
   deleteRecycleFiles?: VirtualFileSystemAdapter['deleteRecycleFiles'];
   clearRecycleBin?: VirtualFileSystemAdapter['clearRecycleBin'];
+  syncSharedFileTree?: VirtualFileSystemAdapter['syncSharedFileTree'];
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
   executeFile?:
@@ -404,6 +439,8 @@ export interface WorkspaceHostState {
     afterNodeId: string | null,
   ) => Promise<void>;
   handleCopyNode: (nodeId: string, targetParentId: string | null) => Promise<void>;
+  sharedFileTreeSyncSupported: boolean;
+  handleSyncSharedFileTree: (mode: SharedFileTreeSyncMode) => Promise<void>;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleExportProjectZip: () => Promise<void>;
   handleImportProjectZip: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
@@ -1293,6 +1330,30 @@ export function useWorkspaceHost({
     [executeFileTreeMutationCommand],
   );
 
+  const sharedFileTreeSyncSupported = Boolean(vfsInitialized && vfs.syncSharedFileTree);
+
+  const handleSyncSharedFileTree = useCallback(
+    async (mode: SharedFileTreeSyncMode): Promise<void> => {
+      if (!vfs.syncSharedFileTree) {
+        const error = new Error('VFS shared file tree sync is not supported');
+        notificationsRef.current.error(getErrorMessage(error));
+        throw error;
+      }
+      try {
+        const result = (await fileEditor.commands.execute('fs.syncSharedFileTree', {
+          mode,
+        })) as SharedFileTreeSyncResult;
+        refreshFsTree();
+        refreshRecycleBin();
+        notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
+      } catch (error) {
+        notificationsRef.current.error(`Manifest 同步失败: ${getErrorMessage(error)}`);
+        throw error;
+      }
+    },
+    [fileEditor.commands, refreshFsTree, refreshRecycleBin, vfs],
+  );
+
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
   const tabSnapshotRef = useRef(tabSnapshot);
   tabSnapshotRef.current = tabSnapshot;
@@ -1635,6 +1696,8 @@ export function useWorkspaceHost({
     handleRenameNode,
     handleMoveNode,
     handleCopyNode,
+    sharedFileTreeSyncSupported,
+    handleSyncSharedFileTree,
     handleImportJSONFile,
     handleExportProjectZip,
     handleImportProjectZip,
