@@ -75,6 +75,40 @@ interface TestCaseTemplate {
 }
 
 type JsonPanelId = 'input' | 'expected' | 'actual';
+type LayoutResizeKind =
+  | 'top-result-width'
+  | 'top-height'
+  | 'compare-left'
+  | 'assertion-height';
+
+interface LayoutResizeState {
+  kind: LayoutResizeKind;
+  startX: number;
+  startY: number;
+  startTopHeight: number;
+  startTopResultWidth: number;
+  startCompareLeftRatio: number;
+  startAssertionHeight: number;
+  containerWidth: number;
+  containerHeight: number;
+  compareWidth: number;
+}
+
+const TOP_RESULT_WIDTH_DEFAULT = 360;
+const TOP_RESULT_WIDTH_MIN = 280;
+const TOP_HEIGHT_DEFAULT = 220;
+const TOP_HEIGHT_MIN = 150;
+const COMPARE_LEFT_RATIO_DEFAULT = 0.5;
+const COMPARE_PANE_MIN_WIDTH = 280;
+const ASSERTION_HEIGHT_DEFAULT = 220;
+const ASSERTION_HEIGHT_MIN = 120;
+const LAYOUT_FALLBACK_WIDTH = 1200;
+const LAYOUT_FALLBACK_HEIGHT = 760;
+
+function clampNumber(value: number, min: number, max: number): number {
+  if (max < min) return min;
+  return Math.min(Math.max(value, min), max);
+}
 
 const API_CASE_TEMPLATES: TestCaseTemplate[] = [
   { id: 'api-normal-query', label: '正常查询', description: 'GET 请求与 200 状态断言' },
@@ -642,6 +676,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [apiExpectedJsonText, setApiExpectedJsonText] = React.useState('');
   const [resultDetailsOpen, setResultDetailsOpen] = React.useState(false);
   const [expandedJsonPanel, setExpandedJsonPanel] = React.useState<JsonPanelId | undefined>();
+  const [topResultWidth, setTopResultWidth] = React.useState(TOP_RESULT_WIDTH_DEFAULT);
+  const [topHeight, setTopHeight] = React.useState(TOP_HEIGHT_DEFAULT);
+  const [compareLeftRatio, setCompareLeftRatio] = React.useState(COMPARE_LEFT_RATIO_DEFAULT);
+  const [assertionHeight, setAssertionHeight] = React.useState(ASSERTION_HEIGHT_DEFAULT);
+  const [layoutResize, setLayoutResize] = React.useState<LayoutResizeState | undefined>();
   const [schema, setSchema] = React.useState<PageSchema | undefined>();
   const [busy, setBusy] = React.useState(false);
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
@@ -652,6 +691,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [createTags, setCreateTags] = React.useState('manual');
   const [reloadCasesEpoch, setReloadCasesEpoch] = React.useState(0);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
+  const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
+  const compareCardRef = React.useRef<HTMLElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
   const savedExpectedResponse =
     activeCase && isApiTestCaseContent(activeCase.content)
@@ -675,7 +716,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     [actualResponse, expectedResponse],
   );
   const actualResponseJsonText = React.useMemo(() => formatJson(actualResponse), [actualResponse]);
-  const executionUser = backend.userCode ?? '-';
   const expandedJsonValue =
     expandedJsonPanel === 'input'
       ? apiInputJsonText
@@ -722,6 +762,135 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       setWorkbenchError(`复制失败：${formatError(error)}`);
     });
   }, []);
+
+  const workbenchStyle = React.useMemo(
+    () =>
+      ({
+        '--test-center-case-width': `${caseColumnWidth}px`,
+      }) as React.CSSProperties,
+    [caseColumnWidth],
+  );
+
+  const detailLayoutStyle = React.useMemo(
+    () =>
+      ({
+        '--test-center-top-height': `${topHeight}px`,
+        '--test-center-compare-left': `${Math.round(compareLeftRatio * 1000) / 10}%`,
+        '--test-center-assertion-height': `${assertionHeight}px`,
+      }) as React.CSSProperties,
+    [assertionHeight, compareLeftRatio, topHeight],
+  );
+
+  const startLayoutResize = React.useCallback(
+    (kind: LayoutResizeKind) => (event: React.PointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      const workbenchRect = workbenchRef.current?.getBoundingClientRect();
+      const containerRect = detailLayoutRef.current?.getBoundingClientRect();
+      const compareRect = compareCardRef.current?.getBoundingClientRect();
+      setLayoutResize({
+        kind,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startCaseColumnWidth: caseColumnWidth,
+        startTopHeight: topHeight,
+        startCompareLeftRatio: compareLeftRatio,
+        startAssertionHeight: assertionHeight,
+        workbenchWidth:
+          workbenchRect && workbenchRect.width > 0 ? workbenchRect.width : LAYOUT_FALLBACK_WIDTH,
+        containerWidth:
+          containerRect && containerRect.width > 0 ? containerRect.width : LAYOUT_FALLBACK_WIDTH,
+        containerHeight:
+          containerRect && containerRect.height > 0 ? containerRect.height : LAYOUT_FALLBACK_HEIGHT,
+        compareWidth:
+          compareRect && compareRect.width > 0
+            ? compareRect.width
+            : containerRect && containerRect.width > 0
+              ? containerRect.width
+              : LAYOUT_FALLBACK_WIDTH,
+      });
+    },
+    [assertionHeight, caseColumnWidth, compareLeftRatio, topHeight],
+  );
+
+  const moveLayoutResize = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!layoutResize || event.pointerId !== layoutResize.pointerId) return;
+      event.preventDefault();
+      if (layoutResize.kind === 'case-width') {
+        const maxCaseWidth = Math.max(
+          CASE_COLUMN_WIDTH_MIN,
+          Math.min(CASE_COLUMN_WIDTH_MAX, layoutResize.workbenchWidth - DETAIL_COLUMN_MIN_WIDTH),
+        );
+        setCaseColumnWidth(
+          clampNumber(
+            layoutResize.startCaseColumnWidth + event.clientX - layoutResize.startX,
+            CASE_COLUMN_WIDTH_MIN,
+            maxCaseWidth,
+          ),
+        );
+        return;
+      }
+      if (layoutResize.kind === 'top-height') {
+        const maxTopHeight = Math.max(
+          TOP_HEIGHT_MIN,
+          layoutResize.containerHeight - (resultDetailsOpen ? assertionHeight : 0) - 180,
+        );
+        setTopHeight(
+          clampNumber(
+            layoutResize.startTopHeight + event.clientY - layoutResize.startY,
+            TOP_HEIGHT_MIN,
+            maxTopHeight,
+          ),
+        );
+        return;
+      }
+      if (layoutResize.kind === 'compare-left') {
+        const compareWidth = Math.max(layoutResize.compareWidth, COMPARE_PANE_MIN_WIDTH * 2);
+        const leftWidth = clampNumber(
+          layoutResize.startCompareLeftRatio * compareWidth + event.clientX - layoutResize.startX,
+          COMPARE_PANE_MIN_WIDTH,
+          compareWidth - COMPARE_PANE_MIN_WIDTH,
+        );
+        setCompareLeftRatio(leftWidth / compareWidth);
+        return;
+      }
+      const maxAssertionHeight = Math.max(
+        ASSERTION_HEIGHT_MIN,
+        Math.floor(layoutResize.containerHeight * 0.45),
+      );
+      setAssertionHeight(
+        clampNumber(
+          layoutResize.startAssertionHeight - (event.clientY - layoutResize.startY),
+          ASSERTION_HEIGHT_MIN,
+          maxAssertionHeight,
+        ),
+      );
+    },
+    [assertionHeight, layoutResize, resultDetailsOpen],
+  );
+
+  const finishLayoutResize = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setLayoutResize(undefined);
+  }, []);
+
+  React.useEffect(() => {
+    if (!layoutResize) return undefined;
+
+    const previousCursor = document.body.style.cursor;
+    const previousUserSelect = document.body.style.userSelect;
+    const isHorizontal =
+      layoutResize.kind === 'top-height' || layoutResize.kind === 'assertion-height';
+    document.body.style.cursor = isHorizontal ? 'row-resize' : 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    return () => {
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousUserSelect;
+    };
+  }, [layoutResize]);
 
   React.useEffect(() => {
     if (tabTargetFileId && state.selectedTargetId !== tabTargetFileId) {
@@ -1023,7 +1192,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }
 
   return (
-    <div className="test-center-workbench">
+    <div
+      className={`test-center-workbench${layoutResize ? ' test-center-workbench--resizing' : ''}`}
+    >
       <div className="test-center-case-column">
         <div className="test-center-section-header">
           <div>
@@ -1235,271 +1406,306 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               </button>
             </div>
 
-            <div className="test-center-detail-grid">
-              <section className="test-center-card">
-                <div className="test-center-card-title">
-                  <span>{activeIsApiCase ? '输入参数（JSON）' : '用例 JSON'}</span>
+            <div
+              ref={detailLayoutRef}
+              className={`test-center-detail-grid${
+                layoutResize ? ' test-center-detail-grid--resizing' : ''
+              }`}
+              style={detailLayoutStyle}
+            >
+              <div className="test-center-top-row">
+                <section className="test-center-card test-center-input-card">
+                  <div className="test-center-card-title">
+                    <span>{activeIsApiCase ? '输入参数（JSON）' : '用例 JSON'}</span>
+                    {activeIsApiCase ? (
+                      <span className="test-center-json-actions">
+                        <button
+                          type="button"
+                          title="格式化"
+                          aria-label="格式化输入参数"
+                          onClick={() => formatJsonPanel('input', apiInputJsonText)}
+                        >
+                          <Wand2 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          title="复制"
+                          aria-label="复制输入参数"
+                          onClick={() => copyJsonPanel(apiInputJsonText)}
+                        >
+                          <Copy size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          title="全屏"
+                          aria-label="全屏查看输入参数"
+                          onClick={() => setExpandedJsonPanel('input')}
+                        >
+                          <Maximize2 size={14} />
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
                   {activeIsApiCase ? (
-                    <span className="test-center-json-actions">
-                      <button
-                        type="button"
-                        title="格式化"
-                        aria-label="格式化输入参数"
-                        onClick={() => formatJsonPanel('input', apiInputJsonText)}
-                      >
-                        <Wand2 size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        title="复制"
-                        aria-label="复制输入参数"
-                        onClick={() => copyJsonPanel(apiInputJsonText)}
-                      >
-                        <Copy size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        title="全屏"
-                        aria-label="全屏查看输入参数"
-                        onClick={() => setExpandedJsonPanel('input')}
-                      >
-                        <Maximize2 size={14} />
-                      </button>
-                    </span>
-                  ) : null}
-                </div>
-                {activeIsApiCase ? (
-                  <MonacoContent
-                    value={apiInputJsonText}
-                    language="json"
-                    height={280}
-                    wordWrap="on"
-                    className="test-center-json-editor"
-                    onChange={setApiInputJsonText}
-                  />
-                ) : (
-                  <textarea
-                    value={jsonText}
-                    onChange={(event) => setJsonText(event.target.value)}
-                  />
-                )}
-              </section>
-              <section className="test-center-card test-center-result-card">
-                <div className="test-center-card-title">
-                  <span>执行结果</span>
-                  {activeCase ? (
-                    <span className="test-center-muted">{executionModeText(activeCase)}</span>
-                  ) : null}
-                </div>
-                <div className="test-center-result-panel">
-                  {activeResult ? (
-                    <>
-                      <div className={`test-center-result-hero is-${activeResult.status}`}>
+                    <MonacoContent
+                      value={apiInputJsonText}
+                      language="json"
+                      height="100%"
+                      wordWrap="on"
+                      className="test-center-json-editor"
+                      onChange={setApiInputJsonText}
+                    />
+                  ) : (
+                    <textarea
+                      value={jsonText}
+                      onChange={(event) => setJsonText(event.target.value)}
+                    />
+                  )}
+                </section>
+                <div
+                  className="test-center-layout-resizer test-center-layout-resizer--vertical"
+                  role="separator"
+                  aria-label="调整输入和执行结果宽度"
+                  aria-orientation="vertical"
+                  tabIndex={0}
+                  onMouseDown={startLayoutResize('top-result-width')}
+                />
+                <section className="test-center-card test-center-result-card">
+                  <div className="test-center-card-title">
+                    <span>执行结果</span>
+                    {activeCase ? (
+                      <span className="test-center-muted">{executionModeText(activeCase)}</span>
+                    ) : null}
+                  </div>
+                  <div className="test-center-result-panel">
+                    {activeResult ? (
+                      <div className={`test-center-result-compact is-${activeResult.status}`}>
                         {activeResult.status === 'passed' ? (
-                          <CheckCircle2 size={34} aria-hidden="true" />
+                          <CheckCircle2 size={30} aria-hidden="true" />
                         ) : (
-                          <XCircle size={34} aria-hidden="true" />
+                          <XCircle size={30} aria-hidden="true" />
                         )}
                         <strong>{statusText(activeResult)}</strong>
+                        <span>{getPassRateText(activeResult)}</span>
+                        <span>{assertionCount} 断言</span>
+                        <span>{responseTime === undefined ? '-' : `${responseTime} ms`}</span>
+                        <span>{getExecutionTime(activeResult)}</span>
+                        <span>{activeResult.duration} ms</span>
                       </div>
-                      <div className="test-center-result-metrics">
-                        <div>
-                          <span>通过率</span>
-                          <strong>{getPassRateText(activeResult)}</strong>
+                    ) : (
+                      <div className="test-center-empty">暂无执行结果</div>
+                    )}
+                    {activeResult?.error ? (
+                      <div className="test-center-error">{activeResult.error}</div>
+                    ) : null}
+                  </div>
+                </section>
+              </div>
+              {activeIsApiCase ? (
+                <>
+                  <div
+                    className="test-center-layout-resizer test-center-layout-resizer--horizontal"
+                    role="separator"
+                    aria-label="调整顶部区域高度"
+                    aria-orientation="horizontal"
+                    tabIndex={0}
+                    onMouseDown={startLayoutResize('top-height')}
+                  />
+                  <section
+                    ref={compareCardRef}
+                    className="test-center-card test-center-card-wide test-center-compare-card"
+                  >
+                    <div className="test-center-card-title">
+                      预期结果 vs 实际结果
+                      <span className="test-center-compare-stats">
+                        <span>一致 {responseCompareSummary.matched}</span>
+                        <span>差异 {responseCompareSummary.different}</span>
+                        <span>缺失 {responseCompareSummary.missing}</span>
+                        <span>额外字段 {responseCompareSummary.extra}</span>
+                      </span>
+                    </div>
+                    <div className="test-center-io-compare">
+                      <div className="test-center-json-pane">
+                        <div className="test-center-json-pane-title">
+                          <span>预期结果 Expected</span>
+                          <span className="test-center-json-actions">
+                            <button
+                              type="button"
+                              title="格式化"
+                              aria-label="格式化预期结果"
+                              onClick={() => formatJsonPanel('expected', apiExpectedJsonText)}
+                            >
+                              <Wand2 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="复制"
+                              aria-label="复制预期结果"
+                              onClick={() => copyJsonPanel(apiExpectedJsonText)}
+                            >
+                              <Copy size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="全屏"
+                              aria-label="全屏查看预期结果"
+                              onClick={() => setExpandedJsonPanel('expected')}
+                            >
+                              <Maximize2 size={14} />
+                            </button>
+                          </span>
                         </div>
-                        <div>
-                          <span>断言数</span>
-                          <strong>{assertionCount}</strong>
-                        </div>
-                        <div>
-                          <span>响应时间</span>
-                          <strong>{responseTime === undefined ? '-' : `${responseTime} ms`}</strong>
-                        </div>
-                        <div>
-                          <span>执行环境</span>
-                          <strong>{executionModeText(activeCase).replace('执行模式：', '')}</strong>
-                        </div>
-                        <div>
-                          <span>执行时间</span>
-                          <strong>{getExecutionTime(activeResult)}</strong>
-                        </div>
-                        <div>
-                          <span>执行耗时</span>
-                          <strong>{activeResult.duration} ms</strong>
-                        </div>
-                        <div>
-                          <span>执行人</span>
-                          <strong>{executionUser}</strong>
-                        </div>
+                        <MonacoContent
+                          value={apiExpectedJsonText}
+                          language="json"
+                          height="100%"
+                          wordWrap="on"
+                          className="test-center-json-editor"
+                          onChange={setApiExpectedJsonText}
+                        />
                       </div>
+                      <div
+                        className="test-center-layout-resizer test-center-layout-resizer--vertical"
+                        role="separator"
+                        aria-label="调整预期和实际结果宽度"
+                        aria-orientation="vertical"
+                        tabIndex={0}
+                        onMouseDown={startLayoutResize('compare-left')}
+                      />
+                      <div className="test-center-json-pane">
+                        <div className="test-center-json-pane-title">
+                          <span>实际结果 Actual</span>
+                          <span className="test-center-json-actions">
+                            <button
+                              type="button"
+                              title="复制"
+                              aria-label="复制实际结果"
+                              disabled={actualResponse === undefined}
+                              onClick={() => copyJsonPanel(actualResponseJsonText)}
+                            >
+                              <Copy size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="全屏"
+                              aria-label="全屏查看实际结果"
+                              disabled={actualResponse === undefined}
+                              onClick={() => setExpandedJsonPanel('actual')}
+                            >
+                              <Maximize2 size={14} />
+                            </button>
+                          </span>
+                        </div>
+                        {actualResponse === undefined ? (
+                          <div className="test-center-empty test-center-json-empty">
+                            暂无实际结果，请先执行用例
+                          </div>
+                        ) : (
+                          <MonacoContent
+                            value={actualResponseJsonText}
+                            language="json"
+                            height="100%"
+                            wordWrap="on"
+                            readOnly
+                            className="test-center-json-editor"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </section>
+                  {resultDetailsOpen ? (
+                    <div
+                      className="test-center-layout-resizer test-center-layout-resizer--horizontal"
+                      role="separator"
+                      aria-label="调整断言区域高度"
+                      aria-orientation="horizontal"
+                      tabIndex={0}
+                      onMouseDown={startLayoutResize('assertion-height')}
+                    />
+                  ) : null}
+                  <section
+                    className={`test-center-card test-center-card-wide test-center-assertion-card${
+                      resultDetailsOpen ? ' is-open' : ''
+                    }`}
+                  >
+                    <div className="test-center-card-title">
+                      <span>断言明细 / 运行日志</span>
                       <button
                         type="button"
                         className="test-center-detail-toggle"
                         aria-expanded={resultDetailsOpen}
                         onClick={() => setResultDetailsOpen((value) => !value)}
                       >
-                        断言明细 / 运行日志
+                        {resultDetailsOpen ? '收起' : '展开'}
                       </button>
-                      {resultDetailsOpen ? (
-                        <>
-                          <div className="test-center-assertion-table" aria-label="断言结果列表">
-                            <div className="test-center-assertion-table-head">
-                              <span>字段路径</span>
-                              <span>规则</span>
-                              <span>预期</span>
-                              <span>实际</span>
-                              <span>状态</span>
-                            </div>
-                            {activeResult.assertionResults.map((item, index) => (
-                              <div
-                                key={`${item.name}-${index}`}
-                                className={`test-center-assertion-table-row${
-                                  item.passed ? '' : ' is-failed'
-                                }`}
-                              >
-                                <span title={item.target ?? item.name}>
-                                  {item.target ?? item.name}
-                                </span>
-                                <span>{assertionOperatorText(item.operator)}</span>
-                                <span title={formatDisplayValue(item.expected)}>
-                                  {formatDisplayValue(item.expected)}
-                                </span>
-                                <span title={formatDisplayValue(item.actual)}>
-                                  {formatDisplayValue(item.actual)}
-                                </span>
-                                <strong title={item.message}>
-                                  {item.passed ? (
-                                    <CheckCircle2 size={14} aria-hidden="true" />
-                                  ) : (
-                                    <XCircle size={14} aria-hidden="true" />
-                                  )}
-                                  {item.passed ? '通过' : '失败'}
-                                </strong>
-                                {!item.passed && item.message ? (
-                                  <div className="test-center-assertion-message">
-                                    {item.message}
-                                  </div>
-                                ) : null}
+                    </div>
+                    {resultDetailsOpen ? (
+                      <div className="test-center-assertion-content">
+                        {activeResult ? (
+                          <>
+                            <div className="test-center-assertion-table" aria-label="断言结果列表">
+                              <div className="test-center-assertion-table-head">
+                                <span>字段路径</span>
+                                <span>规则</span>
+                                <span>预期</span>
+                                <span>实际</span>
+                                <span>状态</span>
                               </div>
-                            ))}
-                            {!activeResult.assertionResults.length ? (
-                              <div className="test-center-empty">暂无断言明细</div>
-                            ) : null}
-                          </div>
-                          {activeResult.logs.length ? (
-                            <div className="test-center-run-logs">
-                              <div className="test-center-muted">运行日志</div>
-                              {activeResult.logs.map((item, index) => (
-                                <div key={`${item.timestamp}-${index}`}>
-                                  <span>{item.level}</span>
-                                  <span>{item.message}</span>
+                              {activeResult.assertionResults.map((item, index) => (
+                                <div
+                                  key={`${item.name}-${index}`}
+                                  className={`test-center-assertion-table-row${
+                                    item.passed ? '' : ' is-failed'
+                                  }`}
+                                >
+                                  <span title={item.target ?? item.name}>
+                                    {item.target ?? item.name}
+                                  </span>
+                                  <span>{assertionOperatorText(item.operator)}</span>
+                                  <span title={formatDisplayValue(item.expected)}>
+                                    {formatDisplayValue(item.expected)}
+                                  </span>
+                                  <span title={formatDisplayValue(item.actual)}>
+                                    {formatDisplayValue(item.actual)}
+                                  </span>
+                                  <strong title={item.message}>
+                                    {item.passed ? (
+                                      <CheckCircle2 size={14} aria-hidden="true" />
+                                    ) : (
+                                      <XCircle size={14} aria-hidden="true" />
+                                    )}
+                                    {item.passed ? '通过' : '失败'}
+                                  </strong>
+                                  {!item.passed && item.message ? (
+                                    <div className="test-center-assertion-message">
+                                      {item.message}
+                                    </div>
+                                  ) : null}
                                 </div>
                               ))}
+                              {!activeResult.assertionResults.length ? (
+                                <div className="test-center-empty">暂无断言明细</div>
+                              ) : null}
                             </div>
-                          ) : null}
-                        </>
-                      ) : null}
-                    </>
-                  ) : (
-                    <div className="test-center-empty">暂无执行结果</div>
-                  )}
-                  {activeResult?.error ? (
-                    <div className="test-center-error">{activeResult.error}</div>
-                  ) : null}
-                </div>
-              </section>
-              {activeIsApiCase ? (
-                <section className="test-center-card test-center-card-wide">
-                  <div className="test-center-card-title">
-                    预期结果 vs 实际结果
-                    <span className="test-center-compare-stats">
-                      <span>一致 {responseCompareSummary.matched}</span>
-                      <span>差异 {responseCompareSummary.different}</span>
-                      <span>缺失 {responseCompareSummary.missing}</span>
-                      <span>额外字段 {responseCompareSummary.extra}</span>
-                    </span>
-                  </div>
-                  <div className="test-center-io-compare">
-                    <div className="test-center-json-pane">
-                      <div className="test-center-json-pane-title">
-                        <span>预期结果 Expected</span>
-                        <span className="test-center-json-actions">
-                          <button
-                            type="button"
-                            title="格式化"
-                            aria-label="格式化预期结果"
-                            onClick={() => formatJsonPanel('expected', apiExpectedJsonText)}
-                          >
-                            <Wand2 size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            title="复制"
-                            aria-label="复制预期结果"
-                            onClick={() => copyJsonPanel(apiExpectedJsonText)}
-                          >
-                            <Copy size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            title="全屏"
-                            aria-label="全屏查看预期结果"
-                            onClick={() => setExpandedJsonPanel('expected')}
-                          >
-                            <Maximize2 size={14} />
-                          </button>
-                        </span>
+                            {activeResult.logs.length ? (
+                              <div className="test-center-run-logs">
+                                <div className="test-center-muted">运行日志</div>
+                                {activeResult.logs.map((item, index) => (
+                                  <div key={`${item.timestamp}-${index}`}>
+                                    <span>{item.level}</span>
+                                    <span>{item.message}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          <div className="test-center-empty">暂无执行结果</div>
+                        )}
                       </div>
-                      <MonacoContent
-                        value={apiExpectedJsonText}
-                        language="json"
-                        height={360}
-                        wordWrap="on"
-                        className="test-center-json-editor"
-                        onChange={setApiExpectedJsonText}
-                      />
-                    </div>
-                    <div className="test-center-json-pane">
-                      <div className="test-center-json-pane-title">
-                        <span>实际结果 Actual</span>
-                        <span className="test-center-json-actions">
-                          <button
-                            type="button"
-                            title="复制"
-                            aria-label="复制实际结果"
-                            disabled={actualResponse === undefined}
-                            onClick={() => copyJsonPanel(actualResponseJsonText)}
-                          >
-                            <Copy size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            title="全屏"
-                            aria-label="全屏查看实际结果"
-                            disabled={actualResponse === undefined}
-                            onClick={() => setExpandedJsonPanel('actual')}
-                          >
-                            <Maximize2 size={14} />
-                          </button>
-                        </span>
-                      </div>
-                      {actualResponse === undefined ? (
-                        <div className="test-center-empty test-center-json-empty">
-                          暂无实际结果，请先执行用例
-                        </div>
-                      ) : (
-                        <MonacoContent
-                          value={actualResponseJsonText}
-                          language="json"
-                          height={360}
-                          wordWrap="on"
-                          readOnly
-                          className="test-center-json-editor"
-                        />
-                      )}
-                    </div>
-                  </div>
-                </section>
+                    ) : null}
+                  </section>
+                </>
               ) : (
                 <>
                   <section className="test-center-card">

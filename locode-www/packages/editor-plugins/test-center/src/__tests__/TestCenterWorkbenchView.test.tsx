@@ -78,6 +78,30 @@ function changeTextareaValue(textarea: HTMLTextAreaElement, value: string) {
   textarea.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+async function dragSeparator(
+  container: HTMLElement,
+  label: string,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+) {
+  const separator = container.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  expect(separator).toBeTruthy();
+  await act(async () => {
+    separator?.dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, clientX: start.x, clientY: start.y }),
+    );
+    await Promise.resolve();
+  });
+  await act(async () => {
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: end.x, clientY: end.y }));
+    await Promise.resolve();
+  });
+  await act(async () => {
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: end.x, clientY: end.y }));
+    await Promise.resolve();
+  });
+}
+
 async function renderWorkbench(options: {
   target: TestTargetFile;
   testCase: TestCaseDraft;
@@ -166,11 +190,15 @@ describe('TestCenterWorkbenchView result panel', () => {
     const container = await renderWorkbench({ target, testCase, result });
     const text = container.textContent ?? '';
 
-    expect(text).toContain('通过率');
+    expect(text).not.toContain('通过率');
     expect(text).toContain('100%');
-    expect(text).toContain('断言数');
-    expect(text).toContain('2');
+    expect(text).not.toContain('断言数');
+    expect(text).toContain('2 断言');
     expect(text).toContain('12 ms');
+    expect(text).toContain('18 ms');
+    expect(text).toContain('2026-06-26');
+    expect(text).not.toContain('响应时间');
+    expect(text).not.toContain('执行耗时');
     expect(text).toContain('输入参数（JSON）');
     expect(text).not.toContain('字段路径');
     expect(text).not.toContain('$.data.list');
@@ -184,7 +212,8 @@ describe('TestCenterWorkbenchView result panel', () => {
     const detailToggle = container.querySelector<HTMLButtonElement>(
       'button[aria-expanded="false"]',
     );
-    expect(detailToggle?.textContent).toContain('断言明细 / 运行日志');
+    expect(text).toContain('断言明细 / 运行日志');
+    expect(detailToggle?.textContent).toContain('展开');
     await act(async () => {
       detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
@@ -195,6 +224,84 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(
       textareas.some((item) => item.value.includes('"code": 0')),
     ).toBe(true);
+  });
+
+  it('resizes API panels with drag separators', async () => {
+    const target: TestTargetFile = {
+      id: 'api-resize',
+      name: '可拖动接口',
+      fileType: 'api',
+      path: '/api/resize.api.json',
+    };
+    const response = { code: 0, data: { total: 1, list: [{ id: 1 }] } };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/resize',
+      query: { pageNo: 1, pageSize: 15 },
+      expected: { status: 200, response },
+      assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
+    });
+    const result: TestRunResult = {
+      status: 'passed',
+      duration: 18,
+      logs: [{ level: 'info', message: '开始执行接口用例', timestamp: '2026-06-26T10:00:00.000Z' }],
+      requestLogs: [{ method: 'GET', path: '/api/resize', status: 200, response, duration: 12 }],
+      assertionResults: [
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: true,
+          expected: 'array',
+          actual: 'array',
+        },
+      ],
+      snapshot: response,
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+    const layout = container.querySelector<HTMLElement>('.test-center-detail-grid')!;
+
+    await dragSeparator(
+      container,
+      '调整顶部区域高度',
+      { x: 500, y: 220 },
+      { x: 500, y: 280 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-top-height')).toBe('280px');
+
+    await dragSeparator(
+      container,
+      '调整输入和执行结果宽度',
+      { x: 820, y: 120 },
+      { x: 780, y: 120 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-result-width')).toBe('400px');
+
+    await dragSeparator(
+      container,
+      '调整预期和实际结果宽度',
+      { x: 600, y: 520 },
+      { x: 720, y: 520 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-compare-left')).toBe('60%');
+
+    const detailToggle = container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    );
+    await act(async () => {
+      detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    await dragSeparator(
+      container,
+      '调整断言区域高度',
+      { x: 500, y: 620 },
+      { x: 500, y: 580 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-assertion-height')).toBe('260px');
   });
 
   it('shows editable expected result area when expected.response is missing', async () => {
