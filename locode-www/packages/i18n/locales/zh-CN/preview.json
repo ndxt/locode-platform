@@ -51,6 +51,7 @@
     "importJSON": "导入 JSON 文件",
     "exportJSON": "导出 JSON 文件",
     "downloadMarkdown": "下载 Markdown 文件",
+    "codexMcpSetup": "Locode MCP 配置",
     "clearLocalDatabases": "清除本地数据库"
   },
   "import": {

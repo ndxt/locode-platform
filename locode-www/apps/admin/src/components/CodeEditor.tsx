@@ -1,5 +1,5 @@
 import { Input } from 'antd';
-import { MonacoEditor } from '@shenbi/expression-dialog';
+import { MonacoContent } from '@shenbi/monaco-tools';
 import Modal from './Modal';
 import type { CodeEditorProps } from './types';
 
@@ -20,7 +20,7 @@ export default function CodeEditor({
         rows={3}
         style={{ fontFamily: 'Consolas, monospace', ...style }}
       />
-      <MonacoEditor
+      <MonacoContent
         value={value}
         language={language}
         readonly={readonly}

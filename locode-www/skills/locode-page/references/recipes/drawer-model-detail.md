@@ -1,6 +1,7 @@
 # Drawer Model Detail Recipe
 
 Use this when a list page opens a reusable detail page in a Drawer.
+For route-jump detail, use `navigate` instead of this recipe.
 
 ## Open method
 
@@ -13,7 +14,7 @@ Use this when a list page opens a reusable detail page in a Drawer.
         "type": "drawer",
         "id": "record-detail",
         "open": true,
-        "payload": "{{ { id: params.record.id, record: params.record } }}"
+        "payload": "{{ { userCode: params.record.userCode } }}"
       }
     ]
   }
@@ -37,7 +38,7 @@ Use this when a list page opens a reusable detail page in a Drawer.
       "id": "model-record-detail",
       "component": "Model",
       "props": {
-        "fileId": "c3a9e460",
+        "fileId": "c3a9e460a006",
         "params": "{{ dialogPayload || {} }}"
       }
     }
@@ -50,5 +51,7 @@ Use this when a list page opens a reusable detail page in a Drawer.
 - Put this node in top-level `dialogs`.
 - Replace `Model.props.fileId` with the actual detail page id.
 - The data path is `drawer action payload -> dialogPayload -> Model.props.params -> child params`.
+  Use the real primary key param, for example `userCode`; use `id` only when the metadata primary
+  key is actually `id`.
 - In `page.dialogs`, keep `props.open` as `false` or omit runtime state binding; `ShenbiPage` injects the real `open` value.
 - Drawer action uses runtime key `__drawer_${id}` internally.

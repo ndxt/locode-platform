@@ -1,6 +1,6 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {expressionStringProp, fileProp, propEntry, textProp, typedValueSetter} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { expressionStringProp, fileProp, propEntry, textProp } from '../props';
 
 export const ftpUploadProps: ContractProps = [
   propEntry(
@@ -14,11 +14,17 @@ export const ftpUploadProps: ContractProps = [
       },
     }),
   ),
-  propEntry('file', fileProp('文件数据源', {
-    required: true,
-    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
-  })),
-  propEntry('filePath', expressionStringProp('FTP 服务器上的目标路径，默认为根目录 /', { default: '/' })),
+  propEntry(
+    'file',
+    fileProp('文件数据源', {
+      required: true,
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+    }),
+  ),
+  propEntry(
+    'filePath',
+    expressionStringProp('FTP 服务器上的目标路径，默认为根目录 /', { default: '/' }),
+  ),
 ];
 
 export const ftpUploadContract: GatewayNodeContract = {

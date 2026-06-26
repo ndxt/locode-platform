@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import lombok.Getter;
 import lombok.Setter;
+import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.I18nAdaptorSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ToResponseData;
@@ -119,7 +120,7 @@ public class DataOptResult implements ToResponseData {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> fileInfo = (Map<String, Object>) this.resultObject;
-        return NumberBaseOpt.castObjectToInteger(fileInfo.get("FILE_SIZE"));
+        return NumberBaseOpt.castObjectToInteger(fileInfo.get(ConstantValue.FILE_SIZE));
     }
 
     /**
@@ -132,7 +133,7 @@ public class DataOptResult implements ToResponseData {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> fileInfo = (Map<String, Object> )this.resultObject;
-        return StringBaseOpt.castObjectToString(fileInfo.get("FILE_NAME"));
+        return StringBaseOpt.castObjectToString(fileInfo.get(ConstantValue.FILE_NAME));
     }
 
     /**
@@ -145,7 +146,7 @@ public class DataOptResult implements ToResponseData {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> fileInfo = (Map<String, Object> )this.resultObject;
-        Object data = fileInfo.get("FILE_CONTENT");
+        Object data = fileInfo.get(ConstantValue.FILE_CONTENT);
         return FileIOOpt.castObjectToInputStream(data);
     }
 

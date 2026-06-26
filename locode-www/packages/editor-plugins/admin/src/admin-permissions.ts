@@ -2,19 +2,19 @@
  * Permission guard logic migrated from old admin `router/Guard.tsx`.
  *
  * Old route → permission mapping:
- *   deptUnit, deptUser       → tenantRole === 'orgAdmin'
+ *   dept.unit, dept.user     → tenantRole === 'orgAdmin'
  *   role (authorization)     → isAdminUser (tenantOwner | tenantAdmin)
  *   mobile (apk)             → isAdminUser
  *   lessee (current tenant)  → isAdminUser
  *   tenant (tenant mgmt)     → isSystemUser AND isAdminUser
  *
  * New viewId mapping:
- *   admin.system.deptUnit        → 'orgAdmin'
- *   admin.system.deptUser        → 'orgAdmin'
+ *   admin.dept.unit              → 'orgAdmin'
+ *   admin.dept.user              → 'orgAdmin'
  *   admin.application.authorization → 'admin'
  *   admin.application.apk        → 'admin'
  *   admin.tenant.current         → 'admin'
- *   admin.tenant                 → 'system+admin'
+ *   admin.tenant                 → temporarily open for debugging
  *
  * All other views are accessible to any authenticated user.
  */
@@ -22,12 +22,11 @@
 import type { AdminViewPermissionLevel } from './types';
 
 const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
-  'admin.system.deptUnit': 'orgAdmin',
-  'admin.system.deptUser': 'orgAdmin',
+  'admin.dept.unit': 'orgAdmin',
+  'admin.dept.user': 'orgAdmin',
   'admin.application.authorization': 'admin',
   'admin.application.apk': 'admin',
   'admin.tenant.current': 'admin',
-  'admin.tenant': 'system+admin',
 };
 
 /**

@@ -2,11 +2,13 @@
 
 Use this checklist before finalizing Gateway API JSON.
 
-- API has stable 8-character lowercase hex `id` and user-facing `name`.
+- API has stable 12-character lowercase hex `id` and user-facing `name`.
 - `type` is exactly `api-gateway`.
 - Gateway node choices were made from `references/nodes/index.md`.
 - Detailed node contracts were read only for the node kinds actually used.
 - `references/value-expressions.md` was used for all variable/template values.
+- `references/expression-templates.md` was used for nested JSON templates, dynamic keys, loops,
+  `variable-template`, `json-string-template`, or `list-as-map`.
 - Metadata `query` nodes were checked against `metadata-query-base.md` and the smallest matching
   scenario recipe.
 - `nodes` and `edges` are arrays.
@@ -15,6 +17,20 @@ Use this checklist before finalizing Gateway API JSON.
 - `start.config.httpMethod` is valid and uppercase.
 - `start.config.path` starts with `/`.
 - Every edge references existing source and target node ids.
+- Every edge handle matches the selected node contracts: source handles use output port ids,
+  target handles use input port ids, and `sql-query` outgoing edges use `sourceHandle: "rows"`.
+- Except for `branch`, no node has more than one outgoing edge; normal multi-step logic is
+  connected serially.
+- No two edges connect into the same `target + targetHandle`; data is merged upstream before a
+  single downstream input edge.
+- Current session fields use `__session_user` / `__session_login` directly; no legacy
+  `__session.*` references remain.
+- APIs that write backend-owned operator/creator fields do not trust frontend body values. They
+  read the current operator from `__session_user.userName`; JS script nodes use a
+  Java-bean-compatible read such as `getUserName()` / `getBeanValue(sessionUser, "userName")`.
+- No `session-data` node is used merely to read the current login context; any real `session-data`
+  node has an explicit `config.optType` and, for `optType=sessionData`, non-empty
+  `config.sessionData`.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, set
   `meta.exitWhenError: true` unless the user explicitly requested best-effort continuation.
 - Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.
@@ -33,16 +49,32 @@ Use this checklist before finalizing Gateway API JSON.
   is used there.
 - Cross-table or join queries use `sql-query`.
 - SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
+- Excel download APIs were checked against `excel-download.md`; business exports use
+  `sql-query -> excel-out -> end(file)` and large raw SQL exports may use
+  `sql-query.offlineFile=true`.
+- Word/formatted-document download APIs were checked against `word-report-download.md`; they use
+  an uploaded `.docx` Freemarker template, `report -> end(file)`, and `end.returnData` references
+  the report node id.
 - Every SQL query node has non-empty `config.databaseId` and `config.querySql`; no `config.sql` or
   `config.databaseCode` appears.
 - SQL text does not contain Gateway context roots such as `__request_params.userName`; request
   values are mapped through `queryParams`.
+- SQL query `queryParams` use raw constants or `template` typed values only; no
+  `{ "__type__": "variable" }` appears under `queryParams`.
+- Simple GET/DELETE SQL lookups that bind URL params directly use `isAppendRequestParams: true`
+  without duplicate same-name `queryParams`; explicit `queryParams` are reserved for renamed,
+  defaulted, derived, or body-extracted values.
+- POST/PUT body fields used by a SQL query are first extracted by an upstream `script` node and then
+  mapped through templates such as `=node_body.applyId`; `sql-query.queryParams` does not reference
+  `__request_body` directly, and `isAppendRequestParams` is not used as a body-field shortcut.
 - SQL query result aliases do not rename normal physical columns to camelCase; result keys rely on
   `Gateway.SqlQuery` snake_case-to-camelCase conversion, and any required expression/duplicate
-  aliases stay `snake_case`.
-- Every downstream SQL result field reference uses the converted camelCase key, including branch
-  expressions, `script` reads such as `stock.get("stockNum")`, and `sql-run.runParams` values; no
-  generated code reads SQL result keys such as `stock_num`.
+  aliases stay `snake_case`. Computed one-row SQL results returned directly to pages may use quoted
+  Oracle camelCase aliases such as `AS "nextCertNumber"`.
+- Downstream branch expressions and `sql-run.runParams` values use the converted camelCase key.
+  JS script helpers that read SQL node result objects tolerate both converted camelCase and raw SQL
+  aliases, for example `applyId`, `apply_id`, and `APPLY_ID`, because script nodes may receive Java
+  Map objects before conversion is visible.
 - SQL query result references match backend shape: default arrays use `node_sql.size` and
   `node_sql[0].fieldName`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
   use `node_sql.objList`.
@@ -75,13 +107,20 @@ Use this checklist before finalizing Gateway API JSON.
 - Check rule params match rule formulas, for example `min` uses `param1`.
 - A check node that is intended to block a write has a branch/error-response path before any
   write/deduct node; it is not connected unconditionally to mutation nodes.
-- Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
-- Detail API accepts the real metadata primary key field and keeps the same name through public
-  params, `queryParams`, and request references; for example `userCode` ->
-  `${__request_params.userCode}`. Use `id` only when the actual primary key is `id`.
+- List query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`. Detail `queryType: "get"` returns the single object directly from the query node.
+- Detail API accepts the real metadata primary key field, omits `queryParams`, enables
+  `isAppendRequestParams: true`, and keeps the same request param name; for example `userCode`.
+  Use `id` only when the actual primary key is `id`.
 - Save API reads `__request_body`.
 - Delete API reads the real metadata primary key field from `__request_params` for `DELETE`; for
   example `userCode`, not an invented `id` alias and not `userCode_eq`.
+- Batch delete is generated only for explicit batch/bulk/multi-select requests, and metadata batch
+  delete should use primary-key object rows such as `[{ userCode }]` unless the API contract
+  explicitly says `{ ids }`.
 - `end.config.returnData` variable values use upstream node ids only, not `node-id.result`.
 - API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
+- File download APIs return `end.config.resultType: "file"` and `end.config.returnData` references
+  the file-producing node id, not an output handle path such as `node_excel.file`.
+- Report download APIs set `report.templateFile`, bind `report.data` to an object dataset, and keep
+  `report.fileName` extension-free because the backend appends `.docx` / `.pdf`.
 - Output is JSON only unless the user asked for other artifacts.

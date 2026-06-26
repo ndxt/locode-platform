@@ -15,6 +15,10 @@ type WorkspaceFilesHostSource = Pick<
   | 'tabSnapshot'
   | 'dirtyFileIds'
   | 'savingFileIds'
+  | 'recycleBinFiles'
+  | 'recycleBinLoading'
+  | 'recycleBinError'
+  | 'recycleBinSupported'
   | 'fileExplorerStatusText'
   | 'fileExplorerExpandedIds'
   | 'fileExplorerFocusedId'
@@ -26,11 +30,20 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleCreateFile'
   | 'handleCreateDirectory'
   | 'handleDeleteNode'
+  | 'handleRefreshRecycleBin'
+  | 'handleRestoreRecycleFiles'
+  | 'handleDeleteRecycleFiles'
+  | 'handleClearRecycleBin'
   | 'handleRenameNode'
   | 'refreshFsTree'
   | 'handleMoveNode'
-  | 'handleExportProjectZip'
-  | 'handleImportProjectZip'
+  | 'handleCopyNode'
+  | 'sharedFileTreeSyncSupported'
+  | 'sharedFileTreeInspection'
+  | 'sharedFileTreeInspectionLoading'
+  | 'sharedFileTreeInspectionError'
+  | 'handleInspectSharedFileTree'
+  | 'handleSyncSharedFileTree'
 >;
 
 export interface FilesHostAdapter {
@@ -93,9 +106,30 @@ export function createWorkspaceFilesHostAdapter(
       onDeleteNode: workspace.handleDeleteNode,
       onRenameNode: workspace.handleRenameNode,
       onRefresh: workspace.refreshFsTree,
-      onExportProject: workspace.handleExportProjectZip,
-      onImportProject: workspace.handleImportProjectZip,
       onMoveNode: workspace.handleMoveNode,
+      onCopyNode: workspace.handleCopyNode,
+      ...(workspace.sharedFileTreeSyncSupported
+        ? {
+            sharedFileTreeInspection: workspace.sharedFileTreeInspection,
+            sharedFileTreeInspectionLoading: workspace.sharedFileTreeInspectionLoading,
+            sharedFileTreeInspectionError: workspace.sharedFileTreeInspectionError,
+            onInspectSharedFileTree: workspace.handleInspectSharedFileTree,
+            onSyncSharedFileTree: workspace.handleSyncSharedFileTree,
+          }
+        : {}),
+      ...(workspace.recycleBinSupported
+        ? {
+            recycleBin: {
+              files: workspace.recycleBinFiles,
+              loading: workspace.recycleBinLoading,
+              error: workspace.recycleBinError,
+              onRefresh: workspace.handleRefreshRecycleBin,
+              onRestore: workspace.handleRestoreRecycleFiles,
+              onDelete: workspace.handleDeleteRecycleFiles,
+              onClear: workspace.handleClearRecycleBin,
+            },
+          }
+        : {}),
     },
     activeFileId,
     closeActiveFile: () => {

@@ -184,6 +184,9 @@ public class OptApiDraft implements IOptApiInfo {
             return params;
         }
         JSONArray paramsJson = extProps.getJSONArray("params");
+        if (paramsJson == null || paramsJson.isEmpty()) {
+            return params;
+        }
         for (Object param : paramsJson) {
             if(param instanceof JSONObject apiParam) {
                 Object value = apiParam.get("defaultValue");

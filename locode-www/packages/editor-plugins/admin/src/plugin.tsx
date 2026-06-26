@@ -1,17 +1,8 @@
 import { defineEditorPlugin, type WorkbenchViewContribution } from '@shenbi/editor-plugin-api';
 import { ArrowLeft, LayoutGrid, UserRoundCog } from 'lucide-react';
 import { parseAdminHostInvokeRequest } from './admin-host';
-import {
-  createAdminHostAdapterRegistry,
-  type AdminHostAdapter,
-  type AdminHostRuntimeContext,
-} from './admin-host-adapter';
-import { createMockAdminHostAdapter } from './admin-mock-host';
+import { createAdminHostAdapterRegistry } from './admin-host-adapter';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
-import { AdminSidebarPanel } from './components/AdminSidebarPanel';
-import { AdminApplicationView } from './components/AdminApplicationView';
-import { AdminPersonalSettingsView } from './components/AdminPersonalSettingsView';
-import { AdminValidationRuleView } from './components/AdminValidationRuleView';
 import { AdminWorkbenchView } from './components/AdminWorkbenchView';
 import {
   ADMIN_DEFAULT_VIEW_ID,
@@ -21,6 +12,7 @@ import {
 import { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
 import type { AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
+import './styles/admin-block.css';
 
 const ADMIN_MY_APPLICATIONS_VIEW_ID = 'admin.myApplications';
 const ADMIN_PERSONAL_SETTINGS_VIEW_ID = 'admin.personalSettings';
@@ -32,75 +24,51 @@ function getAdminGroupActivityOrder(groupId: string, index: number): number {
   return index + 10;
 }
 
-const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules().map(
-  (pageModule, index) => {
-    const item = findAdminNavigationItem(pageModule.viewId);
-    return {
-      id: pageModule.viewId,
-      modeId: 'admin',
-      order: index + 10,
-      label: pageModule.label,
-      ...(item?.icon ? { icon: item.icon } : {}),
-      render: (context, tab) =>
-        pageModule.viewId === 'admin.resource.validationRule' ? (
-          <AdminValidationRuleView
-            viewId={pageModule.viewId}
-            pageModule={pageModule}
-            pluginContext={context}
-          />
-        ) : (
-          <AdminWorkbenchView viewId={pageModule.viewId} pluginContext={context} tab={tab} />
-        ),
-    };
-  },
-);
-
-const adminStandaloneViewContributions: WorkbenchViewContribution[] = [
-  {
-    id: ADMIN_MY_APPLICATIONS_VIEW_ID,
+function createAdminWorkbenchViewContribution(
+  pageModule: NonNullable<ReturnType<typeof getAdminPageModule>>,
+  order: number,
+  runtimeContext: CreateAdminPluginOptions['runtimeContext'],
+): WorkbenchViewContribution {
+  const item = findAdminNavigationItem(pageModule.viewId);
+  return {
+    id: pageModule.viewId,
     modeId: 'admin',
-    order: 1,
-    label: '我的应用',
-    icon: LayoutGrid,
-    render: (context) => {
-      const pageModule = getAdminPageModule(ADMIN_MY_APPLICATIONS_VIEW_ID);
-      return pageModule ? (
-        <AdminApplicationView
-          viewId={ADMIN_MY_APPLICATIONS_VIEW_ID}
-          pageModule={pageModule}
-          pluginContext={context}
-        />
-      ) : null;
-    },
-  },
-  {
-    id: ADMIN_PERSONAL_SETTINGS_VIEW_ID,
-    modeId: 'admin',
-    order: 100,
-    label: '个人设置',
-    icon: UserRoundCog,
-    render: (context) => {
-      const pageModule = getAdminPageModule(ADMIN_PERSONAL_SETTINGS_VIEW_ID);
-      return pageModule ? (
-        <AdminPersonalSettingsView
-          viewId={ADMIN_PERSONAL_SETTINGS_VIEW_ID}
-          pageModule={pageModule}
-          pluginContext={context}
-        />
-      ) : null;
-    },
-  },
-];
+    order,
+    label: pageModule.label,
+    ...(item?.icon ? { icon: item.icon } : {}),
+    render: (context) => (
+      <AdminWorkbenchView
+        viewId={pageModule.viewId}
+        pluginContext={context}
+        runtimeContext={runtimeContext}
+      />
+    ),
+  };
+}
 
 export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
   const runtimeContext = options.runtimeContext ?? {};
   const hostAdapterRegistry = createAdminHostAdapterRegistry({
     runtimeContext,
-    adapters: [
-      ...(options.hostAdapters ?? []),
-      ...(options.useMockHostAdapter === false ? [] : [createMockAdminHostAdapter()]),
-    ],
+    adapters: options.hostAdapters ?? [],
   });
+  const adminViewContributions: WorkbenchViewContribution[] = [
+    getAdminPageModule(ADMIN_MY_APPLICATIONS_VIEW_ID),
+    getAdminPageModule(ADMIN_PERSONAL_SETTINGS_VIEW_ID),
+  ]
+    .filter((pageModule): pageModule is NonNullable<typeof pageModule> => Boolean(pageModule))
+    .map((pageModule) =>
+      createAdminWorkbenchViewContribution(
+        pageModule,
+        pageModule.viewId === ADMIN_MY_APPLICATIONS_VIEW_ID ? 1 : 100,
+        runtimeContext,
+      ),
+    )
+    .concat(
+      listAdminPageModules().map((pageModule, index) =>
+        createAdminWorkbenchViewContribution(pageModule, index + 10, runtimeContext),
+      ),
+    );
 
   return defineEditorPlugin({
     id: 'admin',
@@ -143,10 +111,10 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
           label: group.label,
           icon: group.icon,
           section: 'main' as const,
+          relatedViewIds: group.items.map((item) => item.id),
           target: {
             type: 'workbenchMode' as const,
             modeId: 'admin',
-            panelId: 'admin',
             viewId: group.items[0]?.id ?? ADMIN_DEFAULT_VIEW_ID,
             label: group.items[0]?.label ?? group.label,
           },
@@ -179,18 +147,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
           },
         },
       ],
-      primaryPanels: [
-        {
-          id: 'admin',
-          modeId: 'admin',
-          label: '后台管理',
-          allowOverflow: false,
-          render: (context) => (
-            <AdminSidebarPanel context={context} runtimeContext={runtimeContext} />
-          ),
-        },
-      ],
-      workbenchViews: [...adminStandaloneViewContributions, ...adminViewContributions],
+      workbenchViews: adminViewContributions,
       commands: [
         {
           id: 'admin.openView',
@@ -221,7 +178,6 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             const adminViewId = pageModule.viewId as AdminViewId;
             return context.commands?.execute('workbench.enterMode', {
               modeId: 'admin',
-              panelId: 'admin',
               viewId: adminViewId,
               label: pageModule.label,
             });

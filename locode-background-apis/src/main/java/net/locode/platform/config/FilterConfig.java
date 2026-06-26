@@ -1,9 +1,12 @@
 package net.locode.platform.config;
 
+import net.locode.platform.framework.filter.CsrfFilter;
 import net.locode.platform.framework.filter.RateLimitFilter;
 import net.locode.platform.framework.filter.SecurityHeadersFilter;
 import net.locode.platform.framework.filter.XssFilter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +17,7 @@ import org.springframework.web.filter.FormContentFilter;
  * 过滤器配置类
  * <p>
  * 注册顺序（Filter 执行顺序由 order 决定）：
+ * 0. CsrfFilter             — CSRF 来源校验（最先执行，最早拦截非法跨站请求）
  * 1. SecurityHeadersFilter  — 添加安全响应头
  * 2. XssFilter              — XSS 防护
  * 3. RateLimitFilter         — 请求速率限制
@@ -29,7 +33,25 @@ public class FilterConfig {
     private ApplicationProperties applicationProperties;
 
     @Autowired
-    private StringRedisTemplate stringRedisTemplate;
+    @Qualifier("cacheRedisTemplate")
+    private StringRedisTemplate cacheRedisTemplate;
+
+    /**
+     * CSRF 来源校验过滤器（仅当 framework.csrf.enabled=true 时注册）
+     * 合法来源白名单复用 cors.allowed-origins
+     */
+    @Bean
+    @ConditionalOnProperty(name = "framework.csrf.enabled", havingValue = "true", matchIfMissing = true)
+    public FilterRegistrationBean<CsrfFilter> csrfFilter() {
+        ApplicationProperties.CsrfConfig csrfConfig = applicationProperties.getCsrf();
+        ApplicationProperties.CorsConfig corsConfig = applicationProperties.getCors();
+        FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>();
+        bean.setFilter(new CsrfFilter(corsConfig.getAllowedOrigins(), csrfConfig.getExcludePaths()));
+        bean.addUrlPatterns("/*");
+        bean.setOrder(0);
+        bean.setAsyncSupported(true);
+        return bean;
+    }
 
     /**
      * 安全响应头过滤器
@@ -45,13 +67,14 @@ public class FilterConfig {
     }
 
     /**
-     * XSS 防护过滤器
+     * XSS 防护过滤器（仅当 framework.xss.enabled=true 时注册）
      */
     @Bean
+    @ConditionalOnProperty(name = "framework.xss.enabled", havingValue = "true", matchIfMissing = true)
     public FilterRegistrationBean<XssFilter> xssFilter() {
         ApplicationProperties.XssConfig xssConfig = applicationProperties.getXss();
         FilterRegistrationBean<XssFilter> bean = new FilterRegistrationBean<>();
-        bean.setFilter(new XssFilter(xssConfig.isEnabled(), xssConfig.getExcludePaths()));
+        bean.setFilter(new XssFilter(xssConfig.getExcludePaths()));
         bean.addUrlPatterns("/*");
         bean.setOrder(2);
         bean.setAsyncSupported(true);
@@ -59,14 +82,15 @@ public class FilterConfig {
     }
 
     /**
-     * 请求速率限制过滤器
+     * 请求速率限制过滤器（仅当 framework.rate-limit.enabled=true 时注册）
      */
     @Bean
+    @ConditionalOnProperty(name = "framework.rate-limit.enabled", havingValue = "true", matchIfMissing = true)
     public FilterRegistrationBean<RateLimitFilter> rateLimitFilter() {
         ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
         FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>();
-        bean.setFilter(new RateLimitFilter(rlConfig.isEnabled(), rlConfig.getDefaultLimit(),
-                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), stringRedisTemplate));
+        bean.setFilter(new RateLimitFilter(rlConfig.getDefaultLimit(),
+                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), cacheRedisTemplate));
         bean.addUrlPatterns("/*");
         bean.setOrder(3);
         bean.setAsyncSupported(true);

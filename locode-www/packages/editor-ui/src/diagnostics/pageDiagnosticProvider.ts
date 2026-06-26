@@ -13,6 +13,7 @@ import type {
 } from '@shenbi/schema';
 import {
   ACTION_CONTRACTS,
+  builtinContracts,
   collectContextSchemaTypeMismatches,
   createAnyContextSchema,
   createArrayContextSchema,
@@ -23,6 +24,7 @@ import {
   inferContextValueSchemaFromValue,
   isExpressionString,
   mergeContextValueSchema,
+  mobileBuiltinContracts,
   resolveContextSchemaWithRefs,
   resolveContextSchemaPath,
 } from '@shenbi/schema';
@@ -1724,9 +1726,11 @@ function walkSchemaNodes(
 export async function collectPageSchemaDiagnostics(
   context: DiagnosticProviderContext,
 ): Promise<EditorDiagnostic[]> {
-  if (context.file.type !== 'page' || !isPageSchema(context.content)) {
+  const isPageSchemaFile = context.file.type === 'page' || context.file.type === 'mobile';
+  if (!isPageSchemaFile || !isPageSchema(context.content)) {
     return [];
   }
+  const isMobileFile = context.file.type === 'mobile';
 
   const rawSchema = context.content;
   const page = buildPageLabel(rawSchema, context);
@@ -1756,7 +1760,7 @@ export async function collectPageSchemaDiagnostics(
     );
   }
 
-  for (const lifecycleName of ['onLoad', 'onMount', 'onUnmount'] as const) {
+  for (const lifecycleName of ['onLoad', 'onMount', 'onShow', 'onUnmount'] as const) {
     if (schema.lifecycleMeta?.[lifecycleName]?.enabled === false) {
       continue;
     }
@@ -1961,6 +1965,7 @@ export async function collectPageSchemaDiagnostics(
   for (const diagnostic of collectComponentBindingDiagnostics(
     schema,
     context.componentBindingRules ?? [],
+    isMobileFile ? mobileBuiltinContracts : builtinContracts,
   )) {
     addDiagnostic(
       diagnostics,
@@ -1994,6 +1999,6 @@ export async function collectPageSchemaDiagnostics(
 export const pageSchemaDiagnosticProvider: DiagnosticProviderContribution = {
   id: PAGE_SCHEMA_DIAGNOSTIC_PROVIDER_ID,
   order: 10,
-  fileTypes: ['page'],
+  fileTypes: ['page', 'mobile'],
   provide: (context) => collectPageSchemaDiagnostics(context),
 };

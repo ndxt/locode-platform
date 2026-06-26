@@ -1,46 +1,72 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {booleanProp, fileProp, mapTableProp, numberProp, propEntry, textProp, typedValueSetter} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  booleanProp,
+  fileProp,
+  mapTableProp,
+  numberProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+} from '../props';
 
 export const excelInProps: ContractProps = [
-  propEntry('excelFile', fileProp('excel文件', {
-    required: true,
-    setter: typedValueSetter({
-      valueKinds: ['fileId', 'filePath', 'variable'],
+  propEntry(
+    'excelFile',
+    fileProp('excel文件', {
+      required: true,
+      setter: {
+        type: 'file',
+        valueKinds: ['fileId', 'filePath', 'variable'],
+      },
     }),
-  })),
-  propEntry('sheet', textProp('sheetName （文字）或者 sheetIndex（数字）', {
-    default: '0',
-    required: true,
-    setter: typedValueSetter({
-      valueKinds: ['constant', 'variable'],
+  ),
+  propEntry(
+    'sheet',
+    textProp('sheetName （文字）或者 sheetIndex（数字）', {
+      default: '0',
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'variable'],
+      }),
     }),
-  })),
+  ),
   propEntry('beginRow', numberProp('开始行', { default: 0 })),
   propEntry('endRow', numberProp('结束行', { default: -1 })),
   propEntry('headerInRow', booleanProp('true | false 标题是否在行头', { default: false })),
-  propEntry('headerRow', numberProp('标题行 headerInRow = true', {
-    default: 0,
-    dependsOn: { field: 'headerInRow', op: 'truthy' },
-  })),
-  propEntry('beginColumn', numberProp('开始列 headerInRow = true', {
-    default: 0,
-    dependsOn: { field: 'headerInRow', op: 'truthy' },
-  })),
-  propEntry('endColumn', numberProp('结束列 headerInRow = true', {
-    default: -1,
-    dependsOn: { field: 'headerInRow', op: 'truthy' },
-  })),
+  propEntry(
+    'headerRow',
+    numberProp('标题行 headerInRow = true', {
+      default: 0,
+      dependsOn: { field: 'headerInRow', op: 'truthy' },
+    }),
+  ),
+  propEntry(
+    'beginColumn',
+    numberProp('开始列 headerInRow = true', {
+      default: 0,
+      dependsOn: { field: 'headerInRow', op: 'truthy' },
+    }),
+  ),
+  propEntry(
+    'endColumn',
+    numberProp('结束列 headerInRow = true', {
+      default: -1,
+      dependsOn: { field: 'headerInRow', op: 'truthy' },
+    }),
+  ),
   propEntry(
     'columnFieldMap',
-    mapTableProp('列字段映射',
-      '列名 AA', '属性名',{
+    mapTableProp('列字段映射', '列名 AA', '属性名', {
       dependsOn: { field: 'headerInRow', op: 'falsy' },
-    })),
+    }),
+  ),
   propEntry(
     'mergedCellUserUpper',
     booleanProp('true | false true 合并单元格使用上一行的值， false 为null', {
-      default: false, required: true, }),
+      default: false,
+      required: true,
+    }),
   ),
 ];
 

@@ -27,7 +27,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 
@@ -56,7 +58,7 @@ public class ExcelExportOperation implements BizOperation {
      * sheetName : "sheetName （文字）或者 sheetIndex（数字） optType = template | append，默认Sheet1",
      * asTemplate : "true | false 被最加的文件 excelFile 是否作为模版 optType = append",
      * beginRow : "开始行 optType = template 或者 optType = append && asTemplate = true",
-     * columnFieldMap : { // optType = blank | append | template"
+     * columnFieldMap : { // optType = blank | append | template" 当optType = blank时columnFieldMap可以为空，默认导出所有属性
      *    "__type__": "list-as-map",
      *    "value": [
      *     {  key: "列：列名、 AA 或者 列序号 27; optType = blank key为title标题名"，
@@ -78,9 +80,18 @@ public class ExcelExportOperation implements BizOperation {
         if (writeData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
+        List<Map<String, Object>> dataAsList = DataSetOptUtil.objectToDataList(writeData);
         /* optType（生成方式） ： blank, append, template, jxls；*/
         String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "blank");
         Map<String, String> columnFieldMap = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "columnFieldMap");
+        if(optType.equals("blank") && (columnFieldMap == null || columnFieldMap.isEmpty())){
+            columnFieldMap = new LinkedHashMap<>();
+            for(Map<String, Object> entry : dataAsList){
+                for (String key : entry.keySet()){
+                    columnFieldMap.put(key, key);
+                }
+            }
+        }
         if(!"jxls".equals(optType) && (columnFieldMap == null || columnFieldMap.isEmpty())){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -106,7 +117,6 @@ public class ExcelExportOperation implements BizOperation {
                 }
 
                 boolean asTemplate = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"asTemplate",false);
-                List<Map<String, Object>> dataAsList = DataSetOptUtil.objectToDataList(writeData);
                 if (asTemplate) {
                     //从第几行开始插入
                     int beginRow = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "beginRow",  0);
@@ -138,13 +148,7 @@ public class ExcelExportOperation implements BizOperation {
         if (StringUtils.isBlank(fileName)) {
             fileName = DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyyyMMDD_HHmm");
         }
-        if (transToPdf) {
-            if (!fileName.endsWith(".pdf")) {
-                fileName = (fileName.endsWith(".xlsx") ? fileName.substring(0, fileName.length() - 5) : fileName) + ".pdf";
-            }
-        } else {
-            fileName = fileName.endsWith(".xlsx") ? fileName : fileName + ".xlsx";
-        }
+        fileName = normalizeExportFileName(fileName, transToPdf);
 
         //根据模板生成
         if (StringUtils.equalsAny(optType, "jxls", "template")) {
@@ -157,7 +161,7 @@ public class ExcelExportOperation implements BizOperation {
             ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
             try (InputStream inputStream = fileDataSet.getFileInputStream()) {
                 if ("jxls".equals(optType)) {
-                    ExcelReportUtil.exportExcel(inputStream, byteArrayOutputStream, DataSetOptUtil.fetchFirstRow(writeData));
+                    ExcelReportUtil.exportExcel(inputStream, byteArrayOutputStream, dataAsList.get(0));
                 } else {
                     //从第几行开始插入
                     int beginRow = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "beginRow",  0);
@@ -170,7 +174,7 @@ public class ExcelExportOperation implements BizOperation {
                                 messageSource.getMessage("dde.604.data_source_not_found2", new String[]{sheetName}, dataOptContext.getLocale()));
                     }
                     Map<Integer, String> mapInfo = ExcelImportUtil.mapColumnIndex(columnFieldMap);
-                    ExcelExportUtil.saveObjectsToExcelSheet(sheet, DataSetOptUtil.objectToDataList(writeData),
+                    ExcelExportUtil.saveObjectsToExcelSheet(sheet, dataAsList,
                             mapInfo, beginRow, true, mergeColCell);
 
                     xssfWorkbook.write(byteArrayOutputStream);
@@ -186,13 +190,37 @@ public class ExcelExportOperation implements BizOperation {
             return BizOptUtil.createResponseSuccessData(1);
         }
         //获取表达式信息
+        assert columnFieldMap != null;
         String[] titles = columnFieldMap.keySet().toArray(new String[0]);
         String[] fields = columnFieldMap.values().toArray(new String[0]);
-        InputStream inputStream = ExcelExportUtil.generateExcelStream(sheetName, DataSetOptUtil.objectToDataList(writeData), titles, fields);
+        InputStream inputStream = ExcelExportUtil.generateExcelStream(sheetName, dataAsList, titles, fields);
         FileDataSet objectToDataSet = transToPdf ? new FileDataSet(fileName,
                 -1, excel2pdf(inputStream)) : new FileDataSet(fileName, inputStream.available(), inputStream);
         bizModel.putDataSet(bizOptNode.getId(), objectToDataSet.getData());
         return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private static String normalizeExportFileName(String fileName, boolean transToPdf) {
+        String lowerFileName = fileName.toLowerCase(Locale.ROOT);
+        if (transToPdf) {
+            if (lowerFileName.endsWith(".pdf")) {
+                return fileName;
+            }
+            if (lowerFileName.endsWith(".xlsx")) {
+                return fileName.substring(0, fileName.length() - 5) + ".pdf";
+            }
+            if (lowerFileName.endsWith(".xls")) {
+                return fileName.substring(0, fileName.length() - 4) + ".pdf";
+            }
+            return fileName + ".pdf";
+        }
+        if (lowerFileName.endsWith(".xlsx")) {
+            return fileName;
+        }
+        if (lowerFileName.endsWith(".xls")) {
+            return fileName.substring(0, fileName.length() - 4) + ".xlsx";
+        }
+        return fileName + ".xlsx";
     }
 
     private OutputStream excel2pdf(InputStream in) {

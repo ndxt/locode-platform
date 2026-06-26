@@ -22,6 +22,7 @@ import {
   antdIconNameOptions,
   contractPropsToRecord,
   getContractPropEntries,
+  isContractEnumOptionVisible,
   isContractPropVisible,
 } from '@shenbi/schema';
 import type {
@@ -33,6 +34,7 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableCategory, VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
+import { formatCode, MonacoDialog } from '@shenbi/monaco-tools';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -42,6 +44,10 @@ import {
   CircleHelp,
   Code,
   Columns3,
+  Download,
+  Eye,
+  FileText,
+  FolderOpen,
   Link2,
   MessageSquare,
   MousePointer2,
@@ -52,6 +58,7 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -90,6 +97,7 @@ function SetterHelpTooltip({
       <span
         tabIndex={0}
         aria-describedby={position ? tooltipId : undefined}
+        title={typeof description === 'string' ? description : undefined}
         onFocus={(event) => showTooltip(event.currentTarget)}
         onBlur={() => setPosition(null)}
         onMouseEnter={(event) => showTooltip(event.currentTarget)}
@@ -382,7 +390,14 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
   return raw;
 }
 
-type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea' | 'enumList';
+type PropControlType =
+  | 'input'
+  | 'select'
+  | 'number'
+  | 'checkbox'
+  | 'textarea'
+  | 'enumList'
+  | 'code';
 type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
 type EnumPrimitiveValue = string | number | boolean;
@@ -455,7 +470,9 @@ function getContractStylePropEntries(contract: ComponentContract | undefined): P
     ({ key }) =>
       key === 'className' || key === 'rootClassName' || key === 'classNames' || key === 'styles',
   );
-  const isVisualRuntimeComponent = Boolean(contract.runtimeType?.startsWith('antd.'));
+  const runtimeType = contract.runtimeType ?? '';
+  const isVisualRuntimeComponent =
+    runtimeType.startsWith('antd.') || runtimeType.startsWith('antdMobile.');
 
   if (!hasSemanticStyleProp && !isVisualRuntimeComponent) {
     return [];
@@ -604,6 +621,66 @@ function areEnumValuesEqual(left: unknown, right: unknown): boolean {
   return false;
 }
 
+function normalizeStaticSelectOptions(
+  t: ReturnType<typeof useTranslation>['t'],
+  labelKey: string,
+  options: ContractProp['enum'] | undefined,
+  visibilityContext?: ContractPropVisibilityContext | undefined,
+  domValueFormatter: (value: EnumPrimitiveValue) => string = encodeEnumDomValue,
+  translateLabel = true,
+): SelectOption[] {
+  return Array.isArray(options)
+    ? options.flatMap((item) => {
+        if (isContractEnumOption(item)) {
+          if (visibilityContext && !isContractEnumOptionVisible(item, visibilityContext)) {
+            return [];
+          }
+          const rawValue = item.value;
+          const fallbackLabel = item.label ?? String(rawValue);
+          return [
+            {
+              domValue: domValueFormatter(rawValue),
+              rawValue,
+              label: translateLabel
+                ? t(`propEnumLabels.${labelKey}.${String(rawValue)}`, fallbackLabel)
+                : fallbackLabel,
+              ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
+              ...(item.disabled === true ? { disabled: true } : {}),
+            },
+          ];
+        }
+        if (isEnumPrimitiveValue(item)) {
+          return [
+            {
+              domValue: domValueFormatter(item),
+              rawValue: item,
+              label: translateLabel
+                ? t(`propEnumLabels.${labelKey}.${String(item)}`, String(item))
+                : String(item),
+            },
+          ];
+        }
+        return [];
+      })
+    : [];
+}
+
+function isHiddenStaticEnumValue(
+  value: unknown,
+  options: ContractProp['enum'] | undefined,
+  visibilityContext?: ContractPropVisibilityContext | undefined,
+): boolean {
+  if (!visibilityContext || !isEnumPrimitiveValue(value) || !Array.isArray(options)) {
+    return false;
+  }
+  return options.some(
+    (item) =>
+      isContractEnumOption(item) &&
+      areEnumValuesEqual(item.value, value) &&
+      !isContractEnumOptionVisible(item, visibilityContext),
+  );
+}
+
 function normalizeSetterConfig(contractProp: ContractProp): ContractPropSetterConfig | undefined {
   if (!contractProp.setter) {
     return undefined;
@@ -674,6 +751,9 @@ function resolvePropControlType(
   currentValue: unknown,
 ): PropControlType {
   const setter = normalizeSetterConfig(contractProp);
+  if (setter?.type === 'code') {
+    return 'code';
+  }
   if (shouldUseExpressionEditor(contractProp, currentValue)) {
     return 'input';
   }
@@ -972,6 +1052,34 @@ function buildHiddenResetPatch(
   return patch;
 }
 
+function buildHiddenEnumOptionResetPatch(
+  entries: PropEntry[],
+  node: SchemaNode,
+  visibilityContext: ContractPropVisibilityContext,
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const [propName, propMeta] of entries) {
+    if (!isContractPropVisible(propMeta, visibilityContext)) {
+      continue;
+    }
+    const current = getNodePropExplicitValue(node, propName);
+    if (
+      !current.exists ||
+      !isHiddenStaticEnumValue(current.value, propMeta.enum, visibilityContext)
+    ) {
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(propMeta, 'default')) {
+      if (!isSameValue(current.value, propMeta.default)) {
+        patch[propName] = propMeta.default;
+      }
+      continue;
+    }
+    patch[propName] = undefined;
+  }
+  return patch;
+}
+
 function formatFormItemName(value: unknown): string {
   if (typeof value === 'string') {
     return value;
@@ -1153,11 +1261,20 @@ function PropsSetter({
     if (!selectedNode || !onPatchProps) {
       return;
     }
-    const resetPatch = buildHiddenResetPatch(
+    const hiddenFieldResetPatch = buildHiddenResetPatch(
       orderedPropEntries,
       selectedNode,
       propVisibilityContext,
     );
+    const hiddenEnumOptionResetPatch = buildHiddenEnumOptionResetPatch(
+      orderedPropEntries,
+      selectedNode,
+      propVisibilityContext,
+    );
+    const resetPatch = {
+      ...hiddenFieldResetPatch,
+      ...hiddenEnumOptionResetPatch,
+    };
     if (Object.keys(resetPatch).length > 0) {
       onPatchProps(resetPatch);
     }
@@ -1662,6 +1779,15 @@ function PropsGroup({
   );
   const parentProps = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
   const documentValues = schema ? (schema as unknown as Record<string, unknown>) : undefined;
+  const enumVisibilityContext = useMemo<ContractPropVisibilityContext>(
+    () => ({
+      props: parentProps,
+      propsMeta: propsRecord,
+      defaultScope: 'props',
+      ...(documentValues ? { document: documentValues } : {}),
+    }),
+    [documentValues, parentProps, propsRecord],
+  );
   const inlineBooleanEntries =
     selectedNode.component === 'Button' && groupKey === 'appearance'
       ? entries.filter(([propName, propMeta]) => {
@@ -1693,6 +1819,7 @@ function PropsGroup({
         fieldErrors={fieldErrors}
         onChangeDraft={onChangeDraft}
         onCommit={onCommit}
+        enumVisibilityContext={enumVisibilityContext}
       />
     );
   }
@@ -1884,6 +2011,7 @@ function PropsGroup({
                   propsMeta={propsRecord}
                   {...(documentValues ? { documentValues } : {})}
                   variableOptions={variableOptions}
+                  pluginContext={pluginContext}
                   canReset={canReset}
                   hideCompactObjectToggle={hiddenCompactObjectToggleKeys?.has(propName) === true}
                   unwrapCompactObjectWrapper={shouldUnwrapStructuredWrapper}
@@ -1938,6 +2066,8 @@ function PropsGroup({
                 isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
                 controlType={controlType}
                 {...(setterConfig ? { setterConfig } : {})}
+                enumVisibilityContext={enumVisibilityContext}
+                propValues={parentProps}
                 {...(pluginContext ? { pluginContext } : {})}
                 canReset={canReset}
                 readOnly={Boolean(setterConfig?.readOnly)}
@@ -1989,7 +2119,7 @@ function ButtonInlineBooleanFields({
         return (
           <div key={propName} className="flex min-w-0 flex-col gap-1">
             <div
-              title={propMeta.description ? undefined : propName}
+              title={propName}
               className={`flex min-w-0 items-center gap-1 text-[10px] leading-4 ${
                 error ? 'text-red-500' : 'text-text-secondary'
               }`}
@@ -2049,7 +2179,7 @@ function ButtonColorField({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div
-        title={propMeta.description ? undefined : label}
+        title={label}
         className={`flex min-w-0 items-center gap-1 text-[10.5px] leading-4 ${
           error ? 'text-red-500' : 'text-text-secondary'
         }`}
@@ -2121,33 +2251,9 @@ function getVisualEnumOptions(
   t: ReturnType<typeof useTranslation>['t'],
   propName: string,
   propMeta: ContractProp,
+  visibilityContext?: ContractPropVisibilityContext,
 ): SelectOption[] {
-  return Array.isArray(propMeta.enum)
-    ? propMeta.enum.flatMap((item) => {
-        if (isContractEnumOption(item)) {
-          const rawValue = item.value;
-          const fallbackLabel = item.label ?? String(rawValue);
-          return [
-            {
-              domValue: encodeEnumDomValue(rawValue),
-              rawValue,
-              label: t(`propEnumLabels.${propName}.${String(rawValue)}`, fallbackLabel),
-              ...(item.disabled === true ? { disabled: true } : {}),
-            },
-          ];
-        }
-        if (isEnumPrimitiveValue(item)) {
-          return [
-            {
-              domValue: encodeEnumDomValue(item),
-              rawValue: item,
-              label: t(`propEnumLabels.${propName}.${String(item)}`, String(item)),
-            },
-          ];
-        }
-        return [];
-      })
-    : [];
+  return normalizeStaticSelectOptions(t, propName, propMeta.enum, visibilityContext);
 }
 
 function TableVisualFieldLabel({
@@ -2161,7 +2267,7 @@ function TableVisualFieldLabel({
   const displayLabel = getPropSearchLabel(t, propName);
   return (
     <span
-      title={propMeta.description ? undefined : propName}
+      title={propName}
       className="flex min-w-0 items-center gap-1 truncate text-[10.5px] leading-4 text-text-secondary"
     >
       <span className="truncate">{displayLabel}</span>
@@ -2182,6 +2288,7 @@ function TableVisualStyleField({
   drafts,
   errors,
   fieldErrors,
+  enumVisibilityContext,
   onChangeDraft,
   onCommit,
 }: {
@@ -2191,6 +2298,7 @@ function TableVisualStyleField({
   drafts: Record<string, string>;
   errors: Record<string, string | undefined>;
   fieldErrors?: Record<string, string | undefined> | undefined;
+  enumVisibilityContext?: ContractPropVisibilityContext | undefined;
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
 }) {
@@ -2214,6 +2322,7 @@ function TableVisualStyleField({
     const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
     return !shouldUseExpressionEditor(propMeta, currentValue);
   });
+  const propValues = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
 
   const renderFallbackField = ([propName, propMeta]: PropEntry) => {
     const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
@@ -2238,6 +2347,8 @@ function TableVisualStyleField({
           isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
           controlType={controlType}
           {...(setterConfig ? { setterConfig } : {})}
+          enumVisibilityContext={enumVisibilityContext}
+          propValues={propValues}
           canReset={canReset}
           readOnly={Boolean(setterConfig?.readOnly)}
           onReset={() => onCommit(propName, propMeta, propMeta.default)}
@@ -2290,7 +2401,7 @@ function TableVisualStyleField({
         <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
           {visibleSegmentedEntries.map(([propName, propMeta]) => {
             const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
-            const options = getVisualEnumOptions(t, propName, propMeta);
+            const options = getVisualEnumOptions(t, propName, propMeta, enumVisibilityContext);
             const error = errors[propName] ?? fieldErrors?.[propName];
             return (
               <div key={propName} className="flex min-w-0 flex-col gap-1">
@@ -2580,6 +2691,7 @@ function resolveTypedValueKinds(
       kind === 'constant' ||
       kind === 'template' ||
       kind === 'variable' ||
+      kind === 'variable-template' ||
       kind === 'json-string' ||
       kind === 'json-string-template' ||
       kind === 'list-as-map',
@@ -2609,6 +2721,13 @@ function resolveTypedValueKind(
   }
   if (isRecord(value) && value.__type__ === 'variable' && supportedKinds.includes('variable')) {
     return 'variable';
+  }
+  if (
+    isRecord(value) &&
+    value.__type__ === 'variable-template' &&
+    supportedKinds.includes('variable-template')
+  ) {
+    return 'variable-template';
   }
   if (
     isRecord(value) &&
@@ -2775,13 +2894,71 @@ function normalizeTypedValueVariableOptions(
   ];
 }
 
-type FileValueKind = 'variable' | 'fileId';
-
-function resolveFileValueKind(value: unknown): FileValueKind {
-  if (isRecord(value) && value.__type__ === 'variable') {
-    return 'variable';
+function getTypedValuePlaceholder(
+  kind: SupportedTypedValueKind,
+  fallback: string | undefined,
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  switch (kind) {
+    case 'template':
+      return t('typedValue.placeholders.template');
+    case 'variable':
+      return fallback ?? t('typedValue.variablePlaceholder');
+    case 'variable-template':
+      return t('typedValue.placeholders.variable-template');
+    case 'json-string':
+      return t('typedValue.placeholders.json-string');
+    case 'json-string-template':
+      return t('typedValue.placeholders.json-string-template');
+    default:
+      return fallback ?? '';
   }
-  return 'fileId';
+}
+
+type FileValueKind = Extract<ContractTypedValueKind, 'filePath' | 'fileId' | 'variable'>;
+
+const DEFAULT_FILE_VALUE_KINDS: FileValueKind[] = ['filePath', 'fileId', 'variable'];
+const PROJECT_FILE_COMMAND_IDS = {
+  loadLibrary: 'locode.projectFiles.loadLibrary',
+  listFolder: 'locode.projectFiles.listFolder',
+  upload: 'locode.projectFiles.upload',
+  downloadUrl: 'locode.projectFiles.downloadUrl',
+  previewUrl: 'locode.projectFiles.previewUrl',
+  detail: 'locode.projectFiles.detail',
+} as const;
+
+interface ParsedFileResourcePath {
+  libraryId: string;
+  folderPath: string;
+  fileName: string;
+}
+
+interface ProjectFileEntry {
+  id: string;
+  name: string;
+  kind: 'folder' | 'file';
+  fileId?: string;
+  folderId?: string;
+  raw: Record<string, unknown>;
+}
+
+function isFileValueKind(value: unknown): value is FileValueKind {
+  return value === 'filePath' || value === 'fileId' || value === 'variable';
+}
+
+function resolveFileValueKinds(setter: ContractPropSetterConfig | undefined): FileValueKind[] {
+  const kinds = setter?.valueKinds?.filter(isFileValueKind) ?? [];
+  return kinds.length > 0 ? kinds : DEFAULT_FILE_VALUE_KINDS;
+}
+
+function resolveFileValueKind(value: unknown, supportedKinds: FileValueKind[]): FileValueKind {
+  if (isRecord(value) && isFileValueKind(value.__type__) && supportedKinds.includes(value.__type__)) {
+    return value.__type__;
+  }
+  if (typeof value === 'string' && value.includes(':') && supportedKinds.includes('filePath')) {
+    return 'filePath';
+  }
+  return supportedKinds[0] ?? 'filePath';
 }
 
 function resolveFileValueRaw(value: unknown): string {
@@ -2801,11 +2978,175 @@ function buildFileValuePayload(kind: FileValueKind, rawValue: string) {
   };
 }
 
-function FileValueField({
+function normalizeFolderPath(value: string): string {
+  return value
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .join('/');
+}
+
+function joinFolderPath(parentPath: string, childName: string): string {
+  const normalizedParent = normalizeFolderPath(parentPath);
+  const normalizedChild = normalizeFolderPath(childName);
+  if (!normalizedParent) return normalizedChild;
+  if (!normalizedChild) return normalizedParent;
+  return `${normalizedParent}/${normalizedChild}`;
+}
+
+function parseFileResourcePath(value: string): ParsedFileResourcePath | undefined {
+  const source = value.trim();
+  const separatorIndex = source.indexOf(':');
+  if (separatorIndex <= 0) return undefined;
+  const libraryId = source.slice(0, separatorIndex).trim();
+  const relativePath = normalizeFolderPath(source.slice(separatorIndex + 1));
+  if (!libraryId || !relativePath) return undefined;
+  const lastSlashIndex = relativePath.lastIndexOf('/');
+  if (lastSlashIndex < 0) {
+    return { libraryId, folderPath: '', fileName: relativePath };
+  }
+  return {
+    libraryId,
+    folderPath: relativePath.slice(0, lastSlashIndex),
+    fileName: relativePath.slice(lastSlashIndex + 1),
+  };
+}
+
+function buildFileResourcePath(libraryId: string, folderPath: string, fileName: string): string {
+  const normalizedFolderPath = normalizeFolderPath(folderPath);
+  return `${libraryId}:${normalizedFolderPath ? `${normalizedFolderPath}/` : ''}${fileName}`;
+}
+
+function pickRecordString(record: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  }
+  return '';
+}
+
+function normalizeProjectFileEntry(value: unknown): ProjectFileEntry | undefined {
+  if (!isRecord(value)) return undefined;
+  const fileId = pickRecordString(value, ['fileId', 'id']);
+  const folderId = pickRecordString(value, ['folderId', 'id']);
+  const name = pickRecordString(value, ['fileName', 'folderName', 'name']);
+  const explicitKind = pickRecordString(value, ['kind', 'type']).toLowerCase();
+  const kind: 'folder' | 'file' =
+    explicitKind === 'folder' || explicitKind === 'directory' || (!fileId && Boolean(folderId))
+      ? 'folder'
+      : 'file';
+  const id = kind === 'folder' ? folderId : fileId;
+  if (!id || !name) return undefined;
+  return {
+    id,
+    name,
+    kind,
+    ...(fileId ? { fileId } : {}),
+    ...(folderId ? { folderId } : {}),
+    raw: value,
+  };
+}
+
+function normalizeProjectFileEntries(value: unknown): ProjectFileEntry[] {
+  const source = Array.isArray(value)
+    ? value
+    : isRecord(value)
+      ? [
+          ...(Array.isArray(value.folders) ? value.folders : []),
+          ...(Array.isArray(value.files) ? value.files : []),
+        ]
+      : [];
+  return source
+    .map(normalizeProjectFileEntry)
+    .filter((entry): entry is ProjectFileEntry => Boolean(entry))
+    .sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
+}
+
+async function executeProjectFileCommand(
+  pluginContext: PluginContext | undefined,
+  commandId: string,
+  payload?: unknown,
+): Promise<unknown> {
+  if (!pluginContext?.commands?.execute) {
+    throw new Error('当前环境不支持应用文件库命令');
+  }
+  return pluginContext.commands.execute(commandId, payload);
+}
+
+async function loadProjectFileLibrary(pluginContext: PluginContext | undefined) {
+  const library = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.loadLibrary);
+  const record = isRecord(library) ? library : {};
+  return {
+    libraryId: pickRecordString(record, ['libraryId', 'applicationId', 'id']),
+    folderId: pickRecordString(record, ['folderId', 'rootFolderId', 'id']),
+  };
+}
+
+async function listProjectFolder(
+  pluginContext: PluginContext | undefined,
+  folderId: string,
+): Promise<ProjectFileEntry[]> {
+  const result = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.listFolder, {
+    folderId,
+  });
+  return normalizeProjectFileEntries(result);
+}
+
+async function resolveProjectFolderId(
+  pluginContext: PluginContext | undefined,
+  rootFolderId: string,
+  folderPath: string,
+): Promise<string | undefined> {
+  let currentFolderId = rootFolderId;
+  const segments = normalizeFolderPath(folderPath).split('/').filter(Boolean);
+  for (const segment of segments) {
+    const items = await listProjectFolder(pluginContext, currentFolderId);
+    const folder = items.find((entry) => entry.kind === 'folder' && entry.name === segment);
+    if (!folder?.folderId) return undefined;
+    currentFolderId = folder.folderId;
+  }
+  return currentFolderId;
+}
+
+async function resolveFilePathEntry(
+  pluginContext: PluginContext | undefined,
+  filePath: string,
+): Promise<ProjectFileEntry | undefined> {
+  const parsed = parseFileResourcePath(filePath);
+  if (!parsed) return undefined;
+  const library = await loadProjectFileLibrary(pluginContext);
+  const rootFolderId = library.folderId || parsed.libraryId;
+  const folderId = await resolveProjectFolderId(pluginContext, rootFolderId, parsed.folderPath);
+  if (!folderId) return undefined;
+  const items = await listProjectFolder(pluginContext, folderId);
+  return items.find((entry) => entry.kind === 'file' && entry.name === parsed.fileName);
+}
+
+function resolveDisplayFileName(kind: FileValueKind, value: string): string {
+  if (!value.trim()) return '';
+  if (kind === 'filePath') {
+    return parseFileResourcePath(value)?.fileName ?? value.trim();
+  }
+  return value.trim();
+}
+
+function openExternalUrl(url: unknown) {
+  if (typeof url === 'string' && url.trim()) {
+    window.open(url.trim(), '_blank', 'noopener,noreferrer');
+  }
+}
+
+function FileResourceField({
   label,
   propKey,
   propMeta,
   value,
+  pluginContext,
   variableOptions,
   canReset,
   onReset,
@@ -2815,6 +3156,7 @@ function FileValueField({
   propKey: string;
   propMeta: ContractProp;
   value: unknown;
+  pluginContext?: PluginContext | undefined;
   variableOptions: VariableOption[] | undefined;
   canReset: boolean | undefined;
   onReset: (() => void) | undefined;
@@ -2825,8 +3167,180 @@ function FileValueField({
   const readOnly = Boolean(setter?.readOnly);
   const description = propMeta.description;
   const required = propMeta.required;
-  const currentKind = resolveFileValueKind(value);
+  const supportedKinds = useMemo(() => resolveFileValueKinds(setter), [setter]);
+  const currentKind = resolveFileValueKind(value, supportedKinds);
   const currentRawValue = resolveFileValueRaw(value);
+  const hasFileCommands = Boolean(pluginContext?.commands?.execute);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [browserLoading, setBrowserLoading] = useState(false);
+  const [browserError, setBrowserError] = useState('');
+  const [browserItems, setBrowserItems] = useState<ProjectFileEntry[]>([]);
+  const [browserLibraryId, setBrowserLibraryId] = useState('');
+  const [browserFolderPath, setBrowserFolderPath] = useState('');
+  const [browserTrail, setBrowserTrail] = useState<
+    Array<{ folderId: string; folderPath: string; name: string }>
+  >([]);
+  const [actionError, setActionError] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const fileName = resolveDisplayFileName(currentKind, currentRawValue);
+  const resourceLabel = setter?.resourceLabel ?? '文件';
+  const canUseFileActions = hasFileCommands && currentKind !== 'variable' && !readOnly;
+  const canOpenFile = hasFileCommands && currentKind !== 'variable' && Boolean(currentRawValue.trim());
+
+  const commitKind = (nextKind: FileValueKind) => {
+    onCommit(buildFileValuePayload(nextKind, currentRawValue));
+  };
+
+  const commitRawValue = (nextRawValue: string) => {
+    onCommit(buildFileValuePayload(currentKind, nextRawValue));
+  };
+
+  const loadBrowserFolder = async (
+    libraryId: string,
+    folderId: string,
+    folderPath: string,
+    trail: Array<{ folderId: string; folderPath: string; name: string }>,
+  ) => {
+    setBrowserLoading(true);
+    setBrowserError('');
+    try {
+      const items = await listProjectFolder(pluginContext, folderId);
+      setBrowserLibraryId(libraryId);
+      setBrowserFolderPath(folderPath);
+      setBrowserTrail(trail);
+      setBrowserItems(items);
+    } catch (error) {
+      setBrowserError(error instanceof Error ? error.message : '读取文件夹失败');
+    } finally {
+      setBrowserLoading(false);
+    }
+  };
+
+  const openBrowser = async () => {
+    setBrowserOpen(true);
+    setBrowserLoading(true);
+    setBrowserError('');
+    try {
+      const library = await loadProjectFileLibrary(pluginContext);
+      const libraryId = library.libraryId;
+      const folderId = library.folderId || libraryId;
+      if (!libraryId || !folderId) {
+        throw new Error('未找到当前应用文件库');
+      }
+      await loadBrowserFolder(libraryId, folderId, '', [
+        { folderId, folderPath: '', name: libraryId },
+      ]);
+    } catch (error) {
+      setBrowserError(error instanceof Error ? error.message : '读取应用文件库失败');
+      setBrowserLoading(false);
+    }
+  };
+
+  const selectBrowserFile = (entry: ProjectFileEntry) => {
+    const nextFileId = entry.fileId ?? entry.id;
+    const nextValue =
+      supportedKinds.includes('filePath') && browserLibraryId
+        ? buildFileResourcePath(browserLibraryId, browserFolderPath, entry.name)
+        : nextFileId;
+    const nextKind = supportedKinds.includes('filePath') && browserLibraryId ? 'filePath' : 'fileId';
+    onCommit(buildFileValuePayload(nextKind, nextValue));
+    setBrowserOpen(false);
+    setActionError('');
+  };
+
+  const resolveCurrentFileId = async () => {
+    if (currentKind === 'fileId') return currentRawValue.trim();
+    if (currentKind === 'filePath') {
+      const entry = await resolveFilePathEntry(pluginContext, currentRawValue);
+      return entry?.fileId ?? entry?.id ?? '';
+    }
+    return '';
+  };
+
+  const handleDownload = async () => {
+    setActionBusy(true);
+    setActionError('');
+    try {
+      const fileId = await resolveCurrentFileId();
+      if (!fileId) throw new Error('未找到可下载文件');
+      const url = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.downloadUrl, {
+        fileId,
+        id: fileId,
+        kind: 'file',
+      });
+      openExternalUrl(url);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '下载失败');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handlePreview = async () => {
+    setActionBusy(true);
+    setActionError('');
+    try {
+      const fileId = await resolveCurrentFileId();
+      if (!fileId) throw new Error('未找到可预览文件');
+      const url = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.previewUrl, {
+        fileId,
+        id: fileId,
+      });
+      openExternalUrl(url);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '预览失败，可尝试下载查看');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setActionBusy(true);
+    setActionError('');
+    try {
+      const library = await loadProjectFileLibrary(pluginContext);
+      const parsedCurrentPath =
+        currentKind === 'filePath' ? parseFileResourcePath(currentRawValue) : undefined;
+      const libraryId = parsedCurrentPath?.libraryId || library.libraryId;
+      const targetFolderPath = normalizeFolderPath(
+        parsedCurrentPath?.folderPath || setter?.defaultFolderPath || '',
+      );
+      const result = await executeProjectFileCommand(pluginContext, PROJECT_FILE_COMMAND_IDS.upload, {
+        file,
+        libraryId,
+        applicationId: libraryId,
+        folderPath: targetFolderPath,
+        fileName: file.name,
+      });
+      const resultRecord = isRecord(result) ? result : {};
+      const resultFileId = pickRecordString(resultRecord, ['fileId', 'id']);
+      const resultFileName = pickRecordString(resultRecord, ['fileName', 'name']) || file.name;
+      const resultLibraryId =
+        pickRecordString(resultRecord, ['libraryId', 'applicationId']) || libraryId;
+      const resultFolderPath =
+        pickRecordString(resultRecord, ['folderPath', 'path']) || targetFolderPath;
+      if (supportedKinds.includes('filePath') && resultLibraryId) {
+        onCommit(
+          buildFileValuePayload(
+            'filePath',
+            buildFileResourcePath(resultLibraryId, resultFolderPath, resultFileName),
+          ),
+        );
+      } else if (resultFileId) {
+        onCommit(buildFileValuePayload('fileId', resultFileId));
+      } else {
+        throw new Error('上传成功但未返回文件标识');
+      }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '上传失败');
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
@@ -2856,25 +3370,105 @@ function FileValueField({
           value={currentKind}
           disabled={readOnly}
           onChange={(event) => {
-            onCommit(buildFileValuePayload(event.target.value as FileValueKind, currentRawValue));
+            commitKind(event.target.value as FileValueKind);
           }}
           className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
         >
-          <option value="fileId">fileId</option>
-          <option value="variable">variable</option>
+          {supportedKinds.map((kind) => (
+            <option key={kind} value={kind}>
+              {kind}
+            </option>
+          ))}
         </select>
       </div>
 
-      {currentKind === 'fileId' ? (
-        <input
-          aria-label={propKey}
-          value={currentRawValue}
-          readOnly={readOnly}
-          placeholder={setter?.placeholder ?? '文件ID'}
-          onChange={(event) => onCommit(buildFileValuePayload('fileId', event.target.value))}
-          onBlur={(event) => onCommit(buildFileValuePayload('fileId', event.target.value))}
-          className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
-        />
+      {currentKind === 'fileId' || currentKind === 'filePath' ? (
+        <div className="flex flex-col gap-2">
+          <div className="rounded border border-border-ide bg-bg-sidebar p-2">
+            <div className="flex items-start gap-2">
+              <FileText size={16} className="mt-0.5 text-primary" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[12px] text-text-primary">
+                  {fileName || `未选择${resourceLabel}`}
+                </div>
+                <div className="mt-1 break-all text-[10px] text-text-secondary">
+                  {currentRawValue || setter?.placeholder || '应用ID:目录/文件名'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <input
+            aria-label={propKey}
+            value={currentRawValue}
+            readOnly={readOnly}
+            placeholder={setter?.placeholder ?? (currentKind === 'filePath' ? '应用ID:目录/文件名' : '文件ID')}
+            onChange={(event) => commitRawValue(event.target.value)}
+            onBlur={(event) => commitRawValue(event.target.value)}
+            className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+          />
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!canUseFileActions || actionBusy}
+              onClick={openBrowser}
+              className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <FolderOpen size={12} />
+              选择文件
+            </button>
+            <button
+              type="button"
+              disabled={!canUseFileActions || actionBusy}
+              onClick={() => uploadInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Upload size={12} />
+              上传替换
+            </button>
+            <button
+              type="button"
+              disabled={!canOpenFile || actionBusy}
+              onClick={handleDownload}
+              className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Download size={12} />
+              下载
+            </button>
+            <button
+              type="button"
+              disabled={!canOpenFile || actionBusy}
+              onClick={handlePreview}
+              className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Eye size={12} />
+              预览
+            </button>
+            <button
+              type="button"
+              disabled={readOnly || !currentRawValue || actionBusy}
+              onClick={() => onCommit(buildFileValuePayload(currentKind, ''))}
+              className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-secondary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X size={12} />
+              清空
+            </button>
+          </div>
+          <input
+            ref={uploadInputRef}
+            aria-label={`${propKey}-upload`}
+            type="file"
+            accept={setter?.accept}
+            className="hidden"
+            onChange={handleUpload}
+          />
+          {!hasFileCommands ? (
+            <div className="text-[11px] text-text-secondary">
+              当前环境没有应用文件库命令，已降级为手动输入。
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {currentKind === 'variable' ? (
@@ -2895,6 +3489,85 @@ function FileValueField({
             onCommit(buildFileValuePayload('variable', nextValue));
           }}
         />
+      ) : null}
+
+      {actionError ? <div className="text-[11px] text-red-400">{actionError}</div> : null}
+
+      {browserOpen ? (
+        <div className="rounded border border-border-ide bg-bg-sidebar p-2 shadow-sm">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-text-primary">选择{resourceLabel}</div>
+              <div className="truncate text-[10px] text-text-secondary">
+                {browserLibraryId}:{browserFolderPath || '/'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBrowserOpen(false)}
+              className="rounded p-1 text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary"
+              aria-label={`${propKey}-close-browser`}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="mb-2 flex flex-wrap gap-1">
+            {browserTrail.map((entry, index) => (
+              <button
+                type="button"
+                key={`${entry.folderId}-${entry.folderPath}`}
+                className="rounded border border-border-ide px-1.5 py-0.5 text-[10px] text-text-secondary hover:text-text-primary"
+                onClick={() =>
+                  loadBrowserFolder(
+                    browserLibraryId,
+                    entry.folderId,
+                    entry.folderPath,
+                    browserTrail.slice(0, index + 1),
+                  )
+                }
+              >
+                {entry.name}
+              </button>
+            ))}
+          </div>
+          {browserLoading ? (
+            <div className="rounded border border-dashed border-border-ide p-3 text-center text-[11px] text-text-secondary">
+              正在读取文件...
+            </div>
+          ) : null}
+          {browserError ? <div className="mb-2 text-[11px] text-red-400">{browserError}</div> : null}
+          {!browserLoading && browserItems.length === 0 ? (
+            <div className="rounded border border-dashed border-border-ide p-3 text-center text-[11px] text-text-secondary">
+              当前目录暂无文件
+            </div>
+          ) : null}
+          {!browserLoading && browserItems.length > 0 ? (
+            <div className="max-h-48 overflow-auto rounded border border-border-ide">
+              {browserItems.map((entry) => (
+                <button
+                  type="button"
+                  key={`${entry.kind}-${entry.id}`}
+                  className="flex w-full items-center gap-2 border-b border-border-ide px-2 py-1.5 text-left text-[11px] text-text-primary last:border-b-0 hover:bg-bg-activity-bar"
+                  onClick={() => {
+                    if (entry.kind === 'folder') {
+                      const nextPath = joinFolderPath(browserFolderPath, entry.name);
+                      const nextFolderId = entry.folderId ?? entry.id;
+                      loadBrowserFolder(browserLibraryId, nextFolderId, nextPath, [
+                        ...browserTrail,
+                        { folderId: nextFolderId, folderPath: nextPath, name: entry.name },
+                      ]);
+                      return;
+                    }
+                    selectBrowserFile(entry);
+                  }}
+                >
+                  {entry.kind === 'folder' ? <FolderOpen size={13} /> : <FileText size={13} />}
+                  <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {description ? (
@@ -3040,6 +3713,11 @@ function TypedValueField({
           schema={schema}
           singleLine={true}
           disabled={readOnly}
+          placeholder={getTypedValuePlaceholder(
+            'template',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
           onChange={(text) => setDraftValue(text)}
           onBlur={() => commitDirectDraft('template', draftValue)}
           onKeyDown={(event) => {
@@ -3071,12 +3749,39 @@ function TypedValueField({
         />
       ) : null}
 
+      {currentKind === 'variable-template' ? (
+        <ExpressionInput
+          value={draftValue}
+          ariaLabel={propKey}
+          schema={schema}
+          singleLine={true}
+          disabled={readOnly}
+          placeholder={getTypedValuePlaceholder(
+            'variable-template',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
+          onChange={(text) => setDraftValue(text)}
+          onBlur={() => commitDirectDraft('variable-template', draftValue)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitDirectDraft('variable-template', draftValue);
+            }
+          }}
+          className={`w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS}`}
+        />
+      ) : null}
+
       {currentKind === 'json-string' ? (
         <textarea
           aria-label={propKey}
           value={draftValue}
           readOnly={readOnly}
-          placeholder={setter?.placeholder ?? description ?? label}
+          placeholder={getTypedValuePlaceholder(
+            'json-string',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
           onChange={(event) => setDraftValue(event.target.value)}
           onBlur={(event) => commitDirectDraft('json-string', event.target.value)}
           className="min-h-[88px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
@@ -3090,6 +3795,11 @@ function TypedValueField({
           schema={schema}
           singleLine={false}
           disabled={readOnly}
+          placeholder={getTypedValuePlaceholder(
+            'json-string-template',
+            setter?.placeholder ?? description ?? label,
+            t,
+          )}
           onChange={(text) => setDraftValue(text)}
           onBlur={() => commitDirectDraft('json-string-template', draftValue)}
           className="w-full min-w-0 min-h-[88px]"
@@ -3746,6 +4456,7 @@ function ContractStructuredField({
   propsMeta,
   documentValues,
   variableOptions,
+  pluginContext,
   canReset,
   hideCompactObjectToggle = false,
   unwrapCompactObjectWrapper = false,
@@ -3761,6 +4472,7 @@ function ContractStructuredField({
   propsMeta: Record<string, ContractProp>;
   documentValues?: Record<string, unknown> | undefined;
   variableOptions: VariableOption[] | undefined;
+  pluginContext?: PluginContext | undefined;
   canReset: boolean | undefined;
   hideCompactObjectToggle?: boolean;
   unwrapCompactObjectWrapper?: boolean;
@@ -3826,11 +4538,12 @@ function ContractStructuredField({
 
   if (setterType === 'file') {
     return (
-      <FileValueField
+      <FileResourceField
         label={label}
         propKey={propKey}
         propMeta={propMeta}
         value={value}
+        pluginContext={pluginContext}
         variableOptions={variableOptions}
         canReset={canReset}
         onReset={onReset}
@@ -3849,6 +4562,8 @@ function ContractStructuredField({
         controlType="input"
         isExpression={Boolean(propMeta.allowExpression)}
         readOnly={readOnly}
+        {...(setter ? { setterConfig: setter } : {})}
+        propValues={parentProps}
         canReset={Boolean(canReset)}
         {...(onReset ? { onReset } : {})}
         {...(description ? { description } : {})}
@@ -4051,6 +4766,15 @@ function ContractStructuredField({
                 const columnValue = row[column.key] ?? column.prop.default;
                 const columnControlType = resolvePropControlType(column.prop, columnValue);
                 const rawColumnValue = formatValue(columnValue, column.prop.default);
+                const columnSetterConfig = normalizeSetterConfig(column.prop);
+                const columnVisibilityContext: ContractPropVisibilityContext = {
+                  props: parentProps,
+                  propsMeta,
+                  row,
+                  rowMeta,
+                  defaultScope: 'row',
+                  ...(documentValues ? { document: documentValues } : {}),
+                };
                 const commitRowValue = (next: unknown) => {
                   const nextRows = rows.map((currentRow, currentIndex) => {
                     if (currentIndex !== rowIndex) {
@@ -4080,7 +4804,10 @@ function ContractStructuredField({
                     schema={schema}
                     controlType={columnControlType}
                     isExpression={shouldUseExpressionEditor(column.prop, columnValue)}
-                    readOnly={readOnly || Boolean(normalizeSetterConfig(column.prop)?.readOnly)}
+                    {...(columnSetterConfig ? { setterConfig: columnSetterConfig } : {})}
+                    enumVisibilityContext={columnVisibilityContext}
+                    propValues={row}
+                    readOnly={readOnly || Boolean(columnSetterConfig?.readOnly)}
                     {...(column.prop.description ? { description: column.prop.description } : {})}
                     {...(column.prop.required ? { required: true } : {})}
                     options={column.prop.enum}
@@ -4125,6 +4852,8 @@ function ContractStructuredField({
       schema={schema}
       controlType={resolvePropControlType(propMeta, value)}
       isExpression={shouldUseExpressionEditor(propMeta, value)}
+      {...(setter ? { setterConfig: setter } : {})}
+      propValues={parentProps}
       readOnly={readOnly}
       canReset={Boolean(canReset)}
       {...(onReset ? { onReset } : {})}
@@ -4419,6 +5148,7 @@ function CompactObjectField({
   const renderFieldControl = (field: ContractStructuredColumn) => {
     const fieldValue = objectValue[field.key] ?? field.prop.default;
     const controlType = resolvePropControlType(field.prop, fieldValue);
+    const fieldSetterConfig = normalizeSetterConfig(field.prop);
     const fieldLabel = getStructuredColumnLabel(field);
     const ariaLabel = `${label} ${fieldLabel}`;
     const displayValue =
@@ -4438,35 +5168,18 @@ function CompactObjectField({
     }
 
     if (controlType === 'select') {
-      const options = Array.isArray(field.prop.enum)
-        ? field.prop.enum.flatMap((item) => {
-            if (isContractEnumOption(item)) {
-              return [
-                {
-                  domValue: String(item.value),
-                  rawValue: item.value,
-                  label: item.label ?? String(item.value),
-                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
-                  ...(item.disabled === true ? { disabled: true } : {}),
-                },
-              ];
-            }
-            if (isEnumPrimitiveValue(item)) {
-              return [
-                {
-                  domValue: String(item),
-                  rawValue: item,
-                  label: String(item),
-                },
-              ];
-            }
-            return [];
-          })
-        : [];
+      const options = normalizeStaticSelectOptions(
+        t,
+        field.key,
+        field.prop.enum,
+        fieldVisibilityContext,
+        (item) => String(item),
+        false,
+      );
       const selectedOption = options.find((option) =>
         areEnumValuesEqual(option.rawValue, fieldValue),
       );
-      const hideDefaultOption = normalizeSetterConfig(field.prop)?.hideDefaultOption === true;
+      const hideDefaultOption = fieldSetterConfig?.hideDefaultOption === true;
       const canUseSegmented =
         options.length > 0 &&
         options.length <= 4 &&
@@ -4546,31 +5259,14 @@ function CompactObjectField({
     }
 
     if (controlType === 'enumList') {
-      const options = Array.isArray(field.prop.enum)
-        ? field.prop.enum.flatMap((item) => {
-            if (isContractEnumOption(item)) {
-              return [
-                {
-                  domValue: String(item.value),
-                  rawValue: item.value,
-                  label: item.label ?? String(item.value),
-                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
-                  ...(item.disabled === true ? { disabled: true } : {}),
-                },
-              ];
-            }
-            if (isEnumPrimitiveValue(item)) {
-              return [
-                {
-                  domValue: String(item),
-                  rawValue: item,
-                  label: String(item),
-                },
-              ];
-            }
-            return [];
-          })
-        : [];
+      const options = normalizeStaticSelectOptions(
+        t,
+        field.key,
+        field.prop.enum,
+        fieldVisibilityContext,
+        (item) => String(item),
+        false,
+      );
       const selectedValues = Array.isArray(fieldValue)
         ? fieldValue.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
         : [];
@@ -4663,6 +5359,21 @@ function CompactObjectField({
       );
     }
 
+    if (controlType === 'code') {
+      return (
+        <CodeDialogField
+          ariaLabel={ariaLabel}
+          value={displayValue}
+          language={resolveCodeLanguage(fieldSetterConfig, objectValue)}
+          title={`${label} ${fieldLabel} 编辑`}
+          placeholder={fieldSetterConfig?.placeholder ?? field.prop.description ?? fieldLabel}
+          readOnly={readOnly || Boolean(fieldSetterConfig?.readOnly)}
+          controlClassName="border-border-ide focus:border-primary/50 focus:ring-primary/20"
+          onCommit={(next) => commitFieldValue(field, next)}
+        />
+      );
+    }
+
     if (controlType === 'textarea' && isExpression) {
       return (
         <ExpressionInput
@@ -4732,11 +5443,11 @@ function CompactObjectField({
   const renderField = (field: ContractStructuredColumn) => {
     const fieldValue = objectValue[field.key] ?? field.prop.default;
     const controlType = resolvePropControlType(field.prop, fieldValue);
-    const wide = controlType === 'enumList' || controlType === 'textarea';
+    const wide = controlType === 'enumList' || controlType === 'textarea' || controlType === 'code';
     return (
       <label key={field.key} className={`flex min-w-0 flex-col gap-1 ${wide ? 'col-span-2' : ''}`}>
         <span
-          title={field.prop.description ? undefined : field.key}
+          title={field.key}
           className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary"
         >
           <span className="truncate">{getStructuredColumnLabel(field)}</span>
@@ -4760,7 +5471,7 @@ function CompactObjectField({
       {showHeader ? (
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span
-            title={description ? undefined : headingText}
+            title={headingText}
             className="flex min-w-0 items-center gap-1 text-[9.5px] uppercase text-text-secondary"
           >
             <span className="min-w-0 truncate">{headingText}</span>
@@ -6399,6 +7110,7 @@ const LIFECYCLE_EVENT_CONFIG: Array<{
 }> = [
   { key: 'onLoad', Icon: Box, descriptionKey: 'pageEvents.onLoadDescription' },
   { key: 'onMount', Icon: Columns3, descriptionKey: 'pageEvents.onMountDescription' },
+  { key: 'onShow', Icon: RotateCcw, descriptionKey: 'pageEvents.onShowDescription' },
   { key: 'onUnmount', Icon: ArrowRight, descriptionKey: 'pageEvents.onUnmountDescription' },
 ];
 
@@ -8453,6 +9165,141 @@ function SetterGroup({ title, children }: { title: string; children: React.React
   );
 }
 
+function resolveCodeLanguageSourceKey(value: unknown): string | undefined {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (isRecord(value)) {
+    const recordValue = value.value;
+    if (
+      typeof recordValue === 'string' ||
+      typeof recordValue === 'number' ||
+      typeof recordValue === 'boolean'
+    ) {
+      return String(recordValue);
+    }
+  }
+  return undefined;
+}
+
+function resolveCodeLanguage(
+  setterConfig: ContractPropSetterConfig | undefined,
+  propValues: Record<string, unknown> | undefined,
+): string {
+  const staticLanguage = setterConfig?.language?.trim();
+  const languageFrom = setterConfig?.languageFrom;
+  if (languageFrom?.field) {
+    const sourceKey = resolveCodeLanguageSourceKey(propValues?.[languageFrom.field]);
+    const mappedLanguage = sourceKey ? languageFrom.map?.[sourceKey]?.trim() : undefined;
+    const fallbackLanguage = languageFrom.fallback?.trim();
+    return mappedLanguage || fallbackLanguage || staticLanguage || 'plaintext';
+  }
+  return staticLanguage || 'plaintext';
+}
+
+interface CodeDialogFieldProps {
+  id?: string;
+  ariaLabel: string;
+  value: string;
+  language: string;
+  title: React.ReactNode;
+  placeholder?: string | undefined;
+  readOnly?: boolean;
+  controlClassName: string;
+  expressionClassName?: string;
+  onCommit?: (next: string) => void;
+}
+
+function CodeDialogField({
+  id,
+  ariaLabel,
+  value,
+  language,
+  title,
+  placeholder,
+  readOnly = false,
+  controlClassName,
+  expressionClassName = '',
+  onCommit,
+}: CodeDialogFieldProps) {
+  const [open, setOpen] = useState(false);
+  const previewRef = useRef<HTMLTextAreaElement | null>(null);
+  const suppressNextFocusRef = useRef(false);
+  const suppressFocusTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (suppressFocusTimerRef.current !== undefined) {
+        window.clearTimeout(suppressFocusTimerRef.current);
+      }
+    };
+  }, []);
+
+  const suppressFocusRestore = () => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    suppressNextFocusRef.current = true;
+    previewRef.current?.blur();
+    if (suppressFocusTimerRef.current !== undefined) {
+      window.clearTimeout(suppressFocusTimerRef.current);
+    }
+    suppressFocusTimerRef.current = window.setTimeout(() => {
+      suppressNextFocusRef.current = false;
+      suppressFocusTimerRef.current = undefined;
+    }, 600);
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      suppressFocusRestore();
+    }
+  };
+
+  const openPreviewDialog = (openDialog: () => void) => {
+    if (open || suppressNextFocusRef.current) {
+      previewRef.current?.blur();
+      return;
+    }
+    openDialog();
+  };
+
+  return (
+    <MonacoDialog
+      value={value}
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={title}
+      language={language}
+      width="calc(100vw - 64px)"
+      height="calc(100vh - 220px)"
+      readOnly={readOnly}
+      autoFocusEditor
+      formatCode={formatCode}
+      onConfirm={(nextValue) => {
+        if (!readOnly) {
+          onCommit?.(nextValue);
+        }
+      }}
+      trigger={(props) => (
+        <textarea
+          ref={previewRef}
+          id={id}
+          aria-label={ariaLabel}
+          value={props.value}
+          readOnly
+          rows={3}
+          placeholder={placeholder}
+          onFocus={() => openPreviewDialog(props.openDialog)}
+          onClick={() => openPreviewDialog(props.openDialog)}
+          className={`flex-1 min-h-[80px] cursor-pointer resize-y bg-bg-canvas border rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${expressionClassName}`}
+        />
+      )}
+    />
+  );
+}
+
 interface PropertyFieldProps {
   label: string;
   propKey?: string; // 原始英文属性名，用于 hover tooltip
@@ -8461,6 +9308,8 @@ interface PropertyFieldProps {
   controlType?: PropControlType;
   options?: ContractProp['enum'];
   setterConfig?: ContractPropSetterConfig;
+  enumVisibilityContext?: ContractPropVisibilityContext | undefined;
+  propValues?: Record<string, unknown> | undefined;
   pluginContext?: PluginContext;
   preferButtonGroup?: boolean;
   isColor?: boolean;
@@ -8483,6 +9332,8 @@ function PropertyField({
   controlType = 'input',
   options = [],
   setterConfig,
+  enumVisibilityContext,
+  propValues,
   pluginContext,
   preferButtonGroup = false,
   isColor = false,
@@ -8618,37 +9469,14 @@ function PropertyField({
           ...(item.disabled === true ? { disabled: true } : {}),
         }))
       : Array.isArray(options)
-        ? options.flatMap((item) => {
-            if (isContractEnumOption(item)) {
-              const rawValue = item.value;
-              const fallbackLabel = item.label ?? String(rawValue);
-              return [
-                {
-                  domValue: encodeEnumDomValue(rawValue),
-                  rawValue,
-                  label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
-                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
-                  ...(item.disabled === true ? { disabled: true } : {}),
-                },
-              ];
-            }
-            if (isEnumPrimitiveValue(item)) {
-              return [
-                {
-                  domValue: encodeEnumDomValue(item),
-                  rawValue: item,
-                  label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
-                },
-              ];
-            }
-            return [];
-          })
+        ? normalizeStaticSelectOptions(t, propKey ?? label, options, enumVisibilityContext)
         : [];
 
     if (
       isEnumPrimitiveValue(value) &&
       !(isCommandSelect && value === '') &&
-      !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))
+      !normalized.some((option) => areEnumValuesEqual(option.rawValue, value)) &&
+      !isHiddenStaticEnumValue(value, options, enumVisibilityContext)
     ) {
       normalized.unshift({
         domValue: encodeEnumDomValue(value),
@@ -8662,7 +9490,8 @@ function PropertyField({
       value.forEach((item) => {
         if (
           isEnumPrimitiveValue(item) &&
-          !normalized.some((option) => areEnumValuesEqual(option.rawValue, item))
+          !normalized.some((option) => areEnumValuesEqual(option.rawValue, item)) &&
+          !isHiddenStaticEnumValue(item, options, enumVisibilityContext)
         ) {
           normalized.push({
             domValue: encodeEnumDomValue(item),
@@ -8676,7 +9505,16 @@ function PropertyField({
     }
 
     return normalized;
-  }, [commandResult.options, isCommandSelect, label, options, propKey, t, value]);
+  }, [
+    commandResult.options,
+    enumVisibilityContext,
+    isCommandSelect,
+    label,
+    options,
+    propKey,
+    t,
+    value,
+  ]);
   const groupedSelectOptions = React.useMemo(() => {
     const ungrouped: SelectOption[] = [];
     const groups = new Map<string, SelectOption[]>();
@@ -8741,6 +9579,7 @@ function PropertyField({
     (isExpression || forceExpressionInput) &&
     (controlType === 'input' || controlType === 'textarea');
   const showExpressionBadge = isExpression || forceExpressionInput;
+  const codeLanguage = resolveCodeLanguage(setterConfig, propValues);
   const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
     fieldError ? 'text-red-500' : 'text-text-secondary'
   }`;
@@ -8749,11 +9588,7 @@ function PropertyField({
     : 'border-border-ide focus:border-primary/50 focus:ring-primary/20';
   return (
     <div className="flex flex-col">
-      <label
-        htmlFor={inputId}
-        title={description ? undefined : (propKey ?? label)}
-        className={labelClassName}
-      >
+      <label htmlFor={inputId} title={propKey ?? label} className={labelClassName}>
         <span className="truncate flex items-center gap-1">
           {displayLabel}
           {required ? <span className="text-red-500"> *</span> : null}
@@ -9015,6 +9850,23 @@ function PropertyField({
               );
             })}
           </div>
+        ) : null}
+
+        {controlType === 'code' ? (
+          <CodeDialogField
+            id={inputId}
+            ariaLabel={ariaLabel}
+            value={displayValue}
+            language={codeLanguage}
+            title={`${displayLabel} 编辑`}
+            placeholder={setterConfig?.placeholder ?? description ?? label}
+            readOnly={readOnly}
+            controlClassName={controlClassName}
+            expressionClassName={
+              showExpressionBadge ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+            }
+            onCommit={(next) => onCommit?.(next)}
+          />
         ) : null}
 
         {controlType === 'textarea' && !useExpressionInput ? (

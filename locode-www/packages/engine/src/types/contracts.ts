@@ -109,6 +109,17 @@ export type GatewayExecutor = (
   request: GatewayExecuteRequest,
 ) => Promise<GatewayExecuteResult>;
 
+export interface GatewayDownloadResult {
+  url: string;
+  filename?: string | undefined;
+  status?: number | undefined;
+}
+
+export type GatewayDownloader = (
+  fileId: string,
+  request: GatewayExecuteRequest & { filename?: string | undefined },
+) => Promise<GatewayDownloadResult>;
+
 export interface RuntimeMessageAdapter {
   info?: (content: any) => void;
   success?: (content: any) => void;
@@ -129,7 +140,7 @@ export type RuntimeConfirmAdapter = (config: any) => void;
 export interface RuntimeRouterAdapter {
   push?: (to: any) => void | Promise<void>;
   replace?: (to: any) => void | Promise<void>;
-  back?: () => void | Promise<void>;
+  back?: (result?: any) => void | Promise<void>;
   setQuery?: (query: Record<string, any>) => void | Promise<void>;
 }
 
@@ -158,6 +169,8 @@ export interface ShenbiContextValue {
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   /** 执行 Gateway 文件的执行器，宿主可接到后端 /dde/debug|run 接口 */
   gatewayExecutor?: GatewayExecutor | undefined;
+  /** 下载 Gateway 文件返回的文件流，宿主需处理鉴权并返回 object URL */
+  gatewayDownloader?: GatewayDownloader | undefined;
   /**
    * 当前页面内嵌套 Model 实例登记（key = 节点 id），供动作 callModuleMethod 解析。
    * 由 ShenbiPage 注入，Model 子页面挂载时写入。

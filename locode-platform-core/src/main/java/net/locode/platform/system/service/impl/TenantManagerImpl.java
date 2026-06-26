@@ -10,6 +10,7 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
@@ -87,8 +88,8 @@ public class TenantManagerImpl implements TenantManager {
     }
 
     @Override
-    public int countOwnerTenant(String userCode) {
-        return tenantInfoDao.countOwnerTenant(userCode);
+    public int countUserCreateTenant(String userCode) {
+        return tenantInfoDao.countUserCreateTenant(userCode);
     }
 
     private UnitInfo saveUnitInfoByTenantInfo(TenantInfo tenantInfo) {
@@ -193,8 +194,8 @@ public class TenantManagerImpl implements TenantManager {
         if(tenantInfo.getUserNumberLimit()==null){
             tenantInfo.setUserNumberLimit(applicationProperties.getDefaultValues().getTenant().getUserNumberLimit());
         }
-        if(tenantInfo.getDatabaseNumberLimit()==null){
-            tenantInfo.setDatabaseNumberLimit(applicationProperties.getDefaultValues().getTenant().getDatabaseNumberLimit());
+        if(tenantInfo.getServiceNumberLimit()==null){
+            tenantInfo.setServiceNumberLimit(applicationProperties.getDefaultValues().getTenant().getServiceNumberLimit());
         }
         if(tenantInfo.getAppNumberLimit()==null){
             tenantInfo.setAppNumberLimit(applicationProperties.getDefaultValues().getTenant().getAppNumberLimit());
@@ -230,6 +231,10 @@ public class TenantManagerImpl implements TenantManager {
         UnitInfo unitInfo = saveUnitInfoByTenantInfo(tenantInfo);
         saveUserUnitByTenantAndUnit(tenantInfo.getOwnUser(), unitInfo);
         initTenantDictionary(tenantInfo.getTopUnit(), tenantInfo.getOwnUser());
+        // 刷新新建租户的机构与用户机构缓存（鉴权 isTenantUser 走 userUnitsMap、机构查询走 unitInfoRepo）。
+        // 注：内置字典 catalogCode 为 topUnit+suffix（全新 key，缓存中不存在），无需刷 DataDictionary。
+        CodeRepositoryCache.evictCache("UnitInfo", tenantInfo.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", tenantInfo.getTopUnit());
     }
 
     @Override
@@ -357,9 +362,9 @@ public class TenantManagerImpl implements TenantManager {
             }
             break;
             case "S":{
-                if(tenantInfo.getDatabaseNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit, "")){
+                if(tenantInfo.getServiceNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            I18nSupport.getMessage("error.611.tenant_db_limit_reached", tenantInfo.getDatabaseNumberLimit()));
+                            I18nSupport.getMessage("error.611.tenant_db_limit_reached", tenantInfo.getServiceNumberLimit()));
                 }
             }
             break;
@@ -378,6 +383,22 @@ public class TenantManagerImpl implements TenantManager {
             }
             break;
         }
+    }
+
+    @Override
+    public JSONObject getTenantStat(String topUnit) {
+        TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
+        if (tenantInfo == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.tenant_not_found", topUnit));
+        }
+        // 租户基本信息（含 fileSpaceSize/fileSpaceLimit/fileSpaceStatTime 等文件空间字段）
+        JSONObject stat = JSONObject.from(tenantInfo);
+        stat.put("unitCount", unitInfoDao.countUnitByTopUnit(topUnit));
+        stat.put("userCount", userUnitDao.countUserByTopUnit(topUnit));
+        stat.put("appCount", applicationInfoDao.countApplicationByTopUnit(topUnit));
+        stat.put("serviceCount", dataServiceDao.countServicesByUnit(topUnit));
+        return stat;
     }
 
 }

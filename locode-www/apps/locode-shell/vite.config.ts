@@ -25,6 +25,7 @@ export default defineConfig(({ command }) => ({
       '/api/agent': {
         target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
         changeOrigin: true,
+        ws: true,
       },
     },
   },
@@ -48,6 +49,10 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/admin/src/index.ts',
       ),
+      '@shenbi/editor-plugin-app-settings': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/app-settings/src/index.ts',
+      ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',
@@ -60,6 +65,21 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/setter/src/index.ts',
       ),
+      '@shenbi/expression-tools': path.resolve(
+        __dirname,
+        '../../packages/expression-tools/src/index.ts',
+      ),
+      '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
+      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
+      '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
+      '@prettier/plugin-xml': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/@prettier/plugin-xml',
+      ),
+      'sql-formatter': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/sql-formatter',
+      ),
       '@shenbi/expression-input': path.resolve(
         __dirname,
         '../../packages/expression-input/src/index.ts',
@@ -71,14 +91,6 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-plugin-database-er': path.resolve(
         __dirname,
         '../../packages/editor-plugins/database-er/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-dictionary': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/dictionary/src/index.ts',
-      ),
-      '@shenbi/formula-dialog': path.resolve(
-        __dirname,
-        '../../packages/formula-dialog/src/index.ts',
       ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
@@ -102,7 +114,7 @@ export default defineConfig(({ command }) => ({
       ),
       'monaco-editor': path.resolve(
         __dirname,
-        '../../packages/expression-dialog/node_modules/monaco-editor',
+        '../../packages/monaco-tools/node_modules/monaco-editor',
       ),
       '@local/claude-code-agent-core/browser': path.resolve(
         __dirname,
@@ -131,6 +143,14 @@ export default defineConfig(({ command }) => ({
       '@local/claude-code-agent-web': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/index.ts',
       ),
       '@local/claude-code-agent-locode-bridge': path.resolve(
         __dirname,

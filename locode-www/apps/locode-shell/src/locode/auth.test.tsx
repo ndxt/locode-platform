@@ -321,6 +321,107 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
+  it('maps email verification requests to the legacy sendVerifyCode payload', async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+
+    await act(async () => {
+      await host.auth.sendVerifyCode({
+        verifyType: 'R',
+        loginCode: 'shenbi@example.com',
+        captchaCode: '7k2a',
+      });
+    });
+
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [
+      RequestInfo | URL,
+      RequestInit,
+    ];
+    const body = JSON.parse(String(firstInit.body ?? '{}'));
+    expect(String(firstUrl)).toContain('/sys/auth/sendVerifyCode');
+    expect(body).toMatchObject({
+      verifyType: 'R',
+      captchaCode: '7k2a',
+      verifyChannel: 'E',
+      emailNo: 'shenbi@example.com',
+    });
+
+    await host.unmount();
+  });
+
+  it('submits register payloads with the phone-based legacy fields', async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+
+    await act(async () => {
+      await host.auth.register({
+        userName: '张三',
+        loginName: 'zhangsan',
+        loginCode: '13800138000',
+        verifyCode: '246810',
+        password: 'Locode@123',
+      });
+    });
+
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [
+      RequestInfo | URL,
+      RequestInit,
+    ];
+    const body = JSON.parse(String(firstInit.body ?? '{}'));
+    expect(String(firstUrl)).toContain('/sys/person/register');
+    expect(body).toMatchObject({
+      userName: '张三',
+      loginName: 'zhangsan',
+      verifyCode: '246810',
+      password: 'Locode@123',
+      verifyChannel: 'P',
+      phoneNumber: '13800138000',
+    });
+
+    await host.unmount();
+  });
+
+  it('submits resetPassword payloads with the expected legacy shape', async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+
+    await act(async () => {
+      await host.auth.resetPassword({
+        loginCode: 'shenbi@example.com',
+        verifyCode: '135790',
+        newPassword: 'Locode@123',
+      });
+    });
+
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [
+      RequestInfo | URL,
+      RequestInit,
+    ];
+    const body = JSON.parse(String(firstInit.body ?? '{}'));
+    expect(String(firstUrl)).toContain('/sys/person/resetPassword');
+    expect(body).toMatchObject({
+      userCode: 'shenbi@example.com',
+      verifyCode: '135790',
+      newPassword: 'Locode@123',
+      verifyChannel: 'E',
+      emailNo: 'shenbi@example.com',
+    });
+
+    await host.unmount();
+  });
+
   it('deduplicates concurrent captcha requests', async () => {
     let resolveCaptcha: ((response: Response) => void) | undefined;
     const fetchMock = vi.fn(
@@ -341,6 +442,56 @@ describe('useLocodeAuth', () => {
       'blob:captcha',
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await host.unmount();
+  });
+
+  it('clears cached and stale captcha requests after logout', async () => {
+    let captchaCallCount = 0;
+    let resolveFirstCaptcha: ((response: Response) => void) | undefined;
+    let resolveSecondCaptcha: ((response: Response) => void) | undefined;
+    let objectUrlCallCount = 0;
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => `blob:captcha-${++objectUrlCallCount}`),
+    });
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/logout')) {
+        return Promise.resolve(new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }));
+      }
+      if (url.includes('/sys/auth/captcha')) {
+        captchaCallCount += 1;
+        return new Promise<Response>((resolve) => {
+          if (captchaCallCount === 1) {
+            resolveFirstCaptcha = resolve;
+            return;
+          }
+          resolveSecondCaptcha = resolve;
+        });
+      }
+      return Promise.resolve(new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+
+    const firstRequest = host.auth.loadCaptcha();
+    await act(async () => {
+      await host.auth.logout();
+    });
+    const secondRequest = host.auth.loadCaptcha();
+
+    resolveFirstCaptcha?.(new Response(new Blob(['captcha-1'])));
+    resolveSecondCaptcha?.(new Response(new Blob(['captcha-2'])));
+
+    await expect(firstRequest).resolves.toBe('blob:captcha-1');
+    await expect(secondRequest).resolves.toBe('blob:captcha-2');
+    expect(
+      fetchMock.mock.calls.filter((call) => String(call[0]).includes('/sys/auth/captcha')),
+    ).toHaveLength(2);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:captcha-1');
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:captcha-2');
 
     await host.unmount();
   });

@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.14</version>
+        <version>3.5.15</version>
     </parent>
 
     <groupId>net.locode</groupId>
@@ -17,7 +17,6 @@
     <modules>
         <module>locode-platform-adaptor</module>
         <module>locode-platform-core</module>
-        <module>locode-ai-support</module>
     </modules>
 
     <properties>
@@ -30,8 +29,10 @@
         <fastjson.version>2.0.59</fastjson.version>
         <druid.version>1.2.20</druid.version>
         <tika.version>3.2.3</tika.version>
+        <commons-lang3.version>3.20.0</commons-lang3.version>
         <commons-net.version>3.12.0</commons-net.version>
         <commons-email.version>1.6.0</commons-email.version>
+        <commons-lang3.version>3.18.0</commons-lang3.version>
         <elasticsearch.version>7.17.29</elasticsearch.version>
         <aspectjweaver.version>1.9.24</aspectjweaver.version>
         <graaljs.version>25.0.1</graaljs.version>

@@ -1,11 +1,19 @@
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
+import * as antdMobile from 'antd-mobile';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
-import { type ActionChain, type PageSchema } from '@shenbi/schema';
+import {
+  mobileBuiltinContracts,
+  resolvePageSchemaSurface,
+  type ActionChain,
+  type PageSchema,
+  type PageSurface,
+} from '@shenbi/schema';
 import {
   antdResolver,
   compileSchema,
   Container,
+  createResolver,
   type GatewayExecutor,
   ShenbiPage,
   type NestedModuleInvoker,
@@ -18,9 +26,9 @@ import { installMockFetch } from '../mock/mock-fetch';
 import { normalizeAntdTableProps } from './antdTableProps';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 
-const resolver = antdResolver(antd);
-resolver.register('Container', Container);
-resolver.register('Icon', AntdSchemaIcon);
+const pageResolver = antdResolver(antd);
+pageResolver.register('Container', Container);
+pageResolver.register('Icon', AntdSchemaIcon);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;
@@ -192,22 +200,54 @@ Object.assign(SafeModal, OriginalModal);
 Object.assign(SafeDrawer, OriginalDrawer);
 Object.assign(SafeSelect, OriginalSelect);
 Object.assign(SafeTable, OriginalTable);
-resolver.register('Form', SafeForm as any);
-resolver.register('Modal', SafeModal as any);
-resolver.register('Drawer', SafeDrawer as any);
-resolver.register('Select', SafeSelect as any);
-resolver.register('Table', SafeTable as any);
+pageResolver.register('Form', SafeForm as any);
+pageResolver.register('Modal', SafeModal as any);
+pageResolver.register('Drawer', SafeDrawer as any);
+pageResolver.register('Select', SafeSelect as any);
+pageResolver.register('Table', SafeTable as any);
 
 // Ant Design Charts
-resolver.register('Chart.Line', Line);
-resolver.register('Chart.Column', Column);
-resolver.register('Chart.Bar', Bar);
-resolver.register('Chart.Area', Area);
-resolver.register('Chart.Pie', Pie);
-resolver.register('Chart.Gauge', Gauge);
+pageResolver.register('Chart.Line', Line);
+pageResolver.register('Chart.Column', Column);
+pageResolver.register('Chart.Bar', Bar);
+pageResolver.register('Chart.Area', Area);
+pageResolver.register('Chart.Pie', Pie);
+pageResolver.register('Chart.Gauge', Gauge);
+
+function resolveDotPath(source: Record<string, unknown>, path: string): unknown {
+  return path.split('.').reduce<unknown>((current, key) => {
+    if (!current || (typeof current !== 'object' && typeof current !== 'function')) {
+      return undefined;
+    }
+    return (current as Record<string, unknown>)[key];
+  }, source);
+}
+
+function createAntdMobileResolver() {
+  const mobileResolver = createResolver();
+  for (const contract of mobileBuiltinContracts) {
+    if (!contract.runtimeType?.startsWith('antdMobile.')) {
+      continue;
+    }
+    const runtimeComponent = resolveDotPath(
+      antdMobile as Record<string, unknown>,
+      contract.runtimeType.slice('antdMobile.'.length),
+    );
+    if (typeof runtimeComponent === 'function' || typeof runtimeComponent === 'object') {
+      mobileResolver.register(contract.componentType, runtimeComponent as any);
+    }
+  }
+  mobileResolver.register('Container', Container);
+  mobileResolver.register('Icon', AntdSchemaIcon);
+  mobileResolver.register('Toast', () => null);
+  return mobileResolver;
+}
+
+const mobileResolver = createAntdMobileResolver();
 
 export interface ScenarioRuntimeViewProps {
   schema: PageSchema;
+  surface?: PageSurface | undefined;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
   gatewayExecutor?: GatewayExecutor;
   fileLoader?: (fileId: string) => Promise<PageSchema>;
@@ -223,6 +263,7 @@ export interface ScenarioRuntimeViewProps {
 
 export function ScenarioRuntimeView({
   schema,
+  surface,
   gatewayLoader,
   gatewayExecutor,
   fileLoader,
@@ -368,10 +409,12 @@ export function ScenarioRuntimeView({
     updateRuntimeSnapshot,
   ]);
 
-  const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema]);
+  const runtimeSurface = resolvePageSchemaSurface(schema, surface);
+  const resolver = runtimeSurface === 'mobile' ? mobileResolver : pageResolver;
+  const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema, resolver]);
   const compiledDialogs = useMemo(
     () => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined),
-    [schema],
+    [schema, resolver],
   );
   const isContentViewport = schema.viewport?.mode === 'content';
   const appStyle = isContentViewport
@@ -380,27 +423,35 @@ export function ScenarioRuntimeView({
       ? { height: '100%', minHeight: '100%', width: '100%' }
       : { minHeight: '100vh', width: '100%' };
 
+  const pageElement = (
+    <ShenbiPage
+      schema={schema}
+      resolver={resolver}
+      runtime={runtime}
+      compiledBody={compiledBody}
+      compiledDialogs={compiledDialogs as any}
+      onRootReady={setPageRoot}
+      mode={designMode ? 'design' : 'runtime'}
+      nestedModuleRegistry={nestedModuleRegistryRef.current}
+      {...(fileLoader ? { fileLoader } : {})}
+      {...(gatewayLoader ? { gatewayLoader } : {})}
+      {...(gatewayExecutor ? { gatewayExecutor } : {})}
+      {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
+      {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
+    />
+  );
+
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer} theme={noMotionTheme}>
       {/* 固定画布保留百分比高度链；内容画布交给 iframe 按实际内容测量。 */}
       <antd.App style={appStyle}>
         {messageContextHolder}
         {notificationContextHolder}
-        <ShenbiPage
-          schema={schema}
-          resolver={resolver}
-          runtime={runtime}
-          compiledBody={compiledBody}
-          compiledDialogs={compiledDialogs as any}
-          onRootReady={setPageRoot}
-          mode={designMode ? 'design' : 'runtime'}
-          nestedModuleRegistry={nestedModuleRegistryRef.current}
-          {...(fileLoader ? { fileLoader } : {})}
-          {...(gatewayLoader ? { gatewayLoader } : {})}
-          {...(gatewayExecutor ? { gatewayExecutor } : {})}
-          {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
-          {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
-        />
+        {runtimeSurface === 'mobile' ? (
+          <antdMobile.ConfigProvider>{pageElement}</antdMobile.ConfigProvider>
+        ) : (
+          pageElement
+        )}
       </antd.App>
     </antd.ConfigProvider>
   );

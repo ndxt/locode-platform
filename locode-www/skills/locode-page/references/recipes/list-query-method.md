@@ -12,7 +12,7 @@ the actual list-query API id.
     { "type": "setState", "key": "loading", "value": true },
     {
       "type": "callGateway",
-      "gatewayFileId": "9f1b6a72",
+      "gatewayFileId": "9f1b6a72a001",
       "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }, ((params.sorter || state.sorter).sort && (params.sorter || state.sorter).order ? { sort: (params.sorter || state.sorter).sort, order: (params.sorter || state.sorter).order } : {})) }}",
       "onSuccess": [
         { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
@@ -35,7 +35,9 @@ the actual list-query API id.
 
 - Keep `loading` cleanup in `onFinally`.
 - GET query APIs may omit `method`; any non-GET query API must set `callGateway.method` to the exact target API method.
-- Query APIs should return `{ objList, pageDesc }`; see `locode-api/references/recipes/response-shapes.md`.
+- Query APIs should return `{ objList, pageDesc }` as the API `data` payload; applications runtime
+  unwraps backend `{ code, data, message }` before `onSuccess`, so page expressions read
+  `response.objList` and `response.pageDesc`. See `locode-api/references/recipes/response-shapes.md`.
 - `pageDesc` fields are `pageNo`, `pageSize`, and `totalRows`. Do not generate `current` or `total` in page state.
 - Backend `pageDesc` field names are fixed. Do not ask the API/Gateway to return `current` or `total`, and do not convert `response.pageDesc` into those names when writing `state.pagination`.
 - Send only `pageNo/pageSize` from pagination to the Gateway query params; do not send `totalRows`.

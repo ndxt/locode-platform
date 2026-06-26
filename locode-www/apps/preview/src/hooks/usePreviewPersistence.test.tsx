@@ -84,4 +84,79 @@ describe('usePreviewPersistence', () => {
       expect(setJSON).toHaveBeenCalledWith('preview-debug', 'canvas-render-mode', 'iframe');
     });
   });
+
+  it('按 activeProjectId 隔离 shell session key，避免不同项目互相恢复', async () => {
+    const restoreSnapshot = vi.fn();
+    const execute = vi.fn(async () => undefined);
+    const workspacePersistence = {
+      getJSON: vi.fn(async <T,>(_: string, key: string) => {
+        if (key === 'shell-session:project-b') {
+          return {
+            tabs: {
+              tabs: [],
+              activeTabId: undefined,
+            },
+            expandedIds: [],
+          } as T;
+        }
+        return null;
+      }),
+      setJSON: vi.fn(async () => undefined),
+    } as const;
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+
+    renderHook(() => {
+      const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
+      const [renderMode, setRenderMode] = useState<RenderMode>('iframe');
+
+      usePreviewPersistence({
+        appMode: 'shell',
+        activeProjectId: 'project-b',
+        activeScenario,
+        setActiveScenario,
+        renderMode,
+        setRenderMode,
+        fileEditor: {
+          commands: {
+            execute,
+          },
+        },
+        fileExplorerExpandedIds: [],
+        fileExplorerFocusedId: undefined,
+        setFileExplorerExpandedIds: vi.fn(),
+        setFileExplorerFocusedId: vi.fn(),
+        scenarioValues: ['user-management', 'tree-management'],
+        tabManager: {
+          restoreSnapshot,
+        },
+        tabSnapshot: {
+          tabs: [],
+          activeTabId: undefined,
+        },
+        vfs: {
+          listTree: vi.fn(async () => []),
+          readFile: vi.fn(async () => ({})),
+        },
+        vfsInitialized: true,
+        vfsInitializationFailed: false,
+        workspacePersistence: workspacePersistence as any,
+        sessions: {
+          ensureSession: vi.fn(),
+          getSession: vi.fn(),
+        } as any,
+      });
+    });
+
+    await waitFor(() => {
+      expect(workspacePersistence.getJSON).toHaveBeenCalledWith(
+        'preview-debug',
+        'shell-session:project-b',
+      );
+    });
+  });
 });

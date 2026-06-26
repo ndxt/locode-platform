@@ -1,40 +1,48 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, fileProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  enumOption,
+  enumProp,
+  fileProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const signatureProps: ContractProps = [
   propEntry(
     'optType',
     enumProp(
       'sign | verify，默认sign',
-      [enumOption('sign', '前面'),
-        enumOption('verify', '验证')],
+      [enumOption('sign', '前面'), enumOption('verify', '验证')],
       { default: 'sign', setter: 'enum' },
     ),
   ),
   propEntry(
     'dataType',
-    enumProp('file | data，默认data',
-      [enumOption('file', '文件'),
-       enumOption('data', '数据')], {
+    enumProp('file | data，默认data', [enumOption('file', '文件'), enumOption('data', '数据')], {
       default: 'data',
       setter: 'enum',
     }),
   ),
   propEntry('data', {
     ...variableProp('待签名或者验证的数据，dataType=data时有效'),
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+    setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
     dependsOn: { field: 'dataType', value: 'data' },
   }),
   propEntry('file', {
     ...fileProp('文件数据，dataType=file时有效', {
-      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
     }),
     dependsOn: { field: 'dataType', value: 'file' },
   }),
-  propEntry('password', textProp('签名时是私钥，验证时是公钥', {
-    setter: typedValueSetter({valueKinds: ['constant', 'template'],}),
-  })),
+  propEntry(
+    'password',
+    textProp('签名时是私钥，验证时是公钥', {
+      setter: typedValueSetter({ valueKinds: ['constant', 'template'] }),
+    }),
+  ),
   propEntry(
     'signatureValue',
     textProp('签名值，只有验证时有这个值', {

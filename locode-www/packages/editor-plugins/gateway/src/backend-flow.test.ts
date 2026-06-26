@@ -3,6 +3,7 @@ import type { GatewayDocumentSchema } from './types';
 import {
   applyGatewayMetaToDocument,
   backendDraftToGatewayDocument,
+  buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
 
@@ -392,6 +393,87 @@ describe('backend-flow', () => {
     expect(rebuilt.viewport).toEqual({ x: 10, y: 20, zoom: 1.2 });
   });
 
+  it('accepts legacy gateway editor documents stored in dataOptDescJson', () => {
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: 'api-dataopt-legacy',
+      optName: 'Legacy DataOpt API',
+      routeUrl: '/legacy-dataopt/save',
+      taskType: 'P',
+      requestBodyType: 'obj',
+      dataOptDescJson: {
+        nodes: [
+          {
+            id: 'start-1',
+            kind: 'start',
+            label: '开始',
+            position: { x: 0, y: 0 },
+            config: {
+              httpMethod: 'POST',
+              path: '/old-path',
+            },
+          },
+          {
+            id: 'end-1',
+            kind: 'end',
+            label: '结束',
+            position: { x: 200, y: 0 },
+            config: {
+              resultType: 'data',
+              returnData: {
+                __type__: 'variable',
+                value: 'node_result',
+              },
+            },
+          },
+        ],
+        edges: [
+          {
+            id: 'edge-1',
+            source: 'start-1',
+            sourceHandle: 'request',
+            target: 'end-1',
+            targetHandle: 'result',
+          },
+        ],
+        params: {
+          blankCertType: {
+            type: 'string',
+            description: '空白证类型',
+          },
+        },
+      },
+      schemaProps: {
+        meta: {
+          logLevel: 1,
+        },
+      },
+    });
+
+    expect(rebuilt.id).toBe('api-dataopt-legacy');
+    expect(rebuilt.name).toBe('Legacy DataOpt API');
+    expect(rebuilt.nodes).toHaveLength(2);
+    expect(rebuilt.edges).toHaveLength(1);
+    expect(rebuilt.nodes[0]?.config).toEqual(
+      expect.objectContaining({
+        httpMethod: 'POST',
+        path: '/legacy-dataopt/save',
+      }),
+    );
+    expect(rebuilt.params).toEqual({
+      blankCertType: {
+        type: 'string',
+        description: '空白证类型',
+      },
+    });
+    expect(rebuilt.meta).toEqual(
+      expect.objectContaining({
+        routeUrl: '/legacy-dataopt/save',
+        taskType: 'P',
+        requestBodyType: 'obj',
+      }),
+    );
+  });
+
   it('migrates legacy stored node fields to the new backend-aligned config keys', () => {
     const rebuilt = backendDraftToGatewayDocument({
       optApiId: 'api-legacy',
@@ -469,5 +551,28 @@ describe('backend-flow', () => {
     expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).not.toHaveProperty(
       'resultDataName',
     );
+  });
+
+  it('persists embedded tests in gateway editor document schema props', () => {
+    const document = {
+      ...createBranchDocument(),
+      tests: [
+        {
+          caseId: 'case-1',
+          name: '正常查询',
+        },
+      ],
+    };
+
+    const schemaProps = buildGatewaySchemaProps(document);
+    const storedDocument = schemaProps.gatewayEditorDocument as GatewayDocumentSchema;
+    expect(storedDocument.tests).toEqual(document.tests);
+
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: document.id,
+      optName: document.name,
+      schemaProps,
+    });
+    expect(rebuilt.tests).toEqual(document.tests);
   });
 });

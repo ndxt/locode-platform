@@ -18,18 +18,16 @@ import java.util.Set;
  */
 public class XssFilter extends OncePerRequestFilter {
 
-    private final boolean enabled;
     private final Set<String> excludePaths;
 
-    public XssFilter(boolean enabled, Set<String> excludePaths) {
-        this.enabled = enabled;
+    public XssFilter(Set<String> excludePaths) {
         this.excludePaths = excludePaths;
     }
 
     @Override
     protected void doFilterInternal(@NotNull HttpServletRequest request, @NotNull HttpServletResponse response,
                                     @NotNull FilterChain filterChain) throws ServletException, IOException {
-        if (!enabled || isExcluded(request)) {
+        if (isExcluded(request)) {
             filterChain.doFilter(request, response);
             return;
         }

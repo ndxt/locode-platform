@@ -17,6 +17,8 @@
   - `commands`
   - `shortcuts`
 
+`activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedFileTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
+
 ## 当前稳定服务面
 
 `PluginContext` 当前稳定且允许新插件直接使用的只有四类服务：

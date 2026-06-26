@@ -1,4 +1,9 @@
-import type { DocumentSessionManager, FileType, TabState } from '@shenbi/editor-core';
+import {
+  isPageSchemaFileType,
+  type DocumentSessionManager,
+  type FileType,
+  type TabState,
+} from '@shenbi/editor-core';
 import {
   WorkspaceHostImportValidationError,
   type WorkspaceHostJsonImportHandlers,
@@ -24,7 +29,9 @@ function stripJsonExtension(fileName?: string): string | undefined {
   if (trimmed.length === 0) {
     return undefined;
   }
-  return trimmed.replace(/\.(page|api|flow|db|dict|menu)\.json$/i, '').replace(/\.json$/i, '');
+  return trimmed
+    .replace(/\.(page|mobile|api|flow|db|dict|menu)\.json$/i, '')
+    .replace(/\.json$/i, '');
 }
 
 function sanitizeFileNameBase(value?: string): string {
@@ -173,7 +180,7 @@ export function resolvePreviewJsonExportPayload(args: {
 }): { content: PageSchema | Record<string, unknown>; fileNameBase: string } | undefined {
   const { activeFileTab, activeSchema, shellSchemaName, sessions } = args;
 
-  if (!activeFileTab || activeFileTab.fileType === 'page') {
+  if (!activeFileTab || isPageSchemaFileType(activeFileTab.fileType)) {
     const fileNameBase = sanitizeFileNameBase(
       resolveDocumentName(activeSchema, activeFileTab?.fileName) ??
         shellSchemaName ??

@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据源，可以是任何对象
+- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据源，可以是任何对象
 - `fileType`: enum; default=json; enum=json | xml; setter=enum - 文件类型，如 json、xml，默认为 json； String
 - `fileName`: string; setter=typedValue, valueKinds=template|constant - 动态的文件名模版； String
 - `rootName`: string; default=object; dependsOn={"field":"fileType","value":"xml"} - XML 根节点名称，仅 fileType=xml 时有效, 默认值为object； String
@@ -31,4 +31,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `file`: 文件; any
-

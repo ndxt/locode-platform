@@ -6,7 +6,7 @@ Use this reference before writing or reviewing a Gateway API JSON document.
 
 An API document is a JSON object:
 
-- `id`: stable 8-character lowercase hex API id used by page `callGateway.gatewayFileId`; for new files it must also be the real workspace/backend `fileId`.
+- `id`: stable 12-character lowercase hex API id used by page `callGateway.gatewayFileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing API name.
 - `type`: must be `api-gateway`.
 - `meta`: API runtime metadata; `meta.taskType` decides which backend context roots exist.
@@ -32,7 +32,10 @@ Every API must include:
 
 Common processing nodes:
 
-- `data-definition`: defines mock or fixed data while designing.
+- `define-data`: creates an intermediate dataset or save payload from JSONTransformer-compatible
+  values.
+- `assignment`: mutates a writable dataset for derived fields, defaults, merge, append, delete, and
+  next-code assignment.
 - `script`: transforms Gateway context roots such as `__request_params`, `__request_body`, or previous node variables.
 - `query`, `update`, `sql-query`, `sql-write`: use when the business API should bind real metadata or database logic.
 
@@ -45,8 +48,18 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
 - Connect request/data flow from `start` through processing nodes to `end`.
 - Keep ids readable, for example `edge-start-script`.
 - Node ids are backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, for example `node_query`; do not use hyphens like `node-query`.
+- `sourceHandle` must be one of the source node contract's output port ids, and `targetHandle`
+  must be one of the target node contract's input port ids. Read each selected node's `Ports`
+  section before writing edges; handles are not interchangeable. For example, `sql-query` outputs
+  `rows`, not `result`.
 - Branch editor JSON stores conditions on the branch node. Branch outgoing edges set
   `sourceHandle` to a condition id or `else`; do not put `expression` on edges.
+- Except for `branch`, a node has at most one outgoing edge. For normal multi-step logic, connect
+  nodes serially, for example `start -> sql-run -> script -> sql-run -> end`.
+- Do not connect multiple edges to the same `target + targetHandle`. If two upstream values are
+  needed, merge them in an upstream data-shaping node such as `define-data` / `assignment`, or a
+  `script` node when expressions are not enough, and connect one edge to the
+  downstream input handle.
 - When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 
 ## Context Root Access
@@ -55,6 +68,9 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
 - POST/PUT object payloads (`"P"` / `"U"` with `meta.requestBodyType: "obj"`): read payload fields from `__request_body`.
 - POST/PUT file payloads (`"P"` / `"U"` with `meta.requestBodyType: "file"`): read upload data from `__request_file`.
 - HTTP metadata roots `__request_url_params`, `__request_headers`, and `__request_cookies` are available for HTTP task types.
+- Current login context is already present: read current user fields from `__session_user` and
+  login metadata such as the top unit from `__session_login`. Do not use legacy `__session.*`, and
+  do not add `session-data` just to read session fields.
 - Timer (`"T"`): read default params from `__request_params`.
 - Message trigger (`"M"`): read message content from `__queue_message`.
 - Sub route (`"S"`): read call parameters from `__module_params`; inherited `__request_params`, headers, cookies, and session may also be present.

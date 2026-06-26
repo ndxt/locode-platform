@@ -32,6 +32,12 @@ vi.mock('@xyflow/react', async () => {
     addEdge: (edge: unknown, edges: unknown[]) => [...edges, edge],
     applyEdgeChanges: (_changes: unknown, edges: unknown[]) => edges,
     applyNodeChanges: (_changes: unknown, nodes: unknown[]) => nodes,
+    Position: {
+      Bottom: 'bottom',
+      Left: 'left',
+      Right: 'right',
+      Top: 'top',
+    },
   };
 });
 

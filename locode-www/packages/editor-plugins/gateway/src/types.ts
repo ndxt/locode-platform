@@ -158,12 +158,14 @@ export const DEFAULT_GATEWAY_DOCUMENT_META: GatewayDocumentMeta = {
   logLevel: GATEWAY_DEFAULT_LOG_LEVEL,
 };
 
+export type GatewayLayoutDirection = 'horizontal' | 'vertical';
+
 type GatewayNodeHandle = NonNullable<GatewayNode['handles']>[number];
 
-function resolveGatewayHandleOffset(index: number, count: number, nodeHeight: number) {
-  const centerY = count === 1 ? nodeHeight / 2 : (nodeHeight * (index + 1)) / (count + 1);
+function resolveGatewayHandleOffset(index: number, count: number, axisSize: number) {
+  const center = count === 1 ? axisSize / 2 : (axisSize * (index + 1)) / (count + 1);
 
-  return Math.max(0, centerY - DEFAULT_GATEWAY_HANDLE_SIZE / 2);
+  return Math.max(0, center - DEFAULT_GATEWAY_HANDLE_SIZE / 2);
 }
 
 export function buildGatewayNodeHandles(
@@ -171,10 +173,34 @@ export function buildGatewayNodeHandles(
   config?: Record<string, unknown>,
   nodeWidth = DEFAULT_GATEWAY_NODE_WIDTH,
   nodeHeight = DEFAULT_GATEWAY_NODE_HEIGHT,
+  layoutDirection: GatewayLayoutDirection = 'horizontal',
 ): GatewayNodeHandle[] {
   const contract = getNodeContract(kind);
   const inputs = getNodeInputs(kind, config, contract);
   const outputs = getNodeOutputs(kind, config, contract);
+
+  if (layoutDirection === 'vertical') {
+    return [
+      ...inputs.map((port, index) => ({
+        id: port.id,
+        type: 'target' as const,
+        position: Position.Top,
+        x: resolveGatewayHandleOffset(index, inputs.length, nodeWidth),
+        y: 0,
+        width: DEFAULT_GATEWAY_HANDLE_SIZE,
+        height: DEFAULT_GATEWAY_HANDLE_SIZE,
+      })),
+      ...outputs.map((port, index) => ({
+        id: port.id,
+        type: 'source' as const,
+        position: Position.Bottom,
+        x: resolveGatewayHandleOffset(index, outputs.length, nodeWidth),
+        y: Math.max(0, nodeHeight - DEFAULT_GATEWAY_HANDLE_SIZE),
+        width: DEFAULT_GATEWAY_HANDLE_SIZE,
+        height: DEFAULT_GATEWAY_HANDLE_SIZE,
+      })),
+    ];
+  }
 
   return [
     ...inputs.map((port, index) => ({
@@ -198,7 +224,10 @@ export function buildGatewayNodeHandles(
   ];
 }
 
-export function withGatewayNodeRuntime<T extends GatewayNode>(node: T): T {
+export function withGatewayNodeRuntime<T extends GatewayNode>(
+  node: T,
+  layoutDirection: GatewayLayoutDirection = 'horizontal',
+): T {
   const width = node.width ?? node.measured?.width ?? DEFAULT_GATEWAY_NODE_WIDTH;
   const resolvedHeight = node.measured?.height ?? node.height;
 
@@ -218,6 +247,7 @@ export function withGatewayNodeRuntime<T extends GatewayNode>(node: T): T {
       node.data.config,
       width,
       resolvedHeight ?? DEFAULT_GATEWAY_NODE_HEIGHT,
+      layoutDirection,
     ),
   };
 }
@@ -229,6 +259,7 @@ export function withGatewayNodeDimensions<T extends GatewayNode>(node: T): T {
 /** Typed React Flow edge */
 export type GatewayEdge = Edge<{
   sourcePortType?: PortDataType;
+  displayClassName?: string;
 }>;
 
 export interface GatewayDocumentContextSchema {
@@ -259,6 +290,7 @@ export interface GatewayDocumentSchema {
   contextSchema?: GatewayDocumentContextSchema | undefined;
   meta?: GatewayDocumentMeta | undefined;
   viewport?: { x: number; y: number; zoom: number } | undefined;
+  tests?: Array<Record<string, unknown>> | undefined;
 }
 
 // ---------------------------------------------------------------------------

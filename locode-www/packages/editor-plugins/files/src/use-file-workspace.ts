@@ -427,7 +427,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     canUndo,
     canRedo,
     fileStatus,
-    showPageContextPanel: activeFileType === 'page',
+    showPageContextPanel: activeFileType === 'page' || activeFileType === 'mobile',
     filesPrimaryPanel,
     filesPrimaryPanelOptions: filesSidebarTabOptions,
     filesSidebarTab,

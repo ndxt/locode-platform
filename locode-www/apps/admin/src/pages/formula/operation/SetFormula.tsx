@@ -1,6 +1,6 @@
-import '@shenbi/formula-dialog';
-import { FormulaDialog } from '@shenbi/formula-dialog';
-import type { FormulaExpressionValue } from '@shenbi/formula-dialog';
+import '@shenbi/formula-tools';
+import { FormulaDialog } from '@shenbi/formula-tools';
+import type { FormulaExpressionValue } from '@shenbi/formula-tools';
 import { EditOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import { useMemo, useState } from 'react';

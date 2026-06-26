@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
 import { buildCanonicalProjectUrl } from '../../preview/src/hooks/useProjectIdFromUrl';
-import { parseLocodeShellContext } from './locode/context';
+import {
+  buildCanonicalLocodeAdminUrl,
+  parseLocodeShellContext,
+  resolveLocodeShellWorkspaceId,
+} from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
-import { getAccessToken } from './locode/client';
-
-const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
 const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
@@ -21,8 +22,24 @@ function resolveDocumentsUrl(): string {
   return configuredUrl || DEFAULT_DOCUMENTS_URL;
 }
 
+function isAdminShellReady(input: {
+  projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
+  selectedTopUnit?: string | undefined;
+  resolvedTopUnit?: string | undefined;
+  tenantApplicationsLoading: boolean;
+}): boolean {
+  if (input.projectBootstrap.status !== 'ready') {
+    return false;
+  }
+  if (input.projectBootstrap.urlProjectIdOverride !== null) {
+    return true;
+  }
+  return Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading;
+}
+
 export function App() {
   const context = useMemo(() => parseLocodeShellContext(), []);
+  const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
   const { custom, closeCustom, DialogPortal } = useDialog();
   const { auth, projectBootstrap, previewShellProps } = useLocodePreviewHost({
     context,
@@ -30,41 +47,34 @@ export function App() {
     closeCustom,
     notifyWarning: message.warning,
   });
-
-  // Resolve tenantRole via /sys/auth/userPower/{topUnit} for admin permission checks
-  const [tenantRole, setTenantRole] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    const topUnit = previewShellProps.resolvedTopUnit?.trim();
-    if (!topUnit || auth.state.status !== 'authenticated') {
-      return;
-    }
-    const token = getAccessToken();
-    if (!token) {
-      return;
-    }
-    fetch(`/apis/sys/auth/userPower/${topUnit}`, {
-      headers: {
-        Accept: 'application/json',
-        'x-auth-token': token,
-      },
-      credentials: 'include',
-    })
-      .then((res) => {
-        if (!res.ok) return undefined;
-        return res.json();
-      })
-      .then((payload) => {
-        if (payload?.code === 0 && payload.data) {
-          const role = payload.data.userGroupRoles?.[topUnit]?.roleCode;
-          if (typeof role === 'string' && role) {
-            setTenantRole(role);
-          }
-        }
-      })
-      .catch(() => undefined);
-  }, [auth.state.status, previewShellProps.resolvedTopUnit]);
+  const shellReady = isAdminShellReady({
+    projectBootstrap,
+    selectedTopUnit: previewShellProps.selectedTopUnit,
+    resolvedTopUnit: previewShellProps.resolvedTopUnit,
+    tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
+  });
+  const resolvedTopUnit = previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+  const locodeDatabaseHost = useMemo(
+    () => ({
+      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(resolvedTopUnit !== undefined ? { topUnit: resolvedTopUnit } : {}),
+      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
+      ...(previewShellProps.resolvedTenantRole
+        ? { tenantRole: previewShellProps.resolvedTenantRole }
+        : {}),
+    }),
+    [
+      auth.state.user?.userCode,
+      previewShellProps.resolvedTenantRole,
+      projectBootstrap.projectId,
+      resolvedTopUnit,
+    ],
+  );
 
   useEffect(() => {
+    if (auth.state.status !== 'authenticated') {
+      return;
+    }
     const canonicalUrl = buildCanonicalProjectUrl(
       window.location.pathname,
       window.location.search,
@@ -73,10 +83,25 @@ export function App() {
     if (canonicalUrl) {
       window.history.replaceState(null, '', canonicalUrl);
     }
-  }, []);
+  }, [auth.state.status]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !resolvedTopUnit) {
+      return;
+    }
+    const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
+      window.location.pathname,
+      window.location.search,
+      resolvedTopUnit,
+      window.location.hash,
+    );
+    if (canonicalAdminUrl) {
+      window.history.replaceState(null, '', canonicalAdminUrl);
+    }
+  }, [auth.state.status, resolvedTopUnit]);
 
   const previewProps = {
-    workspaceId: LOCODE_SHELL_WORKSPACE_ID,
+    workspaceId,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
     ...(projectBootstrap.urlProjectIdOverride !== undefined
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
@@ -84,28 +109,48 @@ export function App() {
     disableProjectChrome: false,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
+    ...(previewShellProps.resolvedTenantName !== undefined
+      ? { tenantName: previewShellProps.resolvedTenantName }
+      : {}),
+    ...(previewShellProps.resolvedTopUnit !== undefined
+      ? { topUnit: previewShellProps.resolvedTopUnit }
+      : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
+    ...(previewShellProps.resolvedTenantRoleName !== undefined
+      ? { userTenantRoleName: previewShellProps.resolvedTenantRoleName }
+      : {}),
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
       : {}),
     ...(previewShellProps.vfsAdapter !== undefined
       ? { vfsAdapter: previewShellProps.vfsAdapter }
       : {}),
+    ...(previewShellProps.externalWorkspaceChange !== undefined
+      ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
+      : {}),
+    ...(previewShellProps.codexMcpStatus !== undefined
+      ? { codexMcpStatus: previewShellProps.codexMcpStatus }
+      : {}),
+    ...(previewShellProps.codexMcpConnected !== undefined
+      ? { codexMcpConnected: previewShellProps.codexMcpConnected }
+      : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
-    locodeDatabaseHost: {
-      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(previewShellProps.resolvedTopUnit ? { topUnit: previewShellProps.resolvedTopUnit } : {}),
-      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
-      ...(tenantRole ? { tenantRole } : {}),
-    },
+    tenantOptions: previewShellProps.tenantOptions,
+    ...(previewShellProps.selectedTopUnit !== undefined
+      ? { selectedTopUnit: previewShellProps.selectedTopUnit }
+      : {}),
+    tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
+    onSelectTenant: previewShellProps.onSelectTenant,
+    locodeDatabaseHost,
     documentsUrl: resolveDocumentsUrl(),
+    showCodexMcpSetup: true,
   } satisfies React.ComponentProps<typeof PreviewShellApp>;
 
   return (
     <>
-      {auth.state.status === 'authenticated' && projectBootstrap.status === 'ready' ? (
+      {auth.state.status === 'authenticated' && shellReady ? (
         <PreviewShellApp {...previewProps} />
       ) : (
         <div
@@ -122,7 +167,9 @@ export function App() {
               auth.state.status === 'checking'
                 ? '正在校验乐扣登录状态...'
                 : auth.state.status === 'authenticated'
-                  ? '正在初始化项目...'
+                  ? projectBootstrap.status === 'ready'
+                    ? '正在加载租户应用...'
+                    : '正在初始化项目...'
                   : '请先登录乐扣后台...'
             }
           />

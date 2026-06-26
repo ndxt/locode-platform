@@ -11,8 +11,9 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.framework.notification.MessageSender;
 import net.locode.platform.framework.notification.NotificationCenter;
+import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.system.service.CachedDataSupplier;
-import net.locode.platform.workflow.service.impl.FlowTimedTaskImpl;
+import net.locode.platform.workflow.service.FlowTimedTask;
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
@@ -33,8 +34,9 @@ import java.util.Random;
  * <p>
  * 负责：
  * 1. 框架基础初始化（JSON全局配置、缓存数据供应者、临时文件目录）
- * 2. 注册消息发送器和操作日志写入器
- * 3. 创建工作流引擎定时任务
+ * 2. 账号登录失败锁定初始化（CheckFailLogs 接线）
+ * 3. 注册消息发送器和操作日志写入器
+ * 4. 创建工作流引擎定时任务
  */
 @Component
 public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefreshedEvent> {
@@ -63,7 +65,7 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
 
     @Autowired
     @Qualifier("flowTimedTask")
-    private FlowTimedTaskImpl flowTimedTask;
+    private FlowTimedTask flowTimedTask;
 
     @Autowired
     private SchedulerFactoryBean schedulerFactoryBean;
@@ -71,6 +73,7 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
     @Override
     public void onApplicationEvent(@SuppressWarnings("NullableProblems") ContextRefreshedEvent event) {
         initFramework();
+        initCheckFailLogs();
         registerMessageSenders();
         initFlowTimedTask();
     }
@@ -87,6 +90,32 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
             tempDir = applicationProperties.getApp().getHome() + File.separatorChar + "temp" + File.separatorChar;
         }
         SystemTempFileUtils.setTempFileDirectory(tempDir);
+    }
+
+    /**
+     * 账号登录失败锁定初始化。
+     * <p>
+     * 将 framework.session 配置中的 maxTryTimes / lockMinutes 接线到 CheckFailLogs，
+     * 否则 maxTryTimes 恒为 -1，CheckFailLogs 所有方法早退，锁定功能形同未启用。
+     * <ul>
+     *   <li>maxTryTimes = -1：不启用锁定</li>
+     *   <li>maxTryTimes &gt; 0：在观察窗口内（约 lockMinutes/2 分钟）累计失败次数，
+     *       超过 maxTryTimes 则锁定 lockMinutes 分钟</li>
+     * </ul>
+     * <p>
+     * 已知限制：CheckFailLogs 基于 JVM 本地内存，多实例部署下账号锁定状态不共享。
+     */
+    private void initCheckFailLogs() {
+        ApplicationProperties.SessionConfig session = applicationProperties.getSession();
+        // 先设锁定时长（setLockMinutes 会同时推导观察窗口 checkTimeInterval），再设阈值
+        CheckFailLogs.setLockMinutes(session.getLockMinutes());
+        CheckFailLogs.setMaxTryTimes(session.getMaxTryTimes());
+        if (session.getMaxTryTimes() > 0) {
+            logger.info("账号登录失败锁定已启用：最大尝试 {} 次，锁定 {} 分钟",
+                    session.getMaxTryTimes(), session.getLockMinutes());
+        } else {
+            logger.info("账号登录失败锁定未启用（max-try-times={}）", session.getMaxTryTimes());
+        }
     }
 
     /**

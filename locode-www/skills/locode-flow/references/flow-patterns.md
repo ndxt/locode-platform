@@ -14,16 +14,16 @@ Use this reference before choosing the workflow shape.
 ## Load Detail
 
 - Method name: `loadDetail` or `fetchDetail`.
-- Accept `params.id` from the page or method call.
+- Accept the real primary-key param from the page or method call, such as `params.userCode`.
 - Call the detail API with `callGateway`.
 - In `onSuccess`, write `formData` or `detailData`.
-- For detail pages, use a watcher on `params.id` with `immediate: true`.
+- For detail pages, use a watcher on the real primary-key param with `immediate: true`.
 
 ## Submit
 
 - Validate the form first with `validate`.
 - Put Gateway save inside `validate.onSuccess`.
-- Send `request.body` data through `callGateway.data`.
+- Send form values through `callGateway.data`; the target POST/PUT API reads `__request_body`.
 - Show success message, close the dialog or call parent refresh as needed.
 - Wrap async steps with `tryCatch` and clear `submitting` in `finally`.
 
@@ -31,7 +31,8 @@ Use this reference before choosing the workflow shape.
 
 - Start with `confirm`.
 - Put delete Gateway call in `confirm.onOk`.
-- Use request body `{ id: ... }` or `{ ids: ... }`.
+- Send the real primary-key payload, such as `{ userCode: record.userCode }`. Use batch payloads
+  only when batch deletion was explicitly requested.
 - On success, show a message and call `query`.
 
 ## Dialog Open/Close

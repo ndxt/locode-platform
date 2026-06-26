@@ -19,7 +19,8 @@ export const sqlRunProps: ContractProps = [
     required: true,
     description: '执行单条 SQL 或一次存储过程调用；多条 SQL 请拆分为多个 sql-run 节点',
     setter: {
-      type: 'textarea',
+      type: 'code',
+      language: 'sql',
       placeholder: 'update demo set name = :name where id = :id',
     },
   }),

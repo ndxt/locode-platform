@@ -79,7 +79,17 @@ describe('buildCanonicalProjectUrl', () => {
         '/locode/shenbi/',
         '?token=token-1&unit=unit-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
       ),
-    ).toBe('/locode/shenbi/?moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
+    ).toBe('/locode/shenbi/?topUnit=unit-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
+  });
+
+  it('keeps canonical admin topUnit URLs unchanged', () => {
+    expect(buildCanonicalProjectUrl('/locode/shenbi/', '?topUnit=tenant-a')).toBeNull();
+  });
+
+  it('rewrites legacy admin entry params to canonical topUnit', () => {
+    expect(
+      buildCanonicalProjectUrl('/locode/shenbi/', '?unit=tenant-a&moduleName=admin'),
+    ).toBe('/locode/shenbi/?topUnit=tenant-a&moduleName=admin');
   });
 });
 

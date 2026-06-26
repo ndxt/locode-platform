@@ -12,8 +12,8 @@ Source: `packages/schema/contracts/gateway`
 
 - `optType`: enum; default=sign; enum=sign | verify; setter=enum - sign | verify，默认sign
 - `dataType`: enum; default=data; enum=file | data; setter=enum - file | data，默认data
-- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template; dependsOn={"field":"dataType","value":"data"} - 待签名或者验证的数据，dataType=data时有效
-- `file`: object; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable; dependsOn={"field":"dataType","value":"file"} - 文件数据，dataType=file时有效
+- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template; dependsOn={"field":"dataType","value":"data"} - 待签名或者验证的数据，dataType=data时有效
+- `file`: object; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable; dependsOn={"field":"dataType","value":"file"} - 文件数据，dataType=file时有效
 - `password`: string; setter=typedValue, valueKinds=constant|template - 签名时是私钥，验证时是公钥
 - `signatureValue`: string; dependsOn={"field":"optType","value":"verify"} - 签名值，只有验证时有这个值
 - `encodeType`: enum; default=hex; enum=raw | base64 | hex; setter=enum - 签名值编码方式 raw | base64 | hex，默认HEX
@@ -31,4 +31,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `output`: 签名结果; any
-

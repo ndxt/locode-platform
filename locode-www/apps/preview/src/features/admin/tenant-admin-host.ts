@@ -3,6 +3,7 @@
  *
  * Tenant endpoints:
  *   list:    GET  /apis/sys/tenant/list
+ *   stat:    GET  /apis/sys/tenant/stat/{topUnit}
  *   create:  POST /apis/sys/tenant
  *   update:  PUT  /apis/sys/tenant
  *   delete:  POST /apis/sys/tenant/blankOut
@@ -13,12 +14,16 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
+import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from './application-admin-host';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
+import { LOCODE_ADMIN_UNIT_COMMAND_IDS } from './unit-admin-host';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  extractPageParams,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -29,16 +34,40 @@ import {
 
 export const LOCODE_ADMIN_TENANT_COMMAND_IDS = {
   list: 'locode.admin.tenant.list',
+  get: 'locode.admin.tenant.get',
+  stat: 'locode.admin.tenant.stat',
   create: 'locode.admin.tenant.create',
   update: 'locode.admin.tenant.update',
   delete: 'locode.admin.tenant.delete',
+  listAdmins: 'locode.admin.tenant.listAdmins',
+  setAdmin: 'locode.admin.tenant.setAdmin',
+  removeAdmin: 'locode.admin.tenant.removeAdmin',
+  transferOwner: 'locode.admin.tenant.transferOwner',
+  configQuota: 'locode.admin.tenant.configQuota',
 } as const;
 
 function supportsTenantAction(context: AdminHostAdapterContext): boolean {
   return (
     (context.pageModule.viewId === 'admin.tenant.current' ||
       context.pageModule.viewId === 'admin.tenant') &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'getCurrentTenant',
+      'listTenantAdmins',
+      'setTenantAdmin',
+      'removeTenantAdmin',
+      'transferTenantOwner',
+      'blankOutTenant',
+      'configTenantQuota',
+      'listUserOptions',
+      'listUnitOptions',
+      'uploadLogo',
+    ].includes(context.request.action)
   );
 }
 
@@ -66,6 +95,18 @@ function normalizeTenantRow(value: unknown): Record<string, unknown> | undefined
   return { ...row, id: topUnit ?? '', key: topUnit ?? '' };
 }
 
+function mergeTenantWithStat(tenant: unknown, stat: unknown): Record<string, unknown> {
+  const tenantRecord =
+    tenant && typeof tenant === 'object' && !Array.isArray(tenant)
+      ? (tenant as Record<string, unknown>)
+      : {};
+  const statRecord =
+    stat && typeof stat === 'object' && !Array.isArray(stat)
+      ? (stat as Record<string, unknown>)
+      : {};
+  return { ...tenantRecord, ...statRecord };
+}
+
 export function createLocodeTenantAdminHostAdapter({
   executeCommand,
 }: {
@@ -81,6 +122,15 @@ export function createLocodeTenantAdminHostAdapter({
       switch (request.action) {
         case 'list':
         case 'refresh': {
+          if (pageModule.viewId === 'admin.tenant.current') {
+            if (!topUnit)
+              return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+            const [tenant, stat] = await Promise.all([
+              executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit }),
+              executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.stat, { topUnit }),
+            ]);
+            return { ok: true, data: mergeTenantWithStat(tenant, stat) };
+          }
           const params = buildListParams(topUnit, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
@@ -97,6 +147,107 @@ export function createLocodeTenantAdminHostAdapter({
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
           };
+        }
+
+        case 'getCurrentTenant': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const [tenant, stat] = await Promise.all([
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit }),
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.stat, { topUnit }),
+          ]);
+          return { ok: true, data: mergeTenantWithStat(tenant, stat) };
+        }
+
+        case 'detail': {
+          const targetTopUnit =
+            pickString(
+              (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
+              'topUnit',
+            ) ?? topUnit;
+          if (!targetTopUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const [tenant, stat] = await Promise.all([
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit: targetTopUnit }),
+            executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.stat, { topUnit: targetTopUnit }),
+          ]);
+          return { ok: true, data: mergeTenantWithStat(tenant, stat) };
+        }
+
+        case 'listTenantAdmins': {
+          const targetTopUnit =
+            pickString((request.params ?? {}) as Record<string, unknown>, 'topUnit') ?? topUnit;
+          if (!targetTopUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const page = extractPageParams(request.params);
+          const payload: Record<string, unknown> = { topUnit: targetTopUnit };
+          if (page?.pageNo !== undefined) payload.pageNo = page.pageNo;
+          if (page?.pageSize !== undefined) payload.pageSize = page.pageSize;
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.listAdmins, {
+            ...payload,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'setTenantAdmin': {
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.setAdmin, body);
+          return { ok: true, reason: '保存成功', data: result };
+        }
+
+        case 'removeTenantAdmin': {
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.removeAdmin, body);
+          return { ok: true, reason: '删除成功', data: result };
+        }
+
+        case 'transferTenantOwner': {
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.transferOwner, body);
+          return { ok: true, reason: '转让成功', data: result };
+        }
+
+        case 'uploadLogo': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const body = (request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.uploadLogo, {
+            topUnit,
+            ...body,
+          });
+          return { ok: true, reason: '上传成功', data: result };
+        }
+
+        case 'blankOutTenant': {
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.delete, body);
+          return { ok: true, reason: '注销成功', data: result };
+        }
+
+        case 'configTenantQuota': {
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.configQuota, body);
+          return { ok: true, reason: '保存成功', data: result };
+        }
+
+        case 'listUserOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
+        }
+
+        case 'listUnitOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitOptions, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
         }
 
         case 'create': {

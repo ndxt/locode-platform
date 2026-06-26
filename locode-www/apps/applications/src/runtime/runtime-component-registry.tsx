@@ -6,7 +6,13 @@ import DatePicker from 'antd/es/date-picker';
 import Form from 'antd/es/form';
 import message from 'antd/es/message';
 import notification from 'antd/es/notification';
-import type { PageSchema, SchemaNode } from '@shenbi/schema';
+import MobileForm from 'antd-mobile/es/components/form';
+import {
+  resolvePageSchemaSurface,
+  type PageSchema,
+  type PageSurface,
+  type SchemaNode,
+} from '@shenbi/schema';
 import { Container, createResolver, PageEmbed } from '@shenbi/engine';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 
@@ -240,12 +246,194 @@ const compoundLazyComponents: RuntimeComponentMap = {
   ),
 };
 
+const NoopRuntimeComponent = () => null;
+
+const lazyAntdMobileComponents: RuntimeComponentMap = {
+  ActionSheet: lazyDefault(() => import('antd-mobile/es/components/action-sheet')),
+  AutoCenter: lazyDefault(() => import('antd-mobile/es/components/auto-center')),
+  Avatar: lazyDefault(() => import('antd-mobile/es/components/avatar')),
+  Badge: lazyDefault(() => import('antd-mobile/es/components/badge')),
+  Button: lazyDefault(() => import('antd-mobile/es/components/button')),
+  Calendar: lazyDefault(() => import('antd-mobile/es/components/calendar')),
+  CalendarPicker: lazyDefault(() => import('antd-mobile/es/components/calendar-picker')),
+  CalendarPickerView: lazyDefault(() => import('antd-mobile/es/components/calendar-picker-view')),
+  CapsuleTabs: lazyDefault(() => import('antd-mobile/es/components/capsule-tabs')),
+  Card: lazyDefault(() => import('antd-mobile/es/components/card')),
+  CascadePicker: lazyDefault(() => import('antd-mobile/es/components/cascade-picker')),
+  Cascader: lazyDefault(() => import('antd-mobile/es/components/cascader')),
+  CascaderView: lazyDefault(() => import('antd-mobile/es/components/cascader-view')),
+  CheckList: lazyDefault(() => import('antd-mobile/es/components/check-list')),
+  Checkbox: lazyDefault(() => import('antd-mobile/es/components/checkbox')),
+  Collapse: lazyDefault(() => import('antd-mobile/es/components/collapse')),
+  ConfigProvider: lazyDefault(() => import('antd-mobile/es/components/config-provider')),
+  DatePicker: lazyDefault(() => import('antd-mobile/es/components/date-picker')),
+  Dialog: lazyDefault(() => import('antd-mobile/es/components/dialog')),
+  Divider: lazyDefault(() => import('antd-mobile/es/components/divider')),
+  Dropdown: lazyDefault(() => import('antd-mobile/es/components/dropdown')),
+  Ellipsis: lazyDefault(() => import('antd-mobile/es/components/ellipsis')),
+  Empty: lazyDefault(() => import('antd-mobile/es/components/empty')),
+  ErrorBlock: lazyDefault(() => import('antd-mobile/es/components/error-block')),
+  FloatingBubble: lazyDefault(() => import('antd-mobile/es/components/floating-bubble')),
+  FloatingPanel: lazyDefault(() => import('antd-mobile/es/components/floating-panel')),
+  Footer: lazyDefault(() => import('antd-mobile/es/components/footer')),
+  Form: lazyDefault(() => import('antd-mobile/es/components/form')),
+  Grid: lazyDefault(() => import('antd-mobile/es/components/grid')),
+  Image: lazyDefault(() => import('antd-mobile/es/components/image')),
+  ImageUploader: lazyDefault(() => import('antd-mobile/es/components/image-uploader')),
+  ImageViewer: lazyDefault(() => import('antd-mobile/es/components/image-viewer')),
+  IndexBar: lazyDefault(() => import('antd-mobile/es/components/index-bar')),
+  InfiniteScroll: lazyDefault(() => import('antd-mobile/es/components/infinite-scroll')),
+  Input: lazyDefault(() => import('antd-mobile/es/components/input')),
+  JumboTabs: lazyDefault(() => import('antd-mobile/es/components/jumbo-tabs')),
+  List: lazyDefault(() => import('antd-mobile/es/components/list')),
+  Mask: lazyDefault(() => import('antd-mobile/es/components/mask')),
+  Modal: lazyDefault(() => import('antd-mobile/es/components/modal')),
+  NavBar: lazyDefault(() => import('antd-mobile/es/components/nav-bar')),
+  NoticeBar: lazyDefault(() => import('antd-mobile/es/components/notice-bar')),
+  NumberKeyboard: lazyDefault(() => import('antd-mobile/es/components/number-keyboard')),
+  PageIndicator: lazyDefault(() => import('antd-mobile/es/components/page-indicator')),
+  PasscodeInput: lazyDefault(() => import('antd-mobile/es/components/passcode-input')),
+  Picker: lazyDefault(() => import('antd-mobile/es/components/picker')),
+  PickerView: lazyDefault(() => import('antd-mobile/es/components/picker-view')),
+  Popover: lazyDefault(() => import('antd-mobile/es/components/popover')),
+  Popup: lazyDefault(() => import('antd-mobile/es/components/popup')),
+  ProgressBar: lazyDefault(() => import('antd-mobile/es/components/progress-bar')),
+  ProgressCircle: lazyDefault(() => import('antd-mobile/es/components/progress-circle')),
+  PullToRefresh: lazyDefault(() => import('antd-mobile/es/components/pull-to-refresh')),
+  Radio: lazyDefault(() => import('antd-mobile/es/components/radio')),
+  Rate: lazyDefault(() => import('antd-mobile/es/components/rate')),
+  Result: lazyDefault(() => import('antd-mobile/es/components/result')),
+  ResultPage: lazyDefault(() => import('antd-mobile/es/components/result-page')),
+  SafeArea: lazyDefault(() => import('antd-mobile/es/components/safe-area')),
+  SearchBar: lazyDefault(() => import('antd-mobile/es/components/search-bar')),
+  Segmented: lazyDefault(() => import('antd-mobile/es/components/segmented')),
+  Selector: lazyDefault(() => import('antd-mobile/es/components/selector')),
+  SideBar: lazyDefault(() => import('antd-mobile/es/components/side-bar')),
+  Skeleton: lazyDefault(() => import('antd-mobile/es/components/skeleton')),
+  Slider: lazyDefault(() => import('antd-mobile/es/components/slider')),
+  Space: lazyDefault(() => import('antd-mobile/es/components/space')),
+  Stepper: lazyDefault(() => import('antd-mobile/es/components/stepper')),
+  Steps: lazyDefault(() => import('antd-mobile/es/components/steps')),
+  SwipeAction: lazyDefault(() => import('antd-mobile/es/components/swipe-action')),
+  Swiper: lazyDefault(() => import('antd-mobile/es/components/swiper')),
+  Switch: lazyDefault(() => import('antd-mobile/es/components/switch')),
+  TabBar: lazyDefault(() => import('antd-mobile/es/components/tab-bar')),
+  Tabs: lazyDefault(() => import('antd-mobile/es/components/tabs')),
+  Tag: lazyDefault(() => import('antd-mobile/es/components/tag')),
+  TextArea: lazyDefault(() => import('antd-mobile/es/components/text-area')),
+  TreeSelect: lazyDefault(() => import('antd-mobile/es/components/tree-select')),
+  VirtualInput: lazyDefault(() => import('antd-mobile/es/components/virtual-input')),
+  WaterMark: lazyDefault(() => import('antd-mobile/es/components/water-mark')),
+};
+
+const mobileCompoundLazyComponents: RuntimeComponentMap = {
+  'CapsuleTabs.Tab': lazyDefault(() =>
+    import('antd-mobile/es/components/capsule-tabs').then((module) => ({
+      default: module.default.Tab as ComponentType<any>,
+    })),
+  ),
+  'CheckList.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/check-list').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'Checkbox.Group': lazyDefault(() =>
+    import('antd-mobile/es/components/checkbox').then((module) => ({
+      default: module.default.Group as ComponentType<any>,
+    })),
+  ),
+  'Collapse.Panel': lazyDefault(() =>
+    import('antd-mobile/es/components/collapse').then((module) => ({
+      default: module.default.Panel as ComponentType<any>,
+    })),
+  ),
+  'Dropdown.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/dropdown').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'Form.Header': lazyDefault(() =>
+    import('antd-mobile/es/components/form').then((module) => ({
+      default: module.default.Header as ComponentType<any>,
+    })),
+  ),
+  'Form.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/form').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'Grid.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/grid').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'ImageViewer.Multi': lazyDefault(() =>
+    import('antd-mobile/es/components/image-viewer').then((module) => ({
+      default: module.default.Multi as ComponentType<any>,
+    })),
+  ),
+  'IndexBar.Panel': lazyDefault(() =>
+    import('antd-mobile/es/components/index-bar').then((module) => ({
+      default: module.default.Panel as ComponentType<any>,
+    })),
+  ),
+  'JumboTabs.Tab': lazyDefault(() =>
+    import('antd-mobile/es/components/jumbo-tabs').then((module) => ({
+      default: module.default.Tab as ComponentType<any>,
+    })),
+  ),
+  'List.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/list').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'Radio.Group': lazyDefault(() =>
+    import('antd-mobile/es/components/radio').then((module) => ({
+      default: module.default.Group as ComponentType<any>,
+    })),
+  ),
+  'ResultPage.Card': lazyDefault(() =>
+    import('antd-mobile/es/components/result-page').then((module) => ({
+      default: module.default.Card as ComponentType<any>,
+    })),
+  ),
+  'SideBar.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/side-bar').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'Steps.Step': lazyDefault(() =>
+    import('antd-mobile/es/components/steps').then((module) => ({
+      default: module.default.Step as ComponentType<any>,
+    })),
+  ),
+  'Swiper.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/swiper').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'TabBar.Item': lazyDefault(() =>
+    import('antd-mobile/es/components/tab-bar').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'Tabs.Tab': lazyDefault(() =>
+    import('antd-mobile/es/components/tabs').then((module) => ({
+      default: module.default.Tab as ComponentType<any>,
+    })),
+  ),
+};
+
 const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
   return (
     <ConfigProvider theme={noMotionTheme}>
       <Form {...props} ref={ref} />
     </ConfigProvider>
   );
+});
+
+const SafeMobileForm = forwardRef(function SafeMobileForm(props: any, ref: any) {
+  return <MobileForm {...props} ref={ref} />;
 });
 
 const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
@@ -310,6 +498,7 @@ const SafeRangePicker = forwardRef(function SafeRangePicker(props: any, ref: any
 });
 
 Object.assign(SafeForm, Form);
+Object.assign(SafeMobileForm, MobileForm);
 
 const staticRuntimeComponents: RuntimeComponentMap = {
   App: AntdApp,
@@ -323,6 +512,16 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   Select: SafeSelect as ComponentType<any>,
   DatePicker: SafeDatePicker as ComponentType<any>,
   'DatePicker.RangePicker': SafeRangePicker as ComponentType<any>,
+};
+
+const mobileStaticRuntimeComponents: RuntimeComponentMap = {
+  Container,
+  Form: SafeMobileForm as ComponentType<any>,
+  'Form.Header': MobileForm.Header,
+  'Form.Item': MobileForm.Item,
+  Icon: AntdSchemaIcon,
+  PageEmbed,
+  Toast: NoopRuntimeComponent,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -392,13 +591,33 @@ function createAllRuntimeComponents(): RuntimeComponentMap {
   };
 }
 
-export function createRuntimeResolver(schema: PageSchema) {
+function createAllMobileRuntimeComponents(): RuntimeComponentMap {
+  return {
+    ...lazyAntdMobileComponents,
+    ...mobileCompoundLazyComponents,
+    ...mobileStaticRuntimeComponents,
+  };
+}
+
+function getRuntimeComponent(name: string, surface: PageSurface): RuntimeComponent | undefined {
+  if (surface === 'mobile') {
+    return (
+      mobileStaticRuntimeComponents[name] ??
+      mobileCompoundLazyComponents[name] ??
+      lazyAntdMobileComponents[name]
+    );
+  }
+  return staticRuntimeComponents[name] ?? compoundLazyComponents[name] ?? lazyAntdComponents[name];
+}
+
+export function createRuntimeResolver(schema: PageSchema, surface?: PageSurface | undefined) {
+  const runtimeSurface = resolvePageSchemaSurface(schema, surface);
   const componentNames = includeRequiredCompounds(collectRuntimeComponentNames(schema));
-  const components: RuntimeComponentMap = createAllRuntimeComponents();
+  const components: RuntimeComponentMap =
+    runtimeSurface === 'mobile' ? createAllMobileRuntimeComponents() : createAllRuntimeComponents();
 
   for (const name of componentNames) {
-    const component =
-      staticRuntimeComponents[name] ?? compoundLazyComponents[name] ?? lazyAntdComponents[name];
+    const component = getRuntimeComponent(name, runtimeSurface);
     if (component) {
       components[name] = component;
     }

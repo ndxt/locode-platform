@@ -267,7 +267,10 @@ function unwrapStructuredReference(value: unknown): string | undefined {
 }
 
 function unwrapTypedValueVariableReference(value: unknown): string | undefined {
-  if (!isRecord(value) || value.__type__ !== 'variable') {
+  if (
+    !isRecord(value) ||
+    (value.__type__ !== 'variable' && value.__type__ !== 'variable-template')
+  ) {
     return undefined;
   }
   return typeof value.value === 'string' && value.value.trim() ? value.value.trim() : undefined;

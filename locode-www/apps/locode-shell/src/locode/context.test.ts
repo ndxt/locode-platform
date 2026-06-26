@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { parseLocodeShellContext } from './context';
+import {
+  buildCanonicalLocodeAdminUrl,
+  LOCODE_ADMIN_WORKSPACE_ID,
+  LOCODE_IDE_WORKSPACE_ID,
+  parseLocodeShellContext,
+  resolveLocodeShellWorkspaceId,
+} from './context';
 
 describe('parseLocodeShellContext', () => {
   it('keeps projectId empty for the bare shell entry URL', () => {
@@ -49,5 +55,30 @@ describe('parseLocodeShellContext', () => {
       bootstrapToken: 'token-2',
       moduleName: '后台资源',
     });
+  });
+
+  it('accepts canonical topUnit for admin entry', () => {
+    expect(parseLocodeShellContext('?topUnit=tenant-a')).toMatchObject({
+      bootstrapTopUnit: 'tenant-a',
+    });
+  });
+
+  it('resolves workspace id only from id/topUnit', () => {
+    expect(resolveLocodeShellWorkspaceId('?id=P0dqwjri')).toBe(LOCODE_IDE_WORKSPACE_ID);
+    expect(resolveLocodeShellWorkspaceId('?topUnit=tenant-a')).toBe(LOCODE_ADMIN_WORKSPACE_ID);
+    expect(resolveLocodeShellWorkspaceId('')).toBe(LOCODE_ADMIN_WORKSPACE_ID);
+  });
+
+  it('canonicalizes admin URLs to topUnit and strips transient params', () => {
+    expect(
+      buildCanonicalLocodeAdminUrl(
+        '/locode/shenbi/',
+        '?unit=tenant-a&token=token-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
+        'tenant-a',
+      ),
+    ).toBe('/locode/shenbi/?topUnit=tenant-a&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
+    expect(
+      buildCanonicalLocodeAdminUrl('/locode/shenbi/', '?id=P0dqwjri&moduleName=IDE', 'tenant-a'),
+    ).toBeNull();
   });
 });

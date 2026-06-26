@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据源，支持单表或多表数据
+- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据源，支持单表或多表数据
 - `dataModel`: enum; default=single; enum=single | multiTables; setter=enum - 数据模型类型，single(默认) - 列表作为表, multiTables - 多表模式
 - `tableName`: string; dependsOn={"field":"dataModel","value":"single"} - 表名，单表模式时必填
 - `primaryKey`: string; default=id; dependsOn={"field":"dataModel","value":"single"} - 表主键，支持逗号分隔的复合主键，默认id，单表模式时有效
@@ -31,4 +31,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `result`: 结果; object
-

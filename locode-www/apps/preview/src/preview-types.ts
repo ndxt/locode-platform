@@ -26,6 +26,15 @@ export type RenderMode = 'direct' | 'iframe';
 export const DEFAULT_RENDER_MODE: RenderMode =
   process.env.NODE_ENV === 'test' ? 'direct' : 'iframe';
 
+export interface LocodeWorkspaceChange {
+  operation: 'create' | 'write' | 'delete' | 'move';
+  fileId: string;
+  path: string;
+  previousPath?: string | undefined;
+  fileType?: import('@shenbi/editor-core').FileType | undefined;
+  content?: import('@shenbi/editor-core').FileContent | undefined;
+}
+
 export interface PersistedShellSession {
   tabs: import('@shenbi/editor-core').TabManagerSnapshot;
   expandedIds: string[];
@@ -67,6 +76,12 @@ export interface PreviewGitLabService {
 
 export interface PreviewServiceContainer {
   gitlab: PreviewGitLabService;
+}
+
+export interface PreviewWorkspaceEvents {
+  subscribeWorkspaceChanges: (
+    listener: (change?: LocodeWorkspaceChange) => void | Promise<void>,
+  ) => () => void;
 }
 
 export interface PreviewProjectState {
@@ -113,12 +128,13 @@ export interface PreviewPluginFactoryContext {
     tenantRole?: string;
   };
   services: PreviewServiceContainer;
+  workspaceEvents?: PreviewWorkspaceEvents | undefined;
   commands: {
     executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
   };
   translations: {
-    previewT: (...args: any[]) => string;
-    filesT: (...args: any[]) => string;
+    previewT: (key: string, ...args: unknown[]) => string;
+    filesT: (key: string, ...args: unknown[]) => string;
   };
   featureFlags: {
     shellMode: boolean;

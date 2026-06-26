@@ -32,6 +32,8 @@ const BACKGROUND_CLICK_MOVE_TOLERANCE = 4;
 const DEFAULT_APPLICATIONS_RUNTIME_BASE = '/locode/v2/applications';
 const CONTENT_VIEWPORT_MIN_HEIGHT = 1;
 const CONTENT_FIXED_WIDTH_FALLBACK = 640;
+const MOBILE_STAGE_WIDTH = 375;
+const MOBILE_STAGE_HEIGHT = 667;
 const MIN_VIEWPORT_WIDTH = 200;
 const MAX_VIEWPORT_WIDTH = 3840;
 const MIN_VIEWPORT_HEIGHT = 200;
@@ -122,6 +124,20 @@ function normalizeViewportNumber(
     return fallback;
   }
   return clampNumber(Math.round(value), min, max);
+}
+
+function resolveMobileViewportConfig(): ResolvedPageViewportConfig {
+  const width = MOBILE_STAGE_WIDTH;
+  const height = MOBILE_STAGE_HEIGHT;
+  return {
+    mode: 'fixed',
+    widthMode: 'fixed',
+    width,
+    height,
+    widthLabel: String(width),
+    heightLabel: String(height),
+    heightMode: 'fixed',
+  };
 }
 
 export function resolvePageViewportConfig(
@@ -275,21 +291,26 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const setActiveCanvasTool =
     (externalSetActiveCanvasTool as ((mode: CanvasToolMode) => void) | undefined) ??
     setLocalCanvasTool;
+  const isMobileCanvas = file?.type === 'mobile';
   const [activeDeviceId, setActiveDeviceId] = React.useState('desktop');
+  const effectiveActiveDeviceId = isMobileCanvas ? 'phone' : activeDeviceId;
   const fallbackDevice = DEVICE_PRESETS[DEVICE_PRESETS.length - 1]!;
   const activeDevice = React.useMemo(
-    () => DEVICE_PRESETS.find((device) => device.id === activeDeviceId) ?? fallbackDevice,
-    [activeDeviceId, fallbackDevice],
+    () => DEVICE_PRESETS.find((device) => device.id === effectiveActiveDeviceId) ?? fallbackDevice,
+    [effectiveActiveDeviceId, fallbackDevice],
   );
   const [customStageWidth, setCustomStageWidth] = React.useState<number | null>(null);
   const pageDocument = (pluginDocument?.getSchema?.() ??
     documentContext?.getDocument?.() ??
     content) as Partial<PageSchema> | undefined;
-  const viewportConfig = resolvePageViewportConfig(pageDocument?.viewport, {
-    fillWidth: customStageWidth ?? activeDevice.width,
-  });
+  const viewportConfig = isMobileCanvas
+    ? resolveMobileViewportConfig()
+    : resolvePageViewportConfig(pageDocument?.viewport, {
+        fillWidth: customStageWidth ?? activeDevice.width,
+      });
   const stageWidth = viewportConfig.width;
   const [showDeviceFrame, setShowDeviceFrame] = React.useState(false);
+  const effectiveShowDeviceFrame = isMobileCanvas ? true : showDeviceFrame;
   const [debugVisualActive, setDebugVisualActive] = React.useState(debugActive);
 
   React.useEffect(() => {
@@ -707,6 +728,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
 
   const handleSelectDevice = React.useCallback(
     (id: string) => {
+      if (isMobileCanvas) {
+        return;
+      }
       setActiveDeviceId(id);
       const nextDevice = DEVICE_PRESETS.find((device) => device.id === id);
       setCustomStageWidth(null);
@@ -717,11 +741,14 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
         patchViewport({ width: nextDevice.width });
       }
     },
-    [patchViewport, viewportConfig.widthMode],
+    [isMobileCanvas, patchViewport, viewportConfig.widthMode],
   );
 
   const handleChangeViewportWidth = React.useCallback(
     (width: number) => {
+      if (isMobileCanvas) {
+        return;
+      }
       const normalizedWidth = normalizeViewportNumber(
         width,
         stageWidth,
@@ -735,11 +762,14 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       }
       patchViewport({ width: normalizedWidth });
     },
-    [patchViewport, stageWidth, viewportConfig.widthMode],
+    [isMobileCanvas, patchViewport, stageWidth, viewportConfig.widthMode],
   );
 
   const handleChangeViewportHeight = React.useCallback(
     (height: number) => {
+      if (isMobileCanvas) {
+        return;
+      }
       patchViewport({
         mode: 'fixed',
         height: normalizeViewportNumber(
@@ -750,11 +780,13 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
         ),
       });
     },
-    [patchViewport, viewportConfig.height],
+    [isMobileCanvas, patchViewport, viewportConfig.height],
   );
 
   const framePad =
-    showDeviceFrame && activeDevice.frame ? DEVICE_FRAME_PADDING[activeDevice.frame] : undefined;
+    effectiveShowDeviceFrame && activeDevice.frame
+      ? DEVICE_FRAME_PADDING[activeDevice.frame]
+      : undefined;
   const framePadH = framePad ? framePad[1] + framePad[3] : 0;
   const framePadV = framePad ? framePad[0] + framePad[2] : 0;
   const stageViewportHeight =
@@ -990,16 +1022,16 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
             }}
           >
             <DevicePreviewBar
-              presets={DEVICE_PRESETS}
-              activeDeviceId={activeDeviceId}
+              presets={isMobileCanvas ? [activeDevice] : DEVICE_PRESETS}
+              activeDeviceId={effectiveActiveDeviceId}
               stageWidth={stageWidth}
               viewportMode={viewportConfig.mode}
               widthMode={viewportConfig.widthMode}
               widthLabel={viewportConfig.widthLabel}
               heightLabel={viewportConfig.heightLabel}
               scale={canvasViewportState.scale}
-              showDeviceFrame={showDeviceFrame}
-              hasFrame={Boolean(activeDevice.frame)}
+              showDeviceFrame={effectiveShowDeviceFrame}
+              hasFrame={!isMobileCanvas && Boolean(activeDevice.frame)}
               onSelectDevice={handleSelectDevice}
               onChangeWidth={handleChangeViewportWidth}
               onChangeHeight={handleChangeViewportHeight}
@@ -1009,6 +1041,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               onRun={onRun}
               runActive={runActive}
               onOpenRuntimePage={onOpenRuntimePage}
+              showDeviceSelector={!isMobileCanvas}
+              allowDimensionEditing={!isMobileCanvas}
             />
           </div>
         </div>

@@ -2,7 +2,7 @@ package net.locode.platform.config;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Component;
 
 import java.util.List;
 
@@ -10,7 +10,7 @@ import java.util.List;
  * 第三方认证配置
  */
 @Data
-@Configuration
+@Component
 @ConfigurationProperties(ThirdAuthProperties.PREFIX)
 public class ThirdAuthProperties {
     public static final String PREFIX = "third.auth";

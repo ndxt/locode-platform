@@ -1,8 +1,17 @@
 export { adminPlugin, createAdminPlugin } from './plugin';
 export * from './admin-host';
 export * from './admin-host-adapter';
-export * from './admin-mock-host';
 export * from './admin-page-modules';
 export * from './admin-navigation';
 export * from './types';
 export { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
+export { AdminDatabaseListBlock } from './block/AdminDatabaseListBlock';
+export { AdminDictListBlock } from './block/AdminDictListBlock';
+export { AdminDictsBlock } from './block/AdminDictsBlock';
+export { AdminRolesBlock } from './block/AdminRolesBlock';
+export { AdminUnitsBlock } from './block/AdminUnitsBlock';
+export { AdminUsersBlock } from './block/AdminUsersBlock';
+export { AdminUploadBlock } from './block/AdminUploadBlock';
+export { AdminDictionaryView } from './components/AdminDictionaryView';
+export { AdminValidationRuleView } from './components/AdminValidationRuleView';
+export { AdminPermissionExpressionView } from './components/AdminPermissionExpressionView';

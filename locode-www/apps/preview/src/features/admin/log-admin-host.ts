@@ -2,8 +2,10 @@
  * Admin host adapter for `admin.system.log` (系统日志).
  *
  * Endpoints:
- *   list:   GET  /apis/sys/log
- *   delete: DELETE /apis/sys/log/delete/{beginDate}
+ *   list:        GET  /apis/sys/log
+ *   detail:      GET  /apis/sys/log/{logId}
+ *   delete:      DELETE /apis/sys/log/delete/{beginDate}
+ *   deleteBatch: DELETE /apis/sys/log/delete/{beginDate}
  */
 
 import type {
@@ -11,6 +13,7 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 import {
   buildListData,
   buildListParams,
@@ -27,24 +30,33 @@ import {
 
 export const LOCODE_ADMIN_LOG_COMMAND_IDS = {
   list: 'locode.admin.log.list',
+  detail: 'locode.admin.log.detail',
   delete: 'locode.admin.log.delete',
 } as const;
 
 function supportsLogAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.system.log' &&
-    ['list', 'refresh', 'delete'].includes(context.request.action)
+    ['list', 'refresh', 'detail', 'delete', 'deleteBatch', 'listUserOptions'].includes(
+      context.request.action,
+    )
   );
 }
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
-  const q: Record<string, unknown> = {};
-  const userName = firstQueryString(input.query, ['userName', 'keyword']);
+  const q: Record<string, unknown> = { topUnit: input.topUnit };
+  const userCode = firstQueryString(input.query, ['userCode', 'keyword']);
   const optMethod = firstQueryString(input.query, ['optMethod']);
   const moduleId = firstQueryString(input.query, ['moduleId']);
-  if (userName) q['(like)userName_lk'] = userName;
+  const logLevel = firstQueryString(input.query, ['logLevel']);
+  const optTimeGe = firstQueryString(input.query, ['optTime_ge', 'optTimeStart']);
+  const optTimeLt = firstQueryString(input.query, ['optTime_lt', 'optTimeEnd']);
+  if (userCode) q['(like)userCode_lk'] = userCode;
   if (optMethod) q['(like)optMethod_lk'] = optMethod;
   if (moduleId) q['(like)moduleId_lk'] = moduleId;
+  if (logLevel) q.logLevel = logLevel;
+  if (optTimeGe) q.optTime_ge = optTimeGe;
+  if (optTimeLt) q.optTime_lt = optTimeLt;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   return q;
@@ -71,6 +83,17 @@ export function createLocodeLogAdminHostAdapter({
     supports: supportsLogAction,
     async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
       switch (request.action) {
+        case 'listUserOptions':
+          if (!runtimeContext.topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          return {
+            ok: true,
+            data: await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+              topUnit: runtimeContext.topUnit,
+              pageSize: -1,
+            }),
+          };
+
         case 'list':
         case 'refresh': {
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
@@ -91,12 +114,23 @@ export function createLocodeLogAdminHostAdapter({
           };
         }
 
-        case 'delete': {
+        case 'detail': {
+          const logId = pickString(
+            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
+            'logId',
+          );
+          if (!logId) return { ok: false, reason: '缺少日志编号 logId' };
+          const payload = await executeCommand(LOCODE_ADMIN_LOG_COMMAND_IDS.detail, { logId });
+          return { ok: true, data: payload };
+        }
+
+        case 'delete':
+        case 'deleteBatch': {
           const beginDate = pickString(
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
-            pageModule.layout.primaryKey,
+            'beginDate',
           );
-          if (!beginDate) return { ok: false, reason: '缺少主键 beginDate' };
+          if (!beginDate) return { ok: false, reason: '缺少开始日期 beginDate' };
           await executeCommand(LOCODE_ADMIN_LOG_COMMAND_IDS.delete, { beginDate });
           return { ok: true, reason: '删除成功' };
         }

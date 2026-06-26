@@ -1,6 +1,6 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {propEntry} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { propEntry } from '../props';
 
 export const defineDataProps: ContractProps = [
   propEntry('jsonValue', {
@@ -9,7 +9,8 @@ export const defineDataProps: ContractProps = [
     required: true,
     description: '根据描述语言生成新的数据集',
     setter: {
-      type: 'textarea',
+      type: 'code',
+      language: 'json',
       placeholder: '{}',
     },
   }),

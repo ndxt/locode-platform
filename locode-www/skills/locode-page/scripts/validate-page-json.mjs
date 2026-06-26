@@ -4,8 +4,9 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
+const HTTP_BODY_METHODS = new Set(['POST', 'PUT']);
 const TASK_TYPE_TO_HTTP_METHOD = {
   G: 'GET',
   P: 'POST',
@@ -15,6 +16,7 @@ const TASK_TYPE_TO_HTTP_METHOD = {
 const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Input',
   'Input.Password',
+  'Input.Search',
   'Input.TextArea',
   'InputNumber',
   'Select',
@@ -87,6 +89,10 @@ function isDynamicRef(value) {
   return typeof value === 'string' && value.includes('{{');
 }
 
+function isSchemaNode(value) {
+  return isObject(value) && typeof value.component === 'string' && value.component.trim();
+}
+
 function normalizeHttpMethod(value) {
   if (typeof value !== 'string' || !value.trim()) return undefined;
   const method = value.trim().toUpperCase();
@@ -100,7 +106,7 @@ function validateLocodeId(filePath, label, value, { allowDynamic = false } = {})
   }
   if (allowDynamic && isDynamicRef(value)) return;
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
   }
 }
 
@@ -120,6 +126,66 @@ function findActions(doc, type) {
     if (item.type === type) actions.push(item);
   });
   return actions;
+}
+
+function findCallMethodActions(doc, name) {
+  return findActions(doc, 'callMethod').filter((action) => action.name === name);
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function pageParamKeys(doc) {
+  if (!isObject(doc?.params)) return [];
+  return Object.keys(doc.params).filter((key) => typeof key === 'string' && key.trim());
+}
+
+function hasRouteNavigation(doc) {
+  return findActions(doc, 'navigate').some((action) => {
+    if (action.back === true) return false;
+    const target = action.to;
+    return (
+      isObject(target) &&
+      (typeof target.pageId === 'string' || typeof target.fileId === 'string')
+    );
+  });
+}
+
+function validateMethodUsesPageParam(filePath, doc, methodName, reason) {
+  if (!hasMethod(doc, methodName)) return;
+  const keys = pageParamKeys(doc);
+  if (keys.length === 0) {
+    errors.push(
+      `${filePath}: ${reason} page should define params with the real metadata primary key`,
+    );
+    return;
+  }
+  const methodText = getText(doc.methods[methodName]);
+  if (!keys.some((key) => new RegExp(`params\\.${escapeRegExp(key)}\\b`).test(methodText))) {
+    errors.push(
+      `${filePath}: methods.${methodName} must pass the page primary key param (${keys.join(' or ')}) to the detail Gateway call`,
+    );
+  }
+}
+
+function navigateTargetId(action) {
+  if (!isObject(action?.to)) return '';
+  return typeof action.to.pageId === 'string'
+    ? action.to.pageId
+    : typeof action.to.fileId === 'string'
+      ? action.to.fileId
+      : '';
+}
+
+function navigateQueryPayload(action) {
+  if (!isObject(action?.to) || !isObject(action.to.query)) return undefined;
+  return action.to.query;
+}
+
+function navigateParamsPayload(action) {
+  if (!isObject(action?.to) || !isObject(action.to.params)) return undefined;
+  return action.to.params;
 }
 
 function getApiHttpMethod(doc) {
@@ -767,6 +833,176 @@ function validateOperationColumns(filePath, doc) {
   }
 }
 
+function tableColumnLabel(column, index) {
+  const title = typeof column?.title === 'string' ? column.title.trim() : '';
+  const field = columnFieldName(column);
+  return title || field || `#${index}`;
+}
+
+function validateTableCellRenderValueControls(filePath, table, column, render, columnIndex) {
+  function walk(value, ancestors) {
+    if (Array.isArray(value)) {
+      value.forEach((item) => walk(item, ancestors));
+      return;
+    }
+    if (!isObject(value)) return;
+
+    if (FORM_VALUE_CONTROL_COMPONENTS.has(value.component)) {
+      const hasNamedAncestor = ancestors.some(
+        (ancestor) => ancestor.component === 'Form.Item' && hasFormItemName(ancestor),
+      );
+      if (!hasNamedAncestor) {
+        errors.push(
+          `${filePath}: Table ${table.id ?? '<unknown>'} column ${tableColumnLabel(column, columnIndex)} renders ${value.component} without a named Form.Item ancestor; editable table cells must use Form.Item.props.name so submit validation receives the value`,
+        );
+      }
+    }
+
+    const nextAncestors =
+      typeof value.component === 'string' ? [...ancestors, value] : ancestors;
+    for (const child of childrenOf(value)) walk(child, nextAncestors);
+  }
+
+  walk(render, []);
+}
+
+function validateTableColumnRenders(filePath, doc) {
+  for (const table of findComponents(doc, 'Table')) {
+    const columns = table.props?.columns;
+    if (!Array.isArray(columns)) continue;
+    columns.forEach((column, index) => {
+      if (!isObject(column) || !Object.prototype.hasOwnProperty.call(column, 'render')) return;
+      const { render } = column;
+      if (!isSchemaNode(render)) {
+        const detail =
+          typeof render === 'string'
+            ? 'a string/function expression'
+            : `${Array.isArray(render) ? 'an array' : typeof render}`;
+        errors.push(
+          `${filePath}: Table ${table.id ?? '<unknown>'} column ${tableColumnLabel(column, index)} render must be a SchemaNode object, not ${detail}; stringified render functions are ignored by the engine`,
+        );
+        return;
+      }
+      validateTableCellRenderValueControls(filePath, table, column, render, index);
+    });
+  }
+}
+
+function validateSelectUsage(filePath, doc) {
+  for (const select of findComponents(doc, 'Select')) {
+    const onChangeText = getText(select.events?.onChange);
+    if (/\bevent\s*\.\s*value\b/.test(onChangeText)) {
+      errors.push(
+        `${filePath}: Select ${select.id ?? '<unknown>'} events.onChange reads event.value; Select exposes multi-argument events as event[0] (value) and event[1] (option)`,
+      );
+    }
+
+    if (select.props?.labelInValue === true) continue;
+    const options = select.props?.options;
+    if (!Array.isArray(options)) continue;
+
+    function validateOptions(items) {
+      items.forEach((option, index) => {
+        if (!isObject(option)) return;
+        if (Object.prototype.hasOwnProperty.call(option, 'value')) {
+          const value = option.value;
+          if (isObject(value) || Array.isArray(value)) {
+            errors.push(
+              `${filePath}: Select ${select.id ?? '<unknown>'} static options[${index}].value must be a primitive value; object values can render as React children and crash table/detail cells`,
+            );
+          }
+        }
+        if (Array.isArray(option.options)) validateOptions(option.options);
+      });
+    }
+
+    validateOptions(options);
+  }
+}
+
+function isMobilePageDoc(doc) {
+  return doc?.surface === 'mobile' || doc?.type === 'mobile';
+}
+
+function validateTextAreaUsage(filePath, doc) {
+  if (isMobilePageDoc(doc)) return;
+  for (const textArea of findComponents(doc, 'TextArea')) {
+    errors.push(
+      `${filePath}: TextArea component ${textArea.id ?? '<unknown>'} is not registered in desktop page runtime; use component "Input.TextArea"`,
+    );
+  }
+}
+
+function validateButtonIconUsage(filePath, doc) {
+  for (const button of findComponents(doc, 'Button')) {
+    if (!isObject(button.props) || !Object.prototype.hasOwnProperty.call(button.props, 'icon')) {
+      continue;
+    }
+
+    const icon = button.props.icon;
+    if (icon == null) continue;
+
+    if (typeof icon === 'string') {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon must be an Icon SchemaNode, not string "${icon}"; string icon names render as button text`,
+      );
+      continue;
+    }
+
+    if (!isObject(icon) || !isSchemaNode(icon)) {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon must be a SchemaNode object such as { "component": "Icon", "props": { "name": "PlusOutlined" } }`,
+      );
+      continue;
+    }
+
+    if (icon.component !== 'Icon') {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon uses component "${icon.component}"; use component "Icon" with props.name for Ant Design icons`,
+      );
+    }
+    if (typeof icon.id !== 'string' || !icon.id.trim()) {
+      errors.push(
+        `${filePath}: Button ${button.id ?? '<unknown>'} props.icon SchemaNode must include its own id`,
+      );
+    }
+  }
+}
+
+function validateFormItemRuleDuplicates(filePath, doc) {
+  for (const formItem of findComponents(doc, 'Form.Item')) {
+    const props = formItem.props;
+    if (!isObject(props) || !Array.isArray(props.rules) || props.validateFirst === true) continue;
+
+    const requiredRules = props.rules.filter((rule) => isObject(rule) && rule.required === true);
+    if (requiredRules.length === 0) continue;
+    const validatorRules = props.rules.filter((rule) => isObject(rule) && rule.validator !== undefined);
+    if (validatorRules.length === 0) continue;
+
+    for (const requiredRule of requiredRules) {
+      if (typeof requiredRule.message !== 'string' || !requiredRule.message.trim()) continue;
+      const requiredMessage = requiredRule.message.trim();
+      const duplicatesRequiredMessage = validatorRules.some((rule) =>
+        getText(rule.validator ?? rule).includes(requiredMessage),
+      );
+      if (!duplicatesRequiredMessage) continue;
+      errors.push(
+        `${filePath}: Form.Item ${formItem.id ?? '<unknown>'} has a required rule and a custom validator that can reject with the same "${requiredMessage}" message; let required handle empty values or set validateFirst: true`,
+      );
+      break;
+    }
+  }
+}
+
+function validateUnsupportedActionTypes(filePath, doc) {
+  const returnActions = findActions(doc, 'return');
+  for (let index = 0; index < returnActions.length; index += 1) {
+    errors.push(
+      `${filePath}: unsupported ActionChain type "return" is ignored by the runtime; use condition branches or throw to stop failure paths`,
+    );
+  }
+}
+
 function childrenOf(node) {
   return Array.isArray(node?.children) ? node.children.filter(isObject) : [];
 }
@@ -1053,6 +1289,38 @@ function hasNamedFormItems(form) {
   });
 }
 
+function callMethodParams(action) {
+  return isObject(action?.params) ? action.params : undefined;
+}
+
+function isEmptyObjectParam(value) {
+  if (isObject(value) && Object.keys(value).length === 0) return true;
+  if (typeof value !== 'string') return false;
+  return /^\s*(\{\{\s*)?\{\s*\}(\s*\}\})?\s*$/.test(value);
+}
+
+function getTextWithObjectKeys(value) {
+  if (isObject(value)) return `${JSON.stringify(value)} ${getText(value)}`;
+  return getText(value);
+}
+
+function queryCallPassesSubmittedSearchValues(action) {
+  const params = callMethodParams(action);
+  if (!params || !Object.prototype.hasOwnProperty.call(params, 'filters')) return false;
+  if (!Object.prototype.hasOwnProperty.call(params, 'pagination')) return false;
+  const filtersText = getTextWithObjectKeys(params.filters);
+  const paginationText = getTextWithObjectKeys(params.pagination);
+  return /params\.values\b/.test(filtersText) && /"?pageNo"?\s*:\s*1\b/.test(paginationText);
+}
+
+function queryCallPassesResetValues(action) {
+  const params = callMethodParams(action);
+  if (!params || !Object.prototype.hasOwnProperty.call(params, 'filters')) return false;
+  if (!Object.prototype.hasOwnProperty.call(params, 'pagination')) return false;
+  const paginationText = getTextWithObjectKeys(params.pagination);
+  return isEmptyObjectParam(params.filters) && /"?pageNo"?\s*:\s*1\b/.test(paginationText);
+}
+
 function validateListSearchFlow(filePath, doc) {
   const searchForms = findComponents(doc.body, 'Form').filter(
     (form) => isSearchSection(form) && hasNamedFormItems(form),
@@ -1101,6 +1369,15 @@ function validateListSearchFlow(filePath, doc) {
       `${filePath}: methods.handleSearch must store search values in state.filterValues and call query`,
     );
   }
+  const handleSearchQueryCalls = findCallMethodActions(doc.methods?.handleSearch, 'query');
+  if (
+    handleSearchQueryCalls.length > 0 &&
+    !handleSearchQueryCalls.some(queryCallPassesSubmittedSearchValues)
+  ) {
+    errors.push(
+      `${filePath}: methods.handleSearch must call query with explicit params.filters from params.values and pagination.pageNo = 1; do not call query with no params after setState because state updates are async and the first click will use stale filters`,
+    );
+  }
 
   const queryText = getText(doc.methods?.query);
   if (!/params\.filters/.test(queryText) || !/state\.filterValues/.test(queryText)) {
@@ -1113,6 +1390,12 @@ function validateListSearchFlow(filePath, doc) {
   if (!/resetForm/.test(resetText) || !/filterValues/.test(getText(doc.methods?.handleReset))) {
     errors.push(
       `${filePath}: list reset action must reset the search Form and clear state.filterValues before querying`,
+    );
+  }
+  const handleResetQueryCalls = findCallMethodActions(doc.methods?.handleReset, 'query');
+  if (handleResetQueryCalls.length > 0 && !handleResetQueryCalls.some(queryCallPassesResetValues)) {
+    errors.push(
+      `${filePath}: methods.handleReset must call query with explicit params.filters = {} and pagination.pageNo = 1; do not call query with no params after clearing state because the first reset will use stale filters`,
     );
   }
 }
@@ -1141,6 +1424,43 @@ function validateDeleteConfirmations(filePath, doc) {
   }
 }
 
+function validateFormActionRefs(filePath, doc) {
+  const formIds = new Set(
+    findComponents(doc, 'Form')
+      .map((form) => (typeof form.id === 'string' ? form.id.trim() : ''))
+      .filter(Boolean),
+  );
+
+  for (const actionType of ['validate', 'resetForm', 'setFormField']) {
+    for (const action of findActions(doc, actionType)) {
+      const formRef = typeof action.formRef === 'string' ? action.formRef.trim() : '';
+      if (!formRef) {
+        errors.push(`${filePath}: ${actionType}.formRef must target a same-page Form.id`);
+        continue;
+      }
+      if (isDynamicRef(formRef)) continue;
+      if (!formIds.has(formRef)) {
+        errors.push(
+          `${filePath}: ${actionType}.formRef "${formRef}" does not match any same-page Form.id; form actions cannot update or reset the form`,
+        );
+      }
+    }
+  }
+}
+
+function validateBatchDeleteWiring(filePath, doc) {
+  if (!hasMethod(doc, 'handleBatchDelete')) return;
+  const methodText = getText(doc.methods.handleBatchDelete);
+  const sendsGenericIds = /\{\s*ids\s*:/.test(methodText);
+  const sendsKeysWithoutRows =
+    /selectedRowKeys/.test(methodText) && !/selectedRows/.test(methodText);
+  if (sendsGenericIds || sendsKeysWithoutRows) {
+    errors.push(
+      `${filePath}: batch delete should not send generic { ids } / selectedRowKeys by default; ordinary CRUD should omit batch delete, and explicit metadata batch delete should send primary-key object rows such as [{ userCode }]`,
+    );
+  }
+}
+
 function methodNames(doc) {
   return isObject(doc.methods) ? Object.keys(doc.methods) : [];
 }
@@ -1151,11 +1471,21 @@ function hasMethod(doc, name) {
   );
 }
 
-function validateCallGatewayMethod(filePath, action, apiMethodsById) {
+function validateGatewayActionMethod(filePath, action, apiMethodsById, actionType) {
   const actionMethod = normalizeHttpMethod(action.method);
   if (action.method !== undefined && !actionMethod) {
     errors.push(
-      `${filePath}: callGateway.method must be one of ${[...HTTP_METHODS].join(', ')}`,
+      `${filePath}: ${actionType}.method must be one of ${[...HTTP_METHODS].join(', ')}`,
+      );
+  }
+
+  if (action.data !== undefined && !actionMethod) {
+    errors.push(
+      `${filePath}: ${actionType} with data must set method explicitly to POST or PUT; otherwise the request body is not sent`,
+    );
+  } else if (action.data !== undefined && !HTTP_BODY_METHODS.has(actionMethod)) {
+    errors.push(
+      `${filePath}: ${actionType}.data is only sent for POST/PUT; use params for GET/DELETE or change method to POST/PUT`,
     );
   }
 
@@ -1165,21 +1495,42 @@ function validateCallGatewayMethod(filePath, action, apiMethodsById) {
   if (apiMethod) {
     if (!actionMethod && apiMethod.method !== 'GET') {
       errors.push(
-        `${filePath}: callGateway.gatewayFileId "${gatewayFileId}" targets a ${apiMethod.method} API; set method: "${apiMethod.method}" because callGateway defaults to GET`,
+        `${filePath}: ${actionType}.gatewayFileId "${gatewayFileId}" targets a ${apiMethod.method} API; set method: "${apiMethod.method}" because ${actionType} defaults to GET`,
       );
     } else if (actionMethod && actionMethod !== apiMethod.method) {
       errors.push(
-        `${filePath}: callGateway.gatewayFileId "${gatewayFileId}" uses method "${actionMethod}" but target API is "${apiMethod.method}"`,
+        `${filePath}: ${actionType}.gatewayFileId "${gatewayFileId}" uses method "${actionMethod}" but target API is "${apiMethod.method}"`,
       );
     }
     return;
   }
 
-  if (action.data !== undefined && !actionMethod) {
+}
+
+function validateBrowserOnlyExcelDownloads(filePath, doc) {
+  const text = getText(doc);
+  if (
+    /data:application\/vnd\.ms-excel/i.test(text) ||
+    /data:application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/i.test(text)
+  ) {
     errors.push(
-      `${filePath}: callGateway with data must set method explicitly, usually "POST"; otherwise the action defaults to GET and the request body is not sent to a POST API`,
+      `${filePath}: Excel export must use a Gateway file API through downloadGateway; do not generate browser-only data-uri Excel downloads`,
     );
   }
+}
+
+function validateDateExpressionUsage(filePath, doc) {
+  const bareDayjsPattern = /(^|[^.$\w])dayjs\s*\(/;
+
+  visit(doc, (item) => {
+    for (const [key, value] of Object.entries(item)) {
+      if (typeof value !== 'string') continue;
+      if (!bareDayjsPattern.test(value)) continue;
+      errors.push(
+        `${filePath}: expression field "${key}" uses bare dayjs(); use utils.dayjs(...) in page JSON expressions`,
+      );
+    }
+  });
 }
 
 function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
@@ -1202,6 +1553,15 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateAntdCompatibility(filePath, doc);
   validateCallModuleMethodTargets(filePath, doc);
   validateFormItemCollectionNames(filePath, doc);
+  validateTableColumnRenders(filePath, doc);
+  validateSelectUsage(filePath, doc);
+  validateTextAreaUsage(filePath, doc);
+  validateButtonIconUsage(filePath, doc);
+  validateDateExpressionUsage(filePath, doc);
+  validateFormItemRuleDuplicates(filePath, doc);
+  validateUnsupportedActionTypes(filePath, doc);
+  validateBrowserOnlyExcelDownloads(filePath, doc);
+  validateFormActionRefs(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);
   validateOperationColumns(filePath, doc);
@@ -1216,7 +1576,14 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
     validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, {
       allowDynamic: true,
     });
-    validateCallGatewayMethod(filePath, action, apiMethodsById);
+    validateGatewayActionMethod(filePath, action, apiMethodsById, 'callGateway');
+  }
+
+  for (const action of findActions(doc, 'downloadGateway')) {
+    validateLocodeId(filePath, 'downloadGateway.gatewayFileId', action.gatewayFileId, {
+      allowDynamic: true,
+    });
+    validateGatewayActionMethod(filePath, action, apiMethodsById, 'downloadGateway');
   }
 
   for (const model of findComponents(doc, 'Model')) {
@@ -1241,21 +1608,28 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
     validateListSearchFlow(filePath, doc);
     validateListSorterFlow(filePath, doc);
     validateDeleteConfirmations(filePath, doc);
+    validateBatchDeleteWiring(filePath, doc);
+    const routeNavigation = hasRouteNavigation(doc);
     if (!hasMethod(doc, 'query')) errors.push(`${filePath}: list page should define methods.query`);
     if (!isObject(doc.state) || !('tableData' in doc.state)) {
       errors.push(`${filePath}: list page should define state.tableData`);
     }
-    if (!Array.isArray(doc.dialogs) || doc.dialogs.length === 0) {
-      errors.push(`${filePath}: list page should define dialogs for form/detail modules`);
-    }
-    if (findComponents(doc.dialogs ?? [], 'Model').length === 0) {
-      errors.push(`${filePath}: list page dialogs should contain Model components`);
+    if (!routeNavigation) {
+      if (!Array.isArray(doc.dialogs) || doc.dialogs.length === 0) {
+        errors.push(
+          `${filePath}: list page should define dialogs for embedded form/detail modules, unless it uses navigate for route-jump pages`,
+        );
+      }
+      if (findComponents(doc.dialogs ?? [], 'Model').length === 0) {
+        errors.push(`${filePath}: list page dialogs should contain Model components`);
+      }
     }
   }
 
   if (isForm) {
     if (!hasMethod(doc, 'handleSubmit'))
       errors.push(`${filePath}: form page should define methods.handleSubmit`);
+    validateMethodUsesPageParam(filePath, doc, 'loadDetail', 'form edit');
     const submitActions = hasMethod(doc, 'handleSubmit')
       ? findActions(doc.methods.handleSubmit, 'callGateway')
       : [];
@@ -1265,11 +1639,57 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   }
 
   if (isDetail) {
-    if (!isObject(doc.params) || !('id' in doc.params)) {
-      errors.push(`${filePath}: detail page should accept params.id`);
+    const keys = pageParamKeys(doc);
+    if (keys.length === 0) {
+      errors.push(`${filePath}: detail page should accept a primary key param such as userCode`);
     }
     if (!hasMethod(doc, 'fetchDetail') && !hasMethod(doc, 'loadDetail')) {
       errors.push(`${filePath}: detail page should define fetchDetail or loadDetail`);
+    }
+    validateMethodUsesPageParam(filePath, doc, 'fetchDetail', 'detail');
+    validateMethodUsesPageParam(filePath, doc, 'loadDetail', 'detail');
+  }
+}
+
+function validateRouteNavigationParams(filePath, doc, pagesById) {
+  const routeMethods = [
+    ['handleEditRow', 'edit'],
+    ['handleViewDetail', 'detail'],
+  ];
+
+  for (const [methodName, label] of routeMethods) {
+    if (!hasMethod(doc, methodName)) continue;
+    for (const action of findActions(doc.methods[methodName], 'navigate')) {
+      const targetId = navigateTargetId(action);
+      if (!targetId || isDynamicRef(targetId)) continue;
+      const target = pagesById.get(targetId);
+      if (!target) continue;
+      const targetKeys = pageParamKeys(target.doc);
+      if (targetKeys.length !== 1) continue;
+
+      const key = targetKeys[0];
+      const queryPayload = navigateQueryPayload(action);
+      const paramsPayload = navigateParamsPayload(action);
+      if (!isObject(queryPayload) || !(key in queryPayload)) {
+        errors.push(
+          `${filePath}: methods.${methodName} route ${label} jump to ${targetId} must pass primary key query "${key}" for the URL`,
+        );
+      }
+      if (!isObject(paramsPayload) || !(key in paramsPayload)) {
+        errors.push(
+          `${filePath}: methods.${methodName} route ${label} jump to ${targetId} must also pass primary key params "${key}" so the target page can read params.${key}`,
+        );
+      }
+
+      const payloads = [queryPayload, paramsPayload].filter(isObject);
+      for (const payload of payloads) {
+        if (!(key in payload)) continue;
+        const valueText = getText(payload[key]);
+        if (new RegExp(`params\\.record\\.${escapeRegExp(key)}\\b`).test(valueText)) continue;
+        errors.push(
+          `${filePath}: methods.${methodName} must pass "${key}" from params.record.${key}, not a different key or empty value`,
+        );
+      }
     }
   }
 }
@@ -1328,6 +1748,7 @@ for (const [pageId, { file, doc }] of pagesById.entries()) {
   const roleText = `${path.basename(file)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
   const isForm = roleText.includes('form') || roleText.includes('表单');
   validateEmbeddedFormActions(file, doc, { isEmbeddedForm: embeddedPageIds.has(pageId) && isForm });
+  validateRouteNavigationParams(file, doc, pagesById);
 }
 
 if (pageCount === 0) errors.push(`${rootPath}: no page JSON files found`);

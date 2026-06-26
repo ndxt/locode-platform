@@ -3,6 +3,7 @@ import { Bot } from 'lucide-react'
 import type { VirtualFileSystemAdapter } from '@shenbi/editor-core'
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api'
 import { LocodeAgentPanel } from './LocodeAgentPanel.js'
+import type { LocodeWorkspaceChange } from './locodeWorkspaceAdapter.js'
 
 export interface LocodeAgentContext {
   applicationId?: string | undefined
@@ -28,6 +29,9 @@ export interface CreateLocodeAgentPluginOptions {
   getActiveFile?: (() => LocodeAgentActiveFile | undefined) | undefined
   isWorkspaceReady?: (() => boolean) | undefined
   refreshWorkspace?: (() => void) | undefined
+  subscribeWorkspaceChanges?:
+    | ((listener: (change?: LocodeWorkspaceChange) => void | Promise<void>) => () => void)
+    | undefined
 }
 
 export function createLocodeAgentPlugin(

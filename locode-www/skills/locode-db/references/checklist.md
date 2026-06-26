@@ -1,29 +1,36 @@
 # Locode DB Checklist
 
-Use this checklist before finalizing DB metadata JSON.
+Use this checklist before finalizing DB metadata, draft-table, or offline `.db.json` work.
 
-- Metadata was created unless the user explicitly rejected DB metadata.
-- A bound database resource was found before metadata lookup/creation, or the user selected one from referenceable resources.
-- If no bound or referenceable database resource existed, DB metadata work was skipped instead of inventing `.db.json` or `tableId` values.
-- Existing bound-resource DB metadata was checked only through hidden `database-er-ai-context` index and the target `database-er-ai-table-context` file.
-- ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, missing workspace file search results, and non-target table files were not used to infer metadata state.
-- Tables with `classification: "metadata_backed"` were treated as metadata-backed even when `hasPhysical: true`.
-- Only tables whose derived context explicitly says `classification: "physical_only"` triggered a sync-vs-SQL question.
-- Physical-only tables were handled explicitly: the user chose metadata sync before metadata nodes were used, or chose SQL nodes instead.
-- Metadata-backed tables with `hasPhysical: false` were treated as metadata with a missing physical-table warning, not as physical-only.
-- Metadata node `tableId` resolution used target table context `metadataTableId`; after sync, the derived index and target table context were refreshed before using metadata nodes.
-- No layout/unified/physical id such as `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, a Gateway node id, an API id, or a generated short id for an already-synced table was used as a metadata `tableId`.
-- Output does not recreate built-in user, organization, role, permission, or approval runtime metadata.
-- DB document id is an 8-character lowercase hex id.
+## Live Locode Checklist
+
+- A bound database resource was found, or the user selected one from referenceable resources.
+- Existing metadata state was checked only through `database-er-ai-context` and the target `database-er-ai-table-context`.
+- ER raw graph JSON, module `table-design`, old sidecars, screenshots, file-search misses, and non-target table files were not used to infer metadata state.
+- Page/Gateway/API generation used runtime `columns`; ER table-structure design used `draftColumns` plus `metadataColumns` / `physicalColumns`.
+- New live tables were created with `mcp__locode_db__create_draft_table`, not local directories or `.db.json`.
+- Existing table changes were saved with `mcp__locode_db__save_draft_table_columns`, sending the complete replacement column list.
+- Draft save was treated as `/res/table` only, not as real physical table publish.
+- Column `defaultValue` entries were treated as SQL default expressions; string defaults are quoted SQL literals.
+- Publish used SQL preview first, then confirmed `mcp__locode_db__publish_table`.
+- After create/save/sync/publish, the hidden index and target table context were re-read before downstream work.
+- `physical_only` tables used `mcp__locode_db__sync_metadata` before metadata nodes, or SQL nodes if the user chose SQL.
+- Gateway metadata node `tableId` uses target context `metadataTableId`.
+- No `draftTableId`, `physicalTableId`, `table:<NAME>`, graph id, generated short id, Gateway node id, or API id was used as metadata `tableId`.
+- Built-in user, organization, role, permission, and approval runtime metadata were not duplicated.
+- User-facing metadata column summaries show `propertyName` first; physical names appear only as DB mapping detail.
+
+## Offline `.db.json` Checklist
+
+Use this section only for explicit file output/offline fallback.
+
 - File uses a clear suffix such as `<业务>元数据.db.json`.
 - Top-level object has `id`, `name`, `databaseType`, `nodes`, `edges`, and `groups`.
-- Every generated table node has an 8-character lowercase hex `id`, `type: "table"`, `position`, `data.tableName`, and `data.columns`; existing backend-synced metadata keeps its real metadata `tableId`.
-- Every table has a not-null primary key column.
+- DB document id and generated table node ids are 12-character lowercase hex.
+- Every table node has `type: "table"`, `position`, `data.tableName`, and `data.columns`.
+- Every generated table has a not-null primary key column.
 - Every generated column has `name`, `propertyName`, and `type`.
 - Column labels and comments explain business meaning.
-- Physical column names are documented as DB/table names; page/API fields use the metadata column's `propertyName`.
-- User-facing metadata column summaries show `propertyName` first; physical `name` appears only as secondary DB mapping detail.
 - `data.groupId` values match existing `groups`.
 - Relation edges reference existing table node ids and use a valid relation type.
-- Single-table APIs can use the generated metadata through `query` and `update` nodes.
-- Single-table APIs that reuse existing metadata use the real metadata `tableId` from target `database-er-ai-table-context.metadataTableId`.
+- Single-table APIs can use generated metadata through `query` and `update` nodes only after a usable metadata id is available.

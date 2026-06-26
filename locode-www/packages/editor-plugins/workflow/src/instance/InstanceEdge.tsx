@@ -1,4 +1,5 @@
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
+import { buildFlowEdgeArrowPath } from '../flow-edge-arrow';
 import type { InstanceEdgeProps } from '../types';
 
 export function InstanceEdge({
@@ -10,7 +11,6 @@ export function InstanceEdge({
   sourcePosition,
   targetPosition,
   style,
-  markerEnd,
   selected,
   label,
   data,
@@ -27,19 +27,34 @@ export function InstanceEdge({
 
   const hasLabel = typeof label === 'string' && label.trim();
   const executed = data?.instance?.state === 'executed';
+  const edgeStroke = selected ? 'var(--color-primary, #2563eb)' : executed ? '#2563eb' : '#cbd5e1';
+  const edgeArrowPath = buildFlowEdgeArrowPath({
+    targetX,
+    targetY,
+    targetPosition,
+    length: 9,
+    halfWidth: 4,
+  });
 
   return (
     <>
       <BaseEdge
         id={id}
         path={edgePath}
-        {...(markerEnd ? { markerEnd } : {})}
         style={{
           ...style,
-          stroke: selected ? 'var(--color-primary, #2563eb)' : executed ? '#2563eb' : '#cbd5e1',
+          stroke: edgeStroke,
           strokeWidth: selected || executed ? 2 : 1.5,
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
+      />
+      <path
+        className="flow-edge__arrow"
+        d={edgeArrowPath}
+        fill={edgeStroke}
+        stroke={edgeStroke}
+        strokeWidth={1}
+        pointerEvents="none"
       />
       {hasLabel && (
         <EdgeLabelRenderer>

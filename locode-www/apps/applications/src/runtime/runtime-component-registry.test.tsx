@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtinContracts, type PageSchema } from '@shenbi/schema';
+import { builtinContracts, mobileBuiltinContracts, type PageSchema } from '@shenbi/schema';
 import {
   collectRuntimeComponentNames,
   createRuntimeResolver,
@@ -113,6 +113,57 @@ describe('runtime component registry', () => {
       .filter((componentType) => componentType !== 'Model' && !resolver.has(componentType));
 
     expect(missing).toEqual([]);
+  });
+
+  it('uses Ant Design Mobile components for mobile page schemas', () => {
+    const pageResolver = createRuntimeResolver({
+      id: 'page-empty',
+      body: [{ component: 'Button' }],
+    });
+    const mobileResolver = createRuntimeResolver({
+      id: 'mobile-empty',
+      surface: 'mobile',
+      viewport: { mode: 'content', widthMode: 'fixed', width: 375 },
+      body: [{ component: 'Button' }],
+    });
+
+    expect(mobileResolver.has('Button')).toBe(true);
+    expect(mobileResolver.has('Picker')).toBe(true);
+    expect(mobileResolver.has('Popup')).toBe(true);
+    expect(mobileResolver.resolve('Button')).not.toBe(pageResolver.resolve('Button'));
+  });
+
+  it('keeps mobile Form static APIs available for runtime form binding', () => {
+    const resolver = createRuntimeResolver({
+      id: 'mobile-form-page',
+      surface: 'mobile',
+      body: [
+        {
+          component: 'Form',
+          children: [{ component: 'Form.Item', props: { name: 'userCode' } }],
+        },
+      ],
+    });
+
+    const FormComp = resolver.resolve('Form') as any;
+    const FormItemComp = resolver.resolve('Form.Item');
+
+    expect(typeof FormComp.useForm).toBe('function');
+    expect(FormComp.Item).toBe(FormItemComp);
+  });
+
+  it('covers mobile component contracts in applications runtime', () => {
+    const resolver = createRuntimeResolver({
+      id: 'mobile-empty',
+      surface: 'mobile',
+      body: [],
+    });
+    const missing = mobileBuiltinContracts
+      .map((contract) => contract.componentType)
+      .filter((componentType) => !resolver.has(componentType));
+
+    expect(missing).toEqual([]);
+    expect(resolver.has('Container')).toBe(true);
   });
 
   it('normalizes date picker string values for antd runtime components', () => {

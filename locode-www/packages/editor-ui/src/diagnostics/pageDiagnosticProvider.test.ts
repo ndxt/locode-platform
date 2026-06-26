@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { DiagnosticProviderContext } from '@shenbi/editor-plugin-api';
 import { collectPageSchemaDiagnostics } from './pageDiagnosticProvider';
 
-function createContext(content: Record<string, unknown>): DiagnosticProviderContext {
+function createContext(
+  content: Record<string, unknown>,
+  file: Partial<DiagnosticProviderContext['file']> = {},
+): DiagnosticProviderContext {
   return {
     file: {
       id: 'page-file-1',
       type: 'page',
       name: 'Demo Page',
       path: '/pages/demo.page.json',
+      ...file,
     },
     content,
   };
@@ -592,6 +596,45 @@ describe('collectPageSchemaDiagnostics', () => {
     expect(diagnostics.some((item) => item.code === 'TABLE_DATASOURCE_TYPE')).toBe(true);
     expect(diagnostics.some((item) => item.code === 'FORM_ITEM_VALUE_TYPE_MISMATCH')).toBe(true);
     expect(diagnostics.some((item) => item.code === 'FORM_ITEM_FIELD_NOT_FOUND')).toBe(true);
+  });
+
+  it('mobile 文件保留页面级诊断但不套用 PC 组件绑定规则', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics(
+      createContext(
+        {
+          id: 'mobile-demo',
+          name: 'Mobile Demo',
+          state: {
+            row: {
+              type: 'object',
+              default: { id: 1 },
+            },
+          },
+          methods: {
+            query: {
+              body: [{ type: 'setState', key: 'missingKey', value: true }],
+            },
+          },
+          body: [
+            {
+              id: 'table-1',
+              component: 'Table',
+              props: {
+                dataSource: '{{ state.row }}',
+                columns: [{ title: 'Name', dataIndex: 'name' }],
+              },
+            },
+          ],
+        },
+        {
+          type: 'mobile',
+          path: '/mobile/demo.mobile.json',
+        },
+      ),
+    );
+
+    expect(diagnostics.some((item) => item.code === 'SET_STATE_KEY_NOT_FOUND')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'TABLE_DATASOURCE_TYPE')).toBe(false);
   });
 
   it('会提示承载输入控件的 Form.Item 必须配置 name', async () => {

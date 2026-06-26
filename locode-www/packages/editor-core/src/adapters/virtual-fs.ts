@@ -4,6 +4,73 @@ export interface CreateFileOptions {
   id?: string | undefined;
 }
 
+export interface CreateDirectoryOptions {
+  id?: string | undefined;
+}
+
+export interface CopyNodeOptions {
+  newName?: string | undefined;
+}
+
+export interface CopyNodeResult {
+  root: FSNodeMetadata;
+  nodes: FSNodeMetadata[];
+}
+
+export type SharedFileTreeSyncMode = 'merge' | 'pullManifest' | 'pushLocal';
+
+export interface SharedFileTreeSyncResult {
+  localChanged: boolean;
+  manifestChanged: boolean;
+  changedFileIds: string[];
+  skippedFileIds: string[];
+}
+
+export type SharedFileTreeDiffItemReason =
+  | 'localOnly'
+  | 'manifestOnly'
+  | 'metadataDifferent'
+  | 'skippedLocal'
+  | 'manifestTombstone';
+
+export interface SharedFileTreeDiffItem {
+  id: string;
+  name: string;
+  type: 'file' | 'directory' | 'unknown';
+  source: 'local' | 'manifest' | 'both';
+  reason: SharedFileTreeDiffItemReason;
+  fileType?: FileType | undefined;
+  parentId?: string | null | undefined;
+  detail?: string | undefined;
+}
+
+export interface SharedFileTreeInspectionResult {
+  localNodeCount: number;
+  manifestNodeCount: number;
+  localOnly: SharedFileTreeDiffItem[];
+  manifestOnly: SharedFileTreeDiffItem[];
+  metadataDifferent: SharedFileTreeDiffItem[];
+  skippedLocal: SharedFileTreeDiffItem[];
+  tombstones: SharedFileTreeDiffItem[];
+  inspectedAt: string;
+  manifestUpdatedAt?: string | undefined;
+}
+
+export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
+
+export interface RecycleFileTarget {
+  id: string;
+  fileType: RecycleFileType;
+}
+
+export interface RecycleFileMetadata extends RecycleFileTarget {
+  name: string;
+  path?: string | undefined;
+  moduleId?: string | undefined;
+  createdAt?: number | undefined;
+  updatedAt?: number | undefined;
+}
+
 export interface VirtualFileSystemAdapter {
   initialize(projectId: string): Promise<void>;
   listTree(projectId: string): Promise<FSNodeMetadata[]>;
@@ -26,6 +93,7 @@ export interface VirtualFileSystemAdapter {
     projectId: string,
     parentId: string | null,
     name: string,
+    options?: CreateDirectoryOptions,
   ): Promise<FSNodeMetadata>;
   deleteDirectory(projectId: string, dirId: string, recursive?: boolean): Promise<void>;
 
@@ -37,8 +105,26 @@ export interface VirtualFileSystemAdapter {
     newParentId: string | null,
     afterNodeId?: string | null,
   ): Promise<FSNodeMetadata>;
+  copy?(
+    projectId: string,
+    nodeId: string,
+    targetParentId: string | null,
+    options?: CopyNodeOptions,
+  ): Promise<CopyNodeResult>;
+
+  syncSharedFileTree?(
+    projectId: string,
+    mode: SharedFileTreeSyncMode,
+  ): Promise<SharedFileTreeSyncResult>;
+  inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
 
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;
   getNodeByPath(projectId: string, path: string): Promise<FSNodeMetadata | undefined>;
+
+  // Recycle bin (optional)
+  listRecycleFiles?(projectId: string): Promise<RecycleFileMetadata[]>;
+  restoreRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
+  deleteRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
+  clearRecycleBin?(projectId: string): Promise<void>;
 }

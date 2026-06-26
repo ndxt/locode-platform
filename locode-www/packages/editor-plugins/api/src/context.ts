@@ -14,6 +14,19 @@ export interface PluginPersistenceService {
   remove: (namespace: string, key: string) => Promise<void>;
 }
 
+export interface PluginBackendRequestOptions {
+  method?: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+
+export interface PluginBackendService {
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  userCode?: string | undefined;
+  request: <T>(path: string, options?: PluginBackendRequestOptions) => Promise<T>;
+}
+
 export interface PluginNotifications {
   info?: (message: string) => void;
   success?: (message: string) => void;
@@ -81,17 +94,42 @@ export interface PluginFileOption {
   typeHint?: string;
 }
 
+export interface PluginFSTreeNode {
+  id: string;
+  name: string;
+  type: 'file' | 'directory';
+  fileType?: string | undefined;
+  path: string;
+  updatedAt?: number | undefined;
+  children?: PluginFSTreeNode[] | undefined;
+}
+
 export interface PluginFileSystemService {
+  listTree?(): Promise<PluginFSTreeNode[]>;
   createFile(
     name: string,
     fileType: string,
     content: Record<string, unknown>,
     parentId?: string,
-    options?: { id?: string | undefined },
+    options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
   ): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
-  deleteFile(fileId: string): Promise<void>;
+  deleteFile(
+    fileId: string,
+    options?: { suppressFileTreeRefresh?: boolean | undefined },
+  ): Promise<void>;
+  renameNode?(nodeId: string, newName: string): Promise<void>;
+  moveNode?(
+    nodeId: string,
+    targetParentId: string | null,
+    afterNodeId?: string | null,
+  ): Promise<void>;
+  copyNode?(
+    nodeId: string,
+    targetParentId: string | null,
+    options?: { newName?: string | undefined },
+  ): Promise<string>;
   executeFile?:
     | ((
         fileId: string,
@@ -113,6 +151,7 @@ export interface PluginContext {
   notifications?: PluginNotifications;
   dialogs?: PluginDialogService;
   filesystem?: PluginFileSystemService;
+  backend?: PluginBackendService;
 }
 
 export function getPluginDocumentAccess(context: PluginContext) {
@@ -165,5 +204,16 @@ export function getPluginStorageAccess(context: PluginContext) {
   return {
     persistence: context.persistence,
     filesystem: context.filesystem,
+  };
+}
+
+export function getPluginBackendAccess(context: PluginContext) {
+  return {
+    applicationId: context.backend?.applicationId,
+    topUnit: context.backend?.topUnit,
+    userCode: context.backend?.userCode,
+    canRequest: () => Boolean(context.backend?.request),
+    request: <T>(path: string, options?: PluginBackendRequestOptions) =>
+      context.backend?.request<T>(path, options),
   };
 }

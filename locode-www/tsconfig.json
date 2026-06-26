@@ -23,17 +23,21 @@
       "@shenbi/editor-ui": ["packages/editor-ui/src/index.ts"],
       "@shenbi/editor-plugin-api": ["packages/editor-plugins/api/src/index.ts"],
       "@shenbi/editor-plugin-admin": ["packages/editor-plugins/admin/src/typecheck-shim.ts"],
+      "@shenbi/editor-plugin-app-settings": ["packages/editor-plugins/app-settings/src/index.ts"],
       "@shenbi/editor-plugin-files": ["packages/editor-plugins/files/src/index.ts"],
       "@shenbi/editor-plugin-workflow": ["packages/editor-plugins/workflow/src/index.ts"],
       "@shenbi/editor-plugin-gitlab-sync": ["packages/editor-plugins/gitlab-sync/src/index.ts"],
       "@shenbi/editor-plugin-setter": ["packages/editor-plugins/setter/src/index.ts"],
+      "@shenbi/monaco-tools": ["packages/monaco-tools/src/index.ts"],
       "@shenbi/editor-plugin-shadow-docs-viewer": [
         "packages/editor-plugins/shadow-docs-viewer/src/index.ts"
       ],
+      "@shenbi/editor-plugin-test-center": ["packages/editor-plugins/test-center/src/index.ts"],
       "@shenbi/editor-plugin-database-er": ["packages/editor-plugins/database-er/src/index.ts"],
       "@shenbi/editor-plugin-dictionary": ["packages/editor-plugins/dictionary/src/index.ts"],
-      "@shenbi/expression-dialog": ["packages/expression-dialog/src/index.ts"],
-      "@shenbi/formula-dialog": ["packages/formula-dialog/src/index.ts"],
+      "@shenbi/expression-tools": ["packages/expression-tools/src/index.ts"],
+      "@shenbi/formula-tools": ["packages/formula-tools/src/index.ts"],
+      "@shenbi/vditor-tools": ["packages/vditor-tools/src/index.ts"],
       "@shenbi/editor-plugin-permission": ["packages/editor-plugins/permission/src/index.ts"],
       "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
     }

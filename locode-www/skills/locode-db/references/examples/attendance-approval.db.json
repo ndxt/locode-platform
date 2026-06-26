@@ -1,10 +1,10 @@
 {
-  "id": "4e8a9c2f",
+  "id": "4e8a9c2fa009",
   "name": "考勤审批元数据",
   "databaseType": "mysql",
   "nodes": [
     {
-      "id": "7a3e9b24",
+      "id": "7a3e9b24a008",
       "type": "table",
       "position": { "x": 80, "y": 80 },
       "data": {

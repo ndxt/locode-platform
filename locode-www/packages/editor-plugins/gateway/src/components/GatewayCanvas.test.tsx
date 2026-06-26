@@ -1,18 +1,23 @@
 import React from 'react';
 import '@testing-library/jest-dom/vitest';
+import { Position } from '@xyflow/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   GatewayCanvas,
+  buildGatewayDisplayEdges,
+  buildGatewayFlowNodes,
   createGatewayNodeId,
   shouldDeferNodeDocumentEmit,
   shouldEmitNodeDocumentImmediately,
 } from './GatewayCanvas';
+import { buildGatewayAutoLayout } from './gateway-auto-layout';
 import { clearGatewayInspectorState, useGatewayInspectorState } from './gateway-inspector-state';
-import type { GatewayNode } from '../types';
+import { buildGatewayNodeHandles, type GatewayEdge, type GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   cleanup();
   clearGatewayInspectorState();
@@ -97,6 +102,167 @@ describe('GatewayCanvas', () => {
     expect(createGatewayNodeId([{ id: 'n00000' }, { id: 'start-1' }])).toBe('gi0000');
   });
 
+  it('keeps horizontal runtime handles on the left and right sides', () => {
+    const handles = buildGatewayNodeHandles(
+      'branch',
+      {
+        conditions: [
+          { id: 'stock-ok', name: '库存足够', expression: '${stock > 0}', order: 1 },
+          { id: 'stock-empty', name: '需要补货', expression: '${stock == 0}', order: 2 },
+        ],
+        elseBranch: true,
+      },
+      200,
+      60,
+      'horizontal',
+    );
+
+    expect(handles.filter((handle) => handle.type === 'target')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ position: Position.Left, x: 0 })]),
+    );
+    expect(handles.filter((handle) => handle.type === 'source')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'stock-ok',
+          position: Position.Right,
+          x: 184,
+        }),
+      ]),
+    );
+  });
+
+  it('places vertical runtime handles on the top and bottom with distributed x offsets', () => {
+    const handles = buildGatewayNodeHandles(
+      'branch',
+      {
+        conditions: [
+          { id: 'stock-ok', name: '库存足够', expression: '${stock > 0}', order: 1 },
+          { id: 'stock-empty', name: '需要补货', expression: '${stock == 0}', order: 2 },
+        ],
+        elseBranch: true,
+      },
+      200,
+      60,
+      'vertical',
+    );
+
+    const targetHandles = handles.filter((handle) => handle.type === 'target');
+    const sourceHandles = handles.filter((handle) => handle.type === 'source');
+
+    expect(targetHandles).toEqual(
+      expect.arrayContaining([expect.objectContaining({ position: Position.Top, x: 92, y: 0 })]),
+    );
+    expect(sourceHandles.map((handle) => handle.position)).toEqual([
+      Position.Bottom,
+      Position.Bottom,
+      Position.Bottom,
+    ]);
+    expect(sourceHandles.map((handle) => handle.x)).toEqual([42, 92, 142]);
+    expect(sourceHandles.map((handle) => handle.y)).toEqual([44, 44, 44]);
+  });
+
+  it('builds vertical React Flow runtime nodes with top and bottom handles', () => {
+    const [node] = buildGatewayFlowNodes(
+      [
+        {
+          id: 'branch-1',
+          type: 'branch',
+          position: { x: 120, y: 100 },
+          width: 200,
+          height: 60,
+          data: {
+            kind: 'branch',
+            label: '条件分支',
+            config: {
+              conditions: [
+                { id: 'condition-1', name: '库存足够', expression: '${stock > 0}', order: 1 },
+                { id: 'condition-2', name: '需要补货', expression: '${stock == 0}', order: 2 },
+              ],
+              elseBranch: true,
+            },
+          },
+        } as GatewayNode,
+      ],
+      'vertical',
+    );
+
+    expect(node?.handles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'target', position: Position.Top }),
+        expect.objectContaining({ type: 'source', position: Position.Bottom }),
+      ]),
+    );
+  });
+
+  it('marks incoming and outgoing edges of the selected node as animated', () => {
+    const edges: GatewayEdge[] = [
+      {
+        id: 'edge-start-branch',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'branch-1',
+        targetHandle: 'input',
+      },
+      {
+        id: 'edge-branch-end',
+        source: 'branch-1',
+        sourceHandle: 'else',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+      {
+        id: 'edge-other-end',
+        source: 'other-1',
+        sourceHandle: 'output',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+
+    const displayEdges = buildGatewayDisplayEdges({
+      edges,
+      selectedNodeIds: new Set(['branch-1']),
+    });
+
+    expect(displayEdges[0]?.className).toContain('gateway-edge--node-selected');
+    expect(displayEdges[0]?.data?.displayClassName).toContain('gateway-edge--node-selected');
+    expect(displayEdges[0]?.animated).toBe(true);
+    expect(displayEdges[1]?.className).toContain('gateway-edge--node-selected');
+    expect(displayEdges[1]?.data?.displayClassName).toContain('gateway-edge--node-selected');
+    expect(displayEdges[1]?.animated).toBe(true);
+    expect(displayEdges[2]).toBe(edges[2]);
+  });
+
+  it('marks traversed execution edges as flow active', () => {
+    const edges: GatewayEdge[] = [
+      {
+        id: 'edge-start-branch',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'branch-1',
+        targetHandle: 'input',
+      },
+      {
+        id: 'edge-branch-end',
+        source: 'branch-1',
+        sourceHandle: 'else',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+
+    const displayEdges = buildGatewayDisplayEdges({
+      edges,
+      selectedNodeIds: new Set(),
+      logs: [{ nodeId: 'start-1' }, { nodeId: 'branch-1' }],
+    });
+
+    expect(displayEdges[0]?.className).toContain('gateway-edge--flow-active');
+    expect(displayEdges[0]?.data?.displayClassName).toContain('gateway-edge--flow-active');
+    expect(displayEdges[0]?.animated).toBe(true);
+    expect(displayEdges[1]).toBe(edges[1]);
+  });
+
   it('renders the shared tool rail with gateway-specific actions', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
@@ -121,8 +287,57 @@ describe('GatewayCanvas', () => {
 
     expect(screen.getByTitle('Selection Tool (V)')).toBeInTheDocument();
     expect(screen.getByTitle('Hand Tool (H)')).toBeInTheDocument();
+    expect(screen.getByTitle('自动布局')).toBeInTheDocument();
+    expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
     expect(screen.getByTitle('Fit Graph (Shift+1)')).toBeInTheDocument();
     expect(screen.getByTitle('Focus Selected Nodes (Shift+3)')).toBeInTheDocument();
+  });
+
+  it('opens the auto-layout direction menu after pressing the layout button for one second', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const nodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 0, y: 0 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {},
+        },
+      } as GatewayNode,
+    ];
+    const onNodesChange = vi.fn();
+
+    render(
+      <GatewayCanvas
+        nodes={nodes}
+        edges={[]}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    const autoLayoutButton = screen.getByTitle('自动布局');
+    fireEvent.pointerDown(autoLayoutButton, { button: 0 });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    fireEvent.pointerUp(autoLayoutButton);
+    fireEvent.click(autoLayoutButton);
+
+    expect(screen.getByRole('menu', { name: '自动布局方向' })).toBeInTheDocument();
+    expect(onNodesChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('menuitem', { name: '横向布局' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '纵向布局' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '横向布局' }));
+    expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
   });
 
   it('renders gateway nodes as visible elements when dimensions are provided', async () => {
@@ -463,6 +678,246 @@ describe('GatewayCanvas', () => {
 
     expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'httpMethod' })).not.toBeInTheDocument();
+  });
+
+  it('auto-layouts the full gateway graph and persists only node positions', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const nodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 500, y: 300 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {
+            httpMethod: 'GET',
+          },
+        },
+      } as GatewayNode,
+      {
+        id: 'end-1',
+        type: 'end',
+        position: { x: 50, y: 20 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'end',
+          label: '返回结果',
+          config: {
+            resultType: 'model',
+          },
+        },
+      } as GatewayNode,
+    ];
+    const edges = [
+      {
+        id: 'edge-start-end',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+    const onNodesChange = vi.fn();
+    const onDocumentChange = vi.fn();
+
+    render(
+      <GatewayCanvas
+        documentId="api-auto-layout"
+        documentName="Auto Layout API"
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+        onDocumentChange={onDocumentChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+
+    expect(onNodesChange).toHaveBeenCalledTimes(1);
+    const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
+    expect(nextNodes).toHaveLength(2);
+    expect(nextNodes.find((node) => node.id === 'end-1')!.position.x).toBeGreaterThan(
+      nextNodes.find((node) => node.id === 'start-1')!.position.x,
+    );
+    expect(nextNodes.map((node) => node.data.config)).toEqual([
+      { httpMethod: 'GET' },
+      { resultType: 'model' },
+    ]);
+
+    expect(onDocumentChange).toHaveBeenCalledTimes(1);
+    expect(onDocumentChange.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        id: 'api-auto-layout',
+        name: 'Auto Layout API',
+        edges,
+      }),
+    );
+  });
+
+  it('auto-layouts the full gateway graph vertically from top to bottom', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const nodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 500, y: 300 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {},
+        },
+      } as GatewayNode,
+      {
+        id: 'end-1',
+        type: 'end',
+        position: { x: 50, y: 20 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'end',
+          label: '返回结果',
+          config: {},
+        },
+      } as GatewayNode,
+    ];
+    const edges = [
+      {
+        id: 'edge-start-end',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+    const onNodesChange = vi.fn();
+
+    render(
+      <GatewayCanvas
+        documentId="api-auto-layout-vertical"
+        documentName="Auto Layout Vertical API"
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+        onDocumentChange={vi.fn()}
+      />,
+    );
+
+    vi.useFakeTimers();
+    const autoLayoutButton = screen.getByTitle('自动布局');
+    fireEvent.pointerDown(autoLayoutButton, { button: 0 });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    fireEvent.pointerUp(autoLayoutButton);
+    fireEvent.click(autoLayoutButton);
+    fireEvent.click(screen.getByRole('menuitem', { name: '纵向布局' }));
+
+    expect(onNodesChange).toHaveBeenCalledTimes(1);
+    const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
+    expect(nextNodes.find((node) => node.id === 'end-1')!.position.y).toBeGreaterThan(
+      nextNodes.find((node) => node.id === 'start-1')!.position.y,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+
+    expect(onNodesChange).toHaveBeenCalledTimes(2);
+    const repeatedNodes = onNodesChange.mock.calls[1]?.[0] as GatewayNode[];
+    expect(repeatedNodes.find((node) => node.id === 'end-1')!.position.y).toBeGreaterThan(
+      repeatedNodes.find((node) => node.id === 'start-1')!.position.y,
+    );
+  });
+
+  it('does not dirty the document when auto-layout keeps every node position unchanged', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const sourceNodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 0, y: 0 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {},
+        },
+      } as GatewayNode,
+      {
+        id: 'end-1',
+        type: 'end',
+        position: { x: 0, y: 0 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'end',
+          label: '返回结果',
+          config: {},
+        },
+      } as GatewayNode,
+    ];
+    const edges = [
+      {
+        id: 'edge-start-end',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+    const layout = buildGatewayAutoLayout(sourceNodes, edges);
+    const nodes = sourceNodes.map((node) => ({
+      ...node,
+      position: layout.positions.get(node.id) ?? node.position,
+    }));
+    const onNodesChange = vi.fn();
+    const onDocumentChange = vi.fn();
+    const onDirty = vi.fn();
+
+    render(
+      <GatewayCanvas
+        documentId="api-auto-layout-noop"
+        documentName="Auto Layout Noop API"
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+        onDocumentChange={onDocumentChange}
+        onDirty={onDirty}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+
+    expect(onNodesChange).not.toHaveBeenCalled();
+    expect(onDocumentChange).not.toHaveBeenCalled();
+    expect(onDirty).not.toHaveBeenCalled();
+  });
+
+  it('disables auto-layout controls when the graph has no nodes', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(<GatewayCanvas nodes={[]} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />);
+
+    expect(screen.getByTitle('自动布局')).toBeDisabled();
+    expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByTitle('自动布局'), { button: 0 });
+    expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
   });
 
   it('adds dropped nodes with runtime dimensions and contract-derived handles', async () => {

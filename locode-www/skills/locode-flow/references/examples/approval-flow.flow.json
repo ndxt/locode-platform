@@ -1,5 +1,5 @@
 {
-  "id": "4f8a91c2",
+  "id": "4f8a91c2a00a",
   "name": "考勤审批流程",
   "type": "workflow-flow",
   "attrs": {
@@ -31,7 +31,7 @@
         "type": "commonly",
         "limitType": "N",
         "expireOpt": "O",
-        "optCode": "6e3d9a21",
+        "optCode": "6e3d9a21a017",
         "optType": "A",
         "roleType": "EN",
         "powerExp": "hasRole('attendance-approver')"

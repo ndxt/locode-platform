@@ -17,6 +17,8 @@ import {
   type DatabaseResourceBindInput,
   type DatabaseDiffScanEnqueueInput,
   type DatabaseDiffScanResult,
+  type DatabaseDraftTableCreateInput,
+  type DatabaseDraftTableColumnsSaveInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
   type DatabaseTablePublishInput,
@@ -736,7 +738,7 @@ async function writeOrCreateSnapshotFile(
       'db',
       content as unknown as Record<string, unknown>,
       undefined,
-      { id: requestedFileId },
+      { id: requestedFileId, suppressFileTreeRefresh: true },
     );
 
   if (fileId) {
@@ -801,7 +803,9 @@ async function deleteLocalDatabaseAiContextFiles(
     .forEach((option) => fileIds.add(option.rawValue));
 
   await Promise.all(
-    Array.from(fileIds).map((fileId) => filesystem.deleteFile(fileId).catch(() => undefined)),
+    Array.from(fileIds).map((fileId) =>
+      filesystem.deleteFile(fileId, { suppressFileTreeRefresh: true }).catch(() => undefined),
+    ),
   );
 }
 
@@ -945,7 +949,7 @@ async function writeSchemaBundleContext(
   if (filesystem.deleteFile) {
     await Promise.all(
       Array.from(staleTableFileIds).map((fileId) =>
-        filesystem.deleteFile!(fileId).catch(() => undefined),
+        filesystem.deleteFile!(fileId, { suppressFileTreeRefresh: true }).catch(() => undefined),
       ),
     );
   }
@@ -1114,6 +1118,14 @@ function findSnapshotTableByName<T extends { tableName: string }>(
   return tables.find((table) => normalizeTableLookupName(table.tableName) === normalizedName);
 }
 
+function findSnapshotTableById<T extends { id: string; tableName: string }>(
+  tables: T[],
+  tableId: string,
+): T | undefined {
+  const normalizedId = tableId.trim();
+  return tables.find((table) => table.id === normalizedId);
+}
+
 function replaceSnapshotTable<T extends { tableName: string }>(
   tables: T[],
   tableName: string,
@@ -1274,6 +1286,43 @@ function applySingleTableSchemaToBundle(
     metadata,
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function applyDraftTableToSchemaBundle(
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+  tableName: string,
+  draftTable: DraftTableSnapshot,
+): DatabaseSchemaBundle {
+  const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const existingPhysicalTable = findSnapshotTableByName(bundle.physical.tables, tableName);
+  const existingMetadataTable = findSnapshotTableByName(bundle.metadata.tables, tableName);
+  const existingDraftTable = findSnapshotTableByName(bundle.draft.tables, tableName);
+  const fallbackPosition =
+    existingDraftTable?.position ??
+    existingMetadataTable?.position ??
+    existingPhysicalTable?.position ??
+    draftTable.position;
+  const fallbackGroupId = existingDraftTable?.groupId ?? existingMetadataTable?.groupId;
+  const draft: DraftDatabaseSnapshot = {
+    ...bundle.draft,
+    id: bundle.draft.id || resource.serviceId,
+    name: bundle.draft.name || resource.serviceName,
+    tables: replaceSnapshotTable(bundle.draft.tables, tableName, draftTable, (table, existing) =>
+      cloneDraftTableForMerge(table, existing, {
+        ...(fallbackPosition ? { fallbackPosition } : {}),
+        ...(fallbackGroupId ? { fallbackGroupId } : {}),
+      }),
+    ),
+  };
+
+  return createDatabaseSchemaBundle({
+    scannedAt: new Date().toISOString(),
+    draft,
+    metadata: bundle.metadata,
+    physical: bundle.physical,
+    physicalDrift: computePhysicalDrift(bundle.metadata, bundle.physical),
   });
 }
 
@@ -2356,28 +2405,267 @@ export async function syncLocodeDatabaseMetadataTables(
   }
 }
 
+export async function createLocodeDatabaseDraftTable(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseDraftTableCreateInput,
+): Promise<DatabaseSchemaBundle | undefined> {
+  const tableName = input.tableName.trim();
+  const tableLabelName = input.tableLabelName.trim();
+  if (!tableName) {
+    throw new Error('缺少表名');
+  }
+  if (!tableLabelName) {
+    throw new Error('缺少表中文名');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return undefined;
+  }
+  if (!api.createDraftTable) {
+    throw new Error('当前后台资源 API 不支持创建表结构草稿');
+  }
+
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const applicationId = requireApplicationId(context);
+  const baseDocument =
+    moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
+  const baseSchemaBundle =
+    cachedSchemaBundle ??
+    moduleResult?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(resource, baseDocument);
+  const normalizedTableName = normalizeTableLookupName(tableName);
+  const hasDuplicateTable = [
+    baseSchemaBundle.draft.tables,
+    baseSchemaBundle.metadata.tables,
+    baseSchemaBundle.physical.tables,
+  ].some((tables) =>
+    tables.some((table) => normalizeTableLookupName(table.tableName) === normalizedTableName),
+  );
+  if (hasDuplicateTable) {
+    throw new Error(`表「${tableName}」已存在`);
+  }
+
+  const createdDraftTable = await api.createDraftTable({
+    databaseId: resource.serviceId,
+    tableName,
+    tableLabelName,
+    ...(input.tableComment?.trim() ? { tableComment: input.tableComment.trim() } : {}),
+    columns: input.columns,
+    ...(input.position ? { position: input.position } : {}),
+  });
+  if (!createdDraftTable) {
+    throw new Error('表结构草稿创建成功，但差异结果刷新失败，请手动重新 Diff。');
+  }
+
+  bumpSchemaVersion(resource.serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
+
+  const draftTable = {
+    ...createdDraftTable,
+    ...(input.position ? { position: input.position } : {}),
+  };
+  const mergedSchemaBundle = applyDraftTableToSchemaBundle(
+    resource,
+    baseSchemaBundle,
+    tableName,
+    draftTable,
+  );
+  const document = buildResourceDocumentFromSchemaBundle(
+    applicationId,
+    resource,
+    mergedSchemaBundle,
+    moduleResult?.document ?? baseDocument,
+  );
+  const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    layoutSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
+  return persistedSchemaBundle;
+}
+
+export async function saveLocodeDatabaseDraftTableColumns(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseDraftTableColumnsSaveInput,
+): Promise<DatabaseSchemaBundle | undefined> {
+  const tableName = input.tableName.trim();
+  if (!tableName) {
+    throw new Error('缺少需要保存的表名');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return undefined;
+  }
+  if (!api.saveDraftTableColumns) {
+    throw new Error('当前后台资源 API 不支持保存表结构草稿');
+  }
+
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const applicationId = requireApplicationId(context);
+  const baseDocument =
+    moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
+  const baseSchemaBundle =
+    cachedSchemaBundle ??
+    moduleResult?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(resource, baseDocument);
+  const draftTable = baseSchemaBundle.draft.tables.find(
+    (table) => normalizeTableLookupName(table.tableName) === normalizeTableLookupName(tableName),
+  );
+  if (!draftTable?.id) {
+    throw new Error(`表「${tableName}」没有表结构草稿，请先同步到元数据或创建草稿表。`);
+  }
+
+  const savedDraftTable = await api.saveDraftTableColumns({
+    tableId: draftTable.id,
+    columns: input.columns,
+  });
+
+  bumpSchemaVersion(resource.serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
+
+  if (!savedDraftTable) {
+    const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
+    const persistedSchemaBundle = await writeSchemaBundlePersistence(
+      context,
+      api,
+      resource,
+      schemaBundle,
+    );
+    cacheSchemaBundle(resource, persistedSchemaBundle);
+    return persistedSchemaBundle;
+  }
+
+  const mergedSchemaBundle = applyDraftTableToSchemaBundle(
+    resource,
+    baseSchemaBundle,
+    tableName,
+    savedDraftTable,
+  );
+  const document = buildResourceDocumentFromSchemaBundle(
+    applicationId,
+    resource,
+    mergedSchemaBundle,
+    moduleResult?.document ?? baseDocument,
+  );
+  const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    layoutSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
+  return persistedSchemaBundle;
+}
+
+export async function previewLocodeDatabaseDraftTablePublishSql(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTablePublishInput,
+): Promise<string[]> {
+  const tableId = input.tableId?.trim();
+  if (!tableId) {
+    throw new Error('缺少需要预览发布SQL的表ID');
+  }
+  if (!api.previewPublishTableSql) {
+    throw new Error('当前后台资源 API 不支持预览发布SQL');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  return api.previewPublishTableSql({
+    tableId,
+    ...(resource?.serviceId ? { databaseId: resource.serviceId } : {}),
+  });
+}
+
 export async function publishLocodeDatabaseDraftTable(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
   input: DatabaseTablePublishInput,
-): Promise<void> {
+): Promise<DatabaseSchemaBundle | undefined> {
   const tableId = input.tableId?.trim();
   if (!tableId) {
     throw new Error('缺少需要发布的表ID');
   }
 
   const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    await api.publishTable({
+      tableId,
+    });
+    return undefined;
+  }
+
+  const applicationId = requireApplicationId(context);
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const baseDocument =
+    moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
+  const baseSchemaBundle =
+    cachedSchemaBundle ??
+    moduleResult?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(resource, baseDocument);
+  const tableName =
+    input.tableName?.trim() ||
+    findSnapshotTableById(baseSchemaBundle.draft.tables, tableId)?.tableName ||
+    findSnapshotTableById(baseSchemaBundle.metadata.tables, tableId)?.tableName ||
+    findSnapshotTableById(baseSchemaBundle.physical.tables, tableId)?.tableName;
+  if (!tableName) {
+    throw new Error('缺少需要发布的表名，无法刷新当前表结构。');
+  }
+
   await api.publishTable({
     tableId,
-    ...(resource?.serviceId ? { databaseId: resource.serviceId } : {}),
+    databaseId: resource.serviceId,
   });
-  if (resource?.serviceId) {
-    clearPhysicalSchemaCache(resource.serviceId);
-    clearMetadataTableOptionCache({
-      ...(context.applicationId ? { applicationId: context.applicationId } : {}),
-      resourceId: resource.serviceId,
-    });
-  }
+
+  bumpSchemaVersion(resource.serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
+  clearMetadataTableOptionCache({
+    ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+    resourceId: resource.serviceId,
+  });
+
+  const tableSchema = await api.readSingleTableSchema(resource, { tableName });
+  const mergedSchemaBundle = applySingleTableSchemaToBundle(
+    resource,
+    baseSchemaBundle,
+    tableName,
+    tableSchema,
+  );
+  const document = buildResourceDocumentFromSchemaBundle(
+    applicationId,
+    resource,
+    mergedSchemaBundle,
+    moduleResult?.document ?? baseDocument,
+  );
+  const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    layoutSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
+  return persistedSchemaBundle;
 }
 
 export async function getLocodeDatabaseResourceDetail(

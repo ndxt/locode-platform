@@ -17,17 +17,15 @@ import {
   Tag,
   Tabs,
   Tooltip,
-  Upload,
 } from 'antd';
-import type { UploadProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import {
   Camera,
-  CheckCircle2,
-  Edit,
+  Check,
+  Pencil,
   KeyRound,
   LogOut,
   Mail,
@@ -38,11 +36,12 @@ import {
   User,
   UserPlus,
   UserRoundCog,
-  XCircle,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { validateAdminRule } from '../admin-validation';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminHostAction,
   AdminPageModule,
@@ -51,12 +50,20 @@ import type {
   AdminPersonalTenantRow,
   AdminViewId,
 } from '../types';
-import { AdminSplitPane } from './AdminSplitPane';
-import '../styles/admin-split-pane.css';
-import '../styles/admin-personal-settings-view.css';
+import { AdminUploadBlock } from '../block/AdminUploadBlock';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
+import '../styles/admin-view.css';
 
 dayjs.extend(customParseFormat);
 dayjs.locale('zh-cn');
+
+const PERSONAL_TENANT_CACHE_TTL_MS = 1500;
+const LOCODE_TENANT_LIST_CHANGED_EVENT = 'locode:tenant-list-changed';
+const personalTenantRowsCache = new Map<
+  string,
+  { rows: AdminPersonalTenantRow[]; expiresAt: number }
+>();
+const personalTenantInflightCache = new Map<string, Promise<AdminPersonalTenantRow[]>>();
 
 const loginTypeMap: Record<string, string> = {
   A: '自动登录',
@@ -110,6 +117,8 @@ function normalizeTenants(value: unknown): AdminPersonalTenantRow[] {
     tenantName: pickString(row, 'tenantName'),
     tenantDesc: pickString(row, 'tenantDesc'),
     applyState: pickString(row, 'applyState'),
+    applyRemark: pickString(row, 'applyRemark'),
+    approveRemark: pickString(row, 'approveRemark'),
     applied: Boolean(row.applied),
     raw: row,
   }));
@@ -126,6 +135,13 @@ function normalizeLoginInfos(value: unknown): AdminPersonalLoginInfoRow[] {
     accessToken: pickString(row, 'accessToken'),
     userCode: pickString(row, 'userCode'),
     raw: row,
+  }));
+}
+
+function cloneTenantRows(rows: AdminPersonalTenantRow[]): AdminPersonalTenantRow[] {
+  return rows.map((row) => ({
+    ...row,
+    raw: isRecord(row.raw) ? { ...row.raw } : row.raw,
   }));
 }
 
@@ -194,7 +210,6 @@ export function AdminPersonalSettingsView({
 }) {
   const { message: messageApi } = App.useApp();
   const [profile, setProfile] = useState<AdminPersonalProfile>({});
-  const [profileLoading, setProfileLoading] = useState(false);
   const [tenantMode, setTenantMode] = useState<'O' | 'U' | 'T'>('O');
   const [tenantLoading, setTenantLoading] = useState(false);
   const [tenantRows, setTenantRows] = useState<AdminPersonalTenantRow[]>([]);
@@ -210,6 +225,8 @@ export function AdminPersonalSettingsView({
   const [joinTenantQuery, setJoinTenantQuery] = useState('');
   const [joinTenantRows, setJoinTenantRows] = useState<AdminPersonalTenantRow[]>([]);
   const [joinTenantLoading, setJoinTenantLoading] = useState(false);
+  const [reapplyTenant, setReapplyTenant] = useState<AdminPersonalTenantRow | null>(null);
+  const [reapplySaving, setReapplySaving] = useState(false);
   const [verifyCountdown, setVerifyCountdown] = useState(0);
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const [verifyModalLoading, setVerifyModalLoading] = useState(false);
@@ -225,6 +242,7 @@ export function AdminPersonalSettingsView({
   const [loginNameForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
   const [verifyForm] = Form.useForm();
+  const [reapplyForm] = Form.useForm();
   const initializedRef = useRef(false);
   const tenantEffectReadyRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
@@ -246,6 +264,11 @@ export function AdminPersonalSettingsView({
   const notifySuccess = useCallback((text: string) => void messageApiRef.current.success(text), []);
   const notifyWarning = useCallback((text: string) => void messageApiRef.current.warning(text), []);
   const notifyError = useCallback((text: string) => void messageApiRef.current.error(text), []);
+  const notifyTenantListChanged = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(LOCODE_TENANT_LIST_CHANGED_EVENT));
+    }
+  }, []);
 
   const refreshProfile = useCallback(async () => {
     const result = await invoke('getProfile');
@@ -280,16 +303,37 @@ export function AdminPersonalSettingsView({
     async (mode: 'O' | 'U' | 'T' = tenantMode) => {
       setTenantLoading(true);
       try {
-        const result = await invoke('listTenants', { mode });
-        if (!result.ok) {
-          notifyWarning(result.reason ?? '租户信息读取失败。');
-          setTenantRows([]);
+        const cacheKey = mode;
+        const now = Date.now();
+        const cached = personalTenantRowsCache.get(cacheKey);
+        if (cached && cached.expiresAt > now) {
+          setTenantRows(cloneTenantRows(cached.rows));
           return;
         }
-        setTenantRows(normalizeTenants(result.data));
+
+        let inflight = personalTenantInflightCache.get(cacheKey);
+        if (!inflight) {
+          inflight = invoke('listTenants', { query: { mode } }).then((result) => {
+            if (!result.ok) {
+              throw new Error(result.reason ?? '租户信息读取失败。');
+            }
+            const rows = normalizeTenants(result.data);
+            personalTenantRowsCache.set(cacheKey, {
+              rows: cloneTenantRows(rows),
+              expiresAt: Date.now() + PERSONAL_TENANT_CACHE_TTL_MS,
+            });
+            return rows;
+          });
+          personalTenantInflightCache.set(cacheKey, inflight);
+        }
+
+        const rows = await inflight;
+        setTenantRows(cloneTenantRows(rows));
       } catch (error) {
+        setTenantRows([]);
         notifyError(error instanceof Error ? error.message : '租户信息读取失败。');
       } finally {
+        personalTenantInflightCache.delete(mode);
         setTenantLoading(false);
       }
     },
@@ -368,20 +412,6 @@ export function AdminPersonalSettingsView({
       }
     },
     [invoke, notifyError, notifySuccess, profile, refreshProfile],
-  );
-
-  const handleAvatarUpload = useCallback<NonNullable<UploadProps['customRequest']>>(
-    (options) => {
-      const { file, onSuccess, onError } = options as {
-        file: File;
-        onSuccess?: (response?: unknown, xhr?: XMLHttpRequest) => void;
-        onError?: (error: Error) => void;
-      };
-      void uploadAvatar(file as File)
-        .then(() => onSuccess?.({}, new XMLHttpRequest()))
-        .catch((error) => onError?.(error as Error));
-    },
-    [uploadAvatar],
   );
 
   const refreshVerifyCaptcha = useCallback(async () => {
@@ -559,13 +589,31 @@ export function AdminPersonalSettingsView({
     setJoinTenantOpen(true);
     setJoinTenantLoading(true);
     try {
-      const result = await invoke('listAvailableTenants', { tenantName: joinTenantQuery });
-      if (!result.ok) {
-        notifyWarning(result.reason ?? '可申请租户读取失败。');
+      const [availableResult, joinedResult] = await Promise.all([
+        invoke('listAvailableTenants', { tenantName: joinTenantQuery }),
+        invoke('listTenants', { query: { mode: 'O' } }),
+      ]);
+      if (!availableResult.ok) {
+        notifyWarning(availableResult.reason ?? '可申请租户读取失败。');
         setJoinTenantRows([]);
         return;
       }
-      setJoinTenantRows(normalizeTenants(result.data));
+      if (!joinedResult.ok) {
+        notifyWarning(joinedResult.reason ?? '当前已加入租户读取失败。');
+        setJoinTenantRows([]);
+        return;
+      }
+      const joinedTopUnits = new Set(
+        normalizeTenants(joinedResult.data)
+          .map((tenant) => tenant.topUnit)
+          .filter((topUnit): topUnit is string => Boolean(topUnit)),
+      );
+      setJoinTenantRows(
+        normalizeTenants(availableResult.data).map((tenant) => ({
+          ...tenant,
+          joined: Boolean(tenant.topUnit && joinedTopUnits.has(tenant.topUnit)),
+        })),
+      );
     } catch (error) {
       notifyError(error instanceof Error ? error.message : '可申请租户读取失败。');
     } finally {
@@ -574,37 +622,73 @@ export function AdminPersonalSettingsView({
   }, [invoke, joinTenantQuery, notifyError, notifyWarning]);
 
   const applyJoinTenant = useCallback(
-    async (row: AdminPersonalTenantRow) => {
+    async (
+      row: AdminPersonalTenantRow,
+      applyRemark?: string,
+      options?: { refreshJoinTenant?: boolean },
+    ): Promise<boolean> => {
       const result = await invoke('applyJoinTenant', {
         topUnit: row.topUnit,
         inviterUserCode: profile.userCode,
         applyType: 'U',
+        ...(applyRemark ? { applyRemark } : {}),
       });
       if (!result.ok) {
         notifyError(result.reason ?? '申请失败。');
-        return;
+        return false;
       }
       notifySuccess('申请成功');
-      await openJoinTenant();
+      if (options?.refreshJoinTenant !== false) {
+        await openJoinTenant();
+      }
       await refreshTenants('U');
+      setTenantMode('U');
+      return true;
     },
     [invoke, notifyError, notifySuccess, openJoinTenant, profile.userCode, refreshTenants],
   );
 
+  const openReapplyTenant = useCallback(
+    (tenant: AdminPersonalTenantRow) => {
+      reapplyForm.resetFields();
+      setReapplyTenant(tenant);
+    },
+    [reapplyForm],
+  );
+
+  const submitReapplyTenant = useCallback(async () => {
+    if (!reapplyTenant || reapplySaving) return;
+    const values = await reapplyForm.validateFields();
+    setReapplySaving(true);
+    try {
+      const applied = await applyJoinTenant(
+        reapplyTenant,
+        String(values.applyRemark ?? '').trim(),
+        { refreshJoinTenant: false },
+      );
+      if (applied) {
+        setReapplyTenant(null);
+        reapplyForm.resetFields();
+      }
+    } finally {
+      setReapplySaving(false);
+    }
+  }, [applyJoinTenant, reapplyForm, reapplySaving, reapplyTenant]);
+
   const loginColumns: ColumnsType<AdminPersonalLoginInfoRow> = [
-    { title: '登录时间', dataIndex: 'loginTime' },
-    { title: '登录设备', dataIndex: 'loginSource' },
+    { title: '登录时间', dataIndex: 'loginTime', ellipsis: true },
+    { title: '登录设备', dataIndex: 'loginSource', ellipsis: true },
     {
       title: '验证方式',
       dataIndex: 'loginType',
-      align: 'center',
+      ellipsis: true,
       render: (value: unknown) => loginTypeMap[String(value ?? '')] || String(value ?? '-'),
     },
-    { title: '登录IP', dataIndex: 'loginIp', align: 'center' },
+    { title: '登录IP', dataIndex: 'loginIp', ellipsis: true },
     {
       title: '自动登录',
       dataIndex: 'autoLogin',
-      align: 'center',
+      ellipsis: true,
       render: (value: unknown) => (
         <Tag color={value ? 'green' : 'default'}>{value ? '已开启' : '未开启'}</Tag>
       ),
@@ -612,9 +696,10 @@ export function AdminPersonalSettingsView({
     {
       title: '操作',
       dataIndex: 'operation',
-      width: 90,
+      width: 70,
+      className: 'admin-table__actions-cell',
       render: (_: unknown, row: AdminPersonalLoginInfoRow) => (
-        <Space size="small">
+        <span className="admin-table__actions">
           {row.autoLogin ? (
             <Tooltip title="关闭自动登录">
               <Popconfirm
@@ -627,12 +712,7 @@ export function AdminPersonalSettingsView({
                   })
                 }
               >
-                <Button
-                  size="small"
-                  type="text"
-                  className="personal-settings-page__login-action-button"
-                  icon={<XCircle size={16} />}
-                />
+                <Button size="small" className="admin-icon-button" icon={<X size={16} />} />
               </Popconfirm>
             </Tooltip>
           ) : null}
@@ -643,340 +723,330 @@ export function AdminPersonalSettingsView({
             >
               <Button
                 size="small"
-                type="text"
-                danger
-                className="personal-settings-page__login-action-button"
+                className="admin-icon-button admin-icon-button--danger"
                 icon={<Trash2 size={16} />}
               />
             </Popconfirm>
           </Tooltip>
-        </Space>
+        </span>
       ),
     },
   ];
 
   return (
     <section className="admin-page admin-management-page">
-      <div className="personal-settings-page">
-        <AdminSplitPane
-          className="personal-settings-page__split"
-          defaultLeftWidth={420}
-          minLeftWidth={360}
-          minRightWidth={720}
-          resizerLabel="调整个人信息区域宽度"
-        >
-          <div className="personal-settings-page__left">
-            <Card className="personal-settings-page__profile-card">
-              {profileLoading ? (
-                <div className="personal-settings-page__loading">
-                  <Spin />
+      <ResizableSplitPane defaultLeftWidth={300}>
+        <div className="admin-catalog-list" style={{ padding: 20, overflow: 'auto' }}>
+          <div className="personal-settings-page__profile-main">
+            <div className="personal-settings-page__profile-side">
+              <Avatar
+                size={64}
+                {...(avatarUrl ? { src: avatarUrl } : {})}
+                icon={<User size={28} />}
+              />
+              <div className="personal-settings-page__profile-head-text">
+                <div className="personal-settings-page__name">
+                  {profile.userName || '未命名用户'}
                 </div>
-              ) : (
-                <div className="personal-settings-page__profile-main">
-                  <div className="personal-settings-page__profile-side">
-                    <Avatar
-                      size={64}
-                      {...(avatarUrl ? { src: avatarUrl } : {})}
-                      icon={<User size={28} />}
-                    />
-                    <div className="personal-settings-page__profile-head-text">
-                      <div className="personal-settings-page__name">
-                        {profile.userName || '未命名用户'}
-                      </div>
-                    </div>
-                    <div className="personal-settings-page__profile-status">
-                      <Tag color={statusTag.color}>{statusTag.text}</Tag>
-                    </div>
-                  </div>
-                  <div className="personal-settings-page__profile-content">
-                    <Descriptions
+              </div>
+              <div className="personal-settings-page__profile-status">
+                <Tag color={statusTag.color}>{statusTag.text}</Tag>
+              </div>
+            </div>
+            <div className="personal-settings-page__profile-content">
+              <Descriptions
+                size="small"
+                column={1}
+                className="personal-settings-page__profile-desc"
+                items={[
+                  { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
+                  { key: 'userCode', label: '代码', children: profile.userCode || '-' },
+                  { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
+                  { key: 'email', label: '邮箱', children: profile.emailId || '-' },
+                  { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
+                  {
+                    key: 'birthday',
+                    label: '生日',
+                    children: formatBirthdayLabel(profile.userBirthday),
+                  },
+                  { key: 'desc', label: '描述', children: profile.userDesc || '-' },
+                ]}
+              />
+              <Space wrap className="personal-settings-page__actions">
+                <AdminUploadBlock
+                  fileList={[]}
+                  uploading={avatarUploading}
+                  onUpload={uploadAvatar}
+                  variant="avatar"
+                >
+                  <Tooltip title="更换头像">
+                    <Button
                       size="small"
-                      column={1}
-                      className="personal-settings-page__profile-desc"
-                      items={[
-                        { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
-                        { key: 'userCode', label: '代码', children: profile.userCode || '-' },
-                        { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
-                        { key: 'email', label: '邮箱', children: profile.emailId || '-' },
-                        { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
-                        {
-                          key: 'birthday',
-                          label: '生日',
-                          children: formatBirthdayLabel(profile.userBirthday),
-                        },
-                        { key: 'desc', label: '描述', children: profile.userDesc || '-' },
-                      ]}
+                      className="admin-icon-button"
+                      icon={<Camera size={16} />}
+                      loading={avatarUploading}
                     />
-                    <Space wrap className="personal-settings-page__actions">
-                      <Tooltip title="更换头像">
-                        <Upload
-                          accept="image/*"
-                          showUploadList={false}
-                          beforeUpload={(file) => {
-                            if (!file.type.startsWith('image/')) {
-                              messageApi.error('只能上传图片文件');
-                              return Upload.LIST_IGNORE;
+                  </Tooltip>
+                </AdminUploadBlock>
+                <Tooltip title="修改基本信息">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Pencil size={16} />}
+                    onClick={() => setEditProfileOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改手机号">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Phone size={16} />}
+                    onClick={() => setPhoneOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改邮箱">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Mail size={16} />}
+                    onClick={() => setEmailOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改登录名">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<UserRoundCog size={16} />}
+                    onClick={() => setLoginNameOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改密码">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<KeyRound size={16} />}
+                    onClick={() => setPasswordOpen(true)}
+                  />
+                </Tooltip>
+              </Space>
+            </div>
+          </div>
+        </div>
+
+        <div className="admin-detail-panel personal-settings-page__right">
+          <Tabs
+            activeKey={tenantMode}
+            onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
+            items={[
+              { key: 'O', label: '机构/组织/团队' },
+              { key: 'U', label: '我的申请' },
+              { key: 'T', label: '租户邀请' },
+            ]}
+            tabBarExtraContent={{
+              right: (
+                <div className="admin-menu-tools">
+                  <Tooltip title="加入租户申请">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<UserPlus size={16} />}
+                      onClick={() => void openJoinTenant()}
+                    />
+                  </Tooltip>
+                  <Tooltip title="刷新租户信息">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<RefreshCw size={16} />}
+                      onClick={() => void refreshTenants(tenantMode)}
+                    />
+                  </Tooltip>
+                </div>
+              ),
+            }}
+          />
+          {tenantLoading ? (
+            <div className="personal-settings-page__loading">
+              <Spin />
+            </div>
+          ) : tenantRows.length ? (
+            <div className="personal-settings-page__tenant-grid">
+              {tenantRows.map((item, index) => (
+                <Card
+                  key={String(item.topUnit ?? index)}
+                  className="personal-settings-page__tenant-item"
+                >
+                  <div className="personal-settings-page__tenant-title">
+                    {item.tenantName || '暂无名称'}
+                  </div>
+                  <div className="personal-settings-page__tenant-desc">
+                    {item.tenantDesc || '-'}
+                  </div>
+                  {tenantMode === 'U' && item.applyRemark ? (
+                    <Tag color="gold">申请理由：{item.applyRemark}</Tag>
+                  ) : null}
+                  {tenantMode === 'U' && item.applyState === 'R' ? (
+                    <Tag color="red">已拒绝：{item.approveRemark || '未填写'}</Tag>
+                  ) : null}
+                  <div className="personal-settings-page__tenant-actions">
+                    {tenantMode === 'O' ? (
+                      <Tooltip title="退出租户">
+                        <Popconfirm
+                          title={`退出租户（${item.tenantName || ''}）?`}
+                          onConfirm={async () => {
+                            const result = await invoke('quitTenant', {
+                              topUnit: item.topUnit,
+                            });
+                            if (result.ok) {
+                              notifySuccess('已退出');
+                              await refreshTenants('O');
+                              await refreshProfile();
+                              notifyTenantListChanged();
+                            } else {
+                              notifyError(result.reason ?? '退出失败。');
                             }
-                            if (file.size / 1024 / 1024 >= 2) {
-                              messageApi.error('图片大小不能超过2MB');
-                              return Upload.LIST_IGNORE;
-                            }
-                            return true;
                           }}
-                          customRequest={handleAvatarUpload}
                         >
                           <Button
                             size="small"
-                            type="text"
-                            className="personal-settings-page__icon-button"
-                            icon={<Camera size={16} />}
-                            loading={avatarUploading}
+                            className="admin-icon-button admin-icon-button--danger"
+                            icon={<LogOut size={16} />}
                           />
-                        </Upload>
+                        </Popconfirm>
                       </Tooltip>
-                      <Tooltip title="修改基本信息">
+                    ) : tenantMode === 'U' && item.applyState === 'R' ? (
+                      <Tooltip title="再次申请">
                         <Button
                           size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<Edit size={16} />}
-                          onClick={() => setEditProfileOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改手机号">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<Phone size={16} />}
-                          onClick={() => setPhoneOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改邮箱">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<Mail size={16} />}
-                          onClick={() => setEmailOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改登录名">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<UserRoundCog size={16} />}
-                          onClick={() => setLoginNameOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改密码">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<KeyRound size={16} />}
-                          onClick={() => setPasswordOpen(true)}
-                        />
-                      </Tooltip>
-                    </Space>
-                  </div>
-                </div>
-              )}
-            </Card>
-          </div>
-
-          <div className="personal-settings-page__right">
-            <Card className="personal-settings-page__tenant-card">
-              <Tabs
-                activeKey={tenantMode}
-                onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
-                items={[
-                  { key: 'O', label: '机构/组织/团队' },
-                  { key: 'U', label: '待审核租户' },
-                  { key: 'T', label: '待确认租户' },
-                ]}
-                tabBarExtraContent={{
-                  right: (
-                    <div className="admin-menu-tools">
-                      <Tooltip title="刷新租户信息">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<RefreshCw size={16} />}
-                          onClick={() => void refreshTenants(tenantMode)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="加入租户">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
+                          className="admin-icon-button"
                           icon={<UserPlus size={16} />}
-                          onClick={() => void openJoinTenant()}
+                          onClick={() => openReapplyTenant(item)}
                         />
                       </Tooltip>
-                    </div>
-                  ),
-                }}
-              />
-              {tenantLoading ? (
-                <div className="personal-settings-page__loading">
-                  <Spin />
-                </div>
-              ) : tenantRows.length ? (
-                <div className="personal-settings-page__tenant-grid">
-                  {tenantRows.map((item, index) => (
-                    <Card
-                      key={String(item.topUnit ?? index)}
-                      className="personal-settings-page__tenant-item"
-                    >
-                      <div className="personal-settings-page__tenant-title">
-                        {item.tenantName || '暂无名称'}
-                      </div>
-                      <div className="personal-settings-page__tenant-desc">
-                        {item.tenantDesc || '-'}
-                      </div>
-                      <div className="personal-settings-page__tenant-actions">
-                        {tenantMode === 'O' ? (
-                          <Tooltip title="退出租户">
-                            <Popconfirm
-                              title={`退出租户（${item.tenantName || ''}）?`}
-                              onConfirm={async () => {
-                                const result = await invoke('quitTenant', {
-                                  topUnit: item.topUnit,
-                                });
-                                if (result.ok) {
-                                  notifySuccess('已退出');
-                                  await refreshTenants('O');
-                                  await refreshProfile();
-                                } else {
-                                  notifyError(result.reason ?? '退出失败。');
-                                }
-                              }}
-                            >
-                              <Button
-                                size="small"
-                                type="text"
-                                danger
-                                className="personal-settings-page__icon-button"
-                                icon={<LogOut size={16} />}
-                              />
-                            </Popconfirm>
-                          </Tooltip>
-                        ) : tenantMode === 'U' ? (
-                          <Tooltip title="撤销申请">
-                            <Popconfirm
-                              title={`撤销申请（${item.tenantName || ''}）?`}
-                              onConfirm={async () => {
-                                const result = await invoke('cancelJoinTenant', {
-                                  topUnit: item.topUnit,
-                                  userCode: profile.userCode,
-                                });
-                                if (result.ok) {
-                                  notifySuccess('已撤销');
-                                  await refreshTenants('U');
-                                  await refreshProfile();
-                                } else {
-                                  notifyError(result.reason ?? '撤销失败。');
-                                }
-                              }}
-                            >
-                              <Button
-                                size="small"
-                                type="text"
-                                className="personal-settings-page__icon-button"
-                                icon={<Undo2 size={16} />}
-                              />
-                            </Popconfirm>
-                          </Tooltip>
-                        ) : (
-                          <Space size="small">
-                            <Tooltip title="同意">
-                              <Button
-                                size="small"
-                                type="text"
-                                className="personal-settings-page__icon-button"
-                                icon={<CheckCircle2 size={16} />}
-                                onClick={async () => {
-                                  const result = await invoke('acceptTenant', {
-                                    topUnit: item.topUnit,
-                                    userCode: profile.userCode,
-                                  });
-                                  if (result.ok) {
-                                    notifySuccess('已同意');
-                                    await refreshTenants('T');
-                                    await refreshProfile();
-                                  } else {
-                                    notifyError(result.reason ?? '操作失败。');
-                                  }
-                                }}
-                              />
-                            </Tooltip>
-                            <Tooltip title="拒绝">
-                              <Button
-                                size="small"
-                                type="text"
-                                danger
-                                className="personal-settings-page__icon-button"
-                                icon={<XCircle size={16} />}
-                                onClick={async () => {
-                                  const result = await invoke('rejectTenant', {
-                                    topUnit: item.topUnit,
-                                    userCode: profile.userCode,
-                                  });
-                                  if (result.ok) {
-                                    notifySuccess('已拒绝');
-                                    await refreshTenants('T');
-                                    await refreshProfile();
-                                  } else {
-                                    notifyError(result.reason ?? '操作失败。');
-                                  }
-                                }}
-                              />
-                            </Tooltip>
-                          </Space>
-                        )}
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              ) : (
-                <div className="admin-empty">暂无数据。</div>
-              )}
-            </Card>
-
-            <Card>
-              <Table
-                className="personal-settings-page__login-table"
-                size="small"
-                rowKey={(row) => String(row.loginSource ?? row.loginTime ?? Math.random())}
-                loading={loginLoading}
-                dataSource={loginRows}
-                columns={loginColumns}
-                pagination={false}
-                tableLayout="fixed"
-              />
-            </Card>
-          </div>
-        </AdminSplitPane>
-      </div>
+                    ) : tenantMode === 'U' ? (
+                      <Tooltip title="撤销申请">
+                        <Popconfirm
+                          title={`撤销申请（${item.tenantName || ''}）?`}
+                          onConfirm={async () => {
+                            const result = await invoke('cancelJoinTenant', {
+                              topUnit: item.topUnit,
+                              userCode: profile.userCode,
+                            });
+                            if (result.ok) {
+                              notifySuccess('已撤销');
+                              await refreshTenants('U');
+                              await refreshProfile();
+                            } else {
+                              notifyError(result.reason ?? '撤销失败。');
+                            }
+                          }}
+                        >
+                          <Button
+                            size="small"
+                            className="admin-icon-button admin-icon-button--danger"
+                            icon={<Undo2 size={16} />}
+                          />
+                        </Popconfirm>
+                      </Tooltip>
+                    ) : (
+                      <Space size="small">
+                        <Tooltip title="同意">
+                          <Popconfirm
+                            title={`同意加入租户（${item.tenantName || ''}）?`}
+                            onConfirm={async () => {
+                              const result = await invoke('acceptTenant', {
+                                topUnit: item.topUnit,
+                                userCode: profile.userCode,
+                              });
+                              if (result.ok) {
+                                notifySuccess('已同意');
+                                await refreshTenants('T');
+                                await refreshProfile();
+                                notifyTenantListChanged();
+                              } else {
+                                notifyError(result.reason ?? '操作失败。');
+                              }
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              className="admin-icon-button"
+                              icon={<Check size={16} />}
+                            />
+                          </Popconfirm>
+                        </Tooltip>
+                        <Tooltip title="拒绝">
+                          <Popconfirm
+                            title={`拒绝加入租户（${item.tenantName || ''}）?`}
+                            onConfirm={async () => {
+                              const result = await invoke('rejectTenant', {
+                                topUnit: item.topUnit,
+                                userCode: profile.userCode,
+                              });
+                              if (result.ok) {
+                                notifySuccess('已拒绝');
+                                await refreshTenants('T');
+                                await refreshProfile();
+                              } else {
+                                notifyError(result.reason ?? '操作失败。');
+                              }
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              className="admin-icon-button admin-icon-button--danger"
+                              icon={<X size={16} />}
+                            />
+                          </Popconfirm>
+                        </Tooltip>
+                      </Space>
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <div className="personal-settings-page__tenant-empty">
+              <span>暂无租户。</span>
+              {tenantMode === 'O' ? (
+                <Button
+                  type="primary"
+                  icon={<UserPlus size={16} />}
+                  onClick={() => void openJoinTenant()}
+                >
+                  添加租户
+                </Button>
+              ) : null}
+            </div>
+          )}
+          <Table
+            className="admin-table--compact"
+            size="small"
+            rowKey={(row) => String(row.loginSource ?? row.loginTime ?? Math.random())}
+            loading={loginLoading}
+            dataSource={loginRows}
+            columns={loginColumns}
+            pagination={false}
+            tableLayout="fixed"
+            style={{ overflow: 'visible', display: 'block', marginTop: 10 }}
+          />
+        </div>
+      </ResizableSplitPane>
 
       <Modal
         title="修改基本信息"
         open={editProfileOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitProfile()}
         onCancel={() => setEditProfileOpen(false)}
       >
         <Form
           form={profileForm}
-          layout="vertical"
+          className="admin-modal-form"
+          labelCol={{ span: 4 }}
           initialValues={{
             userName: profile.userName,
             userSex: profile.userSex,
@@ -1012,16 +1082,16 @@ export function AdminPersonalSettingsView({
         title="修改手机号"
         open={phoneOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitPhone()}
         onCancel={() => setPhoneOpen(false)}
       >
         <Form
           form={phoneForm}
-          layout="vertical"
+          className="admin-modal-form"
+          labelCol={{ span: 5 }}
           initialValues={{ phoneNumber: profile.phoneNumber }}
         >
           <Form.Item
@@ -1069,14 +1139,18 @@ export function AdminPersonalSettingsView({
         title="修改邮箱"
         open={emailOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitEmail()}
         onCancel={() => setEmailOpen(false)}
       >
-        <Form form={emailForm} layout="vertical" initialValues={{ emailId: profile.emailId }}>
+        <Form
+          form={emailForm}
+          className="admin-modal-form"
+          labelCol={{ span: 5 }}
+          initialValues={{ emailId: profile.emailId }}
+        >
           <Form.Item
             label="邮箱"
             name="emailId"
@@ -1119,16 +1193,16 @@ export function AdminPersonalSettingsView({
         title="修改登录名"
         open={loginNameOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitLoginName()}
         onCancel={() => setLoginNameOpen(false)}
       >
         <Form
           form={loginNameForm}
-          layout="vertical"
+          className="admin-modal-form"
+          labelCol={{ span: 6 }}
           initialValues={{ loginName: profile.loginName, verifyChannel: 'P' }}
         >
           <Form.Item
@@ -1188,14 +1262,13 @@ export function AdminPersonalSettingsView({
         title="修改密码"
         open={passwordOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitPassword()}
         onCancel={() => setPasswordOpen(false)}
       >
-        <Form form={passwordForm} layout="vertical">
+        <Form form={passwordForm} className="admin-modal-form" labelCol={{ span: 6 }}>
           <Form.Item
             label="旧密码"
             name="password"
@@ -1235,26 +1308,26 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`发送验证码 - ${
-          !verifyRequest
-            ? ''
-            : verifyRequest.sendValue === 'P'
-              ? '手机'
-              : verifyRequest.sendValue === 'E'
-                ? '邮箱'
-                : verifyRequest.sendValue
-        }`}
+        title={`发送验证码 - ${!verifyRequest
+          ? ''
+          : verifyRequest.sendValue === 'P'
+            ? '手机'
+            : verifyRequest.sendValue === 'E'
+              ? '邮箱'
+              : verifyRequest.sendValue
+          }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}
         destroyOnHidden
+        width={300}
         footer={null}
         onCancel={() => {
           setVerifyModalOpen(false);
           verifyForm.resetFields();
         }}
       >
-        <Form form={verifyForm} onFinish={() => void sendVerify()}>
+        <Form form={verifyForm} className="admin-modal-form" onFinish={() => void sendVerify()}>
           <Form.Item name="captchaCode" rules={[{ required: true, message: '请输入校验码' }]}>
             <Space.Compact block>
               <Input
@@ -1304,9 +1377,36 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
+        title={`再次申请加入租户${reapplyTenant?.tenantName ? `：${reapplyTenant.tenantName}` : ''}`}
+        open={Boolean(reapplyTenant)}
+        centered
+        mask={{ closable: false }}
+        destroyOnHidden
+        confirmLoading={reapplySaving}
+        okText="提交申请"
+        onOk={() => void submitReapplyTenant()}
+        onCancel={() => {
+          setReapplyTenant(null);
+          reapplyForm.resetFields();
+        }}
+      >
+        <Form form={reapplyForm} labelCol={{ span: 4 }} className="admin-modal-form">
+          <Form.Item
+            name="applyRemark"
+            label="申请理由"
+            rules={[{ required: true, message: '请输入申请理由' }]}
+          >
+            <Input.TextArea rows={3} placeholder="请输入申请理由" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
         title="搜索并申请加入租户"
         open={joinTenantOpen}
+        width={700}
         mask={{ closable: false }}
+        centered
         destroyOnHidden
         footer={null}
         onCancel={() => setJoinTenantOpen(false)}
@@ -1316,7 +1416,7 @@ export function AdminPersonalSettingsView({
             allowClear
             placeholder="请输入租户名称"
             value={joinTenantQuery}
-            onChange={(event) => setJoinTenantQuery(event.target.value)}
+            onChange={(event) => setJoinTenantQuery(getAdminInputEventValue(event))}
             onPressEnter={() => void openJoinTenant()}
           />
           <Button type="primary" onClick={() => void openJoinTenant()}>
@@ -1327,33 +1427,42 @@ export function AdminPersonalSettingsView({
           <Spin />
         ) : joinTenantRows.length ? (
           <Table
-            className="personal-settings-page__join-tenant-table"
+            className="admin-table--compact"
             size="small"
             pagination={false}
             rowKey={(row) => String(row.topUnit ?? Math.random())}
             dataSource={joinTenantRows}
             tableLayout="fixed"
-            scroll={{ y: 300 }}
             columns={[
               { title: '名称', dataIndex: 'tenantName' },
               { title: '描述', dataIndex: 'tenantDesc' },
               {
                 title: '操作',
                 dataIndex: 'operation',
-                width: 50,
+                width: 70,
+                className: 'admin-table__actions-cell',
                 render: (_: unknown, row: AdminPersonalTenantRow) =>
-                  row.applied ? (
+                  row.joined ? (
+                    <span className="admin-table__actions">
+                      <Tag color="green">已加入</Tag>
+                    </span>
+                  ) : row.applied ? (
                     <Tag color="green">已申请</Tag>
                   ) : (
-                    <Tooltip title="申请">
-                      <Button
-                        size="small"
-                        type="text"
-                        className="personal-settings-page__join-tenant-button"
-                        icon={<UserPlus size={16} />}
-                        onClick={() => void applyJoinTenant(row)}
-                      />
-                    </Tooltip>
+                    <span className="admin-table__actions">
+                      <Tooltip title="申请">
+                        <Popconfirm
+                          title={`申请加入租户（${row.tenantName || ''}）?`}
+                          onConfirm={() => void applyJoinTenant(row)}
+                        >
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            icon={<UserPlus size={16} />}
+                          />
+                        </Popconfirm>
+                      </Tooltip>
+                    </span>
                   ),
               },
             ]}

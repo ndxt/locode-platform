@@ -18,6 +18,7 @@ import net.locode.platform.resource.po.MetaTable;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Data
 public class DataCheckResult {
@@ -34,7 +35,7 @@ public class DataCheckResult {
      */
     private String lastError;
 
-    public static final  Map<String, ExtendFunc> extraFunc = new HashMap<>();
+    public static final  Map<String, ExtendFunc> extraFunc = new ConcurrentHashMap<>();
     static {
         extraFunc.put("checkIdCardNo",
             (trans,d) -> DataValidateUtils.checkIdCardNo(StringBaseOpt.castObjectToString(d[0])));

@@ -133,8 +133,6 @@ const operationSidebar: DefaultTheme.SidebarItem[] = [
           { text: '菜单配置', link: '/guide/admin-tools/permission/menu' },
           { text: '角色管理', link: '/guide/admin-tools/permission/roles' },
           { text: '权限授权', link: '/guide/admin-tools/permission/grants' },
-          { text: '机构管理', link: '/guide/admin-tools/permission/orgs' },
-          { text: '人员管理', link: '/guide/admin-tools/permission/users' },
         ],
       },
     ],

@@ -1,5 +1,6 @@
 import { http } from '@/api/core';
 import { requestFormData } from '@/utils';
+import { buildApplicationRuntimeUrl } from './application-runtime-url';
 import type { ApiParams, FileUploadProgress, LdapSyncData, OrgUnitParams } from './types';
 
 const auth = '/apis/sys/auth';
@@ -386,7 +387,7 @@ export const appApi = {
   addDispense: (data: ApiParams = {}) => http.post(`${app}/resources`, data),
   removeDispense: (applicationId = '', resourceId = '') =>
     http.delete(`${app}/resources/${applicationId}/${resourceId}`),
-  preview: (applicationId = '') => (applicationId ? `/page/#/apps/${applicationId}` : ''),
+  preview: (applicationId = '') => buildApplicationRuntimeUrl(applicationId),
 };
 
 export const moduleApi = {

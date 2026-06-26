@@ -31,7 +31,6 @@ createAdminPlugin({
     createPermissionExpressionAdminHostAdapter(client),
     createLocodeAdminHostAdapter(),
   ],
-  useMockHostAdapter: false,
   runtimeContext,
 });
 ```

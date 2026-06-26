@@ -1,5 +1,5 @@
 {
-  "id": "2e8f4b10",
+  "id": "2e8f4b10a011",
   "name": "SQL用户详情",
   "type": "api-gateway",
   "meta": { "taskType": "G", "routeUrl": "/users/sql-detail", "requestBodyType": "obj" },

@@ -8,9 +8,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   plugins: [react()],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
+      react: path.resolve(__dirname, 'node_modules/react'),
+      'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+      i18next: path.resolve(__dirname, '../../i18n/node_modules/i18next'),
+      'react-i18next': path.resolve(__dirname, 'src/test/react-i18next.mock.tsx'),
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
       '@shenbi/expression-input': path.resolve(__dirname, '../../expression-input/src/index.ts'),
+      '@shenbi/monaco-tools': path.resolve(__dirname, 'src/test/monaco-tools.mock.tsx'),
       '@shenbi/schema': path.resolve(__dirname, '../../schema/types/index.ts'),
     },
   },

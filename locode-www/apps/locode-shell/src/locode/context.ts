@@ -16,14 +16,97 @@ export interface LocodeShellContext {
   appName?: string;
 }
 
+export const LOCODE_ADMIN_WORKSPACE_ID = 'shenbi-locode-shell';
+export const LOCODE_IDE_WORKSPACE_ID = 'shenbi-locode-shell-ide';
+
+function normalizeQueryValue(value: string | null): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const normalized = value.trim();
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function readLocodeProjectId(params: URLSearchParams): string | undefined {
+  return normalizeQueryValue(params.get('id')) ?? normalizeQueryValue(params.get('applicationId'));
+}
+
+function readLocodeTopUnit(params: URLSearchParams): string | undefined {
+  return normalizeQueryValue(params.get('topUnit')) ?? normalizeQueryValue(params.get('unit'));
+}
+
+export function resolveLocodeShellWorkspaceId(
+  input: Pick<LocodeShellContext, 'projectId' | 'applicationId' | 'bootstrapTopUnit'> | string =
+    window.location.search,
+): string {
+  if (typeof input === 'string') {
+    const params = new URLSearchParams(input);
+    if (readLocodeProjectId(params)) {
+      return LOCODE_IDE_WORKSPACE_ID;
+    }
+    if (readLocodeTopUnit(params)) {
+      return LOCODE_ADMIN_WORKSPACE_ID;
+    }
+    return LOCODE_ADMIN_WORKSPACE_ID;
+  }
+
+  const hasProjectId = Boolean(
+    normalizeQueryValue(input.projectId ?? null) ?? normalizeQueryValue(input.applicationId ?? null),
+  );
+  if (hasProjectId) {
+    return LOCODE_IDE_WORKSPACE_ID;
+  }
+  if (normalizeQueryValue(input.bootstrapTopUnit ?? null)) {
+    return LOCODE_ADMIN_WORKSPACE_ID;
+  }
+  return LOCODE_ADMIN_WORKSPACE_ID;
+}
+
+export function buildCanonicalLocodeAdminUrl(
+  pathname: string,
+  search: string,
+  topUnit?: string,
+  hash = '',
+): string | null {
+  const normalizedTopUnit = normalizeQueryValue(topUnit ?? null);
+  if (!normalizedTopUnit) {
+    return null;
+  }
+
+  const currentSearch = search ? (search.startsWith('?') ? search : `?${search}`) : '';
+  const currentUrl = `${pathname}${currentSearch}${hash}`;
+  const currentParams = new URLSearchParams(currentSearch);
+  if (readLocodeProjectId(currentParams)) {
+    return null;
+  }
+
+  const nextParams = new URLSearchParams();
+  nextParams.set('topUnit', normalizedTopUnit);
+  for (const [key, value] of currentParams.entries()) {
+    if (
+      key === 'id' ||
+      key === 'applicationId' ||
+      key === 'token' ||
+      key === 'unit' ||
+      key === 'topUnit' ||
+      key === 'mode'
+    ) {
+      continue;
+    }
+    nextParams.append(key, value);
+  }
+
+  const nextSearch = nextParams.toString();
+  const nextUrl = `${pathname}${nextSearch ? `?${nextSearch}` : ''}${hash}`;
+  return nextUrl === currentUrl ? null : nextUrl;
+}
+
 export function parseLocodeShellContext(search = window.location.search): LocodeShellContext {
   const params = new URLSearchParams(search);
-  const id = params.get('id')?.trim() || undefined;
-  const legacyApplicationId = params.get('applicationId')?.trim() || undefined;
-  const routeId = id ?? legacyApplicationId;
+  const routeId = readLocodeProjectId(params);
   const applicationId = routeId;
-  const bootstrapTopUnit = params.get('unit')?.trim() || undefined;
-  const bootstrapToken = params.get('token')?.trim() || undefined;
+  const bootstrapTopUnit = readLocodeTopUnit(params);
+  const bootstrapToken = normalizeQueryValue(params.get('token'));
   const resourceType = params.get('resourceType');
   const normalizedResourceType =
     resourceType === 'api' ? 'api' : resourceType === 'page' ? 'page' : undefined;

@@ -26,6 +26,7 @@ import type {
   RemoteTableSnapshot,
   SchemaSource,
   SchemaStatus,
+  StructureColumnKey,
   TableCompareState,
   TableNode,
 } from './types';
@@ -264,6 +265,7 @@ function toDisplayColumn(
     displayName?: string;
     isProjected?: boolean;
     syncState?: ColumnDef['syncState'];
+    changedFields?: StructureColumnKey[];
   },
 ): DisplayColumn {
   const label = 'label' in column && typeof column.label === 'string' ? column.label : undefined;
@@ -284,6 +286,9 @@ function toDisplayColumn(
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
     ...(column.raw ? { raw: { ...column.raw } } : {}),
     ...(options.syncState ? { syncState: options.syncState } : {}),
+    ...(options.changedFields && options.changedFields.length > 0
+      ? { changedFields: options.changedFields }
+      : {}),
     schemaStatus: options.schemaStatus,
     displayStatus: options.displayStatus,
     compareKind: options.compareKind,
@@ -465,6 +470,7 @@ function areColumnsEquivalent(
   return (
     normalizeLookupName(localColumn.name) === normalizeLookupName(remoteColumn.name) &&
     areColumnTypesEquivalent(localColumn, remoteColumn, { ignoreLength: true }) &&
+    (localColumn.label ?? '') === (remoteColumn.label ?? '') &&
     Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey) &&
     Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey) &&
     Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull) &&
@@ -478,12 +484,23 @@ function getDraftMetadataColumnDifferenceKeys(
   localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
   remoteColumn: MetadataColumnSnapshot,
 ) {
-  const differenceKeys: string[] = [];
+  const differenceKeys: StructureColumnKey[] = [];
   if (normalizeLookupName(localColumn.name) !== normalizeLookupName(remoteColumn.name)) {
     differenceKeys.push('name');
   }
-  if (!areColumnTypesEquivalent(localColumn, remoteColumn, { ignoreLength: true })) {
-    differenceKeys.push('type');
+  const localTypeParts = resolveDisplayTypeParts(localColumn);
+  const remoteTypeParts = resolveDisplayTypeParts(remoteColumn);
+  if (localTypeParts.base !== remoteTypeParts.base) {
+    differenceKeys.push('fieldType');
+  }
+  if ((localTypeParts.args[0] ?? '') !== (remoteTypeParts.args[0] ?? '')) {
+    differenceKeys.push('length');
+  }
+  if ((localTypeParts.args[1] ?? '') !== (remoteTypeParts.args[1] ?? '')) {
+    differenceKeys.push('scale');
+  }
+  if ((localColumn.label ?? '') !== (remoteColumn.label ?? '')) {
+    differenceKeys.push('label');
   }
   if (Boolean(localColumn.isPrimaryKey) !== Boolean(remoteColumn.isPrimaryKey)) {
     differenceKeys.push('isPrimaryKey');
@@ -530,16 +547,23 @@ function getPhysicalMetadataColumnDifferenceKeys(
   metadataColumn: MetadataColumnSnapshot,
   physicalColumn: PhysicalColumnSnapshot,
 ) {
-  const differenceKeys: string[] = [];
+  const differenceKeys: StructureColumnKey[] = [];
   if (normalizeLookupName(metadataColumn.name) !== normalizeLookupName(physicalColumn.name)) {
     differenceKeys.push('name');
   }
-  if (
-    !areColumnTypesEquivalent(metadataColumn, physicalColumn, {
-      ignoreLength: true,
-    })
-  ) {
-    differenceKeys.push('type');
+  const metadataTypeParts = resolveDisplayTypeParts(metadataColumn);
+  const physicalTypeParts = resolveDisplayTypeParts(physicalColumn);
+  if (metadataTypeParts.base !== physicalTypeParts.base) {
+    differenceKeys.push('fieldType');
+  }
+  if ((metadataTypeParts.args[0] ?? '') !== (physicalTypeParts.args[0] ?? '')) {
+    differenceKeys.push('length');
+  }
+  if ((metadataTypeParts.args[1] ?? '') !== (physicalTypeParts.args[1] ?? '')) {
+    differenceKeys.push('scale');
+  }
+  if ((metadataColumn.label ?? '') !== (physicalColumn.label ?? '')) {
+    differenceKeys.push('label');
   }
   if (Boolean(metadataColumn.isPrimaryKey) !== Boolean(physicalColumn.isPrimaryKey)) {
     differenceKeys.push('isPrimaryKey');
@@ -784,6 +808,10 @@ function compareColumns(
     const remoteColumn = findColumn(remoteColumns, columnName);
     if (localColumn && remoteColumn) {
       const status = areColumnsEquivalent(localColumn, remoteColumn) ? 'synced' : 'different';
+      const changedFields =
+        status === 'different'
+          ? getDraftMetadataColumnDifferenceKeys(localColumn, remoteColumn)
+          : [];
       const presentation = resolveComparePresentation(
         status,
         deleteIntentActions,
@@ -798,6 +826,7 @@ function compareColumns(
         source: 'both',
         localColumn,
         remoteColumn,
+        ...(changedFields.length > 0 ? { changedFields } : {}),
         ...presentation,
       };
     }
@@ -1257,6 +1286,10 @@ function buildPhysicalDriftColumnCompareState(
 ): ColumnCompareState {
   const status = mapPhysicalDriftColumnStatus(column.status);
   const source = mapPhysicalDriftColumnSource(column.status);
+  const changedFields =
+    column.metadataColumn && column.physicalColumn && status === 'different'
+      ? getPhysicalMetadataColumnDifferenceKeys(column.metadataColumn, column.physicalColumn)
+      : [];
   const presentation = resolveComparePresentation(
     status,
     deleteIntentActions,
@@ -1271,6 +1304,7 @@ function buildPhysicalDriftColumnCompareState(
     source,
     ...(column.physicalColumn ? { localColumn: cloneDraftColumn(column.physicalColumn) } : {}),
     ...(column.metadataColumn ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) } : {}),
+    ...(changedFields.length > 0 ? { changedFields } : {}),
     ...presentation,
   };
 }
@@ -1660,6 +1694,10 @@ function buildTableCompareStateFromPhysicalDrift(
         column.columnName,
         { source: columnSource, physicalDriftStatus: column.status },
       );
+      const changedFields =
+        column.metadataColumn && column.physicalColumn && columnStatus === 'different'
+          ? getPhysicalMetadataColumnDifferenceKeys(column.metadataColumn, column.physicalColumn)
+          : [];
       return {
         tableName: table.tableName,
         columnName: column.metadataColumn?.name ?? column.physicalColumn?.name ?? column.columnName,
@@ -1669,6 +1707,7 @@ function buildTableCompareStateFromPhysicalDrift(
         ...(column.metadataColumn
           ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) }
           : {}),
+        ...(changedFields.length > 0 ? { changedFields } : {}),
         ...columnPresentation,
       };
     }),
@@ -1821,6 +1860,7 @@ export function buildDisplayNodes(
             schemaStatus: columnState.status,
             displayStatus: columnState.displayStatus,
             compareKind: columnState.compareKind,
+            ...(columnState.changedFields ? { changedFields: columnState.changedFields } : {}),
             ...(columnDisplayName ? { displayName: columnDisplayName } : {}),
             ...(persistedLocalColumn?.syncState
               ? { syncState: persistedLocalColumn.syncState }
@@ -1915,6 +1955,7 @@ export function buildDisplayNodes(
             schemaStatus: columnState.status,
             displayStatus: columnState.displayStatus,
             compareKind: columnState.compareKind,
+            ...(columnState.changedFields ? { changedFields: columnState.changedFields } : {}),
             ...(columnDisplayName ? { displayName: columnDisplayName } : {}),
             isProjected: true,
           },

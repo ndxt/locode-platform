@@ -3,6 +3,7 @@ package net.locode.platform.dde.utils;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
+import com.centit.support.json.JSONOpt;
 import com.centit.support.json.JSONTransformDataSupport;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -54,6 +55,28 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
         variableFormula.setTrans(this);
         variableFormula.setFormula(expression);
         return variableFormula.calcFormula();
+    }
+
+    private Object getTopStackData() {
+        if(stackLength<=0){
+            return bizModel.getBizData();
+        }
+        return stack.get(stackLength-1).data;
+    }
+
+    //默认从当前栈顶的数据（JSON）中获取数据，如果从业务对象向获取数据必须指定一个数据集名称
+    //这个需要将对象转换为字符串，效率比较低
+    @Override
+    public Object extractJSONPathValue(String jsonPath) {
+        if(jsonPath.length()>2 && jsonPath.charAt(0) =='$' && jsonPath.charAt(1) != '.'){
+            int dotPos = jsonPath.indexOf('.');
+            if (dotPos <= 0) return null;
+            String dataSetName = jsonPath.substring(0, dotPos);
+            Object currentDateSet = this.bizModel.getDataSet(dataSetName);
+            if (currentDateSet == null) return null;
+            return JSONOpt.extractValueByPath(currentDateSet, "$" + jsonPath.substring(dotPos));
+        }
+        return JSONOpt.extractValueByPath(getTopStackData(), jsonPath);
     }
 
     @Override

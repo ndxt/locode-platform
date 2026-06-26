@@ -17,6 +17,7 @@ function getNodeDescription(nodeType: FlowNodeType): string {
 export function FlowNodeContextMenu({
   nodeId,
   nodeType,
+  selectedNodeIds,
   position,
   readOnly,
   onAction,
@@ -24,8 +25,10 @@ export function FlowNodeContextMenu({
 }: FlowNodeContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const isStartNode = nodeType === 'start';
-  const changeDisabled = Boolean(readOnly || isStartNode);
-  const duplicateDisabled = Boolean(readOnly || isStartNode);
+  const selectedNodeCount = selectedNodeIds?.length ?? 0;
+  const isMultiSelection = selectedNodeCount > 1;
+  const changeDisabled = Boolean(readOnly || isStartNode || isMultiSelection);
+  const duplicateDisabled = Boolean(readOnly || isStartNode || isMultiSelection);
   const deleteDisabled = Boolean(readOnly);
 
   useEffect(() => {
@@ -105,7 +108,7 @@ export function FlowNodeContextMenu({
         }}
       >
         <Trash2 size={14} />
-        <span>删除</span>
+        <span>{isMultiSelection ? `删除所选 ${selectedNodeCount} 个` : '删除'}</span>
         <kbd className="flow-node-context-menu__shortcut">Del</kbd>
       </button>
 
@@ -113,7 +116,11 @@ export function FlowNodeContextMenu({
 
       <div className="flow-node-context-menu__about">
         <div className="flow-node-context-menu__about-label">关于</div>
-        <p className="flow-node-context-menu__about-text">{getNodeDescription(nodeType)}</p>
+        <p className="flow-node-context-menu__about-text">
+          {isMultiSelection
+            ? `已选 ${selectedNodeCount} 个节点，可删除所选。`
+            : getNodeDescription(nodeType)}
+        </p>
       </div>
     </div>
   );

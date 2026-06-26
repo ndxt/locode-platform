@@ -1,5 +1,9 @@
 import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import type { ComponentType } from 'react';
 import type {
+  AdminDictionaryViewProps,
+  AdminPermissionExpressionViewProps,
+  AdminValidationRuleViewProps,
   AdminHostRuntimeContext,
   AdminPageModule,
   AdminViewId,
@@ -13,6 +17,10 @@ export declare const adminPlugin: EditorPluginManifest;
 export declare function createAdminPlugin(options?: CreateAdminPluginOptions): EditorPluginManifest;
 
 export declare function getAdminPageModule(viewId: unknown): AdminPageModule | undefined;
+
+export declare const AdminDictionaryView: ComponentType<AdminDictionaryViewProps>;
+export declare const AdminValidationRuleView: ComponentType<AdminValidationRuleViewProps>;
+export declare const AdminPermissionExpressionView: ComponentType<AdminPermissionExpressionViewProps>;
 
 export declare function canAccessAdminView(
   pageModule: AdminPageModule,

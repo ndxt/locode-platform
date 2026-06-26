@@ -312,4 +312,111 @@ describe('usePreviewPlugins', () => {
       page: undefined,
     });
   });
+
+  it('refreshes admin plugin permissions when locode tenantRole changes', async () => {
+    const services = createServices();
+    const project = createProject();
+    const canvas = createCanvas();
+    const executeAppCommand = vi.fn(async () => undefined);
+    const previewT = vi.fn((key: string) => key);
+    const filesT = vi.fn((key: string) => key);
+    const workspace = createWorkspace();
+    const vfs = {} as never;
+    const openViewExecute = vi.fn(async (_payload?: unknown) => undefined);
+    const enterModeExecute = vi.fn(async (_payload?: unknown) => undefined);
+
+    const { result, rerender } = renderHook(
+      ({ tenantRole }) =>
+        usePreviewPlugins({
+          appMode: 'shell',
+          previewT,
+          filesT,
+          executeAppCommand,
+          vfs,
+          services,
+          project,
+          workspace,
+          canvas,
+          locode: {
+            applicationId: 'app-1',
+            topUnit: 'tenant-a',
+            userCode: 'u001',
+            ...(tenantRole ? { tenantRole } : {}),
+          },
+        }),
+      {
+        initialProps: {
+          tenantRole: undefined as string | undefined,
+        },
+      },
+    );
+
+    const unauthorizedCommand = result.current
+      .find((manifest) => manifest.id === 'admin')
+      ?.contributes?.commands?.find((item) => item.id === 'admin.openView');
+
+    await expect(
+      Promise.resolve(
+        unauthorizedCommand?.execute(
+          {
+            commands: {
+              execute: async (commandId: string, payload?: unknown) => {
+                if (commandId === 'workbench.openView') {
+                  return await openViewExecute(payload);
+                }
+                if (commandId === 'workbench.enterMode') {
+                  return await enterModeExecute(payload);
+                }
+                return undefined;
+              },
+            },
+            notifications: {
+              warning: vi.fn(),
+            },
+          } as never,
+          {
+            viewId: 'admin.application.authorization',
+          },
+        ),
+      ),
+    ).resolves.toMatchObject({
+      opened: false,
+      reason: '该页面需要租户管理员或拥有者权限',
+    });
+
+    rerender({ tenantRole: 'tenantOwner' });
+
+    const authorizedCommand = result.current
+      .find((manifest) => manifest.id === 'admin')
+      ?.contributes?.commands?.find((item) => item.id === 'admin.openView');
+
+    await authorizedCommand?.execute(
+      {
+        commands: {
+          execute: async (commandId: string, payload?: unknown) => {
+            if (commandId === 'workbench.enterMode') {
+              return await enterModeExecute(payload);
+            }
+            if (commandId === 'workbench.openView') {
+              return await openViewExecute(payload);
+            }
+            return undefined;
+          },
+        },
+        notifications: {
+          warning: vi.fn(),
+        },
+      } as never,
+      {
+        viewId: 'admin.application.authorization',
+      },
+    );
+
+    expect(enterModeExecute).toHaveBeenCalledWith({
+      modeId: 'admin',
+      viewId: 'admin.application.authorization',
+      label: '授权管理',
+    });
+    expect(openViewExecute).not.toHaveBeenCalled();
+  });
 });

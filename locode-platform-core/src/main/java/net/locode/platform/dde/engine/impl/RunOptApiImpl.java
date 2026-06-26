@@ -8,9 +8,6 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.Md5Encoder;
-import io.lettuce.core.RedisClient;
-import io.lettuce.core.api.StatefulRedisConnection;
-import io.lettuce.core.api.sync.RedisCommands;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOptFlow;
 import net.locode.platform.dde.engine.IOptApiInfo;
@@ -32,8 +29,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 
@@ -44,8 +43,8 @@ public class RunOptApiImpl implements RunOptApi {
     private MessageSource messageSource;
 
     @Autowired
-    @Qualifier("cacheRedisClient")
-    private RedisClient cacheRedisClient;
+    @Qualifier("cacheRedisTemplate")
+    private StringRedisTemplate cacheRedisTemplate;
 
     @Autowired
     private BizOptFlow bizOptFlow;
@@ -166,24 +165,20 @@ public class RunOptApiImpl implements RunOptApi {
     }
 
     private boolean notNeedBuf(IOptApiInfo optApiInfo) {
-        return cacheRedisClient == null
+        return cacheRedisTemplate == null
                 || ! ConstantValue.TASK_TYPE_GET.equals(optApiInfo.getTaskType())
                 || optApiInfo.getBufferFreshPeriodType() == ConstantValue.MINUS_ONE
                 || optApiInfo.getBufferFreshPeriod() <= 0;
     }
 
     private Object fetchBizModelFromBuf(String key) {
-        String strObj;
-        StatefulRedisConnection<String, String> connection = cacheRedisClient.connect();
-        RedisCommands<String, String> commands = connection.sync();
-        strObj = commands.get(key);
-        connection.close();
+        String strObj = cacheRedisTemplate.opsForValue().get(key);
         return JSON.parse(strObj);
     }
 
     private String makeBizModelBufId(IOptApiInfo optApiInfo, Map<String, Object> paramsMap) {
         //String dateString = DatetimeOpt.convertTimestampToString(optApiInfo.getRecordDate());
-        String params = JSON.toJSONString(paramsMap, JSONWriter.Feature.MapSortField);
+        String params = JSON.toJSONString(paramsMap, JSONWriter.Feature.SortMapEntriesByKeys);
         String temp = "OptApi:" + optApiInfo.getOptApiId() +
                 ":" + params;
         //.append(dateString);
@@ -194,25 +189,25 @@ public class RunOptApiImpl implements RunOptApi {
         if (notNeedBuf(optApiInfo) || returnData == null) {
             return;
         }
-        StatefulRedisConnection<String, String> connection = cacheRedisClient.connect();
-        RedisCommands<String, String> commands = connection.sync();
-        commands.set(key, JSON.toJSONString(returnData));
+        cacheRedisTemplate.opsForValue().set(key, JSON.toJSONString(returnData));
         int seconds = optApiInfo.getBufferFreshPeriod();
         int iPeriod = optApiInfo.getBufferFreshPeriodType();
+        long totalSeconds;
         //按分
         if (iPeriod == ConstantValue.ONE) {
-            commands.expire(key, seconds * 60L);
+            totalSeconds = seconds * 60L;
         }
         //按时
         else if (iPeriod == ConstantValue.TWO) {
-            commands.expire(key, seconds * 3600L);
+            totalSeconds = seconds * 3600L;
         }
         //按天
         else if (iPeriod == ConstantValue.THREE) {
-            int days = seconds * 24 * 3600;
-            commands.expire(key, days);
+            totalSeconds = seconds * 24 * 3600L;
+        } else {
+            return;
         }
-        connection.close();
+        cacheRedisTemplate.expire(key, Duration.ofSeconds(totalSeconds));
     }
 
 

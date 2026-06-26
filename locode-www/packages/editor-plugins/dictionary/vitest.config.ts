@@ -7,8 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   resolve: {
     alias: {
+      '@shenbi/editor-plugin-admin': path.resolve(__dirname, '../admin/src/typecheck-shim.ts'),
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
-      '@shenbi/formula-dialog': path.resolve(__dirname, '../../formula-dialog/src/index.ts'),
     },
   },
   test: {

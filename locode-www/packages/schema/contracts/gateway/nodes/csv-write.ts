@@ -1,26 +1,37 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {booleanProp, charsetProp, numberProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  booleanProp,
+  charsetProp,
+  numberProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const csvWriteProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名', {
-    required: true,
-    setter: typedValueSetter({
-      valueKinds: ['variable', 'template'],
+  propEntry(
+    'data',
+    variableProp('数据集名.变量名', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['variable', 'template', 'variable-template'],
+      }),
     }),
-  })),
-  propEntry('fileName', textProp('CSV 文件名（可选，支持模板变量）', {
-    required: true,
-    setter: typedValueSetter({
-      valueKinds: ['constant', 'template'],
+  ),
+  propEntry(
+    'fileName',
+    textProp('CSV 文件名（可选，支持模板变量）', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
     }),
-  })),
+  ),
   propEntry(
     'charset',
-    charsetProp(
-      'UTF-8 | GBK | GB2312 CSV 文件编码',
-      { default: 'UTF-8', setter: 'enum' },
-    ),
+    charsetProp('UTF-8 | GBK | GB2312 CSV 文件编码', { default: 'UTF-8', setter: 'enum' }),
   ),
   propEntry('firstRowAsHeader', booleanProp('true | false 是否第一行是标题行', { default: false })),
   propEntry(

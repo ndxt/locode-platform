@@ -36,6 +36,7 @@ import type {
   PreviewProjectState,
   PreviewServiceContainer,
   PreviewWorkspaceState,
+  PreviewWorkspaceEvents,
 } from '../preview-types';
 
 interface UsePreviewPluginsOptions {
@@ -47,6 +48,7 @@ interface UsePreviewPluginsOptions {
   services: PreviewServiceContainer;
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;
+  workspaceEvents?: PreviewWorkspaceEvents | undefined;
   canvas: PreviewCanvasState;
   locode?: import('../preview-types').PreviewPluginFactoryContext['locode'];
 }
@@ -82,6 +84,7 @@ export function usePreviewPlugins({
   services,
   project,
   workspace,
+  workspaceEvents,
   canvas,
   locode,
 }: UsePreviewPluginsOptions) {
@@ -147,6 +150,7 @@ export function usePreviewPlugins({
     () => createPreviewAdminHostRuntimeContext({ project, locode }),
     [
       locode?.applicationId,
+      locode?.tenantRole,
       locode?.topUnit,
       locode?.userCode,
       project.activeProjectConfig?.applicationId,
@@ -207,6 +211,7 @@ export function usePreviewPlugins({
       appMode,
       project: projectProxy,
       workspace: workspaceProxy,
+      workspaceEvents,
       canvas: canvasProxy,
       vfs,
       locode,
@@ -239,6 +244,7 @@ export function usePreviewPlugins({
     filesT,
     previewT,
     services,
+    workspaceEvents,
     locode?.applicationId,
     locode?.topUnit,
     locode?.userCode,

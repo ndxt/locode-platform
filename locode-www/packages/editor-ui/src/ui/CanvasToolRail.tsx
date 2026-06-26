@@ -1,10 +1,5 @@
 import React from 'react';
-import {
-  Focus,
-  Hand,
-  LocateFixed,
-  MousePointer2,
-} from 'lucide-react';
+import { Focus, Hand, LocateFixed, MousePointer2 } from 'lucide-react';
 import type { CanvasToolMode } from '../canvas/types';
 import { CanvasChromeButton } from './CanvasZoomHud';
 
@@ -14,6 +9,11 @@ export interface CanvasToolRailAction {
   icon: React.ReactNode;
   disabled?: boolean;
   onClick: () => void;
+  onContextMenu?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onPointerCancel?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerLeave?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerUp?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerDown?: React.PointerEventHandler<HTMLButtonElement> | undefined;
 }
 
 export interface CanvasToolRailProps {
@@ -41,7 +41,7 @@ export function CanvasToolRail({
 }: CanvasToolRailProps) {
   const effectivePan = spacePanActive || activeTool === 'pan';
   const effectiveSelect = !spacePanActive && activeTool === 'select';
-  const secondaryActions = actions ?? [
+  const secondaryActions: CanvasToolRailAction[] = actions ?? [
     {
       id: 'fit',
       title: 'Fit View (Shift+1)',
@@ -72,11 +72,7 @@ export function CanvasToolRail({
       >
         <MousePointer2 size={14} />
       </CanvasChromeButton>
-      <CanvasChromeButton
-        title="Hand Tool (H)"
-        active={effectivePan}
-        onClick={onPanTool}
-      >
+      <CanvasChromeButton title="Hand Tool (H)" active={effectivePan} onClick={onPanTool}>
         <Hand size={14} />
       </CanvasChromeButton>
       <div className="canvas-tool-rail__divider" />
@@ -85,6 +81,11 @@ export function CanvasToolRail({
           key={action.id}
           title={action.title}
           {...(action.disabled !== undefined ? { disabled: action.disabled } : {})}
+          onContextMenu={action.onContextMenu}
+          onPointerCancel={action.onPointerCancel}
+          onPointerLeave={action.onPointerLeave}
+          onPointerUp={action.onPointerUp}
+          onPointerDown={action.onPointerDown}
           onClick={action.onClick}
         >
           {action.icon}

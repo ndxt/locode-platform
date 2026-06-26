@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
-import { builtinContracts, type PageSchema } from '@shenbi/schema';
+import type { PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
   type FileContent,
+  type FSNodeMetadata,
   type FileTabState,
   type TabState,
   PageDocumentProvider,
@@ -11,6 +12,7 @@ import {
   createEditor,
   getSchemaNodeByTreeId,
   isFileTabState,
+  isPageSchemaFileType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
@@ -18,16 +20,17 @@ import type { GatewayExecutor } from '@shenbi/engine';
 import {
   EXPRESSION_DIALOG_HOST_COMMAND_IDS,
   setExpressionCalculateHostCommandExecutor,
-} from '@shenbi/expression-dialog';
+} from '@shenbi/expression-tools';
 import {
   FORMULA_DIALOG_HOST_COMMAND_IDS,
   setFormulaDialogHostCommandExecutor,
-} from '@shenbi/formula-dialog';
+} from '@shenbi/formula-tools';
 import {
   AppShell,
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
   isCommandBlockedDuringGeneration,
+  type CodexMcpStatus,
   type ProjectDropdownItem,
   useHostCommandPolicy,
   useDialog,
@@ -58,6 +61,7 @@ import type { RuntimeProjectListItem } from './project-catalog';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
+import { CodexMcpSetupDialog } from './locode/CodexMcpSetupDialog';
 import {
   canSchemaNodeAcceptCanvasChildren,
   cloneSchema,
@@ -74,9 +78,13 @@ import { usePreviewProjectState } from './hooks/usePreviewProjectState';
 import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
+import { ProjectMembersDrawer } from './features/project-members/ProjectMembersDrawer';
+import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from './features/project-members/project-members-host';
+import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {
   type AppMode,
   DEFAULT_RENDER_MODE,
+  type LocodeWorkspaceChange,
   type RenderMode,
   type ScenarioKey,
 } from './preview-types';
@@ -87,12 +95,25 @@ import {
 } from './json-transfer';
 import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
-import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
+import {
+  resolvePreviewComponentContract,
+  resolvePreviewComponentContractSurface,
+  resolvePreviewComponentContracts,
+} from './component-contracts';
+import {
+  buildCanonicalLocodeAdminUrl,
+  parseLocodeShellContext,
+  resolveLocodeShellWorkspaceId,
+} from '../../locode-shell/src/locode/context';
 import type {
   LocodeApplicationListItem,
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
-import { getAccessToken, LocodeApiClient } from '../../locode-shell/src/locode/client';
+import {
+  getAccessToken,
+  LocodeApiClient,
+  resolveLocodeApiPrefix,
+} from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
   type LocodeDatabaseResourceApi,
@@ -106,10 +127,44 @@ import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-r
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
+import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
 const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
+const LOCODE_ADMIN_WORKSPACE_PROJECT_ID = 'locode-admin-workspace';
+
+interface LocodeRemoteFileTreeRefreshResult {
+  changed?: boolean;
+  changedFileIds?: string[];
+}
+
+type LocodeRemoteRefreshVfsAdapter = VirtualFileSystemAdapter & {
+  refreshRemoteFileTree?: (projectId: string) => Promise<LocodeRemoteFileTreeRefreshResult>;
+};
+
+function getRemoteFileTreeRefresh(
+  vfs: VirtualFileSystemAdapter,
+): ((projectId: string) => Promise<LocodeRemoteFileTreeRefreshResult>) | undefined {
+  const adapter = vfs as LocodeRemoteRefreshVfsAdapter;
+  return typeof adapter.refreshRemoteFileTree === 'function'
+    ? adapter.refreshRemoteFileTree.bind(adapter)
+    : undefined;
+}
+
+function isReloadableExternalFileType(fileType: string | undefined): boolean {
+  return Boolean(
+    fileType && (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow'),
+  );
+}
+
+function toLocodeWorkspaceEventPath(path: string): string {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
+  if (!normalized || normalized === '/') return '/workspace';
+  if (normalized === '/workspace' || normalized.startsWith('/workspace/')) return normalized;
+  if (normalized === 'workspace' || normalized.startsWith('workspace/')) return `/${normalized}`;
+  return normalized.startsWith('/') ? `/workspace${normalized}` : `/workspace/${normalized}`;
+}
 
 function collectProjectIdentityKeys(project: {
   applicationId?: string | undefined;
@@ -178,15 +233,12 @@ function resolveApplicationsRuntimeUrl(): URL {
     import.meta as ImportMetaWithOptionalEnv
   ).env?.VITE_APPLICATIONS_ORIGIN?.trim();
   const url = new URL(window.location.href);
-  const isLocalDev =
-    (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true &&
-    (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+  const isLocalDev = (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
 
   if (isLocalDev) {
     if (configuredOrigin) {
       return new URL('/applications/', configuredOrigin);
     }
-    url.port = '8888';
     url.pathname = '/applications/';
   } else {
     url.pathname = '/locode/v2/applications/';
@@ -202,6 +254,7 @@ export function buildApplicationsRuntimePageUrl(input: {
   applicationId?: string | undefined;
   token?: string | undefined;
   unit?: string | undefined;
+  direct?: boolean | undefined;
 }): string {
   const url = resolveApplicationsRuntimeUrl();
   const params = new URLSearchParams();
@@ -211,11 +264,18 @@ export function buildApplicationsRuntimePageUrl(input: {
   if (input.unit) {
     params.set('unit', input.unit);
   }
-  const path = input.applicationId
-    ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
-    : `/page/${encodeURIComponent(input.pageId)}`;
+  const path =
+    !input.direct && input.applicationId
+      ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
+      : `/page/${encodeURIComponent(input.pageId)}`;
   const query = params.toString();
-  url.hash = query ? `${path}?${query}` : path;
+  if (input.direct) {
+    url.pathname = `${url.pathname.replace(/\/+$/g, '')}${path}`;
+    url.search = query ? `?${query}` : '';
+    url.hash = '';
+  } else {
+    url.hash = query ? `${path}?${query}` : path;
+  }
   return url.toString();
 }
 
@@ -246,6 +306,23 @@ export function shouldNotifyRendererSave(
   return source !== 'agent' && source !== 'external';
 }
 
+function isAdminShellReady(input: {
+  projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
+  selectedTopUnit?: string | undefined;
+  resolvedTopUnit?: string | undefined;
+  tenantApplicationsLoading: boolean;
+}): boolean {
+  if (input.projectBootstrap.status !== 'ready') {
+    return false;
+  }
+  if (input.projectBootstrap.urlProjectIdOverride !== null) {
+    return true;
+  }
+  return (
+    Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading
+  );
+}
+
 export interface PreviewShellAppProps {
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
@@ -259,6 +336,7 @@ export interface PreviewShellAppProps {
   autoOpenFileId?: string;
   userAvatarUrl?: string;
   userName?: string;
+  userTenantRoleName?: string;
   onLogout?: () => void;
   onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
@@ -268,6 +346,12 @@ export interface PreviewShellAppProps {
   onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
   documentsUrl?: string | undefined;
   onOpenDocuments?: (() => void) | undefined;
+  showCodexMcpSetup?: boolean | undefined;
+  codexMcpStatus?: CodexMcpStatus | undefined;
+  codexMcpConnected?: boolean | undefined;
+  codexMcpStatusScope?: string | undefined;
+  onRegenerateCodexMcpStatusScope?: (() => string | undefined) | undefined;
+  externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
   locodeDatabaseHost?:
     | {
         applicationId?: string;
@@ -291,6 +375,7 @@ function PreviewShellAppContent({
   autoOpenFileId,
   userAvatarUrl,
   userName,
+  userTenantRoleName,
   onLogout,
   onCreateProject,
   backendApplications = [],
@@ -300,6 +385,12 @@ function PreviewShellAppContent({
   onSelectTenant,
   documentsUrl,
   onOpenDocuments,
+  showCodexMcpSetup = false,
+  codexMcpStatus,
+  codexMcpConnected = false,
+  codexMcpStatusScope,
+  onRegenerateCodexMcpStatusScope,
+  externalWorkspaceChange,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
@@ -337,6 +428,8 @@ function PreviewShellAppContent({
   const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
+  const [showProjectMembersDrawer, setShowProjectMembersDrawer] = useState(false);
+  const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
   const [welcomeInitialMode, setWelcomeInitialMode] = useState<
@@ -367,6 +460,17 @@ function PreviewShellAppContent({
   }, []);
 
   const usesEmbeddedProject = Boolean(projectId);
+  const isExplicitAdminEntry = !usesEmbeddedProject && urlProjectIdOverride === null;
+  const initialWorkbenchView = useMemo(
+    () =>
+      isExplicitAdminEntry
+        ? {
+            viewId: 'admin.myApplications',
+            label: '我的应用',
+          }
+        : undefined,
+    [isExplicitAdminEntry],
+  );
   const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
     () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
@@ -375,12 +479,18 @@ function PreviewShellAppContent({
   const services = useMemo(() => createPreviewServiceContainer(), []);
   const { urlProjectId: parsedUrlProjectId, navigateToProject } = useProjectIdFromUrl();
   const urlProjectId =
-    urlProjectIdOverride === undefined ? parsedUrlProjectId : urlProjectIdOverride;
+    urlProjectIdOverride === undefined ? (parsedUrlProjectId ?? undefined) : urlProjectIdOverride;
   const projectState = usePreviewProjectState({
     gitlabService: services.gitlab,
     urlProjectId,
   });
-  const runtimeProjectId = projectId ?? projectState.activeProjectId ?? urlProjectId ?? '';
+  const runtimeProjectId = isExplicitAdminEntry
+    ? ''
+    : (projectId ?? projectState.activeProjectId ?? urlProjectId ?? '');
+  const workspaceProjectId = isExplicitAdminEntry
+    ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
+    : runtimeProjectId;
+  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(runtimeProjectId);
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -443,6 +553,7 @@ function PreviewShellAppContent({
   }, [recentProjects, tenantApplications]);
   const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
   const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
+  const resolvedHostTopUnit = locodeDatabaseHost?.topUnit;
 
   // Sync browser tab title with project name
   useEffect(() => {
@@ -495,7 +606,7 @@ function PreviewShellAppContent({
         initialSchema: createEmptyShellSchema(),
         vfs,
         tabManager,
-        projectId: runtimeProjectId,
+        projectId: workspaceProjectId,
       }),
   });
   const documentTabSnapshot = useTabManager(tabManager);
@@ -517,7 +628,7 @@ function PreviewShellAppContent({
     [activeEditorTab, appMode],
   );
   const pageDocumentProvider = useMemo(() => {
-    if (!activeDocumentTab || activeDocumentTab.fileType !== 'page') {
+    if (!activeDocumentTab || !isPageSchemaFileType(activeDocumentTab.fileType)) {
       return undefined;
     }
     return new PageDocumentProvider({
@@ -550,7 +661,7 @@ function PreviewShellAppContent({
       return undefined;
     }
 
-    if (activeDocumentTab.fileType !== 'page') {
+    if (!isPageSchemaFileType(activeDocumentTab.fileType)) {
       const undoRedoState = rendererUndoRedoStateByFile[activeDocumentTab.fileId] ?? {
         canUndo: false,
         canRedo: false,
@@ -643,8 +754,10 @@ function PreviewShellAppContent({
 
   const workspaceState = usePreviewWorkspaceState({
     appMode,
-    activeProjectId: runtimeProjectId,
-    activeProjectName: getProjectDisplayName(projectState.activeProjectConfig),
+    activeProjectId: workspaceProjectId,
+    activeProjectName: isExplicitAdminEntry
+      ? undefined
+      : getProjectDisplayName(projectState.activeProjectConfig),
     activeScenarioSnapshot,
     consumePendingMigration: projectState.consumePendingMigration,
     fileEditor,
@@ -658,9 +771,70 @@ function PreviewShellAppContent({
     messageApi,
   });
 
+  useEffect(() => {
+    if (
+      appMode !== 'shell' ||
+      !externalWorkspaceChange ||
+      !runtimeProjectId ||
+      externalWorkspaceChange.applicationId !== runtimeProjectId
+    ) {
+      return undefined;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const refreshRemoteFileTree = getRemoteFileTreeRefresh(vfs);
+        const refreshResult = refreshRemoteFileTree
+          ? await refreshRemoteFileTree(runtimeProjectId)
+          : undefined;
+        if (cancelled) {
+          return;
+        }
+        workspaceState.refreshFsTree();
+        const changedFileIds = new Set(refreshResult?.changedFileIds ?? []);
+        if (changedFileIds.size === 0) {
+          return;
+        }
+        const tabsToReload = documentTabSnapshot.tabs
+          .filter(isFileTabState)
+          .filter(
+            (tab) =>
+              changedFileIds.has(tab.fileId) &&
+              !tab.isDirty &&
+              isReloadableExternalFileType(tab.fileType),
+          );
+        await Promise.all(
+          tabsToReload.map((tab) =>
+            fileEditor.commands
+              .execute('tab.reloadFromVfs', {
+                fileId: tab.fileId,
+                source: 'external',
+              })
+              .catch(() => undefined),
+          ),
+        );
+      } catch {
+        if (!cancelled) {
+          workspaceState.refreshFsTree();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    appMode,
+    documentTabSnapshot.tabs,
+    externalWorkspaceChange,
+    fileEditor.commands,
+    runtimeProjectId,
+    vfs,
+    workspaceState.refreshFsTree,
+  ]);
+
   usePreviewPersistence({
     appMode,
-    activeProjectId: runtimeProjectId,
+    activeProjectId: workspaceProjectId,
     activeScenario,
     setActiveScenario,
     renderMode,
@@ -700,6 +874,19 @@ function PreviewShellAppContent({
   ]);
 
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
+  const activeComponentSurface = useMemo(
+    () => resolvePreviewComponentContractSurface(appMode, activeDocumentTab?.fileType),
+    [activeDocumentTab?.fileType, appMode],
+  );
+  const activeComponentContracts = useMemo(
+    () => resolvePreviewComponentContracts(appMode, activeDocumentTab?.fileType),
+    [activeDocumentTab?.fileType, appMode],
+  );
+  const getActiveComponentContract = useCallback(
+    (componentType: string) =>
+      resolvePreviewComponentContract(appMode, activeDocumentTab?.fileType, componentType),
+    [activeDocumentTab?.fileType, appMode],
+  );
   const shellSchemaName =
     appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
       ? undefined
@@ -803,17 +990,19 @@ function PreviewShellAppContent({
 
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
-      if (file.fileType !== 'page') {
-        void messageApi.warning('只有页面文件可以打开运行时');
+      if (!isPageSchemaFileType(file.fileType)) {
+        void messageApi.warning('只有页面/手机文件可以打开运行时');
         return;
       }
 
       const token = getAccessToken();
+      const isMobileFile = file.fileType === 'mobile';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: file.fileId,
-        ...(runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
+        ...(!isMobileFile && runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+        ...(isMobileFile ? { direct: true } : {}),
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
@@ -878,6 +1067,7 @@ function PreviewShellAppContent({
     shellSelectedNodeId: shellSnapshot.selectedNodeId,
     setShellSelectedNodeId,
     updateScenarioSchema,
+    getComponentContract: getActiveComponentContract,
   });
 
   const notifications = useMemo(
@@ -908,9 +1098,32 @@ function PreviewShellAppContent({
       documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId)
         ?.kind !== 'workbench',
   });
+  const locodeHostApplicationId = locodeDatabaseHost?.applicationId;
+  const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
+  const locodeHostUserCode = locodeDatabaseHost?.userCode;
+  const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
+  const hasLocodeDatabaseHost = Boolean(locodeDatabaseHost);
+  const stableLocodeDatabaseHost = useMemo(
+    () =>
+      hasLocodeDatabaseHost
+        ? {
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+            ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
+          }
+        : undefined,
+    [
+      hasLocodeDatabaseHost,
+      locodeHostApplicationId,
+      locodeHostTenantRole,
+      locodeHostTopUnit,
+      locodeHostUserCode,
+    ],
+  );
   const locodeDatabaseApiClient = useMemo(
-    () => (locodeDatabaseHost ? new LocodeApiClient() : undefined),
-    [locodeDatabaseHost],
+    () => (stableLocodeDatabaseHost ? new LocodeApiClient() : undefined),
+    [stableLocodeDatabaseHost],
   );
   const locodeDatabaseApi = useMemo<LocodeDatabaseResourceApi | undefined>(
     () =>
@@ -930,13 +1143,11 @@ function PreviewShellAppContent({
   );
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
-      locodeDatabaseHost
+      stableLocodeDatabaseHost
         ? {
-            ...(locodeDatabaseHost.applicationId
-              ? { applicationId: locodeDatabaseHost.applicationId }
-              : {}),
-            ...(locodeDatabaseHost.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
-            ...(locodeDatabaseHost.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             ...(workspaceState.filesystemService
               ? { filesystem: workspaceState.filesystemService }
               : {}),
@@ -948,23 +1159,24 @@ function PreviewShellAppContent({
         : undefined,
     [
       fileEditor.commands,
-      locodeDatabaseHost,
+      locodeHostApplicationId,
+      locodeHostTopUnit,
+      locodeHostUserCode,
+      stableLocodeDatabaseHost,
       workspacePersistence,
       workspaceState.filesystemService,
     ],
   );
   const locodeFlowCommandContext = useMemo<LocodeFlowCommandContext | undefined>(
     () =>
-      locodeDatabaseHost
+      stableLocodeDatabaseHost
         ? {
-            ...(locodeDatabaseHost.applicationId
-              ? { applicationId: locodeDatabaseHost.applicationId }
-              : {}),
-            ...(locodeDatabaseHost.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
-            ...(locodeDatabaseHost.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
           }
         : undefined,
-    [locodeDatabaseHost],
+    [locodeHostApplicationId, locodeHostTopUnit, locodeHostUserCode, stableLocodeDatabaseHost],
   );
   locodeDatabasePersistenceRef.current = {
     api: locodeDatabaseApi,
@@ -977,7 +1189,7 @@ function PreviewShellAppContent({
         locodeDatabaseApi,
         locodeFlowApi,
         locodeFlowInstanceApi,
-        locodeDatabaseHost,
+        locodeDatabaseHost: stableLocodeDatabaseHost,
         locodeDatabaseCommandContext,
         locodeFlowCommandContext,
       }),
@@ -986,7 +1198,7 @@ function PreviewShellAppContent({
       locodeDatabaseApi,
       locodeFlowApi,
       locodeFlowInstanceApi,
-      locodeDatabaseHost,
+      stableLocodeDatabaseHost,
       locodeDatabaseCommandContext,
       locodeFlowCommandContext,
     ],
@@ -1048,6 +1260,14 @@ function PreviewShellAppContent({
           : executeBaseCommand('file.saveSchema', payload),
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
+      [LOCODE_PROJECT_MEMBER_COMMAND_IDS.openDrawer]: () => {
+        setShowProjectMembersDrawer(true);
+        return { open: true };
+      },
+      [LOCODE_PROJECT_MEMBER_COMMAND_IDS.closeDrawer]: () => {
+        setShowProjectMembersDrawer(false);
+        return { open: false };
+      },
       ...locodeAdminCommandBindings,
     },
   });
@@ -1078,17 +1298,76 @@ function PreviewShellAppContent({
       prompt: dialogPrompt,
     },
     ...(workspaceState.filesystemService ? { filesystem: workspaceState.filesystemService } : {}),
+    ...(locodeDatabaseApiClient
+      ? {
+          backend: {
+            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+            request: <T,>(
+              path: string,
+              requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+            ) => locodeDatabaseApiClient.request<T>(path, requestOptions),
+          },
+        }
+      : {}),
   });
+
+  const subscribeLocodeWorkspaceChanges = useCallback(
+    (listener: (change?: LocodeWorkspaceChange) => void | Promise<void>) => {
+      const eventBus = fileEditor.eventBus;
+      const on = eventBus?.on?.bind(eventBus);
+      if (!on) return () => undefined;
+      const emit = (change?: LocodeWorkspaceChange) => {
+        void listener(change);
+      };
+      const unsubscribers = [
+        on('fs:nodeDeleted', ({ nodeId, path }: { nodeId: string; path: string }) => {
+          emit({
+            operation: 'delete',
+            fileId: nodeId,
+            path: toLocodeWorkspaceEventPath(path),
+          });
+        }),
+        on('fs:nodeCreated', ({ node }: { node: FSNodeMetadata }) => {
+          if (node.type !== 'file') {
+            emit(undefined);
+            return;
+          }
+          emit({
+            operation: 'create',
+            fileId: node.id,
+            path: toLocodeWorkspaceEventPath(node.path),
+            fileType: node.fileType,
+          });
+        }),
+        on('fs:treeChanged', () => emit(undefined)),
+        on('fs:nodeRenamed', () => emit(undefined)),
+        on('fs:nodeMoved', () => emit(undefined)),
+      ].filter((unsubscribe): unsubscribe is () => void => typeof unsubscribe === 'function');
+      return () => {
+        for (const unsubscribe of unsubscribers) {
+          unsubscribe();
+        }
+      };
+    },
+    [fileEditor.eventBus],
+  );
+  const locodeWorkspaceEvents = useMemo(
+    () => ({ subscribeWorkspaceChanges: subscribeLocodeWorkspaceChanges }),
+    [subscribeLocodeWorkspaceChanges],
+  );
 
   const plugins = usePreviewPlugins({
     appMode,
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,
     vfs,
-    locode: locodeDatabaseHost,
+    locode: stableLocodeDatabaseHost,
     executeAppCommand,
     services,
     workspace: workspaceState,
+    workspaceEvents: locodeWorkspaceEvents,
     canvas: canvasState,
     project: projectState,
   });
@@ -1167,6 +1446,7 @@ function PreviewShellAppContent({
         userName={
           userName ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.username)
         }
+        userTenantRoleName={userTenantRoleName}
         branches={
           disableProjectChrome
             ? undefined
@@ -1185,6 +1465,9 @@ function PreviewShellAppContent({
         }
         gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
         onOpenProjectManager={disableProjectChrome ? undefined : handleOpenTenantApplications}
+        tenantOptions={tenantOptions}
+        selectedTopUnit={selectedTopUnit}
+        onSelectTenant={onSelectTenant}
         projectList={disableProjectChrome ? undefined : projectList}
         tenantApplications={disableProjectChrome ? undefined : titleBarTenantApplications}
         activeProjectId={runtimeProjectId}
@@ -1194,8 +1477,14 @@ function PreviewShellAppContent({
         onClearLocalDatabases={handleClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={onOpenDocuments}
+        {...(isExplicitAdminEntry
+          ? {
+              initialWorkbenchModeId: 'admin',
+              initialWorkbenchView,
+            }
+          : {})}
         sidebarProps={{
-          contracts: builtinContracts,
+          contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,
           onSelectNode: canvasState.selectTreeNode,
           ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
@@ -1216,6 +1505,7 @@ function PreviewShellAppContent({
         }}
         plugins={plugins}
         pluginContext={pluginContext}
+        resourceCommandExecutor={executeAppCommand}
         onCanvasSelectNode={canvasState.handleCanvasSelectNode}
         onCanvasDeselectNode={canvasState.handleCanvasDeselectNode}
         {...(canvasState.selectedNodeId ? { selectedNodeTreeId: canvasState.selectedNodeId } : {})}
@@ -1305,6 +1595,13 @@ function PreviewShellAppContent({
           },
           [fileEditor.sessions],
         )}
+        onImportProject={workspaceState.handleImportProjectZip}
+        onExportProject={workspaceState.handleExportProjectZip}
+        onOpenCodexMcpSetup={
+          canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
+        }
+        codexMcpStatus={canShowCodexMcpSetup ? codexMcpStatus : undefined}
+        codexMcpConnected={canShowCodexMcpSetup ? codexMcpConnected : false}
         toolbarExtra={
           <PreviewToolbar
             previewT={previewT as (...args: any[]) => string}
@@ -1339,6 +1636,7 @@ function PreviewShellAppContent({
           appMode={appMode}
           activeScenario={activeScenario}
           schema={activeSchema}
+          surface={activeComponentSurface}
           {...(canvasState.activeSubviewScope?.treeId
             ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId }
             : {})}
@@ -1371,34 +1669,52 @@ function PreviewShellAppContent({
         )}
       </AppShell>
 
+      <CodexMcpSetupDialog
+        open={showCodexMcpSetupDialog}
+        onClose={() => setShowCodexMcpSetupDialog(false)}
+        baseUrl={window.location.origin}
+        apiPrefix={resolveLocodeApiPrefix()}
+        authToken={getAccessToken()}
+        applicationId={runtimeProjectId || undefined}
+        mcpStatusScope={codexMcpStatusScope}
+        onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
+      />
+      <ProjectMembersDrawer
+        open={showProjectMembersDrawer}
+        onClose={() => setShowProjectMembersDrawer(false)}
+        pluginContext={pluginContext}
+        applicationId={locodeHostApplicationId || runtimeProjectId || undefined}
+      />
       {DialogPortal}
-      {!disableProjectChrome && (projectState.isFirstLaunch || showWelcomeOverride) && (
-        <WelcomeScreen
-          projects={recentProjects}
-          tenantApplications={tenantApplications}
-          tenantOptions={tenantOptions}
-          selectedTopUnit={selectedTopUnit}
-          tenantApplicationsLoading={tenantApplicationsLoading}
-          onSelectTenant={onSelectTenant}
-          gitlabUser={projectState.gitlabUser}
-          gitlabService={services.gitlab}
-          onCreateProject={onCreateProject}
-          onSelectProject={(config) => {
-            projectState.handleSelectProject(config);
-            setShowWelcomeOverride(false);
-            setWelcomeInitialMode(undefined);
-          }}
-          initialMode={welcomeInitialMode}
-          onClose={
-            showWelcomeOverride
-              ? () => {
-                  setShowWelcomeOverride(false);
-                  setWelcomeInitialMode(undefined);
-                }
-              : undefined
-          }
-        />
-      )}
+      {!disableProjectChrome &&
+        !isExplicitAdminEntry &&
+        (projectState.isFirstLaunch || showWelcomeOverride) && (
+          <WelcomeScreen
+            projects={recentProjects}
+            tenantApplications={tenantApplications}
+            tenantOptions={tenantOptions}
+            selectedTopUnit={selectedTopUnit}
+            tenantApplicationsLoading={tenantApplicationsLoading}
+            onSelectTenant={onSelectTenant}
+            gitlabUser={projectState.gitlabUser}
+            gitlabService={services.gitlab}
+            onCreateProject={onCreateProject}
+            onSelectProject={(config) => {
+              projectState.handleSelectProject(config);
+              setShowWelcomeOverride(false);
+              setWelcomeInitialMode(undefined);
+            }}
+            initialMode={welcomeInitialMode}
+            onClose={
+              showWelcomeOverride
+                ? () => {
+                    setShowWelcomeOverride(false);
+                    setWelcomeInitialMode(undefined);
+                  }
+                : undefined
+            }
+          />
+        )}
     </>
   );
 }
@@ -1414,6 +1730,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   });
 
   useEffect(() => {
+    if (auth.state.status !== 'authenticated') {
+      return;
+    }
     const canonicalUrl = buildCanonicalProjectUrl(
       window.location.pathname,
       window.location.search,
@@ -1422,10 +1741,52 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     if (canonicalUrl) {
       window.history.replaceState(null, '', canonicalUrl);
     }
-  }, []);
+  }, [auth.state.status]);
 
+  const resolvedHostTopUnit =
+    previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !resolvedHostTopUnit) {
+      return;
+    }
+    const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
+      window.location.pathname,
+      window.location.search,
+      resolvedHostTopUnit,
+      window.location.hash,
+    );
+    if (canonicalAdminUrl) {
+      window.history.replaceState(null, '', canonicalAdminUrl);
+    }
+  }, [auth.state.status, resolvedHostTopUnit]);
+
+  const locodeDatabaseHost = useMemo(
+    () => ({
+      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(resolvedHostTopUnit !== undefined ? { topUnit: resolvedHostTopUnit } : {}),
+      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
+      ...(previewShellProps.resolvedTenantRole
+        ? { tenantRole: previewShellProps.resolvedTenantRole }
+        : {}),
+    }),
+    [
+      auth.state.user?.userCode,
+      previewShellProps.resolvedTenantRole,
+      projectBootstrap.projectId,
+      resolvedHostTopUnit,
+    ],
+  );
+
+  const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
+  const shellReady = isAdminShellReady({
+    projectBootstrap,
+    selectedTopUnit: previewShellProps.selectedTopUnit,
+    resolvedTopUnit: previewShellProps.resolvedTopUnit,
+    tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
+  });
   const previewProps = {
-    workspaceId: 'shenbi-locode-shell',
+    workspaceId,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
     ...(projectBootstrap.urlProjectIdOverride !== undefined
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
@@ -1440,11 +1801,29 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ? { topUnit: previewShellProps.resolvedTopUnit }
       : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
+    ...(previewShellProps.resolvedTenantRoleName !== undefined
+      ? { userTenantRoleName: previewShellProps.resolvedTenantRoleName }
+      : {}),
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
       : {}),
     ...(previewShellProps.vfsAdapter !== undefined
       ? { vfsAdapter: previewShellProps.vfsAdapter }
+      : {}),
+    ...(previewShellProps.externalWorkspaceChange !== undefined
+      ? { externalWorkspaceChange: previewShellProps.externalWorkspaceChange }
+      : {}),
+    ...(previewShellProps.codexMcpStatus !== undefined
+      ? { codexMcpStatus: previewShellProps.codexMcpStatus }
+      : {}),
+    ...(previewShellProps.codexMcpConnected !== undefined
+      ? { codexMcpConnected: previewShellProps.codexMcpConnected }
+      : {}),
+    ...(previewShellProps.codexMcpStatusScope !== undefined
+      ? { codexMcpStatusScope: previewShellProps.codexMcpStatusScope }
+      : {}),
+    ...(previewShellProps.onRegenerateCodexMcpStatusScope !== undefined
+      ? { onRegenerateCodexMcpStatusScope: previewShellProps.onRegenerateCodexMcpStatusScope }
       : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
@@ -1455,16 +1834,13 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       : {}),
     tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
     onSelectTenant: previewShellProps.onSelectTenant,
-    locodeDatabaseHost: {
-      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(previewShellProps.resolvedTopUnit ? { topUnit: previewShellProps.resolvedTopUnit } : {}),
-      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
-    },
+    locodeDatabaseHost,
+    showCodexMcpSetup: true,
   } satisfies PreviewShellAppProps;
 
   return (
     <>
-      {auth.state.status === 'authenticated' && projectBootstrap.status === 'ready' ? (
+      {auth.state.status === 'authenticated' && shellReady ? (
         <PreviewShellAppContent {...previewProps} />
       ) : (
         <div
@@ -1484,7 +1860,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
               auth.state.status === 'checking'
                 ? '正在校验乐扣登录状态...'
                 : auth.state.status === 'authenticated'
-                  ? '正在初始化项目...'
+                  ? projectBootstrap.status === 'ready'
+                    ? '正在加载租户应用...'
+                    : '正在初始化项目...'
                   : '请先登录乐扣后台...'
             }
           />

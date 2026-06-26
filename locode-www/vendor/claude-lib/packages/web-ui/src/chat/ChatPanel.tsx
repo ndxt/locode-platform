@@ -8,7 +8,7 @@ import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js
 import { Composer } from './Composer.js'
 import { DebugEventDrawer } from './DebugEventDrawer.js'
 import type { ModelSelection } from './modelOptions.js'
-import type { ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
+import type { ChatModeOption, ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
 
 export type { ChatContextUsage, ChatSessionSummary, ChatSnapshot } from './chatPanelTypes.js'
 
@@ -25,6 +25,7 @@ export function ChatPanel({
     <ChatPanelView
       {...snapshot}
       headerActionSlot={headerActionSlot}
+      onChatModeChange={mode => bus.publish({ type: 'chat.mode.select', mode })}
       onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
       onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
       onThinkingEnabledChange={enabled => bus.publish({ type: 'chat.thinking.toggle', enabled })}
@@ -62,6 +63,7 @@ export function ChatPanelView({
   modelOptions,
   modelSelection,
   modelSelectorFocusToken,
+  chatMode,
   subagentsEnabled,
   thinkingEnabled,
   thinkingEffort,
@@ -83,6 +85,7 @@ export function ChatPanelView({
   currentSessionTitle,
   sessions,
   canManageSessions,
+  onChatModeChange,
   onModelSelectionChange,
   onSubagentsEnabledChange,
   onThinkingEnabledChange,
@@ -107,6 +110,7 @@ export function ChatPanelView({
   onOpenFile,
   headerActionSlot,
 }: ChatSnapshot & {
+  onChatModeChange(mode: ChatModeOption): void
   onModelSelectionChange(selection: ModelSelection): void
   onSubagentsEnabledChange(enabled: boolean): void
   onThinkingEnabledChange(enabled: boolean): void
@@ -176,6 +180,7 @@ export function ChatPanelView({
       />
       <Composer
         prompt={prompt}
+        chatMode={chatMode}
         attachments={attachments}
         atQuery={atQuery}
         atSuggestions={atSuggestions}
@@ -187,6 +192,7 @@ export function ChatPanelView({
         statusItems={statusItems}
         running={running}
         canSend={canSend}
+        onChatModeChange={onChatModeChange}
         onPromptChange={onPromptChange}
         onAtQueryChange={onAtQueryChange}
         onSelectAtSuggestion={onSelectAtSuggestion}

@@ -11,7 +11,6 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisPassword;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.session.data.redis.config.annotation.web.http.EnableRedisIndexedHttpSession;
 
@@ -32,7 +31,6 @@ public class RedisSessionPersistenceConfig {
         return new SmartHttpSessionResolver(
                 sessionConfig.isCookieFist(),
                 sessionConfig.getCookiePath(),
-                sessionConfig.isAddAccessToken(),
                 sessionConfig.isCookieHttpOnly(),
                 sessionConfig.isCookieSecure(),
                 sessionConfig.getCookieSameSite());
@@ -54,25 +52,6 @@ public class RedisSessionPersistenceConfig {
     @Bean("springSessionDefaultRedisSerializer")
     public RedisSerializer<Object> redisSerializer() {
         return new GenericFastJsonRedisSerializer();
-    }
-
-    /**
-     * 缓存用 StringRedisTemplate，连接 cache-redis（database:3）
-     * 用于速率限制等缓存操作
-     */
-    @Bean
-    public StringRedisTemplate stringRedisTemplate() {
-        RedisStandaloneConfiguration configuration = new RedisStandaloneConfiguration(
-                applicationProperties.getCacheRedis().getHost(),
-                applicationProperties.getCacheRedis().getPort());
-        configuration.setDatabase(applicationProperties.getCacheRedis().getDatabase());
-        if (StringUtils.isNotBlank(applicationProperties.getCacheRedis().getPassword())) {
-            configuration.setPassword(RedisPassword.of(
-                    SecurityOptUtils.decodeSecurityString(applicationProperties.getCacheRedis().getPassword())));
-        }
-        LettuceConnectionFactory factory = new LettuceConnectionFactory(configuration);
-        factory.afterPropertiesSet();
-        return new StringRedisTemplate(factory);
     }
 
 }

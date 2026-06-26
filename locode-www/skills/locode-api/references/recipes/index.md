@@ -28,9 +28,17 @@ must call Gateway API documents.
 - `sql-run-base.md`: SQL execution parameter map and parameter-driven SQL boundaries.
 - `sql-run-update.md`: custom UPDATE/INSERT/DELETE execution with explicit `runParams`.
 - `sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
+- `data-shaping-define-assignment.md`: build or mutate business payloads with `define-data` and
+  `assignment`; use for defaults, derived fields, max-number/next-code generation with
+  `nextValue`, merge, append, delete, and save payload assembly before falling back to `script`.
+- `excel-download.md`: Excel download APIs using `sql-query -> excel-out -> end(file)` or
+  `sql-query.offlineFile=true`.
+- `word-report-download.md`: Word/formatted document downloads using a `.docx` Freemarker template,
+  `report -> end(file)`, and `end.returnData` pointing at the report node id.
 - `branch-flow.md`: branch conditions authored on the node and connected through edge handles.
-- `expression-functions.md`: backend expression helpers such as `isempty`, `isnotempty`, and
-  `count`.
+- `expression-functions.md`: common Gateway expression helpers such as `isempty`, `isnotempty`,
+  `count`, `nextValue`, and `size`; read `../expression-function-catalog.md` only when a task
+  needs the full function catalog or edge behavior.
 
 For complex Gateway nodes, prefer this pattern: one base recipe for shared rules, then small
 scenario recipes for each operation shape. Apply it next to `update`, `sql-query`, `http`, workflow,
@@ -38,5 +46,5 @@ Excel, and file nodes before adding large mixed examples.
 
 The existing `references/examples/query.api.json`, `get.api.json`, `save.api.json`,
 `delete.api.json`, `script.api.json`, `sql-query-list.api.json`, `sql-query-detail.api.json`,
-`sql-run-update.api.json`, and `sql-run-batch.api.json` files are already small enough to read
-directly when writing that API type.
+`sql-run-update.api.json`, `sql-run-batch.api.json`, and `next-code-assignment.api.json` files are
+already small enough to read directly when writing that API type.

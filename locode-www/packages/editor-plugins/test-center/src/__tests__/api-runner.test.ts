@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { runApiTestCase } from '../api-runner';
+import type { TestCaseDraft } from '../types';
+
+function apiCase(content: TestCaseDraft['content']): TestCaseDraft {
+  return {
+    caseId: 'case-1',
+    targetFileId: 'api-1',
+    targetFileType: 'api',
+    name: 'case',
+    enabled: true,
+    source: 'manual',
+    tags: [],
+    content,
+  };
+}
+
+describe('api sandbox runner', () => {
+  it('handles pagination, sorting and filtering with rollback', async () => {
+    const seedData = [
+      { id: 1, name: 'Alpha', status: 'enabled' },
+      { id: 2, name: 'Beta', status: 'disabled' },
+      { id: 3, name: 'Gamma', status: 'enabled' },
+    ];
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        query: { status: 'enabled', page: 1, pageSize: 1, sortField: 'id', sortOrder: 'desc' },
+        sandbox: { seedData },
+        assertions: [
+          { target: '$.data.total', operator: 'equals', expected: 2 },
+          { target: '$.data.list[0].id', operator: 'equals', expected: 3 },
+        ],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+    expect(seedData).toHaveLength(3);
+  });
+
+  it('treats pageNo as a page alias in sandbox list queries', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        query: { pageNo: 2, pageSize: 1 },
+        sandbox: {
+          seedData: [
+            { id: 1, name: 'Alpha' },
+            { id: 2, name: 'Beta' },
+          ],
+        },
+        assertions: [
+          { target: '$.data.page', operator: 'equals', expected: 2 },
+          { target: '$.data.total', operator: 'equals', expected: 2 },
+          { target: '$.data.list[0].id', operator: 'equals', expected: 2 },
+        ],
+      }),
+    );
+
+    expect(result.status).toBe('passed');
+  });
+
+  it('simulates create/update/delete without mutating seed data', async () => {
+    const seedData = [{ id: 1, name: 'Alpha' }];
+    const create = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'POST',
+        body: { name: 'Beta' },
+        sandbox: { seedData },
+        assertions: [{ target: '$.data.id', operator: 'equals', expected: 2 }],
+      }),
+    );
+    const update = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'PUT',
+        body: { id: 1, name: 'Alpha Updated' },
+        sandbox: { seedData },
+        assertions: [{ target: '$.data.name', operator: 'equals', expected: 'Alpha Updated' }],
+      }),
+    );
+    const remove = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'DELETE',
+        params: { id: 1 },
+        sandbox: { seedData },
+        assertions: [{ target: '$.data', operator: 'equals', expected: null }],
+      }),
+    );
+
+    expect(create.status).toBe('passed');
+    expect(update.status).toBe('passed');
+    expect(remove.status).toBe('passed');
+    expect(seedData).toEqual([{ id: 1, name: 'Alpha' }]);
+  });
+
+  it('fails on request schema and assertion errors', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        method: 'GET',
+        requestSchema: { required: ['id'] },
+        assertions: [{ target: 'status', operator: 'equals', expected: 200 }],
+      }),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.assertionResults[0]?.name).toBe('必填参数 id');
+  });
+});

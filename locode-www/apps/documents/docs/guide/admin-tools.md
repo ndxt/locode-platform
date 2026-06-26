@@ -6,7 +6,7 @@
 
 - [流程管理](./admin-tools/flow)：维护流程文件、流程画布、流程节点和节点逻辑。
 - [数据字典](./admin-tools/dictionary)：维护业务枚举、校验规则、权限表达式和常量。
-- [权限管理](./admin-tools/permission)：维护菜单、角色、授权、机构和人员等访问控制数据。
+- [权限管理](./admin-tools/permission)：维护菜单、角色和授权等访问控制数据。
 
 ## 与页面和接口的关系
 

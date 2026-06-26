@@ -10,7 +10,11 @@ import {
   getFocusedProps,
   getGatewayContractByKind,
 } from '.';
-import { contractPropsToRecord, getContractPropEntries } from '../../types/contract';
+import {
+  contractPropsToRecord,
+  getContractPropEntries,
+  type ContractPropSetterType,
+} from '../../types/contract';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -188,7 +192,7 @@ describe('gateway contracts align with backend templates', () => {
     ).toEqual(
       expect.objectContaining({
         type: 'typedValue',
-        valueKinds: ['constant', 'template', 'variable'],
+        valueKinds: ['constant', 'template', 'variable', 'variable-template'],
         allowCustomVariable: false,
       }),
     );
@@ -276,6 +280,16 @@ describe('gateway contracts align with backend templates', () => {
       op: 'in',
       values: ['post', 'put'],
     });
+    expect(httpProps.respondType?.default).toBe('json');
+    expect(
+      httpProps.respondType?.enum?.find(
+        (item) => item && typeof item === 'object' && 'value' in item && item.value === 'file',
+      ),
+    ).toEqual(
+      expect.objectContaining({
+        dependsOn: { field: 'method', value: 'get' },
+      }),
+    );
     expect(httpProps.parameters?.setter).toEqual(
       expect.objectContaining({
         type: 'mapTable',
@@ -283,9 +297,22 @@ describe('gateway contracts align with backend templates', () => {
         valueLabel: '参数值',
       }),
     );
-    expect(httpProps.file?.setter).toEqual(
+    expect(httpProps.body?.setter).toEqual(
       expect.objectContaining({
         type: 'typedValue',
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'variable-template',
+          'json-string',
+          'json-string-template',
+        ],
+      }),
+    );
+    expect(httpProps.file?.setter).toEqual(
+      expect.objectContaining({
+        type: 'file',
         valueKinds: ['fileId', 'filePath', 'variable'],
       }),
     );
@@ -300,10 +327,36 @@ describe('gateway contracts align with backend templates', () => {
     expect(reportProps.data?.setter).toEqual(
       expect.objectContaining({
         type: 'typedValue',
-        valueKinds: ['variable', 'template'],
+        valueKinds: ['variable', 'template', 'variable-template'],
+      }),
+    );
+    expect(reportProps.templateFile?.setter).toEqual(
+      expect.objectContaining({
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.docx',
+        defaultFolderPath: 'blank-cert/templates',
       }),
     );
     expect(reportProps.pictures?.setter).toEqual(expect.objectContaining({ type: 'mapTable' }));
+
+    const excelOutProps = contractPropsToRecord(getGatewayContractByKind('excel-out')?.props);
+    expect(excelOutProps.templateFile?.setter).toEqual(
+      expect.objectContaining({
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.xlsx,.xls',
+      }),
+    );
+
+    const fileCheckProps = contractPropsToRecord(getGatewayContractByKind('file-check')?.props);
+    expect(fileCheckProps.templateFile?.setter).toEqual(
+      expect.objectContaining({
+        type: 'file',
+        valueKinds: ['filePath', 'fileId', 'variable'],
+        accept: '.txt',
+      }),
+    );
 
     const taskListProps = contractPropsToRecord(getGatewayContractByKind('task-list')?.props);
     expect(taskListProps.queryParams?.setter).toEqual(
@@ -316,6 +369,110 @@ describe('gateway contracts align with backend templates', () => {
     expect(taskListProps.sortOrder?.enum).toEqual(
       expect.arrayContaining([expect.objectContaining({ value: 'asc' })]),
     );
+  });
+
+  it('object payload setters expose backend variable-template capable value kinds', () => {
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('call-module')?.props).requestParams?.setter,
+    ).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'variable-template',
+          'json-string',
+          'json-string-template',
+        ],
+      }),
+    );
+
+    for (const [kind, fieldKey] of [
+      ['update', 'data'],
+      ['sql-write', 'data'],
+      ['obj-write', 'data'],
+      ['report', 'data'],
+      ['excel-out', 'data'],
+      ['csv-write', 'data'],
+      ['es-write', 'data'],
+      ['redis-write', 'data'],
+      ['qr-code', 'data'],
+      ['sqlite-out', 'data'],
+    ] as const) {
+      expect(
+        contractPropsToRecord(getGatewayContractByKind(kind)?.props)[fieldKey]?.setter,
+      ).toEqual(
+        expect.objectContaining({
+          type: 'typedValue',
+          valueKinds: ['variable', 'template', 'variable-template'],
+        }),
+      );
+    }
+  });
+
+  it('file value kinds use the dedicated file setter', () => {
+    for (const contract of gatewayContracts) {
+      for (const { key: propKey, prop } of getContractPropEntries(contract)) {
+        const setter = typeof prop.setter === 'object' ? prop.setter : undefined;
+        if (!setter?.valueKinds?.some((kind) => kind === 'fileId' || kind === 'filePath')) {
+          continue;
+        }
+        expect(setter.type, `${contract.nodeType}.${propKey}`).toBe('file');
+      }
+    }
+  });
+
+  it('marks gateway code-like long text fields with Monaco language metadata', () => {
+    const codeSetterType: ContractPropSetterType = 'code';
+    expect(codeSetterType).toBe('code');
+
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sql-query')?.props).querySql?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'sql' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sql-run')?.props).runSql?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'sql' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sqlite-in')?.props).querySQL?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'sql' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('flow-script')?.props).script?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'javascript' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('define-data')?.props).jsonValue?.setter,
+    ).toEqual(expect.objectContaining({ type: 'code', language: 'json' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('script')?.props).scriptText?.setter,
+    ).toEqual(
+      expect.objectContaining({
+        type: 'code',
+        languageFrom: {
+          field: 'scriptType',
+          map: {
+            js: 'javascript',
+            python: 'python',
+          },
+          fallback: 'javascript',
+        },
+      }),
+    );
+    expect(contractPropsToRecord(getGatewayContractByKind('http')?.props).body?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'variable-template',
+          'json-string',
+          'json-string-template',
+        ],
+      }),
+    );
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('script')?.props).description?.setter,
+    ).toBe('textarea');
   });
 
   it('focused gateway enum props expose label/value entries for localized selects', () => {

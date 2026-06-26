@@ -112,6 +112,239 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenLastCalledWith({ disabled: '{{ state.locked }}' });
   });
 
+  it('code setter 聚焦时打开 Monaco 弹窗，确认后才回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.Code',
+      version: '1.0.0',
+      props: defineContractProps({
+        scriptType: {
+          type: 'enum',
+          default: 'js',
+          enum: [
+            { value: 'js', label: 'JavaScript' },
+            { value: 'python', label: 'Python' },
+          ],
+          setter: 'enum',
+        },
+        scriptText: {
+          type: 'string',
+          default: '',
+          required: true,
+          description: '脚本内容',
+          setter: {
+            type: 'code',
+            languageFrom: {
+              field: 'scriptType',
+              map: {
+                js: 'javascript',
+                python: 'python',
+              },
+              fallback: 'javascript',
+            },
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'code-node',
+      component: 'Demo.Code',
+      props: {
+        scriptType: 'js',
+        scriptText: 'return 1;',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const preview = screen.getByRole('textbox', { name: 'scriptText' });
+    expect(preview).toHaveValue('return 1;');
+    expect(preview).toHaveAttribute('readonly');
+
+    fireEvent.focus(preview);
+
+    const dialog = screen.getByTestId('monaco-dialog');
+    expect(dialog).toHaveAttribute('data-language', 'javascript');
+
+    fireEvent.change(screen.getByLabelText('monaco-editor'), {
+      target: { value: 'return 2;' },
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({ scriptText: 'return 2;' });
+    });
+  });
+
+  it('code setter 点击打开后取消不回写，readOnly 字段只读查看', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.CodeReadOnly',
+      version: '1.0.0',
+      props: defineContractProps({
+        editableSql: {
+          type: 'string',
+          default: '',
+          setter: { type: 'code', language: 'sql' },
+        },
+        lockedSql: {
+          type: 'string',
+          default: '',
+          setter: { type: 'code', language: 'sql', readOnly: true },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'code-readonly-node',
+      component: 'Demo.CodeReadOnly',
+      props: {
+        editableSql: 'select 1',
+        lockedSql: 'select 2',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'editableSql' }));
+    expect(screen.getByTestId('monaco-dialog')).toHaveAttribute('data-language', 'sql');
+    fireEvent.change(screen.getByLabelText('monaco-editor'), {
+      target: { value: 'select 3' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('monaco-dialog')).not.toBeInTheDocument();
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'lockedSql' }));
+    const editor = screen.getByLabelText('monaco-editor');
+    expect(editor).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: '格式化' })).toBeDisabled();
+    fireEvent.change(editor, {
+      target: { value: 'select 4' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('monaco-dialog')).not.toBeInTheDocument();
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.focus(screen.getByRole('textbox', { name: 'lockedSql' }));
+    expect(screen.queryByTestId('monaco-dialog')).not.toBeInTheDocument();
+  });
+
+  it('code setter 格式化只更新弹窗草稿，取消不回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.CodeFormatCancel',
+      version: '1.0.0',
+      props: defineContractProps({
+        querySql: {
+          type: 'string',
+          default: '',
+          setter: { type: 'code', language: 'sql' },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'code-format-cancel-node',
+      component: 'Demo.CodeFormatCancel',
+      props: {
+        querySql: 'select 1',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'querySql' }));
+    fireEvent.change(screen.getByLabelText('monaco-editor'), {
+      target: { value: 'select * from demo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '格式化' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('monaco-editor')).toHaveValue(
+        'formatted:sql:select * from demo',
+      );
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('monaco-dialog')).not.toBeInTheDocument();
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+  });
+
+  it('code setter 格式化后确认才回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.CodeFormatCommit',
+      version: '1.0.0',
+      props: defineContractProps({
+        querySql: {
+          type: 'string',
+          default: '',
+          setter: { type: 'code', language: 'sql' },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'code-format-commit-node',
+      component: 'Demo.CodeFormatCommit',
+      props: {
+        querySql: 'select 1',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'querySql' }));
+    fireEvent.click(screen.getByRole('button', { name: '格式化' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('monaco-editor')).toHaveValue('formatted:sql:select 1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({ querySql: 'formatted:sql:select 1' });
+    });
+  });
+
   it('Button 小枚举属性使用按钮组并回写枚举值', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
@@ -2605,6 +2838,99 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('typedValue 支持 variable-template 和 JSON 字符串模式回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Http',
+      version: '1.0.0',
+      props: defineContractProps({
+        body: {
+          type: 'any',
+          default: '',
+          setter: {
+            type: 'typedValue',
+            valueKinds: [
+              'constant',
+              'template',
+              'variable',
+              'variable-template',
+              'json-string',
+              'json-string-template',
+            ],
+          },
+        },
+      }),
+    };
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-http-body',
+        component: 'Gateway.Http',
+        props: { body: 'templateObject' },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+      target: { value: 'variable-template' },
+    });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      body: {
+        __type__: 'variable-template',
+        value: 'templateObject',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+      target: { value: 'json-string' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('body-typed-kind')).toHaveValue('json-string');
+    });
+
+    const jsonTextarea = screen.getByLabelText('body');
+    fireEvent.change(jsonTextarea, { target: { value: '{"name":"Alice"}' } });
+    fireEvent.blur(jsonTextarea);
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      body: {
+        __type__: 'json-string',
+        value: '{"name":"Alice"}',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+      target: { value: 'json-string-template' },
+    });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      body: {
+        __type__: 'json-string-template',
+        value: '{"name":"Alice"}',
+      },
+    });
+  });
+
   it('typedValue 在 allowCustomVariable=false 时不能提交候选项之外的变量值', async () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {
@@ -4087,6 +4413,175 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fileData: { __type__: 'variable', value: 'uploadedFile' },
+    });
+  });
+
+  it('file setter 支持通过 filePath 解析应用文件并下载预览', async () => {
+    const onPatchProps = vi.fn();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const execute = vi.fn(async (commandId: string, payload?: unknown) => {
+      if (commandId === 'locode.projectFiles.loadLibrary') {
+        return { libraryId: 'P5r46zx8', folderId: 'P5r46zx8' };
+      }
+      if (commandId === 'locode.projectFiles.listFolder') {
+        const folderId = (payload as { folderId?: string }).folderId;
+        if (folderId === 'P5r46zx8') {
+          return [{ folderId: 'folder-blank', folderName: 'blank-cert' }];
+        }
+        if (folderId === 'folder-blank') {
+          return [{ folderId: 'folder-templates', folderName: 'templates' }];
+        }
+        if (folderId === 'folder-templates') {
+          return [{ fileId: 'file-001', fileName: '空白证书申领表.docx' }];
+        }
+      }
+      if (commandId === 'locode.projectFiles.downloadUrl') {
+        return 'http://localhost/file/download/file-001';
+      }
+      if (commandId === 'locode.projectFiles.previewUrl') {
+        return 'http://localhost/file/preview/file-001';
+      }
+      return undefined;
+    });
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Report',
+      version: '1.0.0',
+      props: defineContractProps({
+        templateFile: {
+          type: 'object',
+          default: { __type__: 'filePath', value: '' },
+          setter: {
+            type: 'file',
+            valueKinds: ['filePath', 'fileId', 'variable'],
+            accept: '.docx',
+            defaultFolderPath: 'blank-cert/templates',
+            resourceLabel: 'Word 模板文件',
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-report-1',
+      component: 'Gateway.Report',
+      props: {
+        templateFile: {
+          __type__: 'filePath',
+          value: 'P5r46zx8:blank-cert/templates/空白证书申领表.docx',
+        },
+      },
+    };
+    const pluginContext: PluginContext = { commands: { execute } };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+        pluginContext={pluginContext}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '下载' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith(
+        'locode.projectFiles.downloadUrl',
+        expect.objectContaining({ fileId: 'file-001' }),
+      );
+      expect(openSpy).toHaveBeenCalledWith(
+        'http://localhost/file/download/file-001',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith(
+        'locode.projectFiles.previewUrl',
+        expect.objectContaining({ fileId: 'file-001' }),
+      );
+    });
+
+    openSpy.mockRestore();
+  });
+
+  it('file setter 上传文件后回写应用逻辑路径', async () => {
+    const onPatchProps = vi.fn();
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.projectFiles.loadLibrary') {
+        return { libraryId: 'P5r46zx8', folderId: 'P5r46zx8' };
+      }
+      if (commandId === 'locode.projectFiles.upload') {
+        return {
+          fileId: 'file-002',
+          fileName: '新模板.docx',
+          libraryId: 'P5r46zx8',
+          folderPath: 'blank-cert/templates',
+        };
+      }
+      return undefined;
+    });
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Report',
+      version: '1.0.0',
+      props: defineContractProps({
+        templateFile: {
+          type: 'object',
+          default: { __type__: 'filePath', value: '' },
+          setter: {
+            type: 'file',
+            valueKinds: ['filePath', 'fileId', 'variable'],
+            accept: '.docx',
+            defaultFolderPath: 'blank-cert/templates',
+            resourceLabel: 'Word 模板文件',
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-report-2',
+      component: 'Gateway.Report',
+      props: {
+        templateFile: { __type__: 'filePath', value: '' },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+        pluginContext={{ commands: { execute } }}
+      />,
+    );
+
+    const file = new File(['template'], '新模板.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    fireEvent.change(screen.getByLabelText('templateFile-upload'), {
+      target: { files: [file] },
+    });
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith(
+        'locode.projectFiles.upload',
+        expect.objectContaining({
+          file,
+          libraryId: 'P5r46zx8',
+          folderPath: 'blank-cert/templates',
+          fileName: '新模板.docx',
+        }),
+      );
+      expect(onPatchProps).toHaveBeenLastCalledWith({
+        templateFile: {
+          __type__: 'filePath',
+          value: 'P5r46zx8:blank-cert/templates/新模板.docx',
+        },
+      });
     });
   });
 

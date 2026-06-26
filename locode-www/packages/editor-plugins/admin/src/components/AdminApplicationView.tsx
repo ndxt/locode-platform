@@ -4,35 +4,57 @@ import {
   Form,
   Input,
   Modal,
-  Select,
+  Popconfirm,
   Table,
   Tooltip,
-  Upload,
   type TableColumnsType,
   type UploadFile,
 } from 'antd';
-import { BookOpen, Copy, Link2, Link2Off, Plus, RefreshCw, Save, Search, X } from 'lucide-react';
+import {
+  BookA,
+  Copy,
+  ExternalLink,
+  HardDrive,
+  Link2Off,
+  Plus,
+  RefreshCw,
+  UserRoundPen,
+  Search,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminPageModule } from '../admin-page-modules';
+import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminApplicationFilters,
   AdminApplicationFormValues,
   AdminApplicationLogoUploadState,
   AdminApplicationManagerDraft,
-  AdminApplicationOption,
   AdminApplicationPullResourceType,
   AdminApplicationResourceRow,
   AdminApplicationRow,
   AdminApplicationViewProps,
+  AdminDatabaseRow,
+  AdminDictionaryCatalog,
   AdminHostAction,
   AdminPageListData,
+  AdminListPaginationState,
 } from '../types';
-import { AdminSplitPane } from './AdminSplitPane';
+import { AdminDatabaseView } from './AdminDatabaseView';
+import { AdminDictionaryView } from './AdminDictionaryView';
+import { AdminUsersBlock } from '../block/AdminUsersBlock';
+import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
+import { AdminUploadBlock } from '../block/AdminUploadBlock';
+import { ResizableSplitPane } from '@shenbi/editor-ui';
 import centitIcon from '../assets/centit_icon.png';
-import '../styles/admin-split-pane.css';
-import '../styles/admin-application-view.css';
+import '../styles/admin-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
+const DEFAULT_PAGE_SIZE = 20;
+const INITIAL_PAGINATION: AdminListPaginationState = {
+  current: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+};
 
 const SERVICE_TYPE_LABELS: Record<string, string> = {
   D: '数据库',
@@ -111,13 +133,13 @@ function normalizeApplication(value: unknown): AdminApplicationRow | undefined {
 
 function normalizeResource(value: unknown, index: number): AdminApplicationResourceRow | undefined {
   if (!isRecord(value)) return undefined;
-  const serviceId = pickString(value, 'serviceId');
-  const catalogCode = pickString(value, 'catalogCode');
-  const resourceId = pickString(value, 'resourceId') || serviceId || catalogCode;
+  const serviceId = pickString(value, 'serviceId').trim();
+  const catalogCode = pickString(value, 'catalogCode').trim();
+  const resourceId = (pickString(value, 'resourceId') || serviceId || catalogCode).trim();
   if (!resourceId) return undefined;
   return {
     id: resourceId || `resource-${index}`,
-    applicationId: pickString(value, 'applicationId'),
+    applicationId: pickString(value, 'applicationId').trim(),
     resourceId,
     serviceId,
     serviceName: pickString(value, 'serviceName'),
@@ -132,44 +154,14 @@ function normalizeResource(value: unknown, index: number): AdminApplicationResou
   };
 }
 
-function normalizeOptions(
-  value: unknown,
+function getApplicationResourceId(
+  row: AdminApplicationResourceRow,
   type: AdminApplicationPullResourceType,
-): AdminApplicationOption[] {
-  return extractRows(value)
-    .map((row): AdminApplicationOption | undefined => {
-      const nextValue =
-        type === 'database'
-          ? pickString(row, 'serviceId') || pickString(row, 'resourceId')
-          : pickString(row, 'catalogCode') || pickString(row, 'resourceId');
-      if (!nextValue) return undefined;
-      const label =
-        type === 'database'
-          ? pickString(row, 'serviceName') || nextValue
-          : pickString(row, 'catalogName') || nextValue;
-      return { value: nextValue, label, raw: row };
-    })
-    .filter((option): option is AdminApplicationOption => Boolean(option));
-}
-
-function normalizeUserOptions(value: unknown): AdminApplicationOption[] {
-  const payload = unwrapPayload(value);
-  const rows = Array.isArray(payload) ? payload.filter(isRecord) : extractRows(value);
-  return rows
-    .map((row): AdminApplicationOption | undefined => {
-      const userCode = pickString(row, 'userCode');
-      if (!userCode) return undefined;
-      const userName = pickString(row, 'userName');
-      const loginName = pickString(row, 'loginName');
-      const primaryLabel = userName || loginName || userCode;
-      const suffix = loginName || userCode;
-      return {
-        value: userCode,
-        label: `${primaryLabel} (${suffix})`,
-        raw: row,
-      };
-    })
-    .filter((option): option is AdminApplicationOption => Boolean(option));
+): string {
+  return (type === 'database'
+    ? row.serviceId || row.resourceId || row.catalogCode
+    : row.catalogCode || row.resourceId || row.serviceId
+  ).trim();
 }
 
 function buildListQuery(filters: AdminApplicationFilters): Record<string, string> {
@@ -195,6 +187,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
+  const [pagination, setPagination] = useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [applications, setApplications] = useState<AdminApplicationRow[]>([]);
   const [total, setTotal] = useState(0);
   const [selectedId, setSelectedId] = useState('');
@@ -205,10 +198,10 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [createSaving, setCreateSaving] = useState(false);
   const [pullType, setPullType] = useState<AdminApplicationPullResourceType>('database');
   const [pullOpen, setPullOpen] = useState(false);
-  const [pullOptions, setPullOptions] = useState<AdminApplicationOption[]>([]);
-  const [pullValue, setPullValue] = useState<string>();
-  const [managerOptions, setManagerOptions] = useState<AdminApplicationOption[]>([]);
-  const [managerOptionsLoading, setManagerOptionsLoading] = useState(false);
+  const [selectedPullDatabases, setSelectedPullDatabases] = useState<AdminDatabaseRow[]>([]);
+  const [selectedPullDictionary, setSelectedPullDictionary] = useState<AdminDictionaryCatalog[]>(
+    [],
+  );
   const [serviceRows, setServiceRows] = useState<AdminApplicationResourceRow[]>([]);
   const [dictionaryRows, setDictionaryRows] = useState<AdminApplicationResourceRow[]>([]);
   const [managerDraft, setManagerDraft] = useState<AdminApplicationManagerDraft | null>(null);
@@ -221,6 +214,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const messageApiRef = useRef(messageApi);
+  const listInFlightKeyRef = useRef('');
+  const listLoadedKeyRef = useRef('');
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
   messageApiRef.current = messageApi;
@@ -229,6 +224,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     () => applications.find((item) => item.applicationId === selectedId) ?? null,
     [applications, selectedId],
   );
+  const selectedAppName = selectedApp?.appName || selectedApp?.applicationId || '';
+  const databasePageModule = useMemo(() => getAdminPageModule('admin.resource.database'), []);
+  const dictionaryPageModule = useMemo(() => getAdminPageModule('admin.resource.dictionary'), []);
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     return await invokeAdminHostAction(
@@ -281,24 +279,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           pickString(managerRecord, 'userCode') ||
           app.projectManager ||
           pickString(app.raw, 'projectManager');
-        const nextManagerName =
-          pickString(managerRecord, 'userName') ||
-          app.projectManagerName ||
-          app.managerName ||
-          pickString(app.raw, 'managerName');
         setManagerDraft({
           projectManager: nextManagerCode,
-        });
-        setManagerOptions((previous) => {
-          if (!nextManagerCode) return previous;
-          if (previous.some((item) => item.value === nextManagerCode)) return previous;
-          return [
-            {
-              value: nextManagerCode,
-              label: `${nextManagerName || nextManagerCode} (${nextManagerCode})`,
-            },
-            ...previous,
-          ];
         });
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '资源分配读取失败。');
@@ -310,12 +292,33 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   );
 
   const loadApplications = useCallback(
-    async (nextFilters: AdminApplicationFilters) => {
+    async (
+      nextFilters: AdminApplicationFilters,
+      nextPagination: AdminListPaginationState = INITIAL_PAGINATION,
+      force = false,
+    ) => {
+      const requestKey = JSON.stringify({
+        filters: nextFilters,
+        pagination: nextPagination,
+      });
+      if (
+        !force &&
+        (listInFlightKeyRef.current === requestKey || listLoadedKeyRef.current === requestKey)
+      ) {
+        return;
+      }
+      listInFlightKeyRef.current = requestKey;
       setListLoading(true);
       try {
-        const result = await invoke('list', { query: buildListQuery(nextFilters) });
+        const result = await invoke('list', {
+          query: buildListQuery(nextFilters),
+          page: {
+            pageNo: nextPagination.current,
+            pageSize: nextPagination.pageSize,
+          },
+        });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '应用列表读取失败。');
+          notifyWarning(result.reason ?? '我的应用列表读取失败。');
           setApplications([]);
           setTotal(0);
           setSelectedId('');
@@ -335,9 +338,13 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           if (rows.some((item) => item.applicationId === previous)) return previous;
           return rows[0]?.applicationId ?? '';
         });
+        listLoadedKeyRef.current = requestKey;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '应用列表读取失败。');
+        notifyError(error instanceof Error ? error.message : '我的应用列表读取失败。');
       } finally {
+        if (listInFlightKeyRef.current === requestKey) {
+          listInFlightKeyRef.current = '';
+        }
         setListLoading(false);
       }
     },
@@ -347,8 +354,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   useEffect(() => {
     if (applicationsLoadedRef.current) return;
     applicationsLoadedRef.current = true;
-    void loadApplications(filters);
-  }, [filters, loadApplications]);
+    void loadApplications(filters, pagination);
+  }, [filters, loadApplications, pagination]);
 
   useEffect(() => {
     if (!selectedApp) {
@@ -377,31 +384,62 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       }
       notifySuccess(result.reason ?? '新建应用成功。');
       resetCreateModal();
-      await loadApplications(filters);
+      await loadApplications(filters, pagination, true);
     } finally {
       setCreateSaving(false);
     }
-  }, [filters, invoke, loadApplications, notifyError, notifySuccess, resetCreateModal]);
+  }, [filters, invoke, loadApplications, notifyError, notifySuccess, pagination, resetCreateModal]);
 
-  const copyApplicationId = useCallback(
-    async (applicationId: string) => {
-      if (!applicationId) return;
-      try {
-        await navigator.clipboard.writeText(applicationId);
-        notifySuccess('应用 ID 已复制。');
-      } catch {
-        notifyWarning('当前环境不支持复制。');
+  const copyApplicationId = useCallback(async (applicationId: string) => {
+    await copyAdminText({
+      value: applicationId,
+    });
+  }, []);
+
+  const openApplicationUrl = useCallback(
+    async (action: 'preview' | 'openIde', application: AdminApplicationRow) => {
+      const result = await invoke(action, {
+        applicationId: application.applicationId,
+        topUnit: application.topUnit,
+        record: application.raw ?? application,
+      });
+      if (!result.ok) {
+        notifyWarning(
+          result.reason ?? (action === 'preview' ? '应用运行地址获取失败。' : 'IDE 地址获取失败。'),
+        );
+        return;
       }
+      const payload = unwrapPayload(result.data);
+      const url = isRecord(payload) ? pickString(payload, 'url') : String(payload ?? '');
+      if (!url) {
+        notifyWarning(action === 'preview' ? '应用运行地址为空。' : 'IDE 地址为空。');
+        return;
+      }
+      window.open(url, '_blank');
     },
-    [notifySuccess, notifyWarning],
+    [invoke, notifyWarning],
   );
+
+  const applyFilters = useCallback(() => {
+    const nextPagination = { current: 1, pageSize: pagination.pageSize };
+    setFilters(draftFilters);
+    setPagination(nextPagination);
+    void loadApplications(draftFilters, nextPagination);
+  }, [draftFilters, loadApplications, pagination.pageSize]);
+
+  const resetFilters = useCallback(() => {
+    setDraftFilters(EMPTY_FILTERS);
+    setFilters(EMPTY_FILTERS);
+    setPagination(INITIAL_PAGINATION);
+    void loadApplications(EMPTY_FILTERS, INITIAL_PAGINATION);
+  }, [loadApplications]);
 
   const applicationTableColumns = useMemo<TableColumnsType<AdminApplicationRow>>(
     () => [
       {
         title: 'Logo',
         key: 'logo',
-        width: 45,
+        width: 50,
         render: (_, application) => (
           <img
             className="app-catalog-table__logo"
@@ -420,18 +458,17 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '应用ID',
         dataIndex: 'applicationId',
         key: 'applicationId',
-        width: '18%',
         ellipsis: true,
         render: (value: string) => (
-          <div className="app-catalog-table__id-cell">
-            <span className="app-catalog-table__id-text" title={value}>
+          <span className="admin-list-code-cell">
+            <span className="admin-list-code-text" title={value}>
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title="复制应用ID">
+              <Tooltip title={getAdminCopyTooltip('应用ID')}>
                 <Button
                   size="small"
-                  className="admin-icon-button app-catalog-table__copy-button"
+                  className="admin-icon-button"
                   onClick={(event) => {
                     event.stopPropagation();
                     void copyApplicationId(value);
@@ -441,21 +478,35 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                 </Button>
               </Tooltip>
             ) : null}
-          </div>
+          </span>
         ),
       },
       {
         title: '应用名称',
         dataIndex: 'appName',
         key: 'appName',
-        width: '32%',
         ellipsis: true,
-        render: (_, application) => application.appName || application.applicationId || '-',
+        render: (_, application) => {
+          const name = application.appName || application.applicationId || '-';
+          return (
+            <Tooltip title="运行">
+              <Button
+                type="link"
+                size="small"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void openApplicationUrl('preview', application);
+                }}
+              >
+                {name}
+              </Button>
+            </Tooltip>
+          );
+        },
       },
       {
         title: '项目经理',
         key: 'projectManagerName',
-        width: '14%',
         ellipsis: true,
         render: (_, application) =>
           application.projectManagerName || application.managerName || '-',
@@ -464,7 +515,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '创建人',
         dataIndex: 'creatorName',
         key: 'creatorName',
-        width: '12%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
@@ -472,17 +522,38 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '创建时间',
         dataIndex: 'createTime',
         key: 'createTime',
-        width: '17%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 50,
+        className: 'admin-table__actions-cell',
+        render: (_, application) => (
+          <span className="admin-table__actions">
+            <Tooltip title="进入 IDE">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void openApplicationUrl('openIde', application);
+                }}
+              >
+                <ExternalLink size={14} />
+              </Button>
+            </Tooltip>
+          </span>
+        ),
+      },
     ],
-    [copyApplicationId],
+    [copyApplicationId, openApplicationUrl],
   );
 
   const saveManager = useCallback(async () => {
     if (!selectedApp || !managerDraft?.projectManager.trim()) {
-      notifyWarning('请输入项目经理用户代码。');
+      notifyWarning('请选择项目经理。');
       return;
     }
     setResourceSaving(true);
@@ -496,7 +567,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         return;
       }
       notifySuccess(result.reason ?? '更换成功。');
-      await loadApplications(filters);
+      await loadApplications(filters, pagination, true);
     } finally {
       setResourceSaving(false);
     }
@@ -508,49 +579,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     notifyError,
     notifySuccess,
     notifyWarning,
+    pagination,
     selectedApp,
   ]);
-
-  const loadManagerOptions = useCallback(
-    async (keyword = '') => {
-      const result = await invoke('listUserOptions', { keyword });
-      if (!result.ok) {
-        notifyWarning(result.reason ?? '用户列表读取失败。');
-        return;
-      }
-      const options = normalizeUserOptions(result.data);
-      setManagerOptions((previous) => {
-        const preserved = previous.filter(
-          (item) =>
-            item.value === managerDraft?.projectManager &&
-            !options.some((option) => option.value === item.value),
-        );
-        return [...preserved, ...options];
-      });
-    },
-    [invoke, managerDraft?.projectManager, notifyWarning],
-  );
-
-  const handleManagerSearch = useCallback(
-    async (keyword: string) => {
-      setManagerOptionsLoading(true);
-      try {
-        await loadManagerOptions(keyword);
-      } finally {
-        setManagerOptionsLoading(false);
-      }
-    },
-    [loadManagerOptions],
-  );
-
-  const mergeManagerOption = useCallback((value: string) => {
-    const nextValue = value.trim();
-    if (!nextValue) return;
-    setManagerOptions((previous) => {
-      if (previous.some((item) => item.value === nextValue)) return previous;
-      return [{ value: nextValue, label: nextValue }, ...previous];
-    });
-  }, []);
 
   const uploadLogo = useCallback(
     async (file: File) => {
@@ -581,65 +612,81 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   );
 
   const openPull = useCallback(
-    async (type: AdminApplicationPullResourceType) => {
+    (type: AdminApplicationPullResourceType) => {
       if (!selectedApp) {
         notifyWarning('请先选择应用。');
         return;
       }
       setPullType(type);
-      setPullValue(undefined);
+      setSelectedPullDatabases([]);
+      setSelectedPullDictionary([]);
       setPullOpen(true);
-      const action = type === 'database' ? 'listResourceOptions' : 'listDictionaryOptions';
-      const result = await invoke(action, {
-        applicationId: selectedApp.applicationId,
-        resourceType: type === 'database' ? '1' : '2',
-      });
-      if (!result.ok) {
-        notifyWarning(result.reason ?? '可引入资源读取失败。');
-        setPullOptions([]);
-        return;
-      }
-      const used = new Set(
-        (type === 'database' ? serviceRows : dictionaryRows).map((row) => row.resourceId),
-      );
-      setPullOptions(
-        normalizeOptions(result.data, type).filter((option) => !used.has(option.value)),
-      );
     },
-    [dictionaryRows, invoke, notifyWarning, selectedApp, serviceRows],
+    [notifyWarning, selectedApp],
   );
 
   const submitPull = useCallback(async () => {
-    if (!selectedApp || !pullValue) return;
+    if (!selectedApp) return;
+    const resourceIds =
+      pullType === 'database'
+        ? selectedPullDatabases.map((item) => item.serviceId).filter(Boolean)
+        : selectedPullDictionary.map((item) => item.catalogCode).filter(Boolean);
+    if (resourceIds.length === 0) {
+      notifyWarning(pullType === 'database' ? '请选择资源。' : '请选择字典。');
+      return;
+    }
     setResourceSaving(true);
     try {
-      const result = await invoke('addDispense', {
-        applicationId: selectedApp.applicationId,
-        resourceId: pullValue,
-        resourceType: pullType === 'database' ? '1' : '2',
-        associationType: 'W',
-      });
-      if (!result.ok) {
-        notifyError(result.reason ?? '引入失败。');
-        return;
+      for (const resourceId of resourceIds) {
+        const result = await invoke('addDispense', {
+          applicationId: selectedApp.applicationId,
+          resourceId,
+          resourceType: pullType === 'database' ? '1' : '2',
+          associationType: 'W',
+        });
+        if (!result.ok) {
+          notifyError(result.reason ?? '引入失败。');
+          return;
+        }
       }
-      notifySuccess(result.reason ?? '引入成功。');
+      notifySuccess(`成功引入 ${resourceIds.length} 项。`);
       setPullOpen(false);
+      setSelectedPullDatabases([]);
+      setSelectedPullDictionary([]);
       await loadResources(selectedApp);
     } finally {
       setResourceSaving(false);
     }
-  }, [invoke, loadResources, notifyError, notifySuccess, pullType, pullValue, selectedApp]);
+  }, [
+    invoke,
+    loadResources,
+    notifyError,
+    notifySuccess,
+    notifyWarning,
+    pullType,
+    selectedApp,
+    selectedPullDatabases,
+    selectedPullDictionary,
+  ]);
 
   const removeDispense = useCallback(
-    async (row: AdminApplicationResourceRow) => {
+    async (row: AdminApplicationResourceRow, type: AdminApplicationPullResourceType) => {
       if (!selectedApp) return;
+      const resourceId = getApplicationResourceId(row, type);
+      if (!selectedApp.applicationId || !resourceId) {
+        notifyWarning('缺少资源关联信息。');
+        return;
+      }
       setResourceSaving(true);
       try {
         const result = await invoke('removeDispense', {
           applicationId: selectedApp.applicationId,
-          resourceId: row.resourceId,
-          record: row.raw ?? row,
+          resourceId,
+          record: {
+            ...(row.raw ?? row),
+            applicationId: selectedApp.applicationId,
+            resourceId,
+          },
         });
         if (!result.ok) {
           notifyError(result.reason ?? '解除关联失败。');
@@ -651,7 +698,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         setResourceSaving(false);
       }
     },
-    [invoke, loadResources, notifyError, notifySuccess, selectedApp],
+    [invoke, loadResources, notifyError, notifySuccess, notifyWarning, selectedApp],
   );
 
   const serviceTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
@@ -660,7 +707,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '名称',
         dataIndex: 'serviceName',
         key: 'serviceName',
-        width: '18%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
@@ -668,7 +714,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: 'URL',
         dataIndex: 'serviceUrl',
         key: 'serviceUrl',
-        width: '34%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
@@ -676,7 +721,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '资源类型',
         dataIndex: 'serviceType',
         key: 'serviceType',
-        width: '12%',
         ellipsis: true,
         render: (value: string) => SERVICE_TYPE_LABELS[value] || value || '-',
       },
@@ -684,7 +728,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '关联时间',
         dataIndex: 'allotTime',
         key: 'allotTime',
-        width: '16%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
@@ -692,28 +735,40 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '分配人',
         dataIndex: 'allotUser',
         key: 'allotUser',
-        width: '12%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
         title: '操作',
         key: 'actions',
-        width: 56,
+        width: 50,
+        className: 'admin-table__actions-cell',
         render: (_, row) => (
-          <span className="app-resource-table__actions">
+          <span className="admin-table__actions">
             <Tooltip title="解除关联">
-              <Button
-                size="small"
-                danger
-                className="admin-icon-button admin-icon-button--danger"
+              <span
                 onClick={(event) => {
                   event.stopPropagation();
-                  void removeDispense(row);
                 }}
               >
-                <Link2Off size={14} />
-              </Button>
+                <Popconfirm
+                  title={`解除资源关联（${row.serviceName || row.serviceId || row.resourceId || '-'}）？`}
+                  okText="解除"
+                  cancelText="取消"
+                  onConfirm={(event) => {
+                    event?.stopPropagation();
+                    void removeDispense(row, 'database');
+                  }}
+                >
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                  >
+                    <Link2Off size={14} />
+                  </Button>
+                </Popconfirm>
+              </span>
             </Tooltip>
           </span>
         ),
@@ -728,7 +783,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '编码',
         dataIndex: 'catalogCode',
         key: 'catalogCode',
-        width: '24%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
@@ -736,7 +790,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '名称',
         dataIndex: 'catalogName',
         key: 'catalogName',
-        width: '24%',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
@@ -750,21 +803,34 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       {
         title: '操作',
         key: 'actions',
-        width: 56,
+        width: 50,
+        className: 'admin-table__actions-cell',
         render: (_, row) => (
-          <span className="app-resource-table__actions">
+          <span className="admin-table__actions">
             <Tooltip title="解除关联">
-              <Button
-                size="small"
-                danger
-                className="admin-icon-button admin-icon-button--danger"
+              <span
                 onClick={(event) => {
                   event.stopPropagation();
-                  void removeDispense(row);
                 }}
               >
-                <Link2Off size={14} />
-              </Button>
+                <Popconfirm
+                  title={`解除字典关联（${row.catalogName || row.catalogCode || row.resourceId || '-'}）？`}
+                  okText="解除"
+                  cancelText="取消"
+                  onConfirm={(event) => {
+                    event?.stopPropagation();
+                    void removeDispense(row, 'dictionary');
+                  }}
+                >
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                  >
+                    <Link2Off size={14} />
+                  </Button>
+                </Popconfirm>
+              </span>
             </Tooltip>
           </span>
         ),
@@ -775,10 +841,10 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={420} minLeftWidth={360} minRightWidth={760}>
-        <div className="admin-catalog-list app-catalog-list">
+      <ResizableSplitPane>
+        <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>应用列表</span>
+            <span>我的应用列表</span>
             <div className="admin-menu-tools">
               <Tooltip title="新建应用">
                 <Button
@@ -796,106 +862,96 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters">
+          <div className="admin-params-list">
             <Input
               allowClear
               size="small"
               placeholder="请输入应用名称"
               value={draftFilters.appName}
-              onChange={(event) => setDraftFilters({ appName: event.target.value })}
-              onPressEnter={() => {
-                setFilters(draftFilters);
-                void loadApplications(draftFilters);
-              }}
+              onChange={(event) => setDraftFilters({ appName: getAdminInputEventValue(event) })}
+              onPressEnter={applyFilters}
             />
-            <div className="admin-catalog-list__filter-actions">
+            <div className="admin-params__actions">
               <Button
                 size="small"
                 type="primary"
                 icon={<Search size={14} />}
-                onClick={() => {
-                  setFilters(draftFilters);
-                  void loadApplications(draftFilters);
-                }}
+                onClick={applyFilters}
               >
                 搜索
               </Button>
-              <Button
-                size="small"
-                icon={<RefreshCw size={14} />}
-                onClick={() => {
-                  setDraftFilters(EMPTY_FILTERS);
-                  setFilters(EMPTY_FILTERS);
-                  void loadApplications(EMPTY_FILTERS);
-                }}
-              >
+              <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
                 重置
               </Button>
             </div>
           </div>
 
-          <Table
-            className="app-catalog-table"
-            size="small"
-            rowKey="applicationId"
-            columns={applicationTableColumns}
-            dataSource={applications}
-            loading={listLoading}
-            pagination={false}
-            tableLayout="fixed"
-            scroll={{ y: '100%' }}
-            locale={{
-              emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+          <AdminPaginatedBlock
+            paginationState={pagination}
+            total={total}
+            onPageChange={(nextPagination) => {
+              setPagination(nextPagination);
+              void loadApplications(filters, nextPagination);
             }}
-            rowClassName={(record) =>
-              record.applicationId === selectedId ? 'app-catalog-table__row--selected' : ''
-            }
-            onRow={(record) => ({
-              onClick: () => setSelectedId(record.applicationId),
-            })}
-          />
-          <div className="admin-catalog-list__footer">共 {total} 个应用</div>
+          >
+            {(paginationConfig) => (
+              <Table
+                className="admin-table--compact"
+                size="small"
+                rowKey="applicationId"
+                columns={applicationTableColumns}
+                dataSource={applications}
+                loading={listLoading}
+                pagination={paginationConfig}
+                tableLayout="fixed"
+                scroll={{ y: '100%' }}
+                locale={{
+                  emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+                }}
+                rowClassName={(record) =>
+                  record.applicationId === selectedId ? 'admin-table__row--selected' : ''
+                }
+                onRow={(record) => ({
+                  onClick: () => setSelectedId(record.applicationId),
+                })}
+              />
+            )}
+          </AdminPaginatedBlock>
         </div>
 
-        <div className="admin-detail-panel app-detail-panel">
+        <div className="admin-detail-panel">
           <div className="admin-detail-summary">
             {selectedApp ? (
               <div className="admin-detail-summary__line">
-                <span className="admin-detail-summary__name">{selectedApp.appName}</span>
+                <span className="admin-detail-summary__title">
+                  {selectedAppName || '未命名应用'}
+                </span>
                 <div className="admin-detail-summary__actions">
-                  <Select
+                  <AdminUsersBlock
                     size="small"
-                    showSearch
-                    filterOption={false}
-                    onSearch={handleManagerSearch}
-                    allowClear={false}
                     className="admin-detail-summary__manager"
                     placeholder="请选择项目经理"
+                    allowClear={false}
                     popupMatchSelectWidth={false}
                     value={managerDraft?.projectManager ?? ''}
-                    options={managerOptions}
+                    pageModule={pageModule}
+                    pluginContext={pluginContext}
                     disabled={resourceLoading}
-                    loading={managerOptionsLoading}
-                    onOpenChange={(open) => {
-                      if (open && managerOptions.length === 0) {
-                        void handleManagerSearch('');
-                      }
-                    }}
-                    onChange={(value) =>
+                    onChange={(nextValue) =>
                       setManagerDraft((previous) => ({
-                        projectManager: String(value ?? ''),
                         ...(previous ?? {}),
+                        projectManager: String(nextValue ?? ''),
                       }))
                     }
                   />
-                  <Tooltip title="保存更换">
+                  <Tooltip title="更换项目经理">
                     <Button
                       size="small"
                       className="admin-icon-button"
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void saveManager()}
                     >
-                      <Save size={14} />
+                      <UserRoundPen size={14} />
                     </Button>
                   </Tooltip>
                 </div>
@@ -917,12 +973,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void openPull('database')}
                     >
-                      <Link2 size={14} />
+                      <HardDrive size={14} />
                     </Button>
                   </Tooltip>
                 </div>
                 <Table
-                  className="app-resource-table"
+                  className="admin-table--compact"
                   size="small"
                   rowKey="id"
                   columns={serviceTableColumns}
@@ -947,12 +1003,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void openPull('dictionary')}
                     >
-                      <BookOpen size={14} />
+                      <BookA size={14} />
                     </Button>
                   </Tooltip>
                 </div>
                 <Table
-                  className="app-resource-table"
+                  className="admin-table--compact"
                   size="small"
                   rowKey="id"
                   columns={dictionaryTableColumns}
@@ -968,10 +1024,10 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               </div>
             </div>
           ) : (
-            <div className="admin-empty admin-empty--large">请选择左侧应用。</div>
+            <div className="admin-empty">请选择左侧应用。</div>
           )}
         </div>
-      </AdminSplitPane>
+      </ResizableSplitPane>
 
       <Modal
         title="新建应用"
@@ -979,121 +1035,96 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        closeIcon={<X size={18} />}
-        okText="确定"
-        cancelText="取消"
         confirmLoading={createSaving}
         onOk={() => void submitCreate()}
         onCancel={() => {
           resetCreateModal();
         }}
       >
-        <Form
-          form={createForm}
-          layout="horizontal"
-          labelCol={{ span: 5 }}
-          wrapperCol={{ span: 19 }}
-          className="app-create-form"
-        >
+        <Form form={createForm} labelCol={{ span: 5 }} className="admin-modal-form">
           <Form.Item
             label="应用名称"
             name="appName"
             rules={[{ required: true, message: '请输入应用名称' }]}
-            className="app-create-form__item"
           >
             <Input />
           </Form.Item>
           <Form.Item
             label="项目经理"
             name="projectManager"
-            rules={[{ required: true, message: '请输入项目经理用户代码' }]}
-            className="app-create-form__item"
+            rules={[{ required: true, message: '请选择项目经理' }]}
           >
-            <Select
-              showSearch
-              filterOption={false}
-              onSearch={handleManagerSearch}
+            <AdminUsersBlock
+              pageModule={pageModule}
+              pluginContext={pluginContext}
               allowClear={false}
               popupMatchSelectWidth={false}
-              options={managerOptions}
-              loading={managerOptionsLoading}
-              onOpenChange={(open) => {
-                if (open && managerOptions.length === 0) {
-                  void handleManagerSearch('');
-                }
-              }}
-              onChange={(value) => {
-                mergeManagerOption(String(value ?? ''));
-              }}
             />
           </Form.Item>
-          <Form.Item label="指定应用 ID:" name="applicationId" className="app-create-form__item">
+          <Form.Item label="指定应用 ID:" name="applicationId">
             <Input />
           </Form.Item>
-          <Form.Item label="Logo:" name="logoFileId" className="app-create-form__item">
-            <Upload
-              accept=".jpg,.jpeg,.png"
-              listType="picture-card"
-              maxCount={1}
+          <Form.Item label="Logo:" name="logoFileId" className="admin-modal-form__upload">
+            <AdminUploadBlock
               fileList={logoUploadState.fileList}
-              showUploadList={{ showPreviewIcon: false }}
-              beforeUpload={(file) => {
-                const isImage = ['image/jpeg', 'image/jpg', 'image/png'].includes(file.type);
-                if (!isImage) {
-                  notifyWarning('请上传 jpg、jpeg、png 图片。');
-                  return Upload.LIST_IGNORE;
-                }
-                const isValidSize = file.size / 1024 / 1024 <= 120;
-                if (!isValidSize) {
-                  notifyWarning('文件大小不能超过 120MB。');
-                  return Upload.LIST_IGNORE;
-                }
-                return true;
-              }}
-              customRequest={({ file, onError, onSuccess }) => {
-                void uploadLogo(file as File)
-                  .then(() => {
-                    onSuccess?.({});
-                  })
-                  .catch((error) => {
-                    onError?.(error as Error);
-                  });
-              }}
+              uploading={logoUploadState.uploading}
+              onUpload={uploadLogo}
               onRemove={() => {
                 createForm.setFieldValue('logoFileId', '');
                 setLogoUploadState({ fileList: [], uploading: false });
-                return true;
               }}
-            >
-              {logoUploadState.fileList.length === 0 ? (
-                <div className="app-create-form__upload-trigger">上传</div>
-              ) : null}
-            </Upload>
+              variant="image"
+              accept=".jpg,.jpeg,.png"
+            />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title={pullType === 'database' ? '引入资源' : '引入字典'}
+        centered
+        title={`${pullType === 'database' ? '引入资源' : '引入字典'}${selectedAppName ? `：${selectedAppName}` : ''}`}
         open={pullOpen}
         mask={{ closable: false }}
         okText="引入"
-        cancelText="取消"
+        width="90vw"
+        styles={{ body: { height: '72vh', padding: 0 } }}
         confirmLoading={resourceSaving}
         onOk={() => void submitPull()}
-        onCancel={() => setPullOpen(false)}
+        onCancel={() => {
+          setPullOpen(false);
+          setSelectedPullDatabases([]);
+          setSelectedPullDictionary([]);
+        }}
       >
-        <Select
-          showSearch
-          optionFilterProp="label"
-          allowClear
-          className="app-pull-select"
-          popupMatchSelectWidth={false}
-          placeholder={pullType === 'database' ? '请选择资源' : '请选择字典'}
-          value={pullValue}
-          options={pullOptions}
-          onChange={setPullValue}
-        />
+        <div className="app-pull-modal">
+          {pullType === 'database'
+            ? databasePageModule && (
+                <AdminDatabaseView
+                  viewId="admin.resource.database"
+                  pageModule={databasePageModule}
+                  pluginContext={pluginContext}
+                  selectionMode
+                  selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
+                  disabledServiceIds={serviceRows.map((row) =>
+                    getApplicationResourceId(row, 'database'),
+                  )}
+                  onSelectionChange={setSelectedPullDatabases}
+                />
+              )
+            : dictionaryPageModule && (
+                <AdminDictionaryView
+                  viewId="admin.resource.dictionary"
+                  pageModule={dictionaryPageModule}
+                  pluginContext={pluginContext}
+                  selectionMode
+                  selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
+                  disabledCatalogIds={dictionaryRows.map((row) =>
+                    getApplicationResourceId(row, 'dictionary'),
+                  )}
+                  onSelectionChange={setSelectedPullDictionary}
+                />
+              )}
+        </div>
       </Modal>
     </section>
   );

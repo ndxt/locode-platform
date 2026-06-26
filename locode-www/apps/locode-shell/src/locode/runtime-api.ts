@@ -1,5 +1,10 @@
-import type { PageSchema } from '@shenbi/schema';
-import type { GatewayExecutor, GatewayExecuteResult, GatewayExecuteRequest } from '@shenbi/engine';
+import type { PageSchema, PageSurface } from '@shenbi/schema';
+import type {
+  GatewayDownloader,
+  GatewayExecutor,
+  GatewayExecuteResult,
+  GatewayExecuteRequest,
+} from '@shenbi/engine';
 import { getLocodeApplicationDetail } from './application';
 import {
   clearLocodeAuthCache,
@@ -22,6 +27,10 @@ interface LocodePageDraft {
   dataStructure?: unknown;
   page?: unknown;
   structure?: unknown;
+  surface?: unknown;
+  fileType?: unknown;
+  pageType?: unknown;
+  type?: unknown;
 }
 
 export interface LocodeRuntimePageDetail {
@@ -30,6 +39,7 @@ export interface LocodeRuntimePageDetail {
   pageName?: string | undefined;
   applicationId?: string | undefined;
   topUnit?: string | undefined;
+  surface?: PageSurface | undefined;
   raw: Record<string, unknown>;
 }
 
@@ -60,6 +70,17 @@ function parseOptionalJsonObject(value: unknown): Record<string, unknown> | unde
   } catch {
     return undefined;
   }
+}
+
+function readPageSurface(record: Record<string, unknown>): PageSurface | undefined {
+  const value = firstString(record, ['surface', 'fileType', 'pageType', 'type']);
+  if (value === 'mobile') {
+    return 'mobile';
+  }
+  if (value === 'page') {
+    return 'page';
+  }
+  return undefined;
 }
 
 function readHeaders(input?: RequestInfo | URL, init?: RequestInit): Headers {
@@ -127,6 +148,10 @@ export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema
     ...(draft.pageId ? { id: draft.pageId } : {}),
     ...(draft.pageName ? { name: draft.pageName } : {}),
   });
+  const surface = readPageSurface(draft as Record<string, unknown>);
+  if (surface && merged.surface !== 'mobile' && merged.surface !== 'page') {
+    merged.surface = surface;
+  }
 
   if (!('body' in merged)) {
     merged.body = fallback.body;
@@ -146,19 +171,29 @@ export async function loadLocodeRuntimePageDetail(
   pageId: string,
   client = new LocodeApiClient(),
 ): Promise<LocodeRuntimePageDetail> {
-  const page = await client.request<LocodePageDraft>(`/page/info/draft/${pageId}`);
-  const raw = isRecord(page) ? page : {};
+  const page = await client.request<LocodePageDraft | null | undefined>(
+    `/page/info/definition/${pageId}`,
+  );
+  if (!isRecord(page)) {
+    throw new Error('页面定义不存在或尚未发布');
+  }
+  const raw = page;
   const schema = mergeLocodePageDraftToSchema(page);
-  const resolvedPageId = firstString(raw, ['pageId']) ?? pageId;
-  const pageName = firstString(raw, ['pageName']);
+  const resolvedPageId =
+    firstString(raw, ['pageId']) ?? (typeof schema.id === 'string' ? schema.id : pageId);
+  const pageName =
+    firstString(raw, ['pageName']) ?? (typeof schema.name === 'string' ? schema.name : undefined);
   const applicationId = firstString(raw, ['applicationId']);
   const topUnit = firstString(raw, ['topUnit']);
+  const surface =
+    readPageSurface(raw) ?? readPageSurface(schema as unknown as Record<string, unknown>);
   return {
     schema,
     ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
     ...(pageName ? { pageName } : {}),
     ...(applicationId ? { applicationId } : {}),
     ...(topUnit ? { topUnit } : {}),
+    ...(surface ? { surface } : {}),
     raw,
   };
 }
@@ -253,5 +288,17 @@ export function createLocodeGatewayExecutor(client = new LocodeApiClient()): Gat
         error,
       };
     }
+  };
+}
+
+export function createLocodeGatewayDownloader(client = new LocodeApiClient()): GatewayDownloader {
+  return async (gatewayFileId, request) => {
+    const options = buildGatewayRequestOptions(request);
+    const url = await client.createObjectUrl(`/dde/run/${gatewayFileId}`, options);
+    return {
+      url,
+      ...(request.filename ? { filename: request.filename } : {}),
+      status: 200,
+    };
   };
 }

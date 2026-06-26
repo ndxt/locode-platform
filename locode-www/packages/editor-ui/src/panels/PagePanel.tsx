@@ -72,6 +72,52 @@ export interface PagePanelProps {
 }
 
 const EMPTY_BREAKPOINTS: Record<string, true> = {};
+const EMPTY_CONSOLE_LOGS: Record<string, true> = {};
+
+type PageConsoleLogTarget = 'actions' | 'methods';
+
+export function createPageConsoleLogPatch(
+  schema: Pick<PageSchema, 'debug'>,
+  target: PageConsoleLogTarget,
+  key: string,
+): Pick<PageSchema, 'debug'> {
+  const normalizedKey = key.trim();
+  if (!normalizedKey) {
+    return { debug: schema.debug };
+  }
+
+  const nextDebug: NonNullable<PageSchema['debug']> = { ...(schema.debug ?? {}) };
+  const nextConsoleLogs: NonNullable<NonNullable<PageSchema['debug']>['consoleLogs']> = {
+    ...(nextDebug.consoleLogs ?? {}),
+  };
+  const nextTargetLogs = { ...(nextConsoleLogs[target] ?? {}) };
+
+  if (nextTargetLogs[normalizedKey]) {
+    delete nextTargetLogs[normalizedKey];
+  } else {
+    nextTargetLogs[normalizedKey] = true;
+  }
+
+  if (Object.keys(nextTargetLogs).length > 0) {
+    nextConsoleLogs[target] = nextTargetLogs;
+  } else {
+    delete nextConsoleLogs[target];
+  }
+
+  if (
+    Object.keys(nextConsoleLogs.actions ?? {}).length > 0 ||
+    Object.keys(nextConsoleLogs.methods ?? {}).length > 0
+  ) {
+    nextDebug.consoleLogs = nextConsoleLogs;
+  } else {
+    delete nextDebug.consoleLogs;
+  }
+
+  if (Object.keys(nextDebug).length === 0) {
+    return { debug: undefined };
+  }
+  return { debug: nextDebug };
+}
 
 /** 侧栏上下文列表按名称字母序展示（Object.entries 默认为插入顺序） */
 function sortEntriesByKey<T>(entries: readonly [string, T][]): [string, T][] {
@@ -249,6 +295,8 @@ export function PagePanel({
   const currentActionKey = usePageDebugStore((state) => {
     return state.files[debugFileId]?.currentActionKey ?? null;
   });
+  const consoleLogActionMap = schema?.debug?.consoleLogs?.actions ?? EMPTY_CONSOLE_LOGS;
+  const consoleLogMethodMap = schema?.debug?.consoleLogs?.methods ?? EMPTY_CONSOLE_LOGS;
 
   const [addingMethod, setAddingMethod] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
@@ -302,6 +350,40 @@ export function PagePanel({
       toggleBreakpoint(debugFileId, actionKey);
     },
     [debugFileId, toggleBreakpoint],
+  );
+
+  const handleQueryConsoleLog = useCallback(
+    (actionKey: string) => {
+      return Boolean(consoleLogActionMap[actionKey]);
+    },
+    [consoleLogActionMap],
+  );
+
+  const handleToggleConsoleLog = useCallback(
+    (actionKey: string) => {
+      if (!schema || !onPatchSchema) {
+        return;
+      }
+      onPatchSchema(createPageConsoleLogPatch(schema, 'actions', actionKey));
+    },
+    [onPatchSchema, schema],
+  );
+
+  const handleQueryMethodConsoleLog = useCallback(
+    (methodId: string) => {
+      return Boolean(consoleLogMethodMap[methodId]);
+    },
+    [consoleLogMethodMap],
+  );
+
+  const handleToggleMethodConsoleLog = useCallback(
+    (methodId: string) => {
+      if (!schema || !onPatchSchema) {
+        return;
+      }
+      onPatchSchema(createPageConsoleLogPatch(schema, 'methods', methodId));
+    },
+    [onPatchSchema, schema],
   );
 
   if (!schema) {
@@ -693,6 +775,10 @@ export function PagePanel({
                 debugFileId={debugFileId}
                 isBreakpoint={handleQueryBreakpoint}
                 onToggleBreakpoint={handleToggleBreakpoint}
+                isConsoleLogEnabled={handleQueryConsoleLog}
+                onToggleConsoleLog={onPatchSchema ? handleToggleConsoleLog : undefined}
+                isMethodConsoleLogEnabled={handleQueryMethodConsoleLog}
+                onToggleMethodConsoleLog={onPatchSchema ? handleToggleMethodConsoleLog : undefined}
                 currentActionKey={currentActionKey}
                 pluginContext={pluginContext}
               />
@@ -1286,7 +1372,11 @@ function DataGroup({
         )}
       </div>
 
-      {isOpen && <div className="flex flex-col gap-1 border-t border-border-ide px-2.5 py-2.5">{children}</div>}
+      {isOpen && (
+        <div className="flex flex-col gap-1 border-t border-border-ide px-2.5 py-2.5">
+          {children}
+        </div>
+      )}
     </div>
   );
 }

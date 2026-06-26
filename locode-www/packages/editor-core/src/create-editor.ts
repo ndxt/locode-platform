@@ -7,11 +7,17 @@ import { History } from './history';
 import type { EditorEventMap, EditorStateSnapshot } from './types';
 import {
   MemoryFileStorageAdapter,
+  isPageSchemaFileType,
   type FileContent,
   type FileStorageAdapter,
   type FileType,
 } from './adapters/file-storage';
-import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
+import type {
+  RecycleFileTarget,
+  RecycleFileType,
+  SharedFileTreeSyncMode,
+  VirtualFileSystemAdapter,
+} from './adapters/virtual-fs';
 import {
   createWorkbenchTabId,
   isFileTabState,
@@ -58,8 +64,55 @@ function createEmptySchema(): PageSchema {
   return createRootContainerPageSchema({ id: 'page', name: 'page' });
 }
 
+function createDefaultPageFileContent(fileType: FileType, name: string): PageSchema {
+  const schema = createRootContainerPageSchema({ id: 'page', name });
+  if (fileType === 'mobile') {
+    return {
+      ...schema,
+      surface: 'mobile',
+      viewport: {
+        mode: 'fixed',
+        width: 375,
+        height: 667,
+      },
+    };
+  }
+  return schema;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+const RECYCLE_FILE_TYPES = new Set<RecycleFileType>(['page', 'api', 'flow']);
+
+function isRecycleFileType(value: unknown): value is RecycleFileType {
+  return typeof value === 'string' && RECYCLE_FILE_TYPES.has(value as RecycleFileType);
+}
+
+function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget[] {
+  if (!isRecord(args) || !Array.isArray(args.targets)) {
+    throw new Error(`${commandId} expects args: { targets }`);
+  }
+  return args.targets.map((target) => {
+    if (!isRecord(target) || typeof target.id !== 'string' || !isRecycleFileType(target.fileType)) {
+      throw new Error(`${commandId} expects targets: { id, fileType }[]`);
+    }
+    return {
+      id: target.id,
+      fileType: target.fileType,
+    };
+  });
+}
+
+function readSharedFileTreeSyncMode(args: unknown): SharedFileTreeSyncMode {
+  if (!isRecord(args) || typeof args.mode !== 'string') {
+    throw new Error('fs.syncSharedFileTree expects args: { mode }');
+  }
+  if (args.mode !== 'merge' && args.mode !== 'pullManifest' && args.mode !== 'pushLocal') {
+    throw new Error('fs.syncSharedFileTree expects mode: merge | pullManifest | pushLocal');
+  }
+  return args.mode;
 }
 
 function isSchemaNode(value: unknown): boolean {
@@ -98,7 +151,7 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
     }
     return;
   }
-  if (fileType === 'page') {
+  if (isPageSchemaFileType(fileType)) {
     validatePageSchema(content);
     return;
   }
@@ -108,7 +161,13 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
 }
 
 function normalizePageFileContent(fileType: FileType, content: FileContent): FileContent {
-  return fileType === 'page' ? normalizePageSchemaNodeIds(content as PageSchema) : content;
+  if (!isPageSchemaFileType(fileType)) {
+    return content;
+  }
+  const schema = normalizePageSchemaNodeIds(content as PageSchema);
+  return fileType === 'mobile' && schema.surface !== 'mobile'
+    ? { ...schema, surface: 'mobile' }
+    : schema;
 }
 
 function extractSchemaFromArgs(args: unknown): PageSchema {
@@ -309,6 +368,7 @@ function extractWorkbenchOpenArgs(args: unknown): {
   viewId: string;
   label: string;
   activate: boolean;
+  preview: boolean;
   instanceId?: string;
   params?: Record<string, unknown>;
 } {
@@ -334,6 +394,11 @@ function extractWorkbenchOpenArgs(args: unknown): {
       'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }',
     );
   }
+  if (Object.prototype.hasOwnProperty.call(args, 'preview') && typeof args.preview !== 'boolean') {
+    throw new Error(
+      'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, preview?: boolean, instanceId?: string, params?: object }',
+    );
+  }
   if (
     Object.prototype.hasOwnProperty.call(args, 'instanceId') &&
     args.instanceId !== undefined &&
@@ -356,6 +421,7 @@ function extractWorkbenchOpenArgs(args: unknown): {
     viewId: args.viewId.trim(),
     label: typeof args.label === 'string' ? args.label.trim() : args.viewId.trim(),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
+    preview: typeof args.preview === 'boolean' ? args.preview : true,
     ...(typeof args.instanceId === 'string' ? { instanceId: args.instanceId.trim() } : {}),
     ...(isRecord(args.params) ? { params: args.params } : {}),
   };
@@ -1170,7 +1236,7 @@ function registerVFSCommands(
                 ? createDefaultFlowContent(args.name)
                 : fileType === 'menu'
                   ? createDefaultMenuContent(args.name)
-                  : createRootContainerPageSchema({ id: 'page', name: args.name });
+                  : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
@@ -1191,10 +1257,17 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!isRecord(args) || typeof args.name !== 'string') {
-        throw new Error('fs.createDirectory expects args: { name, parentId? }');
+        throw new Error('fs.createDirectory expects args: { name, parentId?, id? }');
       }
       const parentId = typeof args.parentId === 'string' ? args.parentId : null;
-      const node = await vfs.createDirectory(projectId, parentId, args.name);
+      const requestedId =
+        typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
+      const node = await vfs.createDirectory(
+        projectId,
+        parentId,
+        args.name,
+        requestedId ? { id: requestedId } : undefined,
+      );
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);
       return node;
@@ -1256,9 +1329,15 @@ function registerVFSCommands(
       }
       const oldNode = await vfs.getNode(projectId, args.nodeId);
       const oldName = oldNode?.name ?? '';
+      const oldPath = oldNode?.path;
       const node = await vfs.rename(projectId, args.nodeId, args.newName);
-      eventBus.emit('fs:nodeRenamed', { nodeId: args.nodeId, oldName, newName: args.newName });
-      eventBus.emit('fs:treeChanged', undefined);
+      eventBus.emit('fs:nodeRenamed', {
+        nodeId: args.nodeId,
+        oldName,
+        newName: args.newName,
+        ...(oldPath ? { oldPath } : {}),
+        node,
+      });
       return node;
     },
   });
@@ -1273,12 +1352,45 @@ function registerVFSCommands(
       }
       const oldNode = await vfs.getNode(projectId, args.nodeId);
       const oldParentId = oldNode?.parentId ?? null;
+      const oldPath = oldNode?.path;
       const newParentId = typeof args.newParentId === 'string' ? args.newParentId : null;
       const afterNodeId = 'afterNodeId' in args ? (args.afterNodeId as string | null) : undefined;
       const node = await vfs.move(projectId, args.nodeId, newParentId, afterNodeId);
-      eventBus.emit('fs:nodeMoved', { nodeId: args.nodeId, oldParentId, newParentId });
-      eventBus.emit('fs:treeChanged', undefined);
+      eventBus.emit('fs:nodeMoved', {
+        nodeId: args.nodeId,
+        oldParentId,
+        newParentId,
+        ...(oldPath ? { oldPath } : {}),
+        node,
+      });
       return node;
+    },
+  });
+
+  commands.register({
+    id: 'fs.copy',
+    label: 'Copy Node',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.copy) {
+        throw new Error('VFS copy is not supported');
+      }
+      if (!isRecord(args) || typeof args.nodeId !== 'string') {
+        throw new Error('fs.copy expects args: { nodeId, targetParentId, newName? }');
+      }
+      const targetParentId = typeof args.targetParentId === 'string' ? args.targetParentId : null;
+      const result = await vfs.copy(projectId, args.nodeId, targetParentId, {
+        ...(typeof args.newName === 'string' && args.newName.trim()
+          ? { newName: args.newName.trim() }
+          : {}),
+      });
+      eventBus.emit('fs:nodeCopied', {
+        sourceNodeId: args.nodeId,
+        targetParentId,
+        root: result.root,
+        nodes: result.nodes,
+      });
+      return result;
     },
   });
 
@@ -1290,6 +1402,21 @@ function registerVFSCommands(
       const nodes = await vfs.listTree(projectId);
       eventBus.emit('fs:treeChanged', undefined);
       return nodes;
+    },
+  });
+
+  commands.register({
+    id: 'fs.syncSharedFileTree',
+    label: 'Sync Shared File Tree',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.syncSharedFileTree) {
+        throw new Error('VFS shared file tree sync is not supported');
+      }
+      const mode = readSharedFileTreeSyncMode(args);
+      const result = await vfs.syncSharedFileTree(projectId, mode);
+      eventBus.emit('fs:treeChanged', undefined);
+      return result;
     },
   });
 
@@ -1318,6 +1445,59 @@ function registerVFSCommands(
         throw new Error('fs.writeFile expects args: { fileId, content }');
       }
       await vfs.writeFile(projectId, args.fileId, args.content);
+    },
+  });
+
+  commands.register({
+    id: 'fs.listRecycleFiles',
+    label: 'List Recycle Files',
+    recordHistory: false,
+    async execute() {
+      return vfs.listRecycleFiles ? vfs.listRecycleFiles(projectId) : [];
+    },
+  });
+
+  commands.register({
+    id: 'fs.restoreRecycleFiles',
+    label: 'Restore Recycle Files',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.restoreRecycleFiles) {
+        throw new Error('VFS recycle bin is not supported');
+      }
+      const targets = readRecycleTargets(args, 'fs.restoreRecycleFiles');
+      await vfs.restoreRecycleFiles(projectId, targets);
+      eventBus.emit('fs:recycleChanged', undefined);
+      eventBus.emit('fs:treeChanged', undefined);
+    },
+  });
+
+  commands.register({
+    id: 'fs.deleteRecycleFiles',
+    label: 'Delete Recycle Files',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.deleteRecycleFiles) {
+        throw new Error('VFS recycle bin is not supported');
+      }
+      const targets = readRecycleTargets(args, 'fs.deleteRecycleFiles');
+      await vfs.deleteRecycleFiles(projectId, targets);
+      eventBus.emit('fs:recycleChanged', undefined);
+      eventBus.emit('fs:treeChanged', undefined);
+    },
+  });
+
+  commands.register({
+    id: 'fs.clearRecycleBin',
+    label: 'Clear Recycle Bin',
+    recordHistory: false,
+    async execute() {
+      if (!vfs.clearRecycleBin) {
+        throw new Error('VFS recycle bin is not supported');
+      }
+      await vfs.clearRecycleBin(projectId);
+      eventBus.emit('fs:recycleChanged', undefined);
+      eventBus.emit('fs:treeChanged', undefined);
     },
   });
 
@@ -1483,7 +1663,8 @@ function registerTabCommands(
     label: 'Open Workbench View',
     recordHistory: false,
     async execute(currentState, args) {
-      const { viewId, label, activate, instanceId, params } = extractWorkbenchOpenArgs(args);
+      const { viewId, label, activate, preview, instanceId, params } =
+        extractWorkbenchOpenArgs(args);
       const tabId = createWorkbenchTabId(viewId, instanceId);
       const existingTab = tabManager.getTab(tabId);
 
@@ -1494,7 +1675,7 @@ function registerTabCommands(
         }
       }
 
-      tabManager.openWorkbenchTab(
+      const openResult = tabManager.openWorkbenchTab(
         viewId,
         {
           fileName: label,
@@ -1502,9 +1683,12 @@ function registerTabCommands(
           ...(instanceId ? { instanceId } : {}),
           ...(params ? { params } : {}),
         },
-        { activate },
+        { activate, preview },
       );
 
+      if (openResult.replacedFileId) {
+        eventBus.emit('tab:closed', { fileId: openResult.replacedFileId });
+      }
       if (!existingTab) {
         eventBus.emit('tab:opened', { fileId: tabId });
       }
@@ -1694,17 +1878,19 @@ function registerTabCommands(
       const fileId = extractOptionalTabFileIdFromArgs(args, tabManager.getActiveTabId());
       if (!fileId) return { pinned: false };
       const existingTab = tabManager.getTab(fileId);
-      if (!existingTab || !isFileTabState(existingTab)) return { pinned: false };
+      if (!existingTab || !existingTab.isPreview) return { pinned: false };
       tabManager.pinTab(fileId);
       eventBus.emit('tab:stateChanged', {
         fileId,
         isDirty: existingTab.isDirty,
         isPreview: false,
-        ...(existingTab.isGenerating !== undefined
+        ...(isFileTabState(existingTab) && existingTab.isGenerating !== undefined
           ? { isGenerating: existingTab.isGenerating }
           : {}),
-        ...(existingTab.readOnlyReason ? { readOnlyReason: existingTab.readOnlyReason } : {}),
-        ...(existingTab.generationUpdatedAt !== undefined
+        ...(isFileTabState(existingTab) && existingTab.readOnlyReason
+          ? { readOnlyReason: existingTab.readOnlyReason }
+          : {}),
+        ...(isFileTabState(existingTab) && existingTab.generationUpdatedAt !== undefined
           ? { generationUpdatedAt: existingTab.generationUpdatedAt }
           : {}),
       });

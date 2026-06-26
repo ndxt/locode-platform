@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createLocodeGatewayDownloader,
   createLocodeGatewayExecutor,
   mergeLocodePageDraftToSchema,
   loadLocodeRuntimeApplication,
@@ -184,23 +185,34 @@ describe('locode runtime page loader', () => {
     ]);
   });
 
-  it('loads page draft through the locode client', async () => {
+  it('loads published page definition through the locode client', async () => {
     const request = vi.fn().mockResolvedValue({
-      pageId: 'page-3',
-      pageName: '页面三',
-      pageDefinition: {
+      page: {
+        id: 'page-3',
+        name: '页面三',
         body: [],
       },
     });
 
     const schema = await loadLocodeRuntimePage('page-3', createClient(request));
 
-    expect(request).toHaveBeenCalledWith('/page/info/draft/page-3');
+    expect(request).toHaveBeenCalledWith('/page/info/definition/page-3');
+    expect(request).not.toHaveBeenCalledWith('/page/info/draft/page-3');
     expect(schema).toMatchObject({
       id: 'page-3',
       name: '页面三',
       body: [],
     });
+  });
+
+  it('throws a Chinese runtime error when published page definition is empty', async () => {
+    const request = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      loadLocodeRuntimePageDetail('missing-page', createClient(request)),
+    ).rejects.toThrow('页面定义不存在或尚未发布');
+
+    expect(request).toHaveBeenCalledWith('/page/info/definition/missing-page');
   });
 
   it('loads page detail with applicationId and topUnit metadata', async () => {
@@ -216,7 +228,7 @@ describe('locode runtime page loader', () => {
 
     const detail = await loadLocodeRuntimePageDetail('page-detail', createClient(request));
 
-    expect(request).toHaveBeenCalledWith('/page/info/draft/page-detail');
+    expect(request).toHaveBeenCalledWith('/page/info/definition/page-detail');
     expect(detail).toMatchObject({
       pageId: 'page-detail',
       pageName: '详情页面',
@@ -227,6 +239,30 @@ describe('locode runtime page loader', () => {
         name: '详情页面',
         body: [],
       },
+    });
+  });
+
+  it('preserves mobile page surface metadata from runtime page detail', async () => {
+    const request = vi.fn().mockResolvedValue({
+      page: {
+        id: 'mobile-detail',
+        name: '移动页面',
+        surface: 'mobile',
+        viewport: { mode: 'content', widthMode: 'fixed', width: 375 },
+        body: [{ component: 'Button', children: '提交' }],
+      },
+    });
+
+    const detail = await loadLocodeRuntimePageDetail('mobile-detail', createClient(request));
+
+    expect(request).toHaveBeenCalledWith('/page/info/definition/mobile-detail');
+    expect(detail.surface).toBe('mobile');
+    expect(detail.schema).toMatchObject({
+      id: 'mobile-detail',
+      name: '移动页面',
+      surface: 'mobile',
+      viewport: { mode: 'content', widthMode: 'fixed', width: 375 },
+      body: [{ component: 'Button', children: '提交' }],
     });
   });
 
@@ -363,6 +399,69 @@ describe('locode runtime page loader', () => {
     expect(request).toHaveBeenNthCalledWith(2, '/dde/run/gateway-delete', {
       method: 'DELETE',
       query: { id: '1' },
+    });
+  });
+
+  it('downloads runtime gateway file responses through locode run endpoint', async () => {
+    const createObjectUrl = vi.fn().mockResolvedValue('blob:gateway-export');
+    const downloadGateway = createLocodeGatewayDownloader({
+      createObjectUrl,
+    } as unknown as RuntimeClient);
+
+    const result = await downloadGateway('gateway-export', {
+      method: 'GET',
+      path: '',
+      query: { blankCertType: '1' },
+      params: {},
+      body: undefined,
+      headers: {},
+      filename: '空白证使用情况统计.xlsx',
+    });
+
+    expect(createObjectUrl).toHaveBeenCalledWith('/dde/run/gateway-export', {
+      method: 'GET',
+      query: { blankCertType: '1' },
+    });
+    expect(result).toEqual({
+      url: 'blob:gateway-export',
+      filename: '空白证使用情况统计.xlsx',
+      status: 200,
+    });
+  });
+
+  it('forwards POST and PUT bodies for runtime gateway file downloads', async () => {
+    const createObjectUrl = vi.fn().mockResolvedValue('blob:gateway-export');
+    const downloadGateway = createLocodeGatewayDownloader({
+      createObjectUrl,
+    } as unknown as RuntimeClient);
+
+    await downloadGateway('gateway-export-post', {
+      method: 'POST',
+      path: '',
+      query: { preview: '0' },
+      params: {},
+      body: { startDate: '2026-06-01', blankCertType: '1' },
+      headers: {},
+      filename: '导出结果.xlsx',
+    });
+    await downloadGateway('gateway-export-put', {
+      method: 'PUT',
+      path: '',
+      query: { id: 'A001' },
+      params: {},
+      body: { status: 'ready' },
+      headers: {},
+    });
+
+    expect(createObjectUrl).toHaveBeenNthCalledWith(1, '/dde/run/gateway-export-post', {
+      method: 'POST',
+      query: { preview: '0' },
+      body: { startDate: '2026-06-01', blankCertType: '1' },
+    });
+    expect(createObjectUrl).toHaveBeenNthCalledWith(2, '/dde/run/gateway-export-put', {
+      method: 'PUT',
+      query: { id: 'A001' },
+      body: { status: 'ready' },
     });
   });
 });

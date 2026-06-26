@@ -130,7 +130,7 @@ export class DiagnosticScheduler {
       invalidateGatewaySchema(fileId);
       return this.getPagesReferencingGateway(fileId);
     }
-    if (fileType === 'page') {
+    if (fileType === 'page' || fileType === 'mobile') {
       return [fileId];
     }
     return [];
@@ -205,7 +205,7 @@ export function extractPageGatewayDependencies(schema: PageSchema): string[] {
   for (const method of Object.values(schema.methods ?? {})) {
     collect(method.body);
   }
-  for (const lifecycleName of ['onLoad', 'onMount', 'onUnmount'] as const) {
+  for (const lifecycleName of ['onLoad', 'onMount', 'onShow', 'onUnmount'] as const) {
     if (schema.lifecycleMeta?.[lifecycleName]?.enabled === false) {
       continue;
     }

@@ -14,6 +14,7 @@ export function Console({
   activeFile,
   debugFocusTick = 0,
   problemFocusTick = 0,
+  resourceCommandExecutor,
 }: {
   activeFile?: {
     fileId: string;
@@ -22,6 +23,7 @@ export function Console({
   };
   debugFocusTick?: number;
   problemFocusTick?: number;
+  resourceCommandExecutor?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
 }) {
   const [activeTab, setActiveTab] = useState<ConsoleTabId>('problems');
   const { lastResult, isRunning } = useExecutionStore();
@@ -105,7 +107,7 @@ export function Console({
             hasActiveFile={Boolean(activeFile?.fileId)}
           />
         ) : activeTab === 'resources' ? (
-          <ResourcePanel />
+          <ResourcePanel resourceCommandExecutor={resourceCommandExecutor} />
         ) : activeTab === 'output' ? (
           <ApiLogsPanel />
         ) : activeTab === 'debug' ? (

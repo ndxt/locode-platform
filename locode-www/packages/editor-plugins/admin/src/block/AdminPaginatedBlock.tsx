@@ -1,0 +1,32 @@
+import type { TablePaginationConfig } from 'antd';
+import { useMemo, type ReactNode } from 'react';
+import type { AdminPaginatedBlockProps } from '../types';
+
+const DEFAULT_PAGE_SIZE_OPTIONS = ['10', '20', '50'];
+
+export function AdminPaginatedBlock({
+  paginationState,
+  total,
+  onPageChange,
+  children,
+}: AdminPaginatedBlockProps) {
+  const pagination = useMemo<TablePaginationConfig>(
+    () => ({
+      current: paginationState.current,
+      pageSize: paginationState.pageSize ?? 20,
+      total,
+      showSizeChanger: true,
+      pageSizeOptions: DEFAULT_PAGE_SIZE_OPTIONS,
+      showTotal: (count, range) => `${range[0]}-${range[1]} / 共${count}条`,
+      onChange: (current, pageSize) => {
+        onPageChange({
+          current,
+          pageSize,
+        });
+      },
+    }),
+    [onPageChange, paginationState.current, paginationState.pageSize, total],
+  );
+
+  return <div className="admin-paginated-block">{children(pagination)}</div>;
+}

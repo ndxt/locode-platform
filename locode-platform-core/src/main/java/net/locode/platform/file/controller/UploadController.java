@@ -79,7 +79,7 @@ public class UploadController extends BaseController {
         String fileMd5 = request.getParameter("fileMd5");
         if (StringUtils.isNotBlank(fileMd5)) {
             FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileMd5);
-            return fileStore.checkFile(storeInfo);
+            return storeInfo != null && fileStore.checkFile(storeInfo);
         }
         String fileId = request.getParameter("fileId");
         if (StringUtils.isNotBlank(fileId)) {
@@ -125,6 +125,11 @@ public class UploadController extends BaseController {
     }
 
     private void checkUserUploadFilePower(FileLibraryInfo libraryInfo, FileInfo fileInfo, UserInfo userInfo){
+        // 检查租户文件空间是否充足，不足则抛出异常
+        if (!fileManager.checkTenantFileSpace(fileInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.tenant_file_space_not_enough", fileInfo.getTopUnit()));
+        }
         // 保存文件信息，返回文件信息
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
@@ -229,7 +234,7 @@ public class UploadController extends BaseController {
         }
 
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-        if(storeInfo != null) { // 文件已存在
+        if(storeInfo != null && fileStore.checkFile(storeInfo)) { // 文件已存在
             fileManager.saveFileInfo(fileInfo);
             fileManager.increaseFileStoreReference(storeInfo);
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
@@ -311,7 +316,7 @@ public class UploadController extends BaseController {
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
         fileManager.saveFileInfo(fileInfo);
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-        if(storeInfo != null) { // 文件已存在
+        if(storeInfo != null && fileStore.checkFile(storeInfo)) { // 文件已存在
             fileManager.increaseFileStoreReference(storeInfo);
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),

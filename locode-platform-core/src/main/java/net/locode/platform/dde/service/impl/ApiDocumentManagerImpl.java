@@ -25,6 +25,9 @@ public class ApiDocumentManagerImpl implements ApiDocumentManager {
     @Autowired
     private OptApiDraftDao optApiDraftDao;
 
+    @Autowired
+    private OptApiInfoCache optApiInfoCache;
+
     @Override
     public void updateApiDocument(String optApiId, JSONObject requestParams, Object fakeData) {
         if (StringUtils.isBlank(optApiId)) {
@@ -34,6 +37,8 @@ public class ApiDocumentManagerImpl implements ApiDocumentManager {
         String fakeDataStr = normalizeFakeData(fakeData);
         optApiInfoDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
         optApiDraftDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
+        // updateApiDocument 改 fakeData/EXT_PROPS 但不更新 publish_time，需主动失效缓存
+        optApiInfoCache.evict(optApiId);
     }
 
     @Override

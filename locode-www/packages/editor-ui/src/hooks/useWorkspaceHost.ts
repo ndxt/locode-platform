@@ -9,8 +9,10 @@ import {
   type SetStateAction,
 } from 'react';
 import {
+  isPageSchemaFileType,
   type FileType,
   type EditorStateSnapshot,
+  type FSNodeMetadata,
   type FSTreeNode,
   exportPageApiProjectZip,
   buildFSTree,
@@ -20,12 +22,20 @@ import {
   type TabManagerSnapshot,
   cloneSchema,
   hasSchemaContent,
+  type RecycleFileMetadata,
+  type RecycleFileTarget,
+  type SharedFileTreeInspectionResult,
+  type SharedFileTreeSyncMode,
+  type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import type { PluginFileOption, PluginFileSystemService } from '@shenbi/editor-plugin-api';
 import { useFileWorkspace } from '@shenbi/editor-plugin-files';
 import type { PageSchema } from '@shenbi/schema';
 import { useTabManager } from './useTabManager';
+
+const FS_TREE_REFRESH_DEBOUNCE_MS = 150;
+const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
 
 function areStringArraysEqual(left: string[], right: string[]): boolean {
   if (left.length !== right.length) {
@@ -36,6 +46,169 @@ function areStringArraysEqual(left: string[], right: string[]): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : 'unknown error';
+}
+
+function getSharedFileTreeSyncModeLabel(mode: SharedFileTreeSyncMode): string {
+  if (mode === 'pullManifest') {
+    return '从 Manifest 同步';
+  }
+  if (mode === 'pushLocal') {
+    return '同步到 Manifest';
+  }
+  return '合并同步';
+}
+
+function formatSharedFileTreeSyncSuccessMessage(
+  mode: SharedFileTreeSyncMode,
+  result: SharedFileTreeSyncResult,
+): string {
+  const label = getSharedFileTreeSyncModeLabel(mode);
+  const changedFileCount = result.changedFileIds.length;
+  const skippedFileCount = result.skippedFileIds.length;
+  if (!result.localChanged && !result.manifestChanged && skippedFileCount === 0) {
+    return `${label}完成：未发现差异`;
+  }
+  const localChangeText = result.localChanged
+    ? changedFileCount > 0
+      ? `本地更新 ${changedFileCount} 项`
+      : '本地已更新'
+    : '本地无变化';
+  const parts = [localChangeText, result.manifestChanged ? 'Manifest 已更新' : 'Manifest 无变化'];
+  if (skippedFileCount > 0) {
+    parts.push(`跳过 ${skippedFileCount} 项`);
+  }
+  return `${label}完成：${parts.join('，')}`;
+}
+
+function isRecycleFileType(value: unknown): value is RecycleFileMetadata['fileType'] {
+  return value === 'page' || value === 'api' || value === 'flow';
+}
+
+function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== 'string' ||
+      typeof item.name !== 'string' ||
+      !isRecycleFileType(item.fileType)
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: item.id,
+        name: item.name,
+        fileType: item.fileType,
+        ...(typeof item.path === 'string' ? { path: item.path } : {}),
+        ...(typeof item.moduleId === 'string' ? { moduleId: item.moduleId } : {}),
+        ...(typeof item.createdAt === 'number' ? { createdAt: item.createdAt } : {}),
+        ...(typeof item.updatedAt === 'number' ? { updatedAt: item.updatedAt } : {}),
+      },
+    ];
+  });
+}
+
+function normalizeTreePath(path: string | undefined): string {
+  if (!path) {
+    return '';
+  }
+  const normalizedPath = path.replace(/\\/g, '/');
+  return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+}
+
+function isAgentRuntimeTreePath(path: string | undefined): boolean {
+  const normalizedPath = normalizeTreePath(path);
+  return (
+    normalizedPath === AGENT_RUNTIME_ROOT_PATH ||
+    normalizedPath.startsWith(`${AGENT_RUNTIME_ROOT_PATH}/`)
+  );
+}
+
+function shouldSuppressFileTreeRefreshForNode(node: { path?: string; name?: string } | undefined) {
+  return Boolean(node && (isAgentRuntimeTreePath(node.path) || node.name === '.agent-runtime'));
+}
+
+function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSNodeMetadata[] {
+  const result: FSNodeMetadata[] = [];
+  nodes.forEach((node, index) => {
+    const metadata: FSNodeMetadata = {
+      id: node.id,
+      name: node.name,
+      type: node.type,
+      ...(node.fileType ? { fileType: node.fileType } : {}),
+      parentId,
+      path: node.path,
+      createdAt: node.updatedAt ?? 0,
+      updatedAt: node.updatedAt ?? 0,
+      sortOrder: index * 1000,
+    };
+    result.push(metadata);
+    if (node.children) {
+      result.push(...flattenFsTree(node.children, node.id));
+    }
+  });
+  return result;
+}
+
+function cloneFsTree(nodes: FSTreeNode[]): FSTreeNode[] {
+  return nodes.map((node) => ({
+    ...node,
+    ...(node.children ? { children: cloneFsTree(node.children) } : {}),
+  }));
+}
+
+function removeNodeFromFsTree(nodes: FSTreeNode[], targetId: string): FSTreeNode[] {
+  let changed = false;
+  const nextNodes: FSTreeNode[] = [];
+  for (const node of nodes) {
+    if (node.id === targetId) {
+      changed = true;
+      continue;
+    }
+    if (node.children) {
+      const nextChildren = removeNodeFromFsTree(node.children, targetId);
+      if (nextChildren !== node.children) {
+        changed = true;
+        nextNodes.push({
+          ...node,
+          children: nextChildren,
+        });
+        continue;
+      }
+    }
+    nextNodes.push(node);
+  }
+  return changed ? nextNodes : nodes;
+}
+
+function replaceNodeInFlatTree(
+  nodes: FSNodeMetadata[],
+  nextNode: FSNodeMetadata,
+  oldPath?: string | undefined,
+): FSNodeMetadata[] {
+  const pathChanged = Boolean(oldPath && oldPath !== nextNode.path);
+  return nodes.map((node) => {
+    if (node.id === nextNode.id) {
+      return {
+        ...node,
+        ...nextNode,
+      };
+    }
+    if (pathChanged && node.path.startsWith(`${oldPath}/`)) {
+      return {
+        ...node,
+        path: `${nextNode.path}${node.path.slice(oldPath!.length)}`,
+      };
+    }
+    return node;
+  });
 }
 
 function findNodeAncestors(
@@ -60,7 +233,7 @@ function findNodeAncestors(
 type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
-const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'api', 'md']);
+const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md']);
 
 function formatMessageTemplate(template: string, values: Record<string, string | number>): string {
   return Object.entries(values).reduce(
@@ -120,7 +293,7 @@ export class WorkspaceHostImportValidationError extends Error {
 export interface WorkspaceHostJsonImportHandlerArgs {
   parsedContent: unknown;
   fileId: string;
-  fileType: Exclude<FileType, 'page'>;
+  fileType: Exclude<FileType, 'page' | 'mobile'>;
 }
 
 export type WorkspaceHostJsonImportHandler = (
@@ -128,7 +301,7 @@ export type WorkspaceHostJsonImportHandler = (
 ) => unknown | Promise<unknown>;
 
 export type WorkspaceHostJsonImportHandlers = Partial<
-  Record<Exclude<FileType, 'page'>, WorkspaceHostJsonImportHandler>
+  Record<Exclude<FileType, 'page' | 'mobile'>, WorkspaceHostJsonImportHandler>
 >;
 
 export interface WorkspaceHostMessages {
@@ -176,6 +349,12 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   | 'getNode'
   | 'getNodeByPath'
 > {
+  listRecycleFiles?: VirtualFileSystemAdapter['listRecycleFiles'];
+  restoreRecycleFiles?: VirtualFileSystemAdapter['restoreRecycleFiles'];
+  deleteRecycleFiles?: VirtualFileSystemAdapter['deleteRecycleFiles'];
+  clearRecycleBin?: VirtualFileSystemAdapter['clearRecycleBin'];
+  syncSharedFileTree?: VirtualFileSystemAdapter['syncSharedFileTree'];
+  inspectSharedFileTree?: VirtualFileSystemAdapter['inspectSharedFileTree'];
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
   executeFile?:
@@ -210,6 +389,10 @@ export interface WorkspaceHostState {
   vfsInitialized: boolean;
   vfsInitializationFailed: boolean;
   fsTree: FSTreeNode[];
+  recycleBinFiles: RecycleFileMetadata[];
+  recycleBinLoading: boolean;
+  recycleBinError?: string | undefined;
+  recycleBinSupported: boolean;
   fileExplorerExpandedIds: string[];
   fileExplorerFocusedId?: string | undefined;
   setFileExplorerExpandedIds: Dispatch<SetStateAction<string[]>>;
@@ -246,9 +429,24 @@ export interface WorkspaceHostState {
   handleOpenFileFromTree: (fileId: string) => void;
   handleCreateFile: (parentId: string | null, name: string, fileType: string) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
-  handleDeleteNode: (nodeId: string) => void;
+  handleDeleteNode: (nodeId: string) => Promise<void>;
+  handleRefreshRecycleBin: () => void;
+  handleRestoreRecycleFiles: (targets: RecycleFileTarget[]) => void;
+  handleDeleteRecycleFiles: (targets: RecycleFileTarget[]) => void;
+  handleClearRecycleBin: () => void;
   handleRenameNode: (nodeId: string, newName: string) => void;
-  handleMoveNode: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
+  handleMoveNode: (
+    nodeId: string,
+    newParentId: string | null,
+    afterNodeId: string | null,
+  ) => Promise<void>;
+  handleCopyNode: (nodeId: string, targetParentId: string | null) => Promise<void>;
+  sharedFileTreeSyncSupported: boolean;
+  sharedFileTreeInspection?: SharedFileTreeInspectionResult | undefined;
+  sharedFileTreeInspectionLoading: boolean;
+  sharedFileTreeInspectionError?: string | undefined;
+  handleInspectSharedFileTree: () => Promise<SharedFileTreeInspectionResult | undefined>;
+  handleSyncSharedFileTree: (mode: SharedFileTreeSyncMode) => Promise<void>;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleExportProjectZip: () => Promise<void>;
   handleImportProjectZip: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
@@ -326,19 +524,55 @@ export function useWorkspaceHost({
   const [vfsInitialized, setVfsInitialized] = useState(false);
   const [vfsInitializationFailed, setVfsInitializationFailed] = useState(false);
   const [fsTree, setFsTree] = useState<FSTreeNode[]>([]);
+  const fsTreeRef = useRef<FSTreeNode[]>([]);
+  const [sharedFileTreeInspection, setSharedFileTreeInspection] = useState<
+    SharedFileTreeInspectionResult | undefined
+  >();
+  const [sharedFileTreeInspectionLoading, setSharedFileTreeInspectionLoading] = useState(false);
+  const [sharedFileTreeInspectionError, setSharedFileTreeInspectionError] = useState<
+    string | undefined
+  >();
+  const [recycleBinFiles, setRecycleBinFiles] = useState<RecycleFileMetadata[]>([]);
+  const [recycleBinLoading, setRecycleBinLoading] = useState(false);
+  const [recycleBinError, setRecycleBinError] = useState<string | undefined>();
   const [fileExplorerExpandedIds, setFileExplorerExpandedIds] = useState<string[]>([]);
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
+
+  useEffect(() => {
+    setSharedFileTreeInspection(undefined);
+    setSharedFileTreeInspectionError(undefined);
+    setSharedFileTreeInspectionLoading(false);
+  }, [activeProjectId]);
   const [savingFileIds, setSavingFileIds] = useState<Set<string>>(() => new Set());
   const [rendererContentVersion, setRendererContentVersion] = useState(0);
   const savingFileIdsRef = useRef(savingFileIds);
   savingFileIdsRef.current = savingFileIds;
 
+  const setFsTreeSnapshot = useCallback(
+    (nextOrUpdater: FSTreeNode[] | ((current: FSTreeNode[]) => FSTreeNode[])) => {
+      const next =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(fsTreeRef.current) : nextOrUpdater;
+      fsTreeRef.current = next;
+      setFsTree(next);
+    },
+    [],
+  );
+
+  const removeNodeFromFsTreeSnapshot = useCallback((nodeId: string) => {
+    const next = removeNodeFromFsTree(fsTreeRef.current, nodeId);
+    fsTreeRef.current = next;
+    setFsTree(next);
+  }, []);
+
   useEffect(() => {
     setVfsInitialized(false);
     setVfsInitializationFailed(false);
-    setFsTree([]);
-  }, [activeProjectId]);
+    setFsTreeSnapshot([]);
+    setRecycleBinFiles([]);
+    setRecycleBinLoading(false);
+    setRecycleBinError(undefined);
+  }, [activeProjectId, setFsTreeSnapshot]);
 
   useEffect(() => {
     if (typeof indexedDB === 'undefined') {
@@ -370,20 +604,110 @@ export function useWorkspaceHost({
       });
   }, [activeProjectId, consumePendingMigration, vfs]);
 
+  const recycleBinSupported = Boolean(vfs.listRecycleFiles);
+  const fsTreeRefreshInFlightRef = useRef(false);
+  const fsTreeRefreshQueuedRef = useRef(false);
+  const fsTreeRefreshGenerationRef = useRef(0);
+  const fsTreeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const refreshFsTree = useCallback(() => {
     if (!vfsInitialized) {
       return;
     }
-    void vfs.listTree(activeProjectId).then((nodes) => {
-      setFsTree(buildFSTree(nodes));
-    });
-  }, [activeProjectId, vfs, vfsInitialized]);
+
+    const clearScheduledRefresh = () => {
+      if (fsTreeRefreshTimerRef.current !== null) {
+        clearTimeout(fsTreeRefreshTimerRef.current);
+        fsTreeRefreshTimerRef.current = null;
+      }
+    };
+
+    if (fsTreeRefreshInFlightRef.current) {
+      fsTreeRefreshQueuedRef.current = true;
+      return;
+    }
+
+    const runRefresh = (generation: number) => {
+      fsTreeRefreshInFlightRef.current = true;
+      void vfs
+        .listTree(activeProjectId)
+        .then((nodes) => {
+          if (fsTreeRefreshGenerationRef.current === generation) {
+            setFsTreeSnapshot(
+              buildFSTree(nodes.filter((node) => !shouldSuppressFileTreeRefreshForNode(node))),
+            );
+          }
+        })
+        .finally(() => {
+          if (fsTreeRefreshGenerationRef.current !== generation) {
+            return;
+          }
+          if (fsTreeRefreshQueuedRef.current) {
+            fsTreeRefreshQueuedRef.current = false;
+            runRefresh(generation);
+            return;
+          }
+          fsTreeRefreshInFlightRef.current = false;
+        });
+    };
+
+    clearScheduledRefresh();
+    const generation = fsTreeRefreshGenerationRef.current;
+    fsTreeRefreshTimerRef.current = setTimeout(() => {
+      fsTreeRefreshTimerRef.current = null;
+      if (fsTreeRefreshGenerationRef.current !== generation) {
+        return;
+      }
+      if (fsTreeRefreshInFlightRef.current) {
+        fsTreeRefreshQueuedRef.current = true;
+        return;
+      }
+      runRefresh(generation);
+    }, FS_TREE_REFRESH_DEBOUNCE_MS);
+  }, [activeProjectId, setFsTreeSnapshot, vfs, vfsInitialized]);
+
+  useEffect(() => {
+    fsTreeRefreshGenerationRef.current += 1;
+    fsTreeRefreshInFlightRef.current = false;
+    fsTreeRefreshQueuedRef.current = false;
+    if (fsTreeRefreshTimerRef.current !== null) {
+      clearTimeout(fsTreeRefreshTimerRef.current);
+      fsTreeRefreshTimerRef.current = null;
+    }
+    return () => {
+      if (fsTreeRefreshTimerRef.current !== null) {
+        clearTimeout(fsTreeRefreshTimerRef.current);
+        fsTreeRefreshTimerRef.current = null;
+      }
+    };
+  }, [activeProjectId, vfs]);
+
+  const refreshRecycleBin = useCallback(() => {
+    if (!vfsInitialized || !recycleBinSupported) {
+      return;
+    }
+    setRecycleBinLoading(true);
+    setRecycleBinError(undefined);
+    void fileEditor.commands
+      .execute('fs.listRecycleFiles')
+      .then((files) => {
+        setRecycleBinFiles(normalizeRecycleFiles(files));
+      })
+      .catch((error) => {
+        setRecycleBinFiles([]);
+        setRecycleBinError(getErrorMessage(error));
+      })
+      .finally(() => {
+        setRecycleBinLoading(false);
+      });
+  }, [fileEditor.commands, recycleBinSupported, vfsInitialized]);
 
   useEffect(() => {
     if (vfsInitialized && appMode === 'shell') {
       refreshFsTree();
+      refreshRecycleBin();
     }
-  }, [appMode, refreshFsTree, vfsInitialized]);
+  }, [appMode, refreshFsTree, refreshRecycleBin, vfsInitialized]);
 
   useEffect(() => {
     if (appMode !== 'shell') {
@@ -391,9 +715,57 @@ export function useWorkspaceHost({
     }
     const unsubscribe = fileEditor.eventBus?.on?.('fs:treeChanged', () => {
       refreshFsTree();
+      refreshRecycleBin();
     });
     return unsubscribe;
-  }, [appMode, fileEditor.eventBus, refreshFsTree]);
+  }, [appMode, fileEditor.eventBus, refreshFsTree, refreshRecycleBin]);
+
+  useEffect(() => {
+    if (appMode !== 'shell') {
+      return;
+    }
+    const unsubscribeRenamed = fileEditor.eventBus?.on?.(
+      'fs:nodeRenamed',
+      ({ node, oldPath }: { node: FSNodeMetadata; oldPath?: string | undefined }) => {
+        if (shouldSuppressFileTreeRefreshForNode(node)) {
+          return;
+        }
+        setFsTreeSnapshot((current) =>
+          buildFSTree(replaceNodeInFlatTree(flattenFsTree(current), node, oldPath)),
+        );
+      },
+    );
+    const unsubscribeMoved = fileEditor.eventBus?.on?.(
+      'fs:nodeMoved',
+      ({ node, oldPath }: { node: FSNodeMetadata; oldPath?: string | undefined }) => {
+        if (shouldSuppressFileTreeRefreshForNode(node)) {
+          return;
+        }
+        setFsTreeSnapshot((current) =>
+          buildFSTree(replaceNodeInFlatTree(flattenFsTree(current), node, oldPath)),
+        );
+      },
+    );
+    const unsubscribeCopied = fileEditor.eventBus?.on?.(
+      'fs:nodeCopied',
+      ({ nodes }: { nodes: FSNodeMetadata[] }) => {
+        const visibleCopiedNodes = nodes.filter(
+          (node) => !shouldSuppressFileTreeRefreshForNode(node),
+        );
+        if (visibleCopiedNodes.length === 0) {
+          return;
+        }
+        setFsTreeSnapshot((current) =>
+          buildFSTree([...flattenFsTree(current), ...visibleCopiedNodes]),
+        );
+      },
+    );
+    return () => {
+      unsubscribeRenamed?.();
+      unsubscribeMoved?.();
+      unsubscribeCopied?.();
+    };
+  }, [appMode, fileEditor.eventBus, setFsTreeSnapshot]);
 
   useEffect(() => {
     const unsubscribe = fileEditor.eventBus?.on?.(
@@ -544,6 +916,18 @@ export function useWorkspaceHost({
     return true;
   }, []);
 
+  const executeFileTreeMutationCommand = useCallback(
+    async (commandId: string, payload?: unknown): Promise<void> => {
+      try {
+        await fileEditor.commands.execute(commandId, payload);
+      } catch (error) {
+        notificationsRef.current.error(getErrorMessage(error));
+        throw error;
+      }
+    },
+    [fileEditor.commands],
+  );
+
   const ensureCurrentShellTab = useCallback(async () => {
     if (appMode !== 'shell' || !vfsInitialized) {
       return undefined;
@@ -598,12 +982,13 @@ export function useWorkspaceHost({
       return undefined;
     }
     return {
+      listTree: async () => cloneFsTree(fsTreeRef.current),
       createFile: async (
         name: string,
         fileType: string,
         content: Record<string, unknown>,
         parentId?: string,
-        options?: { id?: string | undefined },
+        options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
       ) => {
         const node = await vfs.createFile(
           activeProjectId,
@@ -613,7 +998,15 @@ export function useWorkspaceHost({
           content,
           options?.id ? { id: options.id } : undefined,
         );
-        refreshFsTree();
+        if (
+          !options?.suppressFileTreeRefresh &&
+          !shouldSuppressFileTreeRefreshForNode({
+            name: node.name,
+            path: node.path,
+          })
+        ) {
+          refreshFsTree();
+        }
         return node.id;
       },
       readFile: async (fileId: string) => {
@@ -628,9 +1021,55 @@ export function useWorkspaceHost({
           force: true,
         });
       },
-      deleteFile: async (fileId: string) => {
+      deleteFile: async (
+        fileId: string,
+        options?: { suppressFileTreeRefresh?: boolean | undefined },
+      ) => {
+        const node = await vfs.getNode(activeProjectId, fileId).catch(() => undefined);
         await vfs.deleteFile(activeProjectId, fileId);
-        refreshFsTree();
+        const shouldRefreshVisibleTree =
+          !options?.suppressFileTreeRefresh &&
+          !shouldSuppressFileTreeRefreshForNode(
+            node
+              ? {
+                  name: node.name,
+                  path: node.path,
+                }
+              : undefined,
+          );
+        if (shouldRefreshVisibleTree) {
+          removeNodeFromFsTreeSnapshot(fileId);
+          refreshFsTree();
+          refreshRecycleBin();
+        }
+      },
+      renameNode: async (nodeId: string, newName: string) => {
+        await fileEditor.commands.execute('fs.rename', { nodeId, newName });
+      },
+      moveNode: async (
+        nodeId: string,
+        targetParentId: string | null,
+        afterNodeId?: string | null,
+      ) => {
+        await fileEditor.commands.execute('fs.move', {
+          nodeId,
+          newParentId: targetParentId,
+          ...(afterNodeId !== undefined ? { afterNodeId } : {}),
+        });
+      },
+      copyNode: async (
+        nodeId: string,
+        targetParentId: string | null,
+        options?: { newName?: string | undefined },
+      ) => {
+        const result = await fileEditor.commands.execute('fs.copy', {
+          nodeId,
+          targetParentId,
+          ...(options?.newName ? { newName: options.newName } : {}),
+        });
+        return isRecord(result) && isRecord(result.root) && typeof result.root.id === 'string'
+          ? result.root.id
+          : '';
       },
       ...(vfs.executeFile
         ? {
@@ -680,13 +1119,19 @@ export function useWorkspaceHost({
             }
           }
         };
-        if (fsTree) {
-          traverse(fsTree);
-        }
+        traverse(fsTreeRef.current);
         return options;
       },
     };
-  }, [activeProjectId, fileEditor.commands, refreshFsTree, vfs, vfsInitialized, fsTree]);
+  }, [
+    activeProjectId,
+    fileEditor.commands,
+    refreshFsTree,
+    refreshRecycleBin,
+    removeNodeFromFsTreeSnapshot,
+    vfs,
+    vfsInitialized,
+  ]);
 
   const handleActivateTab = useCallback(
     (fileId: string) => {
@@ -821,11 +1266,63 @@ export function useWorkspaceHost({
   );
 
   const handleDeleteNode = useCallback(
-    (nodeId: string) => {
-      void fileEditor.commands.execute('fs.deleteNode', { nodeId });
+    async (nodeId: string): Promise<void> => {
+      await executeFileTreeMutationCommand('fs.deleteNode', { nodeId });
     },
-    [fileEditor.commands],
+    [executeFileTreeMutationCommand],
   );
+
+  const handleRefreshRecycleBin = useCallback(() => {
+    refreshRecycleBin();
+  }, [refreshRecycleBin]);
+
+  const handleRestoreRecycleFiles = useCallback(
+    (targets: RecycleFileTarget[]) => {
+      if (targets.length === 0) {
+        return;
+      }
+      void fileEditor.commands
+        .execute('fs.restoreRecycleFiles', { targets })
+        .then(() => {
+          refreshFsTree();
+          refreshRecycleBin();
+        })
+        .catch((error) => {
+          notificationsRef.current.error(getErrorMessage(error));
+        });
+    },
+    [fileEditor.commands, refreshFsTree, refreshRecycleBin],
+  );
+
+  const handleDeleteRecycleFiles = useCallback(
+    (targets: RecycleFileTarget[]) => {
+      if (targets.length === 0) {
+        return;
+      }
+      void fileEditor.commands
+        .execute('fs.deleteRecycleFiles', { targets })
+        .then(() => {
+          refreshFsTree();
+          refreshRecycleBin();
+        })
+        .catch((error) => {
+          notificationsRef.current.error(getErrorMessage(error));
+        });
+    },
+    [fileEditor.commands, refreshFsTree, refreshRecycleBin],
+  );
+
+  const handleClearRecycleBin = useCallback(() => {
+    void fileEditor.commands
+      .execute('fs.clearRecycleBin')
+      .then(() => {
+        refreshFsTree();
+        refreshRecycleBin();
+      })
+      .catch((error) => {
+        notificationsRef.current.error(getErrorMessage(error));
+      });
+  }, [fileEditor.commands, refreshFsTree, refreshRecycleBin]);
 
   const handleRenameNode = useCallback(
     (nodeId: string, newName: string) => {
@@ -835,10 +1332,69 @@ export function useWorkspaceHost({
   );
 
   const handleMoveNode = useCallback(
-    (nodeId: string, newParentId: string | null, afterNodeId: string | null) => {
-      void fileEditor.commands.execute('fs.move', { nodeId, newParentId, afterNodeId });
+    async (
+      nodeId: string,
+      newParentId: string | null,
+      afterNodeId: string | null,
+    ): Promise<void> => {
+      await executeFileTreeMutationCommand('fs.move', { nodeId, newParentId, afterNodeId });
     },
-    [fileEditor.commands],
+    [executeFileTreeMutationCommand],
+  );
+
+  const handleCopyNode = useCallback(
+    async (nodeId: string, targetParentId: string | null): Promise<void> => {
+      await executeFileTreeMutationCommand('fs.copy', { nodeId, targetParentId });
+    },
+    [executeFileTreeMutationCommand],
+  );
+
+  const sharedFileTreeSyncSupported = Boolean(vfsInitialized && vfs.syncSharedFileTree);
+
+  const handleInspectSharedFileTree = useCallback(async (): Promise<
+    SharedFileTreeInspectionResult | undefined
+  > => {
+    if (!vfsInitialized || !vfs.inspectSharedFileTree) {
+      return undefined;
+    }
+    setSharedFileTreeInspectionLoading(true);
+    setSharedFileTreeInspectionError(undefined);
+    try {
+      const inspection = await vfs.inspectSharedFileTree(activeProjectId);
+      setSharedFileTreeInspection(inspection);
+      return inspection;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setSharedFileTreeInspectionError(message);
+      throw error;
+    } finally {
+      setSharedFileTreeInspectionLoading(false);
+    }
+  }, [activeProjectId, vfs, vfsInitialized]);
+
+  const handleSyncSharedFileTree = useCallback(
+    async (mode: SharedFileTreeSyncMode): Promise<void> => {
+      if (!vfs.syncSharedFileTree) {
+        const error = new Error('VFS shared file tree sync is not supported');
+        notificationsRef.current.error(getErrorMessage(error));
+        throw error;
+      }
+      try {
+        const result = (await fileEditor.commands.execute('fs.syncSharedFileTree', {
+          mode,
+        })) as SharedFileTreeSyncResult;
+        refreshFsTree();
+        refreshRecycleBin();
+        if (vfs.inspectSharedFileTree) {
+          void handleInspectSharedFileTree().catch(() => undefined);
+        }
+        notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
+      } catch (error) {
+        notificationsRef.current.error(`Manifest 同步失败: ${getErrorMessage(error)}`);
+        throw error;
+      }
+    },
+    [fileEditor.commands, handleInspectSharedFileTree, refreshFsTree, refreshRecycleBin, vfs],
   );
 
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
@@ -872,7 +1428,7 @@ export function useWorkspaceHost({
         const snap = tabSnapshotRef.current;
         const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
 
-        if (activeTab?.kind === 'file' && activeTab.fileType !== 'page') {
+        if (activeTab?.kind === 'file' && !isPageSchemaFileType(activeTab.fileType)) {
           const importHandler = jsonImportHandlersRef.current?.[activeTab.fileType];
           if (!importHandler) {
             notificationsRef.current.error(messagesRef.current.importInvalidJSON);
@@ -910,7 +1466,7 @@ export function useWorkspaceHost({
         }
 
         const currentFileId =
-          activeTab?.kind === 'file' && activeTab.fileType === 'page'
+          activeTab?.kind === 'file' && isPageSchemaFileType(activeTab.fileType)
             ? activeTab.fileId
             : shellSnapshot.currentFileId;
 
@@ -1135,6 +1691,10 @@ export function useWorkspaceHost({
     vfsInitialized,
     vfsInitializationFailed,
     fsTree,
+    recycleBinFiles,
+    recycleBinLoading,
+    recycleBinError,
+    recycleBinSupported,
     fileExplorerExpandedIds,
     fileExplorerFocusedId,
     setFileExplorerExpandedIds,
@@ -1172,8 +1732,19 @@ export function useWorkspaceHost({
     handleCreateFile,
     handleCreateDirectory,
     handleDeleteNode,
+    handleRefreshRecycleBin,
+    handleRestoreRecycleFiles,
+    handleDeleteRecycleFiles,
+    handleClearRecycleBin,
     handleRenameNode,
     handleMoveNode,
+    handleCopyNode,
+    sharedFileTreeSyncSupported,
+    sharedFileTreeInspection,
+    sharedFileTreeInspectionLoading,
+    sharedFileTreeInspectionError,
+    handleInspectSharedFileTree,
+    handleSyncSharedFileTree,
     handleImportJSONFile,
     handleExportProjectZip,
     handleImportProjectZip,

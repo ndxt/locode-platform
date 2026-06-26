@@ -40,6 +40,7 @@ export interface ContractParam {
 export type ContractPropSetterType =
   | 'text'
   | 'textarea'
+  | 'code'
   | 'json'
   | 'expression'
   | 'typedValue'
@@ -60,6 +61,7 @@ export type ContractTypedValueKind =
   | 'constant'
   | 'template'
   | 'variable'
+  | 'variable-template'
   | 'fileId'
   | 'filePath'
   | 'json-string'
@@ -96,14 +98,25 @@ export interface ContractCommandEnumResult {
   options: ContractCommandEnumOption[];
 }
 
+export interface ContractPropSetterLanguageFrom {
+  field: string;
+  map?: Record<string, string>;
+  fallback?: string;
+}
+
 export interface ContractPropSetterConfig {
   type: ContractPropSetterType;
   layout?: 'stacked' | 'compactList' | 'compactObject';
   placeholder?: string;
   readOnly?: boolean;
+  language?: string;
+  languageFrom?: ContractPropSetterLanguageFrom;
   commandId?: string;
   commandPayload?: Record<string, unknown>;
   valueKinds?: ContractTypedValueKind[];
+  accept?: string;
+  defaultFolderPath?: string;
+  resourceLabel?: string;
   allowCustomVariable?: boolean;
   columns?: ContractPropSetterColumn[];
   rowTemplate?: Record<string, unknown>;
@@ -166,6 +179,7 @@ export interface ContractEnumOption {
   label?: string;
   groupLabel?: string;
   disabled?: boolean;
+  dependsOn?: ContractPropDependsOn;
 }
 
 export type ContractEnumValue = string | number | boolean | ContractEnumOption;

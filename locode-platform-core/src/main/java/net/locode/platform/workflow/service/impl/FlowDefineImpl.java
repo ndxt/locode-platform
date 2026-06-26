@@ -4,14 +4,11 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
-import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
-import jakarta.annotation.PostConstruct;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
@@ -51,13 +48,6 @@ public class FlowDefineImpl implements FlowDefine {
             nodeTagToId = new HashMap<>();
             transTagToId = new HashMap<>();
         }
-    }
-
-    @PostConstruct
-    public void registerDictionary() {
-        CodeRepositoryUtil.registerExtendedCodeRepo(
-            "flowCode", new CachedObject<>(() -> flowInfoDao.listFlowCodeNameMap())
-        );
     }
 
     @Override

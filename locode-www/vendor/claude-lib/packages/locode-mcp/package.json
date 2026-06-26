@@ -1,0 +1,47 @@
+{
+  "name": "@local/claude-code-agent-locode-mcp",
+  "version": "0.1.0",
+  "description": "Shared Locode backend tools and MCP server for Codex agents.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "bin": {
+    "locode-mcp-server": "./bin/locode-mcp-server.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./runtime-tools": {
+      "types": "./dist/runtimeTools.d.ts",
+      "import": "./dist/runtimeTools.js",
+      "default": "./dist/runtimeTools.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    }
+  },
+  "dependencies": {
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@shenbi/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.7.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "type-check": "pnpm run check",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

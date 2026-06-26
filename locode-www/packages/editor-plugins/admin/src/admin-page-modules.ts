@@ -1,7 +1,8 @@
-﻿import type {
+import type {
   AdminHostAction,
   AdminPageCapability,
   AdminPageListColumn,
+  AdminPageModuleConfig,
   AdminPageModule,
   AdminPageQueryField,
   AdminPageTableLayout,
@@ -14,6 +15,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     action: 'list',
     label: '查询',
     description: '通过 IDE 宿主命令读取列表或详情数据',
+  },
+  listAll: {
+    action: 'listAll',
+    label: '全部查询',
+    description: '通过 IDE 宿主命令读取当前租户下的全部列表数据',
   },
   refresh: {
     action: 'refresh',
@@ -39,6 +45,126 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     action: 'delete',
     label: '删除',
     description: '通过宿主命令提交后台资源删除请求',
+  },
+  exactQueryUser: {
+    action: 'exactQueryUser',
+    label: '精确查询用户',
+    description: '通过宿主命令精确查询可邀请用户列表',
+  },
+  changeUserPassword: {
+    action: 'changeUserPassword',
+    label: '重置密码',
+    description: '通过宿主命令重置指定用户密码',
+  },
+  acceptUserApply: {
+    action: 'acceptUserApply',
+    label: '同意申请',
+    description: '通过宿主命令同意用户加入申请',
+  },
+  rejectUserApply: {
+    action: 'rejectUserApply',
+    label: '拒绝申请',
+    description: '通过宿主命令拒绝用户加入申请',
+  },
+  testConnection: {
+    action: 'testConnection',
+    label: '连接测试',
+    description: '通过宿主命令测试资源库连接',
+  },
+  getSoapNamespace: {
+    action: 'getSoapNamespace',
+    label: 'SOAP命名空间',
+    description: '通过宿主命令读取 SOAP 服务命名空间',
+  },
+  previewTableSql: {
+    action: 'previewTableSql',
+    label: '预览发布 SQL',
+    description: '通过宿主命令读取发布表前的 SQL 预览',
+  },
+  queryMetaTables: {
+    action: 'queryMetaTables',
+    label: '读取库表',
+    description: '通过宿主命令读取反向工程可选的数据库表',
+  },
+  reverseSyncDatabase: {
+    action: 'reverseSyncDatabase',
+    label: '反向工程',
+    description: '通过宿主命令执行数据库反向工程同步',
+  },
+  updateTableColumnsFromSql: {
+    action: 'updateTableColumnsFromSql',
+    label: 'SQL导入字段',
+    description: '通过宿主命令根据 SQL 解析并回填表字段草稿',
+  },
+  batchUpdateTableAttrs: {
+    action: 'batchUpdateTableAttrs',
+    label: '批量改表属性',
+    description: '通过宿主命令批量修改表属性',
+  },
+  batchCreateTableColumn: {
+    action: 'batchCreateTableColumn',
+    label: '批量加字段',
+    description: '通过宿主命令批量为表新增字段',
+  },
+  setTableField: {
+    action: 'setTableField',
+    label: '改字段',
+    description: '通过宿主命令修改单个表字段属性',
+  },
+  batchUpdateTableField: {
+    action: 'batchUpdateTableField',
+    label: '批量改字段',
+    description: '通过宿主命令批量修改字段属性',
+  },
+  batchRemoveTableField: {
+    action: 'batchRemoveTableField',
+    label: '批量删字段',
+    description: '通过宿主命令批量删除字段',
+  },
+  getMetaTable: {
+    action: 'getMetaTable',
+    label: '读取物理表',
+    description: '通过宿主命令读取物理表元数据详情',
+  },
+  setMetaTable: {
+    action: 'setMetaTable',
+    label: '更新物理表',
+    description: '通过宿主命令更新物理表元数据',
+  },
+  listTableFields: {
+    action: 'listTableFields',
+    label: '读取字段',
+    description: '通过宿主命令读取表字段列表',
+  },
+  listTableRelations: {
+    action: 'listTableRelations',
+    label: '读取关系',
+    description: '通过宿主命令读取表关联关系列表',
+  },
+  createTableRelation: {
+    action: 'createTableRelation',
+    label: '新增关系',
+    description: '通过宿主命令新增表关联关系',
+  },
+  updateTableRelation: {
+    action: 'updateTableRelation',
+    label: '修改关系',
+    description: '通过宿主命令修改表关联关系',
+  },
+  deleteTableRelation: {
+    action: 'deleteTableRelation',
+    label: '删除关系',
+    description: '通过宿主命令删除表关联关系',
+  },
+  publishTable: {
+    action: 'publishTable',
+    label: '发布表',
+    description: '通过宿主命令发布资源库表',
+  },
+  publishDatabase: {
+    action: 'publishDatabase',
+    label: '批量发布',
+    description: '通过宿主命令批量发布资源库表',
   },
   import: {
     action: 'import',
@@ -75,10 +201,50 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '字典配置',
     description: '通过宿主命令读取应用关联字典',
   },
+  listRoleUsers: {
+    action: 'listRoleUsers',
+    label: '角色用户',
+    description: '通过宿主命令读取角色用户列表',
+  },
+  addRoleUser: {
+    action: 'addRoleUser',
+    label: '新增角色用户',
+    description: '通过宿主命令为角色新增用户',
+  },
+  removeRoleUser: {
+    action: 'removeRoleUser',
+    label: '删除角色用户',
+    description: '通过宿主命令删除角色用户',
+  },
+  listRolePowers: {
+    action: 'listRolePowers',
+    label: '角色权限',
+    description: '通过宿主命令读取角色权限列表',
+  },
+  addRolePower: {
+    action: 'addRolePower',
+    label: '新增角色权限',
+    description: '通过宿主命令为角色新增权限',
+  },
+  removeRolePower: {
+    action: 'removeRolePower',
+    label: '删除角色权限',
+    description: '通过宿主命令删除角色权限',
+  },
+  listPermissionTree: {
+    action: 'listPermissionTree',
+    label: '权限树',
+    description: '通过宿主命令读取业务权限树',
+  },
   listUserOptions: {
     action: 'listUserOptions',
     label: '用户选项',
-    description: '通过宿主命令读取可选用户列表',
+    description: '通过 /sys/user 读取可选用户列表',
+  },
+  listUnitOptions: {
+    action: 'listUnitOptions',
+    label: '机构选项',
+    description: '通过 /list/unit 读取可选机构列表',
   },
   listResourceOptions: {
     action: 'listResourceOptions',
@@ -220,18 +386,95 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '同步明细',
     description: '通过宿主命令读取并生成字典明细',
   },
+  deleteBatch: {
+    action: 'deleteBatch',
+    label: '批量删除',
+    description: '通过宿主命令按日期范围批量删除日志',
+  },
+  listCalendarMonth: {
+    action: 'listCalendarMonth',
+    label: '查询月份',
+    description: '通过宿主命令读取指定月份的日历数据',
+  },
+  getCurrentTenant: {
+    action: 'getCurrentTenant',
+    label: '当前租户',
+    description: '通过宿主命令读取当前租户详情',
+  },
+  listTenantAdmins: {
+    action: 'listTenantAdmins',
+    label: '租户管理员',
+    description: '通过宿主命令读取租户管理员列表',
+  },
+  setTenantAdmin: {
+    action: 'setTenantAdmin',
+    label: '设置管理员',
+    description: '通过宿主命令设置租户管理员',
+  },
+  removeTenantAdmin: {
+    action: 'removeTenantAdmin',
+    label: '移除管理员',
+    description: '通过宿主命令移除租户管理员',
+  },
+  transferTenantOwner: {
+    action: 'transferTenantOwner',
+    label: '转让归属人',
+    description: '通过宿主命令转让租户归属人',
+  },
+  blankOutTenant: {
+    action: 'blankOutTenant',
+    label: '注销租户',
+    description: '通过宿主命令注销当前租户',
+  },
+  configTenantQuota: {
+    action: 'configTenantQuota',
+    label: '资源配额',
+    description: '通过宿主命令设置租户资源配额',
+  },
+  listApplicationOptions: {
+    action: 'listApplicationOptions',
+    label: '应用选项',
+    description: '通过宿主命令读取可选应用列表',
+  },
+  uploadApk: {
+    action: 'uploadApk',
+    label: '上传安装包',
+    description: '通过宿主命令上传 Apk 安装包',
+  },
+  downloadApk: {
+    action: 'downloadApk',
+    label: '下载安装包',
+    description: '通过宿主命令获取安装包下载地址',
+  },
+  listLdapDirectories: {
+    action: 'listLdapDirectories',
+    label: 'LDAP目录',
+    description: '通过宿主命令读取 LDAP 目录列表',
+  },
+  createLdapDirectory: {
+    action: 'createLdapDirectory',
+    label: '新增LDAP目录',
+    description: '通过宿主命令新增 LDAP 目录',
+  },
+  updateLdapDirectory: {
+    action: 'updateLdapDirectory',
+    label: '编辑LDAP目录',
+    description: '通过宿主命令更新 LDAP 目录',
+  },
+  deleteLdapDirectory: {
+    action: 'deleteLdapDirectory',
+    label: '删除LDAP目录',
+    description: '通过宿主命令删除 LDAP 目录',
+  },
+  syncLdapDirectory: {
+    action: 'syncLdapDirectory',
+    label: '同步LDAP目录',
+    description: '通过宿主命令同步 LDAP 目录',
+  },
 };
 
 function textField(key: string, label: string, placeholder: string): AdminPageQueryField {
   return { key, label, type: 'text', placeholder };
-}
-
-function selectField(
-  key: string,
-  label: string,
-  options: AdminPageQueryField['options'],
-): AdminPageQueryField {
-  return { key, label, type: 'select', options };
 }
 
 const DEFAULT_QUERY_FIELDS: AdminPageQueryField[] = [textField('keyword', '关键词', '按名称搜索')];
@@ -272,7 +515,7 @@ const USER_TABLE_COLUMNS: AdminPageListColumn[] = [
 ];
 
 const LOG_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('userName', '操作用户', '按操作用户搜索'),
+  textField('userCode', '操作用户', '按操作用户搜索'),
   textField('optMethod', '操作方法', '按操作方法搜索'),
   textField('moduleId', '操作模块', '按操作模块搜索'),
 ];
@@ -283,7 +526,6 @@ const LOG_TABLE_COLUMNS: AdminPageListColumn[] = [
   { key: 'userName', label: '操作用户', width: 140 },
   { key: 'optMethod', label: '操作方法', width: 220 },
   { key: 'moduleId', label: '操作模块', width: 140 },
-  { key: 'operationInfo', label: '日志内容' },
 ];
 
 const CALENDAR_QUERY_FIELDS: AdminPageQueryField[] = [
@@ -426,16 +668,6 @@ const APPLICATION_BOUNDARY_NOTES = [
   '应用鉴权与后台鉴权在页面模块上显式区分。',
 ];
 
-interface AdminPageModuleConfig {
-  businessDomain: AdminPageModule['businessDomain'];
-  hostNamespace: string;
-  capabilityActions: AdminHostAction[];
-  boundaryNotes: string[];
-  primaryKey?: string | undefined;
-  queryFields?: AdminPageQueryField[] | undefined;
-  columns?: AdminPageListColumn[] | undefined;
-}
-
 function pickCapabilities(actions: AdminHostAction[]): AdminPageCapability[] {
   return actions.map((action) => CAPABILITIES[action]);
 }
@@ -529,7 +761,22 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.unit': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.unit',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'listLdapDirectories',
+      'createLdapDirectory',
+      'updateLdapDirectory',
+      'deleteLdapDirectory',
+      'syncLdapDirectory',
+      'export',
+      'listUnitOptions',
+      'listUserOptions',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'unitCode',
     queryFields: UNIT_QUERY_FIELDS,
@@ -538,7 +785,20 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.user': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.user',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'exactQueryUser',
+      'changeUserPassword',
+      'acceptUserApply',
+      'rejectUserApply',
+      'listUnitOptions',
+      'export',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'userCode',
     queryFields: USER_QUERY_FIELDS,
@@ -547,7 +807,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.log': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.log',
-    capabilityActions: ['list', 'refresh', 'export'],
+    capabilityActions: ['list', 'refresh', 'detail', 'export', 'deleteBatch', 'listUserOptions'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'logId',
     queryFields: LOG_QUERY_FIELDS,
@@ -556,34 +816,50 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.calendar': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.calendar',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
+    capabilityActions: ['listCalendarMonth', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'workDay',
     queryFields: CALENDAR_QUERY_FIELDS,
     columns: CALENDAR_TABLE_COLUMNS,
   },
-  'admin.system.deptUnit': {
+  'admin.dept.unit': {
     businessDomain: 'system',
-    hostNamespace: 'admin.system.deptUnit',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    hostNamespace: 'admin.dept.unit',
+    capabilityActions: ['list', 'refresh', 'detail', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'unitCode',
     queryFields: UNIT_QUERY_FIELDS,
     columns: UNIT_TABLE_COLUMNS,
   },
-  'admin.system.deptUser': {
+  'admin.dept.user': {
     businessDomain: 'system',
-    hostNamespace: 'admin.system.deptUser',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    hostNamespace: 'admin.dept.user',
+    capabilityActions: ['list', 'refresh', 'detail', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
-    primaryKey: 'userUnitId',
+    primaryKey: 'userCode',
     queryFields: USER_QUERY_FIELDS,
     columns: DEPT_USER_TABLE_COLUMNS,
   },
   'admin.application.authorization': {
     businessDomain: 'application',
     hostNamespace: 'admin.application.authorization',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'listRoleUsers',
+      'addRoleUser',
+      'removeRoleUser',
+      'listRolePowers',
+      'addRolePower',
+      'removeRolePower',
+      'listPermissionTree',
+      'listApplicationOptions',
+      'listUserOptions',
+    ],
     boundaryNotes: APPLICATION_BOUNDARY_NOTES,
     primaryKey: 'roleCode',
     queryFields: AUTHORIZATION_QUERY_FIELDS,
@@ -592,7 +868,16 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.application.apk': {
     businessDomain: 'application',
     hostNamespace: 'admin.application.apk',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'create',
+      'update',
+      'delete',
+      'export',
+      'listApplicationOptions',
+      'uploadApk',
+      'downloadApk',
+    ],
     boundaryNotes: APPLICATION_BOUNDARY_NOTES,
     primaryKey: 'id',
     queryFields: APK_QUERY_FIELDS,
@@ -601,7 +886,17 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.tenant.current': {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant.current',
-    capabilityActions: ['list', 'refresh', 'update'],
+    capabilityActions: [
+      'getCurrentTenant',
+      'refresh',
+      'update',
+      'listTenantAdmins',
+      'setTenantAdmin',
+      'removeTenantAdmin',
+      'transferTenantOwner',
+      'blankOutTenant',
+      'listUserOptions',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'topUnit',
     queryFields: TENANT_QUERY_FIELDS,
@@ -610,7 +905,17 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.tenant': {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'export',
+      'listUserOptions',
+      'uploadLogo',
+      'configTenantQuota',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'topUnit',
     queryFields: TENANT_QUERY_FIELDS,
@@ -619,7 +924,35 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.resource.database': {
     businessDomain: 'resource',
     hostNamespace: 'admin.resource.database',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'testConnection',
+      'getSoapNamespace',
+      'previewTableSql',
+      'queryMetaTables',
+      'reverseSyncDatabase',
+      'updateTableColumnsFromSql',
+      'batchUpdateTableAttrs',
+      'batchCreateTableColumn',
+      'setTableField',
+      'batchUpdateTableField',
+      'batchRemoveTableField',
+      'getMetaTable',
+      'setMetaTable',
+      'listTableFields',
+      'listTableRelations',
+      'createTableRelation',
+      'updateTableRelation',
+      'deleteTableRelation',
+      'publishTable',
+      'publishDatabase',
+      'export',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'serviceId',
     queryFields: DATABASE_QUERY_FIELDS,
@@ -650,7 +983,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.resource.validationRule': {
     businessDomain: 'resource',
     hostNamespace: 'admin.resource.validationRule',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
+    capabilityActions: ['list', 'listAll', 'refresh', 'detail', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'ruleId',
     queryFields: RULE_QUERY_FIELDS,
@@ -691,8 +1024,7 @@ export function getAdminPageModule(viewId: unknown): AdminPageModule | undefined
         ? '维护当前账号的个人信息、登录会话和租户关系'
         : '后台管理页面');
   const authorizationScope =
-    navItem?.authorizationScope ??
-    (viewId === 'admin.myApplications' ? 'application' : 'admin');
+    navItem?.authorizationScope ?? (viewId === 'admin.myApplications' ? 'application' : 'admin');
   return {
     viewId: viewId as AdminViewId,
     label,

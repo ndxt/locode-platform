@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLocodeApiProxy } from '../locode-proxy.config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,7 +25,7 @@ type RollupPlugins = NonNullable<
 >;
 type RollupPluginOption = RollupPlugins extends Array<infer Plugin> ? Plugin : never;
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, mode }) => {
   const visualizerPlugins: RollupPlugins =
     command === 'build'
       ? [
@@ -55,17 +56,12 @@ export default defineConfig(({ command }) => {
       port: applicationsPort,
       strictPort: true,
       proxy: {
-        '/apis/locode': {
-          // target: 'http://192.168.133.23:8080',
-          target: 'http://192.168.137.10:8080',
-          changeOrigin: true,
-          rewrite: (proxyPath) => proxyPath.replace(/^\/apis\/locode/, '/apis'),
-        },
-        // '/apis/locode': {
-        //   target: 'https://cloud.centit.com/locode/v2',
-        //   changeOrigin: true,
-        //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
-        // },
+        '/apis/locode': createLocodeApiProxy({
+          appName: 'applications',
+          appRoot: __dirname,
+          command,
+          mode,
+        }),
       },
     },
     appType: 'spa',

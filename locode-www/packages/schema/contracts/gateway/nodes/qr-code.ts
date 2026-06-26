@@ -1,11 +1,12 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   colorProp,
   enumOption,
   enumProp,
   expressionStringProp,
-  fileProp, fontProp,
+  fileProp,
+  fontProp,
   numberProp,
   propEntry,
   textProp,
@@ -14,14 +15,18 @@ import {
 } from '../props';
 
 export const qrCodeProps: ContractProps = [
-  propEntry('data', variableProp('数据集', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
-  })),
+  propEntry(
+    'data',
+    variableProp('数据集', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template', 'variable-template'] }),
+    }),
+  ),
   propEntry(
     'fileType',
     enumProp(
       'single | allInOne | pdf',
-      [ enumOption('single', '单个二维码'),
+      [
+        enumOption('single', '单个二维码'),
         enumOption('allInOne', '多个二维码一个文件'),
         enumOption('pdf', '转pdf文件'),
       ],
@@ -35,9 +40,12 @@ export const qrCodeProps: ContractProps = [
       dependsOn: { field: 'fileType', value: 'allInOne' },
     }),
   ),
-  propEntry('fileName', textProp('二维码文件名模版', {
-    setter: typedValueSetter({valueKinds: ['template', 'constant']}),
-  })),
+  propEntry(
+    'fileName',
+    textProp('二维码文件名模版', {
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+    }),
+  ),
   propEntry('content', expressionStringProp('二维码的内容模版')),
   propEntry('height', numberProp('二维码的边长（正方形）', { default: 200 })),
   propEntry('padding', numberProp('二维码边框的空白边距，单位像素', { default: 10 })),
@@ -52,9 +60,12 @@ export const qrCodeProps: ContractProps = [
   propEntry('offColor', colorProp('二维码的背景色', { default: '#FFFFFF' })),
   propEntry('onColor', colorProp('二维码的色块颜色')),
   propEntry('frameColor', colorProp('二维码边框颜色')),
-  propEntry('logoImage', fileProp('二维码中间的logo图片', {
-    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
-  })),
+  propEntry(
+    'logoImage',
+    fileProp('二维码中间的logo图片', {
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+    }),
+  ),
 ];
 
 export const qrCodeContract: GatewayNodeContract = {

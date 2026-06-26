@@ -10,7 +10,12 @@
   height: 100%;
   background: var(--color-bg-canvas);
   color: var(--color-text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   font-size: 12px;
   overflow: hidden;
 }
@@ -396,7 +401,6 @@
   padding-bottom: 32px;
 }
 
-
 /* ========================================================================= */
 /* Connector + Insert Point                                                  */
 /* Hover-reveal pattern: subtle gap by default, full-width dashed line       */
@@ -480,7 +484,9 @@
   border-color: var(--color-primary);
   background: var(--color-primary);
   color: var(--color-text-inverse);
-  box-shadow: 0 0 0 3px var(--color-bg-canvas), 0 2px 8px var(--color-primary-bg);
+  box-shadow:
+    0 0 0 3px var(--color-bg-canvas),
+    0 2px 8px var(--color-primary-bg);
 }
 
 .af-connector--compact .af-connector__btn {
@@ -524,7 +530,9 @@
   background: var(--color-bg-panel);
   border: 1px solid var(--color-border-ide);
   border-radius: 12px;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255,255,255,0.04) inset;
+  box-shadow:
+    0 12px 48px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -532,8 +540,14 @@
 }
 
 @keyframes af-picker-in {
-  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 /* Search bar */
@@ -651,7 +665,6 @@
   color: var(--color-text-muted);
 }
 
-
 /* ========================================================================= */
 /* Action Card                                                               */
 /* ========================================================================= */
@@ -663,7 +676,9 @@
   border: 1px solid var(--color-node-border);
   background: var(--color-node-bg);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
   overflow: visible;
   cursor: pointer;
 }
@@ -674,8 +689,9 @@
 }
 
 .af-card--active {
-  box-shadow: 0 0 0 1px var(--af-accent, var(--color-primary)),
-              0 2px 12px rgba(0, 0, 0, 0.2);
+  box-shadow:
+    0 0 0 1px var(--af-accent, var(--color-primary)),
+    0 2px 12px rgba(0, 0, 0, 0.2);
   border-color: var(--af-accent, var(--color-primary));
 }
 
@@ -686,8 +702,9 @@
 
 .af-card--executing {
   border-color: color-mix(in srgb, #22c55e 55%, var(--af-accent, var(--color-primary)));
-  box-shadow: 0 0 0 1px color-mix(in srgb, #22c55e 50%, transparent),
-              0 0 0 4px color-mix(in srgb, #22c55e 18%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #22c55e 50%, transparent),
+    0 0 0 4px color-mix(in srgb, #22c55e 18%, transparent);
 }
 
 .af-card--nested {
@@ -749,7 +766,9 @@
   cursor: grab;
   color: var(--color-text-muted);
   opacity: 0;
-  transition: opacity 0.15s ease, color 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
   flex-shrink: 0;
 }
 
@@ -909,6 +928,33 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 30%, transparent);
 }
 
+.af-card__log {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0.75;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.af-card__log:hover {
+  background: color-mix(in srgb, #0ea5e9 18%, transparent);
+  color: #0284c7;
+  opacity: 1;
+}
+
+.af-card__log--active {
+  background: color-mix(in srgb, #0ea5e9 16%, transparent);
+  color: #0284c7;
+  opacity: 1;
+}
 
 /* ========================================================================= */
 /* Card Body — inline setter + sub-chain lanes                              */
@@ -925,7 +971,6 @@
   padding: 0 8px 6px 12px;
 }
 
-
 /* ---- Inline Setter (property form) ---- */
 .af-setter {
   border: 1px solid var(--color-border-ide);
@@ -939,8 +984,14 @@
 }
 
 @keyframes af-setter-in {
-  from { opacity: 0; max-height: 0; }
-  to   { opacity: 1; max-height: 500px; }
+  from {
+    opacity: 0;
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    max-height: 500px;
+  }
 }
 
 .af-setter__field {
@@ -1008,7 +1059,9 @@
   font-size: 11px;
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
   box-sizing: border-box;
 }
 
@@ -1134,7 +1187,7 @@
   color: var(--color-text-primary);
 }
 
-.af-setter__checkbox-row input[type="checkbox"] {
+.af-setter__checkbox-row input[type='checkbox'] {
   accent-color: var(--color-primary);
   width: 13px;
   height: 13px;
@@ -1157,7 +1210,6 @@
   color: #ef4444;
   line-height: 1.35;
 }
-
 
 /* ========================================================================= */
 /* Sub-Chain Lanes — Lightweight collapsible sections                        */
@@ -1242,8 +1294,14 @@
 }
 
 @keyframes af-lane-expand {
-  from { opacity: 0; max-height: 0; }
-  to   { opacity: 1; max-height: 2000px; }
+  from {
+    opacity: 0;
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    max-height: 2000px;
+  }
 }
 
 .af-lane__bar {
@@ -1282,9 +1340,10 @@
   border-radius: 4px;
   outline: 1.5px dashed var(--color-primary);
   outline-offset: -1px;
-  transition: background 0.15s ease, outline-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    outline-color 0.15s ease;
 }
-
 
 /* ========================================================================= */
 /* Flow List (left sidebar items)                                            */

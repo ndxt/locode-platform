@@ -8,6 +8,11 @@ export interface CanvasChromeButtonProps {
   active?: boolean;
   disabled?: boolean;
   onClick: () => void;
+  onContextMenu?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onPointerCancel?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerLeave?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerUp?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerDown?: React.PointerEventHandler<HTMLButtonElement> | undefined;
   children: React.ReactNode;
 }
 
@@ -16,6 +21,11 @@ export function CanvasChromeButton({
   active = false,
   disabled = false,
   onClick,
+  onContextMenu,
+  onPointerCancel,
+  onPointerLeave,
+  onPointerUp,
+  onPointerDown,
   children,
 }: CanvasChromeButtonProps) {
   return (
@@ -24,7 +34,14 @@ export function CanvasChromeButton({
       title={title}
       disabled={disabled}
       className={`canvas-chrome-button${active ? ' canvas-chrome-button--active' : ''}`}
-      onPointerDown={(event) => event.stopPropagation()}
+      onContextMenu={onContextMenu}
+      onPointerCancel={onPointerCancel}
+      onPointerLeave={onPointerLeave}
+      onPointerUp={onPointerUp}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        onPointerDown?.(event);
+      }}
       onClick={onClick}
     >
       {children}
@@ -63,9 +80,17 @@ export function CanvasZoomHud({
   const shouldRenderMinimap = showMinimap && Boolean(minimapModel);
 
   return (
-    <div className={className ? `canvas-zoom-hud ${className}` : 'canvas-zoom-hud'} aria-label="Canvas Zoom Controls">
+    <div
+      className={className ? `canvas-zoom-hud ${className}` : 'canvas-zoom-hud'}
+      aria-label="Canvas Zoom Controls"
+    >
       {menuOpen ? (
-        <div ref={menuRef} className="canvas-zoom-hud__menu" role="menu" aria-label="Canvas Zoom Presets">
+        <div
+          ref={menuRef}
+          className="canvas-zoom-hud__menu"
+          role="menu"
+          aria-label="Canvas Zoom Presets"
+        >
           {CANVAS_ZOOM_PRESETS.map((preset) => (
             <button
               key={preset}

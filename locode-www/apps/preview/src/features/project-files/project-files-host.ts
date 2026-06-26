@@ -1,0 +1,15 @@
+export const LOCODE_PROJECT_FILE_COMMAND_IDS = {
+  loadLibrary: 'locode.projectFiles.loadLibrary',
+  listFolder: 'locode.projectFiles.listFolder',
+  createFolder: 'locode.projectFiles.createFolder',
+  renameFolder: 'locode.projectFiles.renameFolder',
+  removeFolder: 'locode.projectFiles.removeFolder',
+  upload: 'locode.projectFiles.upload',
+  renameFile: 'locode.projectFiles.renameFile',
+  removeFile: 'locode.projectFiles.removeFile',
+  statLibrary: 'locode.projectFiles.statLibrary',
+  statFolder: 'locode.projectFiles.statFolder',
+  downloadUrl: 'locode.projectFiles.downloadUrl',
+  previewUrl: 'locode.projectFiles.previewUrl',
+  detail: 'locode.projectFiles.detail',
+} as const;

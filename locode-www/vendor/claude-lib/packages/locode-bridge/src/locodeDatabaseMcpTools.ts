@@ -2,9 +2,20 @@ import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-
 import type { LocodeAgentActiveFile } from './plugin.js';
 
 export const LOCODE_DB_SYNC_METADATA_TOOL_NAME = 'mcp__locode_db__sync_metadata';
+export const LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME = 'mcp__locode_db__create_draft_table';
+export const LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME =
+  'mcp__locode_db__save_draft_table_columns';
+export const LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME =
+  'mcp__locode_db__preview_publish_table_sql';
+export const LOCODE_DB_PUBLISH_TABLE_TOOL_NAME = 'mcp__locode_db__publish_table';
 
 const SYNC_SINGLE_TABLE_COMMAND = 'locode.database.syncSingleTableMetadata';
 const SYNC_TABLES_COMMAND = 'locode.database.syncTables';
+const CREATE_DRAFT_TABLE_COMMAND = 'locode.database.createDraftTable';
+const SAVE_DRAFT_TABLE_COLUMNS_COMMAND = 'locode.database.saveDraftTableColumns';
+const PREVIEW_PUBLISH_TABLE_SQL_COMMAND = 'locode.database.previewPublishTableSql';
+const PUBLISH_TABLE_COMMAND = 'locode.database.publishTable';
+const READ_CACHED_SCHEMA_BUNDLE_COMMAND = 'locode.database.readCachedSchemaBundle';
 
 export interface LocodeDatabaseMcpToolBridge {
   executeCommand(commandId: string, payload?: unknown): Promise<unknown> | unknown;
@@ -12,8 +23,12 @@ export interface LocodeDatabaseMcpToolBridge {
   refreshWorkspace?:
     | ((input: {
         fileId: string;
-        tableNames: string[];
-        syncResult: unknown;
+        tableNames?: string[];
+        tableName?: string;
+        tableId?: string;
+        operation?: string;
+        syncResult?: unknown;
+        result?: unknown;
       }) => Promise<unknown> | unknown)
     | undefined;
 }
@@ -23,11 +38,45 @@ type SyncMetadataInput = {
   tableNames?: unknown;
 };
 
+type CreateDraftTableInput = {
+  fileId?: unknown;
+  tableName?: unknown;
+  tableLabelName?: unknown;
+  tableComment?: unknown;
+  columns?: unknown;
+  position?: unknown;
+};
+
+type SaveDraftTableColumnsInput = {
+  fileId?: unknown;
+  tableName?: unknown;
+  columns?: unknown;
+};
+
+type PublishTableInput = {
+  fileId?: unknown;
+  tableId?: unknown;
+  tableName?: unknown;
+};
+
+type ColumnPayload = Record<string, unknown>;
+
+interface DraftTableIdentity {
+  tableId: string;
+  tableName?: string;
+}
+
 export function createLocodeDatabaseMcpTools(
   bridge?: LocodeDatabaseMcpToolBridge | undefined,
 ): RuntimeTool[] {
   if (!bridge?.executeCommand) return [];
-  return [createSyncMetadataTool(bridge)];
+  return [
+    createSyncMetadataTool(bridge),
+    createCreateDraftTableTool(bridge),
+    createSaveDraftTableColumnsTool(bridge),
+    createPreviewPublishTableSqlTool(bridge),
+    createPublishTableTool(bridge),
+  ];
 }
 
 function createSyncMetadataTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
@@ -62,8 +111,7 @@ function createSyncMetadataTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeToo
         );
       }
 
-      const activeFile = bridge.getActiveFile?.();
-      const fileId = normalizeString(parsed.fileId) ?? normalizeString(activeFile?.fileId);
+      const fileId = resolveFileId(bridge, parsed.fileId);
       if (!fileId) {
         return toolError(
           `${LOCODE_DB_SYNC_METADATA_TOOL_NAME} failed: fileId is required when the active file is not a DB resource or hidden DB AI context file.`,
@@ -109,6 +157,367 @@ function createSyncMetadataTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeToo
   };
 }
 
+function createCreateDraftTableTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
+  return {
+    name: LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+    description:
+      'Create a Locode ER table-structure draft through the editor host. Use this in live Locode DB/ER context instead of creating local .db.json files or new directories.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: {
+          type: 'string',
+          description:
+            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+        },
+        tableName: {
+          type: 'string',
+          description: 'Physical table name for the draft table.',
+        },
+        tableLabelName: {
+          type: 'string',
+          description: 'Business label shown in ER, usually Chinese.',
+        },
+        tableComment: {
+          type: 'string',
+          description: 'Optional table remark/comment.',
+        },
+        columns: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: true,
+          },
+          description:
+            'Draft columns using Locode ColumnDef/TableStruct metadata fields such as columnName, fieldLabelName, fieldType, maxLength, scale, primaryKey, mandatory, defaultValue, columnComment, and index.',
+        },
+        position: {
+          type: 'object',
+          properties: {
+            x: { type: 'number' },
+            y: { type: 'number' },
+          },
+          required: ['x', 'y'],
+          additionalProperties: false,
+          description: 'Optional ER canvas position.',
+        },
+      },
+      required: ['tableName', 'tableLabelName', 'columns'],
+      additionalProperties: false,
+    },
+    async *execute(input, context) {
+      const parsed = input as CreateDraftTableInput;
+      const fileId = resolveFileId(bridge, parsed.fileId);
+      const tableName = normalizeString(parsed.tableName);
+      const tableLabelName = normalizeString(parsed.tableLabelName);
+      const tableComment = normalizeString(parsed.tableComment);
+      const columns = normalizeColumns(parsed.columns);
+      const position = normalizePosition(parsed.position);
+      if (!fileId || !tableName || !tableLabelName || !columns?.length) {
+        return toolError(
+          `${LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME} failed: fileId, tableName, tableLabelName, and a non-empty columns array are required.`,
+          { fileId, tableName, tableLabelName },
+        );
+      }
+
+      const payload = {
+        fileId,
+        tableName,
+        tableLabelName,
+        ...(tableComment ? { tableComment } : {}),
+        columns,
+        ...(position ? { position } : {}),
+      };
+      const permission = yield* context.services.permissionChannel.request({
+        requestId: createRequestId(),
+        toolUseId: context.toolUseId,
+        toolName: LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+        input: payload,
+        message: `创建表结构草稿 ${tableName}（${tableLabelName}）？`,
+        preview: {
+          fileId,
+          tableName,
+          tableLabelName,
+          columnCount: columns.length,
+          command: CREATE_DRAFT_TABLE_COMMAND,
+        },
+        agentId: context.agentId,
+      });
+      if (permission.behavior === 'deny') {
+        return toolError(permission.message ?? 'User rejected draft table creation.', payload);
+      }
+
+      try {
+        const createResult = await bridge.executeCommand(CREATE_DRAFT_TABLE_COMMAND, payload);
+        const refreshResult = await bridge.refreshWorkspace?.({
+          fileId,
+          tableName,
+          tableNames: [tableName],
+          operation: 'create_draft_table',
+          result: createResult,
+        });
+        return buildDraftMutationResult({
+          action: 'Created draft table',
+          fileId,
+          tableName,
+          result: createResult,
+          refreshResult,
+        });
+      } catch (error) {
+        return toolError(
+          `${LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME} failed: ${errorToMessage(error)}`,
+          { fileId, tableName },
+        );
+      }
+    },
+  };
+}
+
+function createSaveDraftTableColumnsTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
+  return {
+    name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+    description:
+      'Save columns to an existing Locode ER table-structure draft through the editor host. This writes the /res/table draft only; it does not publish the real physical table.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: {
+          type: 'string',
+          description:
+            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+        },
+        tableName: {
+          type: 'string',
+          description: 'Physical table name whose draft columns should be replaced.',
+        },
+        columns: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: true,
+          },
+          description:
+            'Complete replacement draft column list using Locode ColumnDef/TableStruct metadata fields.',
+        },
+      },
+      required: ['tableName', 'columns'],
+      additionalProperties: false,
+    },
+    async *execute(input, context) {
+      const parsed = input as SaveDraftTableColumnsInput;
+      const fileId = resolveFileId(bridge, parsed.fileId);
+      const tableName = normalizeString(parsed.tableName);
+      const columns = normalizeColumns(parsed.columns);
+      if (!fileId || !tableName || !columns?.length) {
+        return toolError(
+          `${LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME} failed: fileId, tableName, and a non-empty columns array are required.`,
+          { fileId, tableName },
+        );
+      }
+
+      const payload = { fileId, tableName, columns };
+      const permission = yield* context.services.permissionChannel.request({
+        requestId: createRequestId(),
+        toolUseId: context.toolUseId,
+        toolName: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+        input: payload,
+        message: `保存 ${tableName} 的表结构草稿字段？`,
+        preview: {
+          fileId,
+          tableName,
+          columnCount: columns.length,
+          command: SAVE_DRAFT_TABLE_COLUMNS_COMMAND,
+        },
+        agentId: context.agentId,
+      });
+      if (permission.behavior === 'deny') {
+        return toolError(permission.message ?? 'User rejected draft column save.', payload);
+      }
+
+      try {
+        const saveResult = await bridge.executeCommand(SAVE_DRAFT_TABLE_COLUMNS_COMMAND, payload);
+        const refreshResult = await bridge.refreshWorkspace?.({
+          fileId,
+          tableName,
+          tableNames: [tableName],
+          operation: 'save_draft_table_columns',
+          result: saveResult,
+        });
+        return buildDraftMutationResult({
+          action: 'Saved draft columns for',
+          fileId,
+          tableName,
+          result: saveResult,
+          refreshResult,
+        });
+      } catch (error) {
+        return toolError(
+          `${LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME} failed: ${errorToMessage(error)}`,
+          { fileId, tableName },
+        );
+      }
+    },
+  };
+}
+
+function createPreviewPublishTableSqlTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
+  return {
+    name: LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+    description:
+      'Preview SQL for publishing a Locode table-structure draft. This is read-only and must be used before asking to publish the real physical table.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: {
+          type: 'string',
+          description:
+            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+        },
+        tableId: {
+          type: 'string',
+          description: 'Draft table id. Preferred when known.',
+        },
+        tableName: {
+          type: 'string',
+          description:
+            'Physical table name. Used to resolve the draft table id from the cached schema bundle when tableId is omitted.',
+        },
+      },
+      additionalProperties: false,
+    },
+    async *execute(input) {
+      yield* noToolEvents();
+      const parsed = input as PublishTableInput;
+      const fileId = resolveFileId(bridge, parsed.fileId);
+      if (!fileId) {
+        return toolError(
+          `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} failed: fileId is required when the active file is not a DB resource or hidden DB AI context file.`,
+        );
+      }
+
+      try {
+        const identity = await resolveDraftTableIdentity(bridge, fileId, parsed);
+        const sqlResult = await bridge.executeCommand(PREVIEW_PUBLISH_TABLE_SQL_COMMAND, {
+          fileId,
+          tableId: identity.tableId,
+          ...(identity.tableName ? { tableName: identity.tableName } : {}),
+        });
+        const sql = extractSqlText(sqlResult);
+        return toolResult(`Preview SQL for ${identity.tableName ?? identity.tableId}:\n${sql}`, {
+          fileId,
+          tableId: identity.tableId,
+          ...(identity.tableName ? { tableName: identity.tableName } : {}),
+          sql,
+        });
+      } catch (error) {
+        return toolError(
+          `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} failed: ${errorToMessage(error)}`,
+          {
+            fileId,
+            tableId: normalizeString(parsed.tableId),
+            tableName: normalizeString(parsed.tableName),
+          },
+        );
+      }
+    },
+  };
+}
+
+function createPublishTableTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
+  return {
+    name: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+    description:
+      'Publish a saved Locode table-structure draft to the real physical table. The tool previews SQL first, asks for confirmation, publishes, and refreshes the current table context.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: {
+          type: 'string',
+          description:
+            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+        },
+        tableId: {
+          type: 'string',
+          description: 'Draft table id. Preferred when known.',
+        },
+        tableName: {
+          type: 'string',
+          description:
+            'Physical table name. Used to resolve the draft table id from the cached schema bundle when tableId is omitted.',
+        },
+      },
+      additionalProperties: false,
+    },
+    async *execute(input, context) {
+      const parsed = input as PublishTableInput;
+      const fileId = resolveFileId(bridge, parsed.fileId);
+      if (!fileId) {
+        return toolError(
+          `${LOCODE_DB_PUBLISH_TABLE_TOOL_NAME} failed: fileId is required when the active file is not a DB resource or hidden DB AI context file.`,
+        );
+      }
+
+      try {
+        const identity = await resolveDraftTableIdentity(bridge, fileId, parsed);
+        const sqlResult = await bridge.executeCommand(PREVIEW_PUBLISH_TABLE_SQL_COMMAND, {
+          fileId,
+          tableId: identity.tableId,
+          ...(identity.tableName ? { tableName: identity.tableName } : {}),
+        });
+        const sql = extractSqlText(sqlResult);
+        const payload = {
+          fileId,
+          tableId: identity.tableId,
+          ...(identity.tableName ? { tableName: identity.tableName } : {}),
+        };
+        const permission = yield* context.services.permissionChannel.request({
+          requestId: createRequestId(),
+          toolUseId: context.toolUseId,
+          toolName: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+          input: payload,
+          message: `发布表 ${identity.tableName ?? identity.tableId} 到真实数据库？`,
+          preview: {
+            ...payload,
+            command: PUBLISH_TABLE_COMMAND,
+            sql,
+          },
+          agentId: context.agentId,
+        });
+        if (permission.behavior === 'deny') {
+          return toolError(permission.message ?? 'User rejected draft table publish.', payload);
+        }
+
+        const publishResult = await bridge.executeCommand(PUBLISH_TABLE_COMMAND, payload);
+        const refreshResult = await bridge.refreshWorkspace?.({
+          fileId,
+          tableId: identity.tableId,
+          ...(identity.tableName
+            ? { tableName: identity.tableName, tableNames: [identity.tableName] }
+            : {}),
+          operation: 'publish_table',
+          result: publishResult,
+        });
+        return buildPublishResult({
+          fileId,
+          tableId: identity.tableId,
+          tableName: identity.tableName,
+          sql,
+          result: publishResult,
+          refreshResult,
+        });
+      } catch (error) {
+        return toolError(`${LOCODE_DB_PUBLISH_TABLE_TOOL_NAME} failed: ${errorToMessage(error)}`, {
+          fileId,
+          tableId: normalizeString(parsed.tableId),
+          tableName: normalizeString(parsed.tableName),
+        });
+      }
+    },
+  };
+}
+
 async function executeSyncCommand(
   bridge: LocodeDatabaseMcpToolBridge,
   fileId: string,
@@ -124,6 +533,34 @@ async function executeSyncCommand(
     fileId,
     tableNames,
   });
+}
+
+async function resolveDraftTableIdentity(
+  bridge: LocodeDatabaseMcpToolBridge,
+  fileId: string,
+  input: PublishTableInput,
+): Promise<DraftTableIdentity> {
+  const tableId = normalizeString(input.tableId);
+  const tableName = normalizeString(input.tableName);
+  if (tableId) {
+    return {
+      tableId,
+      ...(tableName ? { tableName } : {}),
+    };
+  }
+  if (!tableName) {
+    throw new Error('tableId or tableName is required.');
+  }
+
+  const schemaBundle = await bridge.executeCommand(READ_CACHED_SCHEMA_BUNDLE_COMMAND, { fileId });
+  const draftTable = findDraftTable(schemaBundle, tableName);
+  const resolvedTableId = normalizeString(draftTable?.id);
+  if (!resolvedTableId) {
+    throw new Error(
+      `No draft table id found for ${tableName}. Re-open or refresh the DB resource, or pass tableId explicitly.`,
+    );
+  }
+  return { tableId: resolvedTableId, tableName };
 }
 
 function buildSyncResult(
@@ -154,6 +591,86 @@ function buildSyncResult(
   });
 }
 
+function buildDraftMutationResult(input: {
+  action: string;
+  fileId: string;
+  tableName: string;
+  result: unknown;
+  refreshResult: unknown;
+}): ToolExecutionResult {
+  const draftInfo = extractDraftTableInfo(input.tableName, input.result, input.refreshResult);
+  const refreshedFileId = normalizeString(asRecord(input.refreshResult)?.fileId);
+  const content = [
+    `${input.action} ${input.tableName}.`,
+    draftInfo?.id ? `Draft table id: ${draftInfo.id}.` : undefined,
+    draftInfo?.publishStatus ? `Publish status: ${draftInfo.publishStatus}.` : undefined,
+    refreshedFileId ? `Refreshed ER canvas file: ${refreshedFileId}.` : undefined,
+    'Re-read database-er-ai-context and the target database-er-ai-table-context before continuing.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return toolResult(content, {
+    fileId: input.fileId,
+    tableName: input.tableName,
+    ...(refreshedFileId ? { refreshedFileId } : {}),
+    ...(draftInfo?.id ? { draftTableId: draftInfo.id } : {}),
+    ...(draftInfo?.publishStatus ? { publishStatus: draftInfo.publishStatus } : {}),
+  });
+}
+
+function buildPublishResult(input: {
+  fileId: string;
+  tableId: string;
+  tableName?: string;
+  sql: string;
+  result: unknown;
+  refreshResult: unknown;
+}): ToolExecutionResult {
+  const tableNames = input.tableName ? [input.tableName] : [];
+  const metadataTableIds = input.tableName
+    ? extractMetadataTableIds(input.result, tableNames, input.refreshResult)
+    : {};
+  const refreshedFileId = normalizeString(asRecord(input.refreshResult)?.fileId);
+  const content = [
+    `Published table ${input.tableName ?? input.tableId}.`,
+    refreshedFileId ? `Refreshed ER canvas file: ${refreshedFileId}.` : undefined,
+    input.tableName && metadataTableIds[input.tableName]
+      ? `Resolved metadataTableId=${metadataTableIds[input.tableName]}.`
+      : undefined,
+    'Re-read database-er-ai-context and the target database-er-ai-table-context before continuing.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return toolResult(content, {
+    fileId: input.fileId,
+    tableId: input.tableId,
+    ...(input.tableName ? { tableName: input.tableName } : {}),
+    ...(refreshedFileId ? { refreshedFileId } : {}),
+    metadataTableIds,
+    sql: input.sql,
+  });
+}
+
+function normalizeColumns(value: unknown): ColumnPayload[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const columns: ColumnPayload[] = [];
+  for (const item of value) {
+    const record = asRecord(item);
+    if (!record) return undefined;
+    columns.push(record);
+  }
+  return columns;
+}
+
+function normalizePosition(value: unknown): { x: number; y: number } | undefined {
+  const record = asRecord(value);
+  const x = record?.x;
+  const y = record?.y;
+  if (typeof x !== 'number' || typeof y !== 'number') return undefined;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  return { x, y };
+}
+
 function normalizeTableNames(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return Array.from(
@@ -163,6 +680,14 @@ function normalizeTableNames(value: unknown): string[] {
         .filter((item) => item.length > 0),
     ),
   );
+}
+
+function resolveFileId(
+  bridge: LocodeDatabaseMcpToolBridge,
+  inputFileId: unknown,
+): string | undefined {
+  const activeFile = bridge.getActiveFile?.();
+  return normalizeString(inputFileId) ?? normalizeString(activeFile?.fileId);
 }
 
 function normalizeString(value: unknown): string | undefined {
@@ -189,6 +714,33 @@ function extractMetadataTableIds(
     }
   }
   return ids;
+}
+
+function extractDraftTableInfo(
+  tableName: string,
+  result: unknown,
+  refreshResult: unknown,
+): { id?: string; publishStatus?: string } | undefined {
+  for (const source of [result, refreshResult]) {
+    const table = findDraftTable(source, tableName);
+    const id = normalizeString(table?.id);
+    const publishStatus = normalizeString(table?.publishStatus);
+    if (id || publishStatus)
+      return { ...(id ? { id } : {}), ...(publishStatus ? { publishStatus } : {}) };
+  }
+  return undefined;
+}
+
+function findDraftTable(source: unknown, tableName: string): Record<string, unknown> | undefined {
+  const sourceRecord = asRecord(source);
+  const schemaBundle = asRecord(sourceRecord?.schemaBundle) ?? sourceRecord;
+  const draft = asRecord(schemaBundle?.draft);
+  const draftTables = Array.isArray(draft?.tables) ? draft.tables : [];
+  return draftTables
+    .map((table) => asRecord(table))
+    .find((table): table is Record<string, unknown> =>
+      Boolean(table && sameTableName(table.tableName, tableName)),
+    );
 }
 
 function sameTableName(left: unknown, right: string): boolean {
@@ -222,6 +774,26 @@ function metadataIdFromResultTable(table: Record<string, unknown> | undefined): 
   );
 }
 
+function extractSqlText(sqlResult: unknown): string {
+  if (typeof sqlResult === 'string') return sqlResult.trim();
+  if (Array.isArray(sqlResult)) {
+    return sqlResult
+      .map((item) => String(item).trim())
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  const record = asRecord(sqlResult);
+  const data = record?.data;
+  if (typeof data === 'string') return data.trim();
+  if (Array.isArray(data)) {
+    return data
+      .map((item) => String(item).trim())
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  return String(sqlResult ?? '').trim();
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -229,7 +801,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 function createRequestId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `locode-db-sync-${Date.now()}`;
+  return globalThis.crypto?.randomUUID?.() ?? `locode-db-${Date.now()}`;
 }
 
 function errorToMessage(error: unknown): string {
@@ -242,4 +814,10 @@ function toolResult(content: string, data?: unknown): ToolExecutionResult {
 
 function toolError(content: string, data?: unknown): ToolExecutionResult {
   return { content, isError: true, data };
+}
+
+async function* noToolEvents(shouldYield = false): AsyncGenerator<never, void> {
+  if (shouldYield) {
+    yield undefined as never;
+  }
 }

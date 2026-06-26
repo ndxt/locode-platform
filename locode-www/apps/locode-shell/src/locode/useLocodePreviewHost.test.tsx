@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   listLocodeUserTenants: vi.fn(),
   loadProjectList: vi.fn(),
   notifyWarning: vi.fn(),
+  request: vi.fn(),
   saveLocodePersonalAppSet: vi.fn(),
   upsertProjectInList: vi.fn(),
   indexedDBPreferences: undefined as { theme?: string } | undefined,
@@ -37,15 +38,19 @@ vi.mock('@shenbi/editor-ui', () => ({
 }));
 
 vi.mock('../../../preview/src/locode/LocodeLoginBackground', () => ({
-  LocodeLoginBackground: (props: { themeMode?: string }) => (
-    <div data-testid="login-background" data-theme-mode={props.themeMode} />
-  ),
+  LocodeLoginBackground: () => <div data-testid="login-background" />,
 }));
 
 vi.mock('../../../preview/src/locode/LocodeLoginDialog', () => ({
-  LocodeLoginDialog: (props: { themeMode?: string }) => (
-    <div data-testid="login-dialog" data-theme-mode={props.themeMode} />
-  ),
+  LocodeLoginDialog: () => <div data-testid="login-dialog" />,
+}));
+
+vi.mock('../../../preview/src/locode/LocodeRegisterDialog', () => ({
+  LocodeRegisterDialog: () => <div data-testid="register-dialog" />,
+}));
+
+vi.mock('../../../preview/src/locode/LocodeRecoverDialog', () => ({
+  LocodeRecoverDialog: () => <div data-testid="forgot-dialog" />,
 }));
 
 vi.mock('./auth', () => ({
@@ -57,6 +62,7 @@ vi.mock('./application', () => ({
     mocks.createAndHydrateLocodeApplication(...args),
   ensureLocodeInternalModules: (...args: unknown[]) =>
     mocks.ensureLocodeInternalModules(...args),
+  getLocodeFileModuleId: (applicationId: string) => `${applicationId}_files`,
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
@@ -64,9 +70,18 @@ vi.mock('./application', () => ({
   saveLocodePersonalAppSet: (...args: unknown[]) => mocks.saveLocodePersonalAppSet(...args),
 }));
 
-vi.mock('./client', () => ({
-  LocodeApiClient: class LocodeApiClient {},
-}));
+vi.mock('./client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./client')>();
+  return {
+    ...actual,
+    getAccessToken: () => undefined,
+    LocodeApiClient: class LocodeApiClient {
+      request(...args: unknown[]) {
+        return mocks.request(...args);
+      }
+    },
+  };
+});
 
 vi.mock('../../../preview/src/project-registry', () => ({
   loadProjectList: (...args: unknown[]) => mocks.loadProjectList(...args),
@@ -101,7 +116,11 @@ function createAuth(topUnit?: string) {
     ldapDirectories: [],
     ldapDirectoriesLoading: false,
     loadCaptcha: vi.fn(),
+    loadFreshCaptcha: vi.fn(),
     login: vi.fn(),
+    sendVerifyCode: vi.fn(),
+    register: vi.fn(),
+    resetPassword: vi.fn(),
     logout: vi.fn(),
   };
 }
@@ -114,7 +133,11 @@ function createUnauthenticatedAuth() {
     ldapDirectories: [],
     ldapDirectoriesLoading: false,
     loadCaptcha: vi.fn(),
+    loadFreshCaptcha: vi.fn(),
     login: vi.fn(),
+    sendVerifyCode: vi.fn(),
+    register: vi.fn(),
+    resetPassword: vi.fn(),
     logout: vi.fn(),
   };
 }
@@ -188,9 +211,11 @@ async function waitForAssertion(assertion: () => void) {
 describe('useLocodePreviewHost topUnit resolution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('WebSocket', undefined);
     mocks.vfsOptions.length = 0;
     mocks.indexedDBPreferences = undefined;
     mocks.auth = createAuth('user-unit');
+    mocks.request.mockResolvedValue({});
     mocks.ensureLocodeInternalModules.mockResolvedValue([]);
     mocks.getLocodeApplicationDetail.mockResolvedValue({ raw: {} });
     mocks.getLocodePersonalAppSet.mockResolvedValue({});
@@ -218,9 +243,259 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     document.body.innerHTML = '';
     document.documentElement.className = '';
     window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it('reports an external workspace change from realtime WebSocket events without tableDesign polling', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    let instance:
+      | {
+          url: string;
+          onmessage?: (event: { data: string }) => void;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onmessage?: (event: { data: string }) => void;
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+
+    const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitForAssertion(() => {
+      expect(instance).toBeTruthy();
+    });
+
+    expect(host.result.previewShellProps.externalWorkspaceChange).toBeUndefined();
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'workspace-change',
+          applicationId: 'app-1',
+          source: 'stdio',
+          fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+          reason: 'file-tree-manifest-updated',
+          detectedAt: Date.parse('2026-06-17T10:00:01.500Z'),
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
+      expect.objectContaining({
+        applicationId: 'app-1',
+        source: 'locode-mcp-realtime',
+        fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+        reason: 'file-tree-manifest-updated',
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    expect(mocks.request).not.toHaveBeenCalledWith(
+      '/app/module/tableDesign/app-1_files',
+      expect.anything(),
+    );
+
+    await host.unmount();
+  });
+
+  it('updates Codex MCP status from realtime WebSocket events', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    let instance:
+      | {
+          url: string;
+          onmessage?: (event: { data: string }) => void;
+          onclose?: () => void;
+          onerror?: () => void;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onmessage?: (event: { data: string }) => void;
+      onopen?: () => void;
+      onclose?: () => void;
+      onerror?: () => void;
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+
+    const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitForAssertion(() => {
+      expect(instance).toBeTruthy();
+    });
+    expect(instance?.url).toContain('/api/agent/mcp/status/ws?applicationId=app-1');
+    const statusScope = new URL(instance!.url).searchParams.get('statusScope');
+    expect(statusScope).toBeTruthy();
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            statusScope,
+            clientId: 'codex',
+            clientName: 'Codex',
+            source: 'stdio',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:00.000Z',
+            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastToolName: 'mcp__locode_context__get',
+          },
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: true,
+        lastToolName: 'mcp__locode_context__get',
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(host.result.previewShellProps.codexMcpStatus).toEqual(
+      expect.objectContaining({
+        connected: true,
+        active: false,
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(70_000);
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
+    await host.unmount();
+  });
+
+  it('ignores realtime MCP status from another user scope', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    let instance:
+      | {
+          url: string;
+          onmessage?: (event: { data: string }) => void;
+          close: () => void;
+        }
+      | undefined;
+    class FakeWebSocket {
+      url: string;
+      onmessage?: (event: { data: string }) => void;
+
+      constructor(url: string) {
+        this.url = url;
+        instance = this;
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+
+    const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitForAssertion(() => {
+      expect(instance).toBeTruthy();
+    });
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-1',
+            statusScope: 'another-user-scope',
+            clientId: 'codex',
+            clientName: 'Codex',
+            source: 'stdio',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:00.000Z',
+            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastToolName: 'mcp__locode_context__get',
+          },
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
+    await host.unmount();
+  });
+
+  it('does not create the realtime WebSocket while the agent API is unavailable', async () => {
+    vi.useFakeTimers();
+    let connectionCount = 0;
+    class FakeWebSocket {
+      constructor() {
+        connectionCount += 1;
+      }
+
+      close() {}
+    }
+    const fetchMock = vi.fn<() => Promise<{ ok: boolean }>>(async () => {
+      throw new Error('agent api unavailable');
+    });
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderHost(createContext());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/agent/health'),
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+    );
+    expect(connectionCount).toBe(0);
+
+    fetchMock.mockResolvedValue({ ok: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(connectionCount).toBe(1);
+    await host.unmount();
   });
 
   it('prefers the application detail topUnit over the user login topUnit', async () => {
@@ -359,6 +634,58 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
+  it('resolves tenant role from userPower and exposes it to preview shell props', async () => {
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path === '/sys/auth/userPower/tenant-2') {
+        return {
+          userGroupRoles: {
+            'tenant-2': {
+              roleCode: 'tenantAdmin',
+            },
+          },
+        };
+      }
+      return {
+        userGroupRoles: {
+          'user-unit': {
+            roleCode: 'tenantOwner',
+              roleName: '租户拥有者',
+          },
+        },
+      };
+    });
+
+    const host = await renderHost(createContext('url-unit'));
+
+    await waitForAssertion(() => {
+      expect(mocks.request).toHaveBeenCalledWith('/sys/auth/userPower/user-unit');
+      expect(host.result.previewShellProps.resolvedTenantRole).toBe('tenantOwner');
+      expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户拥有者');
+    });
+
+    await act(async () => {
+      await host.result.previewShellProps.onSelectTenant('tenant-2');
+    });
+
+    await waitForAssertion(() => {
+      expect(mocks.request).toHaveBeenCalledWith('/sys/auth/userPower/tenant-2');
+      expect(host.result.previewShellProps.resolvedTenantRole).toBe('tenantAdmin');
+      expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户管理员');
+    });
+
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+
+    await host.unmount();
+
+    const hostAgain = await renderHost(createContext('url-unit'));
+    await waitForAssertion(() => {
+      expect(hostAgain.result.previewShellProps.resolvedTenantRole).toBe('tenantOwner');
+      expect(mocks.request).toHaveBeenCalledTimes(3);
+    });
+
+    await hostAgain.unmount();
+  });
+
   it('uses the matched backend application topUnit before the user login topUnit', async () => {
     mocks.listLocodeApplications.mockResolvedValue([
       {
@@ -413,7 +740,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       { topUnit: 'tenant-2', tenantName: '测试租户', raw: {} },
     ]);
 
-    const host = await renderHost(createContext('url-unit'));
+    const host = await renderHost(createContext());
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.selectedTopUnit).toBe('appset-unit');
@@ -426,6 +753,62 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect.objectContaining({ topUnit: 'appset-unit', tenantName: '偏好租户' }),
       expect.objectContaining({ topUnit: 'tenant-2', tenantName: '测试租户' }),
     ]);
+
+    await host.unmount();
+  });
+
+  it('redirects to the admin page after login and uses the first tenant when URL topUnit is missing', async () => {
+    window.history.replaceState(null, '', '/?id=app-1');
+    mocks.auth = createUnauthenticatedAuth();
+    mocks.auth.login.mockResolvedValue(true);
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '业务租户一', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '业务租户二', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onSubmit).toBeTypeOf('function');
+    });
+
+    const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await dialogOptions.content.props.onSubmit({
+        username: 'admin',
+        password: '123456',
+        mode: 'password',
+      });
+    });
+
+    expect(mocks.auth.login).toHaveBeenCalledWith({
+      username: 'admin',
+      password: '123456',
+      mode: 'password',
+    });
+    expect(mocks.saveLocodePersonalAppSet).toHaveBeenCalledWith(expect.anything(), {
+      topUnit: 'tenant-1',
+    });
+    expect(window.location.search).toBe('?topUnit=tenant-1');
+
+    await host.unmount();
+  });
+
+  it('prefers the one-time post-login tenant over stale personal appSet defaults', async () => {
+    window.sessionStorage.setItem('locode.postLoginTopUnit', 'tenant-1');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'appset-unit', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '业务租户一', raw: {} },
+      { topUnit: 'appset-unit', tenantName: '偏好租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('tenant-1');
+      expect(window.sessionStorage.getItem('locode.postLoginTopUnit')).toBeNull();
+    });
 
     await host.unmount();
   });
@@ -484,7 +867,100 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
-  it('uses the cached dark workbench theme for the login dialog', async () => {
+  it('routes unauthenticated dialog state through the host and restores the login name after register', async () => {
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onOpenRegister).toBeTypeOf('function');
+      expect(dialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
+    });
+
+    const loginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      loginDialogOptions.content.props.onOpenRegister();
+    });
+
+    await waitForAssertion(() => {
+      const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(registerDialogOptions.content.props.onSendVerifyCode).toBe(mocks.auth.sendVerifyCode);
+      expect(registerDialogOptions.content.props.onSubmit).toBe(mocks.auth.register);
+      expect(registerDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      registerDialogOptions.content.props.onReturnToLogin({ loginName: 'zhangsan' });
+    });
+
+    await waitForAssertion(() => {
+      const nextLoginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(nextLoginDialogOptions.content.props.initialUsername).toBe('zhangsan');
+      expect(nextLoginDialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
+    });
+
+    await act(async () => {
+      const nextLoginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      nextLoginDialogOptions.content.props.onOpenForgotPassword();
+    });
+
+    await waitForAssertion(() => {
+      const forgotDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(forgotDialogOptions.content.props.onSendVerifyCode).toBe(mocks.auth.sendVerifyCode);
+      expect(forgotDialogOptions.content.props.onSubmit).toBe(mocks.auth.resetPassword);
+      expect(forgotDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await host.unmount();
+  });
+
+  it('strips URL query params while showing login, register, and forgot-password views', async () => {
+    window.history.replaceState(null, '', '/locode?id=app-1&token=secret&topUnit=tenant-1#login');
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext('tenant-1'));
+
+    await waitForAssertion(() => {
+      expect(window.location.pathname).toBe('/locode');
+      expect(window.location.search).toBe('');
+      expect(window.location.hash).toBe('#login');
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onOpenRegister).toBeTypeOf('function');
+      expect(dialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
+    });
+
+    const loginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      loginDialogOptions.content.props.onOpenRegister();
+    });
+
+    await waitForAssertion(() => {
+      expect(window.location.search).toBe('');
+      const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(registerDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    const registerDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      registerDialogOptions.content.props.onReturnToLogin();
+    });
+    await act(async () => {
+      const nextLoginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      nextLoginDialogOptions.content.props.onOpenForgotPassword();
+    });
+
+    await waitForAssertion(() => {
+      expect(window.location.search).toBe('');
+      const forgotDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(forgotDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await host.unmount();
+  });
+
+  it('keeps the auth dialog background fixed to light even with cached dark preferences', async () => {
     window.localStorage.setItem(
       'locode2_store',
       JSON.stringify({
@@ -502,18 +978,15 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(mocks.custom).toHaveBeenCalledWith(
         expect.objectContaining({
-          maskStyle: expect.objectContaining({ background: '#07111f' }),
+          maskStyle: expect.objectContaining({ background: '#eaf0f8' }),
         }),
       );
     });
-    const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
-    expect(dialogOptions.content.props.themeMode).toBe('dark');
-    expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
 
     await host.unmount();
   });
 
-  it('uses the indexedDB dark workbench theme for the login dialog', async () => {
+  it('keeps the auth dialog background fixed to light even with indexedDB dark preferences', async () => {
     mocks.indexedDBPreferences = { theme: 'dark' };
     mocks.auth = createUnauthenticatedAuth();
 
@@ -521,15 +994,13 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
-      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
-      expect(dialogOptions.content.props.themeMode).toBe('dark');
-      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
     });
 
     await host.unmount();
   });
 
-  it('keeps the explicit light document theme before persisted dark preferences', async () => {
+  it('keeps the auth dialog background fixed to light for explicit light document theme', async () => {
     document.documentElement.className = 'theme-light';
     mocks.indexedDBPreferences = { theme: 'dark' };
     mocks.auth = createUnauthenticatedAuth();
@@ -539,20 +1010,20 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
       expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
-      expect(dialogOptions.content.props.themeMode).toBe('light');
-      expect(dialogOptions.maskContent.props.themeMode).toBe('light');
     });
 
     await host.unmount();
   });
 
-  it('syncs the login dialog theme when the document theme class changes', async () => {
+  it('keeps the auth dialog background fixed to light when the document theme class changes', async () => {
     mocks.auth = createUnauthenticatedAuth();
 
     const host = await renderHost(createContext());
 
     await waitForAssertion(() => {
-      expect(mocks.custom.mock.calls.at(-1)?.[0].content.props.themeMode).toBe('light');
+      expect(mocks.custom.mock.calls.at(-1)?.[0].maskStyle).toEqual(
+        expect.objectContaining({ background: '#eaf0f8' }),
+      );
     });
 
     await act(async () => {
@@ -561,9 +1032,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
-      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
-      expect(dialogOptions.content.props.themeMode).toBe('dark');
-      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
     });
 
     await host.unmount();

@@ -4,6 +4,8 @@ import {
   useState,
   type ComponentType,
   type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import * as AntdIcons from '@ant-design/icons';
@@ -16,7 +18,6 @@ import {
 } from '@ant-design/icons';
 import {
   Avatar,
-  Breadcrumb,
   ConfigProvider,
   Dropdown,
   Layout,
@@ -27,14 +28,19 @@ import {
 } from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
 import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
 import { ChangePasswordModal } from './ChangePasswordModal';
-import { buildRuntimePageSearch } from '../runtime/runtime-router';
+import { buildRuntimePagePath } from '../runtime/runtime-router';
 import './admin.css';
 
 const { Header, Sider, Content } = Layout;
+const SIDER_WIDTH_STORAGE_KEY = 'locode:applications:sider-width';
+const DEFAULT_SIDER_WIDTH = 220;
+const MIN_SIDER_WIDTH = 200;
+const MAX_SIDER_WIDTH = 360;
+
 const adminTheme = {
   token: {
     colorPrimary: '#2563eb',
@@ -77,6 +83,17 @@ interface ApplicationRuntimeLayoutProps {
   children: ReactNode;
 }
 
+interface ResizableAdminSiderProps {
+  collapsed: boolean;
+  logoFileId?: string | undefined;
+  onCollapse: (collapsed: boolean) => void;
+  onResizeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  title: string;
+  width: number;
+  children: ReactNode;
+}
+
 interface AppInfo {
   applicationId: string;
   appName: string;
@@ -101,6 +118,87 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function clampSiderWidth(width: number): number {
+  if (!Number.isFinite(width)) {
+    return DEFAULT_SIDER_WIDTH;
+  }
+  return Math.min(MAX_SIDER_WIDTH, Math.max(MIN_SIDER_WIDTH, Math.round(width)));
+}
+
+function readStoredSiderWidth(): number {
+  if (typeof window === 'undefined') {
+    return DEFAULT_SIDER_WIDTH;
+  }
+  try {
+    const storedValue = window.localStorage.getItem(SIDER_WIDTH_STORAGE_KEY);
+    if (storedValue === null) {
+      return DEFAULT_SIDER_WIDTH;
+    }
+    const storedWidth = Number(storedValue);
+    return Number.isFinite(storedWidth) ? clampSiderWidth(storedWidth) : DEFAULT_SIDER_WIDTH;
+  } catch {
+    return DEFAULT_SIDER_WIDTH;
+  }
+}
+
+function useResizableSiderWidth(): [
+  number,
+  (event: ReactPointerEvent<HTMLDivElement>) => void,
+  (event: KeyboardEvent<HTMLDivElement>) => void,
+] {
+  const [siderWidth, setSiderWidth] = useState(readStoredSiderWidth);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDER_WIDTH_STORAGE_KEY, String(siderWidth));
+    } catch {
+      // Ignore storage failures; dragging should still work for the current session.
+    }
+  }, [siderWidth]);
+
+  const handleResizeStart = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+
+      const startX = event.clientX;
+      const startWidth = siderWidth;
+      const previousCursor = document.body.style.cursor;
+      const previousUserSelect = document.body.style.userSelect;
+
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        setSiderWidth(clampSiderWidth(startWidth + moveEvent.clientX - startX));
+      };
+
+      const cleanup = () => {
+        document.removeEventListener('pointermove', handlePointerMove);
+        document.removeEventListener('pointerup', cleanup);
+        document.removeEventListener('pointercancel', cleanup);
+        document.body.style.cursor = previousCursor;
+        document.body.style.userSelect = previousUserSelect;
+      };
+
+      document.addEventListener('pointermove', handlePointerMove);
+      document.addEventListener('pointerup', cleanup);
+      document.addEventListener('pointercancel', cleanup);
+    },
+    [siderWidth],
+  );
+
+  const handleResizeKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    event.preventDefault();
+    const delta = event.key === 'ArrowRight' ? 10 : -10;
+    setSiderWidth((currentWidth) => clampSiderWidth(currentWidth + delta));
+  }, []);
+
+  return [siderWidth, handleResizeStart, handleResizeKeyDown];
+}
+
 async function loadApplications(): Promise<AppInfo[]> {
   const data = await client.request<unknown>('/app/info');
   const dataRecord = isRecord(data) ? data : undefined;
@@ -119,7 +217,9 @@ async function loadApplications(): Promise<AppInfo[]> {
 }
 
 async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
-  const data = await client.request<unknown>(`/app/module/list/${applicationId}`);
+  const data = await client.request<unknown>(`/app/module/list/${applicationId}`, {
+    query: { onlyMenu: true },
+  });
   const list = Array.isArray(data) ? data : [];
   return list
     .filter(isRecord)
@@ -220,6 +320,43 @@ function SiderBrand({
   );
 }
 
+function ResizableAdminSider({
+  collapsed,
+  logoFileId,
+  onCollapse,
+  onResizeKeyDown,
+  onResizeStart,
+  title,
+  width,
+  children,
+}: ResizableAdminSiderProps) {
+  return (
+    <Sider
+      className="admin-sider"
+      collapsible
+      collapsed={collapsed}
+      collapsedWidth={64}
+      onCollapse={onCollapse}
+      theme="dark"
+      width={width}
+    >
+      <SiderBrand title={title} collapsed={collapsed} logoFileId={logoFileId} />
+      {children}
+      {!collapsed ? (
+        <div
+          aria-label="调整菜单宽度"
+          aria-orientation="vertical"
+          className="admin-sider-resize-handle"
+          role="separator"
+          tabIndex={0}
+          onKeyDown={onResizeKeyDown}
+          onPointerDown={onResizeStart}
+        />
+      ) : null}
+    </Sider>
+  );
+}
+
 function getModuleMenuKey(moduleInfo: ModuleInfo): string {
   return moduleInfo.pageCode ? `page-${moduleInfo.pageCode}` : `module-${moduleInfo.moduleId}`;
 }
@@ -249,36 +386,9 @@ function findOpenKeysByPageId(modules: ModuleInfo[], pageId: string | undefined)
   return openKeys;
 }
 
-function findBreadcrumbItemsByPageId(
-  modules: ModuleInfo[],
-  pageId: string | undefined,
-): { title: string }[] {
-  if (!pageId) {
-    return [];
-  }
-  const currentModule = modules.find((moduleInfo) => moduleInfo.pageCode === pageId);
-  if (!currentModule) {
-    return [];
-  }
-
-  const moduleById = new Map(modules.map((moduleInfo) => [moduleInfo.moduleId, moduleInfo]));
-  const path: ModuleInfo[] = [currentModule];
-  let parentId = currentModule.preModuleId;
-
-  while (parentId) {
-    const parentModule = moduleById.get(parentId);
-    if (!parentModule) {
-      break;
-    }
-    path.unshift(parentModule);
-    parentId = parentModule.preModuleId;
-  }
-
-  return path.map((moduleInfo) => ({ title: moduleInfo.moduleName }));
-}
-
 export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
 
@@ -345,16 +455,14 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   return (
     <ConfigProvider locale={zhCN} theme={adminTheme}>
       <Layout className="admin-layout">
-        <Sider
-          className="admin-sider"
-          collapsible
+        <ResizableAdminSider
           collapsed={collapsed}
-          collapsedWidth={64}
           onCollapse={setCollapsed}
-          theme="dark"
-          width={220}
+          onResizeKeyDown={handleResizeKeyDown}
+          onResizeStart={handleResizeStart}
+          title="乐扣低代码平台"
+          width={siderWidth}
         >
-          <SiderBrand title="乐扣低代码平台" collapsed={collapsed} />
           {menuLoading ? (
             <div className="admin-menu-skeleton">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -370,7 +478,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
               theme="dark"
             />
           )}
-        </Sider>
+        </ResizableAdminSider>
 
         <Layout className="admin-body">
           <AdminHeader user={user} onLogout={onLogout} />
@@ -459,12 +567,11 @@ export function ApplicationRuntimeLayout({
   children,
 }: ApplicationRuntimeLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [modules, setModules] = useState<ModuleInfo[]>([]);
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
-  const [breadcrumbItems, setBreadcrumbItems] = useState<{ title: string }[]>([]);
-  const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -505,26 +612,20 @@ export function ApplicationRuntimeLayout({
 
   useEffect(() => {
     setOpenKeys(findOpenKeysByPageId(modules, currentPageId));
-    setBreadcrumbItems(findBreadcrumbItemsByPageId(modules, currentPageId));
   }, [currentPageId, modules]);
 
   return (
     <ConfigProvider locale={zhCN} theme={adminTheme}>
       <Layout className="admin-layout">
-        <Sider
-          className="admin-sider"
-          collapsible
+        <ResizableAdminSider
           collapsed={collapsed}
-          collapsedWidth={64}
+          logoFileId={logoFileId}
           onCollapse={setCollapsed}
-          theme="dark"
-          width={220}
+          onResizeKeyDown={handleResizeKeyDown}
+          onResizeStart={handleResizeStart}
+          title={applicationName ?? '乐扣低代码平台'}
+          width={siderWidth}
         >
-          <SiderBrand
-            title={applicationName ?? '乐扣低代码平台'}
-            collapsed={collapsed}
-            logoFileId={logoFileId}
-          />
           {menuLoading ? (
             <div className="admin-menu-skeleton">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -544,27 +645,20 @@ export function ApplicationRuntimeLayout({
                 const pageId = String(key).startsWith('page-') ? String(key).slice(5) : '';
                 if (pageId && pageId !== currentPageId) {
                   navigate({
-                    pathname: location.pathname,
-                    search: buildRuntimePageSearch(location.search, applicationId, pageId),
-                    hash: location.hash,
+                    pathname: buildRuntimePagePath(applicationId, pageId),
+                    search: '',
+                    hash: '',
                   });
                 }
               }}
               onOpenChange={(keys) => setOpenKeys(keys.map(String))}
             />
           )}
-        </Sider>
+        </ResizableAdminSider>
 
         <Layout className="admin-body">
           <AdminHeader user={user} onLogout={onLogout} />
           <Content className="admin-content application-runtime-content">
-            {breadcrumbItems.length > 0 ? (
-              <Breadcrumb
-                aria-label="breadcrumb"
-                className="application-runtime-breadcrumb"
-                items={breadcrumbItems}
-              />
-            ) : null}
             <div className="application-runtime-card">{children}</div>
           </Content>
         </Layout>

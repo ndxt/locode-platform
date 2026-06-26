@@ -13,6 +13,10 @@ import type {
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
 import {
+  LOCODE_ADMIN_APPLICATION_COMMAND_IDS,
+  normalizeApplicationListResult,
+} from './application-admin-host';
+import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
@@ -31,12 +35,23 @@ export const LOCODE_ADMIN_APK_COMMAND_IDS = {
   create: 'locode.admin.apk.create',
   update: 'locode.admin.apk.update',
   delete: 'locode.admin.apk.delete',
+  uploadApk: 'locode.admin.apk.uploadApk',
+  downloadApk: 'locode.admin.apk.downloadApk',
 } as const;
 
 function supportsApkAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.application.apk' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    [
+      'list',
+      'refresh',
+      'create',
+      'update',
+      'delete',
+      'listApplicationOptions',
+      'uploadApk',
+      'downloadApk',
+    ].includes(context.request.action)
   );
 }
 
@@ -106,6 +121,29 @@ export function createLocodeApkAdminHostAdapter({
             ...body,
           });
           return { ok: true, reason: '创建成功', data: result };
+        }
+
+        case 'listApplicationOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          const result = normalizeApplicationListResult(payload);
+          return { ok: true, data: result };
+        }
+
+        case 'uploadApk': {
+          const params = (request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.uploadApk, params);
+          return { ok: true, reason: '上传成功', data: result };
+        }
+
+        case 'downloadApk': {
+          const params = (request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.downloadApk, params);
+          return { ok: true, data: result };
         }
 
         case 'update': {

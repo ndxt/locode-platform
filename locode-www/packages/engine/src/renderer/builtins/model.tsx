@@ -294,6 +294,7 @@ function ModelContent({
     ...(parentCtx.getPopupContainer ? { getPopupContainer: parentCtx.getPopupContainer } : {}),
     ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
     ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
+    ...(parentCtx.gatewayDownloader ? { gatewayDownloader: parentCtx.gatewayDownloader } : {}),
     ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
   });
 
@@ -344,6 +345,7 @@ function ModelContent({
       ...(parentCtx.fileLoader ? { fileLoader: parentCtx.fileLoader } : {}),
       ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
       ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
+      ...(parentCtx.gatewayDownloader ? { gatewayDownloader: parentCtx.gatewayDownloader } : {}),
       ...(parentCtx.getPopupContainer ? { getPopupContainer: parentCtx.getPopupContainer } : {}),
       ...(parentCtx.message ? { message: parentCtx.message } : {}),
       ...(parentCtx.notification ? { notification: parentCtx.notification } : {}),
@@ -358,6 +360,7 @@ function ModelContent({
       parentCtx.fileLoader,
       parentCtx.gatewayLoader,
       parentCtx.gatewayExecutor,
+      parentCtx.gatewayDownloader,
       parentCtx.getPopupContainer,
       parentCtx.message,
       parentCtx.notification,

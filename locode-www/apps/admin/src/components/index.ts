@@ -31,4 +31,5 @@ export { default as TreeSelect } from './TreeSelect';
 export { default as UnitSelect } from './UnitSelect';
 export { default as Upload } from './Upload';
 export { default as UserSelect } from './UserSelect';
-export { MonacoEditor, ExpressionDialog } from '@shenbi/expression-dialog';
+export { ExpressionDialog } from '@shenbi/expression-tools';
+export { MonacoContent } from '@shenbi/monaco-tools';

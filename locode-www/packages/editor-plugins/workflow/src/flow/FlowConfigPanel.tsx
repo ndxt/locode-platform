@@ -1,6 +1,6 @@
 import { CircleAlert, FileSliders } from 'lucide-react';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
-import { Field } from '../components/FlowFields';
+import { Field, SelectField } from '../components/FlowFields';
 import type { FlowValidationIssue } from '../types';
 
 interface FlowConfigPanelProps {
@@ -10,6 +10,11 @@ interface FlowConfigPanelProps {
   onAttrsChange: (patch: Record<string, unknown>) => void;
   hasDocument: boolean;
 }
+
+const FLOW_LAYOUT_OPTIONS = [
+  { value: 'vertical', label: '垂直布局' },
+  { value: 'horizontal', label: '水平布局' },
+];
 
 function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
   if (issues.length === 0) {
@@ -77,6 +82,21 @@ export function FlowConfigPanel({
           warningVisibility="always"
           fieldError={(field) => attrsIssueMap[field]}
           onChange={onAttrsChange}
+        />
+      </div>
+      <div className="flow-inspector__section">
+        <div className="flow-inspector__section-title">流程布局</div>
+        <SelectField
+          label="排列方式"
+          value={attrs.layoutDirection ?? attrs.stageLayoutDirection ?? 'vertical'}
+          options={FLOW_LAYOUT_OPTIONS}
+          onChange={(value) => {
+            const nextDirection = value || 'vertical';
+            onAttrsChange({
+              layoutDirection: nextDirection,
+              stageLayoutDirection: nextDirection,
+            });
+          }}
         />
       </div>
     </div>

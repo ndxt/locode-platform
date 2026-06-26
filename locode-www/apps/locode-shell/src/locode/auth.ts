@@ -57,6 +57,27 @@ export interface LocodeLoginPayload {
   directoryId?: string;
 }
 
+export interface LocodeRegisterPayload {
+  userName: string;
+  loginName: string;
+  loginCode: string;
+  verifyCode: string;
+  password: string;
+}
+
+export interface LocodeResetPasswordPayload {
+  loginCode: string;
+  verifyCode: string;
+  newPassword: string;
+}
+
+export interface LocodeSendVerifyCodePayload {
+  verifyType: 'R' | 'F';
+  loginCode: string;
+  captchaCode: string;
+  userCode?: string;
+}
+
 export interface UseLocodeAuthOptions {
   enabled?: boolean;
 }
@@ -348,6 +369,19 @@ function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
     .filter((item): item is LocodeLdapDirectory => Boolean(item));
 }
 
+function buildVerifyChannelPayload(loginCode: string): Record<string, unknown> {
+  if (loginCode.includes('@')) {
+    return {
+      verifyChannel: 'E',
+      emailNo: loginCode,
+    };
+  }
+  return {
+    verifyChannel: 'P',
+    phoneNumber: loginCode,
+  };
+}
+
 export function useLocodeAuth(
   context: LocodeShellContext | null,
   options: UseLocodeAuthOptions = {},
@@ -360,6 +394,17 @@ export function useLocodeAuth(
   const refreshTicketRef = useRef(0);
   const bootstrapConsumedRef = useRef(false);
   const captchaRequestRef = useRef<Promise<string> | null>(null);
+  const captchaUrlRef = useRef<string | null>(null);
+  const captchaVersionRef = useRef(0);
+
+  const clearCaptcha = useCallback(() => {
+    captchaVersionRef.current += 1;
+    captchaRequestRef.current = null;
+    if (captchaUrlRef.current?.startsWith('blob:')) {
+      URL.revokeObjectURL(captchaUrlRef.current);
+    }
+    captchaUrlRef.current = null;
+  }, []);
 
   const applyBootstrapAuth = useCallback(() => {
     if (bootstrapConsumedRef.current) {
@@ -377,6 +422,7 @@ export function useLocodeAuth(
   }, [context?.applicationId, context?.bootstrapToken, context?.bootstrapTopUnit]);
 
   const markUnauthenticated = useCallback(() => {
+    clearCaptcha();
     const devBypassState = readDevAuthBypass(context);
     if (devBypassState) {
       setState(devBypassState);
@@ -384,7 +430,7 @@ export function useLocodeAuth(
     }
     clearLocodeAuthCache();
     setState({ status: 'unauthenticated' });
-  }, [context]);
+  }, [clearCaptcha, context]);
 
   const refreshSession = useCallback(async () => {
     const devBypassState = readDevAuthBypass(context);
@@ -519,23 +565,101 @@ export function useLocodeAuth(
   );
 
   const logout = useCallback(async () => {
+    clearCaptcha();
     try {
       await client.request('/sys/auth/logout', { method: 'POST' });
     } finally {
       markUnauthenticated();
     }
-  }, [client, markUnauthenticated]);
+  }, [clearCaptcha, client, markUnauthenticated]);
 
   const loadCaptcha = useCallback(async () => {
     if (!captchaRequestRef.current) {
+      const previousCaptchaUrl = captchaUrlRef.current;
+      const captchaVersion = captchaVersionRef.current;
       captchaRequestRef.current = client
         .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
+        .then((nextCaptchaUrl) => {
+          if (captchaVersionRef.current !== captchaVersion) {
+            if (nextCaptchaUrl.startsWith('blob:')) {
+              URL.revokeObjectURL(nextCaptchaUrl);
+            }
+            return nextCaptchaUrl;
+          }
+          if (
+            previousCaptchaUrl &&
+            previousCaptchaUrl !== nextCaptchaUrl &&
+            previousCaptchaUrl.startsWith('blob:')
+          ) {
+            URL.revokeObjectURL(previousCaptchaUrl);
+          }
+          captchaUrlRef.current = nextCaptchaUrl;
+          return nextCaptchaUrl;
+        })
         .finally(() => {
-          captchaRequestRef.current = null;
+          if (captchaVersionRef.current === captchaVersion) {
+            captchaRequestRef.current = null;
+          }
         });
     }
     return await captchaRequestRef.current;
   }, [client]);
+
+  const loadFreshCaptcha = useCallback(async () => {
+    return await client.createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`);
+  }, [client]);
+
+  const sendVerifyCode = useCallback(
+    async (payload: LocodeSendVerifyCodePayload) => {
+      await client.request('/sys/auth/sendVerifyCode', {
+        method: 'POST',
+        body: {
+          verifyType: payload.verifyType,
+          captchaCode: payload.captchaCode,
+          ...(payload.userCode ? { userCode: payload.userCode } : {}),
+          ...buildVerifyChannelPayload(payload.loginCode),
+        },
+      });
+    },
+    [client],
+  );
+
+  const register = useCallback(
+    async (payload: LocodeRegisterPayload) => {
+      await client.request('/sys/person/register', {
+        method: 'POST',
+        body: {
+          userName: payload.userName,
+          loginName: payload.loginName,
+          verifyCode: payload.verifyCode,
+          password: payload.password,
+          ...buildVerifyChannelPayload(payload.loginCode),
+        },
+      });
+    },
+    [client],
+  );
+
+  const resetPassword = useCallback(
+    async (payload: LocodeResetPasswordPayload) => {
+      await client.request('/sys/person/resetPassword', {
+        method: 'PUT',
+        body: {
+          userCode: payload.loginCode,
+          verifyCode: payload.verifyCode,
+          newPassword: payload.newPassword,
+          ...buildVerifyChannelPayload(payload.loginCode),
+        },
+      });
+    },
+    [client],
+  );
+
+  useEffect(() => {
+    return () => {
+      clearCaptcha();
+    };
+  }, [clearCaptcha]);
 
   return {
     state,
@@ -543,8 +667,12 @@ export function useLocodeAuth(
     logout,
     refreshSession,
     loadCaptcha,
+    loadFreshCaptcha,
     ldapDirectories,
     ldapDirectoriesLoading,
     loadLdapDirectories,
+    sendVerifyCode,
+    register,
+    resetPassword,
   };
 }

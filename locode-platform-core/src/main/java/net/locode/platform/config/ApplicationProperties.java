@@ -30,6 +30,7 @@ public class ApplicationProperties {
     private CorsConfig cors = new CorsConfig();
     private SecurityHeadersConfig securityHeaders = new SecurityHeadersConfig();
     private XssConfig xss = new XssConfig();
+    private CsrfConfig csrf = new CsrfConfig();
     private RateLimitConfig rateLimit = new RateLimitConfig();
 
     @Data
@@ -73,7 +74,6 @@ public class ApplicationProperties {
     public static class SessionConfig{
         private boolean cookieFist;
         private String cookiePath;
-        private boolean addAccessToken;
         private int webMaxConcurrentLogin;
         private int mobileMaxConcurrentLogin;
         private String exceedStrategy = "kick-oldest"; // 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
@@ -81,11 +81,13 @@ public class ApplicationProperties {
         private boolean cookieHttpOnly = true;
         private boolean cookieSecure = true;
         private String cookieSameSite = "Lax";
+        // 登录失败锁定（CheckFailLogs）。maxTryTimes=-1 表示不启用
+        private int maxTryTimes = -1;
+        private int lockMinutes = 15;
 
         public SessionConfig(){
             cookieFist = false;
             cookiePath = "/";
-            addAccessToken = true;
             webMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
             mobileMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
             exceedStrategy = "kick-oldest";
@@ -162,7 +164,7 @@ public class ApplicationProperties {
     @Data
     public static class TenantDefaultValue{
         private Integer useLimitDays;
-        private Long databaseNumberLimit;
+        private Long serviceNumberLimit;
         private Long appNumberLimit;
         private Long fileSpaceLimit;
         private Long dataSpaceLimit;
@@ -203,6 +205,25 @@ public class ApplicationProperties {
     public static class XssConfig {
         private boolean enabled = true;
         private Set<String> excludePaths;
+    }
+
+    /**
+     * CSRF 防护配置。
+     * 合法来源白名单复用 cors.allowed-origins，此处仅配置需要豁免来源校验的写操作接口
+     * （登录、验证码、第三方回调等无有效 session 的公开接口）。
+     */
+    @Data
+    public static class CsrfConfig {
+        private boolean enabled = true;
+        private Set<String> excludePaths = Set.of(
+                "/sys/auth/login",
+                "/sys/auth/autoLogin",
+                "/sys/auth/logout",
+                "/sys/auth/checkCaptcha",
+                "/sys/auth/sendVerifyCode",
+                "/sys/auth/beginSlide",
+                "/sys/third/"
+        );
     }
 
     @Data

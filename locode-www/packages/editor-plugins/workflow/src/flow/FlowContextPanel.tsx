@@ -697,7 +697,6 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         >
           <Form
             form={form}
-            layout="horizontal"
             labelCol={{ span: 4 }}
             onValuesChange={(_, values: Record<string, string | number | undefined>) => {
               if (!editor) return;

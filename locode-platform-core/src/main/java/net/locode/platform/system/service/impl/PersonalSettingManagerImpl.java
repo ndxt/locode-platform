@@ -126,13 +126,12 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     @Override
     @Transactional
     public void createUserTenant(TenantInfo tenantInfo) {
-        if (tenantInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.tenant_info_required"));
-        }
-        if(tenantManager.countOwnerTenant(tenantInfo.getOwnUser()) > 0){
+        if(tenantManager.countUserCreateTenant(tenantInfo.getOwnUser()) > 0){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.user_can_only_create_one_tenant"));
         }
+        tenantInfo.setTenantStatus("T");
+        tenantInfo.setTenantDesc("用户"+ tenantInfo.getCreator()+"个人创建的租户：。" );
         tenantManager.createTenant(tenantInfo);
     }
 
@@ -185,6 +184,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
             //刷新缓存
             CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
             CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
+            SecurityMetadata.evictUserPowerInfo(userUnit.getUserCode());
         } else {
             existApply.setApplyState("R");
             tenantMemberApplyDao.updateObject(existApply);
@@ -222,6 +222,8 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         userUnitDao.deleteUserUnitByUser(topUnit, userInfo.getUserCode());
         workGroupDao.deleteUserFromTenant(topUnit, userInfo.getUserCode());
         userRoleDao.deleteUserRoleByUserCode(topUnit, userInfo.getUserCode());
+        CodeRepositoryCache.evictCache("UserInfo", topUnit);
+        CodeRepositoryCache.evictCache("UserUnit", topUnit);
         SecurityMetadata.evictUserPowerInfo(userInfo.getUserCode());
     }
 

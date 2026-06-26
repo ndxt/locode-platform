@@ -1,0 +1,109 @@
+.monaco-content,
+.monaco-dialog-trigger-textarea {
+  --monaco-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
+  --monaco-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));
+  --monaco-bg-editor: var(--color-bg-editor, var(--bg-editor, #ffffff));
+  --monaco-border: var(--color-border-ide, var(--border-ide, #dbe3ef));
+  --monaco-border-hover: var(--color-border-hover, var(--border-hover, #cbd5e1));
+  --monaco-text: var(--color-text-primary, var(--text-primary, #142033));
+  --monaco-text-secondary: var(--color-text-secondary, var(--text-secondary, #475569));
+  --monaco-text-muted: var(--color-text-muted, var(--text-muted, #64748b));
+  --monaco-primary: var(--color-primary, var(--primary, #2563eb));
+  --monaco-primary-hover: var(--color-primary-hover, var(--primary-hover, #3b82f6));
+  --monaco-primary-bg: var(--color-primary-bg, var(--primary-bg, #eff6ff));
+  --monaco-shadow: rgba(15, 23, 42, 0.04);
+}
+
+.theme-dark .monaco-content,
+.theme-dark .monaco-dialog-trigger-textarea,
+.theme-cursor .monaco-content,
+.theme-cursor .monaco-dialog-trigger-textarea,
+.theme-webstorm-dark .monaco-content,
+.theme-webstorm-dark .monaco-dialog-trigger-textarea,
+[data-theme='dark'] .monaco-content,
+[data-theme='dark'] .monaco-dialog-trigger-textarea {
+  --monaco-bg-panel: var(--color-bg-panel, var(--bg-panel, #1f1f1f));
+  --monaco-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #141414));
+  --monaco-bg-editor: var(--color-bg-editor, var(--bg-editor, #1f1f1f));
+  --monaco-border: var(--color-border-ide, var(--border-ide, #303030));
+  --monaco-border-hover: var(--color-border-hover, var(--border-hover, #424242));
+  --monaco-text: var(--color-text-primary, var(--text-primary, rgba(255, 255, 255, 0.88)));
+  --monaco-text-secondary: var(
+    --color-text-secondary,
+    var(--text-secondary, rgba(255, 255, 255, 0.65))
+  );
+  --monaco-text-muted: var(--color-text-muted, var(--text-muted, rgba(255, 255, 255, 0.45)));
+  --monaco-primary: var(--color-primary, var(--primary, #1677ff));
+  --monaco-primary-hover: var(--color-primary-hover, var(--primary-hover, #4096ff));
+  --monaco-primary-bg: var(--color-primary-bg, var(--primary-bg, rgba(22, 119, 255, 0.18)));
+  --monaco-shadow: rgba(0, 0, 0, 0.24);
+}
+
+.monaco-dialog-trigger {
+  display: inline-flex;
+  width: 100%;
+  cursor: pointer;
+}
+
+.monaco-dialog-trigger-textarea {
+  width: 100%;
+  min-height: 72px;
+  border: 1px solid var(--monaco-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--monaco-text);
+  background: var(--monaco-bg-panel);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.monaco-dialog-trigger-textarea:focus {
+  border-color: var(--monaco-primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+  outline: none;
+}
+
+.monaco-dialog-trigger-textarea:disabled {
+  color: var(--monaco-text-muted);
+  background: var(--monaco-bg-canvas);
+  cursor: not-allowed;
+}
+
+.monaco-content {
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--monaco-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--monaco-bg-panel);
+}
+
+.monaco-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.monaco-dialog-footer-left,
+.monaco-dialog-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.monaco-dialog-format-error {
+  min-width: 0;
+  color: #dc2626;
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

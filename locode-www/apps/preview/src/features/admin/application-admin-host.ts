@@ -4,10 +4,14 @@
  * Endpoints:
  *   list:             GET    /apis/app/info
  *   create:           POST   /apis/app/info
- *   detail:           GET    /apis/app/info/manager/{applicationId}
+ *   set:              PUT    /apis/app/info
+ *   remove:           DELETE /apis/app/info/{applicationId}
+ *   detail:           GET    /apis/app/info/detail/{applicationId} + /apis/app/info/manager/{applicationId}
  *   changeManager:    PUT    /apis/app/info/chgPM/{applicationId}
  *   listServices:     GET    /apis/app/info/resources/services/{applicationId}
  *   listDictionaries: GET    /apis/app/info/resources/dictionaries/{applicationId}
+ *   listRules:        GET    /apis/app/info/resources/checkRules/{applicationId}
+ *   listFormulas:     GET    /apis/app/info/resources/roleFormulas/{applicationId}
  *   addDispense:      POST   /apis/app/info/resources
  *   removeDispense:   DELETE /apis/app/info/resources/{applicationId}/{resourceId}
  */
@@ -17,6 +21,7 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 import {
   buildListData,
   buildListParams,
@@ -33,13 +38,16 @@ import {
 export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   list: 'locode.admin.application.list',
   create: 'locode.admin.application.create',
+  set: 'locode.admin.application.set',
+  remove: 'locode.admin.application.remove',
   detail: 'locode.admin.application.detail',
   preview: 'locode.admin.application.preview',
   openIde: 'locode.admin.application.openIde',
   changeManager: 'locode.admin.application.changeManager',
   listServices: 'locode.admin.application.listServices',
   listDictionaries: 'locode.admin.application.listDictionaries',
-  listUserOptions: 'locode.admin.application.listUserOptions',
+  listRules: 'locode.admin.application.listRules',
+  listFormulas: 'locode.admin.application.listFormulas',
   listResourceOptions: 'locode.admin.application.listResourceOptions',
   listDictionaryOptions: 'locode.admin.application.listDictionaryOptions',
   uploadLogo: 'locode.admin.application.uploadLogo',
@@ -80,7 +88,7 @@ function buildListQuery(input: AdminListCommandParams): Record<string, unknown> 
   };
 }
 
-function normalizeApplicationListResult(payload: unknown): AdminListCommandResult {
+export function normalizeApplicationListResult(payload: unknown): AdminListCommandResult {
   const result = defaultListNormalizer(payload);
   result.rows = result.rows.map((row) => {
     const applicationId = pickString(row, 'applicationId') ?? '';
@@ -194,7 +202,16 @@ export function createLocodeApplicationAdminHostAdapter({
           return { ok: true, data: result };
         }
 
-        case 'listUserOptions':
+        case 'listUserOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
+        }
+
         case 'listResourceOptions':
         case 'listDictionaryOptions': {
           if (!topUnit)

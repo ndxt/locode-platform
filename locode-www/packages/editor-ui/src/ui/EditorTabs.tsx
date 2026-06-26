@@ -11,6 +11,7 @@ import {
   Plug,
   Activity,
   Loader2,
+  Smartphone,
 } from 'lucide-react';
 import { isFileTabState, type FileType, type TabState } from '@shenbi/editor-core';
 import type { ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
@@ -21,6 +22,8 @@ function getFileTabIcon(fileType?: FileType) {
   switch (fileType) {
     case 'page':
       return FileCode;
+    case 'mobile':
+      return Smartphone;
     case 'api':
       return Plug;
     case 'flow':
@@ -347,7 +350,7 @@ export function EditorTabs({
                 icon={Icon}
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
-                isPreview={isFileTabState(tab) && tab.isPreview === true}
+                isPreview={tab.isPreview === true}
                 isSaving={savingFileIds?.has(tab.fileId) ?? false}
                 problemCount={problemCountByFileId?.[tab.fileId] ?? 0}
                 dragging={dragIndex === index}

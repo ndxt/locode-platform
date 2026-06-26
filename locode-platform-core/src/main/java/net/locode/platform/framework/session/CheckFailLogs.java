@@ -22,8 +22,15 @@ public class CheckFailLogs {
         CheckFailLogs.lockMinutes = lockMinutes;
     }
 
+    private static final int MAX_CAPACITY = 10_000;
+
     private static final Map<String, CheckFailLog> failLogs =
             new ConcurrentHashMap<>();
+
+    // 清除所有锁定期已过期的条目，在 Map 超出容量时触发
+    private static void cleanupExpired() {
+        failLogs.entrySet().removeIf(e -> e.getValue().isExpired());
+    }
 
     public static class CheckFailLog {
         private int tryTimes;
@@ -53,6 +60,10 @@ public class CheckFailLogs {
             lastCheckTime = currentDate;
         }
 
+        public boolean isExpired() {
+            return DatetimeOpt.addMinutes(lastCheckTime, lockMinutes).before(DatetimeOpt.currentUtilDate());
+        }
+
         public boolean isLocked(){
             Date currentDate = DatetimeOpt.currentUtilDate();
             if( DatetimeOpt.addMinutes(lastCheckTime, lockMinutes).before(currentDate))
@@ -68,12 +79,14 @@ public class CheckFailLogs {
 
     public static void plusCheckFail(String checkKey){
         if(maxTryTimes == -1) return;
-        CheckFailLog failLog = failLogs.get(checkKey);
-        if(failLog!=null)
-            failLog.plusCheckFail();
-        else
-            failLog = new CheckFailLog();
-        failLogs.put(checkKey, failLog);
+        if (failLogs.size() > MAX_CAPACITY) {
+            cleanupExpired();
+        }
+        failLogs.compute(checkKey, (k, v) -> {
+            if (v == null) return new CheckFailLog();
+            v.plusCheckFail();
+            return v;
+        });
     }
 
     public static boolean isLocked(String userCode){

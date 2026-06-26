@@ -34,11 +34,16 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 3. Read `references/flow-patterns.md` before choosing list query, submit, delete, load-detail, dialog, branch, loop, debounce, or error-handling behavior.
 4. For page ActionChain actions, read `references/nodes/index.md`, then only the matching Action node contract files listed there.
 5. For `.flow` workflow nodes, read `references/workflow-nodes/index.md`, then read `references/workflow-nodes/base.md` or `references/workflow-nodes/route.md` only for the node group being used.
-6. For workflow instance list behavior, read `references/flow-instance-list.md`.
-7. For workflow instance graph, progress, logs, or node operations, read `references/flow-instance-graph.md`.
-8. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-9. Before finalizing, check `references/checklist.md`.
-10. Validate according to the Environment Rule.
+6. For workflow instance list behavior, read `references/flow-instance-list.md`; in live backend
+   mode use `mcp__locode_flow__list_instances` to inspect runtime instances instead of guessing.
+7. For workflow instance graph, progress, logs, or node operations, read `references/flow-instance-graph.md`;
+   use `mcp__locode_flow__get_instance_graph` for `flowInstId` graph/detail and
+   `mcp__locode_flow__list_logs` for runtime logs, warnings, node logs, or user logs.
+8. Before replacing existing flow/page/API files in live mode, use `mcp__locode_file__search`,
+   `mcp__locode_file__read`, and `mcp__locode_artifact__diff`.
+9. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+10. Before finalizing, check `references/checklist.md`.
+11. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -47,7 +52,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - When the user explicitly says approval, workflow approval, pending approval, todo approval, or an equivalent approval process, generate a standalone `<业务>流程.flow.json` document.
 - Local files must use the `.flow.json` suffix. Web/IndexedDB file creation must set `fileType: "flow"`.
 - Standalone workflow documents must use top-level `type: "workflow-flow"`.
-- Generated `.flow` document ids must be stable 8-character lowercase hex ids. When importing an existing backend `flowCode`, preserve the existing code if the surrounding project already depends on it.
+- Generated `.flow` document ids must be stable 12-character lowercase hex ids. When importing an existing backend `flowCode`, preserve the existing code if the surrounding project already depends on it.
 - Use the declarative id tool instead of inventing generated `.flow` document ids in model text.
 - The minimal approval workflow is `start -> commonly -> end`.
 - In approval `.flow` documents, the `commonly` interaction node must set `properties.optCode` to the approval handling page id or the workspace file option value for that page.
@@ -59,6 +64,9 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - Do not generate a design-time `.flow.json` document for an individual runtime instance graph. Runtime instance graphs are opened with `workflow.instance` and require `flowInstId`.
 - Instance list and instance graph features must call workflow host commands from `FLOW_HOST_COMMAND_IDS`; do not call Locode backend endpoints directly from workflow plugin UI code.
 - Instance graph views are read-only runtime views. Do not persist runtime node state, progress records, or log data back into the workflow definition document.
+- Runtime diagnosis tools (`mcp__locode_flow__list_instances`,
+  `mcp__locode_flow__get_instance_graph`, `mcp__locode_flow__list_logs`) are read-only; use them
+  to understand live instance behavior before proposing definition changes.
 - Node instance operations require a non-empty `nodeInstId`; graph/list operations require a non-empty `flowInstId`.
 - Every action node must use a `type` listed in `references/nodes/index.md`.
 - Every action node config field and nested ActionChain must follow its selected node contract.
@@ -66,7 +74,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - Do not put PageSchema ActionChain arrays inside `.flow.json`; workflow-flow documents use `nodes` / `edges`.
 - Put reusable user-triggered flows in `methods`; put page startup logic in `lifecycle.onMount` / `onLoad`; put reactive logic in `watchers[].handler`; put datasource callbacks in `dataSources.*.onSuccess` / `onError` / `onFinally`.
 - Use `callGateway` for backend calls; do not use `fetch` unless the user explicitly requests direct HTTP.
-- Static `callGateway.gatewayFileId` values must be 8-character lowercase hex API document ids.
+- Static `callGateway.gatewayFileId` values must be 12-character lowercase hex API document ids.
 - Use `tryCatch` around submit, delete, and multi-step async workflows with loading state cleanup in `finally`.
 - Use `confirm` before destructive operations.
 - Use `validate` before form submission when a Form component is involved.
@@ -91,7 +99,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - `references/examples/submit-flow.json`: form validation and submit workflow.
 - `references/examples/delete-flow.json`: confirm and delete workflow.
 - `references/examples/approval-flow.flow.json`: minimal approval workflow-flow document.
-- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex workflow document ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 12-character lowercase hex workflow document ids.
 
 ## Validation
 

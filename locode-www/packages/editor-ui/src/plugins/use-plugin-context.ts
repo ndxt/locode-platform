@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import type {
+  PluginBackendService,
   PluginContext,
   PluginDialogService,
   PluginFileSystemService,
@@ -21,6 +22,7 @@ export interface UsePluginContextOptions {
   notifications?: PluginNotificationService;
   dialogs?: PluginDialogService;
   filesystem?: PluginFileSystemService;
+  backend?: PluginBackendService;
 }
 
 export function usePluginContext(options: UsePluginContextOptions): PluginContext {
@@ -33,6 +35,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const notificationsRef = useRef(options.notifications);
   const dialogsRef = useRef(options.dialogs);
   const filesystemRef = useRef(options.filesystem);
+  const backendRef = useRef(options.backend);
   const documentListenersRef = useRef(new Set<(schema: PageSchema) => void>());
   const selectionListenersRef = useRef(new Set<(nodeId: string | undefined) => void>());
   replaceSchemaRef.current = options.replaceSchema;
@@ -41,6 +44,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   notificationsRef.current = options.notifications;
   dialogsRef.current = options.dialogs;
   filesystemRef.current = options.filesystem;
+  backendRef.current = options.backend;
 
   useEffect(() => {
     activeSchemaRef.current = options.schema;
@@ -60,8 +64,13 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const hasNotifications = Boolean(options.notifications);
   const hasDialogs = Boolean(options.dialogs);
   const hasFilesystem = Boolean(options.filesystem);
+  const hasFilesystemListTree = Boolean(options.filesystem?.listTree);
   const hasFilesystemExecuteFile = Boolean(options.filesystem?.executeFile);
   const hasFilesystemQueryFileOptions = Boolean(options.filesystem?.queryFileOptions);
+  const hasBackend = Boolean(options.backend);
+  const backendApplicationId = options.backend?.applicationId;
+  const backendTopUnit = options.backend?.topUnit;
+  const backendUserCode = options.backend?.userCode;
 
   return useMemo<PluginContext>(() => {
     const context: PluginContext = {
@@ -125,11 +134,17 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
 
     if (hasFilesystem) {
       context.filesystem = {
-        createFile: (name, fileType, content, parentId) =>
-          filesystemRef.current!.createFile(name, fileType, content, parentId),
+        ...(hasFilesystemListTree
+          ? {
+              listTree: () => filesystemRef.current?.listTree?.() ?? Promise.resolve([]),
+            }
+          : {}),
+        createFile: (name, fileType, content, parentId, createOptions) =>
+          filesystemRef.current!.createFile(name, fileType, content, parentId, createOptions),
         readFile: (fileId) => filesystemRef.current!.readFile(fileId),
         writeFile: (fileId, content) => filesystemRef.current!.writeFile(fileId, content),
-        deleteFile: (fileId) => filesystemRef.current!.deleteFile(fileId),
+        deleteFile: (fileId, deleteOptions) =>
+          filesystemRef.current!.deleteFile(fileId, deleteOptions),
         ...(hasFilesystemExecuteFile
           ? {
               executeFile: (fileId, request, executionOptions) =>
@@ -144,10 +159,26 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
       };
     }
 
+    if (hasBackend) {
+      context.backend = {
+        ...(backendRef.current?.applicationId
+          ? { applicationId: backendRef.current.applicationId }
+          : {}),
+        ...(backendRef.current?.topUnit ? { topUnit: backendRef.current.topUnit } : {}),
+        ...(backendRef.current?.userCode ? { userCode: backendRef.current.userCode } : {}),
+        request: (path, requestOptions) => backendRef.current!.request(path, requestOptions),
+      };
+    }
+
     return context;
   }, [
+    backendApplicationId,
+    backendTopUnit,
+    backendUserCode,
+    hasBackend,
     hasDialogs,
     hasFilesystem,
+    hasFilesystemListTree,
     hasFilesystemExecuteFile,
     hasFilesystemQueryFileOptions,
     hasNotifications,

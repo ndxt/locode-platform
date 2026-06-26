@@ -2,7 +2,13 @@ import type {
   ComponentBindingDiagnostic,
   ComponentBindingRuleContribution,
 } from '@shenbi/editor-plugin-api';
-import type { ContextValueSchema, PageSchema, SchemaNode, StateFieldDef } from '@shenbi/schema';
+import type {
+  ComponentContract,
+  ContextValueSchema,
+  PageSchema,
+  SchemaNode,
+  StateFieldDef,
+} from '@shenbi/schema';
 import {
   builtinContracts,
   collectContextSchemaTypeMismatches,
@@ -25,10 +31,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function toSchemaNode(value: unknown): SchemaNode | undefined {
   return isRecord(value) && typeof value.component === 'string' ? (value as SchemaNode) : undefined;
 }
-
-const builtinContractMap = new Map(
-  builtinContracts.map((contract) => [contract.componentType, contract]),
-);
 
 const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'AutoComplete',
@@ -436,12 +438,19 @@ function walkNodes(
 export function collectComponentBindingDiagnostics(
   schema: PageSchema,
   extensionRules: readonly ComponentBindingRuleContribution[] = [],
+  componentContracts: readonly ComponentContract[] = builtinContracts,
 ): ComponentBindingDiagnostic[] {
   const roots = createPageSchemaRoots(schema);
-  const rules = [...builtinComponentBindingRules, ...extensionRules];
+  const componentContractMap = new Map(
+    componentContracts.map((contract) => [contract.componentType, contract]),
+  );
+  const rules =
+    componentContracts === builtinContracts
+      ? [...builtinComponentBindingRules, ...extensionRules]
+      : [...extensionRules];
   const output: ComponentBindingDiagnostic[] = [];
   const visit = (node: SchemaNode, nodePath: string, state: WalkState): WalkState | undefined => {
-    const contract = builtinContractMap.get(node.component);
+    const contract = componentContractMap.get(node.component);
     const context = {
       node,
       nodePath,

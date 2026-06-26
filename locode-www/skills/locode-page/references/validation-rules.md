@@ -16,7 +16,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page must not use `type: "api-gateway"`.
 - Page must include string `id` and `name`.
 - New standard list/table pages should include top-level `viewport` fixed at `1200 × 800`; new form/detail pages should include content viewport with `widthMode: "fill"` so editor height is `auto`. Legacy pages may omit `viewport` and rely on runtime defaults.
-- Page `id` must be unique in the checked output root, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex ids.
+- Page `id` must be unique in the checked output root, and static `Model.props.fileId` /
+  `callGateway.gatewayFileId` / `downloadGateway.gatewayFileId` references must be
+  12-character lowercase hex ids.
 - In a real workspace, the page top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
 - Page must include `body`.
 - `methods.*.body` must be an array.
@@ -26,8 +28,14 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - Component `id` values must be unique within the whole page document, including dialogs, slots, prop-node content, and table column renderers.
 - `callGateway` actions must include a string `gatewayFileId`.
-- `callGateway` defaults to GET. Actions with `data` must set `method` explicitly, usually `"POST"`.
+  - `callGateway` defaults to GET. Actions with `data` must set `method` explicitly to `"POST"` or
+    `"PUT"`; `GET`/`DELETE` request bodies are not sent by the runtime.
 - When the referenced Gateway API JSON is present in the same validation root, `callGateway.method` must match the API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls must declare the method; GET calls may omit it.
+- `downloadGateway` actions must include a string `gatewayFileId`; when the referenced API JSON is
+  present, its `method` must match the target Gateway API method. Use this action for file APIs.
+  Use `params` for query strings and `data` only with `method: "POST"` or `"PUT"`.
+- Excel export must not be generated with browser-only data-uri/HTML-table downloads when a Gateway
+  file API exists or is requested.
 - `Model` components must include string `props.fileId`.
 - `Model.events` custom child-event handlers must use `onXxx` keys. Child `emit("saved")` maps to
   `events.onSaved`; child `emit("openStockOut")` maps to `events.onOpenStockOut`. Bare keys such as
@@ -39,7 +47,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Tabs.TabPane` must use `props.label`; deprecated `props.tab` is invalid in generated pages.
 - `Tabs.props.items[].children` must not contain PageSchema nodes such as `Model`; use `Tabs.TabPane` children so nested pages are compiled correctly.
 - `Tabs.props.tabPosition` and `destroyInactiveTabPane` are deprecated; use `tabPlacement` and `destroyOnHidden`.
-- List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
+- List pages should have `query`, a table data state, and either dialogs for embedded form/detail pages or `navigate` actions for explicit route-jump pages.
 - List pages should store pagination state as `{ pageNo, pageSize, totalRows }`. Do not generate `state.pagination.current` or `state.pagination.total`; those are AntD UI prop names only.
 - Standard list pages with sortable Table columns must store sorter state as `{ sort, order }`, using backend-facing `asc` / `desc` values for `order`. Do not generate `state.sorter.field` or send query params as `{ field, order }`.
 - When `state.sorter.default` contains a default sort field/order, exactly one matching Table column should expose the initial UI state with `sorter: true` and `defaultSortOrder: "ascend" | "descend"`.
@@ -57,14 +65,36 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - List page table region must use `flex: "1 1 0%"`, set `minHeight: 0`, and hide overflow so it fills remaining height without content-basis shrink issues.
 - List page Table must set `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, and `props.scroll.y` for internal body scrolling.
 - Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
+- Any `Table.props.columns[].render` that is present must be a SchemaNode object. Stringified
+  render functions are invalid because the engine ignores non-node renders.
+- Table column renderers with editable value controls must wrap each control in a named `Form.Item`.
 - Form pages should have `handleSubmit`.
 - Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
+- Desktop page text areas must use `component: "Input.TextArea"`; standalone
+  `component: "TextArea"` is invalid outside mobile pages.
+- `Button.props.icon` must be an `Icon` SchemaNode with its own `id`, for example
+  `{ "id": "icon-add", "component": "Icon", "props": { "name": "PlusOutlined" } }`.
+  String icon names such as `"PlusOutlined"` are invalid because they render as text.
+- DatePicker default values and edit echoes must use `utils.dayjs(...)` in expressions. Bare
+  `dayjs(...)` is invalid because the runtime exposes date helpers under `utils`.
+- DatePicker values submitted to Gateway APIs must be formatted to strings that match the backend
+  contract, for example `YYYY-MM-DD`; do not send raw Dayjs values to SQL date parameters.
 - Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
-- When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, and Gateway payload fields must use column `propertyName`, not raw physical column names.
-- Detail pages should have `params.id` and a detail loading method.
+- A `Form.Item.rules` custom validator must not reject the same empty value already handled by a
+  required rule unless `validateFirst: true` is intentionally set.
+- When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, primary key route/query params, and Gateway payload fields must use column `propertyName`, not raw physical column names.
+- Metadata-backed form/detail pages should accept the real primary key param, for example `params.userCode`; `params.id` is correct only when the metadata primary key is actually `id`.
+- Route-jump CRUD row actions must pass the real primary key through both `navigate.to.query` and `navigate.to.params`, and target form/detail pages must use that same key in top-level `params` and their detail `callGateway.params`.
+- List search and reset flows must call `query` with explicit `params.filters` and reset pagination; a no-param `query` immediately after `setState` is invalid because it reads stale state on the first click.
+- Edit form detail success should update actual Form fields with `setFormField` or an equivalent supported action, not only update local state.
+- Ordinary CRUD should not include batch delete, `rowSelection`, `selectedRowKeys`, `selectedRows`, or `handleBatchDelete` unless the user explicitly requested batch/bulk/multi-select operations.
+- Detail pages should have a primary key param and a detail loading method.
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.
 - Detail `Descriptions` should bind `props.dataSource` once and use `Descriptions.Item.props.name` for simple fields.
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
+- Select `onChange` ActionChains must read `event[0]` for the selected value; `event.value` is invalid.
+- Select static `options[].value` values must be primitive strings, numbers, or booleans unless
+  `labelInValue` is intentionally enabled and handled everywhere.
 - `Card.props.bordered` is deprecated; generated Card nodes must use `props.variant: "outlined"` or `"borderless"` instead.
 - `Space.props.direction` and `Space.Compact.props.direction` are deprecated; generated nodes must use `props.orientation` instead.
 - `Skeleton.Button.props.size` and `Skeleton.Input.props.size` must not be `"default"`; use `"medium"`.
@@ -72,6 +102,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Modal.props.destroyOnClose` and `Drawer.props.destroyOnClose` are deprecated; generated nodes must use `props.destroyOnHidden`.
 - `Drawer.props.width` and `Drawer.props.height` are deprecated; generated nodes must use `props.size`.
 - Component ActionChain arrays must not be placed in event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`. Put them in `events`, using dotted event names such as `events["rowSelection.onChange"]` for nested callbacks.
+- Unsupported ActionChain types such as `{ "type": "return" }` are invalid; use `condition`
+  branches or `throw` for failure paths.
 
 ## Known Limits
 

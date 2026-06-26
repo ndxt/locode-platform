@@ -23,6 +23,8 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.system.dao.TenantInfoDao;
+import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
@@ -58,6 +60,9 @@ public class FileManagerImpl implements FileManager {
 
     @Autowired
     private FileDownloadAuthDao fileDownloadAuthDao;
+
+    @Autowired
+    private TenantInfoDao tenantInfoDao;
 
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(FileManagerImpl.class);
 
@@ -677,4 +682,53 @@ public class FileManagerImpl implements FileManager {
         return null;
     }
 
+    @Override
+    public JSONObject calcLibraryFileSize(String libraryId) {
+        return fileInfoDao.calcFileSizeByLibraryId(libraryId);
+    }
+
+    @Override
+    public JSONObject calcFolderFileSize(String folderId) {
+        // 逐层迭代收集当前文件夹及所有子孙文件夹的ID（参照 ModuleManagerImpl.listSubModules）
+        // 每层用一次 IN 查询批量获取下一层，兼容不同数据库且避免逐个文件夹查询
+        List<String> allFolderIds = new ArrayList<>();
+        allFolderIds.add(folderId);
+        List<String> currentLevelIds = new ArrayList<>();
+        currentLevelIds.add(folderId);
+        while (!currentLevelIds.isEmpty()) {
+            List<FileFolderInfo> children = fileFolderInfoDao.listSubFoldersByParentIds(currentLevelIds);
+            if (children == null || children.isEmpty()) {
+                break;
+            }
+            currentLevelIds = new ArrayList<>();
+            for (FileFolderInfo child : children) {
+                allFolderIds.add(child.getFolderId());
+                currentLevelIds.add(child.getFolderId());
+            }
+        }
+        return fileInfoDao.calcFileSizeByFolderIds(allFolderIds);
+    }
+
+    @Override
+    public boolean checkTenantFileSpace(String topUnit) {
+        TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
+        // 租户不存在或未设置空间限额，视为不限
+        if (tenantInfo == null) {
+            return true;
+        }
+        Long fileSpaceLimit = tenantInfo.getFileSpaceLimit();
+        if (fileSpaceLimit == null || fileSpaceLimit <= 0) {
+            return true;
+        }
+        Long fileSpaceSize = tenantInfo.getFileSpaceSize();
+        // 统计时间不是当天，重新统计并更新
+        if (!DatetimeOpt.equalOnDay(tenantInfo.getFileSpaceStatTime(), DatetimeOpt.currentUtilDate())) {
+            fileSpaceSize = fileInfoDao.calcTenantFileSpace(topUnit);
+            tenantInfoDao.updateTenantFileSpace(topUnit, fileSpaceSize);
+        }
+        if (fileSpaceSize == null) {
+            return true;
+        }
+        return fileSpaceSize < fileSpaceLimit;
+    }
 }

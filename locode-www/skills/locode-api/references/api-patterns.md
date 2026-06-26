@@ -73,7 +73,7 @@ metadata `query` / `update` directly. If it also has `hasPhysical: true`, that i
 context, not a reason to call the table physical-only.
 
 The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated
-metadata table ids are 8-character lowercase hex values only for brand-new local metadata that has
+metadata table ids are 12-character lowercase hex values only for brand-new local metadata that has
 not been synced to the backend yet. Existing backend-synced metadata must keep the authoritative id
 exposed by the target table context `metadataTableId`. Use SQL nodes only for physical-only tables,
 cross-table joins, aggregation, or logic that metadata nodes cannot express.
@@ -84,11 +84,11 @@ Resolve metadata node `tableId` in this order:
    `classification: "metadata_backed"`.
 2. Immediately after sync, refresh/re-read the derived index and target table context and use its
    updated `metadataTableId`.
-3. Use a generated 8-character DB table node id only when you are creating a new local metadata
+3. Use a generated 12-character DB table node id only when you are creating a new local metadata
    definition in the same output and no backend metadata id exists yet.
 
 Do not generate or preserve a short id for an already-synced table. The correct id is the derived
-context `metadataTableId`. A value like `5291b7dc` is wrong if the matching table already has
+context `metadataTableId`. A value like `5291b7dc0004` is wrong if the matching table already has
 target table context has `metadataTableId = "tkr2I7vSr6c7P__dV1QbA"`.
 
 Grey ER tables require the derived context before node generation:
@@ -131,7 +131,10 @@ express.
 - Gateway context roots belong in `queryParams` values, not SQL text. For example map
   `queryParams.userName` to `${__request_params.userName}`, then write `[:(like)userName| ...]` or
   `:userName` in SQL.
-- Default `isAppendRequestParams` to `false`; bind required params explicitly.
+- For simple GET/DELETE SQL lookups where named SQL params exactly match URL params, set
+  `isAppendRequestParams: true` and omit duplicate same-name `queryParams`; this lets URL params
+  feed the SQL binding map directly. Use explicit `queryParams` with `isAppendRequestParams: false`
+  when params need renaming, defaults, derived expressions, or POST/PUT body extraction.
 - For paged SQL list APIs, set `isPaging: true`, `isReturnPageInfo: true`, and include
   `pageNo/pageSize` in `queryParams` because current backend reads paging from the final SQL
   parameter map.
@@ -140,7 +143,9 @@ express.
   `node_sql.fieldName` is valid only when `firstRowAsObject: true`.
 - SQL result fields are consumed as camelCase after backend conversion. Downstream branch
   expressions, `script` nodes, and `sql-run.runParams` should use `stockNum` / `stockId`, not
-  physical names such as `stock_num` / `stock_id`.
+  physical names such as `stock_num` / `stock_id`. For computed one-row results returned directly
+  to pages, quoted Oracle aliases such as `AS "nextCertNumber"` are acceptable to keep the response
+  shape stable without a script node.
 - Use fixed `order by` unless dynamic sorting is backed by an explicit whitelist/mapping before it
   reaches SQL. Do not bind raw request text through `inplace`.
 - `extraFilters` replaces literal `{condition}` with generated filter SQL. Data-scope permission
@@ -231,7 +236,8 @@ Use for add/edit form submit.
 
 ## Delete API
 
-Use for row delete or batch delete.
+Use for single-row delete by default. Generate a batch delete API only when the user explicitly asks
+for batch, bulk, or multi-select deletion.
 
 - Method: `DELETE`.
 - Path: `/<business>/delete`.
@@ -244,6 +250,9 @@ Use for row delete or batch delete.
 - Metadata `update.data` is object data for `new` / `update` / `merge` / `updateWithVersion` and
   a primary key map for `delete` / `softDelete`; it always uses raw metadata `propertyName` fields,
   not filter suffixes.
+- For explicit batch delete, accept primary-key object rows such as `[{ userCode }]` unless the API
+  contract explicitly says it accepts `{ ids }`. Do not make `{ ids }` the default for metadata
+  delete.
 - Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node_update`.
 - Return delete metadata such as `{ success: true, deletedCount, deletedIds }`.
 

@@ -1,5 +1,5 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   booleanProp,
   enumOption,
@@ -28,7 +28,8 @@ export const httpProps: ContractProps = [
     'method',
     enumProp(
       'HTTP请求方法:get|post|put|delete,默认post',
-      [ enumOption('get', 'GET'),
+      [
+        enumOption('get', 'GET'),
         enumOption('post', 'POST'),
         enumOption('put', 'PUT'),
         enumOption('delete', 'DELETE'),
@@ -40,32 +41,21 @@ export const httpProps: ContractProps = [
     'url',
     textProp('相对URL路径,相对于httpServiceId配置的baseUrl的路径', {
       required: true,
-      setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+      setter: typedValueSetter({ valueKinds: ['constant', 'template'] }),
     }),
   ),
-  propEntry(
-    'inheritParameter',
-    booleanProp('是否继承上游请求参数,默认false', { default: false }),
-  ),
-  propEntry('parameters', mapTableProp(
-    '请求参数MAP', '参数名', '参数值')),
-  propEntry(
-    'inheritHeader',
-    booleanProp('是否继承上游请求头,默认false', { default: false }),
-  ),
-  propEntry('headers', mapTableProp(
-    '自定义请求头MAP', 'header名', '值')),
-  propEntry(
-    'inheritCookie',
-    booleanProp('是否继承上游Cookie,默认false', { default: false }),
-  ),
-  propEntry('cookies', mapTableProp(
-    '自定义Cookie MAP', 'cookie名', '值')),
+  propEntry('inheritParameter', booleanProp('是否继承上游请求参数,默认false', { default: false })),
+  propEntry('parameters', mapTableProp('请求参数MAP', '参数名', '参数值')),
+  propEntry('inheritHeader', booleanProp('是否继承上游请求头,默认false', { default: false })),
+  propEntry('headers', mapTableProp('自定义请求头MAP', 'header名', '值')),
+  propEntry('inheritCookie', booleanProp('是否继承上游Cookie,默认false', { default: false })),
+  propEntry('cookies', mapTableProp('自定义Cookie MAP', 'cookie名', '值')),
   propEntry(
     'bodyType',
     enumProp(
       '请求体类型:multipart|file|json|form|soap,仅POST/PUT有效',
-      [ enumOption('multipart', 'multipart'),
+      [
+        enumOption('multipart', 'multipart'),
         enumOption('file', '文件'),
         enumOption('json', 'json'),
         enumOption('form', '表单'),
@@ -77,40 +67,65 @@ export const httpProps: ContractProps = [
       },
     ),
   ),
-  propEntry('body',  variableProp('请求体内容,根据bodyType格式化',{
-    setter: { type: 'textarea' },
-    dependsOn: { field: 'method', op: 'in', values: ['post', 'put'] },
-  })),
+  propEntry(
+    'body',
+    variableProp('请求体内容,根据bodyType格式化', {
+      setter: typedValueSetter({
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'variable-template',
+          'json-string',
+          'json-string-template',
+        ],
+      }),
+      dependsOn: { field: 'method', op: 'in', values: ['post', 'put'] },
+    }),
+  ),
   propEntry(
     'fileFieldName',
     textProp('文件字段名,文件上传时的表单字段名,仅bodyType=file或multipart时有效', {
       default: 'file',
-      dependsOn: {all: [
-          {field: 'method', op: 'in', values: ['post', 'put'] },
-          {field: 'bodyType', op: 'in', values: ['file', 'multipart'] },
-        ]},
+      dependsOn: {
+        all: [
+          { field: 'method', op: 'in', values: ['post', 'put'] },
+          { field: 'bodyType', op: 'in', values: ['file', 'multipart'] },
+        ],
+      },
       resetOnHidden: 'default',
     }),
   ),
-  propEntry('file',fileProp('文件数据,仅bodyType=file或multipart时有效', {
-      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
-      dependsOn: {all: [
-        {field: 'method', op: 'in', values: ['post', 'put'] },
-        {field: 'bodyType', op: 'in', values: ['file', 'multipart'] },
-      ]},
-    resetOnHidden: 'default',
-  })),
-  propEntry('timeOut', numberProp('超时时间,单位毫秒,默认300000(5分钟)', {
-    default: 300000 })),
   propEntry(
-    'returnAsFile',
-    booleanProp('是否将响应作为文件返回,默认false', { default: false }),
+    'file',
+    fileProp('文件数据,仅bodyType=file或multipart时有效', {
+      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      dependsOn: {
+        all: [
+          { field: 'method', op: 'in', values: ['post', 'put'] },
+          { field: 'bodyType', op: 'in', values: ['file', 'multipart'] },
+        ],
+      },
+      resetOnHidden: 'default',
+    }),
   ),
   propEntry(
-    'autoUnpack',
-    booleanProp(
-      '是否自动解包返回数据,当返回JSON格式为{code,message,data}结构时自动提取data部分,默认false',
-      { default: false },
+    'timeOut',
+    numberProp('超时时间,单位毫秒,默认300000(5分钟)', {
+      default: 300000,
+    }),
+  ),
+  propEntry(
+    'respondType',
+    enumProp(
+      '响应处理方式:json|string|innerJson|file,默认json',
+      [
+        enumOption('json', 'json数据'),
+        enumOption('string', '原始字符串'),
+        enumOption('innerJson', 'Locode平台返回的Json'),
+        enumOption('file', '文件', { dependsOn: { field: 'method', value: 'get' } }),
+      ],
+      { default: 'json', setter: 'enum' },
     ),
   ),
 ];

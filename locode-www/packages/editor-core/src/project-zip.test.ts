@@ -137,9 +137,10 @@ function createMemoryVfs(): VirtualFileSystemAdapter {
 }
 
 describe('project zip import/export', () => {
-  it('exports page, api and md files while preserving nested paths', async () => {
+  it('exports page, mobile, api and md files while preserving nested paths', async () => {
     const vfs = createMemoryVfs();
     const pagesDir = await vfs.createDirectory('project-1', null, 'pages');
+    const mobileDir = await vfs.createDirectory('project-1', null, 'mobile');
     const docsDir = await vfs.createDirectory('project-1', null, 'docs');
     const page = await vfs.createFile(
       'project-1',
@@ -148,6 +149,14 @@ describe('project zip import/export', () => {
       'page',
       { id: 'home', name: 'home', body: [] },
       { id: 'page-home' },
+    );
+    const mobile = await vfs.createFile(
+      'project-1',
+      mobileDir.id,
+      'profile',
+      'mobile',
+      { id: 'profile', name: 'profile', body: [], viewport: { width: 375 } },
+      { id: 'mobile-profile' },
     );
     const api = await vfs.createFile(
       'project-1',
@@ -176,9 +185,13 @@ describe('project zip import/export', () => {
       PROJECT_EXPORT_MANIFEST_PATH,
       'docs/PLAN.md',
       'goods.api.json',
+      'mobile/profile.mobile.json',
       'pages/home.page.json',
     ]);
     expect(JSON.parse(strFromU8(files['pages/home.page.json']!))).toMatchObject({ name: 'home' });
+    expect(JSON.parse(strFromU8(files['mobile/profile.mobile.json']!))).toMatchObject({
+      name: 'profile',
+    });
     expect(strFromU8(files['docs/PLAN.md']!)).toBe('# PLAN\n\n库存工程说明');
     const manifest = JSON.parse(
       strFromU8(files[PROJECT_EXPORT_MANIFEST_PATH]!),
@@ -186,13 +199,15 @@ describe('project zip import/export', () => {
     expect(manifest.files).toEqual([
       { id: doc.id, path: 'docs/PLAN.md', fileType: 'md' },
       { id: api.id, path: 'goods.api.json', fileType: 'api' },
+      { id: mobile.id, path: 'mobile/profile.mobile.json', fileType: 'mobile' },
       { id: page.id, path: 'pages/home.page.json', fileType: 'page' },
     ]);
   });
 
-  it('imports nested page, api and md files and preserves manifest ids for new files', async () => {
+  it('imports nested page, mobile, api and md files and preserves manifest ids for new files', async () => {
     const sourceVfs = createMemoryVfs();
     const pagesDir = await sourceVfs.createDirectory('project-1', null, 'pages');
+    const mobileDir = await sourceVfs.createDirectory('project-1', null, 'mobile');
     const docsDir = await sourceVfs.createDirectory('project-1', null, 'docs');
     await sourceVfs.createFile(
       'project-1',
@@ -201,6 +216,14 @@ describe('project zip import/export', () => {
       'page',
       { id: 'home', name: 'home', body: [] },
       { id: 'page-home' },
+    );
+    await sourceVfs.createFile(
+      'project-1',
+      mobileDir.id,
+      'profile',
+      'mobile',
+      { id: 'profile', name: 'profile', body: [], viewport: { width: 375 } },
+      { id: 'mobile-profile' },
     );
     await sourceVfs.createFile(
       'project-1',
@@ -223,12 +246,19 @@ describe('project zip import/export', () => {
     expect(result.created.map((node) => node.id).sort()).toEqual([
       'api-goods',
       'doc-plan',
+      'mobile-profile',
       'page-home',
     ]);
     expect(await targetVfs.getNodeByPath('project-2', '/pages/home.page.json')).toMatchObject({
       id: 'page-home',
       fileType: 'page',
     });
+    expect(await targetVfs.getNodeByPath('project-2', '/mobile/profile.mobile.json')).toMatchObject(
+      {
+        id: 'mobile-profile',
+        fileType: 'mobile',
+      },
+    );
     expect(await targetVfs.readFile('project-2', 'api-goods')).toMatchObject({ id: 'goods-api' });
     expect(await targetVfs.readFile('project-2', 'doc-plan')).toBe('# PLAN');
   });

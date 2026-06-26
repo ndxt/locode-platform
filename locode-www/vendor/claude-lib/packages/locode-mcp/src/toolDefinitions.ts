@@ -1,0 +1,338 @@
+export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
+export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
+export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
+export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
+export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
+export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
+export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
+export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
+export const LOCODE_ARTIFACT_COMMIT_TOOL_NAME = 'mcp__locode_artifact__commit';
+export const LOCODE_GATEWAY_RUN_TOOL_NAME = 'mcp__locode_gateway__run';
+export const LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME = 'mcp__locode_flow__list_instances';
+export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_instance_graph';
+export const LOCODE_FLOW_LIST_LOGS_TOOL_NAME = 'mcp__locode_flow__list_logs';
+export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
+export const LOCODE_MENU_VALIDATE_TOOL_NAME = 'mcp__locode_menu__validate';
+export const LOCODE_MENU_STAGE_TOOL_NAME = 'mcp__locode_menu__stage';
+export const LOCODE_MENU_COMMIT_TOOL_NAME = 'mcp__locode_menu__commit';
+export const LOCODE_FILE_TREE_LIST_TOOL_NAME = 'mcp__locode_file_tree__list';
+export const LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME = 'mcp__locode_file_operation__validate';
+export const LOCODE_FILE_OPERATION_STAGE_TOOL_NAME = 'mcp__locode_file_operation__stage';
+export const LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME = 'mcp__locode_file_operation__commit';
+
+type ToolInputSchema = {
+  type: 'object';
+  properties?: Record<string, unknown>;
+  required?: string[];
+  additionalProperties?: boolean;
+  [key: string]: unknown;
+};
+
+export const LOCODE_ARTIFACT_TOOLS = [
+  {
+    name: LOCODE_CONTEXT_GET_TOOL_NAME,
+    description:
+      'Read Locode application context, modules, current page/api/flow drafts, default module ids, and available locode skills.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+    description:
+      'List Locode database resources bound to the current application and referenceable database resources for metadata-aware generation.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+    description:
+      'Read database ER metadata context for the current application, optionally focused on one table by resourceId, tableId, tableName, or tableKey.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+    description:
+      'Read a small page of backend table data by tableId for validation, preview data checks, or sample-driven API/page generation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tableId: { type: 'string' },
+        pageNo: { type: 'number' },
+        pageSize: { type: 'number' },
+      },
+      required: ['tableId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_FILE_READ_TOOL_NAME,
+    description: 'Read a Locode page/api/flow draft as editor JSON by fileId or path.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_FILE_SEARCH_TOOL_NAME,
+    description:
+      'Search Locode page/api/flow drafts by id, name, path, route, module id, or file type before reading a specific file.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        limit: { type: 'number' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+    description:
+      'Diff generated Locode page/api/flow JSON against existing backend drafts without writing data.',
+    inputSchema: artifactBatchInputSchema(),
+  },
+  {
+    name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+    description: 'Validate generated Locode page/api/flow JSON without writing backend drafts.',
+    inputSchema: artifactBatchInputSchema(),
+  },
+  {
+    name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+    description:
+      'Stage generated Locode page/api/flow JSON for review. This validates and stores an in-memory stage, but does not write backend drafts.',
+    inputSchema: artifactBatchInputSchema(),
+  },
+  {
+    name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+    description:
+      'Commit a previously staged Locode page/api/flow artifact batch to backend drafts after user confirmation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stageId: { type: 'string' },
+      },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_GATEWAY_RUN_TOOL_NAME,
+    description:
+      'Run a published Locode Gateway API draft through /dde/run/{fileId} for representative request/response validation. In app runtime this asks for user confirmation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        method: { enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        query: { type: 'object' },
+        body: {},
+      },
+      required: ['fileId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+    description:
+      'List workflow runtime instances from /flow/manager with optional backend query filters.',
+    inputSchema: { type: 'object', additionalProperties: true },
+  },
+  {
+    name: LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+    description:
+      'Read one workflow instance detail, graph, and node runtime information by flowInstId.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flowInstId: { type: 'string' },
+      },
+      required: ['flowInstId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
+    description: 'Read workflow runtime logs, warnings, node logs, or user logs for diagnosis.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { enum: ['logs', 'warnings', 'node', 'user'] },
+        flowInstId: { type: 'string' },
+        nodeInstId: { type: 'string' },
+        userCode: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_MENU_LIST_TOOL_NAME,
+    description:
+      'Read the current Locode application menu tree from /app/module/list/{applicationId}?onlyMenu=true.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_MENU_VALIDATE_TOOL_NAME,
+    description:
+      'Validate a Locode menu operation batch without writing backend data. Supports create, update, delete, move, and sort.',
+    inputSchema: menuBatchInputSchema(),
+  },
+  {
+    name: LOCODE_MENU_STAGE_TOOL_NAME,
+    description:
+      'Stage a Locode menu operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+    inputSchema: menuBatchInputSchema(),
+  },
+  {
+    name: LOCODE_MENU_COMMIT_TOOL_NAME,
+    description:
+      'Commit a previously staged Locode menu operation batch to the backend after user confirmation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stageId: { type: 'string' },
+      },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_FILE_TREE_LIST_TOOL_NAME,
+    description:
+      'Read the current Locode shared file tree nodes, including directory/file node ids and paths for file operations.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME,
+    description:
+      'Validate a Locode file tree operation batch without writing backend data. Supports rename, move, and copy.',
+    inputSchema: fileOperationBatchInputSchema(),
+  },
+  {
+    name: LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
+    description:
+      'Stage a Locode file tree operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+    inputSchema: fileOperationBatchInputSchema(),
+  },
+  {
+    name: LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
+    description:
+      'Commit a previously staged Locode file tree operation batch to backend drafts and the shared fileTree manifest after user confirmation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stageId: { type: 'string' },
+      },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
+  },
+] satisfies Array<{
+  name: string;
+  description: string;
+  inputSchema: ToolInputSchema;
+}>;
+
+export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
+
+function artifactBatchInputSchema(): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      artifacts: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          properties: {
+            fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+            fileId: { type: 'string' },
+            name: { type: 'string' },
+            moduleId: { type: 'string' },
+            path: { type: 'string' },
+            content: { type: 'object' },
+          },
+          required: ['fileType', 'content'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['artifacts'],
+    additionalProperties: false,
+  };
+}
+
+function fileOperationBatchInputSchema(): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      operations: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          properties: {
+            action: { enum: ['rename', 'move', 'copy'] },
+            nodeId: { type: 'string' },
+            path: { type: 'string' },
+            newName: { type: 'string' },
+            targetParentId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            targetParentPath: { type: 'string' },
+            afterNodeId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          },
+          required: ['action'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['operations'],
+    additionalProperties: false,
+  };
+}
+
+function menuBatchInputSchema(): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      operations: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          properties: {
+            action: { enum: ['create', 'update', 'delete', 'move', 'sort'] },
+            moduleId: { type: 'string' },
+            moduleName: { type: 'string' },
+            parentId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            pageCode: { type: 'string' },
+            orderInd: { type: 'number' },
+            iconUri: { type: 'string' },
+            visible: { type: 'boolean' },
+            index: { type: 'number' },
+            orderedModuleIds: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+          required: ['action'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['operations'],
+    additionalProperties: false,
+  };
+}

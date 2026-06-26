@@ -2,7 +2,7 @@ target/
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
-
+temporary/
 ### IntelliJ IDEA ###
 *.iws
 *.iml
@@ -35,8 +35,14 @@ build/
 
 ### 其他本地配置文件 ###
 .claude
+.opencode
+.agents
+opencode.json
+skills-lock.json
 .mvn
 __pycache__
+*.log
+.codex-remote-attachments/
 locode-background-apis/.harbor.env
 locode-background-apis/.env
 locode-background-apis/.env.local

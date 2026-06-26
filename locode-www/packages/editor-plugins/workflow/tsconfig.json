@@ -16,9 +16,7 @@
       "@shenbi/editor-ui": ["packages/editor-ui/src/index.ts"],
       "@shenbi/editor-plugin-api": ["packages/editor-plugins/api/src/index.ts"],
       "@shenbi/editor-plugin-files": ["packages/editor-plugins/files/src/index.ts"],
-      "@shenbi/editor-plugin-workflow": [
-        "packages/editor-plugins/workflow/src/index.ts"
-      ],
+      "@shenbi/editor-plugin-workflow": ["packages/editor-plugins/workflow/src/index.ts"],
       "@shenbi/editor-plugin-gitlab-sync": ["packages/editor-plugins/gitlab-sync/src/index.ts"],
       "@shenbi/editor-plugin-setter": ["packages/editor-plugins/setter/src/index.ts"],
       "@shenbi/editor-plugin-shadow-docs-viewer": [
@@ -26,16 +24,21 @@
       ],
       "@shenbi/editor-plugin-database-er": ["packages/editor-plugins/database-er/src/index.ts"],
       "@shenbi/editor-plugin-dictionary": ["packages/editor-plugins/dictionary/src/index.ts"],
-      "@shenbi/expression-dialog": [
-        "packages/expression-dialog/src/index.ts"
-      ],
+      "@shenbi/expression-tools": ["packages/expression-tools/src/index.ts"],
+      "@shenbi/formula-tools": ["packages/formula-tools/src/index.ts"],
       "@shenbi/editor-plugin-permission": ["packages/editor-plugins/permission/src/index.ts"],
+      "@shenbi/monaco-tools": ["packages/monaco-tools/src/index.ts"],
       "@shenbi/expression-input": ["packages/expression-input/src/index.ts"],
-      "@local/claude-code-agent-locode-bridge": [
-        "types/claude-locode-bridge.d.ts"
-      ]
+      "@local/claude-code-agent-locode-bridge": ["types/claude-locode-bridge.d.ts"]
     }
   },
   "include": ["src", "../api/src"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.test.tsx"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "../api/src/**/*.test.ts",
+    "../api/src/**/*.test.tsx"
+  ]
 }

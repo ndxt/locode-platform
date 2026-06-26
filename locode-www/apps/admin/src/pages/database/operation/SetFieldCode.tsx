@@ -1,7 +1,7 @@
 import { Radio } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { dictApi, tableApi } from '@/api';
-import { MonacoEditor } from '@/components';
+import { MonacoContent } from '@shenbi/monaco-tools';
 import { resolveUserInfo, useStore } from '@/store';
 import type { DictOption } from '@/store/types';
 import type { MetadataPayload, SelectOption, SetFieldCodeProps } from '../types';
@@ -62,7 +62,7 @@ export default function SetFieldCode({ formData, language = 'sql' }: SetFieldCod
           void reload(nextType);
         }}
       />
-      <MonacoEditor value={value} language={language} readonly height="100%" onChange={setValue} />
+      <MonacoContent value={value} language={language} readonly height="100%" onChange={setValue} />
     </div>
   );
 }

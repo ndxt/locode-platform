@@ -6,7 +6,7 @@ Use this file as the single example for metadata-backed Gateway CRUD APIs. Repla
 
 ```json
 {
-  "id": "9f1b6a72",
+  "id": "9f1b6a72a001",
   "name": "获取考勤审批列表",
   "type": "api-gateway",
   "params": {
@@ -17,54 +17,61 @@ Use this file as the single example for metadata-backed Gateway CRUD APIs. Repla
   },
   "nodes": [
     {
-      "id": "node-start",
+      "id": "node_start",
       "kind": "start",
       "label": "开始",
       "position": { "x": 100, "y": 250 },
       "config": { "httpMethod": "GET", "path": "/attendance/approval/list" }
     },
     {
-      "id": "node-query",
+      "id": "node_query",
       "kind": "query",
       "label": "元数据列表查询",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "7a3e9b24",
+        "tableId": "7a3e9b24a008",
         "queryType": "list",
         "queryParams": {
-          "employeeName_like": "{{ request.query.employeeName }}",
-          "approvalStatus_eq": "{{ request.query.approvalStatus }}"
+          "(like)employeeName_lk": {
+            "__type__": "template",
+            "value": "${__request_params.employeeName}"
+          },
+          "approvalStatus_eq": {
+            "__type__": "template",
+            "value": "${__request_params.approvalStatus}"
+          }
         },
-        "pageNo": "{{ request.query.pageNo || request.query.current || 1 }}",
-        "pageSize": "{{ request.query.pageSize || 20 }}",
+        "isAppendRequestParams": false,
+        "pageNo": { "__type__": "template", "value": "${__request_params.pageNo}" },
+        "pageSize": { "__type__": "template", "value": "${__request_params.pageSize}" },
         "isReturnPageInfo": true,
         "name": "查询考勤审批列表"
       }
     },
     {
-      "id": "node-end",
+      "id": "node_end",
       "kind": "end",
       "label": "返回结果",
       "position": { "x": 660, "y": 250 },
       "config": {
         "resultType": "data",
-        "returnData": { "__type__": "variable", "value": "node-query.result" }
+        "returnData": { "__type__": "variable", "value": "node_query" }
       }
     }
   ],
   "edges": [
     {
       "id": "edge-start-query",
-      "source": "node-start",
+      "source": "node_start",
       "sourceHandle": "request",
-      "target": "node-query",
+      "target": "node_query",
       "targetHandle": "params"
     },
     {
       "id": "edge-query-end",
-      "source": "node-query",
+      "source": "node_query",
       "sourceHandle": "result",
-      "target": "node-end",
+      "target": "node_end",
       "targetHandle": "result"
     }
   ]
@@ -79,9 +86,10 @@ Use the same `start -> query -> end` shape with:
 {
   "config": { "httpMethod": "GET", "path": "/attendance/approval/detail" },
   "queryNodeConfig": {
-    "tableId": "7a3e9b24",
+    "tableId": "7a3e9b24a008",
     "queryType": "get",
-    "queryParams": { "id_eq": "{{ request.query.id }}" },
+    "withChildrenDeep": 0,
+    "isAppendRequestParams": true,
     "name": "查询考勤审批详情"
   }
 }
@@ -95,9 +103,9 @@ Use `start -> update -> end` with:
 {
   "config": { "httpMethod": "POST", "path": "/attendance/approval/save" },
   "updateNodeConfig": {
-    "tableId": "7a3e9b24",
+    "tableId": "7a3e9b24a008",
     "updateType": "merge",
-    "data": { "__type__": "template", "value": "{{ request.body }}" },
+    "data": { "__type__": "variable", "value": "__request_body" },
     "name": "保存考勤审批"
   }
 }
@@ -111,12 +119,9 @@ Use `start -> update -> end` with:
 {
   "config": { "httpMethod": "POST", "path": "/attendance/approval/delete" },
   "updateNodeConfig": {
-    "tableId": "7a3e9b24",
+    "tableId": "7a3e9b24a008",
     "updateType": "delete",
-    "data": {
-      "__type__": "template",
-      "value": "{{ request.body.ids ? { ids: request.body.ids } : { id: request.body.id } }}"
-    },
+    "data": { "__type__": "variable", "value": "__request_params" },
     "name": "删除考勤审批"
   }
 }

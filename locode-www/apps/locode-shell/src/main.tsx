@@ -7,8 +7,7 @@ import { useAntdLocale } from '@shenbi/i18n';
 import { bootstrapWorkspaceLocale } from '../../preview/src/bootstrap-locale';
 import { useWorkbenchAntdTheme } from '../../preview/src/useWorkbenchAntdTheme';
 import { App } from './App';
-
-const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
+import { resolveLocodeShellWorkspaceId } from './locode/context';
 const container = document.getElementById('root');
 
 if (!container) {
@@ -30,7 +29,7 @@ function Root() {
 
 async function start() {
   try {
-    await bootstrapWorkspaceLocale(LOCODE_SHELL_WORKSPACE_ID);
+    await bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId(window.location.search));
   } catch {
     // Fall back to browser locale if workspace preferences are unavailable.
   }

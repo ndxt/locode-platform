@@ -1,6 +1,14 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, numberProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  enumOption,
+  enumProp,
+  numberProp,
+  propEntry,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const redisWriteProps: ContractProps = [
   propEntry(
@@ -13,10 +21,14 @@ export const redisWriteProps: ContractProps = [
       },
     }),
   ),
-  propEntry('key', textProp('数据的key', {
-    default: '', required: true,
-    setter: typedValueSetter({ valueKinds: ['template', 'constant'], }),
-  })),
+  propEntry(
+    'key',
+    textProp('数据的key', {
+      default: '',
+      required: true,
+      setter: typedValueSetter({ valueKinds: ['template', 'constant'] }),
+    }),
+  ),
   propEntry('expireTime', numberProp('数据有效期', { default: 0 })),
   propEntry(
     'expireTimeUnit',
@@ -32,9 +44,12 @@ export const redisWriteProps: ContractProps = [
       { setter: 'enum' },
     ),
   ),
-  propEntry('data', variableProp('写入的数据', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
+  propEntry(
+    'data',
+    variableProp('写入的数据', {
+      setter: typedValueSetter({ valueKinds: ['variable', 'template', 'variable-template'] }),
+    }),
+  ),
 ];
 
 export const redisWriteContract: GatewayNodeContract = {

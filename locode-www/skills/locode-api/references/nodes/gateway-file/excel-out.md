@@ -10,13 +10,13 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; required; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
+- `data`: object; required; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据集名.变量名
 - `optType`: enum; default=blank; enum=blank | append | template | jxls; setter=enum - 导出方式
 - `fileName`: string; required; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"optType","op":"ne","value":"append"} - excel文件名
-- `templateFile`: object; required; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"jxls"}]} - 模版文件
-- `excelFile`: object; required; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable; dependsOn={"field":"optType","value":"append"} - 现有excel文件
+- `templateFile`: object; required; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"jxls"}]} - 模版文件
+- `excelFile`: object; required; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable; dependsOn={"field":"optType","value":"append"} - 现有excel文件
 - `mergeCellColumnRange`: string; dependsOn={"field":"optType","op":"ne","value":"append"} - 合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列
-- `sheetName`: string; required; default=Sheet1"; setter=typedValue, valueKinds=constant|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"append"}]} - sheetName （文字）或者 sheetIndex（数字）
+- `sheetName`: string; required; default=Sheet1; setter=typedValue, valueKinds=constant|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"append"}]} - sheetName （文字）或者 sheetIndex（数字）
 - `asTemplate`: boolean; default=false; dependsOn={"field":"optType","value":"append"} - 是否作为模版
 - `beginRow`: number; default=0; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"asTemplate","op":"truthy"}]} - 开始行
 - `columnFieldMap`: object; default={}; setter=mapTable, valueKinds=constant|template; dependsOn={"field":"headerInRow","op":"ne","value":"jxls"} - 列字段映射
@@ -36,3 +36,10 @@ Source: `packages/schema/contracts/gateway`
 
 - `file`: 文件; any
 
+## Download Usage
+
+- `excel-out` writes a `FileDataSet`; to download it from a Gateway API, connect
+  `excel-out.file -> end.result` and set `end.config.resultType` to `file`.
+- For normal business exports use `optType: "blank"` and a plain object `columnFieldMap` whose keys
+  are Excel headers and values are upstream camelCase fields.
+- Backend output is `.xlsx`; do not force `.xls` in generated file names.

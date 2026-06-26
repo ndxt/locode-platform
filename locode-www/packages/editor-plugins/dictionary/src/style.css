@@ -1,0 +1,142 @@
+﻿.dictionary-sidebar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+  color: var(--text-primary);
+}
+
+.dictionary-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px 12px;
+  border-bottom: 1px solid var(--border-ide);
+}
+
+.dictionary-sidebar__brand-icon {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--primary);
+  background: var(--primary-bg);
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.12);
+}
+
+.dictionary-sidebar__brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.dictionary-sidebar__brand-subtitle {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.dictionary-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px;
+}
+
+.dictionary-sidebar__nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dictionary-sidebar__nav-item:hover {
+  background: var(--hover-bg);
+  color: var(--text-primary);
+}
+
+.dictionary-sidebar__nav-item--active {
+  color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.dictionary-sidebar__nav-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.dictionary-sidebar__nav-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dictionary-sidebar__nav-label {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 18px;
+}
+
+.dictionary-sidebar__nav-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text-muted);
+}
+
+.dictionary-page {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-editor);
+  color: var(--text-primary);
+}
+
+.dictionary-placeholder {
+  height: 100%;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-secondary);
+}
+
+.dictionary-placeholder__icon {
+  width: 72px;
+  height: 72px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.dictionary-placeholder__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.dictionary-placeholder__description {
+  font-size: 13px;
+}

@@ -1,7 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { TitleBar } from './TitleBar';
+import { TitleBar, titleBarBrowserApi } from './TitleBar';
 
 function renderTitleBar(overrides: Partial<React.ComponentProps<typeof TitleBar>> = {}) {
   return render(
@@ -36,6 +36,15 @@ describe('TitleBar', () => {
     expect(screen.getByText('南大先腾')).toBeInTheDocument();
     expect(screen.queryByText('后台资源')).toBeNull();
     expect(container.querySelector('.lucide-git-branch')).toBeNull();
+  });
+
+  it('shows the current tenant role name after the username', () => {
+    renderTitleBar({
+      userName: '张三',
+      userTenantRoleName: '租户管理员',
+    });
+
+    expect(screen.getByText('张三 ⌈租户管理员⌋')).toBeInTheDocument();
   });
 
   it('offers project manager access without requiring cloud applications in the recent list', () => {
@@ -133,5 +142,192 @@ describe('TitleBar', () => {
 
     expect(screen.getByText('租户应用 5')).toBeInTheDocument();
     expect(screen.queryByText('租户应用 6')).toBeNull();
+  });
+
+  it('uses tenant switching instead of project switching in the admin variant', async () => {
+    const onSelectTenant = vi.fn().mockResolvedValue(undefined);
+    const reloadSpy = vi
+      .spyOn(titleBarBrowserApi, 'reloadCurrentPage')
+      .mockImplementation(() => undefined);
+    renderTitleBar({
+      switcherVariant: 'tenant',
+      tenantName: '南大先腾',
+      topUnit: 'tenant-1',
+      tenantOptions: [
+        { topUnit: 'tenant-1', tenantName: '南大先腾', creator: '张三' },
+        { topUnit: 'tenant-2', tenantName: '华东租户', creator: '李四' },
+      ],
+      selectedTopUnit: 'tenant-1',
+      onSelectTenant,
+      onNewProject: vi.fn(),
+      onCloneRepository: vi.fn(),
+      onOpenProjectManager: vi.fn(),
+      projectList: [
+        {
+          id: 'recent-1',
+          name: '考勤管理系统',
+          applicationId: 'recent-1',
+          tenantName: '南大先腾',
+          syncStatus: 'normal',
+        },
+      ],
+      tenantApplications: [
+        {
+          id: 'tenant-app-1',
+          name: '商机管理系统',
+          applicationId: 'tenant-app-1',
+          tenantName: '南大先腾',
+          syncStatus: 'cloud',
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /南大先腾/ }));
+
+    expect(screen.getByText('租户')).toBeInTheDocument();
+    expect(screen.queryByText('新建项目...')).toBeNull();
+    expect(screen.queryByText('最近项目')).toBeNull();
+    expect(screen.getByText('张三')).toBeInTheDocument();
+    expect(screen.getByText('李四')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('华东租户'));
+
+    await waitFor(() => {
+      expect(onSelectTenant).toHaveBeenCalledWith('tenant-2');
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('can hide admin context info and workbench controls while keeping the tenant switcher', () => {
+    const { container } = renderTitleBar({
+      switcherVariant: 'tenant',
+      tenantName: '南大先腾',
+      topUnit: 'tenant-1',
+      subtitle: '后台资源',
+      showContextInfo: false,
+      showWorkbenchControls: false,
+      onOpenDocuments: vi.fn(),
+      onClearLocalDatabases: vi.fn(),
+    });
+
+    expect(screen.getByText('南大先腾')).toBeInTheDocument();
+    expect(screen.queryByText('后台资源')).toBeNull();
+    expect(container.querySelector('.lucide-git-branch')).toBeNull();
+    expect(container.querySelector('.lucide-panel-left')).toBeNull();
+    expect(container.querySelector('.lucide-search')).toBeNull();
+    expect(container.querySelector('.lucide-maximize')).toBeNull();
+    expect(container.querySelector('.lucide-circle-help')).toBeNull();
+    expect(container.querySelector('.lucide-languages')).toBeNull();
+    expect(container.querySelector('.lucide-palette')).toBeNull();
+  });
+
+  it('shows Locode MCP setup outside the workbench-only controls', () => {
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onOpenCodexMcpSetup,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Locode MCP 配置' }));
+
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows project package import/export actions before Locode MCP setup', () => {
+    const onImportProject = vi.fn();
+    const onExportProject = vi.fn();
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onImportProject,
+      onExportProject,
+      onOpenCodexMcpSetup,
+    });
+
+    const importButton = screen.getByRole('button', { name: '导入项目包' });
+    const exportButton = screen.getByRole('button', { name: '导出项目包' });
+    const mcpButton = screen.getByRole('button', { name: 'Locode MCP 配置' });
+
+    expect(
+      importButton.compareDocumentPosition(exportButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      exportButton.compareDocumentPosition(mcpButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(importButton.querySelector('.lucide-package-open')).not.toBeNull();
+    expect(exportButton.querySelector('.lucide-package-check')).not.toBeNull();
+    expect(mcpButton.querySelector('.lucide-plug-zap')).not.toBeNull();
+
+    fireEvent.click(exportButton);
+    expect(onExportProject).toHaveBeenCalledTimes(1);
+
+    const input = document.querySelector('input[accept=".zip,application/zip"]');
+    expect(input).not.toBeNull();
+    fireEvent.click(importButton);
+    fireEvent.change(input!, {
+      target: {
+        files: [new File(['{}'], 'project.zip', { type: 'application/zip' })],
+      },
+    });
+    expect(onImportProject).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(mcpButton);
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Locode MCP setup as connected when a recent heartbeat exists', () => {
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onOpenCodexMcpSetup,
+      codexMcpConnected: true,
+    });
+
+    const button = screen.getByRole('button', { name: 'Locode MCP 已连接' });
+    expect(button).toHaveStyle({
+      color: '#15803d',
+      background: 'rgba(34, 197, 94, 0.12)',
+      outline: '1px solid rgba(34, 197, 94, 0.45)',
+    });
+    expect(button).not.toHaveClass('animate-pulse');
+    const led = button.querySelector('.locode-mcp-led');
+    expect(led).not.toBeNull();
+    expect(led).not.toHaveClass('locode-mcp-led--active');
+
+    fireEvent.click(button);
+
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Locode MCP setup as active when a tool call was seen recently', () => {
+    const onOpenCodexMcpSetup = vi.fn();
+    renderTitleBar({
+      showWorkbenchControls: false,
+      onOpenCodexMcpSetup,
+      codexMcpStatus: {
+        connected: true,
+        active: true,
+        lastSeenAt: '2026-06-17T10:00:00.000Z',
+        lastToolName: 'mcp__locode_context__get',
+      },
+    });
+
+    const button = screen.getByRole('button', {
+      name: 'Locode MCP 正在调用：mcp__locode_context__get',
+    });
+    expect(button).not.toHaveClass('animate-pulse');
+    expect(button).toHaveStyle({
+      color: '#15803d',
+      background: 'rgba(34, 197, 94, 0.12)',
+      outline: '1px solid rgba(34, 197, 94, 0.45)',
+    });
+    expect(button.style.boxShadow).toBe('');
+    const led = button.querySelector('.locode-mcp-led');
+    expect(led).not.toBeNull();
+    expect(led).toHaveClass('locode-mcp-led--active');
+
+    fireEvent.click(button);
+
+    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
 });

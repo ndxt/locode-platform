@@ -1,22 +1,11 @@
 import type {
-  AdminAuthorizationScope,
-  AdminBusinessDomain,
   AdminHostAdapter,
   AdminHostAdapterContext,
   AdminHostAdapterRegistry,
-  AdminHostInvokeRequest,
   AdminHostInvokeResult,
-  AdminPageModule,
   AdminHostRuntimeContext,
-  AdminViewId,
+  CreateAdminHostAdapterRegistryOptions,
 } from './types';
-
-export { AdminHostAdapter, AdminHostAdapterContext, AdminHostAdapterRegistry, AdminHostRuntimeContext };
-
-interface CreateAdminHostAdapterRegistryOptions {
-  adapters?: AdminHostAdapter[] | undefined;
-  runtimeContext?: AdminHostRuntimeContext | undefined;
-}
 
 function normalizeAdapterResult(value: unknown): AdminHostInvokeResult {
   if (value && typeof value === 'object' && !Array.isArray(value)) {

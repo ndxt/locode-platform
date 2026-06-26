@@ -37,6 +37,19 @@ const LOCODE_CURRENT_APPLICATION_KEYS = [
   'appType',
   'appStatus',
 ] as const;
+export interface LocodeTenantRoleInfo {
+  roleCode?: string | undefined;
+  roleName?: string | undefined;
+}
+
+const LOCODE_TENANT_ROLE_NAME_BY_CODE: Record<string, string> = {
+  tenantOwner: '租户拥有者',
+  tenantAdmin: '租户管理员',
+  orgAdmin: '组织管理员',
+  resourceAdmin: '资源管理员',
+};
+
+const tenantRoleRequests = new Map<string, Promise<LocodeTenantRoleInfo | undefined>>();
 
 function pickDefinedFields(
   source: Record<string, unknown>,
@@ -116,6 +129,7 @@ export function clearLocodeAuthCache(): void {
   delete cache.loginInfo;
   delete cache.currentApplication;
   delete cache.bootstrapAuth;
+  tenantRoleRequests.clear();
   writeLocodeCache(cache);
 }
 
@@ -129,6 +143,61 @@ export function setAccessToken(token: string): void {
 export function getAccessToken(): string | undefined {
   const accessToken = getLocodeCache().accessToken;
   return typeof accessToken === 'string' && accessToken ? accessToken : undefined;
+}
+
+export async function resolveLocodeTenantRole(
+  client: LocodeApiClient,
+  input: {
+    userCode?: string | undefined;
+    topUnit?: string | undefined;
+  },
+): Promise<LocodeTenantRoleInfo | undefined> {
+  const normalizedUserCode = input.userCode?.trim();
+  const normalizedTopUnit = input.topUnit?.trim();
+  if (!normalizedUserCode || !normalizedTopUnit) {
+    return undefined;
+  }
+
+  const cacheKey = `${normalizedUserCode}::${normalizedTopUnit}`;
+
+  const inflightRequest = tenantRoleRequests.get(cacheKey);
+  if (inflightRequest) {
+    return inflightRequest;
+  }
+
+  const request = client
+    .request<{
+      userGroupRoles?: Record<
+        string,
+        { roleCode?: string | undefined; roleName?: string | undefined } | undefined
+      >;
+    }>(`/sys/auth/userPower/${encodeURIComponent(normalizedTopUnit)}`)
+    .then((payload) => {
+      const role = payload?.userGroupRoles?.[normalizedTopUnit];
+      const roleCode =
+        typeof role?.roleCode === 'string' && role.roleCode.trim()
+          ? role.roleCode.trim()
+          : undefined;
+      const roleName =
+        typeof role?.roleName === 'string' && role.roleName.trim()
+          ? role.roleName.trim()
+          : undefined;
+      const fallbackRoleName = roleCode ? LOCODE_TENANT_ROLE_NAME_BY_CODE[roleCode] : undefined;
+      if (!roleCode && !roleName) {
+        return undefined;
+      }
+      return {
+        ...(roleCode ? { roleCode } : {}),
+        ...(roleName ?? fallbackRoleName ? { roleName: roleName ?? fallbackRoleName } : {}),
+      };
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      tenantRoleRequests.delete(cacheKey);
+    });
+
+  tenantRoleRequests.set(cacheKey, request);
+  return request;
 }
 
 function normalizeBootstrapAuthInfo(payload: unknown): LocodeBootstrapAuthInfo | undefined {
@@ -327,24 +396,42 @@ export class LocodeApiClient {
     return data as T;
   }
 
-  async createObjectUrl(path: string): Promise<string> {
+  async createObjectUrl(path: string, options: LocodeRequestOptions = {}): Promise<string> {
+    const method = (options.method || 'GET').toUpperCase();
     const url = new URL(this.resolvePath(path), window.location.origin);
+    appendQuery(url, options.query);
     const headers = new Headers();
     const token = getAccessToken();
     if (token) {
       headers.set('x-auth-token', token);
     }
+    if (options.body !== undefined && method !== 'GET') {
+      headers.set('Content-Type', 'application/json');
+    }
     const response = await fetch(url.toString(), {
-      method: 'GET',
+      method,
       credentials: 'include',
       headers,
+      ...(options.body !== undefined && method !== 'GET'
+        ? { body: JSON.stringify(options.body) }
+        : {}),
     });
     if (!response.ok) {
+      let message = `请求失败：${response.status}`;
+      try {
+        const text = await response.text();
+        if (text) {
+          const payload = JSON.parse(text) as unknown;
+          message = isRecord(payload) ? extractErrorMessage(payload) : message;
+        }
+      } catch {
+        // Keep the status-based fallback when the file endpoint does not return JSON.
+      }
       if (response.status === 401) {
         clearLocodeAuthCache();
         window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
       }
-      throw new Error(`请求失败：${response.status}`);
+      throw new Error(message);
     }
     const blob = await response.blob();
     return URL.createObjectURL(blob);

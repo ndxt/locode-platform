@@ -9,20 +9,22 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "type-check": "tsc -p tsconfig.json --noEmit"
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "node ../../../node_modules/.pnpm/node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
     "@shenbi/engine": "workspace:*",
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
-    "@shenbi/expression-dialog": "workspace:*",
-    "@shenbi/formula-dialog": "workspace:*",
+    "@shenbi/expression-tools": "workspace:*",
+    "@shenbi/formula-tools": "workspace:*",
     "@shenbi/editor-plugin-setter": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "@xyflow/react": "^12.0.0",
     "antd": "^6.3.0",
+    "elkjs": "^0.11.1",
     "html-to-image": "^1.11.13",
     "lucide-react": "^0.575.0",
     "zustand": "^5.0.12"

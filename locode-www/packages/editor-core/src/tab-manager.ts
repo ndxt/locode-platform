@@ -24,6 +24,7 @@ export interface WorkbenchTabState extends BaseTabState {
   viewId: string;
   instanceId?: string | undefined;
   params?: Record<string, unknown> | undefined;
+  isPreview?: boolean | undefined;
 }
 
 export type TabState = FileTabState | WorkbenchTabState;
@@ -120,17 +121,26 @@ export class TabManager {
     viewId: string,
     state: Omit<WorkbenchTabState, 'fileId' | 'kind' | 'viewId'>,
     options?: OpenTabOptions,
-  ): void {
+  ): OpenTabResult {
     const fileId = createWorkbenchTabId(viewId, state.instanceId);
     const activate = options?.activate ?? true;
+    const preview = options?.preview ?? true;
     const existingTab = this.tabs.get(fileId);
     if (existingTab) {
+      const isActive = this.activeTabId === fileId;
+      const nextPreview =
+        isWorkbenchTabState(existingTab) && existingTab.isPreview && !preview
+          ? false
+          : isWorkbenchTabState(existingTab)
+            ? existingTab.isPreview
+            : preview;
       const hasChange =
         existingTab.fileName !== state.fileName ||
         !isWorkbenchTabState(existingTab) ||
         existingTab.viewId !== viewId ||
         existingTab.instanceId !== state.instanceId ||
-        existingTab.params !== state.params;
+        existingTab.params !== state.params ||
+        (isWorkbenchTabState(existingTab) && existingTab.isPreview !== nextPreview);
       if (hasChange) {
         this.tabs.set(fileId, {
           ...existingTab,
@@ -138,27 +148,46 @@ export class TabManager {
           fileId,
           kind: 'workbench',
           viewId,
+          isPreview: nextPreview,
         });
-        if (!activate) {
+        if (!activate || isActive) {
           this.notify();
         }
       }
       if (activate) {
         this.activateTab(fileId);
       }
-      return;
+      return { opened: false };
     }
-    this.tabs.set(fileId, {
+    const nextTab: WorkbenchTabState = {
       ...state,
       fileId,
       kind: 'workbench',
       viewId,
-    });
-    this.tabOrder.push(fileId);
+      isPreview: preview,
+    };
+    const replaceFileId = this.findReplaceablePreviewWorkbenchTabId(fileId, activate);
+    if (replaceFileId) {
+      const replaceIndex = this.tabOrder.indexOf(replaceFileId);
+      this.tabs.delete(replaceFileId);
+      this.tabs.set(fileId, nextTab);
+      if (replaceIndex >= 0) {
+        this.tabOrder.splice(replaceIndex, 1, fileId);
+      } else {
+        this.tabOrder.push(fileId);
+      }
+      if (this.activeTabId === replaceFileId) {
+        this.activeTabId = fileId;
+      }
+    } else {
+      this.tabs.set(fileId, nextTab);
+      this.tabOrder.push(fileId);
+    }
     if (activate || !this.activeTabId) {
       this.activeTabId = fileId;
     }
     this.notify();
+    return { opened: true, ...(replaceFileId ? { replacedFileId: replaceFileId } : {}) };
   }
 
   closeTab(fileId: string): void {
@@ -193,7 +222,7 @@ export class TabManager {
     const tab = this.tabs.get(fileId);
     if (!tab) return;
     const normalizedPatch =
-      isFileTabState(tab) && patch.isDirty === true ? { ...patch, isPreview: false } : patch;
+      tab.isPreview === true && patch.isDirty === true ? { ...patch, isPreview: false } : patch;
     // Skip notification if nothing actually changed
     const keys = Object.keys(normalizedPatch) as (keyof typeof normalizedPatch)[];
     const currentTab = tab as unknown as Record<string, unknown>;
@@ -207,19 +236,17 @@ export class TabManager {
   markDirty(fileId: string, dirty: boolean): void {
     const tab = this.tabs.get(fileId);
     if (!tab) return;
-    const currentPreview = isFileTabState(tab) ? tab.isPreview : undefined;
-    const nextPreview = isFileTabState(tab) && dirty ? false : currentPreview;
+    const currentPreview = tab.isPreview;
+    const nextPreview = dirty ? false : currentPreview;
     if (tab.isDirty === dirty && currentPreview === nextPreview) return;
     tab.isDirty = dirty;
-    if (isFileTabState(tab)) {
-      tab.isPreview = nextPreview;
-    }
+    tab.isPreview = nextPreview;
     this.notify();
   }
 
   pinTab(fileId: string): void {
     const tab = this.tabs.get(fileId);
-    if (!tab || !isFileTabState(tab) || !tab.isPreview) return;
+    if (!tab || !tab.isPreview) return;
     tab.isPreview = false;
     this.notify();
   }
@@ -352,6 +379,21 @@ export class TabManager {
       if (!id || id === fileId) return false;
       const tab = this.tabs.get(id);
       return Boolean(tab && isFileTabState(tab) && tab.isPreview === true && !tab.isDirty);
+    };
+    if (activate && canReplace(this.activeTabId)) {
+      return this.activeTabId;
+    }
+    return this.tabOrder.find((id) => canReplace(id) && (activate || id !== this.activeTabId));
+  }
+
+  private findReplaceablePreviewWorkbenchTabId(
+    fileId: string,
+    activate: boolean,
+  ): string | undefined {
+    const canReplace = (id: string | undefined): id is string => {
+      if (!id || id === fileId) return false;
+      const tab = this.tabs.get(id);
+      return Boolean(tab && isWorkbenchTabState(tab) && tab.isPreview === true && !tab.isDirty);
     };
     if (activate && canReplace(this.activeTabId)) {
       return this.activeTabId;

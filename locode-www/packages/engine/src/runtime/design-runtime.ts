@@ -5,11 +5,13 @@
  * Used by the edit canvas to render a structural preview of the page.
  */
 import { useMemo } from 'react';
+import dayjs from 'dayjs';
 import type { PageSchema, ExpressionContext } from '@shenbi/schema';
 import type { PageRuntime } from '../types/contracts';
 import { createInitialState } from './state';
 
 const EMPTY_OBJECT: Record<string, any> = Object.freeze({});
+const RUNTIME_UTILS: Record<string, any> = Object.freeze({ dayjs });
 const NOOP = () => {};
 const NOOP_ASYNC = async () => {};
 
@@ -26,7 +28,7 @@ export function useDesignRuntime(page: PageSchema): PageRuntime {
         params: EMPTY_OBJECT,
         computed: EMPTY_OBJECT,
         ds: EMPTY_OBJECT,
-        utils: EMPTY_OBJECT,
+        utils: RUNTIME_UTILS,
         refs: EMPTY_OBJECT,
         ...extra,
       }),

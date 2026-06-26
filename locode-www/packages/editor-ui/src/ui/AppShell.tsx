@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2, Settings } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
@@ -22,11 +22,11 @@ import {
   type PluginContext,
   type WorkbenchModeId,
   type WorkbenchViewDocumentContext,
-  type WorkbenchViewContribution,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
 import {
   isFileTabState,
+  isPageSchemaFileType,
   isWorkbenchTabState,
   type FileContent,
   type FileTabState,
@@ -44,7 +44,6 @@ import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
-import { SettingsWorkbenchView } from './SettingsWorkbenchView';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
 import '../styles/editor-ui.css';
 import { useResize } from '../hooks/useResize';
@@ -58,6 +57,7 @@ import {
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
   LocalWorkspacePersistenceAdapter,
+  readWorkbenchLayoutSnapshot,
   readWorkbenchPreferencesSnapshot,
   WORKSPACE_LAYOUT_NAMESPACE,
   WORKSPACE_PREFERENCES_NAMESPACE,
@@ -98,7 +98,12 @@ import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs, type SidebarTabContribution } from './sidebar-tabs';
 import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
-import type { ProjectDropdownItem } from './TitleBar';
+import type {
+  CodexMcpStatus,
+  ProjectDropdownItem,
+  TenantDropdownItem,
+  TitleBarSwitcherVariant,
+} from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
@@ -115,8 +120,8 @@ import {
   getTabWorkbenchModeId,
 } from './workbench-mode';
 
-const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'md']);
-const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
+const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db', 'md']);
+const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -128,11 +133,21 @@ interface AppShellProps {
   /** Optional externally-controlled page debug runtime epoch */
   pageDebugRunEpoch?: number;
   toolbarExtra?: React.ReactNode;
+  onImportProject?:
+    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
+    | undefined;
+  onExportProject?: (() => void | Promise<void>) | undefined;
+  onOpenCodexMcpSetup?: (() => void) | undefined;
+  codexMcpStatus?: CodexMcpStatus | undefined;
+  codexMcpConnected?: boolean | undefined;
   activityBarProps?: ActivityBarProps;
   sidebarProps?: SidebarProps;
   inspectorProps?: InspectorProps;
   plugins?: EditorPluginManifest[];
   pluginContext?: PluginContext;
+  resourceCommandExecutor?:
+    | ((commandId: string, payload?: unknown) => Promise<unknown>)
+    | undefined;
   persistenceAdapter?: WorkspacePersistenceAdapter;
   onCanvasSelectNode?: (nodeId: string) => void;
   /** 点击画布空白区域时取消选中 */
@@ -195,10 +210,18 @@ interface AppShellProps {
   tenantName?: string | undefined;
   /** Tenant code fallback for backend application projects. */
   topUnit?: string | undefined;
+  /** Available tenants for the admin-mode title bar switcher. */
+  tenantOptions?: TenantDropdownItem[] | undefined;
+  /** Currently selected tenant code for the admin-mode title bar switcher. */
+  selectedTopUnit?: string | undefined;
+  /** Switches the active tenant from the admin-mode title bar switcher. */
+  onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
   /** User avatar URL to show in title bar */
   userAvatarUrl?: string | undefined;
   /** Username to show in title bar */
   userName?: string | undefined;
+  /** Current tenant role name to show after the username in title bar */
+  userTenantRoleName?: string | undefined;
   /** Branch names for branch switcher */
   branches?: string[] | undefined;
   /** Called when user switches branch */
@@ -233,6 +256,16 @@ interface AppShellProps {
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
   onOpenDocuments?: (() => void) | undefined;
+  /** Preferred workbench mode for entries that intentionally start outside the designer. */
+  initialWorkbenchModeId?: WorkbenchModeId | undefined;
+  /** Workbench view to open when the shell starts without an active tab. */
+  initialWorkbenchView?:
+    | {
+        viewId: string;
+        label?: string | undefined;
+        params?: Record<string, unknown> | undefined;
+      }
+    | undefined;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'cursor' | 'webstorm-dark';
@@ -454,6 +487,8 @@ function isCleanup(value: unknown): value is EditorPluginCleanup {
   return typeof value === 'function';
 }
 
+const FILES_PRIMARY_PANEL_ID = 'files';
+
 function resolveActivityItemPanelId(
   item: ActivityBarItemContribution,
   panels: PrimaryPanelContribution[],
@@ -463,7 +498,9 @@ function resolveActivityItemPanelId(
       ? item.target.panelId
       : item.target?.type === 'workbenchMode'
         ? item.target.panelId
-        : undefined;
+        : item.target?.type === 'action'
+          ? item.id
+          : undefined;
   if (!targetPanelId) {
     return undefined;
   }
@@ -482,6 +519,9 @@ function resolveWorkbenchViewActivityPanelId(
     if ((item.modeId ?? 'ide') !== modeId) {
       return false;
     }
+    if (item.relatedViewIds?.includes(viewId)) {
+      return true;
+    }
     if (item.target?.type === 'workbenchMode') {
       return item.target.viewId === viewId;
     }
@@ -490,9 +530,68 @@ function resolveWorkbenchViewActivityPanelId(
   if (!activityItem) {
     return undefined;
   }
-  return activityItem.target?.type === 'workbenchMode'
-    ? (activityItem.target.panelId ?? null)
-    : null;
+  if (activityItem.target?.type === 'panel') {
+    return activityItem.target.panelId;
+  }
+  if (activityItem.target?.type === 'workbenchMode') {
+    return activityItem.target.panelId ?? null;
+  }
+  return null;
+}
+
+function resolveWorkbenchViewActivityItem(
+  viewId: string | undefined,
+  modeId: WorkbenchModeId,
+  items: ActivityBarItemContribution[],
+): ActivityBarItemContribution | undefined {
+  if (!viewId) {
+    return undefined;
+  }
+  return items.find((item) => {
+    if ((item.modeId ?? 'ide') !== modeId) {
+      return false;
+    }
+    if (item.relatedViewIds?.includes(viewId)) {
+      return true;
+    }
+    if (item.target?.type === 'workbenchMode') {
+      return item.target.viewId === viewId;
+    }
+    return item.target?.type === 'workbenchView' && item.target.viewId === viewId;
+  });
+}
+
+function resolvePanelActivityItem(
+  panelId: string,
+  items: ActivityBarItemContribution[],
+  panels: PrimaryPanelContribution[],
+): ActivityBarItemContribution | undefined {
+  return items.find((item) => resolveActivityItemPanelId(item, panels) === panelId);
+}
+
+function resolveFileTabActivityPanel(
+  fileType: string | undefined,
+  items: ActivityBarItemContribution[],
+  panels: PrimaryPanelContribution[],
+): { activityItem: ActivityBarItemContribution; panelId: string } | undefined {
+  const relatedActivityItem = fileType
+    ? items.find((item) => item.relatedFileTypes?.includes(fileType))
+    : undefined;
+  const relatedPanelId = relatedActivityItem
+    ? resolveActivityItemPanelId(relatedActivityItem, panels)
+    : undefined;
+  if (relatedActivityItem && relatedPanelId) {
+    return { activityItem: relatedActivityItem, panelId: relatedPanelId };
+  }
+
+  const filesActivityItem = resolvePanelActivityItem(FILES_PRIMARY_PANEL_ID, items, panels);
+  const filesPanelId = filesActivityItem
+    ? resolveActivityItemPanelId(filesActivityItem, panels)
+    : undefined;
+  if (!filesActivityItem || !filesPanelId) {
+    return undefined;
+  }
+  return { activityItem: filesActivityItem, panelId: filesPanelId };
 }
 
 function isElementTarget(target: EventTarget | null): target is HTMLElement {
@@ -521,6 +620,56 @@ const CANVAS_INTERACTIVE_TARGET_SELECTOR = [
 
 function isCanvasInteractiveTarget(target: HTMLElement): boolean {
   return Boolean(target.closest(CANVAS_INTERACTIVE_TARGET_SELECTOR));
+}
+
+function shouldHideActivityItemInWorkbenchMode(
+  item: ActivityBarItemContribution,
+  activeWorkbenchModeId: WorkbenchModeId,
+): boolean {
+  if (activeWorkbenchModeId === 'ide' && item.id === 'admin.entry') {
+    return true;
+  }
+  if (activeWorkbenchModeId === 'admin' && item.id === 'admin.backToIde') {
+    return true;
+  }
+  return false;
+}
+
+function getInitialActiveEditorTab(
+  tabs: TabState[] | undefined,
+  activeTabId: string | undefined,
+): TabState | undefined {
+  return tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0];
+}
+
+function resolveInitialWorkbenchModeId(
+  workspaceId: string,
+  tabs: TabState[] | undefined,
+  activeTabId: string | undefined,
+  plugins: EditorPluginManifest[] | undefined,
+  persistenceAdapter: WorkspacePersistenceAdapter,
+  initialWorkbenchModeId?: WorkbenchModeId | undefined,
+): WorkbenchModeId {
+  const initialTab = getInitialActiveEditorTab(tabs, activeTabId);
+  if (!initialTab) {
+    if (initialWorkbenchModeId) {
+      return initialWorkbenchModeId;
+    }
+    const preferredSource =
+      persistenceAdapter instanceof LocodeCacheWorkspacePersistenceAdapter
+        ? 'locode-cache'
+        : persistenceAdapter instanceof LocalWorkspacePersistenceAdapter
+          ? 'local-storage'
+          : undefined;
+    const storedLayout = preferredSource
+      ? readWorkbenchLayoutSnapshot(workspaceId, { preferredSource })
+      : undefined;
+    return typeof storedLayout?.activeWorkbenchModeId === 'string'
+      ? storedLayout.activeWorkbenchModeId
+      : 'ide';
+  }
+  const workbenchViews = mergeContributions([], collectPluginContributes(plugins).workbenchViews);
+  return getTabWorkbenchModeId(initialTab, workbenchViews);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -587,11 +736,17 @@ export function AppShell({
   pageDebugActive,
   pageDebugRunEpoch,
   toolbarExtra,
+  onImportProject,
+  onExportProject,
+  onOpenCodexMcpSetup,
+  codexMcpStatus,
+  codexMcpConnected = false,
   activityBarProps,
   sidebarProps,
   inspectorProps,
   plugins,
   pluginContext,
+  resourceCommandExecutor,
   persistenceAdapter,
   onCanvasSelectNode,
   onCanvasDeselectNode,
@@ -631,8 +786,12 @@ export function AppShell({
   subtitle,
   tenantName,
   topUnit,
+  tenantOptions,
+  selectedTopUnit,
+  onSelectTenant,
   userAvatarUrl,
   userName,
+  userTenantRoleName,
   branches,
   onBranchChange,
   onLogout,
@@ -650,6 +809,8 @@ export function AppShell({
   onOpenRuntimePage,
   documentsUrl,
   onOpenDocuments,
+  initialWorkbenchModeId,
+  initialWorkbenchView,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const {
@@ -742,10 +903,28 @@ export function AppShell({
     overlayId: string;
   } | null>(null);
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
-  const [activeWorkbenchModeId, setActiveWorkbenchModeId] = React.useState<WorkbenchModeId>('ide');
+  const [activeWorkbenchModeId, setActiveWorkbenchModeId] = React.useState<WorkbenchModeId>(() =>
+    resolveInitialWorkbenchModeId(
+      workspaceId,
+      tabs,
+      activeTabId,
+      plugins,
+      resolvedPersistenceAdapter,
+      initialWorkbenchModeId,
+    ),
+  );
+  const initialWorkbenchViewOpenKeyRef = React.useRef('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
   const appliedDefaultFileContextKeyRef = React.useRef('');
+  const lastAutoSyncedWorkbenchPanelKeyRef = React.useRef('');
+  const layoutInteractionVersionRef = React.useRef(0);
+  const optimisticActiveEditorTabIdRef = React.useRef<string | undefined>(activeTabId);
+  const lastActiveFileTabIdRef = React.useRef<string | undefined>(
+    tabs?.find((tab) => isFileTabState(tab) && tab.fileId === activeTabId)?.fileId ??
+      tabs?.find(isFileTabState)?.fileId,
+  );
+  const pendingFilePanelSyncTabIdRef = React.useRef<string | undefined>(undefined);
 
   const [isMaximized, setIsMaximized] = React.useState(false);
   const recentCommandIdsRef = React.useRef<string[]>([]);
@@ -807,21 +986,9 @@ export function AppShell({
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
   const pluginContributes = React.useMemo(() => collectPluginContributes(plugins), [plugins]);
-  const builtinWorkbenchViews = React.useMemo<WorkbenchViewContribution[]>(
-    () => [
-      {
-        id: 'settings',
-        label: t('workbench.settings'),
-        icon: Settings,
-        order: 10,
-        render: () => <SettingsWorkbenchView />,
-      },
-    ],
-    [t],
-  );
   const workbenchViews = React.useMemo(() => {
-    return mergeContributions(builtinWorkbenchViews, pluginContributes.workbenchViews);
-  }, [builtinWorkbenchViews, pluginContributes.workbenchViews]);
+    return mergeContributions([], pluginContributes.workbenchViews);
+  }, [pluginContributes.workbenchViews]);
   const diagnosticProviders = React.useMemo(
     () =>
       mergeContributions(
@@ -838,19 +1005,27 @@ export function AppShell({
     () => [...pluginContributes.activityBarItems, ...(activityBarProps?.items ?? [])],
     [activityBarProps?.items, pluginContributes.activityBarItems],
   );
+  const allPrimaryPanels = React.useMemo(
+    () => resolvePrimaryPanels(pluginContributes.primaryPanels),
+    [pluginContributes.primaryPanels],
+  );
+  const allResolvedActivityItems = React.useMemo(
+    () => resolveActivityBarItems(activityItems),
+    [activityItems],
+  );
   const primaryPanels = React.useMemo(
     () =>
-      resolvePrimaryPanels(pluginContributes.primaryPanels).filter(
-        (panel) => (panel.modeId ?? 'ide') === activeWorkbenchModeId,
-      ),
-    [activeWorkbenchModeId, pluginContributes.primaryPanels],
+      allPrimaryPanels.filter((panel) => (panel.modeId ?? 'ide') === activeWorkbenchModeId),
+    [activeWorkbenchModeId, allPrimaryPanels],
   );
   const resolvedActivityItems = React.useMemo(
     () =>
-      resolveActivityBarItems(activityItems).filter(
-        (item) => (item.modeId ?? 'ide') === activeWorkbenchModeId,
+      allResolvedActivityItems.filter(
+        (item) =>
+          (item.modeId ?? 'ide') === activeWorkbenchModeId &&
+          !shouldHideActivityItemInWorkbenchMode(item, activeWorkbenchModeId),
       ),
-    [activityItems, activeWorkbenchModeId],
+    [activeWorkbenchModeId, allResolvedActivityItems],
   );
   const defaultActivityItemId = React.useMemo(() => {
     const preferred = resolvedActivityItems.find((item) => item.active)?.id;
@@ -911,13 +1086,18 @@ export function AppShell({
   }, [resolvedInspectorTabs]);
   const isTabWorkspace = tabs !== undefined;
   const activeEditorTab = React.useMemo(
-    () => tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0],
+    () => getInitialActiveEditorTab(tabs, activeTabId),
     [activeTabId, tabs],
   );
   const activeFileTab = React.useMemo(
     () => (isFileTabState(activeEditorTab) ? activeEditorTab : undefined),
     [activeEditorTab],
   );
+  React.useEffect(() => {
+    if (activeFileTab) {
+      lastActiveFileTabIdRef.current = activeFileTab.fileId;
+    }
+  }, [activeFileTab]);
   const panelDirtyFileIds = React.useMemo(
     () =>
       new Set(
@@ -927,7 +1107,7 @@ export function AppShell({
   );
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = activeFileTab?.fileType === 'page';
+  const isPageSurfaceActive = isPageSchemaFileType(activeFileTab?.fileType);
   const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
   const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canOpenComponentQuickInsert = Boolean(
@@ -950,24 +1130,99 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  const activeWorkbenchActivitySync = React.useMemo(() => {
+    if (!activeWorkbenchTab || !activeWorkbenchView) {
+      return {
+        activityItem: undefined,
+        modeId: undefined,
+        panelId: undefined,
+      };
+    }
+    const modeId = activeWorkbenchView.modeId ?? 'ide';
+    const modeActivityItems = allResolvedActivityItems.filter(
+      (item) =>
+        (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
+    );
+    return {
+      activityItem: resolveWorkbenchViewActivityItem(
+        activeWorkbenchTab.viewId,
+        modeId,
+        modeActivityItems,
+      ),
+      modeId,
+      panelId: resolveWorkbenchViewActivityPanelId(
+        activeWorkbenchTab.viewId,
+        modeId,
+        modeActivityItems,
+      ),
+    };
+  }, [activeWorkbenchTab, activeWorkbenchView, allResolvedActivityItems]);
   React.useEffect(() => {
+    if (!activeEditorTab) {
+      return;
+    }
+    optimisticActiveEditorTabIdRef.current = activeEditorTab.fileId;
     setActiveWorkbenchModeId(getTabWorkbenchModeId(activeEditorTab, workbenchViews));
   }, [activeEditorTab, workbenchViews]);
   React.useEffect(() => {
     if (!activeWorkbenchTab || !activeWorkbenchView) {
+      lastAutoSyncedWorkbenchPanelKeyRef.current = '';
       return;
     }
-    const modeId = activeWorkbenchView.modeId ?? 'ide';
-    const activityPanelId = resolveWorkbenchViewActivityPanelId(
-      activeWorkbenchTab.viewId,
+    if (
+      optimisticActiveEditorTabIdRef.current &&
+      activeWorkbenchTab.fileId !== optimisticActiveEditorTabIdRef.current
+    ) {
+      return;
+    }
+    const modeId = activeWorkbenchActivitySync.modeId ?? activeWorkbenchView.modeId ?? 'ide';
+    const activityItem = activeWorkbenchActivitySync.activityItem;
+    const activityPanelId = activeWorkbenchActivitySync.panelId;
+    const workbenchPanelSyncKey = [
       modeId,
-      resolvedActivityItems,
-    );
+      activeWorkbenchModeId,
+      activeWorkbenchTab.fileId,
+      activeWorkbenchTab.viewId,
+      layoutHydrated ? 'hydrated' : 'pending',
+      activityPanelId ?? '',
+    ].join(':');
+    const isNewWorkbenchPanelTarget =
+      lastAutoSyncedWorkbenchPanelKeyRef.current !== workbenchPanelSyncKey;
+    if (!isNewWorkbenchPanelTarget) {
+      return;
+    }
+    lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
+    if (activityItem && activeActivityItemId !== activityItem.id) {
+      setActiveActivityItemId(activityItem.id);
+    }
     if (activityPanelId === null && activeWorkbenchModeId === modeId) {
       setActivePrimaryPanelId('');
       setShowSidebar(false);
+      return;
     }
-  }, [activeWorkbenchModeId, activeWorkbenchTab, activeWorkbenchView, resolvedActivityItems]);
+    if (typeof activityPanelId === 'string' && activeWorkbenchModeId === modeId) {
+      if (activePrimaryPanelId !== activityPanelId) {
+        setActivePrimaryPanelId(activityPanelId);
+      }
+      if (!showFileContextPanel) {
+        setShowFileContextPanel(true);
+      }
+      if (!showSidebar) {
+        setShowSidebar(true);
+        setIsMaximized(false);
+      }
+    }
+  }, [
+    activeActivityItemId,
+    activePrimaryPanelId,
+    activeWorkbenchActivitySync,
+    activeWorkbenchModeId,
+    activeWorkbenchTab,
+    activeWorkbenchView,
+    layoutHydrated,
+    showFileContextPanel,
+    showSidebar,
+  ]);
   const isWorkflowInstanceWorkbench = activeWorkbenchTab?.viewId === 'workflow.instance';
   const canExportActiveCanvasImage = React.useMemo(() => {
     if (activeFileTab) {
@@ -1107,10 +1362,9 @@ export function AppShell({
   }, [activeDiagnosticFile, isTabWorkspace, schemaName]);
   const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
     if (activeFileTab?.fileType) {
-      const matchContent =
-        activeFileTab.fileType === 'page'
-          ? undefined
-          : (getRendererContent?.(activeFileTab.fileId) ?? getRendererTabSchema(activeFileTab));
+      const matchContent = isPageSchemaFileType(activeFileTab.fileType)
+        ? undefined
+        : (getRendererContent?.(activeFileTab.fileId) ?? getRendererTabSchema(activeFileTab));
       return {
         file: {
           id: activeFileTab.fileId,
@@ -1185,13 +1439,17 @@ export function AppShell({
     if (!activeFileContext || !fileType) {
       return [];
     }
-    if (!activeFileContext.isWorkbench && fileType !== 'page' && !activeCanvasRenderer) {
+    if (
+      !activeFileContext.isWorkbench &&
+      !isPageSchemaFileType(fileType) &&
+      !activeCanvasRenderer
+    ) {
       return [];
     }
     const contextualTabs = pluginContributes.fileContextPanels
       .filter((panel) => {
         if (!panel.fileTypes || panel.fileTypes.length === 0) {
-          return fileType === 'page';
+          return isPageSchemaFileType(fileType);
         }
         return panel.fileTypes.includes(fileType);
       })
@@ -1234,7 +1492,7 @@ export function AppShell({
             },
           }),
       }));
-    if (fileType === 'page') {
+    if (isPageSchemaFileType(fileType)) {
       return [...contextualTabs, ...fileContextLegacyTabs];
     }
     return contextualTabs;
@@ -1309,26 +1567,43 @@ export function AppShell({
   }, [clearAllDiagnostics, clearFileDiagnostics, tabs]);
   React.useEffect(() => {
     if (!activeActivityItemId) {
-      setActiveActivityItemId(defaultActivityItemId);
+      setActiveActivityItemId(activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId);
       return;
     }
     const exists = resolvedActivityItems.some((item) => item.id === activeActivityItemId);
     if (!exists) {
-      setActiveActivityItemId(defaultActivityItemId);
+      setActiveActivityItemId(activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId);
     }
-  }, [activeActivityItemId, defaultActivityItemId, resolvedActivityItems]);
+  }, [
+    activeActivityItemId,
+    activeWorkbenchActivitySync.activityItem,
+    defaultActivityItemId,
+    resolvedActivityItems,
+  ]);
   React.useEffect(() => {
+    const workbenchPanelSyncActive =
+      activeWorkbenchActivitySync.panelId === null ||
+      typeof activeWorkbenchActivitySync.panelId === 'string';
     if (!activeActivityItemId) {
+      if (workbenchPanelSyncActive) {
+        return;
+      }
       setActivePrimaryPanelId(defaultPrimaryPanelId);
       return;
     }
     if (!activeActivityPanelId) {
+      if (workbenchPanelSyncActive && !activePrimaryPanelId) {
+        return;
+      }
       if (activePrimaryPanelId !== '') {
         setActivePrimaryPanelId('');
       }
       return;
     }
     if (!activePrimaryPanelId) {
+      if (workbenchPanelSyncActive) {
+        return;
+      }
       setActivePrimaryPanelId(activeActivityPanelId);
       return;
     }
@@ -1340,6 +1615,7 @@ export function AppShell({
     activeActivityItemId,
     activeActivityPanelId,
     activePrimaryPanelId,
+    activeWorkbenchActivitySync.panelId,
     defaultPrimaryPanelId,
     primaryPanels,
   ]);
@@ -1420,6 +1696,72 @@ export function AppShell({
       showSidebar,
     ],
   );
+  const syncActivityPanelForMode = React.useCallback(
+    (panelId: string, modeId: WorkbenchModeId): boolean => {
+      const nextPrimaryPanels = allPrimaryPanels.filter(
+        (panel) => (panel.modeId ?? 'ide') === modeId,
+      );
+      const nextActivityItems = allResolvedActivityItems.filter(
+        (item) =>
+          (item.modeId ?? 'ide') === modeId &&
+          !shouldHideActivityItemInWorkbenchMode(item, modeId),
+      );
+      const activityItem = resolvePanelActivityItem(panelId, nextActivityItems, nextPrimaryPanels);
+      const resolvedPanelId = activityItem
+        ? resolveActivityItemPanelId(activityItem, nextPrimaryPanels)
+        : undefined;
+      if (!activityItem || !resolvedPanelId) {
+        return false;
+      }
+      setActiveActivityItemId(activityItem.id);
+      setActivePrimaryPanelId(resolvedPanelId);
+      setShowFileContextPanel(true);
+      setShowSidebar(true);
+      setIsMaximized(false);
+      return true;
+    },
+    [allPrimaryPanels, allResolvedActivityItems],
+  );
+  const syncFilePrimaryPanelForTab = React.useCallback(
+    (fileTab: FileTabState, modeId: WorkbenchModeId): boolean => {
+      const nextPrimaryPanels = allPrimaryPanels.filter(
+        (panel) => (panel.modeId ?? 'ide') === modeId,
+      );
+      const nextActivityItems = allResolvedActivityItems.filter(
+        (item) =>
+          (item.modeId ?? 'ide') === modeId &&
+          !shouldHideActivityItemInWorkbenchMode(item, modeId),
+      );
+      const activityPanel = resolveFileTabActivityPanel(
+        fileTab.fileType,
+        nextActivityItems,
+        nextPrimaryPanels,
+      );
+      if (!activityPanel) {
+        return false;
+      }
+      setActiveActivityItemId(activityPanel.activityItem.id);
+      setActivePrimaryPanelId(activityPanel.panelId);
+      setShowFileContextPanel(true);
+      setShowSidebar(true);
+      setIsMaximized(false);
+      return true;
+    },
+    [allPrimaryPanels, allResolvedActivityItems],
+  );
+  const resolveFilesActivityTab = React.useCallback((): FileTabState | undefined => {
+    if (activeFileTab) {
+      return activeFileTab;
+    }
+    const lastActiveFileTabId = lastActiveFileTabIdRef.current;
+    const lastActiveFileTab = lastActiveFileTabId
+      ? tabs?.find(
+          (tab): tab is FileTabState =>
+            isFileTabState(tab) && tab.fileId === lastActiveFileTabId,
+        )
+      : undefined;
+    return lastActiveFileTab ?? tabs?.find(isFileTabState);
+  }, [activeFileTab, tabs]);
   const enterWorkbenchMode = React.useCallback(
     (payload?: unknown) => {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
@@ -1465,13 +1807,73 @@ export function AppShell({
     },
     [onActivateTab, openPrimaryPanel, tabs, workbenchViews],
   );
+  React.useEffect(() => {
+    if (!activeFileTab || pendingFilePanelSyncTabIdRef.current !== activeFileTab.fileId) {
+      return;
+    }
+    const modeId = getTabWorkbenchModeId(activeFileTab, workbenchViews);
+    if (syncFilePrimaryPanelForTab(activeFileTab, modeId)) {
+      pendingFilePanelSyncTabIdRef.current = undefined;
+    }
+  }, [activeFileTab, syncFilePrimaryPanelForTab, workbenchViews]);
   const handleActivateEditorTab = React.useCallback(
     (fileId: string) => {
+      layoutInteractionVersionRef.current += 1;
+      optimisticActiveEditorTabIdRef.current = fileId;
       const nextTab = tabs?.find((tab) => tab.fileId === fileId);
-      setActiveWorkbenchModeId(getTabWorkbenchModeId(nextTab, workbenchViews));
+      const nextModeId = getTabWorkbenchModeId(nextTab, workbenchViews);
+      setActiveWorkbenchModeId(nextModeId);
+      if (nextTab && nextTab.fileId !== activeEditorTab?.fileId) {
+        const nextActivityItems = allResolvedActivityItems.filter(
+          (item) =>
+            (item.modeId ?? 'ide') === nextModeId &&
+            !shouldHideActivityItemInWorkbenchMode(item, nextModeId),
+        );
+        if (isFileTabState(nextTab)) {
+          pendingFilePanelSyncTabIdRef.current = nextTab.fileId;
+          if (syncFilePrimaryPanelForTab(nextTab, nextModeId)) {
+            if (activeTabId === nextTab.fileId) {
+              pendingFilePanelSyncTabIdRef.current = undefined;
+            }
+          }
+        } else if (isWorkbenchTabState(nextTab)) {
+          const activityItem = resolveWorkbenchViewActivityItem(
+            nextTab.viewId,
+            nextModeId,
+            nextActivityItems,
+          );
+          const activityPanelId = resolveWorkbenchViewActivityPanelId(
+            nextTab.viewId,
+            nextModeId,
+            nextActivityItems,
+          );
+          if (activityItem) {
+            setActiveActivityItemId(activityItem.id);
+          }
+          if (activityPanelId === null) {
+            setActivePrimaryPanelId('');
+            setShowFileContextPanel(false);
+            setShowSidebar(false);
+            setIsMaximized(false);
+          } else if (typeof activityPanelId === 'string') {
+            setActivePrimaryPanelId(activityPanelId);
+            setShowFileContextPanel(true);
+            setShowSidebar(true);
+            setIsMaximized(false);
+          }
+        }
+      }
       onActivateTab?.(fileId);
     },
-    [onActivateTab, tabs, workbenchViews],
+    [
+      activeEditorTab?.fileId,
+      activeTabId,
+      allResolvedActivityItems,
+      onActivateTab,
+      syncFilePrimaryPanelForTab,
+      tabs,
+      workbenchViews,
+    ],
   );
   const hostCommands = React.useMemo(
     () =>
@@ -1844,8 +2246,40 @@ export function AppShell({
     };
     return context;
   }, [hostCommandMap, persistence, pluginContext, pluginContributes.commands, workspaceId]);
+  React.useEffect(() => {
+    if (!initialWorkbenchView || activeEditorTab) {
+      return;
+    }
+    const view = workbenchViews.find((entry) => entry.id === initialWorkbenchView.viewId);
+    if (!view) {
+      return;
+    }
+    const key = [
+      workspaceId,
+      initialWorkbenchModeId ?? view.modeId ?? 'ide',
+      initialWorkbenchView.viewId,
+      JSON.stringify(initialWorkbenchView.params ?? {}),
+    ].join(':');
+    if (initialWorkbenchViewOpenKeyRef.current === key) {
+      return;
+    }
+    initialWorkbenchViewOpenKeyRef.current = key;
+    setActiveWorkbenchModeId(initialWorkbenchModeId ?? view.modeId ?? 'ide');
+    void resolvedPluginContext.commands?.execute('workbench.openView', {
+      viewId: initialWorkbenchView.viewId,
+      label: initialWorkbenchView.label ?? view.label ?? initialWorkbenchView.viewId,
+      ...(initialWorkbenchView.params ? { params: initialWorkbenchView.params } : {}),
+    });
+  }, [
+    activeEditorTab,
+    initialWorkbenchModeId,
+    initialWorkbenchView,
+    resolvedPluginContext.commands,
+    workbenchViews,
+    workspaceId,
+  ]);
   const activePageDiagnosticContent = React.useMemo<Record<string, unknown> | undefined>(() => {
-    if (activeDiagnosticFile?.type !== 'page') {
+    if (!isPageSchemaFileType(activeDiagnosticFile?.type)) {
       return undefined;
     }
     const documentSchema = resolvedPluginContext.document?.getSchema?.();
@@ -1859,7 +2293,7 @@ export function AppShell({
     return undefined;
   }, [activeDiagnosticFile?.type, activeFileTab, resolvedPluginContext.document]);
   const activePageSchema = React.useMemo<PageSchema | undefined>(() => {
-    if (activeFileTab?.fileType !== 'page') {
+    if (!isPageSchemaFileType(activeFileTab?.fileType)) {
       return undefined;
     }
     const documentSchema = resolvedPluginContext.document?.getSchema?.();
@@ -2040,7 +2474,11 @@ export function AppShell({
   };
 
   React.useEffect(() => {
+    if (layoutHydrated) {
+      return;
+    }
     let cancelled = false;
+    const layoutInteractionVersion = layoutInteractionVersionRef.current;
 
     void Promise.all([
       persistence.getJSON<StoredLayoutState>(WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY),
@@ -2060,18 +2498,36 @@ export function AppShell({
           layout: nextState,
           preferences: storedPreferences,
         });
+        const workbenchPanelSyncId = activeWorkbenchActivitySync.panelId;
+        const hasWorkbenchPanelSync =
+          workbenchPanelSyncId === null || typeof workbenchPanelSyncId === 'string';
+        const shouldApplyLayoutState =
+          layoutInteractionVersion === 0 &&
+          layoutInteractionVersionRef.current === layoutInteractionVersion;
         setLoadedLayoutState(nextState);
-        setShowSidebar(nextState.showSidebar ?? true);
-        setShowInspector(nextState.showInspector ?? true);
-        setShowConsole(nextState.showConsole ?? false);
-        if (nextState.activePrimaryPanelId !== undefined) {
-          setActivePrimaryPanelId(nextState.activePrimaryPanelId);
-        }
-        if (nextState.showFileContextPanel !== undefined) {
-          setShowFileContextPanel(nextState.showFileContextPanel);
-        }
-        if (nextState.activeFileContextTabId !== undefined) {
-          setActiveFileContextTabId(nextState.activeFileContextTabId);
+        if (shouldApplyLayoutState) {
+          setShowSidebar(
+            hasWorkbenchPanelSync
+              ? typeof workbenchPanelSyncId === 'string'
+              : (nextState.showSidebar ?? true),
+          );
+          setShowInspector(nextState.showInspector ?? true);
+          setShowConsole(nextState.showConsole ?? false);
+          if (hasWorkbenchPanelSync) {
+            setActivePrimaryPanelId(
+              typeof workbenchPanelSyncId === 'string' ? workbenchPanelSyncId : '',
+            );
+          } else if (nextState.activePrimaryPanelId !== undefined) {
+            setActivePrimaryPanelId(nextState.activePrimaryPanelId);
+          }
+          if (hasWorkbenchPanelSync) {
+            setShowFileContextPanel(typeof workbenchPanelSyncId === 'string');
+          } else if (nextState.showFileContextPanel !== undefined) {
+            setShowFileContextPanel(nextState.showFileContextPanel);
+          }
+          if (nextState.activeFileContextTabId !== undefined) {
+            setActiveFileContextTabId(nextState.activeFileContextTabId);
+          }
         }
         if (nextState.showAssistantPanel !== undefined) {
           setShowAssistantPanel(nextState.showAssistantPanel);
@@ -2100,7 +2556,11 @@ export function AppShell({
         if (nextState.activityBarOrder !== undefined) {
           setActivityBarOrder(nextState.activityBarOrder);
         }
-        if (nextState.activeWorkbenchModeId !== undefined) {
+        if (
+          nextState.activeWorkbenchModeId !== undefined &&
+          !activeEditorTab &&
+          !initialWorkbenchModeId
+        ) {
           setActiveWorkbenchModeId(nextState.activeWorkbenchModeId);
         }
 
@@ -2134,6 +2594,10 @@ export function AppShell({
     setFileContextPanelSize,
     setInspectorSize,
     setSidebarSize,
+    activeEditorTab,
+    activeWorkbenchActivitySync.panelId,
+    initialWorkbenchModeId,
+    layoutHydrated,
     workspaceId,
   ]);
 
@@ -2343,12 +2807,14 @@ export function AppShell({
   }, [contextMenuState.open]);
 
   const handleActivitySelectItem = (item: ActivityBarItemContribution) => {
+    layoutInteractionVersionRef.current += 1;
+    item.onClick?.();
     activityBarProps?.onSelectItem?.(item);
-    setActiveActivityItemId(item.id);
     if (item.closeAuxiliaryOnSelect) {
       setShowAssistantPanel(false);
     }
     if (item.target?.type === 'workbenchView') {
+      setActiveActivityItemId(item.id);
       setActiveWorkbenchModeId(item.modeId ?? 'ide');
       const viewId = item.target.viewId;
       const view = workbenchViews.find((entry) => entry.id === viewId);
@@ -2366,28 +2832,78 @@ export function AppShell({
       return;
     }
     if (item.target?.type === 'workbenchMode') {
+      setActiveActivityItemId(item.id);
       const { modeId, panelId, viewId, label, params } = item.target;
-      setActiveWorkbenchModeId(modeId);
-      if (panelId) {
-        openPrimaryPanel(panelId, { activityItemId: item.id });
-      } else {
-        setActivePrimaryPanelId('');
-        if (showSidebar) {
-          setShowSidebar(false);
+      const openWorkbenchModeTarget = () => {
+        setActiveWorkbenchModeId(modeId);
+        if (panelId) {
+          openPrimaryPanel(panelId, { activityItemId: item.id });
+        } else {
+          setActivePrimaryPanelId('');
+          if (showSidebar) {
+            setShowSidebar(false);
+          }
         }
+        if (viewId) {
+          const view = workbenchViews.find((entry) => entry.id === viewId);
+          void resolvedPluginContext.commands?.execute('workbench.openView', {
+            viewId,
+            label: label ?? view?.label ?? viewId,
+            ...(params ? { params } : {}),
+          });
+        }
+      };
+      if (
+        modeId === 'admin' &&
+        !panelId &&
+        (item.id === 'admin.entry' ||
+          item.id === 'admin.myApplications' ||
+          item.id === 'admin.personalSettings' ||
+          item.id.startsWith('admin.group.')) &&
+        typeof viewId === 'string' &&
+        viewId.startsWith('admin.')
+      ) {
+        void Promise.resolve(
+          resolvedPluginContext.commands?.execute('admin.openView', {
+            viewId,
+          }),
+        )
+          .then((result) => {
+            if (
+              isRecord(result) &&
+              result.opened === false &&
+              typeof result.reason === 'string' &&
+              result.reason.trim()
+            ) {
+              resolvedPluginContext.notifications?.warning?.(result.reason.trim());
+              return;
+            }
+            if (result === undefined) {
+              openWorkbenchModeTarget();
+            }
+          })
+          .catch((error) => {
+            const message = error instanceof Error ? error.message : '后台页面打开失败';
+            resolvedPluginContext.notifications?.warning?.(message);
+          });
+        return;
       }
-      if (viewId) {
-        const view = workbenchViews.find((entry) => entry.id === viewId);
-        void resolvedPluginContext.commands?.execute('workbench.openView', {
-          viewId,
-          label: label ?? view?.label ?? viewId,
-          ...(params ? { params } : {}),
-        });
-      }
+      openWorkbenchModeTarget();
       return;
     }
     const panelId = resolveActivityItemPanelId(item, primaryPanels);
     if (panelId) {
+      if (panelId === FILES_PRIMARY_PANEL_ID) {
+        const filesTab = resolveFilesActivityTab();
+        setActiveWorkbenchModeId('ide');
+        syncActivityPanelForMode(FILES_PRIMARY_PANEL_ID, 'ide');
+        if (filesTab && filesTab.fileId !== activeEditorTab?.fileId) {
+          optimisticActiveEditorTabIdRef.current = filesTab.fileId;
+          onActivateTab?.(filesTab.fileId);
+        }
+        return;
+      }
+      setActiveActivityItemId(item.id);
       setActivePrimaryPanelId(panelId);
       if (!showSidebar) {
         setShowSidebar(true);
@@ -2397,13 +2913,9 @@ export function AppShell({
     }
     const tabId = item.target?.type === 'tab' ? item.target.tabId : undefined;
     if (!tabId) {
-      setActivePrimaryPanelId('');
-      if (!showSidebar) {
-        setShowSidebar(true);
-        setIsMaximized(false);
-      }
       return;
     }
+    setActiveActivityItemId(item.id);
     setActiveFileContextTabId(tabId);
     if (fileContextTabs.length > 0) {
       setShowFileContextPanel(true);
@@ -2719,7 +3231,7 @@ export function AppShell({
               ...(onOpenRuntimePage
                 ? {
                     onOpenRuntimePage: () => {
-                      if (activeFileTab?.fileType === 'page') {
+                      if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
                         onOpenRuntimePage(activeFileTab);
                       }
                     },
@@ -2852,7 +3364,7 @@ export function AppShell({
     if (!onRendererDocumentDispatchChange) {
       return undefined;
     }
-    if (activeFileTab?.fileType && activeFileTab.fileType !== 'page') {
+    if (activeFileTab?.fileType && !isPageSchemaFileType(activeFileTab.fileType)) {
       onRendererDocumentDispatchChange(canvasDocContext.dispatch);
     } else {
       onRendererDocumentDispatchChange(null);
@@ -2869,7 +3381,7 @@ export function AppShell({
   const lastSyncedRendererDocumentVersionRef = React.useRef(0);
   const lastAppliedRendererContentVersionRef = React.useRef(rendererContentVersionValue);
   const canvasRendererContent = React.useMemo(() => {
-    if (!activeFileTab?.fileType || activeFileTab.fileType === 'page') {
+    if (!activeFileTab?.fileType || isPageSchemaFileType(activeFileTab.fileType)) {
       return undefined;
     }
     const provider =
@@ -2919,7 +3431,7 @@ export function AppShell({
   ]);
   const activeJsonViewerData = React.useMemo(() => {
     if (activeFileTab) {
-      if (activeFileTab.fileType === 'page') {
+      if (isPageSchemaFileType(activeFileTab.fileType)) {
         return resolvedPluginContext.document?.getSchema?.() as Record<string, unknown> | undefined;
       }
       const content = getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
@@ -2958,8 +3470,9 @@ export function AppShell({
       return;
     }
 
-    const rawContent =
-      activeDiagnosticFile.type === 'page' ? activePageDiagnosticContent : canvasRendererContent;
+    const rawContent = isPageSchemaFileType(activeDiagnosticFile.type)
+      ? activePageDiagnosticContent
+      : canvasRendererContent;
     const content = isRecord(rawContent) ? rawContent : undefined;
     const availableProviders = diagnosticProviders.filter((provider) => {
       if (!provider.fileTypes || provider.fileTypes.length === 0) {
@@ -3038,12 +3551,11 @@ export function AppShell({
           ...(tab.fileName ? { name: tab.fileName } : {}),
           ...(tab.filePath ? { path: tab.filePath } : {}),
         };
-        const rawContent =
-          tab.fileType === 'page'
-            ? isRecord((tab as TabState & { schema?: unknown }).schema)
-              ? (tab as TabState & { schema?: Record<string, unknown> }).schema
-              : undefined
-            : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
+        const rawContent = isPageSchemaFileType(tab.fileType)
+          ? isRecord((tab as TabState & { schema?: unknown }).schema)
+            ? (tab as TabState & { schema?: Record<string, unknown> }).schema
+            : undefined
+          : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
         const content = isRecord(rawContent) ? rawContent : undefined;
         const availableProviders = diagnosticProviders.filter((provider) => {
           if (!provider.fileTypes || provider.fileTypes.length === 0) {
@@ -3105,7 +3617,7 @@ export function AppShell({
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
   const clearPageDebugTrace = usePageDebugStore((state) => state.clearTrace);
   const activePageDebugFocusToken = usePageDebugStore((state) => {
-    if (!activeFileTab || activeFileTab.fileType !== 'page') {
+    if (!activeFileTab || !isPageSchemaFileType(activeFileTab.fileType)) {
       return 0;
     }
     return state.files[activeFileTab.fileId]?.latestFocusToken ?? 0;
@@ -3116,7 +3628,7 @@ export function AppShell({
 
   React.useEffect(() => {
     const fileId = activeFileTab?.fileId;
-    if (!fileId || activeFileTab?.fileType !== 'page') {
+    if (!fileId || !isPageSchemaFileType(activeFileTab?.fileType)) {
       return;
     }
     const previousToken = observedDebugFocusRef.current[fileId];
@@ -3166,7 +3678,7 @@ export function AppShell({
       if (!showConsole) {
         setShowConsole(true);
       }
-    } else if (activeFileTab?.fileType === 'page') {
+    } else if (isPageSchemaFileType(activeFileTab?.fileType)) {
       if (resolvedPageDebugActive) {
         setInternalPageDebugActive(false);
         return;
@@ -3303,6 +3815,10 @@ export function AppShell({
     () => getAvailableInspectorTabs(resolvedInspectorTabs, inspectorAvailabilityContext).length > 0,
     [inspectorAvailabilityContext, inspectorTabAvailabilityVersion, resolvedInspectorTabs],
   );
+  const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
+  const titleBarSwitcherVariant: TitleBarSwitcherVariant = isAdminWorkbenchMode
+    ? 'tenant'
+    : 'project';
 
   return (
     <div
@@ -3353,12 +3869,19 @@ export function AppShell({
         isMaximized={isMaximized}
         onToggleMaximize={toggleMaximize}
         onOpenCommandPalette={() => setShowCommandPalette(true)}
+        showContextInfo={!isAdminWorkbenchMode}
+        showWorkbenchControls={!isAdminWorkbenchMode}
         title={title}
         subtitle={subtitle}
         tenantName={tenantName}
         topUnit={topUnit}
+        switcherVariant={titleBarSwitcherVariant}
+        tenantOptions={tenantOptions}
+        selectedTopUnit={selectedTopUnit}
+        onSelectTenant={onSelectTenant}
         userAvatarUrl={userAvatarUrl}
         userName={userName}
+        userTenantRoleName={userTenantRoleName}
         branches={branches}
         onBranchChange={onBranchChange}
         onLogout={onLogout}
@@ -3376,6 +3899,11 @@ export function AppShell({
         onClearLocalDatabases={onClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
+        onImportProject={onImportProject}
+        onExportProject={onExportProject}
+        onOpenCodexMcpSetup={onOpenCodexMcpSetup}
+        codexMcpStatus={codexMcpStatus}
+        codexMcpConnected={codexMcpConnected}
       />
 
       {/* Main Container */}
@@ -3386,7 +3914,7 @@ export function AppShell({
         >
           <ActivityBar
             {...activityBarProps}
-            items={activityItems}
+            items={resolvedActivityItems}
             modeId={activeWorkbenchModeId}
             activeItemId={activeActivityItemId}
             onSelectItem={handleActivitySelectItem}
@@ -3456,10 +3984,12 @@ export function AppShell({
               {...(activeJsonViewerData ? { onShowCode: () => setShowJsonViewer(true) } : {})}
               onExportImage={handleExportActiveCanvasImage}
               canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
-              canOpenRuntimePage={Boolean(activeFileTab?.fileType === 'page' && onOpenRuntimePage)}
-              showRuntimePageButton={Boolean(activeFileTab?.fileType === 'page')}
+              canOpenRuntimePage={Boolean(
+                isPageSchemaFileType(activeFileTab?.fileType) && onOpenRuntimePage,
+              )}
+              showRuntimePageButton={isPageSchemaFileType(activeFileTab?.fileType)}
               onOpenRuntimePage={() => {
-                if (activeFileTab?.fileType === 'page') {
+                if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
                   onOpenRuntimePage?.(activeFileTab);
                 }
               }}
@@ -3619,6 +4149,7 @@ export function AppShell({
                     onMouseDown={(e) => startConsoleResize(e, 'vertical', true)}
                   />
                   <Console
+                    resourceCommandExecutor={resourceCommandExecutor}
                     debugFocusTick={debugFocusTick}
                     problemFocusTick={problemFocusTick}
                     {...(activeFileTab
@@ -3699,12 +4230,12 @@ export function AppShell({
         onClose={() => setShowJsonViewer(false)}
         schema={activeJsonViewerData as any}
         selectedNode={
-          activeFileTab?.fileType === 'page'
+          isPageSchemaFileType(activeFileTab?.fileType)
             ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
             : undefined
         }
         onSave={(newJson) => {
-          if (activeFileTab?.fileType !== 'page') return;
+          if (!isPageSchemaFileType(activeFileTab?.fileType)) return;
           const doc = resolvedPluginContext.document;
           const currentSchema = doc?.getSchema?.() as any;
           if (!currentSchema) return;
@@ -3747,7 +4278,7 @@ export function AppShell({
           setShowJsonViewer(false);
           resolvedPluginContext.notifications?.success?.('页面配置已更新');
         }}
-        editable={activeFileTab?.fileType === 'page'}
+        editable={isPageSchemaFileType(activeFileTab?.fileType)}
         schemaName={activeFileTab?.fileName}
       />
     </div>

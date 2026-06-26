@@ -1,7 +1,7 @@
 import React from 'react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Inspector, useDiagnosticStore } from '@shenbi/editor-ui';
 import {
   createGatewayInspectorLogicTab,
@@ -70,7 +70,7 @@ describe('GatewayInspectorPropsTab', () => {
     expect(screen.queryByRole('textbox', { name: 'scriptText' })).not.toBeInTheDocument();
   });
 
-  it('选中 Gateway 节点时在属性栏渲染节点配置并回写节点属性', () => {
+  it('选中 Gateway 节点时在属性栏渲染节点配置并通过 code 弹窗回写节点属性', async () => {
     const onUpdateNodeConfig = vi.fn();
     setGatewayInspectorState({
       fileId: 'api-1',
@@ -101,16 +101,25 @@ describe('GatewayInspectorPropsTab', () => {
 
     const scriptText = screen.getByRole('textbox', { name: 'scriptText' });
     expect(scriptText).toHaveValue('return 1;');
+    expect(scriptText).toHaveAttribute('readonly');
     expect(screen.queryByRole('textbox', { name: 'routeUrl' })).not.toBeInTheDocument();
 
-    fireEvent.change(scriptText, {
+    fireEvent.focus(scriptText);
+    expect(screen.getByTestId('monaco-dialog')).toHaveAttribute('data-language', 'javascript');
+
+    fireEvent.change(screen.getByLabelText('monaco-editor'), {
       target: { value: 'return 2;' },
     });
-    fireEvent.blur(scriptText);
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
-    expect(onUpdateNodeConfig).toHaveBeenCalledWith('node-script', {
-      scriptType: 'js',
-      scriptText: 'return 2;',
+    await waitFor(() => {
+      expect(onUpdateNodeConfig).toHaveBeenCalledWith(
+        'node-script',
+        expect.objectContaining({
+          scriptType: 'js',
+          scriptText: 'return 2;',
+        }),
+      );
     });
   });
 

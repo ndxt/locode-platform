@@ -462,6 +462,110 @@ describe('createEditor', () => {
     expect(editor.commands.has('workbench.openView')).toBe(true);
   });
 
+  it('registers recycle bin VFS commands with unsupported fallbacks', async () => {
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs: createMemoryVFS(),
+      projectId: 'project-1',
+    });
+
+    await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([]);
+    await expect(
+      editor.commands.execute('fs.restoreRecycleFiles', {
+        targets: [{ id: 'page-1', fileType: 'page' }],
+      }),
+    ).rejects.toThrow('VFS recycle bin is not supported');
+  });
+
+  it('dispatches recycle bin VFS commands and emits tree refresh events', async () => {
+    const vfs = createMemoryVFS();
+    const listRecycleFiles = vi.fn(async () => [
+      {
+        id: 'page-1',
+        name: 'Deleted Page',
+        fileType: 'page' as const,
+      },
+    ]);
+    const restoreRecycleFiles = vi.fn(async () => undefined);
+    const deleteRecycleFiles = vi.fn(async () => undefined);
+    const clearRecycleBin = vi.fn(async () => undefined);
+    Object.assign(vfs, {
+      listRecycleFiles,
+      restoreRecycleFiles,
+      deleteRecycleFiles,
+      clearRecycleBin,
+    });
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs,
+      projectId: 'project-1',
+    });
+    const treeChanged = vi.fn();
+    const recycleChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+    editor.eventBus.on('fs:recycleChanged', recycleChanged);
+
+    await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([
+      { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
+    ]);
+    await editor.commands.execute('fs.restoreRecycleFiles', {
+      targets: [{ id: 'page-1', fileType: 'page' }],
+    });
+    await editor.commands.execute('fs.deleteRecycleFiles', {
+      targets: [{ id: 'api-1', fileType: 'api' }],
+    });
+    await editor.commands.execute('fs.clearRecycleBin');
+
+    expect(listRecycleFiles).toHaveBeenCalledWith('project-1');
+    expect(restoreRecycleFiles).toHaveBeenCalledWith('project-1', [
+      { id: 'page-1', fileType: 'page' },
+    ]);
+    expect(deleteRecycleFiles).toHaveBeenCalledWith('project-1', [
+      { id: 'api-1', fileType: 'api' },
+    ]);
+    expect(clearRecycleBin).toHaveBeenCalledWith('project-1');
+    expect(recycleChanged).toHaveBeenCalledTimes(3);
+    expect(treeChanged).toHaveBeenCalledTimes(3);
+  });
+
+  it('dispatches shared file tree sync and emits tree refresh events', async () => {
+    const vfs = createMemoryVFS();
+    const syncResult = {
+      localChanged: true,
+      manifestChanged: false,
+      changedFileIds: ['page-1'],
+      skippedFileIds: ['page-draft'],
+    };
+    const syncSharedFileTree = vi.fn(async () => syncResult);
+    Object.assign(vfs, { syncSharedFileTree });
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs,
+      projectId: 'project-1',
+    });
+    const treeChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+
+    await expect(editor.commands.execute('fs.syncSharedFileTree', { mode: 'merge' })).resolves.toBe(
+      syncResult,
+    );
+
+    expect(syncSharedFileTree).toHaveBeenCalledWith('project-1', 'merge');
+    expect(treeChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects shared file tree sync when the VFS does not support it', async () => {
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs: createMemoryVFS(),
+      projectId: 'project-1',
+    });
+
+    await expect(
+      editor.commands.execute('fs.syncSharedFileTree', { mode: 'merge' }),
+    ).rejects.toThrow('VFS shared file tree sync is not supported');
+  });
+
   it('workbench.openView reuses the same singleton non-file tab when no instanceId is provided', async () => {
     const initial = createSchema('page-active');
     const vfs = createMemoryVFS(initial);
@@ -503,6 +607,43 @@ describe('createEditor', () => {
     await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
   });
 
+  it('workbench.openView notifies subscribers when refreshing active singleton tab params', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'permission.menu',
+      label: '菜单配置',
+      params: { refreshKey: 1 },
+    });
+
+    const snapshots: ReturnType<TabManager['getSnapshot']>[] = [];
+    const unsubscribe = tabManager.subscribe((snapshot) => {
+      snapshots.push(snapshot);
+    });
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'permission.menu',
+      label: '菜单配置',
+      params: { refreshKey: 2 },
+    });
+    unsubscribe();
+
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]?.tabs.find((tab) => tab.fileId === 'workbench:permission.menu')).toEqual(
+      expect.objectContaining({
+        params: { refreshKey: 2 },
+      }),
+    );
+  });
+
   it('workbench.openView supports multiple instances and reuses tabs by viewId + instanceId', async () => {
     const initial = createSchema('page-active');
     const vfs = createMemoryVFS(initial);
@@ -519,18 +660,21 @@ describe('createEditor', () => {
       viewId: 'agent-trace',
       label: 'Session A',
       instanceId: 'session-a',
+      preview: false,
       params: { sessionId: 'session-a' },
     });
     await editor.commands.execute('workbench.openView', {
       viewId: 'agent-trace',
       label: 'Session B',
       instanceId: 'session-b',
+      preview: false,
       params: { sessionId: 'session-b' },
     });
     await editor.commands.execute('workbench.openView', {
       viewId: 'agent-trace',
       label: 'Session A Updated',
       instanceId: 'session-a',
+      preview: false,
       params: { sessionId: 'session-a', pinned: true },
     });
 
@@ -559,6 +703,72 @@ describe('createEditor', () => {
     });
     expect(editor.state.getCurrentFileId()).toBeUndefined();
     await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
+  });
+
+  it('workbench.openView replaces the active preview workbench tab by default', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const closed = vi.fn();
+    editor.eventBus.on('tab:closed', closed);
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API A · 用例',
+      instanceId: 'api-a',
+    });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API B · 用例',
+      instanceId: 'api-b',
+    });
+
+    expect(tabManager.getTabs()).toEqual([
+      expect.objectContaining({
+        fileId: 'workbench:test-center:api-b',
+        kind: 'workbench',
+        isPreview: true,
+      }),
+    ]);
+    expect(closed).toHaveBeenCalledWith({ fileId: 'workbench:test-center:api-a' });
+  });
+
+  it('tab.pin prevents a preview workbench tab from being replaced', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API A · 用例',
+      instanceId: 'api-a',
+    });
+    await editor.commands.execute('tab.pin');
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'test-center',
+      label: 'API B · 用例',
+      instanceId: 'api-b',
+    });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual([
+      'workbench:test-center:api-a',
+      'workbench:test-center:api-b',
+    ]);
+    expect(tabManager.getTab('workbench:test-center:api-a')).toMatchObject({
+      isPreview: false,
+    });
   });
 
   it('tab.open with activate false opens a background tab without changing the active tab', async () => {
@@ -814,6 +1024,33 @@ describe('createEditor', () => {
       type: 'permission-menu',
       menus: [],
       menuRoleGrants: [],
+    });
+  });
+
+  it('creates mobile files with a fixed phone viewport', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: '移动首页',
+      fileType: 'mobile',
+    })) as { id: string; fileType: string };
+
+    const content = await vfs.readFile('project-1', created.id);
+    expect(created.fileType).toBe('mobile');
+    expect(content).toMatchObject({
+      name: '移动首页',
+      surface: 'mobile',
+      viewport: {
+        mode: 'fixed',
+        width: 375,
+        height: 667,
+      },
     });
   });
 

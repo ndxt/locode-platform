@@ -1,15 +1,15 @@
 import { Button, Checkbox, Input } from 'antd';
 import { ChevronDown, ChevronRight, Folder, Menu, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { findPermissionMenu } from '../../mock-data';
+import { findPermissionMenu } from '../permission-menu-tree-utils';
 import type { PermissionMenuItem, PermissionMenuRoleGrant, PermissionRole } from '../../types';
-import { getMenuChildrenIds } from './role-utils';
+import { collectMenuIds, getMenuChildrenIds } from './role-utils';
 
 interface RoleMenuPermissionTabProps {
   role: PermissionRole;
   menus: PermissionMenuItem[];
   grants: PermissionMenuRoleGrant[];
-  onSave: (menuIds: string[]) => void;
+  onSave: (menuIds: string[]) => void | Promise<void>;
 }
 
 function filterMenuTree(items: PermissionMenuItem[], keyword: string): PermissionMenuItem[] {
@@ -29,8 +29,14 @@ function filterMenuTree(items: PermissionMenuItem[], keyword: string): Permissio
   });
 }
 
-function getRoleMenuIds(grants: PermissionMenuRoleGrant[], roleId: string): string[] {
-  return grants.filter((grant) => grant.roleIds.includes(roleId)).map((grant) => grant.menuId);
+function getRoleMenuIds(
+  grants: PermissionMenuRoleGrant[],
+  roleId: string,
+  validMenuIds: Set<string>,
+): string[] {
+  return grants
+    .filter((grant) => validMenuIds.has(grant.menuId) && grant.roleIds.includes(roleId))
+    .map((grant) => grant.menuId);
 }
 
 function getMenuFileName(component: string): string {
@@ -42,19 +48,29 @@ function getMenuFileName(component: string): string {
   return segments.at(-1) ?? normalizedComponent;
 }
 
+function collectExpandableMenuIds(items: PermissionMenuItem[]): string[] {
+  return items.flatMap((item) => [
+    ...(item.children?.length ? [item.id] : []),
+    ...(item.children ? collectExpandableMenuIds(item.children) : []),
+  ]);
+}
+
 export function RoleMenuPermissionTab({ role, menus, grants, onSave }: RoleMenuPermissionTabProps) {
   const [keyword, setKeyword] = useState('');
-  const [expandedIds, setExpandedIds] = useState(
-    () => new Set(['system', 'log', 'monitor', 'resource', 'ai']),
-  );
+  const validMenuIds = useMemo(() => new Set(collectMenuIds(menus)), [menus]);
+  const [expandedIds, setExpandedIds] = useState(() => new Set(collectExpandableMenuIds(menus)));
   const [checkedIds, setCheckedIds] = useState<Set<string>>(
-    () => new Set(getRoleMenuIds(grants, role.id)),
+    () => new Set(getRoleMenuIds(grants, role.id, validMenuIds)),
   );
   const filteredMenus = useMemo(() => filterMenuTree(menus, keyword), [keyword, menus]);
 
   useEffect(() => {
-    setCheckedIds(new Set(getRoleMenuIds(grants, role.id)));
-  }, [grants, role.id]);
+    setCheckedIds(new Set(getRoleMenuIds(grants, role.id, validMenuIds)));
+  }, [grants, role.id, validMenuIds]);
+
+  useEffect(() => {
+    setExpandedIds(new Set(collectExpandableMenuIds(menus)));
+  }, [menus]);
 
   const toggleExpanded = (menuId: string) => {
     setExpandedIds((previous) => {

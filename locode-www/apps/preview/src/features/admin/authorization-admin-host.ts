@@ -13,12 +13,13 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
+import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from './application-admin-host';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -29,25 +30,49 @@ import {
 
 export const LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS = {
   list: 'locode.admin.authorization.list',
+  detail: 'locode.admin.authorization.detail',
   create: 'locode.admin.authorization.create',
   update: 'locode.admin.authorization.update',
   delete: 'locode.admin.authorization.delete',
+  listRoleUsers: 'locode.admin.authorization.listRoleUsers',
+  addRoleUser: 'locode.admin.authorization.addRoleUser',
+  removeRoleUser: 'locode.admin.authorization.removeRoleUser',
+  listRolePowers: 'locode.admin.authorization.listRolePowers',
+  addRolePower: 'locode.admin.authorization.addRolePower',
+  removeRolePower: 'locode.admin.authorization.removeRolePower',
+  listPermissionTree: 'locode.admin.authorization.listPermissionTree',
 } as const;
 
 function supportsAuthorizationAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.application.authorization' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'listRoleUsers',
+      'addRoleUser',
+      'removeRoleUser',
+      'listRolePowers',
+      'addRolePower',
+      'removeRolePower',
+      'listPermissionTree',
+      'listApplicationOptions',
+      'listUserOptions',
+    ].includes(context.request.action)
   );
 }
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const roleName = firstQueryString(input.query, ['roleName', 'keyword']);
-  const roleCode = firstQueryString(input.query, ['roleCode']);
+  const applicationId = firstQueryString(input.query, ['applicationId']);
   return {
     topUnit: input.topUnit,
     ...(roleName ? { '(like)roleName_lk': roleName } : {}),
-    ...(roleCode ? { '(like)roleCode_lk': roleCode } : {}),
+    ...(applicationId ? { applicationId } : {}),
     ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
     ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
   };
@@ -71,6 +96,19 @@ function normalizeRoleRow(value: unknown): Record<string, unknown> | undefined {
   const roleName = pickString(row, 'roleName');
   if (!roleCode && !roleName) return undefined;
   return { ...row, id: roleCode ?? '', key: roleCode ?? '' };
+}
+
+function getRequestRecord(params: Record<string, unknown> | undefined): Record<string, unknown> {
+  const record = params?.record;
+  return record && typeof record === 'object' && !Array.isArray(record)
+    ? (record as Record<string, unknown>)
+    : (params ?? {});
+}
+
+function getRoleCode(params: Record<string, unknown> | undefined): string {
+  return (
+    pickString(getRequestRecord(params), 'roleCode') || pickString(params ?? {}, 'roleCode') || ''
+  );
 }
 
 export function createLocodeAuthorizationAdminHostAdapter({
@@ -106,10 +144,20 @@ export function createLocodeAuthorizationAdminHostAdapter({
           };
         }
 
+        case 'detail': {
+          const roleCode = getRoleCode(request.params);
+          if (!roleCode) return { ok: false, reason: '缺少角色编码' };
+          const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.detail, {
+            roleCode,
+            topUnit,
+          });
+          return { ok: true, data: result };
+        }
+
         case 'create': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const body = getRequestRecord(request.params);
           const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.create, {
             topUnit,
             ...body,
@@ -118,7 +166,7 @@ export function createLocodeAuthorizationAdminHostAdapter({
         }
 
         case 'update': {
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const body = getRequestRecord(request.params);
           const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.update, {
             topUnit,
             ...body,
@@ -128,12 +176,114 @@ export function createLocodeAuthorizationAdminHostAdapter({
 
         case 'delete': {
           const roleCode = pickString(
-            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
+            getRequestRecord(request.params),
             pageModule.layout.primaryKey,
           );
           if (!roleCode) return { ok: false, reason: '缺少主键 roleCode' };
           await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.delete, { roleCode });
           return { ok: true, reason: '删除成功' };
+        }
+
+        case 'listRoleUsers': {
+          const roleCode = getRoleCode(request.params);
+          if (!roleCode) return { ok: false, reason: '缺少角色编码' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.listRoleUsers,
+            {
+              roleCode,
+              topUnit,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
+        case 'addRoleUser': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const record = getRequestRecord(request.params);
+          if (!pickString(record, 'roleCode') || !pickString(record, 'userCode')) {
+            return { ok: false, reason: '缺少角色或用户编码' };
+          }
+          const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.addRoleUser, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, reason: '新增成功', data: result };
+        }
+
+        case 'removeRoleUser': {
+          const record = getRequestRecord(request.params);
+          if (!pickString(record, 'roleCode') || !pickString(record, 'userCode')) {
+            return { ok: false, reason: '缺少角色或用户编码' };
+          }
+          const result = await executeCommand(
+            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.removeRoleUser,
+            record,
+          );
+          return { ok: true, reason: '删除成功', data: result };
+        }
+
+        case 'listRolePowers': {
+          const roleCode = getRoleCode(request.params);
+          if (!roleCode) return { ok: false, reason: '缺少角色编码' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.listRolePowers,
+            {
+              roleCode,
+              topUnit,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
+        case 'addRolePower':
+        case 'removeRolePower': {
+          const record = getRequestRecord(request.params);
+          if (!pickString(record, 'roleCode') || !pickString(record, 'optApiId')) {
+            return { ok: false, reason: '缺少角色或权限编码' };
+          }
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(
+            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS[request.action],
+            {
+              ...record,
+              topUnit,
+            },
+          );
+          return { ok: true, reason: '设置成功', data: result };
+        }
+
+        case 'listPermissionTree': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(
+            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.listPermissionTree,
+            {
+              topUnit,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
+        case 'listApplicationOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'listUserOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: result };
         }
 
         default:

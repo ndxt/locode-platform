@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react';
 import type { FlowPropsPanelProps } from '../types';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { validateFlowDocumentAttrs } from '../flow-validation';
@@ -10,6 +11,8 @@ import { FlowRoleOptionsProvider } from './FlowRoleField';
 const noopAttrsChange = () => undefined;
 const noopNodePropertiesChange = () => undefined;
 const noopEdgePropertiesChange = () => undefined;
+const noopStageChange = () => undefined;
+const noopStageDelete = () => undefined;
 
 export function FlowPropsPanel({
   context,
@@ -41,6 +44,7 @@ export function FlowPropsPanel({
     }
     return record;
   }, {});
+  const selectedNodeIds = inspectorState.selectedNodes?.map((node) => node.id) ?? [];
 
   return (
     <FlowBusinessOptionsProvider
@@ -48,18 +52,42 @@ export function FlowPropsPanel({
       currentFlowId={currentFlowId}
       currentFlowDocumentId={currentFlowDocumentId}
     >
+      {inspectorState.selectedNodes?.length ? (
+        <section className="flow-multi-selection-panel" aria-label="多选节点">
+          <div className="flow-multi-selection-panel__title">
+            已选 {inspectorState.selectedNodes.length} 个节点
+          </div>
+          <div className="flow-multi-selection-panel__meta">
+            可整体拖动、放入分组，或按 Delete / Backspace 删除。
+          </div>
+          <button
+            type="button"
+            className="flow-multi-selection-panel__delete"
+            disabled={inspectorState.readOnly || selectedNodeIds.length === 0}
+            onClick={() => inspectorState.onSelectedNodesDelete?.(selectedNodeIds)}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            删除所选
+          </button>
+        </section>
+      ) : null}
       {inspectorState.selectedNode ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
           <FlowNodeConfigPanel
             selectedNode={inspectorState.selectedNode}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
+            readOnly={inspectorState.readOnly}
             onNodePropertiesChange={
               inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
             }
             onEdgePropertiesChange={
               inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
             }
+            onStageChange={inspectorState.onStageChange ?? noopStageChange}
+            onStageDelete={inspectorState.onStageDelete ?? noopStageDelete}
+            onBranchRouteAdd={inspectorState.onBranchRouteAdd}
+            onBranchRouteRemove={inspectorState.onBranchRouteRemove}
             variant="inspector"
           />
         </FlowRoleOptionsProvider>
@@ -70,17 +98,46 @@ export function FlowPropsPanel({
             selectedEdge={inspectorState.selectedEdge}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
+            readOnly={inspectorState.readOnly}
             onNodePropertiesChange={
               inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
             }
             onEdgePropertiesChange={
               inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
             }
+            onStageChange={inspectorState.onStageChange ?? noopStageChange}
+            onStageDelete={inspectorState.onStageDelete ?? noopStageDelete}
+            onBranchRouteAdd={inspectorState.onBranchRouteAdd}
+            onBranchRouteRemove={inspectorState.onBranchRouteRemove}
             variant="inspector"
           />
         </FlowRoleOptionsProvider>
       ) : null}
-      {!inspectorState.selectedNode && !inspectorState.selectedEdge ? (
+      {inspectorState.selectedStage ? (
+        <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
+          <FlowNodeConfigPanel
+            selectedStage={inspectorState.selectedStage}
+            document={document}
+            unitExpressionOptions={inspectorState.unitExpressionOptions}
+            readOnly={inspectorState.readOnly}
+            onNodePropertiesChange={
+              inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
+            }
+            onEdgePropertiesChange={
+              inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange
+            }
+            onStageChange={inspectorState.onStageChange ?? noopStageChange}
+            onStageDelete={inspectorState.onStageDelete ?? noopStageDelete}
+            onBranchRouteAdd={inspectorState.onBranchRouteAdd}
+            onBranchRouteRemove={inspectorState.onBranchRouteRemove}
+            variant="inspector"
+          />
+        </FlowRoleOptionsProvider>
+      ) : null}
+      {!inspectorState.selectedNode &&
+      !inspectorState.selectedNodes?.length &&
+      !inspectorState.selectedEdge &&
+      !inspectorState.selectedStage ? (
         <FlowConfigPanel
           attrs={attrs}
           attrsIssues={attrsIssues}

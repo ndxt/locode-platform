@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
 
 if (!root) {
   console.error('Usage: node validate-flow-json.mjs <output-root>');
@@ -104,7 +104,7 @@ function validateGatewayFileId(filePath, actionPath, value) {
   }
   if (isDynamicRef(value)) return;
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${actionPath}.gatewayFileId must be an 8-character lowercase hex id`);
+    errors.push(`${filePath}: ${actionPath}.gatewayFileId must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
   }
 }
 
@@ -114,7 +114,7 @@ function validateLocodeId(filePath, label, value) {
     return;
   }
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
   }
 }
 

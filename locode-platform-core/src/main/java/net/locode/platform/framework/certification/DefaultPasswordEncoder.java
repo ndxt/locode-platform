@@ -88,6 +88,7 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
             case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3 -> encodePasswordUsSM3(userInfo, password);
             case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3_SALT -> encodePasswordUsSM3CodeAsSalt(userInfo, password);
             case ConstValueRepo.PSW_ENCRYPT_TYPE_BCRYPT -> encodePasswordUsBCrypt(userInfo, password);
+            //case ConstValueRepo.PSW_ENCRYPT_TYPE_SHA1_SALT -> encodePasswordUsShaCodeAsSalt(userInfo, password);
             default -> encodePasswordUsShaCodeAsSalt(userInfo, password);
         };
     }

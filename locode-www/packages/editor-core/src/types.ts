@@ -31,9 +31,28 @@ export interface EditorEventMap {
   // File system events
   'fs:nodeCreated': { node: FSNodeMetadata };
   'fs:nodeDeleted': { nodeId: string; path: string };
-  'fs:nodeRenamed': { nodeId: string; oldName: string; newName: string };
-  'fs:nodeMoved': { nodeId: string; oldParentId: string | null; newParentId: string | null };
+  'fs:nodeRenamed': {
+    nodeId: string;
+    oldName: string;
+    newName: string;
+    oldPath?: string;
+    node: FSNodeMetadata;
+  };
+  'fs:nodeMoved': {
+    nodeId: string;
+    oldParentId: string | null;
+    newParentId: string | null;
+    oldPath?: string;
+    node: FSNodeMetadata;
+  };
+  'fs:nodeCopied': {
+    sourceNodeId: string;
+    targetParentId: string | null;
+    root: FSNodeMetadata;
+    nodes: FSNodeMetadata[];
+  };
   'fs:treeChanged': undefined;
+  'fs:recycleChanged': undefined;
 
   // Tab events
   'tab:opened': { fileId: string };

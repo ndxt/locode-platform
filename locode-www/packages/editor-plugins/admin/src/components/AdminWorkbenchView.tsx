@@ -1,165 +1,211 @@
-import { useCallback, useMemo, useState } from 'react';
-import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
-import { invokeAdminHostAction } from '../admin-host';
+import { useCallback, useMemo } from 'react';
+import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { getAdminPageModule } from '../admin-page-modules';
-import type {
-  AdminHostAction,
-  AdminHostInvokeResult,
-  AdminPageContentState,
-  AdminPageQueryValues,
-  AdminViewId,
-} from '../types';
-import { findAdminNavigationItem } from '../admin-navigation';
-import { AdminPageActionBar } from './AdminPageActionBar';
-import { AdminPageContentShell, isAdminPageListData } from './AdminPageContentShell';
-import { AdminPageFrame } from './AdminPageFrame';
-import { AdminPageQueryPanel } from './AdminPageQueryPanel';
+import { findAdminNavigationGroupByViewId, findAdminNavigationItem } from '../admin-navigation';
+import { canAccessAdminView, getAdminViewPermissionDenialReason } from '../admin-permissions';
+import type { AdminHostRuntimeContext, AdminViewId, AdminWorkbenchViewProps } from '../types';
+import { AdminApplicationView } from './AdminApplicationView';
+import { AdminApkView } from './AdminApkView';
+import { AdminAuthorizationView } from './AdminAuthorizationView';
+import { AdminCalendarView } from './AdminCalendarView';
+import { AdminCurrentTenantView } from './AdminCurrentTenantView';
+import { AdminDatabaseView } from './AdminDatabaseView';
 import { AdminDictionaryView } from './AdminDictionaryView';
+import { AdminDeptUnitView } from './AdminDeptUnitView';
+import { AdminDeptUserView } from './AdminDeptUserView';
+import { AdminPermissionExpressionView } from './AdminPermissionExpressionView';
+import { AdminPersonalSettingsView } from './AdminPersonalSettingsView';
+import { AdminSystemLogView } from './AdminSystemLogView';
+import { AdminSystemUnitView } from './AdminSystemUnitView';
+import { AdminSystemUserView } from './AdminSystemUserView';
+import { AdminTenantView } from './AdminTenantView';
+import { AdminValidationRuleView } from './AdminValidationRuleView';
 
-interface AdminWorkbenchViewProps {
-  viewId: AdminViewId;
-  pluginContext: PluginContext;
-  tab: WorkbenchViewRenderContext;
-}
-
-function createInitialContentState(label: string): AdminPageContentState {
-  return {
-    kind: 'empty',
-    title: `${label}待加载`,
-    description: '点击"查询"或"模拟刷新"验证当前 admin 页面通过 IDE 宿主命令获取数据。',
-  };
-}
-
-function compactQueryValues(values: AdminPageQueryValues): AdminPageQueryValues {
-  return Object.fromEntries(
-    Object.entries(values)
-      .map(([key, value]) => [key, value.trim()] as const)
-      .filter(([, value]) => value.length > 0),
-  );
-}
-
-function mergeActionParams(
-  tabParams: Record<string, unknown> | undefined,
-  queryValues: AdminPageQueryValues,
-  extraParams?: Record<string, unknown> | undefined,
-): Record<string, unknown> | undefined {
-  const visibleExtraParams = Object.fromEntries(
-    Object.entries(extraParams ?? {}).filter(([key]) => key !== 'queryReset'),
-  );
-  const compactQuery = compactQueryValues(queryValues);
-  const shouldSkipQuery = extraParams?.queryReset === true;
-  const params = {
-    ...(tabParams ?? {}),
-    ...(!shouldSkipQuery && Object.keys(compactQuery).length > 0 ? { query: compactQuery } : {}),
-    ...visibleExtraParams,
-  };
-  return Object.keys(params).length > 0 ? params : undefined;
-}
-
-export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenchViewProps) {
+export function AdminWorkbenchView({
+  viewId,
+  pluginContext,
+  runtimeContext,
+}: AdminWorkbenchViewProps) {
   const pageModule = useMemo(() => getAdminPageModule(viewId), [viewId]);
-  const item = findAdminNavigationItem(viewId);
-  const Icon = item?.icon;
-  const [queryValues, setQueryValues] = useState<AdminPageQueryValues>({});
-  const [lastInvokeResult, setLastInvokeResult] = useState<AdminHostInvokeResult | undefined>();
-  const [contentState, setContentState] = useState<AdminPageContentState>(() =>
-    createInitialContentState(pageModule?.label ?? viewId),
+  const commandAccess = useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
+  const activeGroup = findAdminNavigationGroupByViewId(viewId);
+  const canAccessCurrentView = useMemo(
+    () =>
+      !pageModule ||
+      canAccessAdminView(pageModule.viewId, runtimeContext?.topUnit, runtimeContext?.tenantRole),
+    [pageModule, runtimeContext?.tenantRole, runtimeContext?.topUnit],
   );
-  const [loading, setLoading] = useState(false);
+  const filteredActiveGroup = useMemo(() => {
+    if (!activeGroup) {
+      return undefined;
+    }
+    return {
+      ...activeGroup,
+      items: activeGroup.items.filter((item) =>
+        canAccessAdminView(item.id, runtimeContext?.topUnit, runtimeContext?.tenantRole),
+      ),
+    };
+  }, [activeGroup, runtimeContext?.tenantRole, runtimeContext?.topUnit]);
+  const currentViewDeniedReason = useMemo(() => {
+    if (!pageModule || canAccessCurrentView) {
+      return undefined;
+    }
+    return getAdminViewPermissionDenialReason(pageModule.viewId) ?? '您暂无权限访问该页面';
+  }, [canAccessCurrentView, pageModule]);
+  const ActiveGroupIcon = filteredActiveGroup?.icon;
 
-  const runAction = useCallback(
-    async (action: AdminHostAction, extraParams?: Record<string, unknown> | undefined) => {
-      if (!pageModule) {
-        setContentState({
-          kind: 'error',
-          title: '页面模块不存在',
-          description: '当前 admin viewId 没有匹配到 route-free 页面模块。',
-        });
-        return;
-      }
-      setLoading(true);
-      setContentState({
-        kind: 'loading',
-        title: `${pageModule.label}处理中`,
-        description: `正在通过 admin.invoke 宿主命令执行 ${action}。`,
+  const openView = useCallback(
+    async (nextViewId: AdminViewId) => {
+      await commandAccess?.execute('workbench.openView', {
+        viewId: nextViewId,
+        label: findAdminNavigationItem(nextViewId)?.label ?? nextViewId,
+        activate: true,
       });
-      try {
-        const result = await invokeAdminHostAction(
-          pluginContext,
-          pageModule,
-          action,
-          mergeActionParams(tab.params, queryValues, extraParams),
-        );
-        setLastInvokeResult(result);
-        if (result.ok && isAdminPageListData(result.data)) {
-          setContentState({ kind: 'list', data: result.data });
-          return;
-        }
-        setContentState({
-          kind: 'error',
-          title: '宿主命令未返回可渲染数据',
-          description: result.reason ?? 'admin.invoke 返回为空或数据结构不匹配。',
-        });
-      } finally {
-        setLoading(false);
-      }
     },
-    [pageModule, pluginContext, queryValues, tab.params],
+    [commandAccess],
   );
 
-  const resetQuery = useCallback(() => {
-    setQueryValues({});
-    void runAction('list', { queryReset: true });
-  }, [runAction]);
+  const renderContent = () => {
+    if (!pageModule) {
+      return null;
+    }
+    if (!canAccessCurrentView) {
+      return (
+        <section className="admin-page admin-management-page">
+          <div className="admin-catalog-list">
+            <div className="admin-section-title">
+              <span>{pageModule.label}</span>
+            </div>
+            <div className="flex flex-1 items-center justify-center px-8 text-center text-sm text-text-muted">
+              {currentViewDeniedReason}
+            </div>
+          </div>
+        </section>
+      );
+    }
 
-  const handleQueryChange = useCallback((key: string, value: string) => {
-    setQueryValues((previous) => ({ ...previous, [key]: value }));
-  }, []);
+    const viewProps = {
+      viewId,
+      pageModule,
+      pluginContext,
+    };
 
-  // Dictionary uses a dedicated split-pane layout matching the IDE dictionary style
-  if (viewId === 'admin.resource.dictionary') {
-    return pageModule ? (
-      <AdminDictionaryView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
-    ) : null;
+    if (viewId === 'admin.myApplications') {
+      return <AdminApplicationView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.application.authorization') {
+      return <AdminAuthorizationView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.personalSettings') {
+      return <AdminPersonalSettingsView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.resource.dictionary') {
+      return <AdminDictionaryView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.resource.database') {
+      return <AdminDatabaseView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.system.unit') {
+      return <AdminSystemUnitView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.system.user') {
+      return <AdminSystemUserView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.dept.unit') {
+      return <AdminDeptUnitView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.dept.user') {
+      return <AdminDeptUserView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.resource.validationRule') {
+      return <AdminValidationRuleView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.resource.permissionExpression') {
+      return <AdminPermissionExpressionView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.system.log') {
+      return <AdminSystemLogView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.system.calendar') {
+      return <AdminCalendarView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.application.apk') {
+      return <AdminApkView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.tenant.current') {
+      return <AdminCurrentTenantView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.tenant') {
+      return <AdminTenantView {...viewProps} />;
+    }
+
+    return null;
+  };
+
+  const content = renderContent();
+  if (!filteredActiveGroup) {
+    return content;
   }
 
   return (
-    <AdminPageFrame
-      pageModule={pageModule}
-      viewId={viewId}
-      icon={Icon ? <Icon size={26} /> : undefined}
-      loading={loading}
-      lastInvokeResult={lastInvokeResult}
-      onRefresh={() => void runAction('list')}
-    >
-      {pageModule ? (
-        <>
-          <AdminPageQueryPanel
-            fields={pageModule.layout.queryFields}
-            values={queryValues}
-            loading={loading}
-            onChange={handleQueryChange}
-            onSearch={() => void runAction('list')}
-            onReset={resetQuery}
-          />
-          <AdminPageActionBar
-            actions={pageModule.layout.toolbarActions}
-            loading={loading}
-            onAction={(action) => void runAction(action, { source: 'toolbar' })}
-          />
-        </>
-      ) : null}
-      <AdminPageContentShell
-        state={contentState}
-        rowActions={pageModule?.layout.rowActions}
-        onRowAction={(action, row) =>
-          void runAction(action, {
-            source: 'row',
-            rowId: row[pageModule?.layout.primaryKey ?? 'id'],
-            record: row,
-          })
-        }
-      />
-    </AdminPageFrame>
+    <div className="admin-workbench-view">
+      <aside className="admin-sidebar">
+        <div className="admin-sidebar__content">
+          <div className="admin-sidebar__brand">
+            <div className="admin-sidebar__brand-icon">
+              {ActiveGroupIcon ? <ActiveGroupIcon size={18} /> : null}
+            </div>
+            <div>
+              <div className="admin-sidebar__brand-title">{filteredActiveGroup.label}</div>
+              <div className="admin-sidebar__brand-subtitle">治理业务独立于设计器</div>
+            </div>
+          </div>
+
+          <nav className="admin-sidebar__nav" aria-label="后台管理功能导航">
+            <div className="admin-sidebar__group-items">
+              {filteredActiveGroup.items.map((item) => {
+                const ItemIcon = item.icon;
+                const active = item.id === viewId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`admin-sidebar__nav-item ${
+                      active ? 'admin-sidebar__nav-item--active' : ''
+                    }`}
+                    onClick={() => void openView(item.id)}
+                  >
+                    <span className="admin-sidebar__nav-icon">
+                      <ItemIcon size={15} />
+                    </span>
+                    <span className="admin-sidebar__nav-text">
+                      <span className="admin-sidebar__nav-label">{item.label}</span>
+                      <span className="admin-sidebar__nav-description">{item.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        </div>
+      </aside>
+
+      <div className="admin-workbench-view__content">{content}</div>
+    </div>
   );
 }

@@ -3,12 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLocodeApiProxy } from '../locode-proxy.config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const target = process.env.WEB_API_ORIGIN || 'http://192.168.137.10:8080';
-// const target = process.env.WEB_API_ORIGIN || 'http://192.168.133.23:8080';
-// const target = 'http://192.168.134.250:30659';
 
 const DEFAULT_APPLICATIONS_PORT = 8888;
 
@@ -25,7 +22,7 @@ const applicationsPort = resolvePort(
 const applicationsOrigin =
   process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   base: command === 'build' ? '/locode/shenbi/' : '/',
   define: {
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
@@ -36,17 +33,37 @@ export default defineConfig(({ command }) => ({
       '/api/agent': {
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
+        ws: true,
+        // web-api (3100) 与 preview 并发启动时可能晚于首个请求就绪，
+        // 在连接被拒时自动重试，避免启动瞬间的 ECONNREFUSED 噪音。
+        configure: (proxy) => {
+          proxy.on('error', (err, req, res) => {
+            if ('code' in err && err.code === 'ECONNREFUSED') {
+              const target = (req as { url?: string }).url ?? '';
+              if (target.includes('/api/agent/mcp/status')) {
+                // 健康检查类请求：返回 503 让客户端稍后重试，不抛错到日志。
+                if (res && typeof (res as { writeHead?: unknown }).writeHead === 'function') {
+                  (res as import('node:http').ServerResponse).writeHead(503, {
+                    'Content-Type': 'application/json',
+                    'Retry-After': '1',
+                  });
+                  (res as import('node:http').ServerResponse).end(
+                    JSON.stringify({ status: 'starting' }),
+                  );
+                }
+                return;
+              }
+            }
+            // 其他错误保持默认行为（打日志）。
+          });
+        },
       },
-      '/apis/locode': {
-        target,
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
-      },
-      // '/apis/locode': {
-      //   target: 'https://cloud.centit.com/locode/v2',
-      //   changeOrigin: true,
-      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
-      // },
+      '/apis/locode': createLocodeApiProxy({
+        appName: 'preview',
+        appRoot: __dirname,
+        command,
+        mode,
+      }),
     },
   },
   appType: 'spa',
@@ -54,7 +71,17 @@ export default defineConfig(({ command }) => ({
     exclude: ['monaco-editor'],
   },
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
+      react: path.resolve(__dirname, 'node_modules/react'),
+      'react/jsx-runtime': path.resolve(__dirname, 'node_modules/react/jsx-runtime.js'),
+      'react/jsx-dev-runtime': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime.js'),
+      'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+      'react-dom/client': path.resolve(__dirname, 'node_modules/react-dom/client.js'),
+      'react-i18next': path.resolve(
+        __dirname,
+        '../../packages/i18n/node_modules/react-i18next/dist/es/index.js',
+      ),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -64,9 +91,21 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/files/src/index.ts',
       ),
+      '@shenbi/editor-plugin-admin/components/AdminDatabaseView': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/components/AdminDatabaseView.tsx',
+      ),
+      '@shenbi/editor-plugin-admin/components/AdminDictionaryView': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/components/AdminDictionaryView.tsx',
+      ),
       '@shenbi/editor-plugin-admin': path.resolve(
         __dirname,
         '../../packages/editor-plugins/admin/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-app-settings': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/app-settings/src/index.ts',
       ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
@@ -92,13 +131,28 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/dictionary/src/index.ts',
       ),
-      '@shenbi/formula-dialog': path.resolve(
+      '@shenbi/expression-tools': path.resolve(
         __dirname,
-        '../../packages/formula-dialog/src/index.ts',
+        '../../packages/expression-tools/src/index.ts',
+      ),
+      '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
+      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
+      '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
+      '@prettier/plugin-xml': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/@prettier/plugin-xml',
+      ),
+      'sql-formatter': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/node_modules/sql-formatter',
       ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-test-center': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/test-center/src/index.ts',
       ),
       '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
         __dirname,
@@ -122,7 +176,7 @@ export default defineConfig(({ command }) => ({
       ),
       'monaco-editor': path.resolve(
         __dirname,
-        '../../packages/expression-dialog/node_modules/monaco-editor',
+        '../../packages/monaco-tools/node_modules/monaco-editor',
       ),
       '@local/claude-code-agent-core/browser': path.resolve(
         __dirname,
@@ -151,6 +205,14 @@ export default defineConfig(({ command }) => ({
       '@local/claude-code-agent-web': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/index.ts',
       ),
       '@local/claude-code-agent-locode-bridge': path.resolve(
         __dirname,

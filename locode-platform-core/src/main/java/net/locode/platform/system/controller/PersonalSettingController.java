@@ -352,15 +352,21 @@ public class PersonalSettingController extends BaseController {
         return personalSettingManager.listUserApplyJoinTenant(userInfo.getUserCode(), applyType, applyStates);
     }
 
-    @Operation(summary = "创建个人租户", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
+    @Operation(summary = "创建个人租户, 只能指定租户名和logo，其他的又后台指定", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
     @PostMapping(value = "/createTenant")
     @WrapUpResponseBody
-    public void crateTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
+    public void createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        //assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
-        tenantInfo.setOwnUser(userInfo.getUserCode());
-        tenantInfo.setCreator(userInfo.getUserCode());
-        personalSettingManager.createUserTenant(tenantInfo);
+        if(!ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.only_self_registered_user_can_create_tenant"));
+        }
+        TenantInfo newTenate = new TenantInfo();
+        newTenate.setOwnUser(userInfo.getUserCode());
+        newTenate.setCreator(userInfo.getUserCode());
+        newTenate.setTenantName(tenantInfo.getTenantName());
+        newTenate.setLogoFileId(tenantInfo.getLogoFileId());
+        personalSettingManager.createUserTenant(newTenate);
     }
 
     @Operation(summary = "申请加入租户", description = "输入租户ID：topUnit，和申请理由")

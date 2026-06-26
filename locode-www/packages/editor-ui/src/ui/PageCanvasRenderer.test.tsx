@@ -124,4 +124,49 @@ describe('PageCanvasRenderer viewport chrome', () => {
     expect(screen.getAllByText('100%').length).toBeGreaterThan(0);
     expect(screen.getByText('auto')).toBeInTheDocument();
   });
+
+  it('renders mobile files in a fixed phone design window without device switching', () => {
+    const currentSchema: PageSchema = {
+      id: 'mobile-1',
+      name: '手机页面',
+      viewport: { mode: 'fixed', width: 1200, height: 800 },
+      body: { id: 'root', component: 'Container', props: {}, children: [] },
+    };
+
+    const { container } = render(
+      <PageCanvasRenderer
+        file={{ id: 'mobile-1', type: 'mobile', name: '手机页面' }}
+        content={currentSchema}
+        environment={{
+          pluginContext: {
+            document: {
+              getSchema: () => currentSchema,
+              replaceSchema: vi.fn(),
+            },
+          },
+        }}
+        surface={{
+          renderMode: 'direct',
+          theme: 'light',
+          children: <div data-shenbi-page-root>mobile content</div>,
+        }}
+        canvasHost={{
+          selection: {
+            breadcrumbItems: [],
+          },
+          editing: {},
+          overlay: {},
+          interaction: {},
+        }}
+      />,
+    );
+
+    expect(container.querySelector('.device-frame--phone')).toBeInTheDocument();
+    expect(screen.getByText('375')).toBeInTheDocument();
+    expect(screen.getByText('667')).toBeInTheDocument();
+    expect(screen.queryByTitle('Phone (375px)')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Tablet (768px)')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Desktop (1200px)')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Toggle Device Frame')).not.toBeInTheDocument();
+  });
 });

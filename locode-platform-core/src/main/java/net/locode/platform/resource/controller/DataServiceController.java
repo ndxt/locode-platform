@@ -8,7 +8,9 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -46,6 +48,9 @@ public class DataServiceController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
+
+    @Autowired
+    private ApplicationResourcesManager applicationResourcesManager;
 
     @Operation(summary = "查询资源列表", description = "分页查询资源列表")
     @GetMapping
@@ -215,8 +220,9 @@ public class DataServiceController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
+        String h2DbId = applicationId+":H2";
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        if (dataServiceManager.getDataService(applicationId) != null) {
+        if (dataServiceManager.getDataService(h2DbId) != null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
                     I18nSupport.getMessage("error.611.h2_database_already_created"));
         }
@@ -228,7 +234,7 @@ public class DataServiceController extends BaseController {
         String dbPath = fileDbDir + File.separatorChar + "h2" + File.separatorChar + applicationId;
         String url = "jdbc:h2:file:" + dbPath;
         DataService dataService = new DataService();
-        dataService.setServiceId(applicationId);
+        dataService.setServiceId(h2DbId);
         dataService.setServiceName(applicationInfo.getAppName() + "【内置文件数据库】");
         dataService.setServiceType(DataService.TYPE_DATABASE);
         dataService.setServiceUrl(url);
@@ -240,6 +246,13 @@ public class DataServiceController extends BaseController {
         try {
             AbstractDBConnectPools.testConnect(dataService);
             dataServiceManager.saveNewService(dataService);
+            //将数据资源和应用关联
+            ApplicationResources applicationResources = new ApplicationResources();
+            applicationResources.setApplicationId(applicationId);
+            applicationResources.setResourceId(h2DbId);
+            applicationResources.setResourceType("1");
+            applicationResources.setAssociationType("W");
+            applicationResourcesManager.configureApplicationResources(applicationResources, currentUser);
             return ResponseData.makeResponseData(dataService.getServiceId());
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());

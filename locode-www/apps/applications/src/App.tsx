@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Result, Spin } from 'antd';
-import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
+import {
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  type Location,
+  type NavigateFunction,
+} from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
 import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 import {
   createLocodeAuthorizedFetch,
+  createLocodeGatewayDownloader,
   createLocodeGatewayExecutor,
   loadLocodeRuntimeApplication,
   loadLocodeRuntimePageDetail,
@@ -16,12 +23,14 @@ import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/stor
 import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
 import { LoginPage } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
+import { buildRuntimePagePath, buildRuntimePageSearch } from './runtime/runtime-router';
 
 interface RuntimeRouteContext {
   pageId?: string;
   applicationId?: string;
   unit?: string;
   token?: string;
+  directPageRoute?: boolean;
 }
 
 interface PageLoadState {
@@ -32,6 +41,7 @@ interface PageLoadState {
   pageId?: string;
   applicationId?: string;
   topUnit?: string;
+  pageParams?: Record<string, string>;
   error?: string;
 }
 
@@ -42,9 +52,35 @@ interface ApplicationPreloadState {
   error?: string;
 }
 
+interface MobilePageCacheEntry {
+  routeIdentity: string;
+  directPageRoute: boolean;
+  page: PageSchema;
+  pageDetail?: LocodeRuntimePageDetail;
+  application?: LocodeApplicationDetail;
+  pageId?: string;
+  applicationId?: string;
+  pageParams?: Record<string, string>;
+}
+
+interface MobileRouteTransitionState {
+  fromRouteIdentity: string;
+  toRouteIdentity: string;
+  direction: Exclude<MobileRouteTransitionDirection, 'none'>;
+}
+
+interface MobileRouteResultEntry {
+  version: number;
+  result: unknown;
+}
+
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
+const RUNTIME_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
+const MOBILE_ROUTE_CACHE_LIMIT = 6;
+type MobileRouteTransitionDirection = 'none' | 'forward' | 'back';
+type MobileRouteTransitionPhase = 'none' | 'enter' | 'exit';
 
 function RuntimeSpin({ description }: { description: string }) {
   return (
@@ -54,11 +90,16 @@ function RuntimeSpin({ description }: { description: string }) {
   );
 }
 
+function RuntimeErrorResult({ message }: { message?: string | undefined }) {
+  return <Result status="500" title="网站施工中" subTitle={message ?? '页面数据为空'} />;
+}
+
 function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRouteContext {
   const segments = pathname.split('/').filter(Boolean);
   const applicationsIndex = segments.lastIndexOf('applications');
   const routeSegments = applicationsIndex >= 0 ? segments.slice(applicationsIndex + 1) : segments;
   const context: RuntimeRouteContext = {};
+  let sawApplicationSegment = false;
 
   for (let index = 0; index < routeSegments.length; index += 1) {
     const segment = routeSegments[index];
@@ -68,11 +109,15 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
     }
     if (segment === 'app' || segment === 'apps' || segment === 'application') {
       context.applicationId = decodeURIComponent(next);
+      sawApplicationSegment = true;
       index += 1;
       continue;
     }
     if (segment === 'page' || segment === 'pages') {
       context.pageId = decodeURIComponent(next);
+      if (!sawApplicationSegment) {
+        context.directPageRoute = true;
+      }
       index += 1;
     }
   }
@@ -84,30 +129,42 @@ function parseRuntimeRouteContext(
   search = window.location.search,
   pathname = window.location.pathname,
   hash = window.location.hash,
+  browserPathname = window.location.pathname,
 ): RuntimeRouteContext {
   const pathContext = parseRuntimePathContext(pathname);
+  const browserPathContext: RuntimeRouteContext =
+    browserPathname && browserPathname !== pathname ? parseRuntimePathContext(browserPathname) : {};
   const hashContext = parseRuntimeHashContext(hash);
   const params = new URLSearchParams(search);
   const pageId =
+    pathContext.pageId ||
+    browserPathContext.pageId ||
+    hashContext.pageId ||
     params.get('pageId')?.trim() ||
     params.get('fileId')?.trim() ||
-    pathContext.pageId ||
-    hashContext.pageId ||
     undefined;
   const applicationId =
+    pathContext.applicationId ||
+    browserPathContext.applicationId ||
+    hashContext.applicationId ||
     params.get('applicationId')?.trim() ||
     params.get('id')?.trim() ||
-    pathContext.applicationId ||
-    hashContext.applicationId ||
     undefined;
   const unit = params.get('unit')?.trim() || hashContext.unit || undefined;
   const token = params.get('token')?.trim() || hashContext.token || undefined;
+  const directPageRoute = Boolean(
+    pageId &&
+    (pathContext.directPageRoute ||
+      browserPathContext.directPageRoute ||
+      hashContext.directPageRoute),
+  );
 
   return {
     ...(pageId ? { pageId } : {}),
     ...(applicationId ? { applicationId } : {}),
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
+    ...(directPageRoute ? { directPageRoute } : {}),
   };
 }
 
@@ -175,11 +232,11 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
   const pathContext = parseRuntimePathContext(hashPath);
   const params = new URLSearchParams(hashSearch);
   const pageId =
-    params.get('pageId')?.trim() || params.get('fileId')?.trim() || pathContext.pageId || undefined;
+    pathContext.pageId || params.get('pageId')?.trim() || params.get('fileId')?.trim() || undefined;
   const applicationId =
+    pathContext.applicationId ||
     params.get('applicationId')?.trim() ||
     params.get('id')?.trim() ||
-    pathContext.applicationId ||
     undefined;
   const unit = params.get('unit')?.trim() || undefined;
   const token = params.get('token')?.trim() || undefined;
@@ -190,6 +247,67 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
   };
+}
+
+function getRuntimeHashSearch(hash: string): { search: string; pathContext: RuntimeRouteContext } {
+  if (!hash) {
+    return { search: '', pathContext: {} };
+  }
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  const queryIndex = rawHash.indexOf('?');
+  if (queryIndex < 0) {
+    return { search: '', pathContext: parseRuntimePathContext(rawHash) };
+  }
+  return {
+    search: rawHash.slice(queryIndex),
+    pathContext: parseRuntimePathContext(rawHash.slice(0, queryIndex)),
+  };
+}
+
+function appendRuntimePageParams(
+  result: Record<string, string>,
+  search: string,
+  stripLegacyApplicationIdKey: boolean,
+): void {
+  if (!search) {
+    return;
+  }
+  const params = new URLSearchParams(search);
+  for (const key of [...RUNTIME_ROUTE_QUERY_KEYS, ...SENSITIVE_RUNTIME_QUERY_KEYS]) {
+    params.delete(key);
+  }
+  if (stripLegacyApplicationIdKey) {
+    params.delete('id');
+  }
+  for (const [key, value] of params.entries()) {
+    result[key] = value;
+  }
+}
+
+function readRuntimePageParams(
+  search = window.location.search,
+  pathname = window.location.pathname,
+  hash = window.location.hash,
+): Record<string, string> {
+  const pathContext = parseRuntimePathContext(pathname);
+  const hashSearch = getRuntimeHashSearch(hash);
+  const searchParams = new URLSearchParams(search);
+  const hashParams = new URLSearchParams(hashSearch.search);
+  const shouldStripSearchId =
+    !pathContext.applicationId &&
+    !hashSearch.pathContext.applicationId &&
+    !searchParams.get('applicationId')?.trim() &&
+    Boolean(searchParams.get('id')?.trim());
+  const shouldStripHashId =
+    !pathContext.applicationId &&
+    !hashSearch.pathContext.applicationId &&
+    !hashParams.get('applicationId')?.trim() &&
+    Boolean(hashParams.get('id')?.trim());
+  const pageParams: Record<string, string> = {};
+
+  appendRuntimePageParams(pageParams, search, shouldStripSearchId);
+  appendRuntimePageParams(pageParams, hashSearch.search, shouldStripHashId);
+  return pageParams;
 }
 
 function toLocodeShellContext(routeContext: RuntimeRouteContext): LocodeShellContext {
@@ -243,22 +361,61 @@ function replaceApplicationEntryUrl(
   location: Location,
   navigate: NavigateFunction,
 ): void {
-  const params = new URLSearchParams(location.search);
-  params.set('pageId', pageId);
-  params.set('applicationId', applicationId);
-  params.delete('fileId');
-  params.delete('id');
-  params.delete('token');
-  params.delete('unit');
-  const query = params.toString();
   navigate(
     {
-      pathname: location.pathname,
-      search: query ? `?${query}` : '',
-      hash: location.hash,
+      pathname: buildRuntimePagePath(applicationId, pageId),
+      search: buildRuntimePageSearch(location.search),
+      hash: '',
     },
     { replace: true },
   );
+}
+
+function serializeRuntimePageParams(params: Record<string, string> | undefined): string {
+  if (!params || Object.keys(params).length === 0) {
+    return '';
+  }
+  return JSON.stringify(
+    Object.keys(params)
+      .sort()
+      .reduce<Record<string, string>>((output, key) => {
+        output[key] = params[key] ?? '';
+        return output;
+      }, {}),
+  );
+}
+
+function buildRuntimeRouteIdentity(
+  routeContext: RuntimeRouteContext,
+  pageParams?: Record<string, string>,
+): string {
+  return [
+    routeContext.directPageRoute ? 'direct' : 'app',
+    routeContext.applicationId ?? '',
+    routeContext.pageId ?? '',
+    serializeRuntimePageParams(pageParams),
+  ].join(':');
+}
+
+function getMobileRouteTransitionClassName(
+  surface: unknown,
+  direction: MobileRouteTransitionDirection,
+  phase: MobileRouteTransitionPhase,
+): string {
+  if (surface !== 'mobile' || direction === 'none' || phase === 'none') {
+    return '';
+  }
+  if (
+    (direction === 'forward' && phase !== 'enter') ||
+    (direction === 'back' && phase !== 'exit')
+  ) {
+    return '';
+  }
+  return [
+    'runtime-mobile-route-page',
+    `runtime-mobile-route-${phase}`,
+    `runtime-mobile-route-${phase}-${direction}`,
+  ].join(' ');
 }
 
 function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string | undefined {
@@ -272,14 +429,74 @@ function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string |
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const routeContext = useMemo(
-    () => parseRuntimeRouteContext(location.search, location.pathname, location.hash),
+    () =>
+      parseRuntimeRouteContext(
+        location.search || window.location.search,
+        location.pathname,
+        location.hash,
+        window.location.pathname,
+      ),
+    [location.hash, location.pathname, location.search],
+  );
+  const directPageRoute = routeContext.directPageRoute === true;
+  const runtimePageParams = useMemo(
+    () =>
+      readRuntimePageParams(
+        location.search || window.location.search,
+        location.pathname,
+        location.hash,
+      ),
     [location.hash, location.pathname, location.search],
   );
   const locodeContext = useMemo(
     () => toLocodeShellContext(routeContext),
     [routeContext.applicationId, routeContext.token, routeContext.unit],
   );
+  const routeIdentity = useMemo(
+    () => buildRuntimeRouteIdentity(routeContext, runtimePageParams),
+    [
+      routeContext.applicationId,
+      routeContext.directPageRoute,
+      routeContext.pageId,
+      runtimePageParams,
+    ],
+  );
+  const previousRouteIdentityRef = useRef<string | undefined>(undefined);
+  const [mobileRouteTransitionDirection, setMobileRouteTransitionDirection] =
+    useState<MobileRouteTransitionDirection>('none');
+  const [mobileRouteTransition, setMobileRouteTransition] = useState<
+    MobileRouteTransitionState | undefined
+  >();
+
+  useEffect(() => {
+    const previousRouteIdentity = previousRouteIdentityRef.current;
+    let nextDirection: MobileRouteTransitionDirection = 'none';
+    if (previousRouteIdentity && previousRouteIdentity !== routeIdentity && routeContext.pageId) {
+      if (navigationType === 'POP') {
+        nextDirection = 'back';
+      } else if (navigationType === 'PUSH') {
+        nextDirection = 'forward';
+      }
+    }
+    previousRouteIdentityRef.current = routeIdentity;
+    setMobileRouteTransitionDirection(nextDirection);
+    if (previousRouteIdentity && nextDirection !== 'none') {
+      setMobileRouteTransition({
+        fromRouteIdentity: previousRouteIdentity,
+        toRouteIdentity: routeIdentity,
+        direction: nextDirection,
+      });
+    } else {
+      setMobileRouteTransition(undefined);
+    }
+  }, [navigationType, routeContext.pageId, routeIdentity]);
+
+  const clearMobileRouteTransition = useCallback(() => {
+    setMobileRouteTransition(undefined);
+    setMobileRouteTransitionDirection('none');
+  }, []);
 
   useLayoutEffect(() => {
     if (!routeContext.token && !routeContext.unit) {
@@ -290,18 +507,25 @@ export function App() {
   }, [routeContext]);
 
   const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
-    loading: Boolean(routeContext.applicationId),
+    loading: Boolean(routeContext.applicationId && !directPageRoute),
   });
   const auth = useLocodeAuth(locodeContext, {
     enabled:
+      directPageRoute ||
       !routeContext.applicationId ||
       (applicationPreload.applicationId === routeContext.applicationId &&
         !applicationPreload.loading),
   });
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
+  const gatewayDownloader = useMemo(() => createLocodeGatewayDownloader(), []);
   const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
+  const [mobilePageCacheEntries, setMobilePageCacheEntries] = useState<MobilePageCacheEntry[]>([]);
+  const mobilePageCacheEntriesRef = useRef<MobilePageCacheEntry[]>([]);
+  const mobileRouteResultsRef = useRef(new Map<string, MobileRouteResultEntry>());
+  const mobileRouteResultVersionRef = useRef(0);
+  const [, setMobileRouteResultTick] = useState(0);
   const runtimeShellApplicationId =
     loadState.applicationId ??
     loadState.pageDetail?.applicationId ??
@@ -338,7 +562,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!routeContext.applicationId) {
+    if (!routeContext.applicationId || directPageRoute) {
       setApplicationPreload({ loading: false });
       return;
     }
@@ -376,11 +600,14 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [routeContext.applicationId]);
+  }, [directPageRoute, routeContext.applicationId]);
 
   useEffect(() => {
-    document.title = runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE;
-  }, [runtimeShellApplicationName]);
+    document.title =
+      directPageRoute && loadState.page?.name
+        ? loadState.page.name
+        : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
+  }, [directPageRoute, loadState.page?.name, runtimeShellApplicationName]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
@@ -395,7 +622,8 @@ export function App() {
       const previousApplicationId = previous.applicationId ?? previous.pageDetail?.applicationId;
       const isSameApplication =
         Boolean(routeContext.applicationId) && previousApplicationId === routeContext.applicationId;
-      if (!isSameApplication) {
+      const shouldKeepPreviousPage = directPageRoute ? Boolean(previous.page) : isSameApplication;
+      if (!shouldKeepPreviousPage) {
         return { loading: true };
       }
       return {
@@ -406,6 +634,7 @@ export function App() {
         ...(previous.pageId ? { pageId: previous.pageId } : {}),
         ...(previous.applicationId ? { applicationId: previous.applicationId } : {}),
         ...(previous.topUnit ? { topUnit: previous.topUnit } : {}),
+        ...(previous.pageParams ? { pageParams: previous.pageParams } : {}),
       };
     });
 
@@ -422,8 +651,10 @@ export function App() {
 
         if (resolvedPageId) {
           pageDetail = await loadLocodeRuntimePageDetail(resolvedPageId);
-          resolvedApplicationId = resolvedApplicationId ?? pageDetail.applicationId;
-          if (!application && resolvedApplicationId) {
+          resolvedApplicationId = directPageRoute
+            ? undefined
+            : (resolvedApplicationId ?? pageDetail.applicationId);
+          if (!directPageRoute && !application && resolvedApplicationId) {
             application = await loadLocodeRuntimeApplication(resolvedApplicationId).catch(
               () => undefined,
             );
@@ -450,6 +681,7 @@ export function App() {
             ...(resolvedApplicationId ? { applicationId: resolvedApplicationId } : {}),
             ...(topUnit ? { topUnit } : {}),
             ...(application ? { application } : {}),
+            pageParams: runtimePageParams,
           });
         }
       } catch (error) {
@@ -468,12 +700,179 @@ export function App() {
     auth.state.status,
     applicationPreload.application,
     applicationPreload.error,
+    directPageRoute,
     location,
     navigate,
     routeContext.applicationId,
     routeContext.pageId,
     routeContext.unit,
+    runtimePageParams,
   ]);
+
+  const loadedRuntimeSurface = loadState.pageDetail?.surface ?? loadState.page?.surface;
+  const loadedRuntimeRouteIdentity = useMemo(() => {
+    if (!loadState.page) {
+      return undefined;
+    }
+    return buildRuntimeRouteIdentity(
+      {
+        ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
+        ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
+        ...(directPageRoute ? { directPageRoute: true } : {}),
+      },
+      loadState.pageParams,
+    );
+  }, [
+    directPageRoute,
+    loadState.applicationId,
+    loadState.page,
+    loadState.pageId,
+    loadState.pageParams,
+  ]);
+  const currentMobilePageCacheEntry = useMemo<MobilePageCacheEntry | undefined>(() => {
+    if (
+      loadState.loading ||
+      !loadState.page ||
+      !loadedRuntimeRouteIdentity ||
+      loadedRuntimeSurface !== 'mobile'
+    ) {
+      return undefined;
+    }
+    return {
+      routeIdentity: loadedRuntimeRouteIdentity,
+      directPageRoute,
+      page: loadState.page,
+      ...(loadState.pageDetail ? { pageDetail: loadState.pageDetail } : {}),
+      ...(loadState.application ? { application: loadState.application } : {}),
+      ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
+      ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
+      ...(loadState.pageParams ? { pageParams: loadState.pageParams } : {}),
+    };
+  }, [
+    directPageRoute,
+    loadState.application,
+    loadState.applicationId,
+    loadState.loading,
+    loadState.page,
+    loadState.pageDetail,
+    loadState.pageId,
+    loadState.pageParams,
+    loadedRuntimeRouteIdentity,
+    loadedRuntimeSurface,
+  ]);
+
+  useEffect(() => {
+    mobilePageCacheEntriesRef.current = mobilePageCacheEntries;
+    const routeIdentities = new Set(mobilePageCacheEntries.map((entry) => entry.routeIdentity));
+    for (const routeIdentity of mobileRouteResultsRef.current.keys()) {
+      if (!routeIdentities.has(routeIdentity)) {
+        mobileRouteResultsRef.current.delete(routeIdentity);
+      }
+    }
+  }, [mobilePageCacheEntries]);
+
+  const rememberMobileRouteBackResult = useCallback(
+    (fromRouteIdentity: string | undefined, result: unknown) => {
+      if (!fromRouteIdentity || result === undefined) {
+        return;
+      }
+
+      const entries = mobilePageCacheEntriesRef.current;
+      const fromIndex = entries.findIndex((entry) => entry.routeIdentity === fromRouteIdentity);
+      const targetEntries =
+        fromIndex > 0
+          ? entries.slice(0, fromIndex)
+          : entries.filter((entry) => entry.routeIdentity !== fromRouteIdentity).slice(-1);
+      if (targetEntries.length === 0) {
+        return;
+      }
+
+      const version = mobileRouteResultVersionRef.current + 1;
+      mobileRouteResultVersionRef.current = version;
+      for (const entry of targetEntries) {
+        mobileRouteResultsRef.current.set(entry.routeIdentity, {
+          version,
+          result,
+        });
+      }
+      setMobileRouteResultTick(version);
+    },
+    [],
+  );
+
+  const consumeMobileRouteResult = useCallback((entryRouteIdentity: string, version: number) => {
+    const current = mobileRouteResultsRef.current.get(entryRouteIdentity);
+    if (current?.version !== version) {
+      return;
+    }
+    mobileRouteResultsRef.current.delete(entryRouteIdentity);
+    setMobileRouteResultTick((tick) => tick + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!currentMobilePageCacheEntry) {
+      return;
+    }
+    setMobilePageCacheEntries((previous) => {
+      const sameScopeEntries = previous.filter((entry) => {
+        if (currentMobilePageCacheEntry.directPageRoute) {
+          return entry.directPageRoute;
+        }
+        return (
+          !entry.directPageRoute &&
+          entry.applicationId === currentMobilePageCacheEntry.applicationId
+        );
+      });
+      const nextEntries = [
+        ...sameScopeEntries.filter(
+          (entry) => entry.routeIdentity !== currentMobilePageCacheEntry.routeIdentity,
+        ),
+        currentMobilePageCacheEntry,
+      ].slice(-MOBILE_ROUTE_CACHE_LIMIT);
+      if (
+        nextEntries.length === previous.length &&
+        nextEntries.every((entry, index) => entry === previous[index])
+      ) {
+        return previous;
+      }
+      return nextEntries;
+    });
+  }, [currentMobilePageCacheEntry]);
+
+  const cachedMobileRouteEntry = useMemo(
+    () => mobilePageCacheEntries.find((entry) => entry.routeIdentity === routeIdentity),
+    [mobilePageCacheEntries, routeIdentity],
+  );
+  const loadingMobilePreviousRouteIdentity = useMemo(() => {
+    if (!loadState.loading || !loadState.page || loadedRuntimeSurface !== 'mobile') {
+      return undefined;
+    }
+    return buildRuntimeRouteIdentity(
+      {
+        ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
+        ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
+        ...(directPageRoute ? { directPageRoute: true } : {}),
+      },
+      loadState.pageParams,
+    );
+  }, [
+    directPageRoute,
+    loadState.applicationId,
+    loadState.loading,
+    loadState.page,
+    loadState.pageId,
+    loadState.pageParams,
+    loadedRuntimeSurface,
+  ]);
+  const cachedMobilePreviousEntry = useMemo(
+    () =>
+      loadingMobilePreviousRouteIdentity
+        ? mobilePageCacheEntries.find(
+            (entry) => entry.routeIdentity === loadingMobilePreviousRouteIdentity,
+          )
+        : undefined,
+    [loadingMobilePreviousRouteIdentity, mobilePageCacheEntries],
+  );
 
   // Checking auth
   const isApplicationPreloadPending =
@@ -535,7 +934,234 @@ export function App() {
   }
 
   // Authenticated, has runtime target — show runtime page
+  const runtimeViewParams = loadState.pageParams ?? runtimePageParams;
+  const shouldRenderMobileExitingPage =
+    loadState.loading &&
+    Boolean(loadState.page) &&
+    loadedRuntimeSurface === 'mobile' &&
+    mobileRouteTransitionDirection !== 'none';
+  const shouldRenderCachedMobileRoute =
+    loadState.loading && Boolean(cachedMobileRouteEntry) && Boolean(routeContext.pageId);
+  const renderRuntimePageShell = (phase: MobileRouteTransitionPhase) => {
+    const transitionClassName = getMobileRouteTransitionClassName(
+      loadedRuntimeSurface,
+      mobileRouteTransitionDirection,
+      phase,
+    );
+    const className = [
+      'runtime-page-shell',
+      directPageRoute ? 'runtime-direct-page-shell' : '',
+      transitionClassName,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const key = [
+      loadState.pageId ?? loadState.page?.id ?? 'runtime-page',
+      phase,
+      mobileRouteTransitionDirection,
+      routeIdentity,
+    ].join(':');
+
+    return (
+      <main
+        key={key}
+        className={className}
+        data-runtime-mobile-transition={
+          transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
+        }
+      >
+        <h1 className="runtime-page-title">
+          {loadState.page?.name ?? loadState.application?.appName ?? '应用页面'}
+        </h1>
+        <RuntimePageView
+          key={loadedRuntimeRouteIdentity ?? routeIdentity}
+          schema={loadState.page!}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+          gatewayDownloader={gatewayDownloader}
+          {...(!directPageRoute && runtimeShellApplicationId
+            ? { applicationId: runtimeShellApplicationId }
+            : {})}
+          fileLoader={fileLoader}
+          params={runtimeViewParams}
+          surface={loadState.pageDetail?.surface}
+          onBackResult={(result) =>
+            rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
+          }
+        />
+      </main>
+    );
+  };
+  const renderMobileCacheEntryShell = (
+    entry: MobilePageCacheEntry,
+    active: boolean,
+    visible: boolean,
+    phase: MobileRouteTransitionPhase,
+  ) => {
+    const entrySurface = entry.pageDetail?.surface ?? entry.page.surface;
+    const transitionClassName = visible
+      ? getMobileRouteTransitionClassName(entrySurface, mobileRouteTransitionDirection, phase)
+      : '';
+    const className = [
+      'runtime-page-shell',
+      entry.directPageRoute ? 'runtime-direct-page-shell' : '',
+      transitionClassName,
+      visible ? '' : 'runtime-mobile-route-cache-hidden',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const routeResult = active ? mobileRouteResultsRef.current.get(entry.routeIdentity) : undefined;
+
+    return (
+      <main
+        key={entry.routeIdentity}
+        className={className}
+        hidden={!visible}
+        aria-hidden={!active}
+        data-runtime-mobile-cache-entry={entry.routeIdentity}
+        data-runtime-mobile-cache-active={active ? 'true' : undefined}
+        data-runtime-mobile-transition={
+          transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
+        }
+        onAnimationEnd={
+          transitionClassName
+            ? (event) => {
+                if (event.currentTarget === event.target) {
+                  clearMobileRouteTransition();
+                }
+              }
+            : undefined
+        }
+      >
+        <h1 className="runtime-page-title">
+          {entry.page.name ?? entry.application?.appName ?? '应用页面'}
+        </h1>
+        <RuntimePageView
+          key={entry.routeIdentity}
+          schema={entry.page}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+          gatewayDownloader={gatewayDownloader}
+          {...(!entry.directPageRoute && entry.applicationId
+            ? { applicationId: entry.applicationId }
+            : {})}
+          fileLoader={fileLoader}
+          params={entry.pageParams ?? {}}
+          surface={entry.pageDetail?.surface}
+          active={active}
+          routeResult={routeResult?.result}
+          routeResultVersion={routeResult?.version}
+          onBackResult={(result) => rememberMobileRouteBackResult(entry.routeIdentity, result)}
+          onRouteResultConsumed={(version) =>
+            consumeMobileRouteResult(entry.routeIdentity, version)
+          }
+        />
+      </main>
+    );
+  };
+  const renderMobileRouteCache = (
+    activeEntry: MobilePageCacheEntry,
+    phase: MobileRouteTransitionPhase,
+  ) => {
+    const transitionPeerIdentity =
+      mobileRouteTransition && activeEntry.routeIdentity === mobileRouteTransition.toRouteIdentity
+        ? mobileRouteTransition.fromRouteIdentity
+        : undefined;
+    const scopedEntries = mobilePageCacheEntries.filter((entry) => {
+      if (activeEntry.directPageRoute) {
+        return entry.directPageRoute;
+      }
+      return !entry.directPageRoute && entry.applicationId === activeEntry.applicationId;
+    });
+    const entries = scopedEntries.some((entry) => entry.routeIdentity === activeEntry.routeIdentity)
+      ? scopedEntries
+      : [...scopedEntries, activeEntry];
+
+    return (
+      <div className="runtime-mobile-route-cache" data-runtime-mobile-route-cache="true">
+        {entries.map((entry) => {
+          const active = entry.routeIdentity === activeEntry.routeIdentity;
+          const exitingPeer = entry.routeIdentity === transitionPeerIdentity;
+          const entryPhase =
+            mobileRouteTransitionDirection === 'forward'
+              ? active
+                ? phase
+                : 'none'
+              : exitingPeer
+                ? 'exit'
+                : 'none';
+          return renderMobileCacheEntryShell(entry, active, active || exitingPeer, entryPhase);
+        })}
+      </div>
+    );
+  };
+
   if (loadState.loading || (!loadState.page && !loadState.error)) {
+    if (shouldRenderCachedMobileRoute && cachedMobileRouteEntry) {
+      if (directPageRoute) {
+        return renderMobileRouteCache(cachedMobileRouteEntry, 'enter');
+      }
+
+      return (
+        <ApplicationRuntimeLayout
+          applicationId={runtimeShellApplicationId}
+          applicationName={runtimeShellApplicationName}
+          logoFileId={runtimeShellLogoFileId}
+          currentPageId={runtimeShellPageId}
+          user={auth.state.user!}
+          onLogout={auth.logout}
+        >
+          {renderMobileRouteCache(cachedMobileRouteEntry, 'enter')}
+        </ApplicationRuntimeLayout>
+      );
+    }
+
+    if (shouldRenderMobileExitingPage) {
+      if (cachedMobilePreviousEntry) {
+        if (directPageRoute) {
+          return renderMobileRouteCache(cachedMobilePreviousEntry, 'exit');
+        }
+
+        return (
+          <ApplicationRuntimeLayout
+            applicationId={runtimeShellApplicationId}
+            applicationName={runtimeShellApplicationName}
+            logoFileId={runtimeShellLogoFileId}
+            currentPageId={runtimeShellPageId}
+            user={auth.state.user!}
+            onLogout={auth.logout}
+          >
+            {renderMobileRouteCache(cachedMobilePreviousEntry, 'exit')}
+          </ApplicationRuntimeLayout>
+        );
+      }
+
+      if (directPageRoute) {
+        return renderRuntimePageShell('exit');
+      }
+
+      return (
+        <ApplicationRuntimeLayout
+          applicationId={runtimeShellApplicationId}
+          applicationName={runtimeShellApplicationName}
+          logoFileId={runtimeShellLogoFileId}
+          currentPageId={runtimeShellPageId}
+          user={auth.state.user!}
+          onLogout={auth.logout}
+        >
+          {renderRuntimePageShell('exit')}
+        </ApplicationRuntimeLayout>
+      );
+    }
+
+    if (directPageRoute) {
+      return (
+        <div className="runtime-direct-page-shell">
+          <RuntimeSpin description="页面加载中..." />
+        </div>
+      );
+    }
+
     return (
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
@@ -551,6 +1177,14 @@ export function App() {
   }
 
   if (loadState.error || !loadState.page) {
+    if (directPageRoute) {
+      return (
+        <div className="runtime-center">
+          <RuntimeErrorResult message={loadState.error} />
+        </div>
+      );
+    }
+
     return (
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
@@ -561,13 +1195,33 @@ export function App() {
         onLogout={auth.logout}
       >
         <div className="runtime-center runtime-center-in-shell">
-          <div className="runtime-error">
-            <strong>页面运行时启动失败</strong>
-            <span>{loadState.error ?? '页面数据为空'}</span>
-          </div>
+          <RuntimeErrorResult message={loadState.error} />
         </div>
       </ApplicationRuntimeLayout>
     );
+  }
+
+  if (currentMobilePageCacheEntry) {
+    if (directPageRoute) {
+      return renderMobileRouteCache(currentMobilePageCacheEntry, 'enter');
+    }
+
+    return (
+      <ApplicationRuntimeLayout
+        applicationId={runtimeShellApplicationId}
+        applicationName={runtimeShellApplicationName}
+        logoFileId={runtimeShellLogoFileId}
+        currentPageId={runtimeShellPageId}
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      >
+        {renderMobileRouteCache(currentMobilePageCacheEntry, 'enter')}
+      </ApplicationRuntimeLayout>
+    );
+  }
+
+  if (directPageRoute) {
+    return renderRuntimePageShell('enter');
   }
 
   return (
@@ -579,18 +1233,7 @@ export function App() {
       user={auth.state.user!}
       onLogout={auth.logout}
     >
-      <main className="runtime-page-shell">
-        <h1 className="runtime-page-title">
-          {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
-        </h1>
-        <RuntimePageView
-          schema={loadState.page}
-          fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
-          applicationId={runtimeShellApplicationId}
-          fileLoader={fileLoader}
-        />
-      </main>
+      {renderRuntimePageShell('enter')}
     </ApplicationRuntimeLayout>
   );
 }

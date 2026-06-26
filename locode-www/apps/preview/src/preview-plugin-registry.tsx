@@ -17,18 +17,21 @@ import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugin-ai-usage';
+import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
 import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
 import {
   ClaudeWebDatabase,
   listAiRequestLogs,
   type WebAiRequestLogRecord,
 } from '@local/claude-code-agent-web';
+import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
+import { createProjectMembersPlugin } from './features/project-members/project-members-plugin';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
-const FILE_TAB_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'dict', 'md']);
+const FILE_TAB_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db', 'dict', 'md']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -102,12 +105,24 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
             }
             const fileType = node.fileType;
             if (fileType === 'menu') {
-              await pluginContext.commands?.execute?.('workbench.openView', {
-                viewId: 'permission.menu',
-                label: node.name,
-                instanceId: node.id,
-                params: { fileId: node.id },
-              });
+              const hasBackendMenuSource = Boolean(
+                pluginContext.backend?.request && pluginContext.backend.applicationId,
+              );
+              await pluginContext.commands?.execute?.(
+                'workbench.openView',
+                hasBackendMenuSource
+                  ? {
+                      viewId: 'permission.menu',
+                      label: '菜单配置',
+                      params: { refreshKey: Date.now(), sourceFileId: node.id },
+                    }
+                  : {
+                      viewId: 'permission.menu',
+                      label: node.name,
+                      instanceId: node.id,
+                      params: { fileId: node.id },
+                    },
+              );
               await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
                 panelId: 'permission',
               });
@@ -321,6 +336,7 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
     isWorkspaceReady: () =>
       context.workspace.vfsInitialized && !context.workspace.vfsInitializationFailed,
     refreshWorkspace: () => context.workspace.refreshFsTree(),
+    subscribeWorkspaceChanges: context.workspaceEvents?.subscribeWorkspaceChanges,
   });
 }
 
@@ -437,15 +453,26 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     create: () => databaseErPlugin,
   },
   {
+    id: 'shenbi.plugin.project-members',
+    order: 56.33,
+    when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
+    create: createProjectMembersPlugin,
+  },
+  {
     id: 'shenbi.plugin.admin',
     order: 56.25,
     when: (context) => context.featureFlags.shellMode,
     create: (context) =>
       createAdminPlugin({
         hostAdapters: context.adapters.adminHost,
-        useMockHostAdapter: false,
         runtimeContext: context.adapters.adminRuntimeContext,
       }),
+  },
+  {
+    id: 'shenbi.plugin.app-settings',
+    order: 56.4,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createAppSettingsPlugin(),
   },
   {
     id: 'shenbi.plugin.dictionary',
@@ -458,6 +485,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 57,
     when: (context) => context.featureFlags.shellMode,
     create: () => createPermissionPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.test-center',
+    order: 57.5,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createTestCenterPlugin(),
   },
   {
     id: 'local.claude-code-agent.locode',

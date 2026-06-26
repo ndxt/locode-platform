@@ -194,12 +194,14 @@ export function gatewayGraphToDocument({
   params,
   contextSchema,
   meta,
+  tests,
 }: {
   id: string;
   name: string;
   params?: Record<string, unknown> | undefined;
   contextSchema?: GatewayDocumentSchema['contextSchema'];
   meta?: GatewayDocumentSchema['meta'];
+  tests?: GatewayDocumentSchema['tests'];
 } & GatewayGraphState): GatewayDocumentSchema {
   return applyGatewayMetaToDocument({
     id,
@@ -223,5 +225,6 @@ export function gatewayGraphToDocument({
     ...(contextSchema ? { contextSchema } : {}),
     ...(meta ? { meta } : {}),
     ...(viewport ? { viewport } : {}),
+    ...(tests ? { tests } : {}),
   });
 }

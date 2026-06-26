@@ -1,5 +1,5 @@
 {
-  "id": "7a1b2c3d",
+  "id": "7a1b2c3da016",
   "name": "模块嵌入示例",
   "methods": {
     "handleOpenCreate": {
@@ -13,7 +13,7 @@
           "type": "modal",
           "id": "business-form",
           "open": true,
-          "payload": "{{ { id: params.record.id, record: params.record } }}"
+          "payload": "{{ { userCode: params.record.userCode, record: params.record } }}"
         }
       ]
     },
@@ -24,7 +24,7 @@
           "type": "drawer",
           "id": "business-detail",
           "open": true,
-          "payload": "{{ { id: params.record.id, record: params.record } }}"
+          "payload": "{{ { userCode: params.record.userCode, record: params.record } }}"
         }
       ]
     },
@@ -55,7 +55,7 @@
       "id": "business-form",
       "component": "Modal",
       "props": {
-        "title": "{{ dialogPayload?.id ? '编辑' : '新增' }}",
+        "title": "{{ dialogPayload?.userCode ? '编辑' : '新增' }}",
         "open": false,
         "width": 720,
         "okText": "保存",
@@ -85,7 +85,7 @@
           "id": "model-business-form",
           "component": "Model",
           "props": {
-            "fileId": "5b7d2f10",
+            "fileId": "5b7d2f10a005",
             "params": "{{ dialogPayload || {} }}"
           }
         }
@@ -105,7 +105,7 @@
           "id": "model-business-detail",
           "component": "Model",
           "props": {
-            "fileId": "c3a9e460",
+            "fileId": "c3a9e460a006",
             "params": "{{ dialogPayload || {} }}"
           }
         }

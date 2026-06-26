@@ -727,6 +727,7 @@
     "lifecycleDescription": "页面在不同阶段触发的方法绑定。",
     "onLoadDescription": "页面初始化时触发",
     "onMountDescription": "组件挂载后触发",
+    "onShowDescription": "移动端缓存页返回显示时触发",
     "onUnmountDescription": "页面销毁前触发",
     "watchersTitle": "页面监听器",
     "watchersHint": "监听 state/params 变化并调用 context.methods。",
@@ -904,9 +905,16 @@
       "constant": "常量",
       "template": "模板",
       "variable": "变量",
+      "variable-template": "变量模板",
       "json-string": "JSON 字符串",
       "json-string-template": "JSON 模板",
       "list-as-map": "键值映射"
+    },
+    "placeholders": {
+      "template": "=表达式返回原类型，${表达式} 拼接字符串，#JSONPath 取值，@ 转义",
+      "variable-template": "先求值得到模板对象，例如 templateObject",
+      "json-string": "{\"name\":\"Alice\"}",
+      "json-string-template": "{\"name\":\"${userName}\",\"total\":\"=price * quantity\"}"
     },
     "listAsMap": {
       "key": "请求参数名",

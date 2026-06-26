@@ -9,6 +9,7 @@ import {
   type DatabaseResourceUpdateInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
+  type ColumnDef,
   normalizeDatabaseResourceSummary,
   type BackendDatabaseType,
   type DatabaseERDocument,
@@ -168,8 +169,14 @@ export interface LocodeDatabaseAiColumnContext {
   propertyName?: string;
   label?: string;
   comment?: string;
+  fieldType?: string;
+  length?: number;
+  scale?: number;
   isPrimaryKey?: boolean;
+  isForeignKey?: boolean;
   notNull?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string;
 }
 
 export interface LocodeDatabaseAiTableIndexContext {
@@ -204,8 +211,12 @@ export interface LocodeDatabaseAiTableContextContent {
   metadataTableId?: string;
   physicalTableId?: string;
   draftTableId?: string;
+  draftPublishStatus?: DraftPublishStatus;
   columnsSource: LocodeDatabaseAiColumnSource;
   columns: LocodeDatabaseAiColumnContext[];
+  metadataColumns?: LocodeDatabaseAiColumnContext[];
+  physicalColumns?: LocodeDatabaseAiColumnContext[];
+  draftColumns?: LocodeDatabaseAiColumnContext[];
 }
 
 export interface LocodeDatabaseAiContextContent {
@@ -1200,6 +1211,20 @@ export interface PublishLocodeDatabaseTableInput {
   databaseId?: string;
 }
 
+export interface SaveLocodeDatabaseDraftTableColumnsInput {
+  tableId: string;
+  columns: ColumnDef[];
+}
+
+export interface CreateLocodeDatabaseDraftTableInput {
+  databaseId: string;
+  tableName: string;
+  tableLabelName: string;
+  tableComment?: string;
+  columns: ColumnDef[];
+  position?: { x: number; y: number };
+}
+
 export interface LocodeExpressionCalculateVariable {
   key?: string;
   name?: string;
@@ -1239,6 +1264,13 @@ export interface LocodeDatabaseResourceApi {
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
   syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<LocodeDatabaseMetadataSyncResult>;
+  createDraftTable?: (
+    input: CreateLocodeDatabaseDraftTableInput,
+  ) => Promise<DraftTableSnapshot | undefined>;
+  saveDraftTableColumns?: (
+    input: SaveLocodeDatabaseDraftTableColumnsInput,
+  ) => Promise<DraftTableSnapshot | undefined>;
+  previewPublishTableSql?: (input: PublishLocodeDatabaseTableInput) => Promise<string[]>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readSingleTableSchema: (
     resource: DatabaseResourceSummary,
@@ -1612,8 +1644,14 @@ function createAiContextColumn(column: SchemaColumnSnapshot): LocodeDatabaseAiCo
     ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.label ? { label: column.label } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
   };
 }
 
@@ -1680,8 +1718,18 @@ function createAiContextTable(input: {
     ...(metadataTable?.id ? { metadataTableId: metadataTable.id } : {}),
     ...(physicalTable?.id ? { physicalTableId: physicalTable.id } : {}),
     ...(draftTable?.id ? { draftTableId: draftTable.id } : {}),
+    ...(draftTable?.publishStatus ? { draftPublishStatus: draftTable.publishStatus } : {}),
     columnsSource,
     columns: (sourceTable?.columns ?? []).map((column) => createAiContextColumn(column)),
+    ...(metadataTable
+      ? { metadataColumns: metadataTable.columns.map((column) => createAiContextColumn(column)) }
+      : {}),
+    ...(physicalTable
+      ? { physicalColumns: physicalTable.columns.map((column) => createAiContextColumn(column)) }
+      : {}),
+    ...(draftTable
+      ? { draftColumns: draftTable.columns.map((column) => createAiContextColumn(column)) }
+      : {}),
   };
 }
 
@@ -2884,6 +2932,168 @@ export async function publishLocodeDatabaseTable(
   clearMetadataTableListCache(input.databaseId);
 }
 
+export async function previewLocodeDatabasePublishTableSql(
+  client: LocodeApiClient,
+  input: PublishLocodeDatabaseTableInput,
+): Promise<string[]> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少需要预览发布SQL的表ID');
+  }
+
+  const payload = await client.request<unknown>(
+    `/res/table/publish/sql/${encodeURIComponent(tableId)}`,
+  );
+  if (Array.isArray(payload)) {
+    return payload.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0,
+    );
+  }
+  if (typeof payload === 'string' && payload.trim()) {
+    return [payload];
+  }
+  return [];
+}
+
+function serializeDraftColumnForTableStruct(
+  column: ColumnDef,
+  index: number,
+): Record<string, unknown> {
+  const raw = isRecord(column.raw) ? { ...column.raw } : {};
+  const fieldType = column.fieldType?.trim() || column.type.trim();
+  return {
+    ...raw,
+    columnName: column.name,
+    fieldLabelName: column.label ?? '',
+    fieldType,
+    maxLength: column.length ?? 0,
+    scale: column.scale ?? 0,
+    primaryKey: Boolean(column.isPrimaryKey),
+    mandatory: Boolean(column.notNull),
+    defaultValue: column.defaultValue ?? '',
+    columnComment: column.comment ?? '',
+    index: index + 1,
+  };
+}
+
+export async function createLocodeDatabaseDraftTable(
+  client: LocodeApiClient,
+  input: CreateLocodeDatabaseDraftTableInput,
+): Promise<DraftTableSnapshot | undefined> {
+  const databaseId = input.databaseId.trim();
+  const tableName = input.tableName.trim();
+  const tableLabelName = input.tableLabelName.trim();
+  if (!databaseId) {
+    throw new Error('缺少数据库资源ID');
+  }
+  if (!tableName) {
+    throw new Error('缺少表名');
+  }
+  if (!tableLabelName) {
+    throw new Error('缺少表中文名');
+  }
+
+  const metadataJson = {
+    columns: input.columns.map((column, index) =>
+      serializeDraftColumnForTableStruct(column, index),
+    ),
+  };
+  const createBody = {
+    serviceId: databaseId,
+    tableName,
+    tableLabelName,
+    tableComment: input.tableComment?.trim() ?? '',
+    tableType: 'T',
+    metadataJson,
+  };
+  const createdPayload = await client.request<unknown>('/res/table', {
+    method: 'POST',
+    body: createBody,
+  });
+  const createdRecord = isRecord(createdPayload) ? createdPayload : {};
+  const tableId = pickString(createdRecord, ['tableId', 'id']);
+  if (!tableId) {
+    throw new Error('表结构草稿创建成功但缺少表ID');
+  }
+
+  const normalized = normalizeTableStructDetail(
+    {
+      ...createBody,
+      ...createdRecord,
+      metadataJson: isRecord(createdRecord.metadataJson)
+        ? createdRecord.metadataJson
+        : metadataJson,
+    },
+    0,
+    {
+      tableId,
+      tableName,
+      tableLabelName,
+      publishStatus: 'N',
+    },
+  );
+  if (!normalized) {
+    return undefined;
+  }
+  return {
+    ...normalized,
+    position: input.position ? { ...input.position } : normalized.position,
+  };
+}
+
+export async function saveLocodeDatabaseDraftTableColumns(
+  client: LocodeApiClient,
+  input: SaveLocodeDatabaseDraftTableColumnsInput,
+): Promise<DraftTableSnapshot | undefined> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少表结构草稿ID');
+  }
+
+  const currentPayload = await client.request<unknown>(`/res/table/${tableId}`);
+  if (!isRecord(currentPayload)) {
+    throw new Error('表结构草稿读取失败');
+  }
+
+  const tableName = pickString(currentPayload, ['tableName', 'tableLabelName', 'name']);
+  if (!tableName) {
+    throw new Error('表结构草稿缺少表名');
+  }
+
+  const metadataJson = isRecord(currentPayload.metadataJson)
+    ? { ...currentPayload.metadataJson }
+    : {};
+  metadataJson.columns = input.columns.map((column, index) =>
+    serializeDraftColumnForTableStruct(column, index),
+  );
+
+  await client.request('/res/table', {
+    method: 'PUT',
+    body: {
+      ...currentPayload,
+      tableId,
+      metadataJson,
+    },
+  });
+
+  const nextPayload = await client.request<unknown>(`/res/table/${tableId}`);
+  const nextRecord = isRecord(nextPayload) ? nextPayload : undefined;
+  const tableLabelName =
+    (nextRecord ? pickString(nextRecord, ['tableLabelName']) : undefined) ??
+    pickString(currentPayload, ['tableLabelName']);
+  const publishStatus =
+    (nextRecord ? pickString(nextRecord, ['publishStatus']) : undefined) ??
+    pickString(currentPayload, ['publishStatus']);
+  return (
+    normalizeTableStructDetail(nextPayload, 0, {
+      tableId,
+      tableName,
+      ...(tableLabelName ? { tableLabelName } : {}),
+      ...(publishStatus ? { publishStatus: publishStatus as DraftPublishStatus } : {}),
+    }) ?? undefined
+  );
+}
+
 function findTableOptionByName<T extends { tableName: string }>(
   tables: T[],
   tableName: string,
@@ -3517,6 +3727,9 @@ export function createLocodeDatabaseResourceApi(
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
+    createDraftTable: (input) => createLocodeDatabaseDraftTable(client, input),
+    saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
+    previewPublishTableSql: (input) => previewLocodeDatabasePublishTableSql(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
     readSingleTableSchema: (resource, input) =>
       readLocodeDatabaseSingleTableSchema(client, resource, input),

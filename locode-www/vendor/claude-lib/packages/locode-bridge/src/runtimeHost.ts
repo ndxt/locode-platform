@@ -26,13 +26,66 @@ import {
   type ModelPricingMetadata,
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
+import {
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_FILE_SEARCH_TOOL_NAME,
+  LOCODE_FILE_READ_TOOL_NAME,
+  LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+  LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
+  type LocodeArtifactService,
+} from '@local/claude-code-agent-locode-mcp';
+import { createLocodeArtifactRuntimeTools } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import { resolveAgentApiPath } from './agentApi.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
 import type { LocodeAgentContext } from './plugin.js';
 import {
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
   createLocodeDatabaseMcpTools,
   type LocodeDatabaseMcpToolBridge,
 } from './locodeDatabaseMcpTools.js';
+import {
+  LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
+  createLocodeMenuMcpTools,
+  type LocodeMenuMcpToolBridge,
+} from './locodeMenuMcpTools.js';
+
+export type LocodeChatMode = 'assistant' | 'design';
+
+const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
+  'Read',
+  'Glob',
+  'Grep',
+  'TodoWrite',
+  'Write',
+  'Edit',
+  'EnterPlanMode',
+  'ExitPlanMode',
+  'ListAttachments',
+  'ReadAttachment',
+  'SearchAttachments',
+  'ListMcpResources',
+  'ReadMcpResource',
+  'LSP',
+  LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+  LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_FILE_READ_TOOL_NAME,
+  LOCODE_FILE_SEARCH_TOOL_NAME,
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
+  LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
+]);
 
 export interface LocodeRuntimeHost {
   runtime: ClaudeCodeAgentRuntime;
@@ -51,6 +104,7 @@ export interface LocodeRuntimeHostOptions {
   model?: string | undefined;
   sessionId?: string | undefined;
   resume?: boolean | undefined;
+  chatMode?: LocodeChatMode | undefined;
   subagentsEnabled?: boolean | undefined;
   thinking?: ThinkingRuntimeOptions | undefined;
   context?: ContextRuntimeOptions | undefined;
@@ -60,6 +114,9 @@ export interface LocodeRuntimeHostOptions {
   pricing?: ModelPricingMetadata | undefined;
   metadata?: Record<string, unknown> | undefined;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
+  locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
+  locodeArtifactService?: LocodeArtifactService | undefined;
+  refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
 }
 
@@ -69,6 +126,8 @@ export async function createLocodeRuntimeHost(
   const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`);
   const storage = createIndexedDbStorageAdapter({ db });
   let activeSessionId = options.sessionId;
+  const chatMode = options.chatMode ?? 'assistant';
+  const designMode = chatMode === 'design';
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
       if (
@@ -102,7 +161,13 @@ export async function createLocodeRuntimeHost(
     },
     webFetch: { enabled: true },
     subagents: { enabled: options.subagentsEnabled === true },
-    toolRegistry: createLocodeRuntimeToolRegistry(options.locodeDatabaseMcpTools),
+    toolRegistry: createLocodeRuntimeToolRegistry({
+      locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
+      locodeMenuMcpTools: options.locodeMenuMcpTools,
+      locodeArtifactService: options.locodeArtifactService,
+      refreshWorkspace: options.refreshWorkspace,
+      chatMode,
+    }),
     adapters: {
       model: createProxyModelAdapter({
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
@@ -150,7 +215,8 @@ export async function createLocodeRuntimeHost(
 
   const session = await runtime.createSession({
     cwd: options.workspace.cwd(),
-    permissionMode: 'default',
+    permissionMode: designMode ? 'plan' : 'default',
+    planMode: designMode ? { enabled: true } : undefined,
     sessionId: options.sessionId,
     resume: options.resume ?? true,
     metadata: {
@@ -158,6 +224,7 @@ export async function createLocodeRuntimeHost(
       locodeProjectId: options.projectId,
       provider: options.provider,
       model: options.model,
+      chatMode,
       subagentsEnabled: options.subagentsEnabled,
       thinking: options.thinking,
     },
@@ -173,6 +240,7 @@ export async function createLocodeRuntimeHost(
     metadata: {
       ...(options.metadata ?? {}),
       locodeProjectId: options.projectId,
+      chatMode,
     },
   });
 
@@ -187,14 +255,51 @@ export async function createLocodeRuntimeHost(
   };
 }
 
+type LocodeRuntimeToolRegistryOptions = {
+  locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
+  locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
+  locodeArtifactService?: LocodeArtifactService | undefined;
+  refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  chatMode?: LocodeChatMode | undefined;
+};
+
 export function createLocodeRuntimeToolRegistry(
-  locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined,
+  options?: LocodeDatabaseMcpToolBridge | LocodeRuntimeToolRegistryOptions | undefined,
 ): ToolRegistry {
+  const registryOptions = isRuntimeToolRegistryOptions(options)
+    ? options
+    : { locodeDatabaseMcpTools: options };
   return {
     createTools(context) {
-      return [...createToolPool(context), ...createLocodeDatabaseMcpTools(locodeDatabaseMcpTools)];
+      const tools = [
+        ...createToolPool(context),
+        ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
+        ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
+        ...createLocodeArtifactRuntimeTools(registryOptions.locodeArtifactService, {
+          refreshWorkspace: registryOptions.refreshWorkspace,
+        }),
+      ];
+      if (registryOptions.chatMode !== 'design') {
+        return tools;
+      }
+      return tools.filter((tool) => DESIGN_MODE_ALLOWED_TOOL_NAMES.has(tool.name));
     },
   };
+}
+
+function isRuntimeToolRegistryOptions(
+  value: LocodeDatabaseMcpToolBridge | LocodeRuntimeToolRegistryOptions | undefined,
+): value is LocodeRuntimeToolRegistryOptions {
+  if (!value) {
+    return false;
+  }
+  return (
+    'locodeDatabaseMcpTools' in value ||
+    'locodeMenuMcpTools' in value ||
+    'locodeArtifactService' in value ||
+    'refreshWorkspace' in value ||
+    'chatMode' in value
+  );
 }
 
 export async function runtimeAttachmentsFromFiles(

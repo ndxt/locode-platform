@@ -25,6 +25,10 @@ function createWorkspace() {
     },
     dirtyFileIds: new Set(['page-1']),
     savingFileIds: new Set<string>(),
+    recycleBinFiles: [],
+    recycleBinLoading: false,
+    recycleBinError: undefined,
+    recycleBinSupported: false,
     fileExplorerStatusText: 'Unsaved',
     fileExplorerExpandedIds: ['root'],
     fileExplorerFocusedId: 'page-1',
@@ -36,9 +40,14 @@ function createWorkspace() {
     handleCreateFile: vi.fn(),
     handleCreateDirectory: vi.fn(),
     handleDeleteNode: vi.fn(),
+    handleRefreshRecycleBin: vi.fn(),
+    handleRestoreRecycleFiles: vi.fn(),
+    handleDeleteRecycleFiles: vi.fn(),
+    handleClearRecycleBin: vi.fn(),
     handleRenameNode: vi.fn(),
     refreshFsTree: vi.fn(),
     handleMoveNode: vi.fn(),
+    handleCopyNode: vi.fn(),
     handleExportProjectZip: vi.fn(),
     handleImportProjectZip: vi.fn(),
   };
@@ -58,10 +67,32 @@ describe('files-host-adapter', () => {
     expect(adapter.explorerProps.savingFileIds).toBe(workspace.savingFileIds);
     expect(adapter.explorerProps.statusText).toBe('Unsaved');
     expect(adapter.explorerProps.canSaveActiveFile).toBe(true);
-    expect(adapter.explorerProps.onExportProject).toBe(workspace.handleExportProjectZip);
-    expect(adapter.explorerProps.onImportProject).toBe(workspace.handleImportProjectZip);
+    expect(adapter.explorerProps.recycleBin).toBeUndefined();
+    expect('onExportProject' in adapter.explorerProps).toBe(false);
+    expect('onImportProject' in adapter.explorerProps).toBe(false);
     adapter.closeActiveFile();
     expect(workspace.handleCloseTab).toHaveBeenCalledWith('page-1');
+  });
+
+  it('passes recycle bin props when the workspace supports recycle operations', () => {
+    const workspace = {
+      ...createWorkspace(),
+      recycleBinSupported: true,
+      recycleBinFiles: [
+        {
+          id: 'page-1',
+          name: 'Deleted Page',
+          fileType: 'page' as const,
+        },
+      ],
+    };
+    const adapter = createWorkspaceFilesHostAdapter(workspace as never);
+
+    expect(adapter.explorerProps.recycleBin?.files).toBe(workspace.recycleBinFiles);
+    expect(adapter.explorerProps.recycleBin?.onRefresh).toBe(workspace.handleRefreshRecycleBin);
+    expect(adapter.explorerProps.recycleBin?.onRestore).toBe(workspace.handleRestoreRecycleFiles);
+    expect(adapter.explorerProps.recycleBin?.onDelete).toBe(workspace.handleDeleteRecycleFiles);
+    expect(adapter.explorerProps.recycleBin?.onClear).toBe(workspace.handleClearRecycleBin);
   });
 
   it('renders a files primary panel from the host adapter', () => {

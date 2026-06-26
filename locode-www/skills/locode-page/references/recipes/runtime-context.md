@@ -42,7 +42,7 @@ Pass nested page params with:
 {
   "component": "Model",
   "props": {
-    "fileId": "5b7d2f10",
+    "fileId": "5b7d2f10a005",
     "params": "{{ dialogPayload || {} }}"
   }
 }
@@ -52,6 +52,10 @@ Pass nested page params with:
 
 - `callMethod.params` are merged into method context and read as `params.<name>`.
 - `callGateway.onSuccess` can read `response`.
+- In applications runtime, `response` is already the unwrapped backend `data` payload from
+  `{ code, data, message }`. Standard list APIs read `response.objList` and `response.pageDesc`;
+  do not infer `response.data.*` from the browser Network preview unless the API's actual business
+  payload intentionally contains a nested `data` field.
 - `callGateway.onError` can read `error`.
 - `callGateway.onFinally` runs after success or error.
 

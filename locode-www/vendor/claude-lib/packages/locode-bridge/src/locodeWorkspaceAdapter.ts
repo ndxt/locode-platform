@@ -21,6 +21,7 @@ const LOCODE_DATABASE_SNAPSHOT_PREFIX = '__db_resource__';
 
 const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
   { suffix: '.page.json', fileType: 'page' },
+  { suffix: '.mobile.json', fileType: 'mobile' },
   { suffix: '.api.json', fileType: 'api' },
   { suffix: '.flow.json', fileType: 'flow' },
   { suffix: '.db.json', fileType: 'db' },
@@ -147,13 +148,12 @@ export function createLocodeWorkspaceAdapter({
     if (!createDirs) throw new Error(`Directory does not exist: ${nodePath}`);
 
     const parts = normalized.split('/').filter(Boolean);
+    const nodesByPath = new Map(nodes.map((node) => [normalizeNodePath(node.path), node]));
     let parentId: string | null = null;
     let currentPath = '';
     for (const part of parts) {
       currentPath = `${currentPath}/${part}`;
-      const current = (await listNodes()).find(
-        (node) => normalizeNodePath(node.path) === currentPath,
-      );
+      const current = nodesByPath.get(currentPath);
       if (current) {
         if (current.type !== 'directory')
           throw new Error(`Path is not a directory: ${currentPath}`);
@@ -161,6 +161,7 @@ export function createLocodeWorkspaceAdapter({
         continue;
       }
       const created = await vfs.createDirectory(projectId, parentId, part);
+      nodesByPath.set(normalizeNodePath(created.path), created);
       parentId = created.id;
     }
     onDidChange?.();

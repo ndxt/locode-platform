@@ -37,6 +37,10 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',
       ),
+      '@shenbi/editor-plugin-app-settings': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/app-settings/src/index.ts',
+      ),
       '@shenbi/editor-plugin-gitlab-sync': path.resolve(
         __dirname,
         '../../packages/editor-plugins/gitlab-sync/src/index.ts',
@@ -49,14 +53,12 @@ export default defineConfig({
         __dirname,
         '../../packages/expression-input/src/index.ts',
       ),
-      '@shenbi/expression-dialog': path.resolve(
+      '@shenbi/expression-tools': path.resolve(
         __dirname,
-        '../../packages/expression-dialog/src/index.ts',
+        '../../packages/expression-tools/src/index.ts',
       ),
-      '@shenbi/formula-dialog': path.resolve(
-        __dirname,
-        '../../packages/formula-dialog/src/index.ts',
-      ),
+      '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
+      '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
       '@shenbi/editor-plugin-database-er': path.resolve(
         __dirname,
         '../../packages/editor-plugins/database-er/src/index.ts',
@@ -64,10 +66,6 @@ export default defineConfig({
       '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
         __dirname,
         '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-dictionary': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/dictionary/src/index.ts',
       ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
@@ -116,6 +114,14 @@ export default defineConfig({
       '@local/claude-code-agent-web': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/index.ts',
       ),
       '@local/claude-code-agent-locode-bridge': path.resolve(
         __dirname,

@@ -43,12 +43,11 @@ springdoc:
       packages-to-scan: 'net.locode.platform.pm.controller'
     - group: 'A. IM即时通讯'
       packages-to-scan: 'net.locode.platform.im.controller'
-
 # keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home
 framework:
   app:
-    home: /Users/codefan/projects/RunData/locode
+    home: ${LOCODE_APP_HOME:${user.home}/.locode}
     temp-dir: ${framework.app.home}/temp
     file-dir: ${framework.app.home}/files
     file-db-dir: ${framework.app.home}/dbs
@@ -56,9 +55,6 @@ framework:
     log-dir: ${framework.app.home}/logs
     psw-encrypt-type: Sha1_SALT
     psw-validity-period: 180
-  # 幂等性检查配置
-  idempotent:
-    use-redis: true  # true=使用Redis（多实例部署），false=使用本地内存（单机部署）
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
@@ -76,12 +72,11 @@ framework:
   cache-redis:
     host: cloud.centit.com
     port: 31729
-    password: 7SwNe2FC
+    password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 3
   session:
     cookie-fist: false
     cookie-path: /
-    add-access-token: true
     cookie-http-only: true
     cookie-secure: false        # 生产环境建议设为 true（需要 HTTPS）
     cookie-same-site: Lax       # Strict / Lax / None
@@ -89,10 +84,12 @@ framework:
     mobile-max-concurrent-login: 1     # -1=不限制，N=最多N个并发session
     exceed-strategy: kick-oldest        # 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
     pc-os-prefixes: windows,win,macos,mac,linux,ubuntu,web  # PC端操作系统前缀集合
+    max-try-times: 5                    # 登录失败最大尝试次数，-1=不限制；超过则锁定账号
+    lock-minutes: 15                    # 账号锁定时长（分钟）
   session-redis:
     host: cloud.centit.com
     port: 31729
-    password: 7SwNe2FC
+    password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 4
   elastic-search:
     server-host-ip: 192.168.134.250
@@ -100,6 +97,7 @@ framework:
     cluster-name: elastic
     username:
     password:
+    using-ssl: false
     min-score: 0.5
   # encrypt: 这个暂未启用，这个需要后期增强
   encrypt:
@@ -123,6 +121,18 @@ framework:
     allowed-headers: "*"
     allow-credentials: true
     max-age: 3600
+  # CSRF 防护（来源校验，作为 SameSite=Lax 的第二道防线）
+  # 合法来源白名单复用 cors.allowed-origins，此处仅配置豁免来源校验的写操作接口
+  csrf:
+    enabled: false           # 默认关闭，用于等保测试时打开
+    exclude-paths:           # 豁免的公开写接口（无有效 session，CSRF 攻击无意义）
+      - /sys/auth/login
+      - /sys/auth/autoLogin
+      - /sys/auth/logout
+      - /sys/auth/checkCaptcha
+      - /sys/auth/sendVerifyCode
+      - /sys/auth/beginSlide
+      - /sys/third/
   # 安全响应头
   security-headers:
     enabled: true
@@ -134,10 +144,15 @@ framework:
   xss:
     enabled: true
     exclude-paths:           # 排除路径（如富文本编辑器接口）
-      - /apis/res/meta/
+      - /apis/page/info/draft
+      - /apis/flow/define/draft
+      - /apis/app/info/requirement
+      - /apis/app/module/tableDesign
+      - /apis/app/module/requirement
+      - /apis/pm/help
   # 请求速率限制
   rate-limit:
-    enabled: true
+    enabled: false
     default-limit: 100      # 每分钟默认请求限制
     login-limit: 10         # 登录接口每分钟限制
     sms-limit: 1            # 短信接口每分钟限制
@@ -174,12 +189,12 @@ framework:
   default-values:
     tenant:
       use-limit-days: 365
-      database-number-limit: 2
+      service-number-limit: 2
       user-number-limit: 10
       unit-number-limit: 5
       data-space-limit: 5
       app-number-limit: 2
-      file-space-limit: 5
+      file-space-limit: 5000000000
 
 # 第三方认证配置
 third:

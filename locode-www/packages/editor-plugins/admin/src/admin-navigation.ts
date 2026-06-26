@@ -1,19 +1,20 @@
 import {
   AppWindow,
-  BookOpen,
-  Building2,
+  BookA,
+  Boxes,
   CalendarDays,
   Database,
+  HardDrive,
   FileTerminal,
-  IdCard,
   ListChecks,
-  MonitorCog,
+  Building2,
   ScrollText,
+  SquareCheck,
   ShieldCheck,
-  SlidersHorizontal,
+  Cog,
   Users,
-  GitBranch,
-  UserPlus,
+  Contact,
+  Store,
   Landmark,
 } from 'lucide-react';
 import type { AdminNavigationGroup, AdminViewId } from './types';
@@ -27,8 +28,8 @@ export const ADMIN_VIEW_LABELS: Record<AdminViewId, string> = {
   'admin.system.user': '用户管理',
   'admin.system.log': '系统日志',
   'admin.system.calendar': '企业日历',
-  'admin.system.deptUnit': '部门机构',
-  'admin.system.deptUser': '部门用户',
+  'admin.dept.unit': '部门机构',
+  'admin.dept.user': '部门用户',
   'admin.application.authorization': '授权管理',
   'admin.application.apk': 'Apk 管理',
   'admin.tenant.current': '当前租户',
@@ -49,35 +50,21 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
   {
     id: 'system',
     label: '系统管理',
-    icon: SlidersHorizontal,
+    icon: Cog,
     items: [
       {
         id: 'admin.system.unit',
         label: ADMIN_VIEW_LABELS['admin.system.unit'],
         description: '组织机构、部门层级与人员管理',
         authorizationScope: 'admin',
-        icon: Building2,
+        icon: Boxes,
       },
       {
         id: 'admin.system.user',
         label: ADMIN_VIEW_LABELS['admin.system.user'],
         description: '用户账号、状态与权限管理',
         authorizationScope: 'admin',
-        icon: IdCard,
-      },
-      {
-        id: 'admin.system.deptUnit',
-        label: ADMIN_VIEW_LABELS['admin.system.deptUnit'],
-        description: '部门与机构映射关系管理',
-        authorizationScope: 'admin',
-        icon: GitBranch,
-      },
-      {
-        id: 'admin.system.deptUser',
-        label: ADMIN_VIEW_LABELS['admin.system.deptUser'],
-        description: '部门与用户关联关系管理',
-        authorizationScope: 'admin',
-        icon: UserPlus,
+        icon: Users,
       },
       {
         id: 'admin.system.log',
@@ -96,16 +83,37 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
     ],
   },
   {
+    id: 'department',
+    label: '部门管理',
+    icon: Building2,
+    items: [
+      {
+        id: 'admin.dept.unit',
+        label: ADMIN_VIEW_LABELS['admin.dept.unit'],
+        description: '部门机构层级、排序与机构用户维护',
+        authorizationScope: 'admin',
+        icon: Boxes,
+      },
+      {
+        id: 'admin.dept.user',
+        label: ADMIN_VIEW_LABELS['admin.dept.user'],
+        description: '部门用户树、机构关系与角色关系维护',
+        authorizationScope: 'admin',
+        icon: Users,
+      },
+    ],
+  },
+  {
     id: 'application',
-    label: '应用管理',
-    icon: MonitorCog,
+    label: '权限管理',
+    icon: ShieldCheck,
     items: [
       {
         id: 'admin.application.authorization',
         label: ADMIN_VIEW_LABELS['admin.application.authorization'],
         description: '应用授权关系与授权范围管理',
         authorizationScope: 'application',
-        icon: ShieldCheck,
+        icon: SquareCheck,
       },
       {
         id: 'admin.application.apk',
@@ -119,14 +127,14 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
   {
     id: 'tenant',
     label: '租户信息',
-    icon: Landmark,
+    icon: Store,
     items: [
       {
         id: 'admin.tenant.current',
         label: ADMIN_VIEW_LABELS['admin.tenant.current'],
         description: '当前租户基础资料查看与维护',
         authorizationScope: 'admin',
-        icon: Users,
+        icon: Contact,
       },
       {
         id: 'admin.tenant',
@@ -147,14 +155,14 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
         label: ADMIN_VIEW_LABELS['admin.resource.database'],
         description: '数据源、服务与数据表治理',
         authorizationScope: 'admin',
-        icon: Database,
+        icon: HardDrive,
       },
       {
         id: 'admin.resource.dictionary',
         label: ADMIN_VIEW_LABELS['admin.resource.dictionary'],
         description: '业务数据字典治理',
         authorizationScope: 'admin',
-        icon: BookOpen,
+        icon: BookA,
       },
       {
         id: 'admin.resource.validationRule',

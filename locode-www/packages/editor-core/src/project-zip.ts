@@ -5,8 +5,9 @@ import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
 export const PROJECT_EXPORT_MANIFEST_PATH = '.locode-project-export.json';
 
 const PROJECT_EXPORT_VERSION = 1;
-const EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api', 'md']);
+const EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md']);
 const IMPORT_EXTENSIONS: Array<[string, FileType]> = [
+  [FILE_TYPE_EXTENSIONS.mobile, 'mobile'],
   [FILE_TYPE_EXTENSIONS.page, 'page'],
   [FILE_TYPE_EXTENSIONS.api, 'api'],
   [FILE_TYPE_EXTENSIONS.md, 'md'],
@@ -132,7 +133,10 @@ function readManifest(files: Record<string, Uint8Array>): ProjectExportManifest 
         if (
           typeof record.id !== 'string' ||
           typeof record.path !== 'string' ||
-          (record.fileType !== 'page' && record.fileType !== 'api' && record.fileType !== 'md')
+          (record.fileType !== 'page' &&
+            record.fileType !== 'mobile' &&
+            record.fileType !== 'api' &&
+            record.fileType !== 'md')
         ) {
           return undefined;
         }

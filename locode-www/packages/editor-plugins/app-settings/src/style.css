@@ -1,0 +1,239 @@
+.settings-workbench {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-editor);
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 20px;
+}
+
+.settings-members-pane {
+  min-width: 0;
+  overflow: hidden;
+  padding: 20px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-ide);
+  border-radius: 8px;
+}
+
+.settings-members-pane__header {
+  margin-bottom: 18px;
+}
+
+.settings-members-pane__header h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-members-pane__toolbar {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-ide);
+}
+
+.settings-members-pane__toolbar .ant-select {
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-members-pane__loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 0;
+}
+
+.settings-members-pane__list {
+  height: calc(100% - 94px);
+  overflow: auto;
+}
+
+.settings-members-pane__item,
+.settings-members-pane__member,
+.settings-members-pane__name {
+  display: flex;
+  align-items: center;
+}
+
+.settings-members-pane__item {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.settings-members-pane__member {
+  min-width: 0;
+  gap: 8px;
+}
+
+.settings-members-pane__avatar {
+  flex: none;
+  color: #fff;
+  background: #1677ff;
+}
+
+.settings-members-pane__avatar--teal {
+  background: #13a8a8;
+}
+
+.settings-members-pane__name {
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.settings-members-pane__name .ant-tag {
+  margin-inline-end: 0;
+}
+
+.settings-members-pane__description {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.settings-icon-button {
+  width: 28px !important;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-basic-form {
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--border-ide);
+  border-radius: 8px;
+  background: var(--bg-panel);
+}
+
+.settings-basic-form__header {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.settings-basic-form__header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+.settings-basic-form__header h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-basic-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.settings-basic-section {
+  min-width: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-ide);
+}
+
+.settings-basic-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-basic-fields {
+  display: grid;
+  gap: 0 16px;
+}
+
+.settings-basic-fields--2-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-basic-fields--3-col {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.settings-basic-section h3 {
+  margin: 0 0 14px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-basic-section .ant-upload-drag-container {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+}
+
+.settings-basic-form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.settings-basic-form .ant-form-item:last-child {
+  margin-bottom: 0;
+}
+
+.settings-upload .ant-upload-drag {
+  width: 150px;
+  height: 115px;
+}
+
+.settings-upload__preview {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.settings-upload__title {
+  margin-top: 8px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.settings-upload__hint {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 1280px) {
+  .resizable-split-pane,
+  .settings-members-pane,
+  .settings-basic-form {
+    padding: 10px;
+  }
+
+  .settings-basic-fields--2-col,
+  .settings-basic-fields--3-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-basic-field-span-2 {
+    grid-column: auto;
+  }
+}

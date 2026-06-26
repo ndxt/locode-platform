@@ -4,6 +4,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Execution Modes
 
+- Live Locode backend mode validates by `mcp__locode_menu__sync_generated_menus` tool results and
+  refreshed backend menu data. Do not run local validators for backend-synced menus.
 - Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
 - In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
 - In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
@@ -11,8 +13,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Structural Rules
 
-- Preferred menu documents are JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
-- Menu document ids must match `/^[0-9a-f]{8}$/`.
+- Live backend sync payloads are JSON objects with `menus`, optional `menuRoleGrants`, and optional `openAfterSync`.
+- Offline menu documents are JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
+- Menu document ids must match `/^(?:[0-9a-f]{12}|[0-9a-f]{8})$/`.
 - `menus` must be a non-empty array.
 - Each menu item must include `id`, `parentId`, `name`, `order`, `status`, `route`, `component`, `permission`, `icon`, `visible`, `cache`, `external`, `externalUrl`, `openMode`, and `remark`.
 - `status` must be `enabled` or `hidden`.
@@ -21,8 +24,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Internal visible leaf menus must have a non-empty `component`.
 - `status: "enabled"` must use `visible: true`; `status: "hidden"` must use `visible: false`.
 - Menu item ids must be unique and `parentId` must point to an existing parent id or `null`.
-- `menuRoleGrants.menuId` values must reference existing menu ids.
+- Offline `menuRoleGrants.menuId` values must reference existing menu ids.
+- Live backend `menuRoleGrants` entries must use `roleCodes` string arrays and must reference existing menu ids.
 
 ## Known Limits
 
-The validator checks menu JSON structure and common reference mistakes. It does not prove runtime route registration, role authorization correctness, or actual page rendering.
+The validator checks offline menu JSON structure and common reference mistakes. It does not prove runtime route registration, role authorization correctness, backend ModuleInfo persistence, or actual page rendering.

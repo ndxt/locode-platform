@@ -816,10 +816,24 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           resources: previous.resources.filter((item) => item.serviceId !== resource.serviceId),
         }));
 
+        const fileIdsToRemove = new Set<string>();
         if (resource.draftFileId) {
-          clearCompareResult(resource.draftFileId);
-          setFocusedCompareTable(resource.draftFileId, undefined);
+          fileIdsToRemove.add(resource.draftFileId);
         }
+        if (activeFileId && activeLocodeServiceId === resource.serviceId) {
+          fileIdsToRemove.add(activeFileId);
+        }
+        Object.entries(documentsByFileId).forEach(([fileId, document]) => {
+          if (document.locodeResource?.serviceId === resource.serviceId) {
+            fileIdsToRemove.add(fileId);
+          }
+        });
+        fileIdsToRemove.forEach((fileId) => {
+          removeDocument(fileId);
+        });
+        setActiveLocodeServiceId((current) =>
+          current === resource.serviceId ? undefined : current,
+        );
 
         void loadReferenceableResources();
         feedbackAccess?.notifications?.success?.(
@@ -832,12 +846,14 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       }
     },
     [
-      clearCompareResult,
+      activeFileId,
+      activeLocodeServiceId,
       commandAccess,
       confirmAction,
+      documentsByFileId,
       feedbackAccess,
       loadReferenceableResources,
-      setFocusedCompareTable,
+      removeDocument,
     ],
   );
 

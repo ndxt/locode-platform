@@ -20,6 +20,10 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     vfsInitialized: false,
     vfsInitializationFailed: false,
     fsTree: [],
+    recycleBinFiles: [],
+    recycleBinLoading: false,
+    recycleBinError: undefined,
+    recycleBinSupported: false,
     fileExplorerExpandedIds: [],
     fileExplorerFocusedId: undefined,
     setFileExplorerExpandedIds: vi.fn(),
@@ -64,12 +68,16 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     handleCreateFile: vi.fn(),
     handleCreateDirectory: vi.fn(),
     handleDeleteNode: vi.fn(),
+    handleRefreshRecycleBin: vi.fn(),
+    handleRestoreRecycleFiles: vi.fn(),
+    handleDeleteRecycleFiles: vi.fn(),
+    handleClearRecycleBin: vi.fn(),
     handleRenameNode: vi.fn(),
     handleMoveNode: vi.fn(),
     handleImportJSONFile: vi.fn(async () => undefined),
     handleExportProjectZip: vi.fn(async () => undefined),
     handleImportProjectZip: vi.fn(async () => undefined),
-  } as PreviewWorkspaceState;
+  } as unknown as PreviewWorkspaceState;
 
   const project = {
     activeProjectConfig: {
@@ -223,8 +231,10 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.database-er',
       'shenbi.plugin.admin',
+      'shenbi.plugin.app-settings',
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
+      'shenbi.plugin.test-center',
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
       'shenbi.plugin.page-canvas',
@@ -243,8 +253,10 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.shadow-docs-viewer',
       'database-er',
       'admin',
+      'app-settings',
       'dictionary',
       'permission',
+      'shenbi.plugin.test-center',
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
       'shenbi.plugin.page-canvas',
@@ -320,6 +332,22 @@ describe('preview-plugin-registry', () => {
     );
   });
 
+  it('Locode Agent 插件接收工作区变更订阅函数', () => {
+    const context = createContext('shell');
+    const subscribeWorkspaceChanges = vi.fn(() => vi.fn());
+    context.workspaceEvents = {
+      subscribeWorkspaceChanges,
+    };
+
+    const manifest = resolvePreviewPlugins(context).find(
+      (item) => item.id === 'local.claude-code-agent.locode',
+    );
+    const panel = manifest?.contributes?.auxiliaryPanels?.[0];
+    const rendered = panel?.render?.({} as any) as any;
+
+    expect(rendered?.props?.options?.subscribeWorkspaceChanges).toBe(subscribeWorkspaceChanges);
+  });
+
   it('engine.openResource 打开普通资源时使用 Preview 文件 tab 并定位文件树', async () => {
     const context = createContext('shell');
     const pageNode: FSNodeMetadata = {
@@ -386,6 +414,60 @@ describe('preview-plugin-registry', () => {
     expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
       panelId: 'permission',
     });
+  });
+
+  it('engine.openResource 在后台菜单模式下打开菜单配置单例 tab', async () => {
+    const context = createContext('shell');
+    const menuNode: FSNodeMetadata = {
+      id: 'menu-1',
+      name: '考勤菜单',
+      type: 'file',
+      fileType: 'menu',
+      parentId: null,
+      path: '/考勤管理/考勤菜单.menu.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => menuNode),
+      listTree: vi.fn(async () => [menuNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.(
+      {
+        backend: {
+          applicationId: 'app-1',
+          topUnit: 'tenant-1',
+          request: vi.fn(),
+        },
+        commands: { execute },
+      } as any,
+      {
+        fileId: menuNode.id,
+      },
+    );
+
+    expect(result).toEqual({ opened: true, fileId: menuNode.id, fileType: 'menu' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: menuNode.id });
+    expect(execute).toHaveBeenCalledWith('workbench.openView', {
+      viewId: 'permission.menu',
+      label: '菜单配置',
+      params: {
+        refreshKey: expect.any(Number),
+        sourceFileId: menuNode.id,
+      },
+    });
+    expect(execute).not.toHaveBeenCalledWith(
+      'workbench.openView',
+      expect.objectContaining({
+        instanceId: menuNode.id,
+        params: { fileId: menuNode.id },
+      }),
+    );
   });
 
   it('engine.openResource 打开流程资源时切到流程管理面板', async () => {

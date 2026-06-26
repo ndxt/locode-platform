@@ -8,9 +8,9 @@ import net.locode.platform.framework.controller.WrapUpResponseBodyReturnValueHan
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.web.servlet.WebMvcRegistrations;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.stereotype.Component;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -28,7 +28,7 @@ import java.util.List;
  * <p>
  * 注意：不再使用 @EnableWebMvc，保留 Spring Boot 的 WebMvc 自动配置
  */
-@Configuration
+@Component
 public class PlatformWebMvcConfigurer implements WebMvcConfigurer, WebMvcRegistrations {
 
     @Autowired

@@ -33,6 +33,10 @@ function readProjectIdFromSearch(search: URLSearchParams): string | null {
   return normalizeQueryValue(search.get('id')) ?? normalizeQueryValue(search.get('applicationId'));
 }
 
+function readTopUnitFromSearch(search: URLSearchParams): string | null {
+  return normalizeQueryValue(search.get('topUnit')) ?? normalizeQueryValue(search.get('unit'));
+}
+
 export function parseProjectIdFromUrl(input?: string): string | null {
   if (typeof input === 'string') {
     const value = input.trim();
@@ -65,18 +69,32 @@ export function buildCanonicalProjectUrl(
   const currentUrl = `${pathname}${currentSearch}${hash}`;
   const currentParams = new URLSearchParams(currentSearch);
   const routeId = readProjectIdFromSearch(currentParams);
+  const topUnit = readTopUnitFromSearch(currentParams);
   const hasTransientLocodeParams =
-    currentParams.has('applicationId') || currentParams.has('token') || currentParams.has('unit');
-  if (!routeId && !hasTransientLocodeParams) {
+    currentParams.has('applicationId') ||
+    currentParams.has('token') ||
+    currentParams.has('unit') ||
+    currentParams.has('topUnit') ||
+    currentParams.has('mode');
+  if (!routeId && !topUnit && !hasTransientLocodeParams) {
     return null;
   }
 
   const nextParams = new URLSearchParams();
   if (routeId) {
     nextParams.set('id', routeId);
+  } else if (topUnit) {
+    nextParams.set('topUnit', topUnit);
   }
   for (const [key, value] of currentParams.entries()) {
-    if (key === 'id' || key === 'applicationId' || key === 'token' || key === 'unit') {
+    if (
+      key === 'id' ||
+      key === 'applicationId' ||
+      key === 'token' ||
+      key === 'unit' ||
+      key === 'topUnit' ||
+      key === 'mode'
+    ) {
       continue;
     }
     nextParams.append(key, value);

@@ -1,4 +1,4 @@
-import type { ExpressionFunctionItem } from '@shenbi/expression-dialog';
+import type { ExpressionFunctionItem } from '@shenbi/expression-tools';
 
 export const flowExpressionFunctions: ExpressionFunctionItem[] = [
   {

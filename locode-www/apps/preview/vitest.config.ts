@@ -4,10 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const validationExpressionMonacoEditorId = path.resolve(
-  __dirname,
-  'src/test/validation-expression-monaco-editor.mock.tsx',
-);
 const monacoEditorMockId = path.resolve(__dirname, 'src/test/monaco-editor.mock.ts');
 const monacoWorkerMockId = path.resolve(__dirname, 'src/test/monaco-worker.mock.ts');
 
@@ -16,13 +12,7 @@ export default defineConfig({
     {
       name: 'preview-vitest-monaco-editor-mock',
       enforce: 'pre',
-      resolveId(id, importer) {
-        if (
-          id.endsWith('ValidationExpressionMonacoEditor') &&
-          importer?.includes('packages/editor-plugins/dictionary')
-        ) {
-          return validationExpressionMonacoEditorId;
-        }
+      resolveId(id) {
         if (id === 'monaco-editor') {
           return monacoEditorMockId;
         }
@@ -35,7 +25,17 @@ export default defineConfig({
     react(),
   ],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
+      react: path.resolve(__dirname, 'node_modules/react'),
+      'react/jsx-runtime': path.resolve(__dirname, 'node_modules/react/jsx-runtime.js'),
+      'react/jsx-dev-runtime': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime.js'),
+      'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+      'react-dom/client': path.resolve(__dirname, 'node_modules/react-dom/client.js'),
+      'react-i18next': path.resolve(
+        __dirname,
+        '../../packages/i18n/node_modules/react-i18next/dist/es/index.js',
+      ),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -45,9 +45,25 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/files/src/index.ts',
       ),
+      '@shenbi/editor-plugin-admin/components/AdminDatabaseView': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/components/AdminDatabaseView.tsx',
+      ),
+      '@shenbi/editor-plugin-admin/components/AdminDictionaryView': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/components/AdminDictionaryView.tsx',
+      ),
+      '@shenbi/editor-plugin-admin': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/index.ts',
+      ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-app-settings': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/app-settings/src/index.ts',
       ),
       '@shenbi/editor-plugin-gitlab-sync': path.resolve(
         __dirname,
@@ -81,9 +97,20 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/dictionary/src/index.ts',
       ),
+      '@shenbi/expression-tools': path.resolve(
+        __dirname,
+        '../../packages/expression-tools/src/index.ts',
+      ),
+      '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
+      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
+      '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-test-center': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/test-center/src/index.ts',
       ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
@@ -121,6 +148,14 @@ export default defineConfig({
         __dirname,
         '../../vendor/claude-lib/packages/web/src/index.ts',
       ),
+      '@local/claude-code-agent-locode-mcp/runtime-tools': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts',
+      ),
+      '@local/claude-code-agent-locode-mcp': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-mcp/src/index.ts',
+      ),
       '@local/claude-code-agent-locode-bridge': path.resolve(
         __dirname,
         '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
@@ -132,5 +167,10 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    server: {
+      deps: {
+        inline: ['react-i18next'],
+      },
+    },
   },
 });

@@ -2,6 +2,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_API_PREFIX?: string;
+  readonly VITE_APPLICATIONS_RUNTIME_BASE?: string;
 }
 
 interface ImportMeta {

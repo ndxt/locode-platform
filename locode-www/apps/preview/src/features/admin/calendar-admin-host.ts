@@ -2,10 +2,11 @@
  * Admin host adapter for `admin.system.calendar` (企业日历).
  *
  * Endpoints:
- *   list:    GET  /apis/sys/calendar/month/{topUnit}
- *   create:  POST /apis/sys/calendar/save
- *   update:  PUT  /apis/sys/calendar/save
- *   delete:  DELETE /apis/sys/calendar/{topUnit}/{sCurDate}
+ *   list:              GET  /apis/sys/calendar/month/{topUnit}
+ *   listCalendarMonth: GET  /apis/sys/calendar/month/{topUnit}
+ *   create:            POST /apis/sys/calendar/save
+ *   update:            PUT  /apis/sys/calendar/save
+ *   delete:            DELETE /apis/sys/calendar/{topUnit}/{sCurDate}
  */
 
 import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
@@ -24,6 +25,7 @@ import {
 
 export const LOCODE_ADMIN_CALENDAR_COMMAND_IDS = {
   list: 'locode.admin.calendar.list',
+  listCalendarMonth: 'locode.admin.calendar.listCalendarMonth',
   create: 'locode.admin.calendar.create',
   update: 'locode.admin.calendar.update',
   delete: 'locode.admin.calendar.delete',
@@ -32,7 +34,7 @@ export const LOCODE_ADMIN_CALENDAR_COMMAND_IDS = {
 function supportsCalendarAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.system.calendar' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    ['list', 'refresh', 'listCalendarMonth', 'create', 'update', 'delete'].includes(context.request.action)
   );
 }
 
@@ -41,6 +43,7 @@ function buildListQuery(input: AdminListCommandParams): Record<string, unknown> 
     topUnit: input.topUnit,
     ...(input.query.year ? { year: input.query.year } : {}),
     ...(input.query.month ? { month: input.query.month } : {}),
+    ...(input.query.sCurDate ? { sCurDate: input.query.sCurDate } : {}),
   };
 }
 
@@ -51,7 +54,7 @@ function normalizeCalendarListResult(payload: unknown): AdminListCommandResult {
 function normalizeCalendarRow(value: unknown): Record<string, unknown> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const row = value as Record<string, unknown>;
-  return { ...row, id: String(row.sCurDate ?? ''), key: String(row.sCurDate ?? '') };
+  return { ...row, id: String(row.sCurDate ?? row.workDay ?? ''), key: String(row.sCurDate ?? row.workDay ?? '') };
 }
 
 export function createLocodeCalendarAdminHostAdapter({
@@ -68,7 +71,8 @@ export function createLocodeCalendarAdminHostAdapter({
 
       switch (request.action) {
         case 'list':
-        case 'refresh': {
+        case 'refresh':
+        case 'listCalendarMonth': {
           const params = buildListParams(topUnit, request);
           if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const payload = await executeCommand(LOCODE_ADMIN_CALENDAR_COMMAND_IDS.list, buildListQuery(params));

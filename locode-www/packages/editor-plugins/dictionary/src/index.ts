@@ -1,2 +1,1 @@
-export { createDictionaryPlugin, dictionaryPlugin } from './plugin';
-export * from './types';
+export { createDictionaryPlugin } from './plugin';

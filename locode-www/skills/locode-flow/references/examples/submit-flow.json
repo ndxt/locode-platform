@@ -16,7 +16,7 @@
           "body": [
             {
               "type": "callGateway",
-              "gatewayFileId": "e7a30b91",
+              "gatewayFileId": "e7a30b91a002",
               "data": "{{ state.formData }}",
               "onSuccess": [
                 {

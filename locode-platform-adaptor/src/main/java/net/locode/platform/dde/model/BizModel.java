@@ -152,12 +152,15 @@ public class BizModel {
     }
 
     @JSONField(deserialize = false, serialize = false)
-    public Object getDataSet(String relationPath){
-        if(StringUtils.isBlank(relationPath)){
+    public Object getDataSet(String dataSetName){
+        if(StringUtils.isBlank(dataSetName)){
             return null;
         }
-        if(relationPath.startsWith(ConstantValue.DOUBLE_UNDERLINE)){
-            if(ConstantValue.LAST_ERROR_TAG.equals(relationPath)){
+        if(dataSetName.startsWith(ConstantValue.DOUBLE_UNDERLINE)){
+            if(ConstantValue.LAST_ERROR_TAG.equals(dataSetName)){
+                // __last_error：最近一次出错的响应；无错时返回 successResponse(code=RESULT_OK)。
+                // 判断节点是否出错：响应 code 既不是 RESULT_OK 也不是 HTTP_OK 即为出错
+                // （与 DataOptResult.setStepResponse 判错逻辑一致，二者均视为"无错"）。
                 if(optResult.hasErrors()) {
                     return optResult.getLastError();
                 } else {
@@ -165,16 +168,16 @@ public class BizModel {
                 }
             }
 
-            if(ConstantValue.LAST_RETURN_TAG.equals(relationPath)){
+            if(ConstantValue.LAST_RETURN_TAG.equals(dataSetName)){
                 return optResult.getLastReturn();
             }
 
-            return getStackData(relationPath);
+            return getStackData(dataSetName);
         }
 
         if(this.bizData == null) {
             return null;
         }
-        return this.bizData.get(relationPath);
+        return this.bizData.get(dataSetName);
     }
 }

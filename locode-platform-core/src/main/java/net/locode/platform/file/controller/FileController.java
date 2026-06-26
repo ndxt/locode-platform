@@ -1,5 +1,6 @@
 package net.locode.platform.file.controller;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -411,5 +412,36 @@ public class FileController extends BaseController {
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("删除文件：" + fileInfo.getFileName() + "(" + fileId + ")"));
         return ResponseData.makeSuccessResponse();
+    }
+
+    @Operation(summary = "统计文件库文件大小", description = "统计指定文件库中所有文件的数量和总大小，返回 fileCount（文件数量）和 totalSize（文件总大小，字节）")
+    @GetMapping("/stat/library/{libraryId}")
+    @WrapUpResponseBody
+    public JSONObject calcLibraryFileSize(
+            @Parameter(description = "文件库ID", required = true) @PathVariable String libraryId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(libraryId);
+        if (libraryInfo == null || Boolean.TRUE.equals(libraryInfo.getIsDeleted())) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_library_not_found"));
+        }
+        SecurityMetadata.assertTenantUser(libraryInfo.getTopUnit(), currentUser.getUserCode());
+        return fileManager.calcLibraryFileSize(libraryId);
+    }
+
+    @Operation(summary = "统计文件夹文件大小", description = "统计指定文件夹中所有文件的数量和总大小（包含子文件夹），返回 fileCount（文件数量）和 totalSize（文件总大小，字节）")
+    @GetMapping("/stat/folder/{folderId}")
+    @WrapUpResponseBody
+    public JSONObject calcFolderFileSize(
+            @Parameter(description = "文件夹ID", required = true) @PathVariable String folderId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(folderId);
+        if (folderInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
+        }
+        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(folderInfo.getLibraryId());
+        SecurityMetadata.assertTenantUser(libraryInfo.getTopUnit(), currentUser.getUserCode());
+        return fileManager.calcFolderFileSize(folderId);
     }
 }

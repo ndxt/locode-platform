@@ -85,16 +85,19 @@ function getRequestRecord(params: Record<string, unknown> | undefined): Record<s
 function buildTenantListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const applyType = firstQueryString(input.query, ['mode', 'applyType']);
   const tenantName = firstQueryString(input.query, ['tenantName', 'keyword']);
-  const q: Record<string, unknown> = {};
+  const q: Record<string, unknown> = {
+    topUnit: input.topUnit,
+    mode: applyType ?? 'O',
+  };
   if (tenantName) q['(like)tenantName_lk'] = tenantName;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   if (applyType === 'U') {
     q.applyType = 'U';
-    q.applyStates = ['A', 'R'];
+    q['applyStates[]'] = ['A', 'R'];
   } else if (applyType === 'T') {
     q.applyType = 'T';
-    q.applyStates = ['A'];
+    q['applyStates[]'] = ['A'];
   }
   return q;
 }
@@ -215,18 +218,58 @@ export function createLocodePersonalAdminHostAdapter({
           return { ok: true, data: result };
         }
 
-        case 'quitTenant':
-        case 'cancelJoinTenant':
-        case 'applyJoinTenant':
+        case 'quitTenant': {
+          const targetTopUnit = pickString(getRequestRecord(request.params), 'topUnit');
+          if (!targetTopUnit) {
+            return { ok: false, reason: '缺少要退出的租户代码。' };
+          }
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.quitTenant, {
+            topUnit: targetTopUnit,
+          });
+          return { ok: true, reason: '操作成功', data: result };
+        }
+
         case 'acceptTenant':
         case 'rejectTenant': {
+          const params = getRequestRecord(request.params);
+          const targetTopUnit = pickString(params, 'topUnit');
+          const targetUserCode = pickString(params, 'userCode') ?? userCode;
+          if (!targetTopUnit) {
+            return { ok: false, reason: '缺少待处理的租户代码。' };
+          }
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS[request.action], {
+            topUnit: targetTopUnit,
+            ...(targetUserCode ? { userCode: targetUserCode } : {}),
+          });
+          return { ok: true, reason: '操作成功', data: result };
+        }
+
+        case 'cancelJoinTenant': {
+          const params = getRequestRecord(request.params);
+          const targetTopUnit = pickString(params, 'topUnit');
+          const targetUserCode = pickString(params, 'userCode') ?? userCode;
+          if (!targetTopUnit) {
+            return { ok: false, reason: '缺少待撤销申请的租户代码。' };
+          }
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.cancelJoinTenant, {
+            topUnit: targetTopUnit,
+            ...(targetUserCode ? { userCode: targetUserCode } : {}),
+          });
+          return { ok: true, reason: '操作成功', data: result };
+        }
+
+        case 'applyJoinTenant': {
+          const params = getRequestRecord(request.params);
+          const targetTopUnit = pickString(params, 'topUnit');
+          if (!targetTopUnit) {
+            return { ok: false, reason: '缺少要申请加入的租户代码。' };
+          }
+          const payload = { ...params };
+          delete payload.userCode;
+          payload.topUnit = targetTopUnit;
           const result = await executeCommand(
-            LOCODE_ADMIN_PERSONAL_COMMAND_IDS[request.action],
-            {
-              ...getRequestRecord(request.params),
-              topUnit,
-              userCode,
-            },
+            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.applyJoinTenant,
+            payload,
           );
           return { ok: true, reason: '操作成功', data: result };
         }

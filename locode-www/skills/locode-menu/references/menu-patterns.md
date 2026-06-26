@@ -4,11 +4,19 @@ Use this reference before deciding menu hierarchy and page links.
 
 ## Default Creation Rule
 
-When the user asks for Locode business capabilities, create one application-level menu document by default unless the user explicitly says not to create menus.
+When the user asks for Locode business capabilities, create/sync visible menu entries by default unless the user explicitly says not to create menus.
+
+In live Locode backend mode:
+
+- Do not create `菜单.menu.json`.
+- Call `mcp__locode_menu__get_sync_context`, then `mcp__locode_menu__sync_generated_menus` with the generated `menus` payload.
+- Let the host write ModuleInfo, hidden menu permission APIs, and optional RolePower grants.
+
+In offline/file-only mode:
 
 - File name: `菜单.menu.json`.
 - Location: workspace root, not inside a business folder.
-- Purpose: replace the Permission Center > Menu Configuration data for generated business entries.
+- Purpose: offline fallback for generated business entries.
 - Do not create one menu file per business capability.
 
 Skip menus for built-in capabilities:
@@ -38,7 +46,7 @@ Use route paths based on business slugs:
 - Child list: `/attendance/approval`
 - Todo list: `/attendance/approval/todo`
 
-Set `component` to the target page file option value. For generated Locode JSON, use the target page document id when no existing `filePath` convention exists. If the project already uses file paths in menu config, use the file path that `queryFileOptions('page')` will expose.
+Set `component` to the target page id. In live backend sync, use the target page document id so the backend ModuleInfo `pageCode` points at the page. For generated offline JSON, also use the target page document id unless an existing offline menu file already uses a different legacy convention.
 
 ## Permission Key
 
@@ -67,6 +75,8 @@ For a one-page app, one visible root item may point directly to the page. For mu
 
 ## Document Ownership
 
-`菜单.menu.json` owns the complete generated business menu tree. When adding another generated business capability, update this file's `menus` array instead of creating `<业务>菜单.menu.json`.
+In live backend mode, ModuleInfo owns the complete generated business menu tree. When adding another generated business capability, sync the new/updated entries into backend ModuleInfo instead of creating `<业务>菜单.menu.json`.
+
+In offline mode, `菜单.menu.json` owns the complete generated business menu tree. When adding another generated business capability, update this file's `menus` array instead of creating `<业务>菜单.menu.json`.
 
 Keep `menuRoleGrants` empty unless the user explicitly asks for role authorization. Do not invent role ids.

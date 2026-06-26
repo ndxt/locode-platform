@@ -1,11 +1,12 @@
 {
   "name": "shenbi",
-  "version": "0.1.0",
+  "version": "0.1.5",
   "description": "",
   "main": "index.js",
   "scripts": {
     "test": "pnpm -r run test",
     "skills:pack": "node scripts/package-skills.mjs",
+    "skills:sync:locode": "node scripts/sync-locode-skills.mjs",
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --write .",
@@ -13,7 +14,8 @@
     "build": "pnpm -r run build",
     "type-check": "pnpm -r run type-check && pnpm lint:plugin-context-boundaries",
     "web:dev": "pnpm --filter @local/claude-code-agent-web-api --filter @shenbi/locode-shell --parallel dev",
-    "preview:web": "pnpm --filter @local/claude-code-agent-web-api --filter @shenbi/preview --filter @shenbi/applications --parallel dev",
+    "preview:web": "node scripts/preview-web.mjs",
+    "publish:cloud": "node scripts/publish-cloud.mjs",
     "reset:agent-api": "plink -batch -ssh -pw 1315.com root@192.168.128.71 \"sed -i 's#^EnvironmentFile=.*#EnvironmentFile=-/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/shenbi-api/.env.local#' /etc/systemd/system/shenbi-ai-api.service && systemctl daemon-reload && systemctl reset-failed shenbi-ai-api && systemctl restart shenbi-ai-api && for i in 1 2 3 4 5 6 7 8 9 10; do systemctl is-active --quiet shenbi-ai-api && curl -fsS http://127.0.0.1:3100/api/agent/health 2>/dev/null && exit 0; sleep 1; done; systemctl status shenbi-ai-api --no-pager; journalctl -u shenbi-ai-api -n 50 --no-pager; exit 1\"",
     "publish:agent-api": "pnpm --filter @local/claude-code-agent-web-api run build && pscp -r -pw centit.1 ./vendor/claude-lib/apps/web-api/dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/shenbi-api && pnpm reset:agent-api",
     "publish:preview": "pnpm --filter @shenbi/editor-plugin-api run build && pnpm --filter @local/claude-code-agent-locode-bridge run build && pnpm --parallel --filter @shenbi/preview --filter @local/claude-code-agent-web-api run build && pscp -r -pw centit.1 ./apps/preview/dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/shenbi && pscp -r -pw centit.1 ./vendor/claude-lib/apps/web-api/dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/shenbi-api && pnpm reset:agent-api",
@@ -23,7 +25,7 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "packageManager": "pnpm@11.3.0",
+  "packageManager": "pnpm@11.9.0",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.58.2",

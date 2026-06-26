@@ -102,6 +102,8 @@ export interface ActivityBarItemContribution extends OrderedContribution {
   modeId?: WorkbenchModeId;
   section?: ActivityBarSection;
   target?: ActivityBarTarget;
+  relatedViewIds?: string[] | undefined;
+  relatedFileTypes?: string[] | undefined;
   closeAuxiliaryOnSelect?: boolean;
   onClick?: () => void;
 }

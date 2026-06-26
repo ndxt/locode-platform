@@ -1,4 +1,5 @@
 import type {
+  ContractEnumOption,
   ContractProp,
   ContractPropCondition,
   ContractPropDependencyScope,
@@ -39,7 +40,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function readPath(source: Record<string, unknown> | undefined, path: string): ResolvedContractValue {
+function readPath(
+  source: Record<string, unknown> | undefined,
+  path: string,
+): ResolvedContractValue {
   if (!source) {
     return { exists: false, value: undefined };
   }
@@ -186,7 +190,7 @@ function evaluateCondition(
     return Boolean(resolved.value);
   }
   if (operator === 'falsy') {
-    return !Boolean(resolved.value);
+    return !resolved.value;
   }
   if (operator === 'eq') {
     return isSameValue(resolved.value, condition.value);
@@ -238,4 +242,14 @@ export function isContractPropVisible(
     return true;
   }
   return evaluateContractPropDependsOn(dependsOn, context);
+}
+
+export function isContractEnumOptionVisible(
+  option: ContractEnumOption,
+  context: ContractPropVisibilityContext = {},
+): boolean {
+  if (!option.dependsOn) {
+    return true;
+  }
+  return evaluateContractPropDependsOn(option.dependsOn, context);
 }

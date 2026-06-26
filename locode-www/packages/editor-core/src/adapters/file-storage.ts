@@ -4,10 +4,13 @@ import type { PageSchema } from '@shenbi/schema';
 // File type definitions (extensible)
 // ---------------------------------------------------------------------------
 
-export type FileType = 'page' | 'api' | 'flow' | 'db' | 'dict' | 'menu' | 'md';
+export type PageSchemaFileType = 'page' | 'mobile';
+
+export type FileType = PageSchemaFileType | 'api' | 'flow' | 'db' | 'dict' | 'menu' | 'md';
 
 export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   page: '.page.json',
+  mobile: '.mobile.json',
   api: '.api.json',
   flow: '.flow.json',
   db: '.db.json',
@@ -15,6 +18,14 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   menu: '.menu.json',
   md: '.md',
 };
+
+export const PAGE_SCHEMA_FILE_TYPES = new Set<FileType>(['page', 'mobile']);
+
+export function isPageSchemaFileType(
+  fileType: FileType | string | undefined,
+): fileType is PageSchemaFileType {
+  return fileType === 'page' || fileType === 'mobile';
+}
 
 // ---------------------------------------------------------------------------
 // Virtual file system node metadata

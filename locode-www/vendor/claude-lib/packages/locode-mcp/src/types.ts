@@ -1,0 +1,359 @@
+export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow';
+
+export interface LocodeApplicationInfo {
+  applicationId?: string;
+  appName?: string;
+  topUnit?: string;
+  tenantName?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeModuleInfo {
+  moduleId: string;
+  applicationId: string;
+  moduleName: string;
+  preModuleId?: string;
+  moduleType?: string;
+  orderInd?: number;
+  topUnit?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeArtifactRef {
+  fileId: string;
+  fileType: LocodeArtifactType;
+  name: string;
+  moduleId?: string;
+  path?: string;
+  routeUrl?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeArtifactInput {
+  fileType: LocodeArtifactType;
+  content: Record<string, unknown>;
+  fileId?: string;
+  name?: string;
+  moduleId?: string;
+  path?: string;
+}
+
+export interface LocodeArtifactValidationIssue {
+  artifactIndex: number;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface LocodeArtifactValidationResult {
+  ok: boolean;
+  issues: LocodeArtifactValidationIssue[];
+}
+
+export interface LocodeStageResult extends LocodeArtifactValidationResult {
+  stageId?: string;
+  artifacts: Array<{
+    artifactIndex: number;
+    fileType: LocodeArtifactType;
+    fileId: string;
+    name: string;
+    moduleId: string;
+    operation: 'create' | 'update';
+    path?: string;
+  }>;
+}
+
+export interface LocodeCommitResult {
+  stageId: string;
+  committed: Array<{
+    fileId: string;
+    fileType: LocodeArtifactType;
+    name: string;
+    moduleId: string;
+    operation: 'create' | 'update';
+    result: unknown;
+    published: boolean;
+    publishResult: unknown;
+  }>;
+}
+
+export type LocodeMenuOperationAction = 'create' | 'update' | 'delete' | 'move' | 'sort';
+
+export interface LocodeMenuOperation {
+  action: LocodeMenuOperationAction;
+  moduleId?: string;
+  moduleName?: string;
+  parentId?: string | null;
+  pageCode?: string;
+  orderInd?: number;
+  iconUri?: string;
+  visible?: boolean;
+  index?: number;
+  orderedModuleIds?: string[];
+}
+
+export interface LocodeMenuItem {
+  moduleId: string;
+  applicationId: string;
+  moduleName: string;
+  parentId: string | null;
+  pageCode?: string;
+  iconUri?: string;
+  orderInd: number;
+  visible: boolean;
+  raw: Record<string, unknown>;
+  children?: LocodeMenuItem[];
+}
+
+export interface LocodeMenuTreeResult {
+  application: LocodeApplicationInfo;
+  menus: LocodeMenuItem[];
+}
+
+export interface LocodeMenuOperationIssue {
+  operationIndex: number;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface LocodeMenuValidationResult {
+  ok: boolean;
+  issues: LocodeMenuOperationIssue[];
+}
+
+export interface LocodeMenuOperationPreview {
+  operationIndex: number;
+  action: LocodeMenuOperationAction;
+  moduleId?: string;
+  moduleName?: string;
+  parentId?: string | null;
+  orderInd?: number;
+  pageCode?: string;
+  cascade?: {
+    menuIds: string[];
+    pageIds: string[];
+    apiIds: string[];
+    hiddenApiIds: string[];
+  };
+}
+
+export interface LocodeMenuStageResult extends LocodeMenuValidationResult {
+  stageId?: string;
+  preview: LocodeMenuOperationPreview[];
+}
+
+export interface LocodeMenuCommitResult {
+  stageId: string;
+  committed: LocodeMenuOperationPreview[];
+}
+
+export type LocodeFileOperationAction = 'rename' | 'move' | 'copy';
+
+export interface LocodeFileOperation {
+  action: LocodeFileOperationAction;
+  nodeId?: string;
+  path?: string;
+  newName?: string;
+  targetParentId?: string | null;
+  targetParentPath?: string;
+  afterNodeId?: string | null;
+}
+
+export interface LocodeFileTreeNode {
+  id: string;
+  type: 'directory' | 'file';
+  name: string;
+  parentId: string | null;
+  path: string;
+  fileType?: LocodeArtifactType;
+  remoteId?: string;
+  children?: LocodeFileTreeNode[];
+}
+
+export interface LocodeFileTreeResult {
+  application: LocodeApplicationInfo;
+  nodes: LocodeFileTreeNode[];
+  flatNodes: LocodeFileTreeNode[];
+}
+
+export interface LocodeFileOperationIssue {
+  operationIndex: number;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface LocodeFileOperationValidationResult {
+  ok: boolean;
+  issues: LocodeFileOperationIssue[];
+}
+
+export interface LocodeFileOperationPreview {
+  operationIndex: number;
+  action: LocodeFileOperationAction;
+  nodeId: string;
+  nodeName: string;
+  targetParentId?: string | null;
+  targetParentPath?: string;
+  newName?: string;
+  createdNodeIds?: string[];
+}
+
+export interface LocodeFileOperationStageResult extends LocodeFileOperationValidationResult {
+  stageId?: string;
+  preview: LocodeFileOperationPreview[];
+}
+
+export interface LocodeFileOperationCommitResult {
+  stageId: string;
+  committed: LocodeFileOperationPreview[];
+}
+
+export interface LocodeFileSearchInput {
+  query?: string;
+  fileType?: LocodeArtifactType;
+  limit?: number;
+}
+
+export interface LocodeFileSearchResult {
+  query?: string;
+  fileType?: LocodeArtifactType;
+  total: number;
+  results: LocodeArtifactRef[];
+}
+
+export interface LocodeArtifactDiffInput {
+  artifacts: LocodeArtifactInput[];
+}
+
+export interface LocodeArtifactDiffChange {
+  path: string;
+  type: 'added' | 'removed' | 'changed';
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface LocodeArtifactDiffResult {
+  artifactIndex: number;
+  fileType: LocodeArtifactType;
+  fileId?: string;
+  name?: string;
+  path?: string;
+  operation: 'create' | 'update' | 'unknown';
+  changed: boolean;
+  changes: LocodeArtifactDiffChange[];
+}
+
+export interface LocodeDatabaseResourceSummary {
+  serviceId: string;
+  serviceName?: string;
+  dbtype?: string;
+  serviceUrl?: string;
+  serviceDesc?: string;
+  asDefault?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseTableOption {
+  tableId: string;
+  tableName: string;
+  tableLabelName?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseResourceListResult {
+  application: LocodeApplicationInfo;
+  boundResources: LocodeDatabaseResourceSummary[];
+  referenceableResources: LocodeDatabaseResourceSummary[];
+  defaultResource?: LocodeDatabaseResourceSummary;
+}
+
+export interface LocodeDatabaseReadContextInput {
+  resourceId?: string;
+  tableId?: string;
+  tableName?: string;
+  tableKey?: string;
+}
+
+export interface LocodeDatabaseReadContextResult {
+  resource: LocodeDatabaseResourceSummary;
+  context: {
+    type: 'database-er-ai-context';
+    version: 1;
+    resourceId: string;
+    resourceName?: string;
+    tables: LocodeDatabaseTableOption[];
+  };
+  tableContext?: {
+    type: 'database-er-ai-table-context';
+    version: 1;
+    tableId: string;
+    tableName: string;
+    tableLabelName?: string;
+    columns: Record<string, unknown>[];
+    rawTable: Record<string, unknown>;
+  };
+  issues: string[];
+}
+
+export interface LocodeDatabaseReadTableDataInput {
+  tableId: string;
+  pageNo?: number;
+  pageSize?: number;
+}
+
+export interface LocodeDatabaseReadTableDataResult {
+  tableId: string;
+  rows: Record<string, unknown>[];
+  pageNo: number;
+  pageSize: number;
+  total?: number;
+}
+
+export interface LocodeGatewayRunInput {
+  fileId: string;
+  method?: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+
+export interface LocodeGatewayRunResult {
+  fileId: string;
+  method: string;
+  status: number;
+  data: unknown;
+  duration: number;
+  error?: unknown;
+}
+
+export interface LocodeFlowListInstancesInput {
+  [key: string]: unknown;
+}
+
+export interface LocodeFlowListInstancesResult {
+  rows: Record<string, unknown>[];
+  total: number;
+  pageNo?: number;
+  pageSize?: number;
+}
+
+export interface LocodeFlowGetInstanceGraphInput {
+  flowInstId: string;
+}
+
+export interface LocodeFlowGetInstanceGraphResult {
+  flowInstId: string;
+  instance?: unknown;
+  graph: unknown;
+  nodes?: unknown;
+}
+
+export interface LocodeFlowListLogsInput {
+  kind?: 'logs' | 'warnings' | 'node' | 'user';
+  flowInstId?: string;
+  nodeInstId?: string;
+  userCode?: string;
+}
+
+export interface LocodeFlowListLogsResult {
+  kind: 'logs' | 'warnings' | 'node' | 'user';
+  logs: Record<string, unknown>[];
+}

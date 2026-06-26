@@ -8,7 +8,7 @@ export interface PageDraftSplitPayload {
 
 export function splitPageSchemaForDraft(schema: PageSchema): PageDraftSplitPayload {
   const normalizedSchema = normalizeLocodePageSchema(schema);
-  const { state, params, methods, lifecycle } = normalizedSchema;
+  const { state, params, methods, lifecycle, tests } = normalizedSchema;
   const pageDefinition = { ...normalizedSchema } as Record<string, unknown>;
   delete pageDefinition.id;
   delete pageDefinition.name;
@@ -16,6 +16,7 @@ export function splitPageSchemaForDraft(schema: PageSchema): PageDraftSplitPaylo
   delete pageDefinition.params;
   delete pageDefinition.methods;
   delete pageDefinition.lifecycle;
+  delete pageDefinition.tests;
 
   return {
     pageDefinition,
@@ -24,6 +25,7 @@ export function splitPageSchemaForDraft(schema: PageSchema): PageDraftSplitPaylo
       ...(params !== undefined ? { params } : {}),
       ...(methods !== undefined ? { methods } : {}),
       ...(lifecycle !== undefined ? { lifecycle } : {}),
+      ...(tests !== undefined ? { tests } : {}),
     },
   };
 }

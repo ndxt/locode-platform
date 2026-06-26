@@ -40,6 +40,9 @@ export interface UsePreviewPersistenceOptions {
 }
 
 export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {
+  const shellSessionKey = options.activeProjectId
+    ? `${SHELL_SESSION_PERSISTENCE_KEY}:${options.activeProjectId}`
+    : SHELL_SESSION_PERSISTENCE_KEY;
   useWorkspacePersistence({
     ...options,
     renderModeValues: ['direct', 'iframe'] as const,
@@ -47,7 +50,7 @@ export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {
       namespace: PREVIEW_PERSISTENCE_NAMESPACE,
       activeScenarioKey: ACTIVE_SCENARIO_PERSISTENCE_KEY,
       renderModeKey: RENDER_MODE_PERSISTENCE_KEY,
-      shellSessionKey: SHELL_SESSION_PERSISTENCE_KEY,
+      shellSessionKey,
     },
     createEmptySchema: createEmptyShellSchema,
   });

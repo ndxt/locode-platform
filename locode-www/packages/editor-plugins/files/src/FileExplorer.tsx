@@ -10,7 +10,6 @@ import {
   FolderPlus,
   RefreshCw,
   ChevronsDownUp,
-  FileDown,
   Trash2,
   Pencil,
   Save,
@@ -18,22 +17,44 @@ import {
   Workflow,
   BookOpen,
   FilePlus,
-  FileUp,
+  FolderInput,
+  Copy,
   Plug,
+  CloudCog,
+  CloudDownload,
+  CloudUpload,
+  GitMerge,
   Filter,
   Check,
   ArrowUp,
   ArrowDown,
   Loader2,
+  RotateCcw,
+  Smartphone,
 } from 'lucide-react';
-import type { FSTreeNode, FileType } from '@shenbi/editor-core';
-import { FloatingTooltip, TooltipButton } from '@shenbi/editor-ui';
+import type {
+  FSTreeNode,
+  FileType,
+  RecycleFileMetadata,
+  RecycleFileTarget,
+  SharedFileTreeInspectionResult,
+  SharedFileTreeSyncMode,
+} from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
+import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
+
+export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
 
 export interface FileExplorerProps {
   tree: FSTreeNode[];
   activeFileId: string | undefined;
+  readOnly?: boolean | undefined;
+  visibleFileTypes?: readonly FileType[] | undefined;
+  emptyText?: string | undefined;
+  renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
+  fileOpenTrigger?: FileExplorerOpenTrigger | undefined;
+  recycleBin?: FileExplorerRecycleBinProps | undefined;
   dirtyFileIds?: Set<string> | undefined;
   savingFileIds?: Set<string> | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
@@ -44,19 +65,160 @@ export interface FileExplorerProps {
   initialFocusedId?: string | undefined;
   onExpandedIdsChange?: ((expandedIds: string[]) => void) | undefined;
   onFocusedIdChange?: ((focusedId: string | undefined) => void) | undefined;
+  onSelectFile?: ((fileId: string) => void) | undefined;
   onOpenFile: (fileId: string) => void;
   onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
-  onDeleteNode: (nodeId: string) => void;
+  onDeleteNode: (nodeId: string) => void | Promise<void>;
   onRenameNode: (nodeId: string, newName: string) => void;
   onRefresh: () => void;
-  onExportProject?: (() => void | Promise<void>) | undefined;
-  onImportProject?:
-    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
+  onMoveNode?:
+    | ((
+        nodeId: string,
+        newParentId: string | null,
+        afterNodeId: string | null,
+      ) => void | Promise<void>)
     | undefined;
-  onMoveNode?: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
+  onCopyNode?:
+    | ((nodeId: string, targetParentId: string | null) => void | Promise<void>)
+    | undefined;
+  sharedFileTreeInspection?: SharedFileTreeInspectionResult | undefined;
+  sharedFileTreeInspectionLoading?: boolean | undefined;
+  sharedFileTreeInspectionError?: string | undefined;
+  onInspectSharedFileTree?: (() => Promise<SharedFileTreeInspectionResult | undefined>) | undefined;
+  onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
+}
+
+export interface FileExplorerRecycleBinProps {
+  files: RecycleFileMetadata[];
+  loading?: boolean | undefined;
+  error?: string | undefined;
+  onRefresh?: (() => void | Promise<void>) | undefined;
+  onRestore?: ((targets: RecycleFileTarget[]) => void | Promise<void>) | undefined;
+  onDelete?: ((targets: RecycleFileTarget[]) => void | Promise<void>) | undefined;
+  onClear?: (() => void | Promise<void>) | undefined;
+}
+
+type ExplorerNodeKind = 'normal' | 'recycle-root' | 'recycle-file' | 'recycle-status';
+type RecycleStatusKind = 'loading' | 'empty' | 'error';
+
+interface ExplorerTreeNode extends FSTreeNode {
+  explorerKind?: ExplorerNodeKind | undefined;
+  recycleTarget?: RecycleFileTarget | undefined;
+  recycleStatus?: RecycleStatusKind | undefined;
+  children?: ExplorerTreeNode[] | undefined;
+}
+
+type SelectionKind = 'normal' | 'recycle';
+
+const RECYCLE_ROOT_ID = '__locode_recycle_bin__';
+const RECYCLE_STATUS_PREFIX = `${RECYCLE_ROOT_ID}:status:`;
+
+function getExplorerNodeKind(node: ExplorerTreeNode | null | undefined): ExplorerNodeKind {
+  return node?.explorerKind ?? 'normal';
+}
+
+function isRecycleNode(node: ExplorerTreeNode | null | undefined): boolean {
+  return getExplorerNodeKind(node) !== 'normal';
+}
+
+function isSelectableNodeKind(kind: ExplorerNodeKind): boolean {
+  return kind === 'normal' || kind === 'recycle-file';
+}
+
+function getSelectionKind(node: ExplorerTreeNode): SelectionKind | undefined {
+  const kind = getExplorerNodeKind(node);
+  if (kind === 'normal') {
+    return 'normal';
+  }
+  if (kind === 'recycle-file') {
+    return 'recycle';
+  }
+  return undefined;
+}
+
+function getRecycleNodeId(file: RecycleFileTarget): string {
+  return `${RECYCLE_ROOT_ID}:${file.fileType}:${encodeURIComponent(file.id)}`;
+}
+
+function RecycleBinIcon({
+  size = 18,
+  className,
+  style,
+}: {
+  size?: number | string;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M7.9 3.9h8.2l1.15 2.7H6.75L7.9 3.9Z"
+        fill="#dbeafe"
+        stroke="#2563eb"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.55 7.15h10.9l-.95 12.35c-.05.72-.65 1.27-1.37 1.27H8.87c-.72 0-1.32-.55-1.37-1.27L6.55 7.15Z"
+        fill="#bfdbfe"
+        stroke="#1d4ed8"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path d="M8.2 7.2h7.6l-.68 11.55H8.88L8.2 7.2Z" fill="#eff6ff" opacity="0.72" />
+      <path
+        d="m10.22 10.9 1.02-1.78 1.05 1.78"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11.23 9.12c1.2-.18 2.38.42 2.96 1.48"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+      />
+      <path
+        d="m15.24 13.15 1.04 1.77h-2.04"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.28 14.92c-.72.97-1.98 1.38-3.13 1.04"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9.62 14.92H7.58l1.04-1.77"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.58 14.92a3.17 3.17 0 0 1 .44-3.11"
+        stroke="#16a34a"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 type DropZone = 'before' | 'after' | 'inside';
@@ -73,7 +235,22 @@ interface CreatingState {
   fileType?: FileType | undefined;
 }
 
-type FileExplorerFilterType = 'all' | 'page' | 'api' | 'md';
+interface DirectoryActionState {
+  mode: 'move' | 'copy';
+  nodeIds: string[];
+  requestedCount: number;
+  sourceName: string;
+  selectedParentId: string | null;
+}
+
+interface DirectoryPickerOption {
+  id: string | null;
+  name: string;
+  depth: number;
+}
+
+type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'md';
+type FileExplorerSortBy = 'name' | 'type' | 'updatedAt';
 
 // ─── File type definitions ───────────────────────────────────────────────────
 
@@ -89,6 +266,13 @@ const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
 
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'page', labelZh: '页面', labelEn: 'Page', icon: FileCode, iconColor: 'text-primary' },
+  {
+    fileType: 'mobile',
+    labelZh: '手机',
+    labelEn: 'Mobile',
+    icon: Smartphone,
+    iconColor: 'text-indigo-400',
+  },
   { fileType: 'api', labelZh: 'API', labelEn: 'API', icon: Plug, iconColor: 'text-green-400' },
   {
     fileType: 'flow',
@@ -121,22 +305,25 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'api', 'md'].includes(option.fileType),
+  ['page', 'mobile', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
-  api: 2,
-  flow: 3,
-  db: 4,
-  dict: 5,
-  md: 6,
+  mobile: 2,
+  api: 3,
+  flow: 4,
+  db: 5,
+  dict: 6,
+  md: 7,
 };
 
 function getFileIcon(fileType?: FileType): React.ElementType {
   switch (fileType) {
     case 'page':
       return FileCode;
+    case 'mobile':
+      return Smartphone;
     case 'api':
       return Plug;
     case 'flow':
@@ -157,6 +344,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'mobile':
+      return '#818cf8';
     case 'api':
       return '#4ade80';
     case 'flow':
@@ -177,6 +366,8 @@ function getFileTypeColor(fileType: FileType): string {
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'mobile':
+      return '#818cf8';
     case 'api':
       return '#4ade80';
     case 'flow':
@@ -192,24 +383,48 @@ function getFileTypeColor(fileType: FileType): string {
   }
 }
 
-function filterHiddenExplorerNodes(nodes: FSTreeNode[]): FSTreeNode[] {
+function filterHiddenExplorerNodes(
+  nodes: FSTreeNode[],
+  visibleFileTypes?: ReadonlySet<FileType> | undefined,
+): FSTreeNode[] {
   return nodes.flatMap((node) => {
     if (node.type === 'directory') {
       const rawChildren = node.children ?? [];
-      const visibleChildren = filterHiddenExplorerNodes(rawChildren);
-      return [
-        {
-          ...node,
-          ...(node.children ? { children: visibleChildren } : {}),
-        },
-      ];
+      const visibleChildren = filterHiddenExplorerNodes(rawChildren, visibleFileTypes);
+      if (visibleFileTypes && visibleChildren.length === 0) {
+        return [];
+      }
+      return [{ ...node, ...(node.children ? { children: visibleChildren } : {}) }];
     }
 
     if (node.fileType && HIDDEN_EXPLORER_FILE_TYPES.has(node.fileType)) {
       return [];
     }
+    if (visibleFileTypes && (!node.fileType || !visibleFileTypes.has(node.fileType))) {
+      return [];
+    }
 
     return [node];
+  });
+}
+
+function sortRecycleFiles(
+  files: RecycleFileMetadata[],
+  sortBy: FileExplorerSortBy,
+  sortOrder: 'asc' | 'desc',
+): RecycleFileMetadata[] {
+  return [...files].sort((a, b) => {
+    let cmp = 0;
+    if (sortBy === 'name') {
+      cmp = a.name.localeCompare(b.name);
+    } else if (sortBy === 'type') {
+      cmp = (FILE_TYPE_ORDER[a.fileType] ?? 99) - (FILE_TYPE_ORDER[b.fileType] ?? 99);
+      if (cmp === 0) cmp = a.name.localeCompare(b.name);
+    } else {
+      cmp = (a.updatedAt ?? 0) - (b.updatedAt ?? 0);
+      if (cmp === 0) cmp = a.name.localeCompare(b.name);
+    }
+    return sortOrder === 'asc' ? cmp : -cmp;
   });
 }
 
@@ -218,16 +433,19 @@ function MenuItemBtn({
   children,
   onClick,
   danger,
+  disabled,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   danger?: boolean;
+  disabled?: boolean | undefined;
 }) {
   const [hover, setHover] = useState(false);
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
@@ -238,13 +456,16 @@ function MenuItemBtn({
         padding: '5px 12px',
         fontSize: 12,
         border: 'none',
-        cursor: 'pointer',
+        cursor: disabled ? 'default' : 'pointer',
         textAlign: 'left',
-        color: hover
-          ? 'var(--color-text-primary)'
-          : danger
-            ? 'var(--color-danger)'
-            : 'var(--color-text-secondary)',
+        opacity: disabled ? 0.5 : 1,
+        color: disabled
+          ? 'var(--color-text-secondary)'
+          : hover
+            ? 'var(--color-text-primary)'
+            : danger
+              ? 'var(--color-danger)'
+              : 'var(--color-text-secondary)',
         background: hover ? 'var(--color-hover-bg)' : 'transparent',
         transition: 'background 0.1s, color 0.1s',
         whiteSpace: 'nowrap',
@@ -330,6 +551,7 @@ function FilterSortDropdown({
   setSortBy,
   sortOrder,
   setSortOrder,
+  visibleFileTypes,
   onClose,
   t,
 }: {
@@ -341,6 +563,7 @@ function FilterSortDropdown({
   setSortBy: (sb: 'name' | 'type' | 'updatedAt') => void;
   sortOrder: 'asc' | 'desc';
   setSortOrder: (so: 'asc' | 'desc') => void;
+  visibleFileTypes?: ReadonlySet<FileExplorerFilterType> | undefined;
   onClose: () => void;
   t: (key: string, _def: string) => string;
 }) {
@@ -399,36 +622,54 @@ function FilterSortDropdown({
         </span>
         <span>{t('filter.all', '全部')}</span>
       </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('page');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'page' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.page', '页面')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('api');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'api' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.api', '接口')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('md');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'md' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.md', '文档')}</span>
-      </MenuItemBtn>
+      {(!visibleFileTypes || visibleFileTypes.has('page')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('page');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'page' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.page', '页面')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('mobile')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('mobile');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'mobile' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.mobile', '手机')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('api')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('api');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'api' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.api', '接口')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('md')) && (
+        <MenuItemBtn
+          onClick={() => {
+            setFilterType('md');
+          }}
+        >
+          <span style={{ width: 14 }}>
+            {filterType === 'md' && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t('filter.md', '文档')}</span>
+        </MenuItemBtn>
+      )}
       <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
 
       <div
@@ -496,6 +737,226 @@ function FilterSortDropdown({
         </span>
         <span>{t('sort.changeAsc', '降序排列')}</span>
       </MenuItemBtn>
+    </div>
+  );
+}
+
+function SharedFileTreeSyncDropdown({
+  top,
+  left,
+  syncing,
+  inspection,
+  inspectionLoading,
+  inspectionError,
+  onSelect,
+  onClose,
+  onMouseEnter,
+  onMouseLeave,
+  t,
+}: {
+  top: number;
+  left: number;
+  syncing: boolean;
+  inspection?: SharedFileTreeInspectionResult | undefined;
+  inspectionLoading?: boolean | undefined;
+  inspectionError?: string | undefined;
+  onSelect: (mode: SharedFileTreeSyncMode) => void;
+  onClose: () => void;
+  onMouseEnter?: React.MouseEventHandler<HTMLDivElement> | undefined;
+  onMouseLeave?: React.MouseEventHandler<HTMLDivElement> | undefined;
+  t: (key: string, _def: string, values?: Record<string, string | number>) => string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const raf = requestAnimationFrame(() => {
+      document.addEventListener('mousedown', handleClick);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('mousedown', handleClick);
+    };
+  }, [onClose]);
+
+  const items: Array<{
+    mode: SharedFileTreeSyncMode;
+    icon: React.ElementType;
+    label: string;
+  }> = [
+    {
+      mode: 'merge',
+      icon: GitMerge,
+      label: t('sync.merge', '合并同步'),
+    },
+    {
+      mode: 'pullManifest',
+      icon: CloudDownload,
+      label: t('sync.pullManifest', '从 Manifest 同步'),
+    },
+    {
+      mode: 'pushLocal',
+      icon: CloudUpload,
+      label: t('sync.pushLocal', '同步到 Manifest'),
+    },
+  ];
+  const diffRows = inspection
+    ? [
+        {
+          key: 'localOnly',
+          label: t('sync.diffLocalOnly', 'VFS 独有'),
+          count: inspection.localOnly.length,
+          items: inspection.localOnly,
+        },
+        {
+          key: 'manifestOnly',
+          label: t('sync.diffManifestOnly', 'Manifest 独有'),
+          count: inspection.manifestOnly.length,
+          items: inspection.manifestOnly,
+        },
+        {
+          key: 'metadataDifferent',
+          label: t('sync.diffMetadataDifferent', '元数据不同'),
+          count: inspection.metadataDifferent.length,
+          items: inspection.metadataDifferent,
+        },
+        {
+          key: 'skippedLocal',
+          label: t('sync.diffSkippedLocal', '跳过本地草稿'),
+          count: inspection.skippedLocal.length,
+          items: inspection.skippedLocal,
+        },
+        {
+          key: 'tombstones',
+          label: t('sync.diffTombstones', '删除记录'),
+          count: inspection.tombstones.length,
+          items: inspection.tombstones,
+        },
+      ]
+    : [];
+  const totalDiffCount = diffRows.reduce((sum, row) => sum + row.count, 0);
+  const previewNames = (items: SharedFileTreeInspectionResult['localOnly']) =>
+    items
+      .slice(0, 2)
+      .map((item) => item.name)
+      .join('、');
+
+  return (
+    <div
+      ref={ref}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      style={{
+        position: 'fixed',
+        zIndex: 50,
+        minWidth: 260,
+        borderRadius: 5,
+        border: '1px solid var(--color-border-ide)',
+        background: 'var(--color-bg-panel)',
+        padding: '6px 0',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
+        top,
+        left,
+      }}
+    >
+      <div
+        style={{
+          padding: '6px 10px 8px',
+          borderBottom: '1px solid var(--color-border-ide)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            fontSize: 12,
+            fontWeight: 600,
+            color: 'var(--color-text-primary)',
+          }}
+        >
+          <span>{t('sync.diffTitle', 'VFS / Manifest 差异')}</span>
+          {inspectionLoading ? (
+            <Loader2 size={12} className="animate-spin" />
+          ) : inspection ? (
+            <span style={{ color: 'var(--color-text-secondary)', fontWeight: 400 }}>
+              {t('sync.diffTotal', '共 {{count}} 项', { count: totalDiffCount })}
+            </span>
+          ) : null}
+        </div>
+        {inspectionError ? (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-danger)' }}>
+            {t('sync.diffLoadFailed', '差异加载失败')}: {inspectionError}
+          </div>
+        ) : inspectionLoading && !inspection ? (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            {t('sync.diffLoading', '正在读取差异...')}
+          </div>
+        ) : inspection ? (
+          totalDiffCount === 0 ? (
+            <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              {t('sync.diffClean', '两边暂未发现差异')}
+            </div>
+          ) : (
+            <div style={{ marginTop: 6, display: 'grid', gap: 4 }}>
+              {diffRows
+                .filter((row) => row.count > 0)
+                .map((row) => (
+                  <div
+                    key={row.key}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '88px 32px minmax(0, 1fr)',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      color: 'var(--color-text-secondary)',
+                    }}
+                  >
+                    <span>{row.label}</span>
+                    <span style={{ color: 'var(--color-text-primary)', fontWeight: 600 }}>
+                      {row.count}
+                    </span>
+                    <span
+                      title={row.items.map((item) => item.detail ?? item.name).join('\n')}
+                      style={{
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {previewNames(row.items)}
+                      {row.count > 2 ? ` +${row.count - 2}` : ''}
+                    </span>
+                  </div>
+                ))}
+            </div>
+          )
+        ) : (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            {t('sync.diffUnavailable', '移动到按钮上时读取差异')}
+          </div>
+        )}
+      </div>
+      {items.map((item) => (
+        <MenuItemBtn
+          key={item.mode}
+          disabled={syncing}
+          onClick={() => {
+            onSelect(item.mode);
+            onClose();
+          }}
+        >
+          <item.icon size={14} style={{ color: 'var(--color-text-secondary)' }} />
+          <span>{item.label}</span>
+        </MenuItemBtn>
+      ))}
     </div>
   );
 }
@@ -581,31 +1042,36 @@ function InlineCreateInput({
 // ─── Tree node item ───────────────────────────────────────────────────────────
 
 interface TreeNodeItemProps {
-  node: FSTreeNode;
+  node: ExplorerTreeNode;
   depth: number;
   activeFileId: string | undefined;
   focusedId: string | undefined;
   dirtyFileIds: Set<string> | undefined;
   savingFileIds: Set<string> | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
+  renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
   expandedIds: Set<string>;
   selectedIds: Set<string>;
   renamingId: string | undefined;
   creating: CreatingState | null;
+  fileOpenTrigger: FileExplorerOpenTrigger;
   onToggleExpand: (id: string) => void;
   onOpenFile: (fileId: string) => void;
   onStartRename: (id: string) => void;
   onCommitRename: (id: string, newName: string) => void;
   onCancelRename: () => void;
-  onContextMenu: (event: React.MouseEvent, node: FSTreeNode) => void;
+  onContextMenu: (event: React.MouseEvent, node: ExplorerTreeNode) => void;
   onCommitCreate: (name: string) => void;
   onCancelCreate: () => void;
-  onClickNode: (event: React.MouseEvent, node: FSTreeNode) => boolean;
+  onClickNode: (event: React.MouseEvent, node: ExplorerTreeNode) => boolean;
   dragState: DragState | null;
+  readOnly?: boolean | undefined;
   onDragStart?: ((e: React.DragEvent, nodeId: string) => void) | undefined;
-  onDragOver?: ((e: React.DragEvent, node: FSTreeNode, isExpanded: boolean) => void) | undefined;
+  onDragOver?:
+    | ((e: React.DragEvent, node: ExplorerTreeNode, isExpanded: boolean) => void)
+    | undefined;
   onDragLeave?: ((e: React.DragEvent) => void) | undefined;
-  onDrop?: ((e: React.DragEvent, node: FSTreeNode, isExpanded: boolean) => void) | undefined;
+  onDrop?: ((e: React.DragEvent, node: ExplorerTreeNode, isExpanded: boolean) => void) | undefined;
   onDragEnd?: ((e: React.DragEvent) => void) | undefined;
 }
 
@@ -617,10 +1083,12 @@ function TreeNodeItem({
   dirtyFileIds,
   savingFileIds,
   problemCountByFileId,
+  renderNodeMeta,
   expandedIds,
   selectedIds,
   renamingId,
   creating,
+  fileOpenTrigger,
   onToggleExpand,
   onOpenFile,
   onStartRename,
@@ -631,6 +1099,7 @@ function TreeNodeItem({
   onCancelCreate,
   onClickNode,
   dragState,
+  readOnly,
   onDragStart,
   onDragOver,
   onDragLeave,
@@ -638,15 +1107,20 @@ function TreeNodeItem({
   onDragEnd,
 }: TreeNodeItemProps) {
   const { t } = useTranslation('pluginFiles');
+  const explorerKind = getExplorerNodeKind(node);
+  const isRecycleRoot = explorerKind === 'recycle-root';
+  const isRecycleFile = explorerKind === 'recycle-file';
+  const isRecycleStatus = explorerKind === 'recycle-status';
   const isDir = node.type === 'directory';
   const isExpanded = expandedIds.has(node.id);
-  const isActive = node.id === activeFileId;
+  const isActive = !isRecycleNode(node) && node.id === activeFileId;
   const isFocused = node.id === focusedId;
   const isSelected = selectedIds.has(node.id);
-  const isDirty = !isDir && dirtyFileIds?.has(node.id);
-  const isSaving = !isDir && savingFileIds?.has(node.id);
-  const problemCount = !isDir ? (problemCountByFileId?.[node.id] ?? 0) : 0;
+  const isDirty = !isRecycleNode(node) && !isDir && dirtyFileIds?.has(node.id);
+  const isSaving = !isRecycleNode(node) && !isDir && savingFileIds?.has(node.id);
+  const problemCount = !isRecycleNode(node) && !isDir ? (problemCountByFileId?.[node.id] ?? 0) : 0;
   const hasProblems = problemCount > 0;
+  const nodeMeta = !isDir && !isRecycleNode(node) ? renderNodeMeta?.(node) : null;
   const isRenaming = renamingId === node.id;
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -673,19 +1147,26 @@ function TreeNodeItem({
   }, [isRenaming, node.name]);
 
   const handleClick = (event: React.MouseEvent) => {
+    if (isRecycleStatus) {
+      return;
+    }
     const shouldOpenOrToggle = onClickNode(event, node);
     if (!shouldOpenOrToggle) {
       return;
     }
     if (isDir) {
       onToggleExpand(node.id);
-    } else {
+    } else if (!isRecycleFile && fileOpenTrigger === 'singleClick') {
       onOpenFile(node.id);
     }
   };
 
   const handleDoubleClick = () => {
-    if (!isRenaming) onStartRename(node.id);
+    if (!isDir && !isRecycleFile && fileOpenTrigger === 'doubleClick') {
+      onOpenFile(node.id);
+      return;
+    }
+    if (!readOnly && !isRenaming && !isRecycleNode(node)) onStartRename(node.id);
   };
 
   const commitOrCancel = () => {
@@ -708,7 +1189,17 @@ function TreeNodeItem({
     }
   };
 
-  const Icon = isDir ? (isExpanded ? FolderOpen : Folder) : getFileIcon(node.fileType);
+  const Icon: React.ElementType | null = isRecycleRoot
+    ? RecycleBinIcon
+    : isRecycleStatus
+      ? node.recycleStatus === 'loading'
+        ? Loader2
+        : null
+      : isDir
+        ? isExpanded
+          ? FolderOpen
+          : Folder
+        : getFileIcon(node.fileType);
   const Chevron = isDir ? (isExpanded ? ChevronDown : ChevronRight) : null;
 
   const isDragSource = dragState?.dragNodeId === node.id;
@@ -729,32 +1220,45 @@ function TreeNodeItem({
 
   const textColor = hasProblems
     ? '#ef4444'
-    : isActive
-      ? 'var(--text-primary)'
-      : isDirty
+    : isRecycleStatus
+      ? 'var(--text-secondary)'
+      : isRecycleRoot
         ? 'var(--text-primary)'
-        : 'var(--text-secondary)';
+        : isActive
+          ? 'var(--text-primary)'
+          : isDirty
+            ? 'var(--text-primary)'
+            : 'var(--text-secondary)';
 
   return (
     <>
       <div
         ref={rowRef}
-        className="relative flex cursor-pointer select-none items-center"
+        className={`relative flex select-none items-center ${isRecycleStatus ? 'cursor-default' : 'cursor-pointer'}`}
         style={{
           height: 22,
           fontSize: 13,
           paddingLeft: depth * 16 + 4,
           background: rowBgColor,
           color: textColor,
-          opacity: isDragSource ? 0.4 : 1,
+          opacity: isRecycleStatus ? 0.65 : isDragSource ? 0.4 : 1,
           outline: isFocused && !isActive ? '1px solid var(--color-primary-bg)' : 'none',
           outlineOffset: -1,
           transition: 'background 0.1s',
         }}
-        draggable={!isRenaming && !!onDragStart}
+        draggable={!readOnly && !isRenaming && !!onDragStart && !isRecycleNode(node)}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
-        onContextMenu={(e) => onContextMenu(e, node)}
+        onContextMenu={(e) => {
+          if (readOnly) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          if (!readOnly && !isRecycleStatus) {
+            onContextMenu(e, node);
+          }
+        }}
         data-selected={isSelected ? 'true' : undefined}
         data-node-id={node.id}
         onMouseEnter={() => setRowHover(true)}
@@ -822,18 +1326,25 @@ function TreeNodeItem({
           <span className="w-[16px] shrink-0" />
         )}
 
-        <Icon
-          size={16}
-          style={{
-            marginRight: 6,
-            flexShrink: 0,
-            color: isDir
-              ? isExpanded
-                ? '#dcb67a'
-                : '#e8c17a'
-              : getFileIconColorValue(node.fileType, isActive),
-          }}
-        />
+        {Icon ? (
+          <Icon
+            size={isRecycleRoot ? 18 : 16}
+            className={
+              isRecycleStatus && node.recycleStatus === 'loading' ? 'animate-spin' : undefined
+            }
+            style={{
+              marginRight: 6,
+              flexShrink: 0,
+              color: isRecycleRoot
+                ? undefined
+                : isDir
+                  ? isExpanded
+                    ? '#dcb67a'
+                    : '#e8c17a'
+                  : getFileIconColorValue(node.fileType, isActive),
+            }}
+          />
+        ) : null}
 
         {/* Name / rename input */}
         {isRenaming ? (
@@ -855,8 +1366,8 @@ function TreeNodeItem({
             onBlur={() => commitOrCancel()}
           />
         ) : (
-          <span className="flex flex-1 items-center truncate gap-1.5" title={node.name}>
-            <span className={`truncate ${isDirty ? 'italic' : ''}`}>{node.name}</span>
+          <span className="flex min-w-0 flex-1 items-center truncate gap-1.5" title={node.name}>
+            <span className={`min-w-0 truncate ${isDirty ? 'italic' : ''}`}>{node.name}</span>
             {hasProblems ? (
               <span
                 className="inline-flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500"
@@ -879,11 +1390,12 @@ function TreeNodeItem({
                 title="未保存"
               />
             ) : null}
+            {nodeMeta ? <span className="shrink-0">{nodeMeta}</span> : null}
           </span>
         )}
 
         {/* Hover action buttons */}
-        {!isRenaming && isDir && rowHover && (
+        {!readOnly && !isRenaming && isDir && !isRecycleRoot && rowHover && (
           <span className="ml-auto flex items-center gap-0.5 px-1">
             <FloatingTooltip label="新建文件">
               {(triggerProps) => (
@@ -924,10 +1436,12 @@ function TreeNodeItem({
               dirtyFileIds={dirtyFileIds}
               savingFileIds={savingFileIds}
               problemCountByFileId={problemCountByFileId}
+              renderNodeMeta={renderNodeMeta}
               expandedIds={expandedIds}
               selectedIds={selectedIds}
               renamingId={renamingId}
               creating={creating}
+              fileOpenTrigger={fileOpenTrigger}
               onToggleExpand={onToggleExpand}
               onOpenFile={onOpenFile}
               onStartRename={onStartRename}
@@ -938,6 +1452,7 @@ function TreeNodeItem({
               onCancelCreate={onCancelCreate}
               onClickNode={onClickNode}
               dragState={dragState}
+              readOnly={readOnly}
               onDragStart={onDragStart}
               onDragOver={onDragOver}
               onDragLeave={onDragLeave}
@@ -966,9 +1481,171 @@ interface ContextMenuState {
   open: boolean;
   x: number;
   y: number;
-  node: FSTreeNode | null;
+  node: ExplorerTreeNode | null;
   targetParentId: string | null;
   selectedNodeIds: string[];
+  recycleContext?: 'root' | 'items' | undefined;
+  selectedRecycleTargets?: RecycleFileTarget[] | undefined;
+}
+
+function DirectoryPickerDialog({
+  mode,
+  sourceName,
+  options,
+  selectedParentId,
+  onSelect,
+  onConfirm,
+  onCancel,
+}: {
+  mode: 'move' | 'copy';
+  sourceName: string;
+  options: DirectoryPickerOption[];
+  selectedParentId: string | null;
+  onSelect: (parentId: string | null) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation('pluginFiles');
+  const title = mode === 'move' ? t('dialog.moveTitle') : t('dialog.copyTitle');
+  return (
+    <div
+      role="presentation"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 90,
+        background: 'rgba(15,23,42,0.28)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onCancel();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        style={{
+          width: 360,
+          maxWidth: 'calc(100vw - 32px)',
+          maxHeight: 'calc(100vh - 72px)',
+          borderRadius: 6,
+          border: '1px solid var(--color-border-ide)',
+          background: 'var(--color-bg-panel)',
+          boxShadow: '0 18px 48px rgba(15,23,42,0.28)',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <div
+          style={{
+            padding: '12px 14px 8px',
+            borderBottom: '1px solid var(--color-border-ide)',
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+            {title}
+          </div>
+          <div
+            title={sourceName}
+            style={{
+              marginTop: 4,
+              fontSize: 12,
+              color: 'var(--color-text-secondary)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {sourceName}
+          </div>
+        </div>
+        <div style={{ padding: 8, overflow: 'auto' }}>
+          {options.map((option) => {
+            const selected = option.id === selectedParentId;
+            return (
+              <button
+                key={option.id ?? '__root__'}
+                type="button"
+                onClick={() => onSelect(option.id)}
+                style={{
+                  width: '100%',
+                  minHeight: 28,
+                  padding: `4px 8px 4px ${8 + option.depth * 16}px`,
+                  border: 0,
+                  borderRadius: 4,
+                  background: selected ? 'var(--color-hover-bg)' : 'transparent',
+                  color: selected ? 'var(--color-primary)' : 'var(--color-text-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 12,
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                }}
+              >
+                <Folder size={14} style={{ flex: '0 0 auto' }} />
+                <span
+                  style={{
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {option.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div
+          style={{
+            padding: 10,
+            borderTop: '1px solid var(--color-border-ide)',
+            display: 'flex',
+            justifyContent: 'flex-end',
+            gap: 8,
+          }}
+        >
+          <button
+            type="button"
+            onClick={onCancel}
+            style={{
+              height: 28,
+              padding: '0 12px',
+              borderRadius: 4,
+              border: '1px solid var(--color-border-ide)',
+              background: 'var(--color-bg-panel)',
+              color: 'var(--color-text-primary)',
+              fontSize: 12,
+            }}
+          >
+            {t('dialog.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            style={{
+              height: 28,
+              padding: '0 12px',
+              borderRadius: 4,
+              border: '1px solid var(--color-primary)',
+              background: 'var(--color-primary)',
+              color: '#fff',
+              fontSize: 12,
+            }}
+          >
+            {t('dialog.confirm')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ─── Toolbar icon button ──────────────────────────────────────────────────────
@@ -977,12 +1654,20 @@ function ToolbarBtn({
   icon: Icon,
   title,
   onClick,
+  onFocus,
+  onBlur,
+  onMouseEnter,
+  onMouseLeave,
   disabled,
   isActive,
 }: {
   icon: React.ElementType;
   title: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onFocus?: React.FocusEventHandler<HTMLButtonElement> | undefined;
+  onBlur?: React.FocusEventHandler<HTMLButtonElement> | undefined;
+  onMouseEnter?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onMouseLeave?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   disabled?: boolean | undefined;
   isActive?: boolean | undefined;
 }) {
@@ -992,8 +1677,16 @@ function ToolbarBtn({
       label={title}
       onClick={onClick}
       disabled={disabled}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onMouseEnter={(event) => {
+        setHover(true);
+        onMouseEnter?.(event);
+      }}
+      onMouseLeave={(event) => {
+        setHover(false);
+        onMouseLeave?.(event);
+      }}
       className={`
         flex h-[22px] w-[22px] items-center justify-center rounded border-0 transition-all
         ${isActive && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-primary)]' : ''}
@@ -1014,7 +1707,13 @@ function ContextMenuPanel({
   closeContextMenu,
   startCreating,
   startRename,
+  openDirectoryAction,
+  canMoveNode,
+  canCopyNode,
   handleDeleteNodes,
+  handleRestoreRecycleNodes,
+  handleRefreshRecycleBin,
+  handleClearRecycleBin,
 }: {
   contextMenu: ContextMenuState;
   closeContextMenu: () => void;
@@ -1024,7 +1723,13 @@ function ContextMenuPanel({
     fileType?: FileType | undefined,
   ) => void;
   startRename: (id: string) => void;
-  handleDeleteNodes: (ids: string[]) => void;
+  openDirectoryAction: (mode: 'move' | 'copy', nodeIds: string[]) => void;
+  canMoveNode: boolean;
+  canCopyNode: boolean;
+  handleDeleteNodes: (ids: string[]) => void | Promise<void>;
+  handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
+  handleRefreshRecycleBin: () => void;
+  handleClearRecycleBin: () => void;
 }) {
   const { t } = useTranslation('pluginFiles');
   const [submenuOpen, setSubmenuOpen] = useState(false);
@@ -1065,6 +1770,67 @@ function ContextMenuPanel({
     padding: '4px 0',
     boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
   };
+
+  if (contextMenu.recycleContext === 'root') {
+    return (
+      <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+        <MenuItemBtn
+          onClick={() => {
+            closeContextMenu();
+            handleRefreshRecycleBin();
+          }}
+        >
+          <RefreshCw size={14} style={{ color: 'var(--color-text-secondary)' }} />
+          <span>{t('recycleBin.refresh')}</span>
+        </MenuItemBtn>
+        <MenuItemBtn
+          danger
+          onClick={() => {
+            closeContextMenu();
+            handleClearRecycleBin();
+          }}
+        >
+          <Trash2 size={14} />
+          <span>{t('recycleBin.clear')}</span>
+        </MenuItemBtn>
+      </div>
+    );
+  }
+
+  if (contextMenu.recycleContext === 'items') {
+    const targets = contextMenu.selectedRecycleTargets ?? [];
+    return (
+      <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+        <MenuItemBtn
+          onClick={() => {
+            closeContextMenu();
+            handleRestoreRecycleNodes(targets);
+          }}
+        >
+          <RotateCcw size={14} style={{ color: 'var(--color-text-secondary)' }} />
+          <span>
+            {targets.length > 1
+              ? t('recycleBin.restoreMultiple', { count: targets.length })
+              : t('recycleBin.restore')}
+          </span>
+        </MenuItemBtn>
+        <MenuItemBtn
+          danger
+          onClick={() => {
+            closeContextMenu();
+            void handleDeleteNodes(contextMenu.selectedNodeIds);
+          }}
+        >
+          <Trash2 size={14} />
+          <span>
+            {targets.length > 1
+              ? t('recycleBin.deleteMultiple', { count: targets.length })
+              : t('recycleBin.delete')}
+          </span>
+        </MenuItemBtn>
+      </div>
+    );
+  }
 
   return (
     <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
@@ -1117,6 +1883,36 @@ function ContextMenuPanel({
               <span>{t('menu.rename')}</span>
             </MenuItemBtn>
           )}
+          {canMoveNode && (
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                openDirectoryAction('move', contextMenu.selectedNodeIds);
+              }}
+            >
+              <FolderInput size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>
+                {contextMenu.selectedNodeIds.length > 1
+                  ? t('menu.moveMultiple', { count: contextMenu.selectedNodeIds.length })
+                  : t('menu.moveTo')}
+              </span>
+            </MenuItemBtn>
+          )}
+          {canCopyNode && (
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                openDirectoryAction('copy', contextMenu.selectedNodeIds);
+              }}
+            >
+              <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>
+                {contextMenu.selectedNodeIds.length > 1
+                  ? t('menu.copyMultiple', { count: contextMenu.selectedNodeIds.length })
+                  : t('menu.copyTo')}
+              </span>
+            </MenuItemBtn>
+          )}
           <MenuItemBtn
             danger
             onClick={() => {
@@ -1142,6 +1938,12 @@ function ContextMenuPanel({
 export function FileExplorer({
   tree,
   activeFileId,
+  readOnly = false,
+  visibleFileTypes,
+  emptyText,
+  renderNodeMeta,
+  fileOpenTrigger = 'singleClick',
+  recycleBin,
   dirtyFileIds,
   savingFileIds,
   problemCountByFileId,
@@ -1151,15 +1953,20 @@ export function FileExplorer({
   initialFocusedId,
   onExpandedIdsChange,
   onFocusedIdChange,
+  onSelectFile,
   onOpenFile,
   onCreateFile,
   onCreateDirectory,
   onDeleteNode,
   onRenameNode,
   onRefresh,
-  onExportProject,
-  onImportProject,
   onMoveNode,
+  onCopyNode,
+  sharedFileTreeInspection,
+  sharedFileTreeInspectionLoading,
+  sharedFileTreeInspectionError,
+  onInspectSharedFileTree,
+  onSyncSharedFileTree,
   confirmDelete,
   dialogPortal,
 }: FileExplorerProps) {
@@ -1180,12 +1987,12 @@ export function FileExplorer({
     targetParentId: null,
     selectedNodeIds: [],
   });
+  const [directoryAction, setDirectoryAction] = useState<DirectoryActionState | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   const autoExpandTimerRef = useRef<number | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const newFileBtnRef = useRef<HTMLButtonElement>(null);
-  const projectZipInputRef = useRef<HTMLInputElement>(null);
   const [toolbarHover, setToolbarHover] = useState(false);
 
   // New-file type dropdown (from toolbar + button)
@@ -1199,11 +2006,43 @@ export function FileExplorer({
     top: number;
     left: number;
   } | null>(null);
+  const [syncDropdownOpen, setSyncDropdownOpen] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const [syncingSharedFileTree, setSyncingSharedFileTree] = useState(false);
+  const syncDropdownCloseTimerRef = useRef<number | undefined>(undefined);
+  const syncInspectionPromiseRef = useRef<Promise<
+    SharedFileTreeInspectionResult | undefined
+  > | null>(null);
 
   const [filterType, setFilterType] = useState<FileExplorerFilterType>('all');
-  const [sortBy, setSortBy] = useState<'name' | 'type' | 'updatedAt'>('type');
+  const [sortBy, setSortBy] = useState<FileExplorerSortBy>('type');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const visibleTree = useMemo(() => filterHiddenExplorerNodes(tree), [tree]);
+  const visibleFileTypeSet = useMemo(
+    () => (visibleFileTypes?.length ? new Set<FileType>(visibleFileTypes) : undefined),
+    [visibleFileTypes],
+  );
+  const visibleFilterTypeSet = useMemo(() => {
+    if (!visibleFileTypes?.length) return undefined;
+    const filterTypes: FileExplorerFilterType[] = [];
+    for (const fileType of visibleFileTypes) {
+      if (fileType === 'page' || fileType === 'mobile' || fileType === 'api' || fileType === 'md') {
+        filterTypes.push(fileType);
+      }
+    }
+    return new Set<FileExplorerFilterType>(filterTypes);
+  }, [visibleFileTypes]);
+  const visibleTree = useMemo(
+    () => filterHiddenExplorerNodes(tree, visibleFileTypeSet),
+    [tree, visibleFileTypeSet],
+  );
+
+  useEffect(() => {
+    if (filterType !== 'all' && visibleFilterTypeSet && !visibleFilterTypeSet.has(filterType)) {
+      setFilterType('all');
+    }
+  }, [filterType, visibleFilterTypeSet]);
 
   const processedTree = useMemo(() => {
     const sortNodes = (nodes: FSTreeNode[]): FSTreeNode[] => {
@@ -1247,10 +2086,71 @@ export function FileExplorer({
     return filterNodes(visibleTree);
   }, [visibleTree, filterType, sortBy, sortOrder]);
 
+  const recycleRootNode = useMemo<ExplorerTreeNode | null>(() => {
+    if (!recycleBin) {
+      return null;
+    }
+    let children: ExplorerTreeNode[];
+    if (recycleBin.loading) {
+      children = [
+        {
+          id: `${RECYCLE_STATUS_PREFIX}loading`,
+          name: t('recycleBin.loading'),
+          type: 'file',
+          path: '/__recycle_bin__/loading',
+          fileType: 'md',
+          explorerKind: 'recycle-status',
+          recycleStatus: 'loading',
+        },
+      ];
+    } else if (recycleBin.error) {
+      children = [
+        {
+          id: `${RECYCLE_STATUS_PREFIX}error`,
+          name: recycleBin.error,
+          type: 'file',
+          path: '/__recycle_bin__/error',
+          fileType: 'md',
+          explorerKind: 'recycle-status',
+          recycleStatus: 'error',
+        },
+      ];
+    } else if (recycleBin.files.length === 0) {
+      children = [];
+    } else {
+      children = sortRecycleFiles(recycleBin.files, sortBy, sortOrder).map((file) => ({
+        id: getRecycleNodeId(file),
+        name: file.name,
+        type: 'file',
+        fileType: file.fileType,
+        path: file.path ?? `/__recycle_bin__/${file.fileType}/${file.id}`,
+        ...(file.updatedAt !== undefined ? { updatedAt: file.updatedAt } : {}),
+        explorerKind: 'recycle-file',
+        recycleTarget: {
+          id: file.id,
+          fileType: file.fileType,
+        },
+      }));
+    }
+    return {
+      id: RECYCLE_ROOT_ID,
+      name: t('recycleBin.title'),
+      type: 'directory',
+      path: '/__recycle_bin__',
+      explorerKind: 'recycle-root',
+      children,
+    };
+  }, [recycleBin, sortBy, sortOrder, t]);
+
+  const displayTree = useMemo<ExplorerTreeNode[]>(() => {
+    const normalNodes = processedTree as ExplorerTreeNode[];
+    return recycleRootNode ? [...normalNodes, recycleRootNode] : normalNodes;
+  }, [processedTree, recycleRootNode]);
+
   // ── Flatten visible nodes for keyboard nav ──
   const flatVisibleNodes = useMemo(() => {
-    const result: FSTreeNode[] = [];
-    const walk = (nodes: FSTreeNode[]) => {
+    const result: ExplorerTreeNode[] = [];
+    const walk = (nodes: ExplorerTreeNode[]) => {
       for (const n of nodes) {
         result.push(n);
         if (n.type === 'directory' && expandedIds.has(n.id) && n.children) {
@@ -1258,13 +2158,13 @@ export function FileExplorer({
         }
       }
     };
-    walk(processedTree);
+    walk(displayTree);
     return result;
-  }, [processedTree, expandedIds]);
+  }, [displayTree, expandedIds]);
 
   const orderedNodeIds = useMemo(() => {
     const result: string[] = [];
-    const walk = (nodes: FSTreeNode[]) => {
+    const walk = (nodes: ExplorerTreeNode[]) => {
       for (const node of nodes) {
         result.push(node.id);
         if (node.children) {
@@ -1272,23 +2172,110 @@ export function FileExplorer({
         }
       }
     };
-    walk(processedTree);
+    walk(displayTree);
     return result;
-  }, [processedTree]);
+  }, [displayTree]);
 
   const availableNodeIds = useMemo(() => new Set(orderedNodeIds), [orderedNodeIds]);
 
   const parentLookup = useMemo(() => {
     const map = new Map<string, string | null>();
-    const walk = (nodes: FSTreeNode[], parentId: string | null) => {
+    const walk = (nodes: ExplorerTreeNode[], parentId: string | null) => {
       for (const n of nodes) {
         map.set(n.id, parentId);
         if (n.children) walk(n.children, n.id);
       }
     };
+    walk(displayTree, null);
+    return map;
+  }, [displayTree]);
+
+  const nodeLookup = useMemo(() => {
+    const map = new Map<string, ExplorerTreeNode>();
+    const walk = (nodes: ExplorerTreeNode[]) => {
+      for (const node of nodes) {
+        map.set(node.id, node);
+        if (node.children) {
+          walk(node.children);
+        }
+      }
+    };
+    walk(displayTree);
+    return map;
+  }, [displayTree]);
+
+  const rawParentLookup = useMemo(() => {
+    const map = new Map<string, string | null>();
+    const walk = (nodes: FSTreeNode[], parentId: string | null) => {
+      for (const node of nodes) {
+        map.set(node.id, parentId);
+        if (node.children) {
+          walk(node.children, node.id);
+        }
+      }
+    };
     walk(visibleTree, null);
     return map;
   }, [visibleTree]);
+
+  const directoryPickerOptions = useMemo<DirectoryPickerOption[]>(() => {
+    if (!directoryAction) {
+      return [];
+    }
+    const sourceIds = new Set(directoryAction.nodeIds);
+    const options: DirectoryPickerOption[] = [
+      { id: null, name: t('dialog.rootDirectory'), depth: 0 },
+    ];
+    const isSourceOrDescendant = (candidateId: string): boolean => {
+      if (sourceIds.has(candidateId)) {
+        return true;
+      }
+      let cursor = rawParentLookup.get(candidateId) ?? null;
+      while (cursor) {
+        if (sourceIds.has(cursor)) {
+          return true;
+        }
+        cursor = rawParentLookup.get(cursor) ?? null;
+      }
+      return false;
+    };
+    const walk = (nodes: FSTreeNode[], depth: number) => {
+      for (const node of nodes) {
+        if (node.type !== 'directory') {
+          continue;
+        }
+        if (!isSourceOrDescendant(node.id)) {
+          options.push({ id: node.id, name: node.name, depth });
+        }
+        if (node.children) {
+          walk(node.children, depth + 1);
+        }
+      }
+    };
+    walk(visibleTree, 1);
+    return options;
+  }, [directoryAction, rawParentLookup, t, visibleTree]);
+
+  const selectionKindByNodeId = useMemo(() => {
+    const map = new Map<string, SelectionKind>();
+    for (const [id, node] of nodeLookup) {
+      const kind = getSelectionKind(node);
+      if (kind) {
+        map.set(id, kind);
+      }
+    }
+    return map;
+  }, [nodeLookup]);
+
+  const recycleTargetByNodeId = useMemo(() => {
+    const map = new Map<string, RecycleFileTarget>();
+    for (const [id, node] of nodeLookup) {
+      if (node.recycleTarget) {
+        map.set(id, node.recycleTarget);
+      }
+    }
+    return map;
+  }, [nodeLookup]);
 
   useEffect(() => {
     setExpandedIds(new Set(initialExpandedIds ?? []));
@@ -1352,25 +2339,48 @@ export function FileExplorer({
   const collapseAll = useCallback(() => setExpandedIds(new Set()), []);
 
   const handleNodeClick = useCallback(
-    (event: React.MouseEvent, node: FSTreeNode): boolean => {
+    (event: React.MouseEvent, node: ExplorerTreeNode): boolean => {
+      const explorerKind = getExplorerNodeKind(node);
+      if (explorerKind === 'recycle-status') {
+        return false;
+      }
+      const selectionKind = getSelectionKind(node);
       setFocusedId(node.id);
-      if (event.shiftKey) {
+      if (!selectionKind) {
+        setSelectedIds(new Set());
+        setSelectionAnchorId(undefined);
+        return true;
+      }
+      if (!readOnly && event.shiftKey) {
         const anchorId = selectionAnchorId ?? focusedId ?? node.id;
-        const anchorIndex = flatVisibleNodes.findIndex((item) => item.id === anchorId);
+        const anchorKind = selectionKindByNodeId.get(anchorId);
+        const anchorIndex =
+          anchorKind === selectionKind
+            ? flatVisibleNodes.findIndex((item) => item.id === anchorId)
+            : -1;
         const nodeIndex = flatVisibleNodes.findIndex((item) => item.id === node.id);
         if (anchorIndex >= 0 && nodeIndex >= 0) {
           const [start, end] =
             anchorIndex < nodeIndex ? [anchorIndex, nodeIndex] : [nodeIndex, anchorIndex];
-          setSelectedIds(new Set(flatVisibleNodes.slice(start, end + 1).map((item) => item.id)));
+          setSelectedIds(
+            new Set(
+              flatVisibleNodes
+                .slice(start, end + 1)
+                .filter((item) => getSelectionKind(item) === selectionKind)
+                .map((item) => item.id),
+            ),
+          );
         } else {
           setSelectedIds(new Set([node.id]));
           setSelectionAnchorId(node.id);
         }
         return false;
       }
-      if (event.ctrlKey || event.metaKey) {
+      if (!readOnly && (event.ctrlKey || event.metaKey)) {
         setSelectedIds((prev) => {
-          const next = new Set(prev);
+          const next = new Set(
+            [...prev].filter((id) => selectionKindByNodeId.get(id) === selectionKind),
+          );
           if (next.has(node.id)) {
             next.delete(node.id);
           } else {
@@ -1383,18 +2393,69 @@ export function FileExplorer({
       }
       setSelectedIds(new Set([node.id]));
       setSelectionAnchorId(node.id);
-      return true;
+      if (explorerKind === 'normal' && node.type !== 'directory') {
+        onSelectFile?.(node.id);
+      }
+      return explorerKind === 'normal';
     },
-    [flatVisibleNodes, focusedId, selectionAnchorId],
+    [flatVisibleNodes, focusedId, onSelectFile, readOnly, selectionAnchorId, selectionKindByNodeId],
   );
 
   const handleContextMenu = useCallback(
-    (event: React.MouseEvent, node: FSTreeNode) => {
+    (event: React.MouseEvent, node: ExplorerTreeNode) => {
       event.preventDefault();
       event.stopPropagation();
+      if (readOnly) {
+        return;
+      }
+      const explorerKind = getExplorerNodeKind(node);
+      if (explorerKind === 'recycle-status') {
+        return;
+      }
+      if (explorerKind === 'recycle-root') {
+        setSelectedIds(new Set());
+        setSelectionAnchorId(undefined);
+        setFocusedId(node.id);
+        setContextMenu({
+          open: true,
+          x: event.clientX,
+          y: event.clientY,
+          node,
+          targetParentId: null,
+          selectedNodeIds: [],
+          recycleContext: 'root',
+        });
+        return;
+      }
+      if (explorerKind === 'recycle-file') {
+        const nextSelectedNodeIds = selectedIds.has(node.id)
+          ? [...selectedIds].filter((id) => recycleTargetByNodeId.has(id))
+          : [node.id];
+        const selectedRecycleTargets = nextSelectedNodeIds
+          .map((id) => recycleTargetByNodeId.get(id))
+          .filter((target): target is RecycleFileTarget => Boolean(target));
+        if (!selectedIds.has(node.id)) {
+          setSelectedIds(new Set([node.id]));
+          setSelectionAnchorId(node.id);
+        }
+        setFocusedId(node.id);
+        setContextMenu({
+          open: true,
+          x: event.clientX,
+          y: event.clientY,
+          node,
+          targetParentId: null,
+          selectedNodeIds: nextSelectedNodeIds,
+          recycleContext: 'items',
+          selectedRecycleTargets,
+        });
+        return;
+      }
       const targetParentId =
         node.type === 'directory' ? node.id : (parentLookup.get(node.id) ?? null);
-      const nextSelectedNodeIds = selectedIds.has(node.id) ? [...selectedIds] : [node.id];
+      const nextSelectedNodeIds = selectedIds.has(node.id)
+        ? [...selectedIds].filter((id) => selectionKindByNodeId.get(id) === 'normal')
+        : [node.id];
       if (!selectedIds.has(node.id)) {
         setSelectedIds(new Set([node.id]));
         setSelectionAnchorId(node.id);
@@ -1409,69 +2470,38 @@ export function FileExplorer({
         selectedNodeIds: nextSelectedNodeIds,
       });
     },
-    [parentLookup, selectedIds],
+    [parentLookup, readOnly, recycleTargetByNodeId, selectedIds, selectionKindByNodeId],
   );
 
-  const handleRootContextMenu = useCallback((event: React.MouseEvent) => {
+  const handleRootContextMenu = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (readOnly) {
+        return;
+      }
+      setSelectedIds(new Set());
+      setSelectionAnchorId(undefined);
+      setContextMenu({
+        open: true,
+        x: event.clientX,
+        y: event.clientY,
+        node: null,
+        targetParentId: null,
+        selectedNodeIds: [],
+      });
+    },
+    [readOnly],
+  );
+  const suppressContextMenu = useCallback((event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    setSelectedIds(new Set());
-    setSelectionAnchorId(undefined);
-    setContextMenu({
-      open: true,
-      x: event.clientX,
-      y: event.clientY,
-      node: null,
-      targetParentId: null,
-      selectedNodeIds: [],
-    });
   }, []);
 
   const closeContextMenu = useCallback(
     () => setContextMenu((prev) => ({ ...prev, open: false })),
     [],
   );
-
-  // Close context menu on outside click. File type dropdown manages its own outside-click
-  // handling so the opening toolbar click is not immediately treated as a close signal.
-  useEffect(() => {
-    if (!contextMenu.open) return;
-    const handleClick = () => {
-      closeContextMenu();
-    };
-    window.addEventListener('click', handleClick);
-    return () => window.removeEventListener('click', handleClick);
-  }, [closeContextMenu, contextMenu.open]);
-
-  const startCreating = useCallback(
-    (parentId: string | null, type: 'file' | 'directory', fileType?: FileType | undefined) => {
-      setCreating({ parentId, type, ...(fileType !== undefined ? { fileType } : {}) });
-      if (parentId) {
-        setExpandedIds((prev) => {
-          if (prev.has(parentId)) return prev;
-          const next = new Set(prev);
-          next.add(parentId);
-          return next;
-        });
-      }
-    },
-    [],
-  );
-
-  const commitCreate = useCallback(
-    (name: string) => {
-      if (!creating) return;
-      if (creating.type === 'directory') {
-        onCreateDirectory(creating.parentId, name);
-      } else {
-        onCreateFile(creating.parentId, name, creating.fileType ?? 'page');
-      }
-      setCreating(null);
-    },
-    [creating, onCreateDirectory, onCreateFile],
-  );
-
-  const cancelCreate = useCallback(() => setCreating(null), []);
 
   const pruneNestedNodeIds = useCallback(
     (nodeIds: string[]): string[] => {
@@ -1490,8 +2520,8 @@ export function FileExplorer({
     [parentLookup],
   );
 
-  const handleDeleteNodes = useCallback(
-    async (nodeIds: string[]) => {
+  const getOrderedNormalNodeIds = useCallback(
+    (nodeIds: string[]): string[] => {
       const requested = new Set(nodeIds);
       const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
       for (const id of nodeIds) {
@@ -1499,8 +2529,199 @@ export function FileExplorer({
           orderedIds.push(id);
         }
       }
-      const targetNodeIds = pruneNestedNodeIds(orderedIds);
+      return pruneNestedNodeIds(orderedIds).filter((id) => {
+        const node = nodeLookup.get(id);
+        return Boolean(node) && getExplorerNodeKind(node) === 'normal';
+      });
+    },
+    [availableNodeIds, nodeLookup, orderedNodeIds, pruneNestedNodeIds],
+  );
+
+  const openDirectoryAction = useCallback(
+    (mode: 'move' | 'copy', nodeIds: string[]) => {
+      const actionNodeIds = getOrderedNormalNodeIds(nodeIds);
+      if (actionNodeIds.length === 0) {
+        return;
+      }
+      const firstNodeId = actionNodeIds[0];
+      if (!firstNodeId) {
+        return;
+      }
+      const parentIds = new Set(actionNodeIds.map((id) => rawParentLookup.get(id) ?? null));
+      const firstNode = nodeLookup.get(firstNodeId);
+      const sourceName =
+        actionNodeIds.length > 1
+          ? mode === 'move'
+            ? t('menu.moveMultiple', { count: actionNodeIds.length })
+            : t('menu.copyMultiple', { count: actionNodeIds.length })
+          : (firstNode?.name ?? '');
+      setDirectoryAction({
+        mode,
+        nodeIds: actionNodeIds,
+        requestedCount: nodeIds.length,
+        sourceName,
+        selectedParentId:
+          parentIds.size === 1 ? (parentIds.values().next().value as string | null) : null,
+      });
+    },
+    [getOrderedNormalNodeIds, nodeLookup, rawParentLookup, t],
+  );
+
+  const confirmDirectoryAction = useCallback(async () => {
+    if (!directoryAction) {
+      return;
+    }
+    let didMutate = false;
+    try {
+      if (directoryAction.mode === 'move') {
+        for (const nodeId of directoryAction.nodeIds) {
+          const currentParentId = rawParentLookup.get(nodeId) ?? null;
+          if (directoryAction.selectedParentId === currentParentId) {
+            continue;
+          }
+          await onMoveNode?.(nodeId, directoryAction.selectedParentId, null);
+          didMutate = true;
+        }
+      } else {
+        for (const nodeId of directoryAction.nodeIds) {
+          await onCopyNode?.(nodeId, directoryAction.selectedParentId);
+          didMutate = true;
+        }
+      }
+      if (didMutate && directoryAction.requestedCount > 1) {
+        await onRefresh();
+      }
+      setDirectoryAction(null);
+    } catch {
+      if (didMutate && directoryAction.requestedCount > 1) {
+        await onRefresh();
+      }
+    }
+  }, [directoryAction, onCopyNode, onMoveNode, onRefresh, rawParentLookup]);
+
+  // Close context menu on outside click. File type dropdown manages its own outside-click
+  // handling so the opening toolbar click is not immediately treated as a close signal.
+  useEffect(() => {
+    if (!contextMenu.open) return;
+    const handleClick = () => {
+      closeContextMenu();
+    };
+    window.addEventListener('click', handleClick);
+    return () => window.removeEventListener('click', handleClick);
+  }, [closeContextMenu, contextMenu.open]);
+
+  const startCreating = useCallback(
+    (parentId: string | null, type: 'file' | 'directory', fileType?: FileType | undefined) => {
+      if (readOnly) return;
+      setCreating({ parentId, type, ...(fileType !== undefined ? { fileType } : {}) });
+      if (parentId) {
+        setExpandedIds((prev) => {
+          if (prev.has(parentId)) return prev;
+          const next = new Set(prev);
+          next.add(parentId);
+          return next;
+        });
+      }
+    },
+    [readOnly],
+  );
+
+  const commitCreate = useCallback(
+    (name: string) => {
+      if (!creating) return;
+      if (readOnly) {
+        setCreating(null);
+        return;
+      }
+      if (creating.type === 'directory') {
+        onCreateDirectory(creating.parentId, name);
+      } else {
+        onCreateFile(creating.parentId, name, creating.fileType ?? 'page');
+      }
+      setCreating(null);
+    },
+    [creating, onCreateDirectory, onCreateFile, readOnly],
+  );
+
+  const cancelCreate = useCallback(() => setCreating(null), []);
+
+  const handleRestoreRecycleNodes = useCallback(
+    (targets: RecycleFileTarget[]) => {
+      if (targets.length === 0) {
+        return;
+      }
+      const targetIds = new Set(targets.map((target) => getRecycleNodeId(target)));
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of targetIds) {
+          next.delete(id);
+        }
+        return next;
+      });
+      setSelectionAnchorId((prev) => (prev && targetIds.has(prev) ? undefined : prev));
+      void recycleBin?.onRestore?.(targets);
+    },
+    [recycleBin],
+  );
+
+  const handleRefreshRecycleBin = useCallback(() => {
+    void recycleBin?.onRefresh?.();
+  }, [recycleBin]);
+
+  const handleClearRecycleBin = useCallback(async () => {
+    if (!recycleBin) {
+      return;
+    }
+    const message = t('recycleBin.confirmClear');
+    const ok = await (confirmDelete?.(message) ?? window.confirm(message));
+    if (!ok) {
+      return;
+    }
+    setSelectedIds(new Set());
+    setSelectionAnchorId(undefined);
+    void recycleBin.onClear?.();
+  }, [confirmDelete, recycleBin, t]);
+
+  const handleDeleteNodes = useCallback(
+    async (nodeIds: string[]) => {
+      if (readOnly) {
+        return;
+      }
+      const requested = new Set(nodeIds);
+      const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
+      for (const id of nodeIds) {
+        if (!orderedIds.includes(id) && availableNodeIds.has(id)) {
+          orderedIds.push(id);
+        }
+      }
+      const targetNodeIds = pruneNestedNodeIds(orderedIds).filter((id) =>
+        isSelectableNodeKind(getExplorerNodeKind(nodeLookup.get(id))),
+      );
       if (targetNodeIds.length === 0) {
+        return;
+      }
+      const recycleTargets = targetNodeIds
+        .map((id) => recycleTargetByNodeId.get(id))
+        .filter((target): target is RecycleFileTarget => Boolean(target));
+      if (recycleTargets.length > 0) {
+        const message =
+          recycleTargets.length > 1
+            ? t('recycleBin.confirmDeleteMultiple', { count: recycleTargets.length })
+            : t('recycleBin.confirmDelete');
+        const ok = await (confirmDelete?.(message) ?? window.confirm(message));
+        if (!ok) {
+          return;
+        }
+        const recycleNodeIds = new Set(targetNodeIds.filter((id) => recycleTargetByNodeId.has(id)));
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of recycleNodeIds) {
+            next.delete(id);
+          }
+          return next;
+        });
+        setSelectionAnchorId((prev) => (prev && recycleNodeIds.has(prev) ? undefined : prev));
+        void recycleBin?.onDelete?.(recycleTargets);
         return;
       }
       const message =
@@ -1519,20 +2740,51 @@ export function FileExplorer({
         return next;
       });
       setSelectionAnchorId((prev) => (prev && targetNodeIds.includes(prev) ? undefined : prev));
-      for (const nodeId of targetNodeIds) {
-        onDeleteNode(nodeId);
+      let didDelete = false;
+      try {
+        for (const nodeId of targetNodeIds) {
+          await onDeleteNode(nodeId);
+          didDelete = true;
+        }
+      } catch {
+        // Host callbacks already surface the operation failure.
+      } finally {
+        if (didDelete && orderedIds.length > 1) {
+          await onRefresh();
+        }
       }
     },
-    [availableNodeIds, confirmDelete, onDeleteNode, orderedNodeIds, pruneNestedNodeIds, t],
+    [
+      availableNodeIds,
+      confirmDelete,
+      readOnly,
+      onDeleteNode,
+      onRefresh,
+      nodeLookup,
+      orderedNodeIds,
+      pruneNestedNodeIds,
+      recycleBin,
+      recycleTargetByNodeId,
+      t,
+    ],
   );
 
-  const startRename = useCallback((id: string) => setRenamingId(id), []);
+  const startRename = useCallback(
+    (id: string) => {
+      if (!readOnly) setRenamingId(id);
+    },
+    [readOnly],
+  );
   const commitRename = useCallback(
     (id: string, newName: string) => {
+      if (readOnly) {
+        setRenamingId(undefined);
+        return;
+      }
       onRenameNode(id, newName);
       setRenamingId(undefined);
     },
-    [onRenameNode],
+    [onRenameNode, readOnly],
   );
   const cancelRename = useCallback(() => setRenamingId(undefined), []);
 
@@ -1584,17 +2836,22 @@ export function FileExplorer({
         case 'Enter': {
           e.preventDefault();
           if (!currentNode) break;
+          const explorerKind = getExplorerNodeKind(currentNode);
+          if (explorerKind === 'recycle-status') break;
           if (currentNode.type === 'directory') toggleExpand(currentNode.id);
-          else onOpenFile(currentNode.id);
+          else if (explorerKind === 'normal' && fileOpenTrigger !== 'manual')
+            onOpenFile(currentNode.id);
           break;
         }
         case 'F2': {
           e.preventDefault();
-          if (currentNode) startRename(currentNode.id);
+          if (!readOnly && currentNode && getExplorerNodeKind(currentNode) === 'normal')
+            startRename(currentNode.id);
           break;
         }
         case 'Delete': {
           e.preventDefault();
+          if (readOnly) break;
           const targetNodeIds =
             selectedIds.size > 0 ? [...selectedIds] : currentNode ? [currentNode.id] : [];
           if (targetNodeIds.length > 0) void handleDeleteNodes(targetNodeIds);
@@ -1611,6 +2868,8 @@ export function FileExplorer({
       parentLookup,
       toggleExpand,
       onOpenFile,
+      fileOpenTrigger,
+      readOnly,
       startRename,
       selectedIds,
       handleDeleteNodes,
@@ -1656,7 +2915,7 @@ export function FileExplorer({
 
   const handleDragStart = useCallback(
     (e: React.DragEvent, nodeId: string) => {
-      if (renamingId || creating) {
+      if (renamingId || creating || isRecycleNode(nodeLookup.get(nodeId))) {
         e.preventDefault();
         return;
       }
@@ -1664,15 +2923,21 @@ export function FileExplorer({
       e.dataTransfer.setData('text/plain', nodeId);
       updateDragState({ dragNodeId: nodeId, targetNodeId: null, zone: 'before' });
     },
-    [renamingId, creating, updateDragState],
+    [renamingId, creating, nodeLookup, updateDragState],
   );
 
   const handleDragOver = useCallback(
-    (e: React.DragEvent, node: FSTreeNode, isExpanded_: boolean) => {
+    (e: React.DragEvent, node: ExplorerTreeNode, isExpanded_: boolean) => {
       e.preventDefault();
       e.stopPropagation();
       const ds = dragStateRef.current;
       if (!ds) return;
+      if (isRecycleNode(node) || isRecycleNode(nodeLookup.get(ds.dragNodeId))) {
+        e.dataTransfer.dropEffect = 'none';
+        if (ds.targetNodeId !== null) updateDragState({ ...ds, targetNodeId: null });
+        clearAutoExpandTimer();
+        return;
+      }
       if (node.id === ds.dragNodeId || isAncestor(ds.dragNodeId, node.id)) {
         e.dataTransfer.dropEffect = 'none';
         if (ds.targetNodeId !== null) updateDragState({ ...ds, targetNodeId: null });
@@ -1709,7 +2974,7 @@ export function FileExplorer({
       if (ds.targetNodeId !== node.id || ds.zone !== zone)
         updateDragState({ ...ds, targetNodeId: node.id, zone });
     },
-    [isAncestor, clearAutoExpandTimer, updateDragState],
+    [isAncestor, nodeLookup, clearAutoExpandTimer, updateDragState],
   );
 
   const handleDragLeave = useCallback(
@@ -1721,7 +2986,7 @@ export function FileExplorer({
   );
 
   const handleDrop = useCallback(
-    (e: React.DragEvent, targetNode: FSTreeNode, _isExpanded: boolean) => {
+    (e: React.DragEvent, targetNode: ExplorerTreeNode, _isExpanded: boolean) => {
       e.preventDefault();
       e.stopPropagation();
       clearAutoExpandTimer();
@@ -1731,6 +2996,10 @@ export function FileExplorer({
         return;
       }
       const { dragNodeId, zone } = ds;
+      if (isRecycleNode(targetNode) || isRecycleNode(nodeLookup.get(dragNodeId))) {
+        updateDragState(null);
+        return;
+      }
       if (targetNode.id === dragNodeId || isAncestor(dragNodeId, targetNode.id)) {
         updateDragState(null);
         return;
@@ -1767,10 +3036,18 @@ export function FileExplorer({
           }
         }
       }
-      onMoveNode(dragNodeId, newParentId, afterNodeId);
+      void onMoveNode(dragNodeId, newParentId, afterNodeId);
       updateDragState(null);
     },
-    [onMoveNode, parentLookup, siblingsMap, isAncestor, clearAutoExpandTimer, updateDragState],
+    [
+      onMoveNode,
+      parentLookup,
+      siblingsMap,
+      isAncestor,
+      nodeLookup,
+      clearAutoExpandTimer,
+      updateDragState,
+    ],
   );
 
   const handleDragEnd = useCallback(
@@ -1797,6 +3074,10 @@ export function FileExplorer({
         return;
       }
       const { dragNodeId } = ds;
+      if (isRecycleNode(nodeLookup.get(dragNodeId))) {
+        updateDragState(null);
+        return;
+      }
       const rootSiblings = siblingsMap.get(null) ?? [];
       const lastRoot = rootSiblings.length > 0 ? rootSiblings[rootSiblings.length - 1] : null;
       const afterNodeId = lastRoot ? lastRoot.id : null;
@@ -1805,13 +3086,68 @@ export function FileExplorer({
         updateDragState(null);
         return;
       }
-      onMoveNode(dragNodeId, null, afterNodeId);
+      void onMoveNode(dragNodeId, null, afterNodeId);
       updateDragState(null);
     },
-    [onMoveNode, siblingsMap, parentLookup, clearAutoExpandTimer, updateDragState],
+    [onMoveNode, siblingsMap, parentLookup, nodeLookup, clearAutoExpandTimer, updateDragState],
   );
 
   const showRootCreateInput = creating && creating.parentId === null;
+
+  const keepSyncDropdownOpen = useCallback(() => {
+    clearTimeout(syncDropdownCloseTimerRef.current);
+  }, []);
+
+  const scheduleCloseSyncDropdown = useCallback(() => {
+    clearTimeout(syncDropdownCloseTimerRef.current);
+    syncDropdownCloseTimerRef.current = window.setTimeout(() => {
+      setSyncDropdownOpen(null);
+    }, 240);
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearTimeout(syncDropdownCloseTimerRef.current);
+    },
+    [],
+  );
+
+  const requestSharedFileTreeInspection = useCallback(() => {
+    if (!onInspectSharedFileTree || syncInspectionPromiseRef.current) {
+      return;
+    }
+    const promise = onInspectSharedFileTree()
+      .catch(() => undefined)
+      .finally(() => {
+        syncInspectionPromiseRef.current = null;
+      });
+    syncInspectionPromiseRef.current = promise;
+  }, [onInspectSharedFileTree]);
+
+  const openSyncDropdownFromButton = useCallback(
+    (button: HTMLButtonElement) => {
+      keepSyncDropdownOpen();
+      const rect = button.getBoundingClientRect();
+      setSyncDropdownOpen({ top: rect.bottom + 4, left: rect.left });
+      requestSharedFileTreeInspection();
+    },
+    [keepSyncDropdownOpen, requestSharedFileTreeInspection],
+  );
+
+  const handleSharedFileTreeSync = useCallback(
+    async (mode: SharedFileTreeSyncMode) => {
+      if (!onSyncSharedFileTree || syncingSharedFileTree) {
+        return;
+      }
+      setSyncingSharedFileTree(true);
+      try {
+        await onSyncSharedFileTree(mode);
+      } finally {
+        setSyncingSharedFileTree(false);
+      }
+    },
+    [onSyncSharedFileTree, syncingSharedFileTree],
+  );
 
   // Open type dropdown for toolbar "+" button  (handleToolbarNewFile removed – use ref directly)
 
@@ -1820,44 +3156,52 @@ export function FileExplorer({
       className="h-full flex flex-col text-[13px] text-[var(--text-primary)] bg-[var(--bg-sidebar)]"
       ref={containerRef}
     >
-      {onImportProject ? (
-        <input
-          ref={projectZipInputRef}
-          type="file"
-          accept=".zip,application/zip"
-          className="hidden"
-          style={{ display: 'none' }}
-          onChange={onImportProject}
-        />
-      ) : null}
       {/* ── Section header + toolbar ── */}
       <div className="flex items-center px-3 gap-0.5" style={{ paddingTop: 10, paddingBottom: 4 }}>
         <span className="flex items-center gap-0.5 w-full">
-          <ToolbarBtn
-            icon={FilePlus}
-            title={t('toolbar.newFile')}
-            onClick={(e: unknown) => {
-              const rect = (
-                e as React.MouseEvent<HTMLButtonElement>
-              ).currentTarget.getBoundingClientRect();
-              setTypeDropdown({ top: rect.bottom + 4, left: rect.left, parentId: null });
-            }}
-          />
-          <ToolbarBtn
-            icon={FolderPlus}
-            title={t('toolbar.newFolder')}
-            onClick={() => startCreating(null, 'directory')}
-          />
+          {!readOnly ? (
+            <>
+              <ToolbarBtn
+                icon={FilePlus}
+                title={t('toolbar.newFile')}
+                onClick={(e: unknown) => {
+                  const rect = (
+                    e as React.MouseEvent<HTMLButtonElement>
+                  ).currentTarget.getBoundingClientRect();
+                  setTypeDropdown({ top: rect.bottom + 4, left: rect.left, parentId: null });
+                }}
+              />
+              <ToolbarBtn
+                icon={FolderPlus}
+                title={t('toolbar.newFolder')}
+                onClick={() => startCreating(null, 'directory')}
+              />
+              {onSyncSharedFileTree ? (
+                <ToolbarBtn
+                  icon={syncingSharedFileTree ? Loader2 : CloudCog}
+                  title={t('toolbar.syncManifest')}
+                  disabled={syncingSharedFileTree}
+                  onFocus={(e) => openSyncDropdownFromButton(e.currentTarget)}
+                  onBlur={scheduleCloseSyncDropdown}
+                  onMouseEnter={(e) => openSyncDropdownFromButton(e.currentTarget)}
+                  onMouseLeave={scheduleCloseSyncDropdown}
+                  onClick={(e) => {
+                    openSyncDropdownFromButton(e.currentTarget);
+                  }}
+                />
+              ) : null}
 
-          <div
-            style={{
-              width: 1,
-              height: 14,
-              margin: '0 2px',
-              background: 'var(--color-border-ide)',
-              opacity: 0.5,
-            }}
-          />
+              <div
+                style={{
+                  width: 1,
+                  height: 14,
+                  margin: '0 2px',
+                  background: 'var(--color-border-ide)',
+                  opacity: 0.5,
+                }}
+              />
+            </>
+          ) : null}
 
           <div
             className="flex items-center"
@@ -1879,7 +3223,7 @@ export function FileExplorer({
             />
             {filterType === 'page' && (
               <span
-                title={t('filter.page', '当前过滤：页面')}
+                title={t('filter.activePage', '当前过滤：页面')}
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <FileCode
@@ -1888,9 +3232,20 @@ export function FileExplorer({
                 />
               </span>
             )}
+            {filterType === 'mobile' && (
+              <span
+                title={t('filter.activeMobile', '当前过滤：手机')}
+                style={{ display: 'flex', alignItems: 'center' }}
+              >
+                <Smartphone
+                  size={14}
+                  style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
+                />
+              </span>
+            )}
             {filterType === 'api' && (
               <span
-                title={t('filter.api', '当前过滤：接口')}
+                title={t('filter.activeApi', '当前过滤：接口')}
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <Plug
@@ -1901,7 +3256,7 @@ export function FileExplorer({
             )}
             {filterType === 'md' && (
               <span
-                title={t('filter.md', '当前过滤：文档')}
+                title={t('filter.activeMd', '当前过滤：文档')}
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <FileText
@@ -1932,22 +3287,6 @@ export function FileExplorer({
             }}
           />
 
-          {onImportProject ? (
-            <ToolbarBtn
-              icon={FileUp}
-              title={t('toolbar.importProject')}
-              onClick={() => projectZipInputRef.current?.click()}
-            />
-          ) : null}
-          {onExportProject ? (
-            <ToolbarBtn
-              icon={FileDown}
-              title={t('toolbar.exportProject')}
-              onClick={() => {
-                void onExportProject();
-              }}
-            />
-          ) : null}
           <ToolbarBtn icon={RefreshCw} title={t('toolbar.refresh')} onClick={onRefresh} />
           <ToolbarBtn
             icon={ChevronsDownUp}
@@ -1962,18 +3301,18 @@ export function FileExplorer({
         className="flex-1 overflow-auto outline-none"
         tabIndex={0}
         onKeyDown={handleTreeKeyDown}
-        onContextMenu={handleRootContextMenu}
-        onDragOver={handleTreeContainerDragOver}
-        onDrop={handleTreeContainerDrop}
-        onDragEnd={handleDragEnd}
+        onContextMenu={readOnly ? suppressContextMenu : handleRootContextMenu}
+        onDragOver={readOnly ? undefined : handleTreeContainerDragOver}
+        onDrop={readOnly ? undefined : handleTreeContainerDrop}
+        onDragEnd={readOnly ? undefined : handleDragEnd}
       >
-        {processedTree.length === 0 && !showRootCreateInput ? (
+        {displayTree.length === 0 && !showRootCreateInput ? (
           <div className="px-4 pt-6 text-[11px] text-[var(--text-secondary)] opacity-60">
-            {t('empty')}
+            {emptyText ?? t('empty')}
           </div>
         ) : (
           <>
-            {processedTree.map((node) => (
+            {displayTree.map((node) => (
               <TreeNodeItem
                 key={node.id}
                 node={node}
@@ -1983,10 +3322,12 @@ export function FileExplorer({
                 dirtyFileIds={dirtyFileIds}
                 savingFileIds={savingFileIds}
                 problemCountByFileId={problemCountByFileId}
+                renderNodeMeta={renderNodeMeta}
                 expandedIds={expandedIds}
                 selectedIds={selectedIds}
                 renamingId={renamingId}
                 creating={creating}
+                fileOpenTrigger={fileOpenTrigger}
                 onToggleExpand={toggleExpand}
                 onOpenFile={onOpenFile}
                 onStartRename={startRename}
@@ -1997,11 +3338,12 @@ export function FileExplorer({
                 onCancelCreate={cancelCreate}
                 onClickNode={handleNodeClick}
                 dragState={dragState}
-                onDragStart={onMoveNode ? handleDragStart : undefined}
-                onDragOver={onMoveNode ? handleDragOver : undefined}
-                onDragLeave={onMoveNode ? handleDragLeave : undefined}
-                onDrop={onMoveNode ? handleDrop : undefined}
-                onDragEnd={onMoveNode ? handleDragEnd : undefined}
+                readOnly={readOnly}
+                onDragStart={!readOnly && onMoveNode ? handleDragStart : undefined}
+                onDragOver={!readOnly && onMoveNode ? handleDragOver : undefined}
+                onDragLeave={!readOnly && onMoveNode ? handleDragLeave : undefined}
+                onDrop={!readOnly && onMoveNode ? handleDrop : undefined}
+                onDragEnd={!readOnly && onMoveNode ? handleDragEnd : undefined}
               />
             ))}
             {showRootCreateInput && (
@@ -2018,23 +3360,74 @@ export function FileExplorer({
       </div>
 
       {/* ── Context Menu ── */}
-      {contextMenu.open && (
+      {!readOnly && contextMenu.open && (
         <ContextMenuPanel
           contextMenu={contextMenu}
           closeContextMenu={closeContextMenu}
           startCreating={startCreating}
           startRename={startRename}
+          openDirectoryAction={openDirectoryAction}
+          canMoveNode={Boolean(onMoveNode)}
+          canCopyNode={Boolean(onCopyNode)}
           handleDeleteNodes={handleDeleteNodes}
+          handleRestoreRecycleNodes={handleRestoreRecycleNodes}
+          handleRefreshRecycleBin={handleRefreshRecycleBin}
+          handleClearRecycleBin={handleClearRecycleBin}
+        />
+      )}
+
+      {directoryAction && (
+        <DirectoryPickerDialog
+          mode={directoryAction.mode}
+          sourceName={directoryAction.sourceName}
+          options={directoryPickerOptions}
+          selectedParentId={directoryAction.selectedParentId}
+          onSelect={(parentId) =>
+            setDirectoryAction((previous) =>
+              previous ? { ...previous, selectedParentId: parentId } : previous,
+            )
+          }
+          onConfirm={confirmDirectoryAction}
+          onCancel={() => setDirectoryAction(null)}
         />
       )}
 
       {/* ── File type dropdown (toolbar + button) ── */}
-      {typeDropdown && (
+      {!readOnly && typeDropdown && (
         <FileTypeDropdown
           top={typeDropdown.top}
           left={typeDropdown.left}
           onSelect={(ft) => startCreating(typeDropdown.parentId, 'file', ft)}
           onClose={() => setTypeDropdown(null)}
+        />
+      )}
+
+      {/* ── Shared file tree manifest sync dropdown ── */}
+      {!readOnly && onSyncSharedFileTree && syncDropdownOpen && (
+        <SharedFileTreeSyncDropdown
+          top={syncDropdownOpen.top}
+          left={syncDropdownOpen.left}
+          syncing={syncingSharedFileTree}
+          inspection={sharedFileTreeInspection}
+          inspectionLoading={sharedFileTreeInspectionLoading}
+          inspectionError={sharedFileTreeInspectionError}
+          onSelect={(mode) => void handleSharedFileTreeSync(mode)}
+          onClose={() => {
+            clearTimeout(syncDropdownCloseTimerRef.current);
+            setSyncDropdownOpen(null);
+          }}
+          onMouseEnter={keepSyncDropdownOpen}
+          onMouseLeave={scheduleCloseSyncDropdown}
+          t={(k, def, values) => {
+            const r = values ? t(k, values) : t(k);
+            if (r !== k) {
+              return r;
+            }
+            return Object.entries(values ?? {}).reduce(
+              (text, [key, value]) => text.replace(`{{${key}}}`, String(value)),
+              def,
+            );
+          }}
         />
       )}
 
@@ -2049,6 +3442,7 @@ export function FileExplorer({
           setSortBy={setSortBy}
           sortOrder={sortOrder}
           setSortOrder={setSortOrder}
+          visibleFileTypes={visibleFilterTypeSet}
           onClose={() => setFilterDropdownOpen(null)}
           t={(k, def) => {
             const r = t(k);

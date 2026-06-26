@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.JdbcMetadata;
 import com.centit.support.database.metadata.SimpleTableField;
@@ -16,6 +15,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
@@ -55,6 +55,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Autowired
     private TableStructDao tableStructDao;
+
+    @Autowired
+    private MetaDataCache metaDataCache;
 
 
     public MetaDataManagerImpl(){
@@ -99,6 +102,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
         if (triple.getMiddle() != null && !triple.getMiddle().isEmpty()) {
             updateSyncData(recorder, triple.getMiddle());
         }
+        // 批量反向工程同步涉及多表增删改，整体 evict 最稳妥（sync 是低频管理操作）
+        metaDataCache.evictAll();
         if (tableNames == null) {
             return new JSONArray();
         }
@@ -109,7 +114,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId){
         List<SimpleTableInfo> dbTables = getJdbcMetadata(databaseCode, true, new String[] {tableName});
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-            "serviceId", databaseCode, "tableNames", new String[] {tableName}));
+            "serviceId", databaseCode, "tableName_eq", tableName));
         if (dbTables != null && !dbTables.isEmpty()) {
             if(metaTables != null && !metaTables.isEmpty()){
                 updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(metaTables.get(0), dbTables.get(0))));
@@ -121,6 +126,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
                 deleteSyncData(metaTables);
             }
         }
+        // 同步后失效该表元数据缓存，使变更即时生效
+        if(StringUtils.isNotBlank(tableId)) {
+            metaDataCache.evictTableInfo(tableId);
+        }
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
@@ -131,7 +140,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA));
             } else if (StringUtils.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
-                jdbcMetadata.setDBSchema(sourceInfo.getUsername());
+                jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
             }
             return jdbcMetadata.listTables(withColumn, tableNames);
         } catch (SQLException  e) {
@@ -341,27 +350,38 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private void addSyncSingleTable(String databaseCode, String recorder, SimpleTableInfo insertNewTable, String tableId) {
+        // 1. 查优先：用业务键 serviceId + tableName 检查元数据是否已存在（修复原防重检查 key 写错的问题）
+        MetaTable existingTable = metaTableDao.getMetaTableByName(databaseCode, insertNewTable.getTableName());
+        if (existingTable != null) {
+            // 已存在：复用 tableId 走更新逻辑，保证重复反向时不产生重复记录、tableId 一致
+            logger.info("表 {} 已存在于数据库 {} 中，转为更新", insertNewTable.getTableName(), databaseCode);
+            updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(existingTable, insertNewTable)));
+            return;
+        }
+
+        // 2. 新增场景
         MetaTable metaTable = new MetaTable().convertFromDbTable(insertNewTable);
         metaTable.setServiceId(databaseCode);
-        if (metaTable.getTableLabelName() == null || "".equals(metaTable.getTableLabelName())) {
+        if (StringUtils.isBlank(metaTable.getTableLabelName())) {
             metaTable.setTableLabelName(insertNewTable.getTableName());
         }
         metaTable.setLastUpdator(recorder);
+
+        // 3. 确定 tableId（优先级：外部传入 > 草稿TableStruct的ID > 确定性ID）
+        //    确定性ID = MD5(service_id + ":" + table_name.toUpperCase) → Base64URLSafe 22位
+        //    保证同一张表反向工程生成的 tableId 一致，使主键约束成为天然防重防线
         if (tableId != null) {
             metaTable.setTableId(tableId);
-        } else if (StringUtils.isBlank(metaTable.getTableId())) {
-            metaTable.setTableId(UuidOpt.getUuidAsString22());
+        } else {
+            TableStruct tableStruct = tableStructDao.getTableByName(metaTable.getServiceId(), metaTable.getTableName());
+            if (tableStruct != null) {
+                metaTable.setTableId(tableStruct.getTableId());
+            } else {
+                metaTable.setTableId(MetaTable.deterministicTableId(databaseCode, insertNewTable.getTableName()));
+            }
         }
-        //列 添加 自动填充插件
-        /*if(syncDBPretreatment!=null){
-            syncDBPretreatment.pretreatmentTable(metaTable);
-        }*/
-        TableStruct tableStruct = tableStructDao.getTableByName(metaTable.getServiceId(), metaTable.getTableName());
-        if(tableStruct!=null){
-            metaTable.setTableId(tableStruct.getTableId());
-        }else {
-            metaTable.setTableId(UuidOpt.getUuidAsString22());
-        }
+
+        // 4. 列
         List<SimpleTableField> columns = insertNewTable.getColumns();
         int colOrder = 0;
         for (SimpleTableField tableField : columns) {
@@ -454,6 +474,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void updateMetaTable(MetaTable metaTable) {
         metaTableDao.updateObject(metaTable);
+        metaDataCache.evictTableInfo(metaTable.getTableId());
     }
 
     @Override
@@ -524,16 +545,22 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void createRelation(MetaRelation relation) {
         metaRelationDao.saveNewObject(relation);
+        metaDataCache.evictTableInfo(relation.getParentTableId());
     }
 
     @Override
     public void updateRelation(MetaRelation relation) {
         metaRelationDao.updateObject(relation);
+        metaDataCache.evictTableInfo(relation.getParentTableId());
     }
 
     @Override
     public void deleteRelation(String relationId) {
+        MetaRelation relation = metaRelationDao.getObjectById(relationId);
         metaRelationDao.deleteObjectById(relationId);
+        if(relation != null){
+            metaDataCache.evictTableInfo(relation.getParentTableId());
+        }
     }
 
     @Override
@@ -544,6 +571,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void updateMetaColumn(MetaColumn metaColumn) {
         metaColumnDao.updateObject(metaColumn);
+        metaDataCache.evictTableInfo(metaColumn.getTableId());
     }
 
     @Override

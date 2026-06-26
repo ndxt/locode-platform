@@ -17,7 +17,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - DB metadata documents should be JSON objects with `id`, `name`, `nodes`, `edges`, and `groups`.
 - Menu documents should be JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
 - Flow documents must be JSON objects with `id`, `name`, `type: "workflow-flow"`, `attrs`, `nodes`, and `edges`.
-- Page/API/DB/menu/flow document ids, DB table node ids, metadata `config.tableId`, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be unique 8-character lowercase hex ids.
+- Page/API/DB/menu/flow document ids, DB table node ids, metadata `config.tableId`, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be unique 12-character lowercase hex ids.
 - In a real workspace, each document top-level `id` should match that file's actual `fileId`; do not silently rewrite mismatches during review.
 - API nodes must include one `start` node and one `end` node.
 - API edges must reference existing node ids.
@@ -42,7 +42,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page `Spin` nodes must use `props.description`, not deprecated `props.tip`.
 - Page `Modal` / `Drawer` nodes must use `props.destroyOnHidden`, not deprecated `props.destroyOnClose`.
 - Page `Drawer` nodes must use `props.size`, not deprecated `props.width` / `props.height`.
-- DB table nodes must include 8-character lowercase hex `id`, `type: "table"`, `data.tableName`, and `data.columns`.
+- DB table nodes must include 12-character lowercase hex `id`, `type: "table"`, `data.tableName`, and `data.columns`.
 - Menu items must include route, component, permission, status, visible, and open mode fields.
 - Flow documents must include exactly one start node, at least one end node, and edges that reference existing workflow node ids.
 - Flow interaction nodes for approval should include `optCode`, `optType`, and role assignment fields.
@@ -51,23 +51,28 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 - Generated files should be grouped under business capability folders. Root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` are invalid unless the user explicitly requested that layout.
 - A generated page and the APIs, metadata, or flow documents that belong to the same capability should be in the same business folder.
-- The application menu should be a single root `菜单.menu.json` document. Per-business menu files are invalid unless the user explicitly requested them.
+- In live backend mode, application menus should be synced through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`. In offline mode, the application menu should be a single root `菜单.menu.json` document. Per-business menu files are invalid unless the user explicitly requested them.
 - Do not generate metadata, pages, or APIs for built-in employees/personnel/users, organizations/units, roles, permissions, approval metadata, or approval APIs.
 - Do not generate menu entries for built-in employees/personnel/users, organizations/units, roles, or permissions.
-- Create DB metadata by default for custom stored business data, and create one root menu document by default unless the user explicitly rejects menus.
+- Create DB metadata by default for custom stored business data. For menus, sync backend ModuleInfo by default in live backend mode; create one root menu document only in offline mode unless the user explicitly rejects menus.
 - Workflow-related business files should appear only for explicit approval requirements.
 - If approval workflow files are generated, the same business output should include a todo list page, an approval handling page, and a `.flow.json` workflow document.
 - Approval `.flow` `commonly.properties.optCode` should resolve to the approval handling page id or the workspace file option value.
 - Each `callGateway.gatewayFileId` should resolve to an API document id in the same generated output root.
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
-- Each visible menu leaf `component` should resolve to a generated page id or to the page filePath convention used by the workspace.
-- A business list page should reference its form/detail pages through dialogs, not inline duplicate form/detail structures.
+- Each visible menu leaf `component` should resolve to a generated page id in live backend mode; live backend sync persists it as ModuleInfo `pageCode`.
+- A business list page should reference its form/detail pages through dialogs by default, or through `navigate` when the user explicitly requested page route jumps. It should not inline duplicate form/detail structures.
+- Ordinary CRUD should not include batch delete, `rowSelection`, `selectedRowKeys`, `selectedRows`, or `handleBatchDelete` unless the user explicitly requested batch/bulk/multi-select operations.
 - Business list page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
 - Business list pages with sortable columns must store sorter state as `{ sort, order }`, map AntD `sorter.field/order` in `handleTableChange`, and send Gateway query params as `sort/order`, not `field/order`.
 - Business list pages should use the template generator shape: vertical root, full-width search panel, full-width table panel, toolbar inside the table panel, and Table as the primary content.
 - Business list pages should preserve the full-height flex chain: root `height: "100%"` with hidden outer overflow, fixed search Card, flex-column table Card plus flex-column `props.styles.body`, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal table scrolling.
 - Operation columns titled `操作` should include `render`, `fixed: "right"`, and a stable width so row actions stay visible.
 - A form page should reference save and detail APIs from its own methods.
+- Metadata-backed form/detail pages should use the real primary key param, for example
+  `params.userCode`; `params.id` is correct only when the metadata primary key is actually `id`.
+- Edit form detail success should update actual Form fields with `setFormField` or an equivalent
+  supported action so values appear after async loading.
 - Any page `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
 
 ## Known Limits
