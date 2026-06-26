@@ -854,6 +854,134 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('inspects local and manifest shared file tree differences without writing the manifest', async () => {
+    const localNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'local-page',
+      name: '本地页面',
+      path: '/本地页面.page.json',
+    };
+    const localDraftNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'local-draft-page',
+      name: '本地草稿',
+      path: '/本地草稿.page.json',
+    };
+    const renamedNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'same-page',
+      name: '本地名称',
+      path: '/本地名称.page.json',
+    };
+    const { vfs, contents } = createStatefulBaseVfs([localNode, localDraftNode, renamedNode]);
+    contents.set(localNode.id, createPageSchema('本地页面'));
+    contents.set(localDraftNode.id, createPageSchema('本地草稿'));
+    contents.set(renamedNode.id, createPageSchema('本地名称'));
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-06-25T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'same-page',
+          type: 'file',
+          fileType: 'page',
+          name: 'Manifest 名称',
+          parentId: null,
+          remoteId: 'remote-same-page',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: 'manifest-only-page',
+          type: 'file',
+          fileType: 'page',
+          name: '远端页面',
+          parentId: null,
+          remoteId: 'remote-manifest-only-page',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [
+        {
+          id: 'deleted-page',
+          fileType: 'page',
+          remoteId: 'remote-deleted-page',
+          deletedAt: '2026-06-24T00:00:00.000Z',
+        },
+      ],
+    };
+    loadLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
+      const fileId = args[1];
+      if (fileId === localDraftNode.id) {
+        return {
+          projectId: 'app-1',
+          fileId: localDraftNode.id,
+          fileType: 'page',
+          remoteId: 'remote-local-draft-page',
+          syncStatus: 'pending',
+        };
+      }
+      if (fileId === localNode.id || fileId === renamedNode.id) {
+        return {
+          projectId: 'app-1',
+          fileId: fileId as string,
+          fileType: 'page',
+          remoteId: fileId === renamedNode.id ? 'remote-same-page' : 'remote-local-page',
+          syncStatus: 'synced',
+        };
+      }
+      return undefined;
+    });
+    const request = createSharedFileTreeRequest(fileTree);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    const result = await adapter.inspectSharedFileTree('app-1');
+
+    expect(result).toMatchObject({
+      localNodeCount: 2,
+      manifestNodeCount: 2,
+      manifestUpdatedAt: '2026-06-25T00:00:00.000Z',
+    });
+    expect(result.localOnly).toEqual([
+      expect.objectContaining({ id: 'local-page', name: '本地页面', reason: 'localOnly' }),
+    ]);
+    expect(result.manifestOnly).toEqual([
+      expect.objectContaining({
+        id: 'manifest-only-page',
+        name: '远端页面',
+        reason: 'manifestOnly',
+      }),
+    ]);
+    expect(result.metadataDifferent).toEqual([
+      expect.objectContaining({
+        id: 'same-page',
+        name: '本地名称',
+        reason: 'metadataDifferent',
+        detail: expect.stringContaining('名称: VFS 本地名称 / Manifest Manifest 名称'),
+      }),
+    ]);
+    expect(result.skippedLocal).toEqual([
+      expect.objectContaining({
+        id: 'local-draft-page',
+        name: '本地草稿',
+        reason: 'skippedLocal',
+        detail: '草稿状态: pending',
+      }),
+    ]);
+    expect(result.tombstones).toEqual([
+      expect.objectContaining({ id: 'deleted-page', reason: 'manifestTombstone' }),
+    ]);
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
+  });
+
   it('pulls manifest directories into local VFS without writing timestamp-only manifest changes', async () => {
     const { vfs, nodes } = createStatefulBaseVfs();
     const fileTree = {

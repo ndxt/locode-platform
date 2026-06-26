@@ -1232,18 +1232,14 @@ describe('useWorkspaceHost', () => {
       expect(result.current.fsTree).toHaveLength(2);
     });
     const service = result.current.filesystemService!;
-    expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toContain(
-      'page-1',
-    );
+    expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toContain('page-1');
 
     await act(async () => {
       await service.deleteFile('page-1');
     });
 
     expect(vfs.deleteFile).toHaveBeenCalledWith('project-1', 'page-1');
-    expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toEqual([
-      'page-2',
-    ]);
+    expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toEqual(['page-2']);
   });
 
   it('returns awaitable promises from file tree mutation handlers', async () => {
@@ -1306,6 +1302,17 @@ describe('useWorkspaceHost', () => {
       changedFileIds: ['page-1'],
       skippedFileIds: ['page-local-draft'],
     };
+    const inspectionResult = {
+      localNodeCount: 1,
+      manifestNodeCount: 1,
+      localOnly: [],
+      manifestOnly: [],
+      metadataDifferent: [],
+      skippedLocal: [],
+      tombstones: [],
+      inspectedAt: '2026-06-26T00:00:00.000Z',
+      manifestUpdatedAt: '2026-06-25T00:00:00.000Z',
+    };
     const execute = vi.fn(async (commandId: string) =>
       commandId === 'fs.syncSharedFileTree' ? syncResult : undefined,
     );
@@ -1317,6 +1324,7 @@ describe('useWorkspaceHost', () => {
     const vfs = {
       ...createVfs(),
       syncSharedFileTree: vi.fn(async () => syncResult),
+      inspectSharedFileTree: vi.fn(async () => inspectionResult),
     };
 
     const { result } = renderWorkspaceHost({
@@ -1345,7 +1353,16 @@ describe('useWorkspaceHost', () => {
     await waitFor(() => {
       expect(result.current.sharedFileTreeSyncSupported).toBe(true);
     });
+
+    await act(async () => {
+      await result.current.handleInspectSharedFileTree();
+    });
+
+    expect(vfs.inspectSharedFileTree).toHaveBeenCalledWith('project-1');
+    expect(result.current.sharedFileTreeInspection).toEqual(inspectionResult);
+    expect(result.current.sharedFileTreeInspectionError).toBeUndefined();
     vfs.listTree.mockClear();
+    vfs.inspectSharedFileTree.mockClear();
 
     await act(async () => {
       await result.current.handleSyncSharedFileTree('merge');
@@ -1354,6 +1371,9 @@ describe('useWorkspaceHost', () => {
     expect(execute).toHaveBeenCalledWith('fs.syncSharedFileTree', { mode: 'merge' });
     await waitFor(() => {
       expect(vfs.listTree).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(vfs.inspectSharedFileTree).toHaveBeenCalledWith('project-1');
     });
     expect(notifications.success).toHaveBeenCalledWith(
       '合并同步完成：本地更新 1 项，Manifest 已更新，跳过 1 项',

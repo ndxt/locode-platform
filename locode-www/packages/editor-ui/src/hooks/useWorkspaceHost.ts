@@ -24,6 +24,7 @@ import {
   hasSchemaContent,
   type RecycleFileMetadata,
   type RecycleFileTarget,
+  type SharedFileTreeInspectionResult,
   type SharedFileTreeSyncMode,
   type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
@@ -353,6 +354,7 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   deleteRecycleFiles?: VirtualFileSystemAdapter['deleteRecycleFiles'];
   clearRecycleBin?: VirtualFileSystemAdapter['clearRecycleBin'];
   syncSharedFileTree?: VirtualFileSystemAdapter['syncSharedFileTree'];
+  inspectSharedFileTree?: VirtualFileSystemAdapter['inspectSharedFileTree'];
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
   executeFile?:
@@ -440,6 +442,10 @@ export interface WorkspaceHostState {
   ) => Promise<void>;
   handleCopyNode: (nodeId: string, targetParentId: string | null) => Promise<void>;
   sharedFileTreeSyncSupported: boolean;
+  sharedFileTreeInspection?: SharedFileTreeInspectionResult | undefined;
+  sharedFileTreeInspectionLoading: boolean;
+  sharedFileTreeInspectionError?: string | undefined;
+  handleInspectSharedFileTree: () => Promise<SharedFileTreeInspectionResult | undefined>;
   handleSyncSharedFileTree: (mode: SharedFileTreeSyncMode) => Promise<void>;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleExportProjectZip: () => Promise<void>;
@@ -519,12 +525,25 @@ export function useWorkspaceHost({
   const [vfsInitializationFailed, setVfsInitializationFailed] = useState(false);
   const [fsTree, setFsTree] = useState<FSTreeNode[]>([]);
   const fsTreeRef = useRef<FSTreeNode[]>([]);
+  const [sharedFileTreeInspection, setSharedFileTreeInspection] = useState<
+    SharedFileTreeInspectionResult | undefined
+  >();
+  const [sharedFileTreeInspectionLoading, setSharedFileTreeInspectionLoading] = useState(false);
+  const [sharedFileTreeInspectionError, setSharedFileTreeInspectionError] = useState<
+    string | undefined
+  >();
   const [recycleBinFiles, setRecycleBinFiles] = useState<RecycleFileMetadata[]>([]);
   const [recycleBinLoading, setRecycleBinLoading] = useState(false);
   const [recycleBinError, setRecycleBinError] = useState<string | undefined>();
   const [fileExplorerExpandedIds, setFileExplorerExpandedIds] = useState<string[]>([]);
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
+
+  useEffect(() => {
+    setSharedFileTreeInspection(undefined);
+    setSharedFileTreeInspectionError(undefined);
+    setSharedFileTreeInspectionLoading(false);
+  }, [activeProjectId]);
   const [savingFileIds, setSavingFileIds] = useState<Set<string>>(() => new Set());
   const [rendererContentVersion, setRendererContentVersion] = useState(0);
   const savingFileIdsRef = useRef(savingFileIds);
@@ -1332,6 +1351,27 @@ export function useWorkspaceHost({
 
   const sharedFileTreeSyncSupported = Boolean(vfsInitialized && vfs.syncSharedFileTree);
 
+  const handleInspectSharedFileTree = useCallback(async (): Promise<
+    SharedFileTreeInspectionResult | undefined
+  > => {
+    if (!vfsInitialized || !vfs.inspectSharedFileTree) {
+      return undefined;
+    }
+    setSharedFileTreeInspectionLoading(true);
+    setSharedFileTreeInspectionError(undefined);
+    try {
+      const inspection = await vfs.inspectSharedFileTree(activeProjectId);
+      setSharedFileTreeInspection(inspection);
+      return inspection;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setSharedFileTreeInspectionError(message);
+      throw error;
+    } finally {
+      setSharedFileTreeInspectionLoading(false);
+    }
+  }, [activeProjectId, vfs, vfsInitialized]);
+
   const handleSyncSharedFileTree = useCallback(
     async (mode: SharedFileTreeSyncMode): Promise<void> => {
       if (!vfs.syncSharedFileTree) {
@@ -1345,13 +1385,16 @@ export function useWorkspaceHost({
         })) as SharedFileTreeSyncResult;
         refreshFsTree();
         refreshRecycleBin();
+        if (vfs.inspectSharedFileTree) {
+          void handleInspectSharedFileTree().catch(() => undefined);
+        }
         notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
       } catch (error) {
         notificationsRef.current.error(`Manifest 同步失败: ${getErrorMessage(error)}`);
         throw error;
       }
     },
-    [fileEditor.commands, refreshFsTree, refreshRecycleBin, vfs],
+    [fileEditor.commands, handleInspectSharedFileTree, refreshFsTree, refreshRecycleBin, vfs],
   );
 
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
@@ -1697,6 +1740,10 @@ export function useWorkspaceHost({
     handleMoveNode,
     handleCopyNode,
     sharedFileTreeSyncSupported,
+    sharedFileTreeInspection,
+    sharedFileTreeInspectionLoading,
+    sharedFileTreeInspectionError,
+    handleInspectSharedFileTree,
     handleSyncSharedFileTree,
     handleImportJSONFile,
     handleExportProjectZip,
