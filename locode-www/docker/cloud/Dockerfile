@@ -47,7 +47,8 @@ COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/server.mjs ./se
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/skills ./skills
 COPY .cloud-release/release.json /usr/share/nginx/html/release.json
 
-RUN chmod +x /usr/local/bin/shenbi-cloud-entrypoint
+RUN sed -i 's/\r$//' /usr/local/bin/shenbi-cloud-entrypoint \
+  && chmod +x /usr/local/bin/shenbi-cloud-entrypoint
 
 EXPOSE 80
 
