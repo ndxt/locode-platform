@@ -8,7 +8,7 @@ const result = spawnSync(command, args, {
   stdio: 'inherit',
   env: {
     ...process.env,
-    VITEPRESS_BASE: '/locode/shenbi/documents/',
+    VITEPRESS_BASE: '/locode2/documents/',
   },
 });
 

@@ -17,30 +17,28 @@ describe('resolveLocodeApiPrefix', () => {
   });
 
   it('uses the deployed locode gateway prefix in production', () => {
-    expect(resolveLocodeApiPrefix(true)).toBe('/locode/shenbi/api/locode');
+    expect(resolveLocodeApiPrefix(true)).toBe('/locode2/api');
   });
 });
 
 describe('LocodeApiClient', () => {
   it('prefixes relative locode requests with the configured api prefix', () => {
-    const client = new LocodeApiClient('/locode/shenbi/api/locode');
+    const client = new LocodeApiClient('/locode2/api');
 
     expect(client['resolvePath']('/sys/auth/currentUser')).toBe(
-      '/locode/shenbi/api/locode/sys/auth/currentUser',
+      '/locode2/api/sys/auth/currentUser',
     );
-    expect(client['resolvePath']('sys/auth/currentUser')).toBe(
-      '/locode/shenbi/api/locode/sys/auth/currentUser',
-    );
+    expect(client['resolvePath']('sys/auth/currentUser')).toBe('/locode2/api/sys/auth/currentUser');
   });
 
   it('preserves explicit absolute locode paths', () => {
-    const client = new LocodeApiClient('/locode/shenbi/api/locode');
+    const client = new LocodeApiClient('/locode2/api');
 
     expect(client['resolvePath']('/apis/locode/sys/auth/currentUser')).toBe(
       '/apis/locode/sys/auth/currentUser',
     );
-    expect(client['resolvePath']('/locode/shenbi/api/locode/sys/auth/currentUser')).toBe(
-      '/locode/shenbi/api/locode/sys/auth/currentUser',
+    expect(client['resolvePath']('/locode2/api/sys/auth/currentUser')).toBe(
+      '/locode2/api/sys/auth/currentUser',
     );
     expect(client['resolvePath']('https://example.com/apis/locode/sys/auth/currentUser')).toBe(
       'https://example.com/apis/locode/sys/auth/currentUser',

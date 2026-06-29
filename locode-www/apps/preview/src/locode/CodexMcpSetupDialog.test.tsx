@@ -90,7 +90,7 @@ function renderDialog(overrides: Partial<ComponentProps<typeof CodexMcpSetupDial
       open
       onClose={vi.fn()}
       baseUrl="http://localhost:5173"
-      apiPrefix="/apis/locode"
+      apiPrefix="/locode2/api"
       authToken="token-secret-1234"
       applicationId="app-001"
       mcpStatusScope="scope-user-app"
@@ -166,10 +166,7 @@ describe('CodexMcpSetupDialog', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: /OpenCode/ }));
 
-    expect(screen.getByRole('tab', { name: /OpenCode/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(screen.getByRole('tab', { name: /OpenCode/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('opencode.jsonc 片段')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: '复制，包含真实 token' }));

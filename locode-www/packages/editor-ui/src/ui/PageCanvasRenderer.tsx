@@ -29,7 +29,7 @@ import { exportElementAsPng } from '../utils/export-image';
 export type PageCanvasRendererProps = CanvasRendererRenderContext;
 
 const BACKGROUND_CLICK_MOVE_TOLERANCE = 4;
-const DEFAULT_APPLICATIONS_RUNTIME_BASE = '/locode/v2/applications';
+const DEFAULT_APPLICATIONS_RUNTIME_BASE = '/locode2/applications';
 const CONTENT_VIEWPORT_MIN_HEIGHT = 1;
 const CONTENT_FIXED_WIDTH_FALLBACK = 640;
 const MOBILE_STAGE_WIDTH = 375;

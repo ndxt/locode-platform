@@ -181,7 +181,9 @@ function readMcpConnectionClient(
   const activityTimestamp = parseMcpTimestamp(client?.lastActivityAt);
   const hasActivityTimestamp = Number.isFinite(activityTimestamp);
   const normalizedLastActivityAt =
-    hasActivityTimestamp && typeof client?.lastActivityAt === 'string' && client.lastActivityAt.trim()
+    hasActivityTimestamp &&
+    typeof client?.lastActivityAt === 'string' &&
+    client.lastActivityAt.trim()
       ? client.lastActivityAt.trim()
       : hasActivityTimestamp
         ? new Date(activityTimestamp).toISOString()
@@ -189,10 +191,10 @@ function readMcpConnectionClient(
   const activeAllowed = client?.active !== false;
   const isActive = Boolean(
     activeAllowed &&
-      lastToolName &&
-      (hasActivityTimestamp
-        ? now - activityTimestamp <= LOCODE_MCP_ACTIVITY_TTL_MS
-        : now - timestamp <= LOCODE_MCP_ACTIVITY_TTL_MS),
+    lastToolName &&
+    (hasActivityTimestamp
+      ? now - activityTimestamp <= LOCODE_MCP_ACTIVITY_TTL_MS
+      : now - timestamp <= LOCODE_MCP_ACTIVITY_TTL_MS),
   );
   return {
     timestamp,
@@ -213,17 +215,11 @@ function parseMcpTimestamp(value: unknown): number {
   return Number.NaN;
 }
 
-function resolveAgentWebSocketUrl(
-  path: string,
-  query: Record<string, string>,
-): string | undefined {
+function resolveAgentWebSocketUrl(path: string, query: Record<string, string>): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const pathnamePrefix = window.location.pathname.startsWith('/locode/shenbi/')
-    ? '/locode/shenbi'
-    : '';
-  const url = new URL(`${pathnamePrefix}${path}`, window.location.href);
+  const url = new URL(resolveAgentPublicPath(path), window.location.href);
   url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   Object.entries(query).forEach(([key, value]) => {
     url.searchParams.set(key, value);
@@ -235,10 +231,15 @@ function resolveAgentHttpUrl(path: string): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const pathnamePrefix = window.location.pathname.startsWith('/locode/shenbi/')
-    ? '/locode/shenbi'
-    : '';
-  return new URL(`${pathnamePrefix}${path}`, window.location.href).toString();
+  return new URL(resolveAgentPublicPath(path), window.location.href).toString();
+}
+
+function resolveAgentPublicPath(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  if (window.location.pathname.startsWith('/locode2/') && normalizedPath.startsWith('/api/agent')) {
+    return `/locode2/agents${normalizedPath.slice('/api/agent'.length)}`;
+  }
+  return normalizedPath;
 }
 
 function normalizeTopUnit(value: string | undefined): string | undefined {
@@ -899,16 +900,19 @@ export function useLocodePreviewHost({
       if (!Number.isFinite(nextRefreshAt)) {
         return;
       }
-      refreshTimer = window.setTimeout(() => {
-        if (cancelled) {
-          return;
-        }
-        setCodexMcpStatus((current) => {
-          const nextStatus = readCodexMcpStatus({ current }, Date.now());
-          scheduleStatusRefresh(nextStatus);
-          return nextStatus;
-        });
-      }, Math.max(0, nextRefreshAt - now));
+      refreshTimer = window.setTimeout(
+        () => {
+          if (cancelled) {
+            return;
+          }
+          setCodexMcpStatus((current) => {
+            const nextStatus = readCodexMcpStatus({ current }, Date.now());
+            scheduleStatusRefresh(nextStatus);
+            return nextStatus;
+          });
+        },
+        Math.max(0, nextRefreshAt - now),
+      );
     };
 
     const scheduleReconnect = (delayMs: number) => {
@@ -1167,7 +1171,7 @@ export function useLocodePreviewHost({
         },
         showCloseButton: false,
         maxWidth: 400,
-        content: (
+        content:
           authDialogView === 'register' ? (
             <LocodeRegisterDialog
               key={`${loginDialogSession}-register`}
@@ -1220,8 +1224,7 @@ export function useLocodePreviewHost({
                 }
               }}
             />
-          )
-        ),
+          ),
       });
       return;
     }

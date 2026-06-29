@@ -9,7 +9,7 @@ import {
   resolveLocodeShellWorkspaceId,
 } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
-const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
+const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode2/documents/';
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
@@ -34,7 +34,9 @@ function isAdminShellReady(input: {
   if (input.projectBootstrap.urlProjectIdOverride !== null) {
     return true;
   }
-  return Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading;
+  return (
+    Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading
+  );
 }
 
 export function App() {

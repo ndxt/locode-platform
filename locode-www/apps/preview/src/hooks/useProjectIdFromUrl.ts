@@ -7,7 +7,7 @@ import type { ActiveProjectConfig } from '../constants';
  * Examples:
  *   `/?id=local-123`                  → `local-123`
  *   `/?applicationId=Pqh3662y`        → `Pqh3662y`
- *   `/locode/shenbi/?id=gitlab-42`    → `gitlab-42`
+ *   `/locode2/?id=gitlab-42`          → `gitlab-42`
  *   `/`                               → `null`
  */
 

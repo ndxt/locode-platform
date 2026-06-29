@@ -272,7 +272,7 @@ export function CodexMcpSetupDialog({
           <div>
             <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>LOCODE_API_PREFIX</div>
             <div style={{ color: '#111827', wordBreak: 'break-all' }}>
-              {apiPrefix || '/apis/locode'}
+              {apiPrefix || '/locode2/api'}
             </div>
           </div>
           <div>

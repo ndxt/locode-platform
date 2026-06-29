@@ -98,8 +98,8 @@ export class LocodeBackendClient {
   private resolvePath(path: string): string {
     if (/^https?:\/\//i.test(path)) return path;
     const baseUrl = this.options.baseUrl?.trim() || 'http://127.0.0.1';
-    const apiPrefix = this.options.apiPrefix?.trim() || '/apis/locode';
-    if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
+    const apiPrefix = this.options.apiPrefix?.trim() || '/locode2/api';
+    if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
       return new URL(path, baseUrl).toString();
     }
     return new URL(`${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`, baseUrl).toString();

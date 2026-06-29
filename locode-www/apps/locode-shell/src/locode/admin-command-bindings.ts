@@ -240,7 +240,7 @@ function postLocodeFormData(
   }).then(readLocodeFetchPayload);
 }
 
-async function resolveLocodePreviewUrl(fileId: string, client?: LocodeApiClient): Promise<string> {
+async function resolveLocodePreviewUrl(fileId: string): Promise<string> {
   const normalizedFileId = fileId.trim();
   if (!normalizedFileId) {
     return '';
@@ -254,7 +254,7 @@ function isImageFileName(fileName: string): boolean {
   return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(extension);
 }
 
-async function attachLogoPreviewUrl(value: unknown, client?: LocodeApiClient): Promise<unknown> {
+async function attachLogoPreviewUrl(value: unknown): Promise<unknown> {
   if (!isPlainRecord(value)) {
     return value;
   }
@@ -262,7 +262,7 @@ async function attachLogoPreviewUrl(value: unknown, client?: LocodeApiClient): P
     typeof value.logoFileId === 'string' && value.logoFileId.trim() ? value.logoFileId.trim() : '';
   return {
     ...value,
-    logoPreviewUrl: await resolveLocodePreviewUrl(logoFileId, client),
+    logoPreviewUrl: await resolveLocodePreviewUrl(logoFileId),
   };
 }
 
@@ -304,7 +304,9 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   };
 };
 
-const DEFAULT_PRODUCTION_LOCODE_IDE_PATH = '/locode/shenbi/';
+const DEFAULT_PRODUCTION_LOCODE2_IDE_PATH = '/locode2/';
+const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications';
+const DEFAULT_LOCODE_API_PREFIX = '/locode2/api';
 
 function resolveLocodeIdeUrl(): URL {
   const configuredUrl = (
@@ -319,7 +321,7 @@ function resolveLocodeIdeUrl(): URL {
   url.pathname =
     currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1'
       ? '/'
-      : DEFAULT_PRODUCTION_LOCODE_IDE_PATH;
+      : DEFAULT_PRODUCTION_LOCODE2_IDE_PATH;
   url.search = '';
   url.hash = '';
   return url;
@@ -364,7 +366,7 @@ export function createLocodeAdminCommandBindings({
         query.set('unitCode', request.unitCode);
       }
       const token = getAccessToken();
-      return fetch(`/apis/locode/res/roleFormula/calcUsers?${query.toString()}`, {
+      return fetch(`${DEFAULT_LOCODE_API_PREFIX}/res/roleFormula/calcUsers?${query.toString()}`, {
         headers: {
           Accept: 'application/json',
           ...(token ? { 'x-auth-token': token } : {}),
@@ -426,7 +428,7 @@ export function createLocodeAdminCommandBindings({
           return {
             ...file,
             ...(isImageFileName(fileName)
-              ? { previewUrl: await resolveLocodePreviewUrl(fileId, locodeDatabaseApiClient) }
+              ? { previewUrl: await resolveLocodePreviewUrl(fileId) }
               : {}),
           };
         }),
@@ -502,7 +504,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl]: async (payload: unknown) => {
       const p = isPlainRecord(payload) ? payload : {};
       const fileId = String(p.id ?? p.fileId ?? '').trim();
-      return fileId ? resolveLocodePreviewUrl(fileId, locodeDatabaseApiClient) : '';
+      return fileId ? resolveLocodePreviewUrl(fileId) : '';
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.detail]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -1474,9 +1476,7 @@ export function createLocodeAdminCommandBindings({
         : Array.isArray(result.objList)
           ? result.objList
           : [];
-      const withLogoPreview = await Promise.all(
-        rows.map((row) => attachLogoPreviewUrl(row, locodeDatabaseApiClient)),
-      );
+      const withLogoPreview = await Promise.all(rows.map((row) => attachLogoPreviewUrl(row)));
       if (Array.isArray(result.rows)) {
         return { ...result, rows: withLogoPreview };
       }
@@ -1489,7 +1489,7 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const result = await locodeDatabaseApiClient.request(`/sys/tenant/${p.topUnit ?? ''}`);
-      return await attachLogoPreviewUrl(result, locodeDatabaseApiClient);
+      return await attachLogoPreviewUrl(result);
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.stat]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -1734,7 +1734,7 @@ export function createLocodeAdminCommandBindings({
             return {
               ...record,
               logoPreviewUrl: logoFileId
-                ? `/apis/locode/file/download/preview/${encodeURIComponent(logoFileId)}`
+                ? `${DEFAULT_LOCODE_API_PREFIX}/file/download/preview/${encodeURIComponent(logoFileId)}`
                 : '',
             };
           });
@@ -1757,7 +1757,7 @@ export function createLocodeAdminCommandBindings({
         method: 'PUT',
         body: payload,
       });
-      return attachLogoPreviewUrl(result, locodeDatabaseApiClient);
+      return attachLogoPreviewUrl(result);
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.remove]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -1785,14 +1785,14 @@ export function createLocodeAdminCommandBindings({
               ...(isPlainRecord(managerResult) ? managerResult : {}),
             }
           : detailResult;
-      return attachLogoPreviewUrl(mergedResult, locodeDatabaseApiClient);
+      return attachLogoPreviewUrl(mergedResult);
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.preview]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
       return {
         url: applicationId
-          ? `/locode/v2/applications/#/app/${encodeURIComponent(applicationId)}`
+          ? `${DEFAULT_APPLICATIONS_RUNTIME_PATH}/#/app/${encodeURIComponent(applicationId)}`
           : '',
       };
     },
@@ -1888,7 +1888,7 @@ export function createLocodeAdminCommandBindings({
       return {
         ...record,
         fileId,
-        previewUrl: await resolveLocodePreviewUrl(fileId, locodeDatabaseApiClient),
+        previewUrl: await resolveLocodePreviewUrl(fileId),
       };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.addDispense]: (payload: unknown) => {
@@ -1926,7 +1926,7 @@ export function createLocodeAdminCommandBindings({
             ...record,
             userInfo: record,
             avatarPreviewUrl: avatarImage
-              ? `/apis/locode/file/download/preview/${encodeURIComponent(avatarImage)}`
+              ? `${DEFAULT_LOCODE_API_PREFIX}/file/download/preview/${encodeURIComponent(avatarImage)}`
               : '',
           };
         });
@@ -1961,7 +1961,7 @@ export function createLocodeAdminCommandBindings({
         ...record,
         fileId,
         previewUrl: fileId
-          ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}`
+          ? `${DEFAULT_LOCODE_API_PREFIX}/file/download/preview/${encodeURIComponent(fileId)}`
           : '',
       };
     },

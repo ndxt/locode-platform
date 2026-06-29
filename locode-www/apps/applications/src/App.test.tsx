@@ -45,7 +45,7 @@ vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
 }));
 
 vi.mock('../../locode-shell/src/locode/client', () => ({
-  resolveLocodeApiPrefix: () => '/apis/locode',
+  resolveLocodeApiPrefix: () => '/locode2/api',
   setLocodeBootstrapAuth: vi.fn(),
   LocodeApiClient: vi.fn(function LocodeApiClient() {
     return {
@@ -271,7 +271,7 @@ describe('applications App', () => {
     expect(await screen.findByText('应用一')).toBeInTheDocument();
     expect(screen.getByAltText('logo')).toHaveAttribute(
       'src',
-      '/apis/locode/file/download/preview/logo-file-1',
+      '/locode2/api/file/download/preview/logo-file-1',
     );
     await waitFor(() => expect(document.title).toBe('应用一'));
     await waitFor(() => expect(screen.getAllByText('父级菜单').length).toBeGreaterThanOrEqual(1));
@@ -409,7 +409,7 @@ describe('applications App', () => {
     window.history.replaceState(
       null,
       '',
-      '/locode/v2/applications/#/app/app-from-hash/page/page-from-hash?unit=hash-unit&token=hash-token',
+      '/locode2/applications/#/app/app-from-hash/page/page-from-hash?unit=hash-unit&token=hash-token',
     );
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
       pageId: 'page-from-hash',
@@ -450,7 +450,7 @@ describe('applications App', () => {
       applicationId: 'app-from-hash',
     });
     expect(window.location.href).toBe(
-      'http://localhost:3000/locode/v2/applications/#/app/app-from-hash/page/page-from-hash',
+      'http://localhost:3000/locode2/applications/#/app/app-from-hash/page/page-from-hash',
     );
   });
 
@@ -534,7 +534,7 @@ describe('applications App', () => {
     window.history.replaceState(
       null,
       '',
-      '/locode/v2/applications/#/app/app-from-browser-hash/page/page-from-browser-hash?unit=browser-hash-unit&token=browser-hash-token',
+      '/locode2/applications/#/app/app-from-browser-hash/page/page-from-browser-hash?unit=browser-hash-unit&token=browser-hash-token',
     );
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
       pageId: 'page-from-browser-hash',
@@ -574,7 +574,7 @@ describe('applications App', () => {
       applicationId: 'app-from-browser-hash',
     });
     expect(window.location.href).toBe(
-      'http://localhost:3000/locode/v2/applications/#/app/app-from-browser-hash/page/page-from-browser-hash',
+      'http://localhost:3000/locode2/applications/#/app/app-from-browser-hash/page/page-from-browser-hash',
     );
   });
 

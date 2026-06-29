@@ -1,7 +1,6 @@
 import { message } from 'antd';
 import type { LocodeVditorUploadOptions, VditorUploadFile, VditorUploadResult } from './types';
 
-const DEFAULT_UPLOAD_ACTION = '/apis/locode/file/upload/whole';
 const DEFAULT_FIELD_NAME = 'file';
 const DEFAULT_LIBRARY_ID = 'locode';
 const STATIC_FOLDER_PATH = 'static';
@@ -9,6 +8,26 @@ const LOCODE_PROJECT_FILE_COMMAND_IDS = {
   loadLibrary: 'locode.projectFiles.loadLibrary',
   upload: 'locode.projectFiles.upload',
 } as const;
+
+type ImportMetaWithEnv = ImportMeta & {
+  env?: {
+    PROD?: boolean | undefined;
+    VITE_LOCODE_API_PREFIX?: string | undefined;
+  };
+};
+
+function resolveDefaultLocodeApiPrefix(): string {
+  const env = (import.meta as ImportMetaWithEnv).env;
+  const configuredPrefix = env?.VITE_LOCODE_API_PREFIX;
+  if (configuredPrefix?.trim()) {
+    return configuredPrefix.trim().replace(/\/$/, '');
+  }
+  return env?.PROD ? '/locode2/api' : '/apis/locode';
+}
+
+function resolveDefaultUploadAction(): string {
+  return `${resolveDefaultLocodeApiPrefix()}/file/upload/whole`;
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -144,7 +163,9 @@ export function getVditorPreviewUrl(file: VditorUploadFile): string {
   }
 
   const fileId = pickString(file, ['fileId', 'id']);
-  return fileId ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}` : '';
+  return fileId
+    ? `${resolveDefaultLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(fileId)}`
+    : '';
 }
 
 export function normalizeVditorUploadResponse(
@@ -215,7 +236,7 @@ async function uploadOneFile(
   const queryString = params.toString();
 
   const response = await fetch(
-    `${options.action ?? DEFAULT_UPLOAD_ACTION}${queryString ? `?${queryString}` : ''}`,
+    `${options.action ?? resolveDefaultUploadAction()}${queryString ? `?${queryString}` : ''}`,
     requestInit,
   );
 

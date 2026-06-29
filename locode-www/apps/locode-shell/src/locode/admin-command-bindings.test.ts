@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
@@ -207,7 +208,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
-  it('opens the application runtime entry under /locode/v2/applications/#/app/{applicationId}', async () => {
+  it('opens the application runtime entry under /locode2/applications/#/app/{applicationId}', async () => {
     const bindings = createLocodeAdminCommandBindings({
       locodeDatabaseApiClient: undefined,
       locodeDatabaseApi: undefined,
@@ -224,7 +225,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: '/locode/v2/applications/#/app/app-1',
+      url: '/locode2/applications/#/app/app-1',
     });
   });
 
@@ -282,7 +283,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: 'https://cloud.centit.com/locode/shenbi/?id=P0dqwjri',
+      url: 'https://cloud.centit.com/locode2/?id=P0dqwjri',
     });
   });
 

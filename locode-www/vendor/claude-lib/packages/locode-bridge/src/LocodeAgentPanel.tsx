@@ -221,7 +221,7 @@ function resolveBrowserLocodeApiPrefix(): string {
   }
   const hostname = window.location.hostname;
   const devHost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
-  return devHost ? '/apis/locode' : '/locode/shenbi/api/locode';
+  return devHost ? '/apis/locode' : '/locode2/api';
 }
 
 interface AgentRuntimePreferences {
@@ -737,7 +737,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const nextResult =
       attachmentsRef.current === current
         ? result
-        : await pruneMissingWorkspaceAttachments(attachmentsRef.current, files, nextHost?.workspace);
+        : await pruneMissingWorkspaceAttachments(
+            attachmentsRef.current,
+            files,
+            nextHost?.workspace,
+          );
     if (nextResult.removed.length === 0) return nextResult.attachments;
     attachmentsRef.current = nextResult.attachments;
     setAttachments(nextResult.attachments);
@@ -757,11 +761,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   function notifyRemovedWorkspaceAttachments(removed: RuntimeAttachment[]) {
     const detail = describeRemovedWorkspaceAttachments(removed);
-    appendLocalSystemMessageToState(
-      setTimelineItems,
-      '已移除不存在的上下文',
-      detail || undefined,
-    );
+    appendLocalSystemMessageToState(setTimelineItems, '已移除不存在的上下文', detail || undefined);
   }
 
   async function autoHydrateDefaultDatabaseContext(
@@ -943,10 +943,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
   }
 
-  function shouldSkipStreamingDocumentFlush(
-    state: StreamingDocumentState,
-    now: number,
-  ): boolean {
+  function shouldSkipStreamingDocumentFlush(state: StreamingDocumentState, now: number): boolean {
     if (!state.opened || state.complete) {
       return false;
     }
@@ -1463,8 +1460,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
               : undefined;
           const streamedMarkdownWrite = Boolean(
             event.type === 'file_write_applied' &&
-              streamingState &&
-              isMarkdownDocumentPath(event.filePath),
+            streamingState &&
+            isMarkdownDocumentPath(event.filePath),
           );
           if (!streamedMarkdownWrite || streamingState?.transient) {
             await syncWorkspaceEventToEditor(nextHost, event);

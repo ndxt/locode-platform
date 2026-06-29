@@ -19,7 +19,7 @@ describe('buildApplicationRuntimeUrl', () => {
         isDev: false,
         origin: 'https://cloud.centit.com',
       }),
-    ).toBe('https://cloud.centit.com/locode/v2/applications/#/app/P5r46zx8');
+    ).toBe('https://cloud.centit.com/locode2/applications/#/app/P5r46zx8');
   });
 
   it('prefers an explicitly configured runtime base', () => {
@@ -59,6 +59,6 @@ describe('buildApplicationRuntimeUrl', () => {
         isDev: false,
         origin: 'https://cloud.centit.com',
       }),
-    ).toBe('https://cloud.centit.com/locode/v2/applications/#/app/app%2Fwith%20space');
+    ).toBe('https://cloud.centit.com/locode2/applications/#/app/app%2Fwith%20space');
   });
 });

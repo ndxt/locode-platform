@@ -40,10 +40,10 @@ export default defineConfig(({ command, mode }) => {
       : [];
 
   return {
-    base: command === 'build' ? '/locode/v2/applications/' : '/',
+    base: command === 'build' ? '/locode2/applications/' : '/',
     define: {
       'import.meta.env.VITE_LOCODE_API_PREFIX': JSON.stringify(
-        command === 'build' ? '/locode/v2/api' : '',
+        command === 'build' ? '/locode2/api' : '',
       ),
     },
     plugins: [react()],

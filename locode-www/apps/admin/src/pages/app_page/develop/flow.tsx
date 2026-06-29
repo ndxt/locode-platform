@@ -260,7 +260,7 @@ function ResourceName({ value }: ResourceNameProps) {
     <Tooltip title="查看" placement="left">
       <div
         className="to"
-        onClick={() => window.open('https://cloud.centit.com/locode/shenbi/?mode=shell')}
+        onClick={() => window.open('https://cloud.centit.com/locode2/?mode=shell')}
       >
         {String(value ?? '')}
       </div>

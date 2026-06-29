@@ -23,7 +23,7 @@ export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironm
   if (configuredPrefix?.trim()) {
     return configuredPrefix.trim();
   }
-  return isProduction ? '/locode/shenbi/api/locode' : '/apis/locode';
+  return isProduction ? '/locode2/api' : '/apis/locode';
 }
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
@@ -188,7 +188,7 @@ export async function resolveLocodeTenantRole(
       }
       return {
         ...(roleCode ? { roleCode } : {}),
-        ...(roleName ?? fallbackRoleName ? { roleName: roleName ?? fallbackRoleName } : {}),
+        ...((roleName ?? fallbackRoleName) ? { roleName: roleName ?? fallbackRoleName } : {}),
       };
     })
     .catch(() => undefined)
@@ -335,7 +335,7 @@ export class LocodeApiClient {
     if (/^https?:\/\//.test(path)) {
       return path;
     }
-    if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
+    if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
       return path;
     }
     return `${this.apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;

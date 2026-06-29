@@ -52,7 +52,7 @@ export default function ApplicationPage() {
       return;
     }
 
-    const url = new URL('/locode/shenbi', window.location.origin);
+    const url = new URL('/locode2', window.location.origin);
     url.searchParams.set('id', applicationId);
     url.searchParams.set('unit', rowTopUnit);
     url.searchParams.set('token', token);

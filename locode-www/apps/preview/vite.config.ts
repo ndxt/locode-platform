@@ -27,7 +27,7 @@ const applicationsOrigin =
   process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
 
 export default defineConfig(({ command, mode }) => ({
-  base: command === 'build' ? '/locode/shenbi/' : '/',
+  base: command === 'build' ? '/locode2/' : '/',
   define: {
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
     global: 'globalThis',
@@ -68,6 +68,12 @@ export default defineConfig(({ command, mode }) => ({
             // 其他错误保持默认行为（打日志）。
           });
         },
+      },
+      '/locode2/agents': {
+        target: 'http://127.0.0.1:3100',
+        changeOrigin: true,
+        ws: true,
+        rewrite: (proxyPath) => proxyPath.replace(/^\/locode2\/agents/, '/api/agent'),
       },
       '/apis/locode': createLocodeApiProxy({
         appName: 'preview',

@@ -60,8 +60,7 @@ vi.mock('./auth', () => ({
 vi.mock('./application', () => ({
   createAndHydrateLocodeApplication: (...args: unknown[]) =>
     mocks.createAndHydrateLocodeApplication(...args),
-  ensureLocodeInternalModules: (...args: unknown[]) =>
-    mocks.ensureLocodeInternalModules(...args),
+  ensureLocodeInternalModules: (...args: unknown[]) => mocks.ensureLocodeInternalModules(...args),
   getLocodeFileModuleId: (applicationId: string) => `${applicationId}_files`,
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
@@ -273,7 +272,10 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       close() {}
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
 
     const host = await renderHost(createContext());
     await act(async () => {
@@ -322,6 +324,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   it('updates Codex MCP status from realtime WebSocket events', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
+    window.history.replaceState(null, '', '/locode2/?id=app-1');
     let instance:
       | {
           url: string;
@@ -346,7 +349,10 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       close() {}
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
 
     const host = await renderHost(createContext());
     await act(async () => {
@@ -355,7 +361,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(instance).toBeTruthy();
     });
-    expect(instance?.url).toContain('/api/agent/mcp/status/ws?applicationId=app-1');
+    expect(instance?.url).toContain('/locode2/agents/mcp/status/ws?applicationId=app-1');
     const statusScope = new URL(instance!.url).searchParams.get('statusScope');
     expect(statusScope).toBeTruthy();
 
@@ -428,7 +434,10 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       close() {}
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
 
     const host = await renderHost(createContext());
     await act(async () => {
@@ -464,6 +473,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
   it('does not create the realtime WebSocket while the agent API is unavailable', async () => {
     vi.useFakeTimers();
+    window.history.replaceState(null, '', '/locode2/?id=app-1');
     let connectionCount = 0;
     class FakeWebSocket {
       constructor() {
@@ -484,7 +494,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/agent/health'),
+      expect.stringContaining('/locode2/agents/health'),
       expect.objectContaining({ method: 'GET', cache: 'no-store' }),
     );
     expect(connectionCount).toBe(0);
@@ -649,7 +659,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
         userGroupRoles: {
           'user-unit': {
             roleCode: 'tenantOwner',
-              roleName: '租户拥有者',
+            roleName: '租户拥有者',
           },
         },
       };

@@ -111,12 +111,12 @@ function getPreferredSeparator(workspacePath: string): '\\' | '/' {
 export function buildLocodeMcpStatusUrl(baseUrl?: string | undefined): string {
   const normalizedBaseUrl = normalizeText(baseUrl);
   if (!normalizedBaseUrl) {
-    return '/api/agent/mcp/status';
+    return '/locode2/agents/mcp/status';
   }
   try {
-    return new URL('/api/agent/mcp/status', normalizedBaseUrl).toString();
+    return new URL('/locode2/agents/mcp/status', normalizedBaseUrl).toString();
   } catch {
-    return '/api/agent/mcp/status';
+    return '/locode2/agents/mcp/status';
   }
 }
 
@@ -126,7 +126,7 @@ function buildLocodeMcpEnv(
 ): LocodeMcpEnv {
   return {
     LOCODE_BASE_URL: normalizeText(input.baseUrl),
-    LOCODE_API_PREFIX: normalizeText(input.apiPrefix) || '/apis/locode',
+    LOCODE_API_PREFIX: normalizeText(input.apiPrefix) || '/locode2/api',
     LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
     LOCODE_APPLICATION_ID: normalizeText(input.applicationId),
     LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),

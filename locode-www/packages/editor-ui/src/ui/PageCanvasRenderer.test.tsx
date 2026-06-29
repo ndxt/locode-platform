@@ -18,7 +18,7 @@ describe('buildApplicationsRuntimeUrl', () => {
 
     const url = buildApplicationsRuntimeUrl('page-1');
 
-    expect(url).toContain('/locode/v2/applications/#/app/app-1/page/page-1?');
+    expect(url).toContain('/locode2/applications/#/app/app-1/page/page-1?');
     expect(url).toContain('token=token-1');
     expect(url).toContain('unit=unit-1');
   });
@@ -26,7 +26,7 @@ describe('buildApplicationsRuntimeUrl', () => {
   it('uses hash routing without application id', () => {
     const url = buildApplicationsRuntimeUrl('page-1');
 
-    expect(url).toContain('/locode/v2/applications/#/page/page-1');
+    expect(url).toContain('/locode2/applications/#/page/page-1');
   });
 });
 

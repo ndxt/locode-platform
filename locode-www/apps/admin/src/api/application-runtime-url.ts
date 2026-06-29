@@ -1,5 +1,5 @@
 const DEFAULT_DEVELOPMENT_RUNTIME_BASE = 'http://localhost:8888/applications';
-const DEFAULT_PRODUCTION_RUNTIME_BASE = '/locode/v2/applications';
+const DEFAULT_PRODUCTION_RUNTIME_BASE = '/locode2/applications';
 
 export interface BuildApplicationRuntimeUrlOptions {
   runtimeBase?: string;

@@ -22,4 +22,4 @@
 
 ## 文档站打不开怎么办？
 
-IDE 顶部文档按钮默认打开 `/documents/`。如果部署在独立域名或不同路径，需要在应用环境变量中配置 `VITE_DOCUMENTS_URL`。
+IDE 顶部文档按钮默认打开 `/locode2/documents/`。如果部署在独立域名或不同路径，需要在应用环境变量中配置 `VITE_DOCUMENTS_URL`。

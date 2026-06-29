@@ -159,10 +159,10 @@ function getRemoteFileTreeRefresh(
 function isReloadableExternalFileType(fileType: string | undefined): boolean {
   return Boolean(
     fileType &&
-      (isPageSchemaFileType(fileType) ||
-        fileType === 'api' ||
-        fileType === 'flow' ||
-        fileType === 'react-page'),
+    (isPageSchemaFileType(fileType) ||
+      fileType === 'api' ||
+      fileType === 'flow' ||
+      fileType === 'react-page'),
   );
 }
 
@@ -225,7 +225,7 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   };
 };
 
-const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
+const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode2/documents/';
 
 function resolveDocumentsUrl(): string {
   const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
@@ -249,7 +249,7 @@ function resolveApplicationsRuntimeUrl(): URL {
     }
     url.pathname = '/applications/';
   } else {
-    url.pathname = '/locode/v2/applications/';
+    url.pathname = '/locode2/applications/';
   }
 
   url.search = '';

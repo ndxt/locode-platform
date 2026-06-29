@@ -15,7 +15,7 @@ import {
 const completeInput = {
   localWorkspacePath: String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
   baseUrl: 'http://localhost:5173',
-  apiPrefix: '/apis/locode',
+  apiPrefix: '/locode2/api',
   authToken: 'token-secret-1234',
   applicationId: 'app-001',
   mcpStatusScope: 'scope-user-app',
@@ -31,10 +31,12 @@ describe('codex-mcp-setup', () => {
       String.raw`cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"`,
     );
     expect(toml).toContain('LOCODE_BASE_URL = "http://localhost:5173"');
-    expect(toml).toContain('LOCODE_API_PREFIX = "/apis/locode"');
+    expect(toml).toContain('LOCODE_API_PREFIX = "/locode2/api"');
     expect(toml).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
     expect(toml).toContain('LOCODE_APPLICATION_ID = "app-001"');
-    expect(toml).toContain('LOCODE_MCP_STATUS_URL = "http://localhost:5173/api/agent/mcp/status"');
+    expect(toml).toContain(
+      'LOCODE_MCP_STATUS_URL = "http://localhost:5173/locode2/agents/mcp/status"',
+    );
     expect(toml).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
     expect(toml).toContain('LOCODE_MCP_CLIENT_NAME = "Codex"');
   });
@@ -47,7 +49,7 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
     expect(command).toContain("--env 'LOCODE_APPLICATION_ID=app-001'");
     expect(command).toContain(
-      "--env 'LOCODE_MCP_STATUS_URL=http://localhost:5173/api/agent/mcp/status'",
+      "--env 'LOCODE_MCP_STATUS_URL=http://localhost:5173/locode2/agents/mcp/status'",
     );
     expect(command).toContain("--env 'LOCODE_MCP_STATUS_SCOPE=scope-user-app'");
     expect(command).toContain("--env 'LOCODE_MCP_CLIENT_NAME=Codex'");

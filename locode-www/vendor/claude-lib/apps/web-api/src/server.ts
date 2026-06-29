@@ -40,7 +40,6 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
 const SKILL_RESOURCE_PREFIX = 'skill://';
-const LOCODE_DEPLOY_PREFIX = '/locode/shenbi';
 const loadedEnvFile = await loadEnvLocal(process.cwd());
 const locodeWwwRoot = resolveLocodeWwwRoot(process.cwd());
 const agentSkillDirs = resolveAgentSkillDirs();
@@ -64,7 +63,6 @@ const webSkillRegistry = createWebSkillRegistry({
 
 export const app = new Hono();
 app.use('*', cors());
-app.all(`${LOCODE_DEPLOY_PREFIX}/*`, (context) => forwardWithoutLocodeDeployPrefix(context));
 
 app.get('/health', (context) => context.json({ status: 'ok' }));
 
@@ -310,21 +308,6 @@ export async function startServer() {
 
 if (isMainModule()) {
   await startServer();
-}
-
-function forwardWithoutLocodeDeployPrefix(context: Context): Response | Promise<Response> {
-  const rawRequest = context.req.raw;
-  const url = new URL(rawRequest.url);
-  url.pathname = url.pathname.slice(LOCODE_DEPLOY_PREFIX.length) || '/';
-  const init: RequestInit & { duplex?: 'half' } = {
-    method: rawRequest.method,
-    headers: rawRequest.headers,
-    body: rawRequest.body,
-    redirect: rawRequest.redirect,
-    signal: rawRequest.signal,
-  };
-  if (rawRequest.body) init.duplex = 'half';
-  return app.fetch(new Request(url, init), context.env);
 }
 
 async function streamModelResponse(context: Context) {

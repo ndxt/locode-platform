@@ -97,7 +97,7 @@ function resolveLocodeRuntimePath(path: string, apiPrefix = resolveLocodeApiPref
   if (/^https?:\/\//.test(path)) {
     return path;
   }
-  if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
+  if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
     return path;
   }
   return `${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;

@@ -23,8 +23,6 @@ ARG RELEASE_CREATED
 
 ENV NODE_ENV=production
 ENV WEB_API_PORT=3100
-ENV AGENT_API_ORIGIN=http://127.0.0.1:3100
-ENV LOCODE_BACKEND_ORIGIN=https://cloud.centit.com
 
 LABEL org.opencontainers.image.title="shenbi-cloud"
 LABEL org.opencontainers.image.description="Shenbi cloud frontend and agent API"
@@ -34,14 +32,14 @@ LABEL org.opencontainers.image.created="${RELEASE_CREATED}"
 LABEL shenbi.cloud.tag="${RELEASE_TAG}"
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends nginx gettext-base ca-certificates bash \
+  && apt-get install -y --no-install-recommends nginx ca-certificates bash \
   && rm -rf /var/lib/apt/lists/* \
   && rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf
 
 COPY docker/cloud/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY docker/cloud/entrypoint.sh /usr/local/bin/shenbi-cloud-entrypoint
-COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/locode/shenbi/
-COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/locode/v2/applications/
+COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/locode2/
+COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/locode2/applications/
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/server.cjs ./server.cjs
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/server.mjs ./server.mjs
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/skills ./skills
