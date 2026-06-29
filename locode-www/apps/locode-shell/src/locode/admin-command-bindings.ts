@@ -318,13 +318,20 @@ function resolveLocodeIdeUrl(): URL {
 
   const currentUrl = new URL(window.location.href);
   const url = new URL(window.location.origin);
-  url.pathname =
-    currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1'
-      ? '/'
-      : DEFAULT_PRODUCTION_LOCODE2_IDE_PATH;
+  if (isLocode2IdePath(currentUrl.pathname)) {
+    url.pathname = DEFAULT_PRODUCTION_LOCODE2_IDE_PATH;
+  } else if (currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1') {
+    url.pathname = '/';
+  } else {
+    url.pathname = DEFAULT_PRODUCTION_LOCODE2_IDE_PATH;
+  }
   url.search = '';
   url.hash = '';
   return url;
+}
+
+function isLocode2IdePath(pathname: string): boolean {
+  return pathname === '/locode2' || pathname.startsWith(DEFAULT_PRODUCTION_LOCODE2_IDE_PATH);
 }
 
 function buildOpenIdeUrl(applicationId: string): string {

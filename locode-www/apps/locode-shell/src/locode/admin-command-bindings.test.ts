@@ -258,6 +258,35 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('opens the Docker /locode2 IDE entry with the application id', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        href: 'http://127.0.0.1:28080/locode2/?topUnit=Txuy9xgj',
+        origin: 'http://127.0.0.1:28080',
+        hostname: '127.0.0.1',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const openIde = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]!;
+
+    const result = await openIde({
+      applicationId: 'P5r46zx8',
+      topUnit: 'Txuy9xgj',
+    });
+
+    expect(result).toEqual({
+      url: 'http://127.0.0.1:28080/locode2/?id=P5r46zx8',
+    });
+  });
+
   it('opens the production IDE entry with only the application id online', async () => {
     vi.stubGlobal('window', {
       location: {

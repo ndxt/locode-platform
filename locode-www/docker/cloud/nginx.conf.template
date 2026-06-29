@@ -17,19 +17,19 @@ server {
   gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
 
   location = / {
-    return 302 /locode2/;
+    return 302 /locode2/$is_args$args;
   }
 
   location = /locode2 {
-    return 301 /locode2/;
+    return 301 /locode2/$is_args$args;
   }
 
   location = /locode2/applications {
-    return 301 /locode2/applications/;
+    return 301 /locode2/applications/$is_args$args;
   }
 
   location = /locode2/agents {
-    return 301 /locode2/agents/;
+    return 301 /locode2/agents/$is_args$args;
   }
 
   location = /release.json {
