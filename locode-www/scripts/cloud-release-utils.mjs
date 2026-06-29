@@ -485,7 +485,7 @@ export function rollbackRelease({ context, tagCreated }) {
 
 export function buildCloudReleaseMetadata(context, options = {}) {
   return {
-    name: 'shenbi-cloud',
+    name: options.name ?? 'shenbi-cloud',
     version: context.nextVersion,
     tag: context.tagName,
     previousTag: context.previousTag ?? null,
@@ -493,7 +493,7 @@ export function buildCloudReleaseMetadata(context, options = {}) {
     sourceCommit: context.initialHead,
     createdAt: context.createdAt,
     releaseType: options.releaseType ?? 'cloud',
-    artifacts: ['applications', 'preview', 'agent-api'],
+    artifacts: options.artifacts ?? ['applications', 'preview', 'agent-api'],
     images: options.images ?? {},
     notes: context.notes,
     changes: context.changes,
