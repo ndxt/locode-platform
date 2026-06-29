@@ -1022,8 +1022,7 @@ export function AppShell({
     [activityItems],
   );
   const primaryPanels = React.useMemo(
-    () =>
-      allPrimaryPanels.filter((panel) => (panel.modeId ?? 'ide') === activeWorkbenchModeId),
+    () => allPrimaryPanels.filter((panel) => (panel.modeId ?? 'ide') === activeWorkbenchModeId),
     [activeWorkbenchModeId, allPrimaryPanels],
   );
   const resolvedActivityItems = React.useMemo(
@@ -1575,12 +1574,16 @@ export function AppShell({
   }, [clearAllDiagnostics, clearFileDiagnostics, tabs]);
   React.useEffect(() => {
     if (!activeActivityItemId) {
-      setActiveActivityItemId(activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId);
+      setActiveActivityItemId(
+        activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId,
+      );
       return;
     }
     const exists = resolvedActivityItems.some((item) => item.id === activeActivityItemId);
     if (!exists) {
-      setActiveActivityItemId(activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId);
+      setActiveActivityItemId(
+        activeWorkbenchActivitySync.activityItem?.id ?? defaultActivityItemId,
+      );
     }
   }, [
     activeActivityItemId,
@@ -1711,8 +1714,7 @@ export function AppShell({
       );
       const nextActivityItems = allResolvedActivityItems.filter(
         (item) =>
-          (item.modeId ?? 'ide') === modeId &&
-          !shouldHideActivityItemInWorkbenchMode(item, modeId),
+          (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
       );
       const activityItem = resolvePanelActivityItem(panelId, nextActivityItems, nextPrimaryPanels);
       const resolvedPanelId = activityItem
@@ -1737,8 +1739,7 @@ export function AppShell({
       );
       const nextActivityItems = allResolvedActivityItems.filter(
         (item) =>
-          (item.modeId ?? 'ide') === modeId &&
-          !shouldHideActivityItemInWorkbenchMode(item, modeId),
+          (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
       );
       const activityPanel = resolveFileTabActivityPanel(
         fileTab.fileType,
@@ -1764,8 +1765,7 @@ export function AppShell({
     const lastActiveFileTabId = lastActiveFileTabIdRef.current;
     const lastActiveFileTab = lastActiveFileTabId
       ? tabs?.find(
-          (tab): tab is FileTabState =>
-            isFileTabState(tab) && tab.fileId === lastActiveFileTabId,
+          (tab): tab is FileTabState => isFileTabState(tab) && tab.fileId === lastActiveFileTabId,
         )
       : undefined;
     return lastActiveFileTab ?? tabs?.find(isFileTabState);
