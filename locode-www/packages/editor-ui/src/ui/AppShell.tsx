@@ -2552,6 +2552,12 @@ export function AppShell({
 
   const handleActivitySelectItem = (item: ActivityBarItemContribution) => {
     activityBarProps?.onSelectItem?.(item);
+    if (item.target?.type === 'action') {
+      if (item.closeAuxiliaryOnSelect) {
+        setShowAssistantPanel(false);
+      }
+      return;
+    }
     setActiveActivityItemId(item.id);
     if (item.closeAuxiliaryOnSelect) {
       setShowAssistantPanel(false);

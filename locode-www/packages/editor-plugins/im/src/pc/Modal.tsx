@@ -13,7 +13,8 @@ import {
   Tag,
   Tooltip,
 } from 'antd';
-import { Search, UserPlus, Users, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { MessageCircle, CirclePile, Search, UserPlus, Users, X } from 'lucide-react';
 import Draggable from 'react-draggable';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
 import { Panel } from './Panel';
@@ -24,6 +25,8 @@ import '../style.css';
 const LOCODE_ADMIN_USER_COMMAND_IDS = {
   list: 'locode.admin.user.list',
 } as const;
+
+type DirectoryView = 'members' | 'groups';
 
 const MEMBER_AVATAR_TONES = [
   'blue',
@@ -49,7 +52,8 @@ function getStableToneIndex(value: string, fallback: number): number {
 }
 
 function getMemberAvatarToneClass(member: Member, index: number): string {
-  const tone = MEMBER_AVATAR_TONES[getStableToneIndex(member.userCode || member.userName || '', index)];
+  const tone =
+    MEMBER_AVATAR_TONES[getStableToneIndex(member.userCode || member.userName || '', index)];
   return `members__avatar--${tone}`;
 }
 
@@ -116,12 +120,7 @@ function matchesMemberSearch(member: Member, query: string): boolean {
   if (!query) {
     return true;
   }
-  const haystack = [
-    member.userCode,
-    member.userName,
-    member.roleCode,
-    member.authDesc,
-  ]
+  const haystack = [member.userCode, member.userName, member.roleCode, member.authDesc]
     .map(normalizeText)
     .join(' ');
   return haystack.includes(query);
@@ -133,6 +132,72 @@ function getMemberName(member: Member): string {
 
 function getMemberDescription(member: Member): string {
   return member.authDesc?.trim() || member.userCode;
+}
+
+interface FloatingDialogProps {
+  open: boolean;
+  title: React.ReactNode;
+  width: number;
+  height: number;
+  top?: number;
+  zIndex?: number;
+  className?: string | undefined;
+  children: React.ReactNode;
+  onClose: () => void;
+}
+
+function FloatingDialog({
+  open,
+  title,
+  width,
+  height,
+  zIndex = 1000,
+  className,
+  children,
+  onClose,
+}: FloatingDialogProps) {
+  const dragNodeRef = React.useRef<HTMLDivElement>(null);
+
+  if (!open || typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
+    <div className="members-floating-layer" style={{ zIndex }}>
+      <Draggable
+        handle=".members-floating-dialog__header"
+        cancel="button,input,textarea,select,.ant-select,.ant-picker,.ant-popover"
+        nodeRef={dragNodeRef}
+      >
+        <div
+          ref={dragNodeRef}
+          className={`members-floating-dialog ${className ?? ''}`}
+          role="dialog"
+          aria-modal="false"
+          style={{
+            left: `max(12px, calc(50vw - ${width / 2}px))`,
+            top: `max(12px, calc(50vh - ${height / 2}px))`,
+            width: `min(calc(100vw - 24px), ${width}px)`,
+            height: `${height}px`,
+          }}
+        >
+          <div className="members-floating-dialog__header">
+            <div className="members-floating-dialog__title">{title}</div>
+            <button
+              type="button"
+              className="members-floating-dialog__close"
+              aria-label="关闭"
+              onClick={onClose}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="members-floating-dialog__body">{children}</div>
+        </div>
+      </Draggable>
+    </div>,
+    document.body,
+  );
 }
 
 export function MembersModal({
@@ -155,10 +220,8 @@ export function MembersModal({
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = React.useState(false);
   const [userOptions, setUserOptions] = React.useState<MemberUserOption[]>([]);
   const [selectedUserCode, setSelectedUserCode] = React.useState<string | undefined>(undefined);
-  const [activeChatTarget, setActiveChatTarget] = React.useState<ChatTarget | undefined>(
-    undefined,
-  );
-  const dragNodeRef = React.useRef<HTMLDivElement>(null);
+  const [activeChatTarget, setActiveChatTarget] = React.useState<ChatTarget | undefined>(undefined);
+  const [directoryView, setDirectoryView] = React.useState<DirectoryView>('members');
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -232,6 +295,7 @@ export function MembersModal({
       setSelectedUserCode(undefined);
       setMemberSearchText('');
       setActiveChatTarget(undefined);
+      setDirectoryView('members');
       return;
     }
     void loadMembers();
@@ -289,11 +353,13 @@ export function MembersModal({
   );
 
   const openGroupChat = React.useCallback(() => {
+    setDirectoryView('groups');
     setActiveChatTarget(undefined);
   }, []);
 
   const openPrivateChat = React.useCallback((member: Member) => {
     const title = member.userName?.trim() || member.userCode;
+    setDirectoryView('members');
     setActiveChatTarget({
       type: 'private',
       id: member.userCode,
@@ -306,38 +372,27 @@ export function MembersModal({
     return members.filter((member) => matchesMemberSearch(member, query));
   }, [memberSearchText, members]);
 
-  const leftPane = (
-    <div className="members__pane">
+  const memberDirectory = (
+    <>
       <div className="members__pane-header">
-        <div className="members__pane-actions">
-          <Input
-            allowClear
-            size="small"
-            placeholder="搜索成员"
-            prefix={<Search size={14} />}
-            value={memberSearchText}
-            className="members__search-input"
-            onChange={(event) => setMemberSearchText(event.target.value)}
-          />
-          <Tooltip title="添加成员">
-            <Button
-              type="text"
-              size="small"
-              className="members__add-button"
-              icon={<UserPlus size={15} />}
-              onClick={() => setIsAddMemberModalOpen(true)}
-            />
-          </Tooltip>
-        </div>
-        <Button
+        <Input
+          allowClear
           size="small"
-          type={activeChatTarget ? 'default' : 'primary'}
-          icon={<Users size={14} />}
-          className="members__group-chat-button"
-          onClick={openGroupChat}
-        >
-          项目群聊
-        </Button>
+          placeholder="搜索成员"
+          prefix={<Search size={14} />}
+          value={memberSearchText}
+          className="members__search-input"
+          onChange={(event) => setMemberSearchText(event.target.value)}
+        />
+        <Tooltip title="添加成员">
+          <Button
+            type="text"
+            size="small"
+            className="members__add-button"
+            icon={<UserPlus size={15} />}
+            onClick={() => setIsAddMemberModalOpen(true)}
+          />
+        </Tooltip>
       </div>
 
       <div className="members__list">
@@ -347,34 +402,40 @@ export function MembersModal({
           filteredMembers.map((member, index) => {
             const name = getMemberName(member);
             const canRemove = member.roleCode?.toLowerCase() !== 'manager';
+            const description = getMemberDescription(member);
             const avatarToneClass = getMemberAvatarToneClass(member, index);
-            const isCurrentUser = member.userCode === pluginContext.backend?.userCode;
             const isActivePrivateChat =
               activeChatTarget?.type === 'private' && activeChatTarget.id === member.userCode;
+            const memberTooltip = (
+              <div className="members__item-tooltip">
+                <div>{name}</div>
+                {description ? <div>{description}</div> : null}
+                {!canRemove ? <div>管理员</div> : null}
+              </div>
+            );
 
             return (
               <div
                 key={member.userCode}
                 className={`members__list-item ${isActivePrivateChat ? 'members__list-item--active' : ''}`}
               >
-                <button
-                  type="button"
-                  className="members__member-main members__member-main--button"
-                  onClick={() => openPrivateChat(member)}
-                >
-                  <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
-                    {name.slice(0, 1)}
-                  </Avatar>
-                  <span className="members__member-content">
-                    <Space size={6} wrap className="members__title">
-                      <span className="members__name">{name}</span>
-                      {member.roleCode ? (
-                        <Tag className="members__role-tag">{member.roleCode}</Tag>
-                      ) : null}
-                    </Space>
-                    <span className="members__description">{getMemberDescription(member)}</span>
-                  </span>
-                </button>
+                <Tooltip title={memberTooltip} placement="left">
+                  <button
+                    type="button"
+                    className="members__member-main members__member-main--button"
+                    onClick={() => openPrivateChat(member)}
+                  >
+                    <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
+                      {name.slice(0, 1)}
+                    </Avatar>
+                    <span className="members__member-content">
+                      <span className="members__title">
+                        <span className="members__name">{name}</span>
+                      </span>
+                      <span className="members__description">{description}</span>
+                    </span>
+                  </button>
+                </Tooltip>
                 <div className="members__row-actions">
                   {canRemove ? (
                     <Tooltip title="移除成员">
@@ -406,6 +467,70 @@ export function MembersModal({
           })
         )}
       </div>
+    </>
+  );
+
+  const groupDirectory = (
+    <div className="members__group-list">
+      <Tooltip
+        title={
+          <div className="members__item-tooltip">
+            <div>项目群聊</div>
+            <div>{projectName?.trim() || '当前项目'}的群聊会话</div>
+          </div>
+        }
+        placement="left"
+      >
+        <button
+          type="button"
+          className={`members__group-item ${activeChatTarget ? '' : 'members__group-item--active'}`}
+          onClick={openGroupChat}
+        >
+          <span className="members__group-avatar">
+            <MessageCircle size={16} />
+          </span>
+          <span className="members__group-content">
+            <span className="members__group-title">项目群聊</span>
+            <span className="members__group-description">
+              {projectName?.trim() || '当前项目'}的群聊会话
+            </span>
+          </span>
+        </button>
+      </Tooltip>
+    </div>
+  );
+
+  const leftPane = (
+    <div className="members__pane-shell">
+      <div className="members__directory-rail" aria-label="项目沟通目录">
+        <Tooltip title="组员" placement="right">
+          <button
+            type="button"
+            className={`members__directory-button ${directoryView === 'members' ? 'members__directory-button--active' : ''
+              }`}
+            aria-label="组员"
+            aria-pressed={directoryView === 'members'}
+            onClick={() => setDirectoryView('members')}
+          >
+            <Users size={17} />
+          </button>
+        </Tooltip>
+        <Tooltip title="群" placement="right">
+          <button
+            type="button"
+            className={`members__directory-button ${directoryView === 'groups' ? 'members__directory-button--active' : ''
+              }`}
+            aria-label="群"
+            aria-pressed={directoryView === 'groups'}
+            onClick={() => setDirectoryView('groups')}
+          >
+            <CirclePile size={20} />
+          </button>
+        </Tooltip>
+      </div>
+      <div className="members__pane">
+        {directoryView === 'members' ? memberDirectory : groupDirectory}
+      </div>
     </div>
   );
 
@@ -417,55 +542,42 @@ export function MembersModal({
       projectName={projectName}
       members={members}
       activeTarget={activeChatTarget}
-      onOpenGroupChat={openGroupChat}
     />
   );
 
   const modalTitle = (
     <div className="members-modal__title">
-      <Users size={16} />
-      <span>项目组员</span>
+      <MessageCircle size={16} />
+      项目组员
     </div>
   );
 
   return (
     <>
-      <Modal
-        centered
+      <FloatingDialog
         title={modalTitle}
         open={open}
-        onCancel={onClose}
-        destroyOnHidden
-        footer={null}
         width={800}
-        mask={false}
+        height={600}
         className="members-modal"
-        modalRender={(modal) => (
-          <Draggable handle=".members-modal__title" nodeRef={dragNodeRef}>
-            <div ref={dragNodeRef} className="members-modal__drag-shell">
-              {modal}
-            </div>
-          </Draggable>
-        )}
+        onClose={onClose}
       >
         {!applicationId ? (
           <Empty description="缺少当前项目上下文" />
         ) : loading ? (
-          <div className="members__loading">
-            <Spin />
-          </div>
+          <Spin className="members__loading" />
         ) : (
           <div className="members__layout">
             {leftPane}
             {rightPane}
           </div>
         )}
-      </Modal>
+      </FloatingDialog>
 
       <Modal
         centered
         title="添加成员"
-        open={isAddMemberModalOpen}
+        open={open && isAddMemberModalOpen}
         onCancel={() => {
           setIsAddMemberModalOpen(false);
           setSelectedUserCode(undefined);

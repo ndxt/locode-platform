@@ -1,8 +1,8 @@
 import React from 'react';
-import Chat, { Bubble, type MessageProps } from '@chatui/core';
+import Chat, { Bubble, FileCard, Image, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
 import { Alert, Button, Empty, Spin, Tooltip } from 'antd';
-import { MessageCircle, RadioTower, RefreshCw, Users } from 'lucide-react';
+import { Plus, RadioTower, RefreshCw } from 'lucide-react';
 import { useConnection } from '../core/connection-provider';
 import {
   getMessageTimestamp,
@@ -12,6 +12,11 @@ import {
 } from '../core/message-utils';
 import type { ChatTarget, Group, Message, PanelProps, Member } from '../types';
 import '../style.css';
+
+type LocalAttachmentMessage = MessageProps & {
+  targetKey: string;
+  objectUrl?: string | undefined;
+};
 
 function getMemberName(members: Member[], userCode?: string): string {
   if (!userCode) {
@@ -47,7 +52,50 @@ function toChatMessage(
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function getContentRecord(message: MessageProps): Record<string, unknown> {
+  return isRecord(message.content) ? message.content : {};
+}
+
+function isImageFile(file: File): boolean {
+  return (
+    file.type.startsWith('image/') ||
+    /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name)
+  );
+}
+
 function renderMessageContent(message: MessageProps) {
+  if (message.type === 'image') {
+    const content = getContentRecord(message);
+    const src =
+      typeof content.url === 'string'
+        ? content.url
+        : typeof content.text === 'string'
+          ? content.text
+          : '';
+    if (src) {
+      return (
+        <Image
+          className="chat-panel__image-message"
+          src={src}
+          alt={typeof content.name === 'string' ? content.name : '图片'}
+          fluid
+        />
+      );
+    }
+  }
+  if (message.type === 'file') {
+    const content = getContentRecord(message);
+    const file = content.file;
+    if (typeof File !== 'undefined' && file instanceof File) {
+      return <FileCard file={file} />;
+    }
+    const name = typeof content.name === 'string' ? content.name : '文件';
+    return <Bubble content={`文件：${name}`} />;
+  }
   const text = String(message.content?.text ?? '');
   return <Bubble content={text} />;
 }
@@ -59,7 +107,6 @@ export function Panel({
   projectName,
   members,
   activeTarget,
-  onOpenGroupChat,
 }: PanelProps) {
   const {
     api,
@@ -78,6 +125,11 @@ export function Panel({
   const [groupLoading, setGroupLoading] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
   const [projectGroup, setProjectGroup] = React.useState<Group | undefined>(undefined);
+  const [localAttachmentMessages, setLocalAttachmentMessages] = React.useState<
+    LocalAttachmentMessage[]
+  >([]);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const objectUrlsRef = React.useRef<string[]>([]);
   const activeError = error ?? connectionError;
 
   const resolvedTarget = React.useMemo<ChatTarget | undefined>(() => {
@@ -93,6 +145,13 @@ export function Panel({
     }
     return undefined;
   }, [activeTarget, projectGroup, projectName]);
+
+  const resolvedTargetKey = React.useMemo(() => {
+    if (!resolvedTarget) {
+      return undefined;
+    }
+    return `${resolvedTarget.type === 'group' ? 'G' : 'C'}:${resolvedTarget.id}`;
+  }, [resolvedTarget]);
 
   const chatMessages = React.useMemo(
     () =>
@@ -204,6 +263,28 @@ export function Panel({
     });
   }, [chatMessages, currentUserCode, resolvedTarget]);
 
+  const visibleLocalAttachmentMessages = React.useMemo(() => {
+    if (!resolvedTargetKey) {
+      return [];
+    }
+    return localAttachmentMessages.filter((message) => message.targetKey === resolvedTargetKey);
+  }, [localAttachmentMessages, resolvedTargetKey]);
+
+  const renderedMessages = React.useMemo(
+    () =>
+      [...visibleMessages, ...visibleLocalAttachmentMessages].sort(
+        (left, right) => (left.createdAt ?? 0) - (right.createdAt ?? 0),
+      ),
+    [visibleLocalAttachmentMessages, visibleMessages],
+  );
+
+  React.useEffect(() => {
+    return () => {
+      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      objectUrlsRef.current = [];
+    };
+  }, []);
+
   React.useEffect(() => {
     if (!resolvedTarget) {
       setActiveConversation(undefined);
@@ -231,6 +312,56 @@ export function Panel({
     [resolvedTarget, sendGroupMessage, sendPrivateMessage],
   );
 
+  const appendLocalAttachmentMessage = React.useCallback(
+    (file: File) => {
+      if (!resolvedTargetKey) {
+        setError('请先选择会话');
+        return;
+      }
+      const messageType = isImageFile(file) ? 'image' : 'file';
+      const objectUrl = messageType === 'image' ? URL.createObjectURL(file) : undefined;
+      if (objectUrl) {
+        objectUrlsRef.current.push(objectUrl);
+      }
+      const now = Date.now();
+      const message: LocalAttachmentMessage = {
+        _id: `local-attachment-${now}-${Math.random().toString(36).slice(2)}`,
+        type: messageType,
+        content: {
+          file,
+          name: file.name,
+          size: file.size,
+          mime: file.type,
+          localOnly: true,
+          ...(objectUrl ? { url: objectUrl } : {}),
+        },
+        createdAt: now,
+        position: 'right',
+        hasTime: true,
+        status: 'sent',
+        user: { name: '我' },
+        targetKey: resolvedTargetKey,
+        ...(objectUrl ? { objectUrl } : {}),
+      };
+      setLocalAttachmentMessages((previous) => [...previous, message]);
+    },
+    [resolvedTargetKey],
+  );
+
+  const handleAttachmentFiles = React.useCallback(
+    (files: FileList | null) => {
+      if (!files?.length) {
+        return;
+      }
+      Array.from(files).forEach((file) => appendLocalAttachmentMessage(file));
+    },
+    [appendLocalAttachmentMessage],
+  );
+
+  const handleFileButtonClick = React.useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
   if (!api) {
     return (
       <div className="chat-panel chat-panel--empty">
@@ -252,17 +383,10 @@ export function Panel({
       <div className="chat-panel__header">
         <div className="chat-panel__title">{resolvedTarget?.title || '项目群聊'}</div>
         <div className="chat-panel__actions">
-          {activeTarget?.type === 'private' ? (
-            <Button size="small" icon={<Users size={14} />} onClick={onOpenGroupChat}>
-              群聊
-            </Button>
-          ) : null}
           <Tooltip title={connected ? '已连接' : '重连中'}>
             <span
               className={
-                connected
-                  ? 'chat-panel__status chat-panel__status--online'
-                  : 'chat-panel__status'
+                connected ? 'chat-panel__status chat-panel__status--online' : 'chat-panel__status'
               }
             >
               <RadioTower size={14} />
@@ -303,8 +427,25 @@ export function Panel({
         </div>
       ) : (
         <div className="chat-panel__chat">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="chat-panel__hidden-file-input"
+            onChange={(event) => {
+              handleAttachmentFiles(event.currentTarget.files);
+              event.currentTarget.value = '';
+            }}
+          />
+          <Tooltip title="上传文件">
+            <Button
+              className="chat-panel__file-button"
+              onClick={handleFileButtonClick}
+              icon={<Plus size={18} />}
+            />
+          </Tooltip>
           <Chat
-            messages={visibleMessages}
+            messages={renderedMessages}
             renderMessageContent={renderMessageContent}
             placeholder={connected ? '输入消息' : '连接中...'}
             onSend={handleSend}

@@ -340,6 +340,63 @@ describe('AppShell primary panels', () => {
     expect(screen.getByText('Assets Compatibility Panel')).toBeInTheDocument();
   });
 
+  it('keeps the current primary panel when selecting an action activity item', () => {
+    const openProjectMembers = vi.fn();
+
+    render(
+      <AppShell
+        plugins={[
+          defineEditorPlugin({
+            id: 'plugin.action-activity',
+            name: 'Action Activity',
+            contributes: {
+              activityBarItems: [
+                {
+                  id: 'files',
+                  label: 'Files',
+                  icon: FileText,
+                  order: 5,
+                  active: true,
+                  target: { type: 'panel', panelId: 'files' },
+                },
+                {
+                  id: 'locode.projectMembers',
+                  label: '项目组员',
+                  icon: Rocket,
+                  order: 56,
+                  target: { type: 'action' },
+                  onClick: openProjectMembers,
+                },
+              ],
+              primaryPanels: [
+                {
+                  id: 'files',
+                  label: 'Files',
+                  order: 5,
+                  render: () => <div>Files Primary Panel</div>,
+                },
+              ],
+            },
+          }),
+        ]}
+        tabs={[createTab('page')]}
+        activeTabId="page-1"
+      >
+        <div>Canvas</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
+    expect(screen.getByLabelText('Files')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByLabelText('项目组员'));
+
+    expect(openProjectMembers).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
+    expect(screen.getByLabelText('Files')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('项目组员')).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('preserves fileContextPanels badgeCount for page file context tabs', () => {
     render(
       <AppShell

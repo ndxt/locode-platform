@@ -157,5 +157,4 @@ export interface PanelProps {
   projectName?: string | undefined;
   members: Member[];
   activeTarget?: ChatTarget | undefined;
-  onOpenGroupChat?: (() => void) | undefined;
 }
