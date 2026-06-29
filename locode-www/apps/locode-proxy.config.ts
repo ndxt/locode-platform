@@ -20,6 +20,7 @@ interface CreateLocodeApiProxyOptions {
 interface LocodeApiProxyOptions {
   target: string;
   changeOrigin: true;
+  ws: true;
   rewrite: (proxyPath: string) => string;
 }
 
@@ -148,6 +149,7 @@ export function createLocodeApiProxy({
   return {
     target,
     changeOrigin: true,
+    ws: true,
     rewrite: (proxyPath) => proxyPath.replace(/^\/apis\/locode/, rewritePrefix),
   };
 }

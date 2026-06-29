@@ -7,17 +7,21 @@ import { createLocodeApiProxy } from '../locode-proxy.config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const DEFAULT_PREVIEW_PORT = 5173;
 const DEFAULT_APPLICATIONS_PORT = 8888;
 
-function resolvePort(value: string | undefined): number {
+function resolvePort(value: string | undefined, fallback: number): number {
   const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535
-    ? parsed
-    : DEFAULT_APPLICATIONS_PORT;
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : fallback;
 }
 
+const previewPort = resolvePort(
+  process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT,
+  DEFAULT_PREVIEW_PORT,
+);
 const applicationsPort = resolvePort(
   process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
+  DEFAULT_APPLICATIONS_PORT,
 );
 const applicationsOrigin =
   process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
@@ -26,9 +30,16 @@ export default defineConfig(({ command, mode }) => ({
   base: command === 'build' ? '/locode/shenbi/' : '/',
   define: {
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
+    global: 'globalThis',
+    process: JSON.stringify({
+      env: {
+        NODE_ENV: mode,
+      },
+    }),
   },
   plugins: [react(), tailwindcss()],
   server: {
+    port: previewPort,
     proxy: {
       '/api/agent': {
         target: 'http://127.0.0.1:3100',
@@ -69,6 +80,7 @@ export default defineConfig(({ command, mode }) => ({
   appType: 'spa',
   optimizeDeps: {
     exclude: ['monaco-editor'],
+    include: ['react-draggable'],
   },
   resolve: {
     dedupe: ['react', 'react-dom'],
@@ -173,6 +185,10 @@ export default defineConfig(({ command, mode }) => ({
       '@shenbi/editor-plugin-page-canvas': path.resolve(
         __dirname,
         '../../packages/editor-plugins/page-canvas/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-react-page': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/react-page/src/index.ts',
       ),
       'monaco-editor': path.resolve(
         __dirname,

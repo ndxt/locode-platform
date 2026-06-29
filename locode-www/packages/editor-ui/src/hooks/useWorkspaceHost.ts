@@ -233,7 +233,7 @@ function findNodeAncestors(
 type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
-const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md']);
+const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md', 'react-page']);
 
 function formatMessageTemplate(template: string, values: Record<string, string | number>): string {
   return Object.entries(values).reduce(

@@ -1,0 +1,65 @@
+services:
+  web:
+    image: shenbi-cloud-web:${SHENBI_CLOUD_VERSION}
+    depends_on:
+      agent-api:
+        condition: service_started
+    ports:
+      - '${SHENBI_HTTP_PORT:-8080}:80'
+    environment:
+      AGENT_API_ORIGIN: http://agent-api:3100
+      LOCODE_BACKEND_ORIGIN: ${LOCODE_BACKEND_ORIGIN:-https://cloud.centit.com}
+    restart: unless-stopped
+
+  agent-api:
+    image: shenbi-cloud-agent:${SHENBI_CLOUD_VERSION}
+    environment:
+      WEB_API_PORT: '3100'
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      CENTIT_BASE_URL: ${CENTIT_BASE_URL:-}
+      CENTIT_API_KEY: ${CENTIT_API_KEY:-}
+      CENTIT_BLOCK_MODEL: ${CENTIT_BLOCK_MODEL:-}
+      CENTIT_MODEL: ${CENTIT_MODEL:-}
+      CENTIT_MODELS: ${CENTIT_MODELS:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BLOCK_MODEL: ${OPENAI_BLOCK_MODEL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_MODELS: ${OPENAI_MODELS:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BLOCK_MODEL: ${ANTHROPIC_BLOCK_MODEL:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      ANTHROPIC_MODELS: ${ANTHROPIC_MODELS:-}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_BLOCK_MODEL: ${QWEN_BLOCK_MODEL:-}
+      QWEN_MODEL: ${QWEN_MODEL:-}
+      QWEN_MODELS: ${QWEN_MODELS:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BLOCK_MODEL: ${DEEPSEEK_BLOCK_MODEL:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-}
+      DEEPSEEK_MODELS: ${DEEPSEEK_MODELS:-}
+      MODEL_API_FORMAT: ${MODEL_API_FORMAT:-}
+      MODEL_WEB_SEARCH: ${MODEL_WEB_SEARCH:-}
+      MODEL_WEB_SEARCH_FORCE: ${MODEL_WEB_SEARCH_FORCE:-}
+      MODEL_WEB_SEARCH_OPTIONS: ${MODEL_WEB_SEARCH_OPTIONS:-}
+      MODEL_MAX_TOKENS: ${MODEL_MAX_TOKENS:-}
+      MODEL_MAX_TOKENS_FIELD: ${MODEL_MAX_TOKENS_FIELD:-}
+      MODEL_THINKING: ${MODEL_THINKING:-}
+      MODEL_THINKING_EFFORT: ${MODEL_THINKING_EFFORT:-}
+      MODEL_MAX_THINKING_TOKENS: ${MODEL_MAX_THINKING_TOKENS:-}
+      MAX_THINKING_TOKENS: ${MAX_THINKING_TOKENS:-}
+      AGENT_SKILL_DIRS: ${AGENT_SKILL_DIRS:-}
+      AGENT_INSTRUCTION_FILES: ${AGENT_INSTRUCTION_FILES:-}
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'node -e "fetch(''http://127.0.0.1:3100/api/agent/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3

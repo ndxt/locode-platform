@@ -1,0 +1,532 @@
+/**
+ * @vitest-environment jsdom
+ */
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TestCenterWorkbenchView } from '../TestCenterWorkbenchView';
+import { createTestCenterStore } from '../test-center-store';
+import type {
+  ApiTestCaseContent,
+  TestCaseDraft,
+  TestCaseContent,
+  TestRunResult,
+  TestTargetFile,
+} from '../types';
+
+vi.mock('@shenbi/monaco-tools', async () => {
+  const ReactModule = await import('react');
+  type MockMonacoProps = {
+    value?: string | undefined;
+    readOnly?: boolean | undefined;
+    onChange?: ((value: string) => void) | undefined;
+  };
+  return {
+    MonacoContent: ({ value = '', readOnly, onChange }: MockMonacoProps) =>
+      ReactModule.createElement('textarea', {
+        value,
+        readOnly,
+        onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => onChange?.(event.target.value),
+      }),
+  };
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const roots: Root[] = [];
+
+afterEach(() => {
+  act(() => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
+  document.body.innerHTML = '';
+});
+
+function createCase(target: TestTargetFile, content: TestCaseContent): TestCaseDraft {
+  const base: TestCaseDraft = {
+    caseId: `case-${target.id}`,
+    targetFileId: target.id,
+    targetFileType: target.fileType,
+    name: target.fileType === 'api' ? '正常查询第一页' : '页面基础可见性',
+    enabled: true,
+    source: 'manual',
+    tags: ['manual'],
+    content,
+  };
+  return target.path ? { ...base, targetPath: target.path } : base;
+}
+
+function createTab(target: TestTargetFile): WorkbenchViewRenderContext {
+  return {
+    fileId: `${target.id}-tests`,
+    fileName: `${target.name} · 用例`,
+    viewId: 'test-center.workbench',
+    instanceId: target.id,
+    params: {
+      targetFileId: target.id,
+      targetFileType: target.fileType,
+      targetName: target.name,
+      targetPath: target.path,
+    },
+  };
+}
+
+function changeTextareaValue(textarea: HTMLTextAreaElement, value: string) {
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  valueSetter?.call(textarea, value);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function createTestPointerEvent(
+  type: string,
+  point: { x: number; y: number },
+): PointerEvent | MouseEvent {
+  const EventCtor =
+    typeof PointerEvent === 'function'
+      ? PointerEvent
+      : (MouseEvent as unknown as typeof PointerEvent);
+  const event = new EventCtor(type, {
+    bubbles: true,
+    clientX: point.x,
+    clientY: point.y,
+    pointerId: 1,
+  });
+  if (!('pointerId' in event)) {
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+  }
+  return event;
+}
+
+async function dragSeparator(
+  container: HTMLElement,
+  label: string,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+) {
+  const separator = container.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  expect(separator).toBeTruthy();
+  separator!.setPointerCapture = vi.fn();
+  separator!.releasePointerCapture = vi.fn();
+  await act(async () => {
+    separator?.dispatchEvent(createTestPointerEvent('pointerdown', start));
+    await Promise.resolve();
+  });
+  await act(async () => {
+    separator?.dispatchEvent(createTestPointerEvent('pointermove', end));
+    await Promise.resolve();
+  });
+  await act(async () => {
+    separator?.dispatchEvent(createTestPointerEvent('pointerup', end));
+    await Promise.resolve();
+  });
+}
+
+async function renderWorkbench(options: {
+  target: TestTargetFile;
+  testCase: TestCaseDraft;
+  result?: TestRunResult | undefined;
+  fileContent?: Record<string, unknown> | undefined;
+}) {
+  const { target, testCase, result, fileContent } = options;
+  const store = createTestCenterStore();
+  store.setTargets([target]);
+  store.setCases(target.id, [testCase]);
+  store.setActiveCase(target.id, testCase.caseId);
+  if (result) store.setResult(testCase.caseId, result);
+  const writeFile = vi.fn(async (_fileId: string, _content: unknown) => undefined);
+
+  const context = {
+    filesystem: {
+      readFile: vi.fn(async () => fileContent ?? { tests: [testCase] }),
+      writeFile,
+    },
+  } as unknown as PluginContext;
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+
+  await act(async () => {
+    root.render(
+      <TestCenterWorkbenchView context={context} tab={createTab(target)} store={store} />,
+    );
+    await Promise.resolve();
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return Object.assign(container, { writeFile });
+}
+
+describe('TestCenterWorkbenchView result panel', () => {
+  it('shows API summary, assertion rows and expected/actual output', async () => {
+    const target: TestTargetFile = {
+      id: 'api-1',
+      name: '空白证申请查询',
+      fileType: 'api',
+      path: '/api/list.api.json',
+    };
+    const response = { code: 0, data: { total: 0, list: [] } };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/list',
+      query: { pageNo: 1, pageSize: 15 },
+      expected: { status: 200, response },
+      assertions: [
+        { target: 'status', operator: 'equals', expected: 200 },
+        { target: '$.data.list', operator: 'typeOf', expected: 'array' },
+      ],
+    });
+    const result: TestRunResult = {
+      status: 'passed',
+      duration: 18,
+      logs: [{ level: 'info', message: '开始执行接口用例', timestamp: '2026-06-26T10:00:00.000Z' }],
+      requestLogs: [{ method: 'GET', path: '/api/list', status: 200, response, duration: 12 }],
+      assertionResults: [
+        {
+          name: 'status',
+          target: 'status',
+          operator: 'equals',
+          passed: true,
+          expected: 200,
+          actual: 200,
+        },
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: true,
+          expected: 'array',
+          actual: 'array',
+        },
+      ],
+      snapshot: response,
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+    const text = container.textContent ?? '';
+
+    expect(text).not.toContain('通过率');
+    expect(text).toContain('100%');
+    expect(text).not.toContain('断言数');
+    expect(text).toContain('2 断言');
+    expect(text).toContain('12 ms');
+    expect(text).toContain('18 ms');
+    expect(text).toContain('2026-06-26');
+    expect(text).not.toContain('响应时间');
+    expect(text).not.toContain('执行耗时');
+    expect(text).toContain('输入参数（JSON）');
+    expect(text).not.toContain('字段路径');
+    expect(text).not.toContain('$.data.list');
+    expect(text).toContain('预期结果 vs 实际结果');
+    expect(text).toContain('一致 3');
+    const textareas = Array.from(container.querySelectorAll('textarea'));
+    expect(textareas[0]?.value).toContain('"pageNo": 1');
+    expect(textareas[0]?.value).not.toContain('"method"');
+    expect(textareas[0]?.value).not.toContain('"path"');
+    expect(textareas[0]?.value).not.toContain('"executionMode"');
+    const detailToggle = container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    );
+    expect(text).toContain('断言明细 / 运行日志');
+    expect(detailToggle?.textContent).toContain('展开');
+    await act(async () => {
+      detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const expandedText = container.textContent ?? '';
+    expect(expandedText).toContain('字段路径');
+    expect(expandedText).toContain('类型正确');
+    expect(expandedText).toContain('$.data.list');
+    expect(
+      textareas.some((item) => item.value.includes('"code": 0')),
+    ).toBe(true);
+  });
+
+  it('resizes API panels with drag separators', async () => {
+    const target: TestTargetFile = {
+      id: 'api-resize',
+      name: '可拖动接口',
+      fileType: 'api',
+      path: '/api/resize.api.json',
+    };
+    const response = { code: 0, data: { total: 1, list: [{ id: 1 }] } };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/resize',
+      query: { pageNo: 1, pageSize: 15 },
+      expected: { status: 200, response },
+      assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
+    });
+    const result: TestRunResult = {
+      status: 'passed',
+      duration: 18,
+      logs: [{ level: 'info', message: '开始执行接口用例', timestamp: '2026-06-26T10:00:00.000Z' }],
+      requestLogs: [{ method: 'GET', path: '/api/resize', status: 200, response, duration: 12 }],
+      assertionResults: [
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: true,
+          expected: 'array',
+          actual: 'array',
+        },
+      ],
+      snapshot: response,
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+    const workbench = container.querySelector<HTMLElement>('.test-center-workbench')!;
+    const layout = container.querySelector<HTMLElement>('.test-center-detail-grid')!;
+
+    await dragSeparator(
+      container,
+      '调整用例目录宽度',
+      { x: 340, y: 160 },
+      { x: 380, y: 160 },
+    );
+    expect(workbench.style.getPropertyValue('--test-center-case-width')).toBe('380px');
+    expect(container.querySelector('[aria-label="调整输入和执行结果宽度"]')).toBeNull();
+
+    await dragSeparator(
+      container,
+      '调整顶部区域高度',
+      { x: 500, y: 220 },
+      { x: 500, y: 280 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-top-height')).toBe('280px');
+
+    await dragSeparator(
+      container,
+      '调整预期和实际结果宽度',
+      { x: 600, y: 520 },
+      { x: 720, y: 520 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-compare-left')).toBe('60%');
+
+    const detailToggle = container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    );
+    await act(async () => {
+      detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    await dragSeparator(
+      container,
+      '调整断言区域高度',
+      { x: 500, y: 620 },
+      { x: 500, y: 580 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-assertion-height')).toBe('260px');
+  });
+
+  it('shows editable expected result area when expected.response is missing', async () => {
+    const target: TestTargetFile = {
+      id: 'api-2',
+      name: '查询接口',
+      fileType: 'api',
+      path: '/api/query.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/query',
+      expected: { status: 200 },
+      assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
+    });
+    const result: TestRunResult = {
+      status: 'passed',
+      duration: 8,
+      logs: [],
+      requestLogs: [
+        {
+          method: 'GET',
+          path: '/api/query',
+          status: 200,
+          response: { code: 0, data: { list: [] } },
+          duration: 8,
+        },
+      ],
+      assertionResults: [
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: true,
+          expected: 'array',
+          actual: 'array',
+        },
+      ],
+      snapshot: { code: 0, data: { list: [] } },
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+
+    expect(container.textContent).toContain('预期结果 Expected');
+    expect(container.textContent).toContain('实际结果 Actual');
+  });
+
+  it('shows failed assertion details with expected and actual values', async () => {
+    const target: TestTargetFile = {
+      id: 'api-3',
+      name: '失败接口',
+      fileType: 'api',
+      path: '/api/fail.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/fail',
+      assertions: [{ target: '$.data.list', operator: 'typeOf', expected: 'array' }],
+    });
+    const result: TestRunResult = {
+      status: 'failed',
+      duration: 5,
+      logs: [],
+      requestLogs: [
+        {
+          method: 'GET',
+          path: '/api/fail',
+          status: 200,
+          response: { code: 0, data: { list: { id: 1 } } },
+          duration: 5,
+        },
+      ],
+      assertionResults: [
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          passed: false,
+          expected: 'array',
+          actual: 'object',
+          message: '$.data.list 类型断言失败，期望 array，实际 object',
+        },
+      ],
+      snapshot: { code: 0, data: { list: { id: 1 } } },
+    };
+
+    const container = await renderWorkbench({ target, testCase, result });
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('失败');
+    expect(text).not.toContain('$.data.list 类型断言失败，期望 array，实际 object');
+    const detailToggle = container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    );
+    await act(async () => {
+      detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const expandedText = container.textContent ?? '';
+    expect(expandedText).toContain('array');
+    expect(expandedText).toContain('object');
+    expect(expandedText).toContain('$.data.list 类型断言失败，期望 array，实际 object');
+  });
+
+  it('saves GET input JSON back to query', async () => {
+    const target: TestTargetFile = {
+      id: 'api-4',
+      name: 'GET 接口',
+      fileType: 'api',
+      path: '/api/get.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/get',
+      query: { pageNo: 1 },
+      expected: { status: 200, response: { code: 0 } },
+      assertions: [],
+    });
+
+    const container = await renderWorkbench({ target, testCase });
+    const inputEditor = container.querySelectorAll('textarea')[0]!;
+    await act(async () => {
+      changeTextareaValue(inputEditor, '{ "pageNo": 2, "pageSize": 10 }');
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="保存用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    const saved = container.writeFile.mock.calls.at(-1)?.[1] as { tests?: TestCaseDraft[] };
+    const content = saved.tests?.[0]?.content as ApiTestCaseContent;
+    expect(content.query).toEqual({ pageNo: 2, pageSize: 10 });
+    expect(content.body).toBeUndefined();
+  });
+
+  it('saves POST input JSON back to body and clears empty expected.response', async () => {
+    const target: TestTargetFile = {
+      id: 'api-5',
+      name: 'POST 接口',
+      fileType: 'api',
+      path: '/api/post.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'POST',
+      path: '/api/post',
+      body: { name: '旧值' },
+      expected: { status: 200, response: { code: 0, data: { name: '旧值' } } },
+      assertions: [],
+    });
+
+    const container = await renderWorkbench({ target, testCase });
+    const textareas = container.querySelectorAll('textarea');
+    await act(async () => {
+      changeTextareaValue(textareas[0]!, '{ "name": "新值" }');
+      changeTextareaValue(textareas[1]!, '');
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="保存用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    const saved = container.writeFile.mock.calls.at(-1)?.[1] as { tests?: TestCaseDraft[] };
+    const content = saved.tests?.[0]?.content as ApiTestCaseContent;
+    expect(content.body).toEqual({ name: '新值' });
+    expect(content.query).toBeUndefined();
+    expect(content.expected?.status).toBe(200);
+    expect(content.expected?.response).toBeUndefined();
+  });
+
+  it('keeps the page preview path outside the API output comparison', async () => {
+    const target: TestTargetFile = {
+      id: 'page-1',
+      name: '查询页面',
+      fileType: 'page',
+      path: '/page/query.page.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'page',
+      steps: [{ type: 'assertVisible', locator: { css: '[data-shenbi-node-id]' } }],
+    });
+
+    const container = await renderWorkbench({
+      target,
+      testCase,
+      fileContent: {
+        body: { id: 'root', component: 'Container', props: { children: '页面根节点' } },
+        tests: [testCase],
+      },
+    });
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('页面运行预览');
+    expect(text).not.toContain('预期结果 vs 实际结果');
+  });
+});

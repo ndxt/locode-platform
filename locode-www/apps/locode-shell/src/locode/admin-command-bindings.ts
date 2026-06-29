@@ -54,7 +54,7 @@ import {
   LOCODE_ADMIN_RULE_COMMAND_IDS as LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST,
   LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
-import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from '../../../preview/src/features/project-members/project-members-host';
+import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import type {
   LocodeExpressionCalculateInput,
@@ -2160,7 +2160,7 @@ export function createLocodeAdminCommandBindings({
     },
 
     // Project members
-    [LOCODE_PROJECT_MEMBER_COMMAND_IDS.list]: (payload: unknown) => {
+    [MEMBER_COMMAND_IDS.list]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
       const applicationId =
@@ -2177,7 +2177,7 @@ export function createLocodeAdminCommandBindings({
         },
       });
     },
-    [LOCODE_PROJECT_MEMBER_COMMAND_IDS.add]: (payload: unknown) => {
+    [MEMBER_COMMAND_IDS.add]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const applicationId =
@@ -2202,7 +2202,7 @@ export function createLocodeAdminCommandBindings({
         },
       });
     },
-    [LOCODE_PROJECT_MEMBER_COMMAND_IDS.remove]: (payload: unknown) => {
+    [MEMBER_COMMAND_IDS.remove]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const applicationId =

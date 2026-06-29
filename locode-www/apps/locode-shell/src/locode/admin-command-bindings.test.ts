@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
-import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from '../../../preview/src/features/project-members/project-members-host';
+import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 
 describe('createLocodeAdminCommandBindings', () => {
@@ -303,7 +303,7 @@ describe('createLocodeAdminCommandBindings', () => {
       locodeFlowCommandContext: undefined,
     });
 
-    await bindings[LOCODE_PROJECT_MEMBER_COMMAND_IDS.list]!({});
+    await bindings[MEMBER_COMMAND_IDS.list]!({});
 
     expect(request).toHaveBeenCalledWith('/sys/group/app-1', {
       query: {
@@ -331,7 +331,7 @@ describe('createLocodeAdminCommandBindings', () => {
       locodeFlowCommandContext: undefined,
     });
 
-    await bindings[LOCODE_PROJECT_MEMBER_COMMAND_IDS.add]!({
+    await bindings[MEMBER_COMMAND_IDS.add]!({
       userCode: 'user-1',
     });
 
@@ -363,7 +363,7 @@ describe('createLocodeAdminCommandBindings', () => {
       locodeFlowCommandContext: undefined,
     });
 
-    await bindings[LOCODE_PROJECT_MEMBER_COMMAND_IDS.remove]!({
+    await bindings[MEMBER_COMMAND_IDS.remove]!({
       userCode: 'user-1',
     });
 

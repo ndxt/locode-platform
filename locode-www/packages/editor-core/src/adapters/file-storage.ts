@@ -6,7 +6,15 @@ import type { PageSchema } from '@shenbi/schema';
 
 export type PageSchemaFileType = 'page' | 'mobile';
 
-export type FileType = PageSchemaFileType | 'api' | 'flow' | 'db' | 'dict' | 'menu' | 'md';
+export type FileType =
+  | PageSchemaFileType
+  | 'api'
+  | 'flow'
+  | 'db'
+  | 'dict'
+  | 'menu'
+  | 'md'
+  | 'react-page';
 
 export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   page: '.page.json',
@@ -17,6 +25,7 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   dict: '.dict.json',
   menu: '.menu.json',
   md: '.md',
+  'react-page': '.page.tsx',
 };
 
 export const PAGE_SCHEMA_FILE_TYPES = new Set<FileType>(['page', 'mobile']);

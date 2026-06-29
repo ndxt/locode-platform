@@ -1,12 +1,12 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { Users } from 'lucide-react';
-import type { PreviewPluginFactoryContext } from '../../preview-types';
-import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from './project-members-host';
+import { MEMBER_COMMAND_IDS } from './host';
+import type { CreateImPluginContext } from './types';
 
-export function createProjectMembersPlugin(context: PreviewPluginFactoryContext) {
+export function createImPlugin(context: CreateImPluginContext) {
   return defineEditorPlugin({
-    id: 'preview.project-members',
-    name: 'Project Members',
+    id: 'im',
+    name: 'IM',
     version: '0.1.0',
     contributes: {
       activityBarItems: [
@@ -18,7 +18,7 @@ export function createProjectMembersPlugin(context: PreviewPluginFactoryContext)
           section: 'main',
           target: { type: 'action' },
           onClick: () => {
-            void context.commands.executeAppCommand(LOCODE_PROJECT_MEMBER_COMMAND_IDS.openDrawer);
+            void context.commands.executeAppCommand(MEMBER_COMMAND_IDS.openModal);
           },
         },
       ],

@@ -222,7 +222,7 @@
 }
 
 @media (max-width: 1280px) {
-  .resizable-split-pane,
+  .resizable-split-pane.settings-workbench,
   .settings-members-pane,
   .settings-basic-form {
     padding: 10px;

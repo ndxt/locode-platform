@@ -1,0 +1,161 @@
+import type React from 'react';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { Api } from './core/api';
+
+export type ConversationType = 'C' | 'G';
+
+export interface Message {
+  msgId?: string | undefined;
+  msgType: string;
+  clientMsgId?: string | undefined;
+  groupId?: string | undefined;
+  sender?: string | undefined;
+  senderName?: string | undefined;
+  receiver?: string | undefined;
+  sendTime?: string | number | Date | undefined;
+  msgState?: string | undefined;
+  readTime?: string | number | Date | undefined;
+  contentType?: string | undefined;
+  content?: string | undefined;
+  extraParams?: string | undefined;
+  pending?: boolean | undefined;
+  failed?: boolean | undefined;
+}
+
+export interface Group {
+  groupId?: string | undefined;
+  topUnit?: string | undefined;
+  groupType?: string | undefined;
+  groupName?: string | undefined;
+  creator?: string | undefined;
+  createTime?: string | number | Date | undefined;
+  groupNotice?: string | undefined;
+  isDeleted?: boolean | undefined;
+  lastUpdator?: string | undefined;
+  lastUpdateTime?: string | number | Date | undefined;
+}
+
+export interface GroupMember {
+  groupId?: string | undefined;
+  userCode?: string | undefined;
+  groupMemo?: string | undefined;
+  roleCode?: string | undefined;
+  groupAlias?: string | undefined;
+  joinTime?: string | number | Date | undefined;
+  lastReadTime?: string | number | Date | undefined;
+}
+
+export interface Conversation {
+  conversationType?: ConversationType | string | undefined;
+  targetId?: string | undefined;
+  targetName?: string | undefined;
+  lastMsgContent?: string | undefined;
+  lastMsgTime?: string | number | Date | undefined;
+  lastMsgType?: string | undefined;
+  unreadCount?: number | undefined;
+}
+
+export interface PageResult<T> {
+  objList: T[];
+  pageDesc?: Record<string, unknown> | undefined;
+}
+
+export interface ChatTarget {
+  type: 'group' | 'private';
+  id: string;
+  title: string;
+}
+
+export interface Member {
+  userCode: string;
+  userName?: string | undefined;
+  roleCode?: string | undefined;
+  authDesc?: string | undefined;
+}
+
+export interface MemberUserOption {
+  label: string;
+  value: string;
+}
+
+export type BackendRequest = <T>(
+  path: string,
+  options?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+) => Promise<T>;
+
+export interface PageQuery {
+  pageSize?: number | undefined;
+  currentPage?: number | undefined;
+}
+
+export type SocketEvent =
+  | { type: 'connected' }
+  | { type: 'disconnected' }
+  | { type: 'message'; payload: Message }
+  | { type: 'receipt'; payload: Message }
+  | { type: 'online'; payload: Message }
+  | { type: 'error'; payload: Message };
+
+export type SocketListener = (event: SocketEvent) => void;
+
+export interface SockJsFactory {
+  new (url: string, reserved?: unknown, options?: unknown): WebSocket;
+  (url: string, reserved?: unknown, options?: unknown): WebSocket;
+}
+
+export interface StompClientOptions {
+  tokenProvider?: (() => string | undefined) | undefined;
+  endpoint?: string | undefined;
+}
+
+export interface ConnectionContextValue {
+  connected: boolean;
+  enabled: boolean;
+  conversations: Conversation[];
+  messages: Message[];
+  totalUnread: number;
+  error?: string | undefined;
+  clearError: () => void;
+  refreshConversations: () => Promise<void>;
+  mergeMessages: (messages: Message[]) => void;
+  setActiveConversation: (conversationKey?: string | undefined) => void;
+  sendPrivateMessage: (receiver: string, content: string, contentType?: string) => boolean;
+  sendGroupMessage: (groupId: string, content: string, contentType?: string) => boolean;
+  markChatRead: (sender: string) => boolean;
+  markGroupRead: (groupId: string) => boolean;
+  api?: Api | undefined;
+}
+
+export interface ConnectionProviderProps {
+  children: React.ReactNode;
+  enabled?: boolean | undefined;
+  request?: BackendRequest | undefined;
+  resetKey?: string | undefined;
+  currentUserCode?: string | undefined;
+  endpoint?: string | undefined;
+  tokenProvider?: (() => string | undefined) | undefined;
+}
+
+export interface CreateImPluginContext {
+  commands: {
+    executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
+  };
+}
+
+export interface MembersModalProps {
+  open: boolean;
+  onClose: () => void;
+  pluginContext: PluginContext;
+  applicationId?: string | undefined;
+  projectName?: string | undefined;
+}
+
+export interface PanelProps {
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  currentUserCode?: string | undefined;
+  projectName?: string | undefined;
+  members: Member[];
+  activeTarget?: ChatTarget | undefined;
+  onOpenGroupChat?: (() => void) | undefined;
+}

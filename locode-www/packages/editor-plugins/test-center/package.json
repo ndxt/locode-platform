@@ -16,6 +16,7 @@
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/editor-plugin-files": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/monaco-tools": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "lucide-react": "^0.575.0"
   },

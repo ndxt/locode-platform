@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRootContainerPageSchema, type PageSchema } from '@shenbi/schema';
 import { createEditor } from './create-editor';
-import type { FileContent, FileMetadata, FileStorageAdapter } from './adapters/file-storage';
+import {
+  FILE_TYPE_EXTENSIONS,
+  type FileContent,
+  type FileMetadata,
+  type FileStorageAdapter,
+} from './adapters/file-storage';
 import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
 import { TabManager } from './tab-manager';
 
@@ -108,7 +113,7 @@ function createMemoryVFS(
         type: 'file' as const,
         fileType: initialFileType,
         parentId: null,
-        path: initialFileType === 'md' ? '/demo.md' : `/demo.${initialFileType}.json`,
+        path: `/demo${FILE_TYPE_EXTENSIONS[initialFileType]}`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       },
@@ -134,7 +139,7 @@ function createMemoryVFS(
         type: 'file' as const,
         fileType,
         parentId,
-        path: `/${name}.${fileType}.json`,
+        path: `/${name}${FILE_TYPE_EXTENSIONS[fileType]}`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -1073,6 +1078,26 @@ describe('createEditor', () => {
     expect(content).toBe('# README\n');
   });
 
+  it('creates react page files with TSX string content', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: 'React 工作台',
+      fileType: 'react-page',
+    })) as { id: string; fileType: string };
+
+    const content = await vfs.readFile('project-1', created.id);
+    expect(created.fileType).toBe('react-page');
+    expect(content).toContain('export default function Page');
+    expect(content).toContain('<Card title="React 工作台">');
+  });
+
   it('tab.save writes VFS content and clears dirty state', async () => {
     const initial = createSchema('vfs-loaded');
     const vfs = createMemoryVFS(initial);
@@ -1091,6 +1116,36 @@ describe('createEditor', () => {
     expect(await vfs.readFile('project-1', 'demo')).toMatchObject({ name: 'changed-page' });
     expect(editor.state.getIsDirty()).toBe(false);
     expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+  });
+
+  it('tab.save writes renderer-owned react page string content', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: 'ReactPage',
+      fileType: 'react-page',
+      content: 'export default function Page() { return null; }',
+    })) as { id: string };
+
+    await editor.commands.execute('tab.open', { fileId: created.id });
+    await editor.commands.execute('tab.syncState', {
+      fileId: created.id,
+      schema: 'export default function Page() { return "saved"; }',
+      isDirty: true,
+    });
+    await editor.commands.execute('tab.save');
+
+    expect(await vfs.readFile('project-1', created.id)).toBe(
+      'export default function Page() { return "saved"; }',
+    );
+    expect(tabManager.getTab(created.id)?.isDirty).toBe(false);
   });
 
   it('page tabs sync dirty state back into TabManager when the page schema changes', async () => {

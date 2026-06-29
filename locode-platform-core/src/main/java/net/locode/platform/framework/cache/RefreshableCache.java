@@ -150,7 +150,7 @@ public class RefreshableCache<K, V> {
                 builder.ticker(ticker);
             }
             if (ttl != null) {
-                builder.expireAfter(new JitterExpiry<>(() -> freshPeriod.get(), jitter));
+                builder.expireAfter(new JitterExpiry<>(freshPeriod::get, jitter));
             } else {
                 builder.refreshAfterWrite(refreshAfter);
                 if (expireAfter != null) {

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Braces,
   ChevronRight,
   ChevronDown,
   FileCode,
@@ -267,6 +268,13 @@ const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'page', labelZh: '页面', labelEn: 'Page', icon: FileCode, iconColor: 'text-primary' },
   {
+    fileType: 'react-page',
+    labelZh: 'React 页面',
+    labelEn: 'React Page',
+    icon: Braces,
+    iconColor: 'text-cyan-400',
+  },
+  {
     fileType: 'mobile',
     labelZh: '手机',
     labelEn: 'Mobile',
@@ -305,23 +313,26 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'mobile', 'api', 'md'].includes(option.fileType),
+  ['page', 'react-page', 'mobile', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
-  mobile: 2,
-  api: 3,
-  flow: 4,
-  db: 5,
-  dict: 6,
-  md: 7,
+  'react-page': 2,
+  mobile: 3,
+  api: 4,
+  flow: 5,
+  db: 6,
+  dict: 7,
+  md: 8,
 };
 
 function getFileIcon(fileType?: FileType): React.ElementType {
   switch (fileType) {
     case 'page':
       return FileCode;
+    case 'react-page':
+      return Braces;
     case 'mobile':
       return Smartphone;
     case 'api':
@@ -344,6 +355,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'react-page':
+      return '#22d3ee';
     case 'mobile':
       return '#818cf8';
     case 'api':
@@ -366,6 +379,8 @@ function getFileTypeColor(fileType: FileType): string {
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'react-page':
+      return '#22d3ee';
     case 'mobile':
       return '#818cf8';
     case 'api':

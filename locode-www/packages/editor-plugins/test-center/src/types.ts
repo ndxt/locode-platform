@@ -5,6 +5,7 @@ export type TestCaseSource = 'manual' | 'preset' | 'ai';
 export type TestRunStatus = 'passed' | 'failed' | 'skipped';
 export type ApiExecutionMode = 'sandbox' | 'remoteDebug';
 export type ApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export type AssertionValueType = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null';
 
 export interface TestTargetFile {
   id: string;
@@ -36,7 +37,8 @@ export type AssertionOperator =
   | 'gte'
   | 'lt'
   | 'lte'
-  | 'matches';
+  | 'matches'
+  | 'typeOf';
 
 export interface TestAssertion {
   id?: string | undefined;
@@ -60,6 +62,8 @@ export interface ApiExpectedResponse {
 export interface ApiSandboxDataset {
   seedData?: Record<string, unknown>[] | undefined;
   idField?: string | undefined;
+  mockStatus?: number | undefined;
+  mockResponse?: unknown | undefined;
 }
 
 export interface ApiTestCaseContent {
@@ -148,6 +152,8 @@ export interface TestRequestLogEntry {
 export interface TestAssertionResult {
   id?: string | undefined;
   name: string;
+  target?: string | undefined;
+  operator?: AssertionOperator | undefined;
   passed: boolean;
   message?: string | undefined;
   actual?: unknown | undefined;

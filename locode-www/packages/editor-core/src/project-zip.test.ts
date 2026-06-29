@@ -137,9 +137,10 @@ function createMemoryVfs(): VirtualFileSystemAdapter {
 }
 
 describe('project zip import/export', () => {
-  it('exports page, mobile, api and md files while preserving nested paths', async () => {
+  it('exports page, react page, mobile, api and md files while preserving nested paths', async () => {
     const vfs = createMemoryVfs();
     const pagesDir = await vfs.createDirectory('project-1', null, 'pages');
+    const reactPagesDir = await vfs.createDirectory('project-1', null, 'react-pages');
     const mobileDir = await vfs.createDirectory('project-1', null, 'mobile');
     const docsDir = await vfs.createDirectory('project-1', null, 'docs');
     const page = await vfs.createFile(
@@ -149,6 +150,14 @@ describe('project zip import/export', () => {
       'page',
       { id: 'home', name: 'home', body: [] },
       { id: 'page-home' },
+    );
+    const reactPage = await vfs.createFile(
+      'project-1',
+      reactPagesDir.id,
+      'dashboard',
+      'react-page',
+      'export default function Page() { return null; }',
+      { id: 'react-page-dashboard' },
     );
     const mobile = await vfs.createFile(
       'project-1',
@@ -187,12 +196,16 @@ describe('project zip import/export', () => {
       'goods.api.json',
       'mobile/profile.mobile.json',
       'pages/home.page.json',
+      'react-pages/dashboard.page.tsx',
     ]);
     expect(JSON.parse(strFromU8(files['pages/home.page.json']!))).toMatchObject({ name: 'home' });
     expect(JSON.parse(strFromU8(files['mobile/profile.mobile.json']!))).toMatchObject({
       name: 'profile',
     });
     expect(strFromU8(files['docs/PLAN.md']!)).toBe('# PLAN\n\n库存工程说明');
+    expect(strFromU8(files['react-pages/dashboard.page.tsx']!)).toBe(
+      'export default function Page() { return null; }',
+    );
     const manifest = JSON.parse(
       strFromU8(files[PROJECT_EXPORT_MANIFEST_PATH]!),
     ) as ProjectExportManifest;
@@ -201,12 +214,14 @@ describe('project zip import/export', () => {
       { id: api.id, path: 'goods.api.json', fileType: 'api' },
       { id: mobile.id, path: 'mobile/profile.mobile.json', fileType: 'mobile' },
       { id: page.id, path: 'pages/home.page.json', fileType: 'page' },
+      { id: reactPage.id, path: 'react-pages/dashboard.page.tsx', fileType: 'react-page' },
     ]);
   });
 
-  it('imports nested page, mobile, api and md files and preserves manifest ids for new files', async () => {
+  it('imports nested page, react page, mobile, api and md files and preserves manifest ids for new files', async () => {
     const sourceVfs = createMemoryVfs();
     const pagesDir = await sourceVfs.createDirectory('project-1', null, 'pages');
+    const reactPagesDir = await sourceVfs.createDirectory('project-1', null, 'react-pages');
     const mobileDir = await sourceVfs.createDirectory('project-1', null, 'mobile');
     const docsDir = await sourceVfs.createDirectory('project-1', null, 'docs');
     await sourceVfs.createFile(
@@ -216,6 +231,14 @@ describe('project zip import/export', () => {
       'page',
       { id: 'home', name: 'home', body: [] },
       { id: 'page-home' },
+    );
+    await sourceVfs.createFile(
+      'project-1',
+      reactPagesDir.id,
+      'dashboard',
+      'react-page',
+      'export default function Page() { return null; }',
+      { id: 'react-page-dashboard' },
     );
     await sourceVfs.createFile(
       'project-1',
@@ -248,6 +271,7 @@ describe('project zip import/export', () => {
       'doc-plan',
       'mobile-profile',
       'page-home',
+      'react-page-dashboard',
     ]);
     expect(await targetVfs.getNodeByPath('project-2', '/pages/home.page.json')).toMatchObject({
       id: 'page-home',
@@ -259,8 +283,17 @@ describe('project zip import/export', () => {
         fileType: 'mobile',
       },
     );
+    expect(
+      await targetVfs.getNodeByPath('project-2', '/react-pages/dashboard.page.tsx'),
+    ).toMatchObject({
+      id: 'react-page-dashboard',
+      fileType: 'react-page',
+    });
     expect(await targetVfs.readFile('project-2', 'api-goods')).toMatchObject({ id: 'goods-api' });
     expect(await targetVfs.readFile('project-2', 'doc-plan')).toBe('# PLAN');
+    expect(await targetVfs.readFile('project-2', 'react-page-dashboard')).toBe(
+      'export default function Page() { return null; }',
+    );
   });
 
   it('overwrites same-path files without changing existing ids', async () => {

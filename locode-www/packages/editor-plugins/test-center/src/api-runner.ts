@@ -1,4 +1,5 @@
 import type {
+  AssertionValueType,
   ApiHttpMethod,
   ApiTestCaseContent,
   TestAssertion,
@@ -63,6 +64,23 @@ function log(level: TestRunLogEntry['level'], message: string): TestRunLogEntry 
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+type RuntimeValueType = AssertionValueType | 'undefined' | 'bigint' | 'function' | 'symbol';
+
+const ASSERTION_VALUE_TYPES = new Set<string>([
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+  'null',
+]);
+
+function getRuntimeValueType(value: unknown): RuntimeValueType {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value as RuntimeValueType;
 }
 
 function cloneRecords(records: Record<string, unknown>[] | undefined): Record<string, unknown>[] {
@@ -177,9 +195,26 @@ function matchesOperator(actual: unknown, assertion: TestAssertion): boolean {
       return Number(actual) <= Number(expected);
     case 'matches':
       return new RegExp(String(expected ?? '')).test(String(actual ?? ''));
+    case 'typeOf':
+      return (
+        typeof expected === 'string' &&
+        ASSERTION_VALUE_TYPES.has(expected) &&
+        getRuntimeValueType(actual) === expected
+      );
     default:
       return false;
   }
+}
+
+function getAssertionFailureMessage(assertion: TestAssertion, actual: unknown): string {
+  if (assertion.operator === 'typeOf') {
+    return `${assertion.target} 类型断言失败，期望 ${String(
+      assertion.expected,
+    )}，实际 ${getRuntimeValueType(actual)}`;
+  }
+  if (assertion.operator === 'exists') return `${assertion.target} 字段不存在`;
+  if (assertion.operator === 'notExists') return `${assertion.target} 字段不应存在`;
+  return `${assertion.target} ${assertion.operator} 断言失败`;
 }
 
 function evaluateAssertions(
@@ -189,18 +224,20 @@ function evaluateAssertions(
 ): TestAssertionResult[] {
   const results: TestAssertionResult[] = [];
   for (const assertion of assertions ?? []) {
-    const actual =
+    const actualValue =
       assertion.target === 'status'
         ? responseStatus
         : getJsonPathValue(responseData, assertion.target);
-    const passed = matchesOperator(actual, assertion);
+    const passed = matchesOperator(actualValue, assertion);
     results.push({
       id: assertion.id,
       name: assertion.name ?? assertion.target,
+      target: assertion.target,
+      operator: assertion.operator,
       passed,
-      actual,
+      actual: assertion.operator === 'typeOf' ? getRuntimeValueType(actualValue) : actualValue,
       expected: assertion.expected,
-      ...(passed ? {} : { message: `${assertion.target} 断言失败` }),
+      ...(passed ? {} : { message: getAssertionFailureMessage(assertion, actualValue) }),
     });
   }
   return results;
@@ -291,16 +328,17 @@ function runSandbox(content: ApiTestCaseContent): ApiSandboxResponse {
     body: content.body,
   };
 
-  if (expected?.response !== undefined) {
+  if (content.sandbox?.mockResponse !== undefined) {
+    const mockStatus = content.sandbox.mockStatus ?? expected?.status ?? 200;
     return {
-      status: expected.status ?? 200,
-      data: expected.response,
+      status: mockStatus,
+      data: content.sandbox.mockResponse,
       requestLog: {
         method,
         path,
-        status: expected.status ?? 200,
+        status: mockStatus,
         request,
-        response: expected.response,
+        response: content.sandbox.mockResponse,
       },
     };
   }

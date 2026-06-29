@@ -13,6 +13,7 @@ export default defineConfig(({ command }) => ({
       '/apis/locode': {
         target: 'https://cloud.centit.com/locode/v2',
         changeOrigin: true,
+        ws: true,
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
       },
       // '/apis/locode': {
@@ -111,6 +112,10 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-plugin-page-canvas': path.resolve(
         __dirname,
         '../../packages/editor-plugins/page-canvas/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-react-page': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/react-page/src/index.ts',
       ),
       'monaco-editor': path.resolve(
         __dirname,

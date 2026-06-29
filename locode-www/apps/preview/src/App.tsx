@@ -78,8 +78,12 @@ import { usePreviewProjectState } from './hooks/usePreviewProjectState';
 import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
-import { ProjectMembersDrawer } from './features/project-members/ProjectMembersDrawer';
-import { LOCODE_PROJECT_MEMBER_COMMAND_IDS } from './features/project-members/project-members-host';
+import {
+  ConnectionProvider,
+  MembersModal,
+  MEMBER_COMMAND_IDS,
+  type BackendRequest,
+} from '@shenbi/editor-plugin-im';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {
   type AppMode,
@@ -154,7 +158,11 @@ function getRemoteFileTreeRefresh(
 
 function isReloadableExternalFileType(fileType: string | undefined): boolean {
   return Boolean(
-    fileType && (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow'),
+    fileType &&
+      (isPageSchemaFileType(fileType) ||
+        fileType === 'api' ||
+        fileType === 'flow' ||
+        fileType === 'react-page'),
   );
 }
 
@@ -428,7 +436,7 @@ function PreviewShellAppContent({
   const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
-  const [showProjectMembersDrawer, setShowProjectMembersDrawer] = useState(false);
+  const [showMembersModal, setShowMembersModal] = useState(false);
   const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
@@ -1125,6 +1133,25 @@ function PreviewShellAppContent({
     () => (stableLocodeDatabaseHost ? new LocodeApiClient() : undefined),
     [stableLocodeDatabaseHost],
   );
+  const imBackendRequest = useMemo<BackendRequest | undefined>(
+    () =>
+      locodeDatabaseApiClient
+        ? <T,>(
+            path: string,
+            requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+          ) => locodeDatabaseApiClient.request<T>(path, requestOptions)
+        : undefined,
+    [locodeDatabaseApiClient],
+  );
+  const imConnectionResetKey = useMemo(
+    () =>
+      [
+        locodeHostUserCode ?? '',
+        locodeHostTopUnit ?? '',
+        locodeHostApplicationId ?? runtimeProjectId ?? '',
+      ].join(':'),
+    [locodeHostApplicationId, locodeHostTopUnit, locodeHostUserCode, runtimeProjectId],
+  );
   const locodeDatabaseApi = useMemo<LocodeDatabaseResourceApi | undefined>(
     () =>
       locodeDatabaseApiClient
@@ -1260,12 +1287,12 @@ function PreviewShellAppContent({
           : executeBaseCommand('file.saveSchema', payload),
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
-      [LOCODE_PROJECT_MEMBER_COMMAND_IDS.openDrawer]: () => {
-        setShowProjectMembersDrawer(true);
+      [MEMBER_COMMAND_IDS.openModal]: () => {
+        setShowMembersModal(true);
         return { open: true };
       },
-      [LOCODE_PROJECT_MEMBER_COMMAND_IDS.closeDrawer]: () => {
-        setShowProjectMembersDrawer(false);
+      [MEMBER_COMMAND_IDS.closeModal]: () => {
+        setShowMembersModal(false);
         return { open: false };
       },
       ...locodeAdminCommandBindings,
@@ -1425,7 +1452,14 @@ function PreviewShellAppContent({
   const forcedOpenDialogId = resolveForcedOpenDialogId(activeSchema, canvasState.breadcrumbItems);
 
   return (
-    <>
+    <ConnectionProvider
+      enabled={Boolean(imBackendRequest)}
+      request={imBackendRequest}
+      resetKey={imConnectionResetKey}
+      currentUserCode={locodeHostUserCode}
+      endpoint={`${resolveLocodeApiPrefix()}/ws`}
+      tokenProvider={getAccessToken}
+    >
       <AppShell
         workspaceId={workspaceId}
         persistenceAdapter={persistenceAdapter}
@@ -1679,11 +1713,16 @@ function PreviewShellAppContent({
         mcpStatusScope={codexMcpStatusScope}
         onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
       />
-      <ProjectMembersDrawer
-        open={showProjectMembersDrawer}
-        onClose={() => setShowProjectMembersDrawer(false)}
+      <MembersModal
+        open={showMembersModal}
+        onClose={() => setShowMembersModal(false)}
         pluginContext={pluginContext}
         applicationId={locodeHostApplicationId || runtimeProjectId || undefined}
+        projectName={
+          (title ?? getProjectDisplayName(projectState.activeProjectConfig)) ||
+          runtimeProjectId ||
+          undefined
+        }
       />
       {DialogPortal}
       {!disableProjectChrome &&
@@ -1715,7 +1754,7 @@ function PreviewShellAppContent({
             }
           />
         )}
-    </>
+    </ConnectionProvider>
   );
 }
 

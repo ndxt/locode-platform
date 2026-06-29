@@ -5,10 +5,11 @@ import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
 export const PROJECT_EXPORT_MANIFEST_PATH = '.locode-project-export.json';
 
 const PROJECT_EXPORT_VERSION = 1;
-const EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md']);
+const EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md', 'react-page']);
 const IMPORT_EXTENSIONS: Array<[string, FileType]> = [
   [FILE_TYPE_EXTENSIONS.mobile, 'mobile'],
   [FILE_TYPE_EXTENSIONS.page, 'page'],
+  [FILE_TYPE_EXTENSIONS['react-page'], 'react-page'],
   [FILE_TYPE_EXTENSIONS.api, 'api'],
   [FILE_TYPE_EXTENSIONS.md, 'md'],
 ];
@@ -136,7 +137,8 @@ function readManifest(files: Record<string, Uint8Array>): ProjectExportManifest 
           (record.fileType !== 'page' &&
             record.fileType !== 'mobile' &&
             record.fileType !== 'api' &&
-            record.fileType !== 'md')
+            record.fileType !== 'md' &&
+            record.fileType !== 'react-page')
         ) {
           return undefined;
         }
@@ -155,14 +157,14 @@ function readZipEntryContent(
   fileType: FileType,
   bytes: Uint8Array,
 ): Record<string, unknown> | string {
-  if (fileType === 'md') {
+  if (fileType === 'md' || fileType === 'react-page') {
     return strFromU8(bytes);
   }
   return safeJsonParse(path, bytes);
 }
 
 function writeZipEntryContent(fileType: FileType, content: unknown): Uint8Array {
-  if (fileType === 'md') {
+  if (fileType === 'md' || fileType === 'react-page') {
     return strToU8(typeof content === 'string' ? content : '');
   }
   return strToU8(JSON.stringify(content, null, 2));
@@ -226,7 +228,7 @@ export function parsePageApiProjectZip(bytes: Uint8Array): {
   }
 
   if (entries.length === 0) {
-    throw new Error('压缩包中没有可导入的页面、接口或文档文件');
+    throw new Error('压缩包中没有可导入的页面、React 页面、接口或文档文件');
   }
   return { entries, skipped, ...(manifest ? { manifest } : {}) };
 }
