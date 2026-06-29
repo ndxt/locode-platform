@@ -2,6 +2,8 @@
 /* global console, process */
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
+import { spawnSync } from 'node:child_process';
 import {
   buildCloudReleaseMetadata,
   changelogCwdPath,
@@ -33,9 +35,11 @@ const tempReleaseDir = path.join(repoRoot, '.cloud-release');
 const tempReleaseJsonPath = path.join(tempReleaseDir, 'release.json');
 
 function imageTags(tagName) {
+  const harborRegistry = options?.harborRegistry ?? 'hub.centit.com';
+  const harborProject = options?.harborProject ?? 'locode';
   return {
-    web: `shenbi-cloud-web:${tagName}`,
-    agent: `shenbi-cloud-agent:${tagName}`,
+    local: `shenbi-cloud:${tagName}`,
+    harbor: `${harborRegistry}/${harborProject}/shenbi-cloud:${tagName}`,
   };
 }
 
@@ -73,7 +77,7 @@ function renderTemplate(templatePath, replacements) {
   return text;
 }
 
-function writeReleasePackage(context, metadata) {
+function writeReleasePackage(context, metadata, images) {
   const outputDir = releaseDirFor(context.tagName);
   fs.rmSync(outputDir, { recursive: true, force: true });
   fs.mkdirSync(outputDir, { recursive: true });
@@ -87,6 +91,7 @@ function writeReleasePackage(context, metadata) {
     path.join(outputDir, '.env.example'),
     renderTemplate(path.join(dockerDir, 'env.example'), {
       RELEASE_TAG: context.tagName,
+      RELEASE_IMAGE: options.pushHarbor ? images.harbor : images.local,
     }),
   );
 
@@ -115,22 +120,11 @@ function dockerBuildArgs({ dockerfile, image, context, metadata }) {
 function buildDockerImages(context, metadata, images) {
   runStep(
     prefix,
-    `docker build ${images.web}`,
+    `docker build ${images.local}`,
     'docker',
     dockerBuildArgs({
-      dockerfile: 'docker/cloud/Dockerfile.web',
-      image: images.web,
-      context,
-      metadata,
-    }),
-  );
-  runStep(
-    prefix,
-    `docker build ${images.agent}`,
-    'docker',
-    dockerBuildArgs({
-      dockerfile: 'docker/cloud/Dockerfile.agent',
-      image: images.agent,
+      dockerfile: 'docker/cloud/Dockerfile',
+      image: images.local,
       context,
       metadata,
     }),
@@ -143,19 +137,136 @@ function saveDockerImages(context, outputDir, images) {
     'save',
     '-o',
     tarPath,
-    images.web,
-    images.agent,
+    images.local,
   ]);
 }
 
-function runBuildOnly(context, dryRun) {
+function promptLine(question) {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+
+  return new Promise((resolve) => {
+    rl.question(question, (answer) => {
+      rl.close();
+      resolve(answer.trim());
+    });
+  });
+}
+
+function promptHidden(question) {
+  if (!process.stdin.isTTY) {
+    return promptLine(question);
+  }
+
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    const stdout = process.stdout;
+    let value = '';
+
+    function finish() {
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdin.off('data', onData);
+      stdout.write('\n');
+      resolve(value);
+    }
+
+    function onData(buffer) {
+      const input = buffer.toString('utf8');
+      if (input === '\u0003') {
+        stdout.write('\n');
+        process.exit(130);
+      }
+      if (input === '\r' || input === '\n' || input === '\r\n') {
+        finish();
+        return;
+      }
+      if (input === '\u007f' || input === '\b') {
+        if (value.length > 0) {
+          value = value.slice(0, -1);
+          stdout.write('\b \b');
+        }
+        return;
+      }
+      value += input;
+      stdout.write('*'.repeat([...input].length));
+    }
+
+    stdout.write(question);
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.on('data', onData);
+  });
+}
+
+async function readHarborCredentials() {
+  const username = process.env.HARBOR_USERNAME || (await promptLine('Harbor username: '));
+  const password =
+    process.env.HARBOR_PASSWORD || (await promptHidden(`Harbor password for ${username}: `));
+
+  if (!username || !password) {
+    throw new Error('Harbor username and password are required.');
+  }
+
+  return { username, password };
+}
+
+function runDockerLogin({ registry, username, password }) {
+  log(prefix, `docker login ${registry}`);
+  const result = spawnSync('docker', ['login', registry, '-u', username, '--password-stdin'], {
+    cwd: repoRoot,
+    input: `${password}\n`,
+    stdio: ['pipe', 'inherit', 'inherit'],
+    windowsHide: true,
+  });
+
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(`docker login ${registry} failed with exit code ${result.status}.`);
+  }
+}
+
+function ensureHarborTagAvailable(image, overwrite) {
+  const result = spawnSync('docker', ['manifest', 'inspect', image], {
+    cwd: repoRoot,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status === 0 && !overwrite) {
+    throw new Error(
+      `Harbor image tag already exists: ${image}. Use --harbor-overwrite to push anyway.`,
+    );
+  }
+}
+
+async function pushHarborImage(images) {
+  const credentials = await readHarborCredentials();
+  runDockerLogin({
+    registry: options.harborRegistry,
+    username: credentials.username,
+    password: credentials.password,
+  });
+  ensureHarborTagAvailable(images.harbor, options.harborOverwrite);
+  runStep(prefix, `docker tag ${images.harbor}`, 'docker', ['tag', images.local, images.harbor]);
+  runStep(prefix, `docker push ${images.harbor}`, 'docker', ['push', images.harbor]);
+}
+
+async function runBuildOnly(context, dryRun) {
   const images = imageTags(context.tagName);
   const metadata = createReleaseJson(context, images, 'local-build');
 
   if (dryRun) {
     printReleaseDryRun(prefix, context, [
-      `Would build ${images.web}`,
-      `Would build ${images.agent}`,
+      `Would build ${images.local}`,
+      ...(options.pushHarbor ? [`Would push ${images.harbor}`] : []),
     ]);
     return;
   }
@@ -163,7 +274,10 @@ function runBuildOnly(context, dryRun) {
   try {
     writeTempReleaseJson(metadata);
     buildDockerImages(context, metadata, images);
-    log(prefix, `Built ${images.web} and ${images.agent}.`);
+    if (options.pushHarbor) {
+      await pushHarborImage(images);
+    }
+    log(prefix, `Built ${images.local}.`);
   } finally {
     removeTempReleaseJson();
   }
@@ -173,7 +287,10 @@ let options;
 let context;
 
 try {
-  options = parseCloudReleaseArgs(process.argv.slice(2), { allowBuildOnly: true });
+  options = parseCloudReleaseArgs(process.argv.slice(2), {
+    allowBuildOnly: true,
+    allowHarborPush: true,
+  });
   context = createCloudReleaseContext({
     prefix,
     notes: readReleaseNotes(options),
@@ -184,7 +301,7 @@ try {
 }
 
 if (options.buildOnly) {
-  runBuildOnly(context, options.dryRun);
+  await runBuildOnly(context, options.dryRun);
   process.exit(0);
 }
 
@@ -201,9 +318,9 @@ console.log(
 
 if (options.dryRun) {
   printReleaseDryRun(prefix, context, [
-    `Would build ${images.web}`,
-    `Would build ${images.agent}`,
+    `Would build ${images.local}`,
     `Would save release package under release/${context.tagName}/`,
+    ...(options.pushHarbor ? [`Would push ${images.harbor}`] : []),
   ]);
   process.exit(0);
 }
@@ -236,12 +353,16 @@ try {
   tagCreated = true;
 
   const metadata = createReleaseJson(context, images, 'docker');
-  outputDir = writeReleasePackage(context, metadata);
+  outputDir = writeReleasePackage(context, metadata, images);
   writeTempReleaseJson(metadata);
 
   buildDockerImages(context, metadata, images);
   saveDockerImages(context, outputDir, images);
   artifactCompleted = true;
+
+  if (options.pushHarbor) {
+    await pushHarborImage(images);
+  }
 
   if (options.noGitPush) {
     console.log(`[${prefix}] Skipping git push because --no-git-push was provided.`);

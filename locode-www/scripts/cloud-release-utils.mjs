@@ -270,6 +270,10 @@ export function parseCloudReleaseArgs(argv, options = {}) {
     dryRun: false,
     noGitPush: false,
     buildOnly: false,
+    pushHarbor: false,
+    harborRegistry: 'hub.centit.com',
+    harborProject: 'locode',
+    harborOverwrite: false,
     notes: [],
     notesFile: undefined,
   };
@@ -285,6 +289,46 @@ export function parseCloudReleaseArgs(argv, options = {}) {
         throw new CloudReleaseError('--build-only is not supported by this script.');
       }
       parsed.buildOnly = true;
+    } else if (arg === '--push-harbor') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--push-harbor is not supported by this script.');
+      }
+      parsed.pushHarbor = true;
+    } else if (arg === '--harbor-overwrite') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-overwrite is not supported by this script.');
+      }
+      parsed.harborOverwrite = true;
+    } else if (arg === '--harbor-registry') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-registry is not supported by this script.');
+      }
+      const value = argv[index + 1];
+      if (!value) {
+        throw new CloudReleaseError('--harbor-registry requires a value.');
+      }
+      parsed.harborRegistry = value.replace(/\/+$/, '');
+      index += 1;
+    } else if (arg.startsWith('--harbor-registry=')) {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-registry is not supported by this script.');
+      }
+      parsed.harborRegistry = arg.slice('--harbor-registry='.length).replace(/\/+$/, '');
+    } else if (arg === '--harbor-project') {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-project is not supported by this script.');
+      }
+      const value = argv[index + 1];
+      if (!value) {
+        throw new CloudReleaseError('--harbor-project requires a value.');
+      }
+      parsed.harborProject = value.replace(/^\/+|\/+$/g, '');
+      index += 1;
+    } else if (arg.startsWith('--harbor-project=')) {
+      if (!options.allowHarborPush) {
+        throw new CloudReleaseError('--harbor-project is not supported by this script.');
+      }
+      parsed.harborProject = arg.slice('--harbor-project='.length).replace(/^\/+|\/+$/g, '');
     } else if (arg === '--notes') {
       const value = argv[index + 1];
       if (!value) {
