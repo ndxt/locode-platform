@@ -5,6 +5,7 @@ services:
       - '${SHENBI_HTTP_PORT:-8080}:80'
     environment:
       WEB_API_PORT: '3100'
+      LOCODE_BACKEND_ORIGIN: ${LOCODE_BACKEND_ORIGIN:-https://cloud.centit.com}
       AI_PROVIDER: ${AI_PROVIDER:-}
       CENTIT_BASE_URL: ${CENTIT_BASE_URL:-}
       CENTIT_API_KEY: ${CENTIT_API_KEY:-}

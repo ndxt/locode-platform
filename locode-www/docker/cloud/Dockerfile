@@ -23,6 +23,7 @@ ARG RELEASE_CREATED
 
 ENV NODE_ENV=production
 ENV WEB_API_PORT=3100
+ENV LOCODE_BACKEND_ORIGIN=https://cloud.centit.com
 
 LABEL org.opencontainers.image.title="shenbi-cloud"
 LABEL org.opencontainers.image.description="Shenbi cloud frontend and agent API"
@@ -32,7 +33,7 @@ LABEL org.opencontainers.image.created="${RELEASE_CREATED}"
 LABEL shenbi.cloud.tag="${RELEASE_TAG}"
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends nginx ca-certificates bash \
+  && apt-get install -y --no-install-recommends nginx gettext-base ca-certificates bash \
   && rm -rf /var/lib/apt/lists/* \
   && rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf
 

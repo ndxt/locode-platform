@@ -2,8 +2,11 @@
 set -euo pipefail
 
 export WEB_API_PORT="${WEB_API_PORT:-3100}"
+export LOCODE_BACKEND_ORIGIN="${LOCODE_BACKEND_ORIGIN:-https://cloud.centit.com}"
 
-cp /etc/nginx/templates/default.conf.template /etc/nginx/conf.d/default.conf
+envsubst '${LOCODE_BACKEND_ORIGIN}' \
+  < /etc/nginx/templates/default.conf.template \
+  > /etc/nginx/conf.d/default.conf
 
 node /app/server.cjs &
 agent_pid=$!
