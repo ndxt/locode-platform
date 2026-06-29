@@ -20,7 +20,9 @@ import {
   Download,
   Monitor,
   Gitlab,
-  KeyRound,
+  PackageCheck,
+  PackageOpen,
+  PlugZap,
   Skull,
   CircleHelp,
   Building2,
@@ -200,6 +202,12 @@ interface TitleBarProps {
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
   onOpenDocuments?: (() => void) | undefined;
+  /** Called when user imports a project package */
+  onImportProject?:
+    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
+    | undefined;
+  /** Called when user exports the current project package */
+  onExportProject?: (() => void | Promise<void>) | undefined;
   /** Called when user clicks Codex MCP setup */
   onOpenCodexMcpSetup?: (() => void) | undefined;
   /** Detailed external Codex MCP connection/activity state */
@@ -258,6 +266,8 @@ export function TitleBar({
   onClearLocalDatabases,
   documentsUrl,
   onOpenDocuments,
+  onImportProject,
+  onExportProject,
   onOpenCodexMcpSetup,
   codexMcpStatus,
   codexMcpConnected = false,
@@ -270,6 +280,7 @@ export function TitleBar({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const languageDropdownRef = useRef<HTMLDivElement>(null);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
+  const projectZipInputRef = useRef<HTMLInputElement>(null);
   const isTenantSwitcher = switcherVariant === 'tenant';
   const activeProject = [...(projectList ?? []), ...(tenantApplications ?? [])].find(
     (project) => project.id === activeProjectId,
@@ -747,6 +758,36 @@ export function TitleBar({
       <div className="flex-1 text-center text-[11px] text-text-secondary font-medium"></div>
 
       <div className="flex items-center gap-2 relative">
+        {onImportProject ? (
+          <input
+            ref={projectZipInputRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="hidden"
+            style={{ display: 'none' }}
+            onChange={onImportProject}
+          />
+        ) : null}
+        {onImportProject ? (
+          <TooltipButton
+            label={t('titleBar.importProjectPackage')}
+            onClick={() => projectZipInputRef.current?.click()}
+            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
+          >
+            <PackageOpen size={16} />
+          </TooltipButton>
+        ) : null}
+        {onExportProject ? (
+          <TooltipButton
+            label={t('titleBar.exportProjectPackage')}
+            onClick={() => {
+              void onExportProject();
+            }}
+            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
+          >
+            <PackageCheck size={16} />
+          </TooltipButton>
+        ) : null}
         {onOpenCodexMcpSetup ? (
           <TooltipButton
             label={codexMcpLabel}
@@ -754,7 +795,7 @@ export function TitleBar({
             className="relative p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
             style={codexMcpButtonStyle}
           >
-            <KeyRound size={16} />
+            <PlugZap size={16} />
             {isCodexMcpConnected ? (
               <span
                 aria-hidden="true"

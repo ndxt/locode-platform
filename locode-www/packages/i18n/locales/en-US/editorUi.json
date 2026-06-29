@@ -351,6 +351,8 @@
     "toggleInspector": "Toggle Inspector",
     "toggleAssistantPanel": "Toggle Assistant Panel",
     "openCommandPalette": "Open Command Palette",
+    "importProjectPackage": "Import Project Package",
+    "exportProjectPackage": "Export Project Package",
     "codexMcpSetup": "Locode MCP Setup",
     "codexMcpConnected": "Locode MCP Connected",
     "codexMcpActive": "Locode MCP calling: {{toolName}}",

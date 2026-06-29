@@ -21,6 +21,8 @@ export const permissionPlugin = defineEditorPlugin({
         icon: ShieldCheck,
         section: 'main',
         target: { type: 'panel', panelId: 'permission' },
+        relatedFileTypes: ['menu'],
+        relatedViewIds: ['permission.menu', 'permission.role', 'permission.grant'],
       },
     ],
     primaryPanels: [

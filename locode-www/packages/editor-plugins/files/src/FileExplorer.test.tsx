@@ -1,8 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileExplorer } from './FileExplorer';
-import type { FSTreeNode } from '@shenbi/editor-core';
+import type { FSTreeNode, SharedFileTreeInspectionResult } from '@shenbi/editor-core';
 
 const tree: FSTreeNode[] = [
   {
@@ -130,6 +130,100 @@ const multiSelectTree: FSTreeNode[] = [
   },
 ];
 
+const sharedFileTreeInspection: SharedFileTreeInspectionResult = {
+  localNodeCount: 3,
+  manifestNodeCount: 3,
+  localOnly: [
+    {
+      id: 'local-page',
+      name: '本地页面',
+      type: 'file',
+      source: 'local',
+      reason: 'localOnly',
+      fileType: 'page',
+      parentId: null,
+    },
+  ],
+  manifestOnly: [
+    {
+      id: 'manifest-page',
+      name: '远端页面',
+      type: 'file',
+      source: 'manifest',
+      reason: 'manifestOnly',
+      fileType: 'page',
+      parentId: null,
+    },
+  ],
+  metadataDifferent: [
+    {
+      id: 'renamed-page',
+      name: '本地改名',
+      type: 'file',
+      source: 'both',
+      reason: 'metadataDifferent',
+      fileType: 'page',
+      parentId: null,
+      detail: '名称: VFS 本地改名 / Manifest 远端改名',
+    },
+  ],
+  skippedLocal: [
+    {
+      id: 'draft-page',
+      name: '本地草稿',
+      type: 'file',
+      source: 'local',
+      reason: 'skippedLocal',
+      fileType: 'page',
+      parentId: null,
+    },
+  ],
+  tombstones: [
+    {
+      id: 'deleted-page',
+      name: 'page:deleted-page',
+      type: 'unknown',
+      source: 'manifest',
+      reason: 'manifestTombstone',
+      fileType: 'page',
+    },
+  ],
+  inspectedAt: '2026-06-26T00:00:00.000Z',
+  manifestUpdatedAt: '2026-06-25T00:00:00.000Z',
+};
+
+const nestedMultiSelectTree: FSTreeNode[] = [
+  {
+    id: 'dir-1',
+    name: 'pages',
+    type: 'directory',
+    path: '/pages',
+    children: [
+      {
+        id: 'dir-child',
+        name: 'nested',
+        type: 'directory',
+        path: '/pages/nested',
+        children: [
+          {
+            id: 'file-1',
+            name: 'home',
+            type: 'file',
+            fileType: 'page',
+            path: '/pages/nested/home.page.json',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dir-2',
+    name: 'archive',
+    type: 'directory',
+    path: '/archive',
+  },
+];
+
 describe('FileExplorer', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
@@ -177,10 +271,14 @@ describe('FileExplorer', () => {
         onCreateDirectory={onCreateDirectory}
         onDeleteNode={overrides.onDeleteNode ?? onDeleteNode}
         onRenameNode={overrides.onRenameNode ?? onRenameNode}
-        onRefresh={onRefresh}
-        onExportProject={overrides.onExportProject}
-        onImportProject={overrides.onImportProject}
+        onRefresh={overrides.onRefresh ?? onRefresh}
         onMoveNode={overrides.onMoveNode}
+        onCopyNode={overrides.onCopyNode}
+        sharedFileTreeInspection={overrides.sharedFileTreeInspection}
+        sharedFileTreeInspectionLoading={overrides.sharedFileTreeInspectionLoading}
+        sharedFileTreeInspectionError={overrides.sharedFileTreeInspectionError}
+        onInspectSharedFileTree={overrides.onInspectSharedFileTree}
+        onSyncSharedFileTree={overrides.onSyncSharedFileTree}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -230,25 +328,15 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('事项管理元数据')).not.toBeInTheDocument();
   });
 
-  it('shows page/api/docs project import and export actions when handlers are provided', async () => {
-    const onExportProject = vi.fn();
-    const onImportProject = vi.fn();
-    renderExplorer({
-      onExportProject,
-      onImportProject,
-    });
+  it('does not show project package import and export actions in the file tree toolbar', async () => {
+    renderExplorer();
 
-    fireEvent.click(screen.getByLabelText('导出页面/手机/API/文档工程'));
-    expect(onExportProject).toHaveBeenCalledTimes(1);
-
-    const input = document.querySelector('input[accept=".zip,application/zip"]');
-    expect(input).not.toBeNull();
-    fireEvent.change(input!, {
-      target: {
-        files: [new File(['{}'], 'project.zip', { type: 'application/zip' })],
-      },
+    await waitFor(() => {
+      expect(screen.getByText('home')).toBeInTheDocument();
     });
-    expect(onImportProject).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('导入项目包')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('导出项目包')).not.toBeInTheDocument();
+    expect(document.querySelector('input[accept=".zip,application/zip"]')).toBeNull();
   });
 
   it('auto-expands ancestors for the active file', async () => {
@@ -341,7 +429,7 @@ describe('FileExplorer', () => {
   it('opens the new-file type dropdown from the toolbar', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('新建文件'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
 
     await waitFor(() => {
       expect(screen.getByText('页面')).toBeInTheDocument();
@@ -352,10 +440,96 @@ describe('FileExplorer', () => {
     });
   });
 
+  it('opens manifest sync dropdown on hover and calls the selected mode', async () => {
+    const onSyncSharedFileTree = vi.fn(async () => undefined);
+    const onInspectSharedFileTree = vi.fn(async () => sharedFileTreeInspection);
+    renderExplorer({ onInspectSharedFileTree, onSyncSharedFileTree });
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('合并同步'));
+
+    await waitFor(() => {
+      expect(onInspectSharedFileTree).toHaveBeenCalledTimes(1);
+      expect(onSyncSharedFileTree).toHaveBeenCalledWith('merge');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
+    });
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('从 Manifest 同步'));
+    await waitFor(() => {
+      expect(onSyncSharedFileTree).toHaveBeenNthCalledWith(2, 'pullManifest');
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
+    });
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('同步到 Manifest'));
+
+    await waitFor(() => {
+      expect(onSyncSharedFileTree).toHaveBeenNthCalledWith(3, 'pushLocal');
+    });
+  });
+
+  it('shows VFS and Manifest differences in the sync dropdown', async () => {
+    const onInspectSharedFileTree = vi.fn(async () => sharedFileTreeInspection);
+    renderExplorer({
+      sharedFileTreeInspection,
+      onInspectSharedFileTree,
+      onSyncSharedFileTree: vi.fn(async () => undefined),
+    });
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+
+    expect(await screen.findByText('VFS / Manifest 差异')).toBeInTheDocument();
+    expect(screen.getByText('共 5 项')).toBeInTheDocument();
+    expect(screen.getByText('VFS 独有')).toBeInTheDocument();
+    expect(screen.getByText('Manifest 独有')).toBeInTheDocument();
+    expect(screen.getByText('元数据不同')).toBeInTheDocument();
+    expect(screen.getByText('跳过本地草稿')).toBeInTheDocument();
+    expect(screen.getByText('删除记录')).toBeInTheDocument();
+    expect(screen.getByText('本地页面')).toBeInTheDocument();
+    expect(screen.getByText('远端页面')).toBeInTheDocument();
+    expect(screen.getByText('本地改名')).toBeInTheDocument();
+    expect(onInspectSharedFileTree).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show manifest sync action when unsupported', async () => {
+    renderExplorer();
+
+    await waitFor(() => {
+      expect(screen.getByText('home')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '同步 Manifest' })).not.toBeInTheDocument();
+  });
+
+  it('disables manifest sync action while sync is running', async () => {
+    let finishSync!: () => void;
+    const onSyncSharedFileTree = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSync = resolve;
+        }),
+    );
+    renderExplorer({ onSyncSharedFileTree });
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('合并同步'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).toBeDisabled();
+    });
+
+    finishSync();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
+    });
+  });
+
   it('文件过滤菜单只提供全部、页面和接口', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('视图过滤'));
+    fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
 
     await waitFor(() => {
       expect(screen.getByText('全部')).toBeInTheDocument();
@@ -368,7 +542,7 @@ describe('FileExplorer', () => {
   it('closes the new-file type dropdown on outside click', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('新建文件'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
 
     await screen.findByText('页面');
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -382,7 +556,7 @@ describe('FileExplorer', () => {
   it('starts file creation after selecting a file type from the dropdown', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('新建文件'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
     fireEvent.click(await screen.findByText('页面'));
 
     await waitFor(() => {
@@ -505,11 +679,13 @@ describe('FileExplorer', () => {
     expectSelected('dir-1', false);
   });
 
-  it('右键已选节点会保留 selection，并显示批量删除菜单', async () => {
+  it('右键已选节点会保留 selection，并显示批量复制/移动/删除菜单', async () => {
     renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
+      onMoveNode: vi.fn(),
+      onCopyNode: vi.fn(),
     });
 
     fireEvent.click(await screen.findByText('home'), { ctrlKey: true });
@@ -518,6 +694,8 @@ describe('FileExplorer', () => {
 
     expectSelected('file-1');
     expectSelected('file-2');
+    expect(screen.getByText('移动 2 项')).toBeInTheDocument();
+    expect(screen.getByText('复制 2 项')).toBeInTheDocument();
     expect(screen.getByText('删除 2 项')).toBeInTheDocument();
     expect(screen.queryByText('重命名')).not.toBeInTheDocument();
   });
@@ -540,10 +718,86 @@ describe('FileExplorer', () => {
     expect(screen.getByText('重命名')).toBeInTheDocument();
   });
 
+  it('多选复制会按裁剪后的可见顺序串行调用 onCopyNode，并在完成后刷新一次', async () => {
+    let resolveFirstCopy!: () => void;
+    const copySteps: string[] = [];
+    const onCopyNode = vi.fn((nodeId: string) => {
+      copySteps.push(`start:${nodeId}`);
+      if (nodeId === 'file-1') {
+        return new Promise<void>((resolve) => {
+          resolveFirstCopy = () => {
+            copySteps.push(`finish:${nodeId}`);
+            resolve();
+          };
+        });
+      }
+      copySteps.push(`finish:${nodeId}`);
+      return Promise.resolve();
+    });
+    const { onRefresh } = renderExplorer({
+      tree: multiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onCopyNode,
+    });
+
+    fireEvent.click(await screen.findByText('home'), { ctrlKey: true });
+    fireEvent.click(screen.getByText('settings'), { ctrlKey: true });
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    fireEvent.click(screen.getByText('复制 2 项'));
+
+    const dialog = screen.getByRole('dialog', { name: '复制到' });
+    fireEvent.click(within(dialog).getByText('根目录'));
+    fireEvent.click(within(dialog).getByText('确定'));
+
+    await waitFor(() => {
+      expect(onCopyNode).toHaveBeenCalledTimes(1);
+    });
+    expect(copySteps).toEqual(['start:file-1']);
+
+    resolveFirstCopy();
+
+    await waitFor(() => {
+      expect(onCopyNode).toHaveBeenCalledTimes(2);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(onCopyNode).toHaveBeenNthCalledWith(1, 'file-1', null);
+    expect(onCopyNode).toHaveBeenNthCalledWith(2, 'file-2', null);
+    expect(copySteps).toEqual(['start:file-1', 'finish:file-1', 'start:file-2', 'finish:file-2']);
+  });
+
+  it('多选移动会裁剪父子重复选择，并禁止选择源目录及其子目录作为目标', async () => {
+    const onMoveNode = vi.fn(async () => undefined);
+    const { onRefresh } = renderExplorer({
+      tree: nestedMultiSelectTree,
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1', 'dir-child'],
+      onMoveNode,
+    });
+
+    fireEvent.click(await screen.findByText('pages'), { ctrlKey: true });
+    fireEvent.click(screen.getByText('nested'), { ctrlKey: true });
+    fireEvent.contextMenu(getNodeRow('dir-1'));
+    fireEvent.click(screen.getByText('移动 2 项'));
+
+    const dialog = screen.getByRole('dialog', { name: '移动到' });
+    expect(within(dialog).queryByRole('button', { name: 'pages' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'nested' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByText('archive'));
+    fireEvent.click(within(dialog).getByText('确定'));
+
+    await waitFor(() => {
+      expect(onMoveNode).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(onMoveNode).toHaveBeenCalledWith('dir-1', 'dir-2', null);
+  });
+
   it('批量删除只弹一次确认，并按裁剪后的节点调用 onDeleteNode', async () => {
     const confirmDelete = vi.fn(() => true);
     const onDeleteNode = vi.fn();
-    renderExplorer({
+    const { onRefresh } = renderExplorer({
       tree: multiSelectTree,
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],
@@ -559,6 +813,7 @@ describe('FileExplorer', () => {
     await waitFor(() => {
       expect(confirmDelete).toHaveBeenCalledTimes(1);
       expect(onDeleteNode).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
     });
     expect(confirmDelete).toHaveBeenCalledWith('确定删除选中的 2 项？');
     expect(onDeleteNode).toHaveBeenCalledWith('dir-1');
@@ -751,7 +1006,7 @@ describe('FileExplorer', () => {
     const treeContainer = (await screen.findByText('home')).closest('[tabindex="0"]');
     expect(treeContainer).not.toBeNull();
 
-    expect(screen.queryByTitle('新建文件')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '新建文件' })).not.toBeInTheDocument();
     fireEvent.contextMenu(getNodeRow('file-1'));
     expect(screen.queryByText('删除')).not.toBeInTheDocument();
 
@@ -776,9 +1031,9 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('流程')).not.toBeInTheDocument();
     expect(screen.queryByText('只有流程')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('视图过滤'));
-    expect(screen.getByText('页面')).toBeInTheDocument();
-    expect(screen.getByText('接口')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
+    expect(screen.getAllByText('页面').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('接口').length).toBeGreaterThan(0);
     expect(screen.queryByText('文档')).not.toBeInTheDocument();
   });
 

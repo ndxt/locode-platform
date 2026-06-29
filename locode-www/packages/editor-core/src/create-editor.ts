@@ -15,6 +15,7 @@ import {
 import type {
   RecycleFileTarget,
   RecycleFileType,
+  SharedFileTreeSyncMode,
   VirtualFileSystemAdapter,
 } from './adapters/virtual-fs';
 import {
@@ -104,6 +105,16 @@ function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget
   });
 }
 
+function readSharedFileTreeSyncMode(args: unknown): SharedFileTreeSyncMode {
+  if (!isRecord(args) || typeof args.mode !== 'string') {
+    throw new Error('fs.syncSharedFileTree expects args: { mode }');
+  }
+  if (args.mode !== 'merge' && args.mode !== 'pullManifest' && args.mode !== 'pushLocal') {
+    throw new Error('fs.syncSharedFileTree expects mode: merge | pullManifest | pushLocal');
+  }
+  return args.mode;
+}
+
 function isSchemaNode(value: unknown): boolean {
   return isRecord(value) && typeof value.component === 'string';
 }
@@ -134,9 +145,9 @@ function validatePageSchema(schema: unknown): asserts schema is PageSchema {
 }
 
 function validateFileContent(fileType: FileType, content: unknown): asserts content is FileContent {
-  if (fileType === 'md') {
+  if (fileType === 'md' || fileType === 'react-page') {
     if (typeof content !== 'string') {
-      throw new Error('md file content must be a string');
+      throw new Error(`${fileType} file content must be a string`);
     }
     return;
   }
@@ -1195,6 +1206,34 @@ function createDefaultMarkdownContent(name: string): string {
   return `# ${name}\n`;
 }
 
+function createDefaultReactPageContent(name: string): string {
+  return `type ReactPageProps = {
+  React: typeof import('react');
+  antd: typeof import('antd');
+  icons: typeof import('lucide-react');
+  locode: { pageId?: string; appId?: string };
+};
+
+export default function Page({ React, antd }: ReactPageProps) {
+  const { Button, Card, Typography } = antd;
+  const [count, setCount] = React.useState(0);
+
+  return (
+    <main style={{ padding: 24 }}>
+      <Card title="${name}">
+        <Typography.Text>Count: {count}</Typography.Text>
+        <div style={{ marginTop: 16 }}>
+          <Button type="primary" onClick={() => setCount(count + 1)}>
+            Add
+          </Button>
+        </div>
+      </Card>
+    </main>
+  );
+}
+`;
+}
+
 function registerVFSCommands(
   commands: CommandManager,
   eventBus: EventBus<EditorEventMap>,
@@ -1215,17 +1254,20 @@ function registerVFSCommands(
       const requestedId =
         typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
       const content =
-        isRecord(args.content) || (fileType === 'md' && typeof args.content === 'string')
+        isRecord(args.content) ||
+        ((fileType === 'md' || fileType === 'react-page') && typeof args.content === 'string')
           ? args.content
           : fileType === 'md'
             ? createDefaultMarkdownContent(args.name)
-            : fileType === 'api'
-              ? createDefaultApiContent(args.name)
-              : fileType === 'flow'
-                ? createDefaultFlowContent(args.name)
-                : fileType === 'menu'
-                  ? createDefaultMenuContent(args.name)
-                  : createDefaultPageFileContent(fileType, args.name);
+            : fileType === 'react-page'
+              ? createDefaultReactPageContent(args.name)
+              : fileType === 'api'
+                ? createDefaultApiContent(args.name)
+                : fileType === 'flow'
+                  ? createDefaultFlowContent(args.name)
+                  : fileType === 'menu'
+                    ? createDefaultMenuContent(args.name)
+                    : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
@@ -1391,6 +1433,21 @@ function registerVFSCommands(
       const nodes = await vfs.listTree(projectId);
       eventBus.emit('fs:treeChanged', undefined);
       return nodes;
+    },
+  });
+
+  commands.register({
+    id: 'fs.syncSharedFileTree',
+    label: 'Sync Shared File Tree',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.syncSharedFileTree) {
+        throw new Error('VFS shared file tree sync is not supported');
+      }
+      const mode = readSharedFileTreeSyncMode(args);
+      const result = await vfs.syncSharedFileTree(projectId, mode);
+      eventBus.emit('fs:treeChanged', undefined);
+      return result;
     },
   });
 

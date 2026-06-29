@@ -16,6 +16,7 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
       className = '',
       style,
       theme,
+      modelUri,
       onChange,
     },
     ref,
@@ -50,9 +51,21 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
         return undefined;
       }
 
+      const uri = modelUri ? monaco.Uri.parse(modelUri) : undefined;
+      let ownsModel = false;
+      let model = uri ? monaco.editor.getModel(uri) ?? undefined : undefined;
+      if (!model && uri) {
+        model = monaco.editor.createModel(value, language, uri);
+        ownsModel = true;
+      }
+      if (model) {
+        if (model.getValue() !== value) {
+          model.setValue(value);
+        }
+        monaco.editor.setModelLanguage(model, language);
+      }
       const editor = monaco.editor.create(containerRef.current, {
-        value,
-        language,
+        ...(model ? { model } : { value, language }),
         readOnly: resolvedReadOnly,
         theme: resolvedTheme,
         automaticLayout: true,
@@ -74,6 +87,9 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
       return () => {
         subscription.dispose();
         editor.dispose();
+        if (ownsModel) {
+          model?.dispose();
+        }
         editorRef.current = null;
       };
     }, []);

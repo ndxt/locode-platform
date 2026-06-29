@@ -1171,6 +1171,255 @@ describe('useWorkspaceHost', () => {
     });
   });
 
+  it('removes deleted files from filesystem query options immediately', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+    const pageNode = {
+      id: 'page-1',
+      name: 'Page 1',
+      type: 'file' as const,
+      fileType: 'page' as const,
+      parentId: null,
+      path: '/Page 1.page.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const otherPageNode = {
+      id: 'page-2',
+      name: 'Page 2',
+      type: 'file' as const,
+      fileType: 'page' as const,
+      parentId: null,
+      path: '/Page 2.page.json',
+      createdAt: 2,
+      updatedAt: 2,
+    };
+    vfs.listTree.mockResolvedValue([pageNode, otherPageNode]);
+    vfs.getNode.mockResolvedValue(pageNode as never);
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.fsTree).toHaveLength(2);
+    });
+    const service = result.current.filesystemService!;
+    expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toContain('page-1');
+
+    await act(async () => {
+      await service.deleteFile('page-1');
+    });
+
+    expect(vfs.deleteFile).toHaveBeenCalledWith('project-1', 'page-1');
+    expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toEqual(['page-2']);
+  });
+
+  it('returns awaitable promises from file tree mutation handlers', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const execute = vi.fn(async () => undefined);
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await expect(result.current.handleDeleteNode('page-1')).resolves.toBeUndefined();
+    await expect(result.current.handleMoveNode('page-1', 'dir-1', null)).resolves.toBeUndefined();
+    await expect(result.current.handleCopyNode('page-1', null)).resolves.toBeUndefined();
+
+    expect(execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-1' });
+    expect(execute).toHaveBeenCalledWith('fs.move', {
+      nodeId: 'page-1',
+      newParentId: 'dir-1',
+      afterNodeId: null,
+    });
+    expect(execute).toHaveBeenCalledWith('fs.copy', { nodeId: 'page-1', targetParentId: null });
+  });
+
+  it('syncs the shared file tree through the core command and refreshes contexts', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const syncResult = {
+      localChanged: true,
+      manifestChanged: true,
+      changedFileIds: ['page-1'],
+      skippedFileIds: ['page-local-draft'],
+    };
+    const inspectionResult = {
+      localNodeCount: 1,
+      manifestNodeCount: 1,
+      localOnly: [],
+      manifestOnly: [],
+      metadataDifferent: [],
+      skippedLocal: [],
+      tombstones: [],
+      inspectedAt: '2026-06-26T00:00:00.000Z',
+      manifestUpdatedAt: '2026-06-25T00:00:00.000Z',
+    };
+    const execute = vi.fn(async (commandId: string) =>
+      commandId === 'fs.syncSharedFileTree' ? syncResult : undefined,
+    );
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+    const vfs = {
+      ...createVfs(),
+      syncSharedFileTree: vi.fn(async () => syncResult),
+      inspectSharedFileTree: vi.fn(async () => inspectionResult),
+    };
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+    });
+
+    await waitFor(() => {
+      expect(result.current.sharedFileTreeSyncSupported).toBe(true);
+    });
+
+    await act(async () => {
+      await result.current.handleInspectSharedFileTree();
+    });
+
+    expect(vfs.inspectSharedFileTree).toHaveBeenCalledWith('project-1');
+    expect(result.current.sharedFileTreeInspection).toEqual(inspectionResult);
+    expect(result.current.sharedFileTreeInspectionError).toBeUndefined();
+    vfs.listTree.mockClear();
+    vfs.inspectSharedFileTree.mockClear();
+
+    await act(async () => {
+      await result.current.handleSyncSharedFileTree('merge');
+    });
+
+    expect(execute).toHaveBeenCalledWith('fs.syncSharedFileTree', { mode: 'merge' });
+    await waitFor(() => {
+      expect(vfs.listTree).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(vfs.inspectSharedFileTree).toHaveBeenCalledWith('project-1');
+    });
+    expect(notifications.success).toHaveBeenCalledWith(
+      '合并同步完成：本地更新 1 项，Manifest 已更新，跳过 1 项',
+    );
+  });
+
+  it('does not expose shared file tree sync when the VFS does not support it', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.vfsInitialized).toBe(true);
+    });
+    expect(result.current.sharedFileTreeSyncSupported).toBe(false);
+  });
+
   it('coalesces overlapping filesystem tree refresh requests', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

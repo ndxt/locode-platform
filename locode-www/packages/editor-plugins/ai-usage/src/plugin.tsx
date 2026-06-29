@@ -27,6 +27,7 @@ export function createAiUsagePlugin(options: CreateAiUsagePluginOptions): Editor
           icon: BarChart3,
           section: 'main',
           target: { type: 'panel', panelId },
+          relatedViewIds: [AI_USAGE_STATS_VIEW_ID, AI_USAGE_DETAILS_VIEW_ID],
         },
       ],
       primaryPanels: [

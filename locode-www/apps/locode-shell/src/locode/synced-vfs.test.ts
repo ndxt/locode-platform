@@ -445,6 +445,44 @@ function getTableDesignPutBody(request: {
   return options?.body;
 }
 
+function createSharedFileTreeRequest(fileTree: Record<string, unknown>) {
+  return vi.fn(
+    async (
+      path: string,
+      options?: {
+        body?: Record<string, unknown>;
+        method?: string;
+        query?: Record<string, unknown>;
+      },
+    ) => {
+      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        return options?.method === 'PUT' ? (options.body ?? {}) : { locodeIde: { fileTree } };
+      }
+      if (path === '/app/module/app-1_files') {
+        return {
+          moduleId: 'app-1_files',
+          applicationId: 'app-1',
+          moduleName: '内部文件模块（勿删）',
+          moduleType: 'C',
+          isInToolbar: 'F',
+          moduleConfig: { locodeIde: { fileTree } },
+        };
+      }
+      if (
+        path === '/page/info/draft/module/app-1_files' ||
+        path === '/dde/info/draft/module/app-1_files' ||
+        path === '/flow/define/module/app-1_flow/map' ||
+        path === '/page/info/recycle' ||
+        path === '/dde/info/recycle' ||
+        path === '/flow/define/recycle'
+      ) {
+        return { objList: [], pageDesc: { totalRows: 0 } };
+      }
+      return {};
+    },
+  );
+}
+
 describe('LocodeSyncedVfsAdapter', () => {
   beforeEach(() => {
     __resetLocodeSyncedVfsCachesForTests();
@@ -732,6 +770,325 @@ describe('LocodeSyncedVfsAdapter', () => {
     ).toHaveLength(0);
     expect(request.mock.calls.filter(([path]) => path === '/app/module/app-1_files')).toHaveLength(
       0,
+    );
+  });
+
+  it('pushes local synced shared files to the manifest without dropping remote-only nodes', async () => {
+    const localNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'local-page',
+      name: '本地页面',
+      path: '/本地页面.page.json',
+    };
+    const unsyncedNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'local-draft-page',
+      name: '本地草稿',
+      path: '/本地草稿.page.json',
+    };
+    const localContent = createPageSchema('本地页面');
+    const { vfs, contents } = createStatefulBaseVfs([localNode, unsyncedNode]);
+    contents.set(localNode.id, localContent);
+    contents.set(unsyncedNode.id, createPageSchema('本地草稿'));
+    const existingFileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'remote-only-page',
+          type: 'file',
+          fileType: 'page',
+          name: '其他浏览器页面',
+          parentId: null,
+          remoteId: 'remote-only-page',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [],
+    };
+    loadLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) =>
+      args[1] === localNode.id
+        ? {
+            projectId: 'app-1',
+            fileId: localNode.id,
+            fileType: 'page',
+            remoteId: 'remote-local-page',
+            syncStatus: 'synced',
+            lastSyncedDigest: createDraftDigest(localNode, localContent),
+            lastPublishedDigest: createDraftDigest(localNode, localContent),
+          }
+        : undefined,
+    );
+    const request = createSharedFileTreeRequest(existingFileTree);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    const result = await adapter.syncSharedFileTree('app-1', 'pushLocal');
+
+    expect(result).toEqual({
+      localChanged: false,
+      manifestChanged: true,
+      changedFileIds: [],
+      skippedFileIds: ['local-draft-page'],
+    });
+    expect(getTableDesignPutFileTree(request)?.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'remote-only-page',
+          remoteId: 'remote-only-page',
+        }),
+        expect.objectContaining({
+          id: 'local-page',
+          remoteId: 'remote-local-page',
+        }),
+      ]),
+    );
+    expect(getTableDesignPutFileTree(request)?.nodes).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'local-draft-page' })]),
+    );
+  });
+
+  it('inspects local and manifest shared file tree differences without writing the manifest', async () => {
+    const localNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'local-page',
+      name: '本地页面',
+      path: '/本地页面.page.json',
+    };
+    const localDraftNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'local-draft-page',
+      name: '本地草稿',
+      path: '/本地草稿.page.json',
+    };
+    const renamedNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'same-page',
+      name: '本地名称',
+      path: '/本地名称.page.json',
+    };
+    const { vfs, contents } = createStatefulBaseVfs([localNode, localDraftNode, renamedNode]);
+    contents.set(localNode.id, createPageSchema('本地页面'));
+    contents.set(localDraftNode.id, createPageSchema('本地草稿'));
+    contents.set(renamedNode.id, createPageSchema('本地名称'));
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-06-25T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'same-page',
+          type: 'file',
+          fileType: 'page',
+          name: 'Manifest 名称',
+          parentId: null,
+          remoteId: 'remote-same-page',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: 'manifest-only-page',
+          type: 'file',
+          fileType: 'page',
+          name: '远端页面',
+          parentId: null,
+          remoteId: 'remote-manifest-only-page',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [
+        {
+          id: 'deleted-page',
+          fileType: 'page',
+          remoteId: 'remote-deleted-page',
+          deletedAt: '2026-06-24T00:00:00.000Z',
+        },
+      ],
+    };
+    loadLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
+      const fileId = args[1];
+      if (fileId === localDraftNode.id) {
+        return {
+          projectId: 'app-1',
+          fileId: localDraftNode.id,
+          fileType: 'page',
+          remoteId: 'remote-local-draft-page',
+          syncStatus: 'pending',
+        };
+      }
+      if (fileId === localNode.id || fileId === renamedNode.id) {
+        return {
+          projectId: 'app-1',
+          fileId: fileId as string,
+          fileType: 'page',
+          remoteId: fileId === renamedNode.id ? 'remote-same-page' : 'remote-local-page',
+          syncStatus: 'synced',
+        };
+      }
+      return undefined;
+    });
+    const request = createSharedFileTreeRequest(fileTree);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    const result = await adapter.inspectSharedFileTree('app-1');
+
+    expect(result).toMatchObject({
+      localNodeCount: 2,
+      manifestNodeCount: 2,
+      manifestUpdatedAt: '2026-06-25T00:00:00.000Z',
+    });
+    expect(result.localOnly).toEqual([
+      expect.objectContaining({ id: 'local-page', name: '本地页面', reason: 'localOnly' }),
+    ]);
+    expect(result.manifestOnly).toEqual([
+      expect.objectContaining({
+        id: 'manifest-only-page',
+        name: '远端页面',
+        reason: 'manifestOnly',
+      }),
+    ]);
+    expect(result.metadataDifferent).toEqual([
+      expect.objectContaining({
+        id: 'same-page',
+        name: '本地名称',
+        reason: 'metadataDifferent',
+        detail: expect.stringContaining('名称: VFS 本地名称 / Manifest Manifest 名称'),
+      }),
+    ]);
+    expect(result.skippedLocal).toEqual([
+      expect.objectContaining({
+        id: 'local-draft-page',
+        name: '本地草稿',
+        reason: 'skippedLocal',
+        detail: '草稿状态: pending',
+      }),
+    ]);
+    expect(result.tombstones).toEqual([
+      expect.objectContaining({ id: 'deleted-page', reason: 'manifestTombstone' }),
+    ]);
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
+  });
+
+  it('pulls manifest directories into local VFS without writing timestamp-only manifest changes', async () => {
+    const { vfs, nodes } = createStatefulBaseVfs();
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'remote-dir',
+          type: 'directory',
+          name: '远端目录',
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [],
+    };
+    const request = createSharedFileTreeRequest(fileTree);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    const result = await adapter.syncSharedFileTree('app-1', 'pullManifest');
+
+    expect(result).toEqual({
+      localChanged: true,
+      manifestChanged: false,
+      changedFileIds: [],
+      skippedFileIds: [],
+    });
+    expect(nodes.get('remote-dir')).toMatchObject({
+      id: 'remote-dir',
+      name: '远端目录',
+      type: 'directory',
+    });
+    expect(getTableDesignPutFileTree(request)).toBeUndefined();
+  });
+
+  it('merges manifest and local shared file differences by pulling before pushing', async () => {
+    const localNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'local-page',
+      name: '本地页面',
+      path: '/本地页面.page.json',
+    };
+    const localContent = createPageSchema('本地页面');
+    const { vfs, contents, nodes } = createStatefulBaseVfs([localNode]);
+    contents.set(localNode.id, localContent);
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'remote-dir',
+          type: 'directory',
+          name: '远端目录',
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [],
+    };
+    loadLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) =>
+      args[1] === localNode.id
+        ? {
+            projectId: 'app-1',
+            fileId: localNode.id,
+            fileType: 'page',
+            remoteId: 'remote-local-page',
+            syncStatus: 'synced',
+            lastSyncedDigest: createDraftDigest(localNode, localContent),
+            lastPublishedDigest: createDraftDigest(localNode, localContent),
+          }
+        : undefined,
+    );
+    const request = createSharedFileTreeRequest(fileTree);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    const result = await adapter.syncSharedFileTree('app-1', 'merge');
+
+    expect(result).toEqual({
+      localChanged: true,
+      manifestChanged: true,
+      changedFileIds: [],
+      skippedFileIds: [],
+    });
+    expect(nodes.has('remote-dir')).toBe(true);
+    expect(getTableDesignPutFileTree(request)?.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'remote-dir',
+          type: 'directory',
+        }),
+        expect.objectContaining({
+          id: 'local-page',
+          remoteId: 'remote-local-page',
+        }),
+      ]),
     );
   });
 

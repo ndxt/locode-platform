@@ -15,6 +15,12 @@ describe('createFilesPlugin', () => {
 
     expect(plugin.id).toBe('shenbi.plugin.files');
     expect(plugin.contributes?.activityBarItems?.map((item) => item.id)).toEqual(['files']);
+    expect(plugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual([
+      'page',
+      'mobile',
+      'api',
+      'md',
+    ]);
     expect(plugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['files']);
     expect(plugin.contributes?.sidebarTabs).toBeUndefined();
   });

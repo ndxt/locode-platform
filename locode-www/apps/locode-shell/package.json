@@ -24,6 +24,7 @@
     "@shenbi/editor-plugin-im": "workspace:*",
     "@shenbi/editor-plugin-database-er": "workspace:*",
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
+    "@shenbi/editor-plugin-react-page": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/engine": "workspace:*",
     "@shenbi/expression-tools": "workspace:*",

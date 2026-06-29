@@ -17,6 +17,45 @@ export interface CopyNodeResult {
   nodes: FSNodeMetadata[];
 }
 
+export type SharedFileTreeSyncMode = 'merge' | 'pullManifest' | 'pushLocal';
+
+export interface SharedFileTreeSyncResult {
+  localChanged: boolean;
+  manifestChanged: boolean;
+  changedFileIds: string[];
+  skippedFileIds: string[];
+}
+
+export type SharedFileTreeDiffItemReason =
+  | 'localOnly'
+  | 'manifestOnly'
+  | 'metadataDifferent'
+  | 'skippedLocal'
+  | 'manifestTombstone';
+
+export interface SharedFileTreeDiffItem {
+  id: string;
+  name: string;
+  type: 'file' | 'directory' | 'unknown';
+  source: 'local' | 'manifest' | 'both';
+  reason: SharedFileTreeDiffItemReason;
+  fileType?: FileType | undefined;
+  parentId?: string | null | undefined;
+  detail?: string | undefined;
+}
+
+export interface SharedFileTreeInspectionResult {
+  localNodeCount: number;
+  manifestNodeCount: number;
+  localOnly: SharedFileTreeDiffItem[];
+  manifestOnly: SharedFileTreeDiffItem[];
+  metadataDifferent: SharedFileTreeDiffItem[];
+  skippedLocal: SharedFileTreeDiffItem[];
+  tombstones: SharedFileTreeDiffItem[];
+  inspectedAt: string;
+  manifestUpdatedAt?: string | undefined;
+}
+
 export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
 
 export interface RecycleFileTarget {
@@ -72,6 +111,12 @@ export interface VirtualFileSystemAdapter {
     targetParentId: string | null,
     options?: CopyNodeOptions,
   ): Promise<CopyNodeResult>;
+
+  syncSharedFileTree?(
+    projectId: string,
+    mode: SharedFileTreeSyncMode,
+  ): Promise<SharedFileTreeSyncResult>;
+  inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
 
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;

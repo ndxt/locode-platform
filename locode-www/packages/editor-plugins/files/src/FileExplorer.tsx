@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Braces,
   ChevronRight,
   ChevronDown,
   FileCode,
@@ -10,7 +11,6 @@ import {
   FolderPlus,
   RefreshCw,
   ChevronsDownUp,
-  FileDown,
   Trash2,
   Pencil,
   Save,
@@ -18,10 +18,13 @@ import {
   Workflow,
   BookOpen,
   FilePlus,
-  FileUp,
   FolderInput,
   Copy,
   Plug,
+  CloudCog,
+  CloudDownload,
+  CloudUpload,
+  GitMerge,
   Filter,
   Check,
   ArrowUp,
@@ -35,6 +38,8 @@ import type {
   FileType,
   RecycleFileMetadata,
   RecycleFileTarget,
+  SharedFileTreeInspectionResult,
+  SharedFileTreeSyncMode,
 } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
@@ -65,15 +70,24 @@ export interface FileExplorerProps {
   onOpenFile: (fileId: string) => void;
   onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
-  onDeleteNode: (nodeId: string) => void;
+  onDeleteNode: (nodeId: string) => void | Promise<void>;
   onRenameNode: (nodeId: string, newName: string) => void;
   onRefresh: () => void;
-  onExportProject?: (() => void | Promise<void>) | undefined;
-  onImportProject?:
-    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
+  onMoveNode?:
+    | ((
+        nodeId: string,
+        newParentId: string | null,
+        afterNodeId: string | null,
+      ) => void | Promise<void>)
     | undefined;
-  onMoveNode?: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
-  onCopyNode?: (nodeId: string, targetParentId: string | null) => void;
+  onCopyNode?:
+    | ((nodeId: string, targetParentId: string | null) => void | Promise<void>)
+    | undefined;
+  sharedFileTreeInspection?: SharedFileTreeInspectionResult | undefined;
+  sharedFileTreeInspectionLoading?: boolean | undefined;
+  sharedFileTreeInspectionError?: string | undefined;
+  onInspectSharedFileTree?: (() => Promise<SharedFileTreeInspectionResult | undefined>) | undefined;
+  onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
 }
@@ -224,8 +238,9 @@ interface CreatingState {
 
 interface DirectoryActionState {
   mode: 'move' | 'copy';
-  nodeId: string;
-  nodeName: string;
+  nodeIds: string[];
+  requestedCount: number;
+  sourceName: string;
   selectedParentId: string | null;
 }
 
@@ -252,6 +267,13 @@ const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
 
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'page', labelZh: '页面', labelEn: 'Page', icon: FileCode, iconColor: 'text-primary' },
+  {
+    fileType: 'react-page',
+    labelZh: 'React 页面',
+    labelEn: 'React Page',
+    icon: Braces,
+    iconColor: 'text-cyan-400',
+  },
   {
     fileType: 'mobile',
     labelZh: '手机',
@@ -291,23 +313,26 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'mobile', 'api', 'md'].includes(option.fileType),
+  ['page', 'react-page', 'mobile', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
-  mobile: 2,
-  api: 3,
-  flow: 4,
-  db: 5,
-  dict: 6,
-  md: 7,
+  'react-page': 2,
+  mobile: 3,
+  api: 4,
+  flow: 5,
+  db: 6,
+  dict: 7,
+  md: 8,
 };
 
 function getFileIcon(fileType?: FileType): React.ElementType {
   switch (fileType) {
     case 'page':
       return FileCode;
+    case 'react-page':
+      return Braces;
     case 'mobile':
       return Smartphone;
     case 'api':
@@ -330,6 +355,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'react-page':
+      return '#22d3ee';
     case 'mobile':
       return '#818cf8';
     case 'api':
@@ -352,6 +379,8 @@ function getFileTypeColor(fileType: FileType): string {
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'react-page':
+      return '#22d3ee';
     case 'mobile':
       return '#818cf8';
     case 'api':
@@ -419,16 +448,19 @@ function MenuItemBtn({
   children,
   onClick,
   danger,
+  disabled,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   danger?: boolean;
+  disabled?: boolean | undefined;
 }) {
   const [hover, setHover] = useState(false);
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
@@ -439,13 +471,16 @@ function MenuItemBtn({
         padding: '5px 12px',
         fontSize: 12,
         border: 'none',
-        cursor: 'pointer',
+        cursor: disabled ? 'default' : 'pointer',
         textAlign: 'left',
-        color: hover
-          ? 'var(--color-text-primary)'
-          : danger
-            ? 'var(--color-danger)'
-            : 'var(--color-text-secondary)',
+        opacity: disabled ? 0.5 : 1,
+        color: disabled
+          ? 'var(--color-text-secondary)'
+          : hover
+            ? 'var(--color-text-primary)'
+            : danger
+              ? 'var(--color-danger)'
+              : 'var(--color-text-secondary)',
         background: hover ? 'var(--color-hover-bg)' : 'transparent',
         transition: 'background 0.1s, color 0.1s',
         whiteSpace: 'nowrap',
@@ -717,6 +752,226 @@ function FilterSortDropdown({
         </span>
         <span>{t('sort.changeAsc', '降序排列')}</span>
       </MenuItemBtn>
+    </div>
+  );
+}
+
+function SharedFileTreeSyncDropdown({
+  top,
+  left,
+  syncing,
+  inspection,
+  inspectionLoading,
+  inspectionError,
+  onSelect,
+  onClose,
+  onMouseEnter,
+  onMouseLeave,
+  t,
+}: {
+  top: number;
+  left: number;
+  syncing: boolean;
+  inspection?: SharedFileTreeInspectionResult | undefined;
+  inspectionLoading?: boolean | undefined;
+  inspectionError?: string | undefined;
+  onSelect: (mode: SharedFileTreeSyncMode) => void;
+  onClose: () => void;
+  onMouseEnter?: React.MouseEventHandler<HTMLDivElement> | undefined;
+  onMouseLeave?: React.MouseEventHandler<HTMLDivElement> | undefined;
+  t: (key: string, _def: string, values?: Record<string, string | number>) => string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const raf = requestAnimationFrame(() => {
+      document.addEventListener('mousedown', handleClick);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('mousedown', handleClick);
+    };
+  }, [onClose]);
+
+  const items: Array<{
+    mode: SharedFileTreeSyncMode;
+    icon: React.ElementType;
+    label: string;
+  }> = [
+    {
+      mode: 'merge',
+      icon: GitMerge,
+      label: t('sync.merge', '合并同步'),
+    },
+    {
+      mode: 'pullManifest',
+      icon: CloudDownload,
+      label: t('sync.pullManifest', '从 Manifest 同步'),
+    },
+    {
+      mode: 'pushLocal',
+      icon: CloudUpload,
+      label: t('sync.pushLocal', '同步到 Manifest'),
+    },
+  ];
+  const diffRows = inspection
+    ? [
+        {
+          key: 'localOnly',
+          label: t('sync.diffLocalOnly', 'VFS 独有'),
+          count: inspection.localOnly.length,
+          items: inspection.localOnly,
+        },
+        {
+          key: 'manifestOnly',
+          label: t('sync.diffManifestOnly', 'Manifest 独有'),
+          count: inspection.manifestOnly.length,
+          items: inspection.manifestOnly,
+        },
+        {
+          key: 'metadataDifferent',
+          label: t('sync.diffMetadataDifferent', '元数据不同'),
+          count: inspection.metadataDifferent.length,
+          items: inspection.metadataDifferent,
+        },
+        {
+          key: 'skippedLocal',
+          label: t('sync.diffSkippedLocal', '跳过本地草稿'),
+          count: inspection.skippedLocal.length,
+          items: inspection.skippedLocal,
+        },
+        {
+          key: 'tombstones',
+          label: t('sync.diffTombstones', '删除记录'),
+          count: inspection.tombstones.length,
+          items: inspection.tombstones,
+        },
+      ]
+    : [];
+  const totalDiffCount = diffRows.reduce((sum, row) => sum + row.count, 0);
+  const previewNames = (items: SharedFileTreeInspectionResult['localOnly']) =>
+    items
+      .slice(0, 2)
+      .map((item) => item.name)
+      .join('、');
+
+  return (
+    <div
+      ref={ref}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      style={{
+        position: 'fixed',
+        zIndex: 50,
+        minWidth: 260,
+        borderRadius: 5,
+        border: '1px solid var(--color-border-ide)',
+        background: 'var(--color-bg-panel)',
+        padding: '6px 0',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
+        top,
+        left,
+      }}
+    >
+      <div
+        style={{
+          padding: '6px 10px 8px',
+          borderBottom: '1px solid var(--color-border-ide)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            fontSize: 12,
+            fontWeight: 600,
+            color: 'var(--color-text-primary)',
+          }}
+        >
+          <span>{t('sync.diffTitle', 'VFS / Manifest 差异')}</span>
+          {inspectionLoading ? (
+            <Loader2 size={12} className="animate-spin" />
+          ) : inspection ? (
+            <span style={{ color: 'var(--color-text-secondary)', fontWeight: 400 }}>
+              {t('sync.diffTotal', '共 {{count}} 项', { count: totalDiffCount })}
+            </span>
+          ) : null}
+        </div>
+        {inspectionError ? (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-danger)' }}>
+            {t('sync.diffLoadFailed', '差异加载失败')}: {inspectionError}
+          </div>
+        ) : inspectionLoading && !inspection ? (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            {t('sync.diffLoading', '正在读取差异...')}
+          </div>
+        ) : inspection ? (
+          totalDiffCount === 0 ? (
+            <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              {t('sync.diffClean', '两边暂未发现差异')}
+            </div>
+          ) : (
+            <div style={{ marginTop: 6, display: 'grid', gap: 4 }}>
+              {diffRows
+                .filter((row) => row.count > 0)
+                .map((row) => (
+                  <div
+                    key={row.key}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '88px 32px minmax(0, 1fr)',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      color: 'var(--color-text-secondary)',
+                    }}
+                  >
+                    <span>{row.label}</span>
+                    <span style={{ color: 'var(--color-text-primary)', fontWeight: 600 }}>
+                      {row.count}
+                    </span>
+                    <span
+                      title={row.items.map((item) => item.detail ?? item.name).join('\n')}
+                      style={{
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {previewNames(row.items)}
+                      {row.count > 2 ? ` +${row.count - 2}` : ''}
+                    </span>
+                  </div>
+                ))}
+            </div>
+          )
+        ) : (
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            {t('sync.diffUnavailable', '移动到按钮上时读取差异')}
+          </div>
+        )}
+      </div>
+      {items.map((item) => (
+        <MenuItemBtn
+          key={item.mode}
+          disabled={syncing}
+          onClick={() => {
+            onSelect(item.mode);
+            onClose();
+          }}
+        >
+          <item.icon size={14} style={{ color: 'var(--color-text-secondary)' }} />
+          <span>{item.label}</span>
+        </MenuItemBtn>
+      ))}
     </div>
   );
 }
@@ -1414,12 +1669,20 @@ function ToolbarBtn({
   icon: Icon,
   title,
   onClick,
+  onFocus,
+  onBlur,
+  onMouseEnter,
+  onMouseLeave,
   disabled,
   isActive,
 }: {
   icon: React.ElementType;
   title: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onFocus?: React.FocusEventHandler<HTMLButtonElement> | undefined;
+  onBlur?: React.FocusEventHandler<HTMLButtonElement> | undefined;
+  onMouseEnter?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  onMouseLeave?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   disabled?: boolean | undefined;
   isActive?: boolean | undefined;
 }) {
@@ -1429,8 +1692,16 @@ function ToolbarBtn({
       label={title}
       onClick={onClick}
       disabled={disabled}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onMouseEnter={(event) => {
+        setHover(true);
+        onMouseEnter?.(event);
+      }}
+      onMouseLeave={(event) => {
+        setHover(false);
+        onMouseLeave?.(event);
+      }}
       className={`
         flex h-[22px] w-[22px] items-center justify-center rounded border-0 transition-all
         ${isActive && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-primary)]' : ''}
@@ -1467,10 +1738,10 @@ function ContextMenuPanel({
     fileType?: FileType | undefined,
   ) => void;
   startRename: (id: string) => void;
-  openDirectoryAction: (mode: 'move' | 'copy', node: ExplorerTreeNode) => void;
+  openDirectoryAction: (mode: 'move' | 'copy', nodeIds: string[]) => void;
   canMoveNode: boolean;
   canCopyNode: boolean;
-  handleDeleteNodes: (ids: string[]) => void;
+  handleDeleteNodes: (ids: string[]) => void | Promise<void>;
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
   handleClearRecycleBin: () => void;
@@ -1617,39 +1888,45 @@ function ContextMenuPanel({
         <>
           <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
           {contextMenu.selectedNodeIds.length <= 1 && (
-            <>
-              <MenuItemBtn
-                onClick={() => {
-                  closeContextMenu();
-                  startRename(contextMenu.node!.id);
-                }}
-              >
-                <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
-                <span>{t('menu.rename')}</span>
-              </MenuItemBtn>
-              {canMoveNode && (
-                <MenuItemBtn
-                  onClick={() => {
-                    closeContextMenu();
-                    openDirectoryAction('move', contextMenu.node!);
-                  }}
-                >
-                  <FolderInput size={14} style={{ color: 'var(--color-text-secondary)' }} />
-                  <span>{t('menu.moveTo')}</span>
-                </MenuItemBtn>
-              )}
-              {canCopyNode && (
-                <MenuItemBtn
-                  onClick={() => {
-                    closeContextMenu();
-                    openDirectoryAction('copy', contextMenu.node!);
-                  }}
-                >
-                  <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
-                  <span>{t('menu.copyTo')}</span>
-                </MenuItemBtn>
-              )}
-            </>
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                startRename(contextMenu.node!.id);
+              }}
+            >
+              <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>{t('menu.rename')}</span>
+            </MenuItemBtn>
+          )}
+          {canMoveNode && (
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                openDirectoryAction('move', contextMenu.selectedNodeIds);
+              }}
+            >
+              <FolderInput size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>
+                {contextMenu.selectedNodeIds.length > 1
+                  ? t('menu.moveMultiple', { count: contextMenu.selectedNodeIds.length })
+                  : t('menu.moveTo')}
+              </span>
+            </MenuItemBtn>
+          )}
+          {canCopyNode && (
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                openDirectoryAction('copy', contextMenu.selectedNodeIds);
+              }}
+            >
+              <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>
+                {contextMenu.selectedNodeIds.length > 1
+                  ? t('menu.copyMultiple', { count: contextMenu.selectedNodeIds.length })
+                  : t('menu.copyTo')}
+              </span>
+            </MenuItemBtn>
           )}
           <MenuItemBtn
             danger
@@ -1698,10 +1975,13 @@ export function FileExplorer({
   onDeleteNode,
   onRenameNode,
   onRefresh,
-  onExportProject,
-  onImportProject,
   onMoveNode,
   onCopyNode,
+  sharedFileTreeInspection,
+  sharedFileTreeInspectionLoading,
+  sharedFileTreeInspectionError,
+  onInspectSharedFileTree,
+  onSyncSharedFileTree,
   confirmDelete,
   dialogPortal,
 }: FileExplorerProps) {
@@ -1728,7 +2008,6 @@ export function FileExplorer({
   const autoExpandTimerRef = useRef<number | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const newFileBtnRef = useRef<HTMLButtonElement>(null);
-  const projectZipInputRef = useRef<HTMLInputElement>(null);
   const [toolbarHover, setToolbarHover] = useState(false);
 
   // New-file type dropdown (from toolbar + button)
@@ -1742,6 +2021,15 @@ export function FileExplorer({
     top: number;
     left: number;
   } | null>(null);
+  const [syncDropdownOpen, setSyncDropdownOpen] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const [syncingSharedFileTree, setSyncingSharedFileTree] = useState(false);
+  const syncDropdownCloseTimerRef = useRef<number | undefined>(undefined);
+  const syncInspectionPromiseRef = useRef<Promise<
+    SharedFileTreeInspectionResult | undefined
+  > | null>(null);
 
   const [filterType, setFilterType] = useState<FileExplorerFilterType>('all');
   const [sortBy, setSortBy] = useState<FileExplorerSortBy>('type');
@@ -1949,16 +2237,17 @@ export function FileExplorer({
     if (!directoryAction) {
       return [];
     }
+    const sourceIds = new Set(directoryAction.nodeIds);
     const options: DirectoryPickerOption[] = [
       { id: null, name: t('dialog.rootDirectory'), depth: 0 },
     ];
     const isSourceOrDescendant = (candidateId: string): boolean => {
-      if (candidateId === directoryAction.nodeId) {
+      if (sourceIds.has(candidateId)) {
         return true;
       }
       let cursor = rawParentLookup.get(candidateId) ?? null;
       while (cursor) {
-        if (cursor === directoryAction.nodeId) {
+        if (sourceIds.has(cursor)) {
           return true;
         }
         cursor = rawParentLookup.get(cursor) ?? null;
@@ -2229,32 +2518,101 @@ export function FileExplorer({
     [],
   );
 
-  const openDirectoryAction = useCallback(
-    (mode: 'move' | 'copy', node: ExplorerTreeNode) => {
-      setDirectoryAction({
-        mode,
-        nodeId: node.id,
-        nodeName: node.name,
-        selectedParentId: rawParentLookup.get(node.id) ?? null,
+  const pruneNestedNodeIds = useCallback(
+    (nodeIds: string[]): string[] => {
+      const selected = new Set(nodeIds);
+      return nodeIds.filter((id) => {
+        let cursor = parentLookup.get(id) ?? null;
+        while (cursor) {
+          if (selected.has(cursor)) {
+            return false;
+          }
+          cursor = parentLookup.get(cursor) ?? null;
+        }
+        return true;
       });
     },
-    [rawParentLookup],
+    [parentLookup],
   );
 
-  const confirmDirectoryAction = useCallback(() => {
+  const getOrderedNormalNodeIds = useCallback(
+    (nodeIds: string[]): string[] => {
+      const requested = new Set(nodeIds);
+      const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
+      for (const id of nodeIds) {
+        if (!orderedIds.includes(id) && availableNodeIds.has(id)) {
+          orderedIds.push(id);
+        }
+      }
+      return pruneNestedNodeIds(orderedIds).filter((id) => {
+        const node = nodeLookup.get(id);
+        return Boolean(node) && getExplorerNodeKind(node) === 'normal';
+      });
+    },
+    [availableNodeIds, nodeLookup, orderedNodeIds, pruneNestedNodeIds],
+  );
+
+  const openDirectoryAction = useCallback(
+    (mode: 'move' | 'copy', nodeIds: string[]) => {
+      const actionNodeIds = getOrderedNormalNodeIds(nodeIds);
+      if (actionNodeIds.length === 0) {
+        return;
+      }
+      const firstNodeId = actionNodeIds[0];
+      if (!firstNodeId) {
+        return;
+      }
+      const parentIds = new Set(actionNodeIds.map((id) => rawParentLookup.get(id) ?? null));
+      const firstNode = nodeLookup.get(firstNodeId);
+      const sourceName =
+        actionNodeIds.length > 1
+          ? mode === 'move'
+            ? t('menu.moveMultiple', { count: actionNodeIds.length })
+            : t('menu.copyMultiple', { count: actionNodeIds.length })
+          : (firstNode?.name ?? '');
+      setDirectoryAction({
+        mode,
+        nodeIds: actionNodeIds,
+        requestedCount: nodeIds.length,
+        sourceName,
+        selectedParentId:
+          parentIds.size === 1 ? (parentIds.values().next().value as string | null) : null,
+      });
+    },
+    [getOrderedNormalNodeIds, nodeLookup, rawParentLookup, t],
+  );
+
+  const confirmDirectoryAction = useCallback(async () => {
     if (!directoryAction) {
       return;
     }
-    if (directoryAction.mode === 'move') {
-      const currentParentId = rawParentLookup.get(directoryAction.nodeId) ?? null;
-      if (directoryAction.selectedParentId !== currentParentId) {
-        onMoveNode?.(directoryAction.nodeId, directoryAction.selectedParentId, null);
+    let didMutate = false;
+    try {
+      if (directoryAction.mode === 'move') {
+        for (const nodeId of directoryAction.nodeIds) {
+          const currentParentId = rawParentLookup.get(nodeId) ?? null;
+          if (directoryAction.selectedParentId === currentParentId) {
+            continue;
+          }
+          await onMoveNode?.(nodeId, directoryAction.selectedParentId, null);
+          didMutate = true;
+        }
+      } else {
+        for (const nodeId of directoryAction.nodeIds) {
+          await onCopyNode?.(nodeId, directoryAction.selectedParentId);
+          didMutate = true;
+        }
       }
-    } else {
-      onCopyNode?.(directoryAction.nodeId, directoryAction.selectedParentId);
+      if (didMutate && directoryAction.requestedCount > 1) {
+        await onRefresh();
+      }
+      setDirectoryAction(null);
+    } catch {
+      if (didMutate && directoryAction.requestedCount > 1) {
+        await onRefresh();
+      }
     }
-    setDirectoryAction(null);
-  }, [directoryAction, onCopyNode, onMoveNode, rawParentLookup]);
+  }, [directoryAction, onCopyNode, onMoveNode, onRefresh, rawParentLookup]);
 
   // Close context menu on outside click. File type dropdown manages its own outside-click
   // handling so the opening toolbar click is not immediately treated as a close signal.
@@ -2301,23 +2659,6 @@ export function FileExplorer({
   );
 
   const cancelCreate = useCallback(() => setCreating(null), []);
-
-  const pruneNestedNodeIds = useCallback(
-    (nodeIds: string[]): string[] => {
-      const selected = new Set(nodeIds);
-      return nodeIds.filter((id) => {
-        let cursor = parentLookup.get(id) ?? null;
-        while (cursor) {
-          if (selected.has(cursor)) {
-            return false;
-          }
-          cursor = parentLookup.get(cursor) ?? null;
-        }
-        return true;
-      });
-    },
-    [parentLookup],
-  );
 
   const handleRestoreRecycleNodes = useCallback(
     (targets: RecycleFileTarget[]) => {
@@ -2414,8 +2755,18 @@ export function FileExplorer({
         return next;
       });
       setSelectionAnchorId((prev) => (prev && targetNodeIds.includes(prev) ? undefined : prev));
-      for (const nodeId of targetNodeIds) {
-        onDeleteNode(nodeId);
+      let didDelete = false;
+      try {
+        for (const nodeId of targetNodeIds) {
+          await onDeleteNode(nodeId);
+          didDelete = true;
+        }
+      } catch {
+        // Host callbacks already surface the operation failure.
+      } finally {
+        if (didDelete && orderedIds.length > 1) {
+          await onRefresh();
+        }
       }
     },
     [
@@ -2423,6 +2774,7 @@ export function FileExplorer({
       confirmDelete,
       readOnly,
       onDeleteNode,
+      onRefresh,
       nodeLookup,
       orderedNodeIds,
       pruneNestedNodeIds,
@@ -2699,7 +3051,7 @@ export function FileExplorer({
           }
         }
       }
-      onMoveNode(dragNodeId, newParentId, afterNodeId);
+      void onMoveNode(dragNodeId, newParentId, afterNodeId);
       updateDragState(null);
     },
     [
@@ -2749,13 +3101,68 @@ export function FileExplorer({
         updateDragState(null);
         return;
       }
-      onMoveNode(dragNodeId, null, afterNodeId);
+      void onMoveNode(dragNodeId, null, afterNodeId);
       updateDragState(null);
     },
     [onMoveNode, siblingsMap, parentLookup, nodeLookup, clearAutoExpandTimer, updateDragState],
   );
 
   const showRootCreateInput = creating && creating.parentId === null;
+
+  const keepSyncDropdownOpen = useCallback(() => {
+    clearTimeout(syncDropdownCloseTimerRef.current);
+  }, []);
+
+  const scheduleCloseSyncDropdown = useCallback(() => {
+    clearTimeout(syncDropdownCloseTimerRef.current);
+    syncDropdownCloseTimerRef.current = window.setTimeout(() => {
+      setSyncDropdownOpen(null);
+    }, 240);
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearTimeout(syncDropdownCloseTimerRef.current);
+    },
+    [],
+  );
+
+  const requestSharedFileTreeInspection = useCallback(() => {
+    if (!onInspectSharedFileTree || syncInspectionPromiseRef.current) {
+      return;
+    }
+    const promise = onInspectSharedFileTree()
+      .catch(() => undefined)
+      .finally(() => {
+        syncInspectionPromiseRef.current = null;
+      });
+    syncInspectionPromiseRef.current = promise;
+  }, [onInspectSharedFileTree]);
+
+  const openSyncDropdownFromButton = useCallback(
+    (button: HTMLButtonElement) => {
+      keepSyncDropdownOpen();
+      const rect = button.getBoundingClientRect();
+      setSyncDropdownOpen({ top: rect.bottom + 4, left: rect.left });
+      requestSharedFileTreeInspection();
+    },
+    [keepSyncDropdownOpen, requestSharedFileTreeInspection],
+  );
+
+  const handleSharedFileTreeSync = useCallback(
+    async (mode: SharedFileTreeSyncMode) => {
+      if (!onSyncSharedFileTree || syncingSharedFileTree) {
+        return;
+      }
+      setSyncingSharedFileTree(true);
+      try {
+        await onSyncSharedFileTree(mode);
+      } finally {
+        setSyncingSharedFileTree(false);
+      }
+    },
+    [onSyncSharedFileTree, syncingSharedFileTree],
+  );
 
   // Open type dropdown for toolbar "+" button  (handleToolbarNewFile removed – use ref directly)
 
@@ -2764,16 +3171,6 @@ export function FileExplorer({
       className="h-full flex flex-col text-[13px] text-[var(--text-primary)] bg-[var(--bg-sidebar)]"
       ref={containerRef}
     >
-      {!readOnly && onImportProject ? (
-        <input
-          ref={projectZipInputRef}
-          type="file"
-          accept=".zip,application/zip"
-          className="hidden"
-          style={{ display: 'none' }}
-          onChange={onImportProject}
-        />
-      ) : null}
       {/* ── Section header + toolbar ── */}
       <div className="flex items-center px-3 gap-0.5" style={{ paddingTop: 10, paddingBottom: 4 }}>
         <span className="flex items-center gap-0.5 w-full">
@@ -2794,6 +3191,20 @@ export function FileExplorer({
                 title={t('toolbar.newFolder')}
                 onClick={() => startCreating(null, 'directory')}
               />
+              {onSyncSharedFileTree ? (
+                <ToolbarBtn
+                  icon={syncingSharedFileTree ? Loader2 : CloudCog}
+                  title={t('toolbar.syncManifest')}
+                  disabled={syncingSharedFileTree}
+                  onFocus={(e) => openSyncDropdownFromButton(e.currentTarget)}
+                  onBlur={scheduleCloseSyncDropdown}
+                  onMouseEnter={(e) => openSyncDropdownFromButton(e.currentTarget)}
+                  onMouseLeave={scheduleCloseSyncDropdown}
+                  onClick={(e) => {
+                    openSyncDropdownFromButton(e.currentTarget);
+                  }}
+                />
+              ) : null}
 
               <div
                 style={{
@@ -2891,22 +3302,6 @@ export function FileExplorer({
             }}
           />
 
-          {!readOnly && onImportProject ? (
-            <ToolbarBtn
-              icon={FileUp}
-              title={t('toolbar.importProject')}
-              onClick={() => projectZipInputRef.current?.click()}
-            />
-          ) : null}
-          {!readOnly && onExportProject ? (
-            <ToolbarBtn
-              icon={FileDown}
-              title={t('toolbar.exportProject')}
-              onClick={() => {
-                void onExportProject();
-              }}
-            />
-          ) : null}
           <ToolbarBtn icon={RefreshCw} title={t('toolbar.refresh')} onClick={onRefresh} />
           <ToolbarBtn
             icon={ChevronsDownUp}
@@ -2999,7 +3394,7 @@ export function FileExplorer({
       {directoryAction && (
         <DirectoryPickerDialog
           mode={directoryAction.mode}
-          sourceName={directoryAction.nodeName}
+          sourceName={directoryAction.sourceName}
           options={directoryPickerOptions}
           selectedParentId={directoryAction.selectedParentId}
           onSelect={(parentId) =>
@@ -3019,6 +3414,35 @@ export function FileExplorer({
           left={typeDropdown.left}
           onSelect={(ft) => startCreating(typeDropdown.parentId, 'file', ft)}
           onClose={() => setTypeDropdown(null)}
+        />
+      )}
+
+      {/* ── Shared file tree manifest sync dropdown ── */}
+      {!readOnly && onSyncSharedFileTree && syncDropdownOpen && (
+        <SharedFileTreeSyncDropdown
+          top={syncDropdownOpen.top}
+          left={syncDropdownOpen.left}
+          syncing={syncingSharedFileTree}
+          inspection={sharedFileTreeInspection}
+          inspectionLoading={sharedFileTreeInspectionLoading}
+          inspectionError={sharedFileTreeInspectionError}
+          onSelect={(mode) => void handleSharedFileTreeSync(mode)}
+          onClose={() => {
+            clearTimeout(syncDropdownCloseTimerRef.current);
+            setSyncDropdownOpen(null);
+          }}
+          onMouseEnter={keepSyncDropdownOpen}
+          onMouseLeave={scheduleCloseSyncDropdown}
+          t={(k, def, values) => {
+            const r = values ? t(k, values) : t(k);
+            if (r !== k) {
+              return r;
+            }
+            return Object.entries(values ?? {}).reduce(
+              (text, [key, value]) => text.replace(`{{${key}}}`, String(value)),
+              def,
+            );
+          }}
         />
       )}
 
