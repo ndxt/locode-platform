@@ -2,7 +2,7 @@ import React from 'react';
 import Chat, { Bubble, FileCard, Image, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
 import { Alert, Button, Empty, Spin, Tooltip } from 'antd';
-import { Plus, RadioTower, RefreshCw } from 'lucide-react';
+import { RadioTower, RefreshCw } from 'lucide-react';
 import { useConnection } from '../core/connection-provider';
 import {
   getMessageTimestamp,
@@ -11,6 +11,7 @@ import {
   sortMessages,
 } from '../core/message-utils';
 import type { ChatTarget, Group, Message, PanelProps, Member } from '../types';
+import { UploadButton } from './Upload';
 import '../style.css';
 
 type LocalAttachmentMessage = MessageProps & {
@@ -128,7 +129,7 @@ export function Panel({
   const [localAttachmentMessages, setLocalAttachmentMessages] = React.useState<
     LocalAttachmentMessage[]
   >([]);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const messageSyncingRef = React.useRef(false);
   const objectUrlsRef = React.useRef<string[]>([]);
   const activeError = error ?? connectionError;
 
@@ -196,35 +197,63 @@ export function Panel({
     };
   }, [api, applicationId, currentUserCode, members, projectName, topUnit]);
 
-  const loadMessages = React.useCallback(async () => {
-    if (!api || !resolvedTarget) {
-      return;
-    }
-    setLoading(true);
-    setError(undefined);
-    try {
-      const result =
-        resolvedTarget.type === 'group'
-          ? await api.listGroupMessages(resolvedTarget.id)
-          : await api.listChatMessages(resolvedTarget.id);
-      mergeMessages(result);
-      if (resolvedTarget.type === 'group') {
-        await api.markGroupRead(resolvedTarget.id);
-        markGroupRead(resolvedTarget.id);
-      } else {
-        await api.markChatRead(resolvedTarget.id);
-        markChatRead(resolvedTarget.id);
+  const loadMessages = React.useCallback(
+    async (options: { silent?: boolean } = {}) => {
+      if (!api || !resolvedTarget) {
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '消息加载失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [api, markChatRead, markGroupRead, mergeMessages, resolvedTarget]);
+      if (messageSyncingRef.current) {
+        return;
+      }
+      const silent = options.silent === true;
+      messageSyncingRef.current = true;
+      if (!silent) {
+        setLoading(true);
+        setError(undefined);
+      }
+      try {
+        const result =
+          resolvedTarget.type === 'group'
+            ? await api.listGroupMessages(resolvedTarget.id)
+            : await api.listChatMessages(resolvedTarget.id);
+        mergeMessages(result);
+        if (resolvedTarget.type === 'group') {
+          await api.markGroupRead(resolvedTarget.id);
+          markGroupRead(resolvedTarget.id);
+        } else {
+          await api.markChatRead(resolvedTarget.id);
+          markChatRead(resolvedTarget.id);
+        }
+      } catch (err) {
+        if (!silent) {
+          setError(err instanceof Error ? err.message : '消息加载失败');
+        }
+      } finally {
+        messageSyncingRef.current = false;
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [api, markChatRead, markGroupRead, mergeMessages, resolvedTarget],
+  );
 
   React.useEffect(() => {
     void loadMessages();
   }, [loadMessages]);
+
+  React.useEffect(() => {
+    if (!api || !resolvedTarget) {
+      return undefined;
+    }
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      void loadMessages({ silent: true });
+    }, 3000);
+    return () => window.clearInterval(intervalId);
+  }, [api, loadMessages, resolvedTarget]);
 
   React.useEffect(() => {
     if (!resolvedTarget) {
@@ -349,18 +378,14 @@ export function Panel({
   );
 
   const handleAttachmentFiles = React.useCallback(
-    (files: FileList | null) => {
-      if (!files?.length) {
+    (files: File[]) => {
+      if (files.length === 0) {
         return;
       }
-      Array.from(files).forEach((file) => appendLocalAttachmentMessage(file));
+      files.forEach((file) => appendLocalAttachmentMessage(file));
     },
     [appendLocalAttachmentMessage],
   );
-
-  const handleFileButtonClick = React.useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
 
   if (!api) {
     return (
@@ -427,23 +452,7 @@ export function Panel({
         </div>
       ) : (
         <div className="chat-panel__chat">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            className="chat-panel__hidden-file-input"
-            onChange={(event) => {
-              handleAttachmentFiles(event.currentTarget.files);
-              event.currentTarget.value = '';
-            }}
-          />
-          <Tooltip title="上传文件">
-            <Button
-              className="chat-panel__file-button"
-              onClick={handleFileButtonClick}
-              icon={<Plus size={18} />}
-            />
-          </Tooltip>
+          <UploadButton onFilesSelected={handleAttachmentFiles} />
           <Chat
             messages={renderedMessages}
             renderMessageContent={renderMessageContent}

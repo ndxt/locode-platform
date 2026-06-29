@@ -2818,7 +2818,6 @@ export function AppShell({
     layoutInteractionVersionRef.current += 1;
     item.onClick?.();
     activityBarProps?.onSelectItem?.(item);
-<<<<<<< HEAD
     if (item.target?.type === 'action') {
       if (item.closeAuxiliaryOnSelect) {
         setShowAssistantPanel(false);
@@ -2826,8 +2825,6 @@ export function AppShell({
       return;
     }
     setActiveActivityItemId(item.id);
-=======
->>>>>>> fb4d292362b8dac66273ef4880d60f4a80548795
     if (item.closeAuxiliaryOnSelect) {
       setShowAssistantPanel(false);
     }

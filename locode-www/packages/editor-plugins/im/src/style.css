@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 8px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--members-border, rgba(5, 5, 5, 0.06));
   background: var(--members-bg, #fff);
 }
@@ -83,15 +83,14 @@
   padding-left: 48px;
 }
 
-.chat-panel__hidden-file-input {
-  display: none;
+.chat-panel__upload {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 12;
 }
 
 .chat-panel__file-button {
-  position: absolute;
-  bottom: calc(var(--safe-bottom, 0px) + 11px);
-  left: 10px;
-  z-index: 12;
   border: 0;
   color: var(--members-text-secondary, rgba(5, 5, 5, 0.45));
 }
@@ -146,6 +145,11 @@
   pointer-events: auto;
 }
 
+.members-floating-dialog--maximized {
+  max-height: calc(100vh - 24px);
+  border-radius: 8px;
+}
+
 .members-floating-dialog__header {
   display: flex;
   flex: 0 0 auto;
@@ -157,19 +161,31 @@
   user-select: none;
 }
 
+.members-floating-dialog--maximized .members-floating-dialog__header,
+.members-floating-dialog--maximized .members-modal__title {
+  cursor: default;
+}
+
 .members-floating-dialog__title {
   min-width: 0;
   flex: 1;
 }
 
-.members-floating-dialog__close {
+.members-floating-dialog__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  margin-right: 5px;
+}
+
+.members-floating-dialog__control {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 36px;
   height: 36px;
-  margin-right: 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -177,7 +193,7 @@
   cursor: pointer;
 }
 
-.members-floating-dialog__close:hover {
+.members-floating-dialog__control:hover {
   background: var(--members-primary-bg);
   color: var(--members-text);
 }
@@ -270,7 +286,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  padding: 10px 8px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--members-border);
 }
 
@@ -288,7 +304,8 @@
   flex: 0 0 auto;
 }
 
-.members__list {
+.members__list,
+.members__group-list {
   display: flex;
   min-height: 0;
   flex: 1;
@@ -302,13 +319,14 @@
   margin-top: 42px;
 }
 
-.members__list-item {
+.members__list-item,
+.members__group-item {
   display: flex;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 10px;
+  padding: 5px;
   border-radius: 8px;
   transition:
     background-color 0.12s ease,
@@ -316,11 +334,14 @@
 }
 
 .members__list-item:hover,
-.members__list-item--active {
+.members__list-item--active,
+.members__group-item:hover,
+.members__group-item--active {
   background: var(--members-primary-bg);
 }
 
-.members__list-item--active {
+.members__list-item--active,
+.members__group-item--active {
   box-shadow: inset 0 0 0 1px rgba(22, 119, 255, 0.18);
 }
 
@@ -331,19 +352,10 @@
   align-items: center;
   gap: 8px;
   overflow: hidden;
-}
-
-.members__member-main--button {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
   text-align: left;
-  width: 100%;
 }
 
-.members__member-main--button:hover .members__name,
+.members__member-main:hover .members__name,
 .members__list-item--active .members__name {
   color: var(--members-primary-hover);
 }
@@ -449,44 +461,6 @@
   opacity: 1;
 }
 
-.members__group-list {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  overflow: hidden auto;
-  padding: 10px 8px 0;
-}
-
-.members__group-item {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 9px;
-  padding: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  transition:
-    background-color 0.12s ease,
-    box-shadow 0.12s ease;
-}
-
-.members__group-item:hover,
-.members__group-item--active {
-  background: var(--members-primary-bg);
-}
-
-.members__group-item--active {
-  box-shadow: inset 0 0 0 1px rgba(22, 119, 255, 0.18);
-}
-
 .members__group-avatar {
   display: inline-flex;
   flex: 0 0 auto;
@@ -515,6 +489,10 @@
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.members__group-item {
+  text-align: left;
 }
 
 .members__group-item:hover .members__group-title,

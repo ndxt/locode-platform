@@ -14,7 +14,16 @@ import {
   Tooltip,
 } from 'antd';
 import { createPortal } from 'react-dom';
-import { MessageCircle, CirclePile, Search, UserPlus, Users, X } from 'lucide-react';
+import {
+  CirclePile,
+  Maximize2,
+  MessageCircle,
+  Minimize2,
+  Search,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 import Draggable from 'react-draggable';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
 import { Panel } from './Panel';
@@ -157,40 +166,70 @@ function FloatingDialog({
   onClose,
 }: FloatingDialogProps) {
   const dragNodeRef = React.useRef<HTMLDivElement>(null);
+  const [isMaximized, setIsMaximized] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) {
+      setIsMaximized(false);
+    }
+  }, [open]);
 
   if (!open || typeof document === 'undefined') {
     return null;
   }
 
+  const dialogStyle: React.CSSProperties = isMaximized
+    ? {
+        left: 12,
+        top: 12,
+        width: 'calc(100vw - 24px)',
+        height: 'calc(100vh - 24px)',
+      }
+    : {
+        left: `max(12px, calc(50vw - ${width / 2}px))`,
+        top: `max(12px, calc(50vh - ${height / 2}px))`,
+        width: `min(calc(100vw - 24px), ${width}px)`,
+        height: `${height}px`,
+      };
+
   return createPortal(
     <div className="members-floating-layer" style={{ zIndex }}>
       <Draggable
+        key={isMaximized ? 'maximized' : 'normal'}
         handle=".members-floating-dialog__header"
         cancel="button,input,textarea,select,.ant-select,.ant-picker,.ant-popover"
+        disabled={isMaximized}
         nodeRef={dragNodeRef}
       >
         <div
           ref={dragNodeRef}
-          className={`members-floating-dialog ${className ?? ''}`}
+          className={`members-floating-dialog ${isMaximized ? 'members-floating-dialog--maximized' : ''} ${className ?? ''}`}
           role="dialog"
           aria-modal="false"
-          style={{
-            left: `max(12px, calc(50vw - ${width / 2}px))`,
-            top: `max(12px, calc(50vh - ${height / 2}px))`,
-            width: `min(calc(100vw - 24px), ${width}px)`,
-            height: `${height}px`,
-          }}
+          style={dialogStyle}
         >
           <div className="members-floating-dialog__header">
             <div className="members-floating-dialog__title">{title}</div>
-            <button
-              type="button"
-              className="members-floating-dialog__close"
-              aria-label="关闭"
-              onClick={onClose}
-            >
-              <X size={18} />
-            </button>
+            <div className="members-floating-dialog__actions">
+              <Tooltip title={isMaximized ? '还原' : '最大化'}>
+                <button
+                  type="button"
+                  className="members-floating-dialog__control"
+                  aria-label={isMaximized ? '还原' : '最大化'}
+                  onClick={() => setIsMaximized((value) => !value)}
+                >
+                  {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+              </Tooltip>
+              <button
+                type="button"
+                className="members-floating-dialog__control members-floating-dialog__close"
+                aria-label="关闭"
+                onClick={onClose}
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
           <div className="members-floating-dialog__body">{children}</div>
         </div>
@@ -241,6 +280,17 @@ export function MembersModal({
         return;
       }
       void messageApi.success(message);
+    },
+    [feedbackAccess, messageApi],
+  );
+
+  const notifyInfo = React.useCallback(
+    (message: string) => {
+      if (feedbackAccess.notifications?.info) {
+        feedbackAccess.notifications.info(message);
+        return;
+      }
+      void messageApi.info(message);
     },
     [feedbackAccess, messageApi],
   );
@@ -357,15 +407,24 @@ export function MembersModal({
     setActiveChatTarget(undefined);
   }, []);
 
-  const openPrivateChat = React.useCallback((member: Member) => {
-    const title = member.userName?.trim() || member.userCode;
-    setDirectoryView('members');
-    setActiveChatTarget({
-      type: 'private',
-      id: member.userCode,
-      title,
-    });
-  }, []);
+  const currentUserCode = pluginContext.backend?.userCode?.trim();
+
+  const openPrivateChat = React.useCallback(
+    (member: Member) => {
+      if (currentUserCode && member.userCode === currentUserCode) {
+        notifyInfo('不能和自己发起私聊，请选择其他成员');
+        return;
+      }
+      const title = member.userName?.trim() || member.userCode;
+      setDirectoryView('members');
+      setActiveChatTarget({
+        type: 'private',
+        id: member.userCode,
+        title,
+      });
+    },
+    [currentUserCode, notifyInfo],
+  );
 
   const filteredMembers = React.useMemo(() => {
     const query = normalizeText(memberSearchText);
@@ -404,6 +463,7 @@ export function MembersModal({
             const canRemove = member.roleCode?.toLowerCase() !== 'manager';
             const description = getMemberDescription(member);
             const avatarToneClass = getMemberAvatarToneClass(member, index);
+            const isSelf = Boolean(currentUserCode && member.userCode === currentUserCode);
             const isActivePrivateChat =
               activeChatTarget?.type === 'private' && activeChatTarget.id === member.userCode;
             const memberTooltip = (
@@ -422,7 +482,7 @@ export function MembersModal({
                 <Tooltip title={memberTooltip} placement="left">
                   <button
                     type="button"
-                    className="members__member-main members__member-main--button"
+                    className="members__member-main"
                     onClick={() => openPrivateChat(member)}
                   >
                     <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
@@ -437,6 +497,9 @@ export function MembersModal({
                   </button>
                 </Tooltip>
                 <div className="members__row-actions">
+                  {isSelf ? (
+                    <Tag color="blue" className="members__tag members__tag--self">我</Tag>
+                  ) : null}
                   {canRemove ? (
                     <Tooltip title="移除成员">
                       <Popconfirm
@@ -506,8 +569,9 @@ export function MembersModal({
         <Tooltip title="组员" placement="right">
           <button
             type="button"
-            className={`members__directory-button ${directoryView === 'members' ? 'members__directory-button--active' : ''
-              }`}
+            className={`members__directory-button ${
+              directoryView === 'members' ? 'members__directory-button--active' : ''
+            }`}
             aria-label="组员"
             aria-pressed={directoryView === 'members'}
             onClick={() => setDirectoryView('members')}
@@ -518,8 +582,9 @@ export function MembersModal({
         <Tooltip title="群" placement="right">
           <button
             type="button"
-            className={`members__directory-button ${directoryView === 'groups' ? 'members__directory-button--active' : ''
-              }`}
+            className={`members__directory-button ${
+              directoryView === 'groups' ? 'members__directory-button--active' : ''
+            }`}
             aria-label="群"
             aria-pressed={directoryView === 'groups'}
             onClick={() => setDirectoryView('groups')}
