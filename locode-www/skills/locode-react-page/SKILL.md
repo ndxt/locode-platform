@@ -1,0 +1,110 @@
+---
+name: locode-react-page
+description: Use when Codex is creating Locode React Page TSX drafts for .page.tsx/react-page files after the user explicitly asks for React, TSX, code-page generation, or when a requested page is impractical to express with Locode PageSchema JSON.
+---
+
+# Locode React Page
+
+Use this skill to generate single-file Locode React Page TSX source. Default Locode page generation
+still uses `locode-page` JSON; use this skill only for explicit TSX/code-page requests or after
+stating why JSON PageSchema is impractical for the requested UI.
+
+## Output Contract
+
+- File type: `react-page`.
+- File suffix: `.page.tsx`.
+- Output artifact content is TSX `source`, not JSON `content`.
+- The source must export a default React component.
+- The component receives host dependencies as props; do not add real imports from `react`, `antd`,
+  or `lucide-react`.
+- Keep the source single-file. Do not use relative imports, nested modules, CSS files, or unbundled
+  npm dependencies.
+
+Use this shape:
+
+```tsx
+type ReactPageProps = {
+  React: typeof import('react');
+  antd: typeof import('antd');
+  icons: typeof import('lucide-react');
+  locode: { pageId?: string; appId?: string };
+};
+
+export default function Page({ React, antd, icons, locode }: ReactPageProps) {
+  const { Button, Card, Form, Input, Space, Table, Typography } = antd;
+  const { Save } = icons;
+  const [rows, setRows] = React.useState<Array<{ key: string; name: string }>>([]);
+
+  return (
+    <main style={{ padding: 24 }}>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <Card title="React Page" variant="borderless">
+          <Form
+            layout="inline"
+            onFinish={(values) =>
+              setRows((current) => [{ key: String(Date.now()), name: values.name }, ...current])
+            }
+          >
+            <Form.Item name="name" rules={[{ required: true, message: '请输入名称' }]}>
+              <Input placeholder="名称" />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" icon={<Save size={16} />}>
+              保存
+            </Button>
+          </Form>
+        </Card>
+        <Card title="列表" variant="borderless">
+          <Table
+            rowKey="key"
+            dataSource={rows}
+            columns={[{ title: '名称', dataIndex: 'name' }]}
+            pagination={false}
+          />
+          <Typography.Text type="secondary">pageId: {locode.pageId ?? '-'}</Typography.Text>
+        </Card>
+      </Space>
+    </main>
+  );
+}
+```
+
+## Generation Rules
+
+- Build the real UI directly as React + AntD, not a marketing shell or explanation page.
+- Prefer AntD v6-compatible props such as `Space.orientation` and `Card.variant="borderless"`;
+  avoid known deprecated props.
+- Use lucide icons from `icons` for visible actions when suitable.
+- Use stable responsive layouts with `Row`/`Col`, `Space`, `Flex`, `Card`, `Form`, `Table`,
+  `Tabs`, `Modal`, or `Drawer` as appropriate.
+- Keep business labels, file names, and user-facing text in Chinese unless the user asks otherwise.
+- Include simple in-component demo state only when no API/data source is provided.
+- If the requested feature needs Locode metadata, APIs, menus, or workflow files, use the normal
+  Locode skills for those artifacts and keep this skill responsible only for the TSX page source.
+
+## Live MCP Mode
+
+When Locode MCP artifact tools are available:
+
+1. Call `mcp__locode_context__get` before writing a backend draft.
+2. Use `mcp__locode_artifact__validate` / `stage` with:
+   - `fileType: "react-page"`
+   - `source: "<tsx source>"`
+   - `codePageUseCase: "explicit-user-confirmed"` when the user asked for TSX/code.
+   - `codePageUseCase: "json-impractical"` when choosing TSX because JSON cannot express the UI.
+3. Do not include JSON `content` for a `react-page` artifact.
+4. Commit only after the user confirms the staged artifact. The commit saves a draft and shared
+   file-tree entry; it does not publish a bundled runtime artifact.
+5. If the current MCP tool schema does not list `react-page`, tell the user the MCP process must be
+   restarted before TSX drafts can be created through MCP.
+
+## Validation
+
+- Before staging, inspect the source for a default export and obvious TSX syntax errors.
+- If available, validate through MCP; otherwise compile/check in the React Page editor or a local
+  preview harness.
+- For skill maintenance, run:
+
+```bash
+node skills/locode/scripts/validate-skill-content.mjs skills
+node scripts/sync-locode-skills.mjs --dry-run
+```
