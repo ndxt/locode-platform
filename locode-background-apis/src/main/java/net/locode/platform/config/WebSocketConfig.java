@@ -16,6 +16,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Autowired
     private ApplicationProperties applicationProperties;
 
+    @Autowired
+    private WebSocketUserHandshakeHandler webSocketUserHandshakeHandler;
+
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
         config.enableSimpleBroker("/topic", "/queue");
@@ -28,6 +31,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         Set<String> allowedOrigins = applicationProperties.getWebsocket().getAllowedOrigins();
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns(allowedOrigins.toArray(new String[0]))
+                .setHandshakeHandler(webSocketUserHandshakeHandler)
                 .withSockJS();
     }
 }
