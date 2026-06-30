@@ -1124,9 +1124,15 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
+      '@shenbi/editor-plugin-setter':
+        specifier: workspace:*
+        version: link:../setter
       '@shenbi/monaco-tools':
         specifier: workspace:*
         version: link:../../monaco-tools
+      '@shenbi/schema':
+        specifier: workspace:*
+        version: link:../../schema
       antd:
         specifier: ^6.3.0
         version: 6.4.5(react-dom@19.2.4(react@19.2.4))(react@19.2.4)

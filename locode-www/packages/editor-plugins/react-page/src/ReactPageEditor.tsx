@@ -1,11 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
 import * as Icons from 'lucide-react';
-import { MonacoContent } from '@shenbi/monaco-tools';
+import { MonacoContent, type MonacoContentHandle } from '@shenbi/monaco-tools';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import { compileReactPageSource } from './react-page-compiler';
 import { setupReactPageMonaco } from './react-page-monaco';
 import { createReactPageTemplate } from './react-page-template';
+import {
+  registerReactPageSourceWriter,
+  updateReactPageFileState,
+  useReactPageFileState,
+} from './react-page-state';
+import { findReactPageJsxNode } from './react-page-jsx';
+
+type ReactPageViewMode = 'code' | 'split' | 'preview';
 
 function resolveSource(content: CanvasRendererRenderContext['content'], fileName?: string): string {
   return typeof content === 'string'
@@ -64,8 +72,15 @@ export function ReactPageEditor({
   );
   const externalSource = useMemo(() => resolveSource(content, file.name), [content, file.name]);
   const [source, setSource] = useState(externalSource);
+  const [viewMode, setViewMode] = useState<ReactPageViewMode>('split');
   const previousFileKeyRef = useRef(fileKey);
   const lastExternalSourceRef = useRef(externalSource);
+  const monacoRef = useRef<MonacoContentHandle | null>(null);
+  const reactPageState = useReactPageFileState(fileKey);
+  const selectedJsxNode = useMemo(
+    () => findReactPageJsxNode(reactPageState.outline, reactPageState.selectedNodeId),
+    [reactPageState.outline, reactPageState.selectedNodeId],
+  );
 
   useLayoutEffect(() => {
     setupReactPageMonaco();
@@ -98,6 +113,35 @@ export function ReactPageEditor({
     () => compileReactPageSource(source, { fileName: file.name ?? 'react-page.page.tsx' }),
     [file.name, source],
   );
+  useEffect(() => {
+    updateReactPageFileState({
+      fileId: fileKey,
+      fileName: file.name,
+      source,
+      compile: {
+        ok: compiled.ok,
+        ...(!compiled.ok ? { error: compiled.error } : {}),
+        diagnostics: compiled.diagnostics,
+      },
+    });
+  }, [compiled, file.name, fileKey, source]);
+
+  useEffect(() => {
+    return registerReactPageSourceWriter(fileKey, (nextSource, options) => {
+      setSource(nextSource);
+      document?.replaceDocument?.(nextSource);
+      if (options?.markDirty ?? true) {
+        document?.markDirty(nextSource !== lastExternalSourceRef.current);
+      }
+    });
+  }, [document, fileKey]);
+
+  useEffect(() => {
+    if (selectedJsxNode && viewMode !== 'preview') {
+      monacoRef.current?.revealPosition(selectedJsxNode.line, selectedJsxNode.column);
+    }
+  }, [selectedJsxNode, viewMode]);
+
   const handleChange = useCallback(
     (nextSource: string) => {
       setSource(nextSource);
@@ -114,9 +158,12 @@ export function ReactPageEditor({
   );
   const PreviewComponent = compiled.ok ? compiled.component : undefined;
   const compileError = compiled.ok ? undefined : compiled.error;
+  const showCode = viewMode !== 'preview';
+  const showPreview = viewMode !== 'code';
 
   return (
-    <div className="flex h-full min-h-0 bg-bg-editor text-text-primary">
+    <div className="relative flex h-full min-h-0 bg-bg-editor text-text-primary">
+      {showCode ? (
       <section className="flex min-w-[420px] flex-1 flex-col border-r border-border-ide">
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border-ide bg-bg-panel px-3">
           <span className="text-xs font-medium text-text-primary">{file.name ?? 'React Page'}</span>
@@ -130,6 +177,7 @@ export function ReactPageEditor({
         <div className="min-h-0 flex-1">
           <MonacoContent
             key={monacoModelUri}
+            ref={monacoRef}
             value={source}
             language="typescript"
             modelUri={monacoModelUri}
@@ -141,10 +189,27 @@ export function ReactPageEditor({
           />
         </div>
       </section>
+      ) : null}
+      {showPreview ? (
       <section className="flex min-w-[360px] flex-1 flex-col bg-white text-slate-900">
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-3">
           <span className="text-xs font-medium">Preview</span>
-          <span className="text-[11px] text-slate-500">react-page</span>
+          <div className="flex items-center gap-1 rounded border border-slate-200 bg-white p-0.5 text-[11px]">
+            {(['code', 'split', 'preview'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={`rounded px-2 py-0.5 ${
+                  viewMode === mode
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-500 hover:bg-slate-100'
+                }`}
+                onClick={() => setViewMode(mode)}
+              >
+                {mode === 'code' ? '代码' : mode === 'split' ? '分屏' : '预览'}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {PreviewComponent ? (
@@ -171,6 +236,22 @@ export function ReactPageEditor({
           )}
         </div>
       </section>
+      ) : (
+        <div className="absolute right-3 top-12 z-10 flex items-center gap-1 rounded border border-border-ide bg-bg-panel p-0.5 text-[11px] shadow-sm">
+          {(['code', 'split', 'preview'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className={`rounded px-2 py-0.5 ${
+                viewMode === mode ? 'bg-primary text-white' : 'text-text-secondary hover:bg-bg-hover'
+              }`}
+              onClick={() => setViewMode(mode)}
+            >
+              {mode === 'code' ? '代码' : mode === 'split' ? '分屏' : '预览'}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

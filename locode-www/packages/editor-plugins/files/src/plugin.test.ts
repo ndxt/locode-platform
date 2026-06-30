@@ -20,6 +20,7 @@ describe('createFilesPlugin', () => {
       'mobile',
       'api',
       'md',
+      'react-page',
     ]);
     expect(plugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['files']);
     expect(plugin.contributes?.sidebarTabs).toBeUndefined();

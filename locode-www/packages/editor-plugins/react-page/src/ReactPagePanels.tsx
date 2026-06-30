@@ -1,0 +1,342 @@
+import React from 'react';
+import type {
+  FileContextPanelContribution,
+  InspectorTabContribution,
+  InspectorTabRenderContext,
+} from '@shenbi/editor-plugin-api';
+import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import {
+  getBuiltinContractForSurface,
+  type ComponentContract,
+  type SchemaNode,
+} from '@shenbi/schema';
+import {
+  Braces,
+  Code2,
+  Palette,
+  Plus,
+  SlidersHorizontal,
+} from 'lucide-react';
+import {
+  insertReactPageComponent,
+  patchReactPageSelectedChildren,
+  patchReactPageSelectedProps,
+  patchReactPageSelectedStyle,
+  selectReactPageNode,
+  subscribeReactPageFiles,
+  useReactPageFileState,
+} from './react-page-state';
+import {
+  findReactPageJsxNode,
+  flattenReactPageJsxOutline,
+  type ReactPageJsxNode,
+} from './react-page-jsx';
+
+const REACT_PAGE_COMPONENTS = [
+  { type: 'Card', label: 'Card 卡片' },
+  { type: 'Button', label: 'Button 按钮' },
+  { type: 'Typography.Text', label: 'Typography.Text 文本' },
+  { type: 'Space', label: 'Space 间距' },
+  { type: 'Divider', label: 'Divider 分割线' },
+];
+
+function getFileId(context: InspectorTabRenderContext): string | undefined {
+  return context.file?.type === 'react-page' ? context.file.id : undefined;
+}
+
+function createSchemaNodeFromJsx(node: ReactPageJsxNode): SchemaNode {
+  const props = { ...node.props };
+  delete props.style;
+  return {
+    id: node.id,
+    component: node.tagName,
+    props: props as NonNullable<SchemaNode['props']>,
+    ...(node.style ? { style: node.style as SchemaNode['style'] } : {}),
+    ...(node.textChildren ? { children: node.textChildren } : {}),
+  };
+}
+
+function getContract(node: ReactPageJsxNode | undefined): ComponentContract | undefined {
+  if (!node || node.tagName.toLowerCase() === node.tagName) {
+    return undefined;
+  }
+  return getBuiltinContractForSurface('page', node.tagName);
+}
+
+function EmptyReactPagePanel({ children }: { children: React.ReactNode }) {
+  return <div className="p-3 text-[12px] leading-5 text-text-secondary">{children}</div>;
+}
+
+function ReactPageOutlineNode({
+  fileId,
+  node,
+  selectedNodeId,
+  depth,
+}: {
+  fileId: string;
+  node: ReactPageJsxNode;
+  selectedNodeId?: string | undefined;
+  depth: number;
+}) {
+  const selected = selectedNodeId === node.id;
+  return (
+    <div>
+      <button
+        type="button"
+        className={`flex h-7 w-full items-center gap-1.5 rounded px-2 text-left text-[12px] ${
+          selected
+            ? 'bg-primary/10 text-primary'
+            : 'text-text-primary hover:bg-bg-hover'
+        }`}
+        style={{ paddingLeft: 8 + depth * 14 }}
+        onClick={() => selectReactPageNode(fileId, node.id)}
+        title={`${node.tagName} (${node.line}:${node.column})`}
+      >
+        <Braces size={13} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{node.label}</span>
+        <span className="shrink-0 font-mono text-[10px] text-text-muted">{node.line}</span>
+      </button>
+      {node.children.map((child) => (
+        <ReactPageOutlineNode
+          key={child.id}
+          fileId={fileId}
+          node={child}
+          selectedNodeId={selectedNodeId}
+          depth={depth + 1}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ReactPageOutlinePanel({ fileId }: { fileId?: string | undefined }) {
+  const state = useReactPageFileState(fileId);
+  if (!fileId || state.outline.length === 0) {
+    return <EmptyReactPagePanel>当前 React 页面还没有可识别的 JSX 结构。</EmptyReactPagePanel>;
+  }
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg-panel">
+      <div className="shrink-0 border-b border-border-ide px-3 py-2 text-[12px] text-text-secondary">
+        点击元素后，可在右侧属性面板编辑简单 props。
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto p-1.5">
+        {state.outline.map((node) => (
+          <ReactPageOutlineNode
+            key={node.id}
+            fileId={fileId}
+            node={node}
+            selectedNodeId={state.selectedNodeId}
+            depth={0}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ReactPageComponentsPanel({ fileId }: { fileId?: string | undefined }) {
+  const state = useReactPageFileState(fileId);
+  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg-panel">
+      <div className="shrink-0 border-b border-border-ide px-3 py-2 text-[12px] leading-5 text-text-secondary">
+        选择大纲中的 JSX 元素后，组件会插入到该元素内部。
+      </div>
+      <div className="grid gap-1.5 p-2">
+        {REACT_PAGE_COMPONENTS.map((item) => (
+          <button
+            key={item.type}
+            type="button"
+            className="flex h-8 items-center gap-2 rounded border border-border-ide bg-bg-canvas px-2 text-left text-[12px] text-text-primary hover:border-primary/60 hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!fileId || !selected}
+            onClick={() => insertReactPageComponent(fileId, item.type)}
+          >
+            <Plus size={13} className="text-primary" />
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ReactPageContextPanel({ fileId }: { fileId?: string | undefined }) {
+  const state = useReactPageFileState(fileId);
+  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
+  const flatNodes = flattenReactPageJsxOutline(state.outline);
+  return (
+    <div className="space-y-3 p-3 text-[12px] leading-5 text-text-primary">
+      <section className="rounded border border-border-ide bg-bg-canvas p-2">
+        <div className="mb-1 font-medium">编译状态</div>
+        <div className={state.compile?.ok ? 'text-green-500' : 'text-red-500'}>
+          {state.compile ? (state.compile.ok ? 'Compiled' : state.compile.error) : '等待编辑器同步'}
+        </div>
+      </section>
+      <section className="rounded border border-border-ide bg-bg-canvas p-2">
+        <div className="mb-1 font-medium">页面结构</div>
+        <div>JSX 元素：{flatNodes.length}</div>
+        <div>当前选择：{selected?.tagName ?? '无'}</div>
+      </section>
+      <section className="rounded border border-border-ide bg-bg-canvas p-2">
+        <div className="mb-1 font-medium">Host deps</div>
+        <div className="font-mono text-[11px] text-text-secondary">React / antd / icons / locode</div>
+      </section>
+    </div>
+  );
+}
+
+function ReactPageRawSelection({ node }: { node: ReactPageJsxNode | undefined }) {
+  if (!node) {
+    return <EmptyReactPagePanel>请先在左侧大纲选择一个 JSX 元素。</EmptyReactPagePanel>;
+  }
+  return (
+    <div className="space-y-3 p-3 text-[12px] leading-5 text-text-primary">
+      <section className="rounded border border-border-ide bg-bg-canvas p-2">
+        <div className="mb-1 font-medium">元素</div>
+        <div className="font-mono">{node.tagName}</div>
+        <div className="text-text-secondary">
+          {node.line}:{node.column}
+        </div>
+      </section>
+      <section className="rounded border border-border-ide bg-bg-canvas p-2">
+        <div className="mb-1 font-medium">Props</div>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11px]">
+          {JSON.stringify(node.props, null, 2)}
+        </pre>
+      </section>
+    </div>
+  );
+}
+
+function ReactPagePropsInspector({ context }: { context: InspectorTabRenderContext }) {
+  const fileId = getFileId(context);
+  const state = useReactPageFileState(fileId);
+  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
+  const contract = getContract(selected);
+
+  if (!selected) {
+    return <EmptyReactPagePanel>请先在左侧大纲选择一个 JSX 元素。</EmptyReactPagePanel>;
+  }
+  if (!contract) {
+    return <ReactPageRawSelection node={selected} />;
+  }
+
+  return (
+    <SetterPanel
+      activeTab="props"
+      selectedNode={createSchemaNodeFromJsx(selected)}
+      contract={contract}
+      onPatchProps={(patch) => patchReactPageSelectedProps(fileId, patch)}
+      onPatchChildren={(children) => patchReactPageSelectedChildren(fileId, children)}
+      {...(context.environment?.pluginContext
+        ? { pluginContext: context.environment.pluginContext }
+        : {})}
+    />
+  );
+}
+
+function ReactPageStyleInspector({ context }: { context: InspectorTabRenderContext }) {
+  const fileId = getFileId(context);
+  const state = useReactPageFileState(fileId);
+  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
+  const contract = getContract(selected);
+
+  if (!selected) {
+    return <EmptyReactPagePanel>请先在左侧大纲选择一个 JSX 元素。</EmptyReactPagePanel>;
+  }
+  if (!contract) {
+    return <ReactPageRawSelection node={selected} />;
+  }
+
+  return (
+    <SetterPanel
+      activeTab="style"
+      selectedNode={createSchemaNodeFromJsx(selected)}
+      contract={contract}
+      onPatchProps={(patch) => patchReactPageSelectedProps(fileId, patch)}
+      onPatchStyle={(patch) => patchReactPageSelectedStyle(fileId, patch)}
+    />
+  );
+}
+
+function ReactPageSourceInspector({ context }: { context: InspectorTabRenderContext }) {
+  const fileId = getFileId(context);
+  const state = useReactPageFileState(fileId);
+  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
+  if (!selected) {
+    return <EmptyReactPagePanel>请先在左侧大纲选择一个 JSX 元素。</EmptyReactPagePanel>;
+  }
+  const sourceSlice = state.source.slice(selected.start, selected.end);
+  return (
+    <div className="flex h-full min-h-0 flex-col p-3 text-[12px]">
+      <div className="mb-2 flex items-center gap-2 text-text-secondary">
+        <Code2 size={14} />
+        <span>
+          {selected.tagName} at {selected.line}:{selected.column}
+        </span>
+      </div>
+      <pre className="min-h-0 flex-1 overflow-auto rounded border border-border-ide bg-bg-canvas p-2 font-mono text-[11px] leading-5 text-text-primary">
+        {sourceSlice}
+      </pre>
+    </div>
+  );
+}
+
+export function createReactPageFileContextPanels(): FileContextPanelContribution[] {
+  return [
+    {
+      id: 'react-page.components',
+      label: '组件',
+      fileTypes: ['react-page'],
+      defaultActive: true,
+      order: 10,
+      render: (context) => <ReactPageComponentsPanel fileId={context.file?.id} />,
+    },
+    {
+      id: 'react-page.outline',
+      label: '大纲',
+      fileTypes: ['react-page'],
+      order: 20,
+      render: (context) => <ReactPageOutlinePanel fileId={context.file?.id} />,
+    },
+    {
+      id: 'react-page.context',
+      label: '上下文',
+      fileTypes: ['react-page'],
+      order: 30,
+      render: (context) => <ReactPageContextPanel fileId={context.file?.id} />,
+    },
+  ];
+}
+
+export function createReactPageInspectorTabs(): InspectorTabContribution[] {
+  return [
+    {
+      id: 'react-page.props',
+      label: '属性',
+      icon: SlidersHorizontal,
+      fileTypes: ['react-page'],
+      order: 10,
+      subscribe: subscribeReactPageFiles,
+      render: (context) => <ReactPagePropsInspector context={context} />,
+    },
+    {
+      id: 'react-page.style',
+      label: '样式',
+      icon: Palette,
+      fileTypes: ['react-page'],
+      order: 20,
+      subscribe: subscribeReactPageFiles,
+      render: (context) => <ReactPageStyleInspector context={context} />,
+    },
+    {
+      id: 'react-page.source',
+      label: '源码',
+      icon: Code2,
+      fileTypes: ['react-page'],
+      order: 30,
+      subscribe: subscribeReactPageFiles,
+      render: (context) => <ReactPageSourceInspector context={context} />,
+    },
+  ];
+}
