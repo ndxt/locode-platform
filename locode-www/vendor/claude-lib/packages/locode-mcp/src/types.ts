@@ -263,6 +263,17 @@ export interface LocodeDatabaseTableOption {
   raw: Record<string, unknown>;
 }
 
+export interface LocodeDatabaseRelationContext {
+  relationId: string;
+  relationName: string;
+  relationComment?: string;
+  parentTableId: string;
+  parentTableName?: string;
+  childTableId: string;
+  childTableName?: string;
+  relationDetail: Record<string, string>;
+}
+
 export interface LocodeDatabaseResourceListResult {
   application: LocodeApplicationInfo;
   boundResources: LocodeDatabaseResourceSummary[];
@@ -277,6 +288,13 @@ export interface LocodeDatabaseReadContextInput {
   tableKey?: string;
 }
 
+export interface LocodeDatabaseTableSelector {
+  resourceId?: string;
+  tableId?: string;
+  tableName?: string;
+  tableKey?: string;
+}
+
 export interface LocodeDatabaseReadContextResult {
   resource: LocodeDatabaseResourceSummary;
   context: {
@@ -285,6 +303,7 @@ export interface LocodeDatabaseReadContextResult {
     resourceId: string;
     resourceName?: string;
     tables: LocodeDatabaseTableOption[];
+    relations?: LocodeDatabaseRelationContext[];
   };
   tableContext?: {
     type: 'database-er-ai-table-context';
@@ -298,18 +317,69 @@ export interface LocodeDatabaseReadContextResult {
   issues: string[];
 }
 
-export interface LocodeDatabaseReadTableDataInput {
-  tableId: string;
+export interface LocodeDatabaseReadTableDataInput extends LocodeDatabaseTableSelector {
+  query?: Record<string, unknown>;
   pageNo?: number;
   pageSize?: number;
 }
 
 export interface LocodeDatabaseReadTableDataResult {
   tableId: string;
+  tableName?: string;
   rows: Record<string, unknown>[];
   pageNo: number;
   pageSize: number;
   total?: number;
+}
+
+export interface LocodeDatabaseInsertTableRowsInput extends LocodeDatabaseTableSelector {
+  rows: Record<string, unknown>[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseUpdateTableRowInput {
+  pk: Record<string, unknown>;
+  values: Record<string, unknown>;
+}
+
+export interface LocodeDatabaseUpdateTableRowsInput extends LocodeDatabaseTableSelector {
+  updates: LocodeDatabaseUpdateTableRowInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseDeleteTableRowsInput extends LocodeDatabaseTableSelector {
+  keys: Record<string, unknown>[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseSeedMockTableInput extends LocodeDatabaseTableSelector {
+  rows: Record<string, unknown>[];
+}
+
+export interface LocodeDatabaseSeedMockDataInput {
+  resourceId?: string;
+  tables: LocodeDatabaseSeedMockTableInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseWritePreviewItem {
+  tableId: string;
+  tableName?: string;
+  rowCount: number;
+  rows: Record<string, unknown>[];
+}
+
+export interface LocodeDatabaseWriteResult {
+  operation: 'insert' | 'update' | 'delete' | 'seed';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  preview: LocodeDatabaseWritePreviewItem[];
+  issues: string[];
+  written?: Array<{
+    tableId: string;
+    tableName?: string;
+    rowCount: number;
+  }>;
 }
 
 export interface LocodeGatewayRunInput {

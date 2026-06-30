@@ -2,6 +2,10 @@ export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
 export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
 export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
+export const LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__insert_table_rows';
+export const LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__update_table_rows';
+export const LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__delete_table_rows';
+export const LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME = 'mcp__locode_db__seed_mock_data';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
@@ -60,15 +64,88 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
     description:
-      'Read a small page of backend table data by tableId for validation, preview data checks, or sample-driven API/page generation.',
+      'Read a small page of metadata-backed backend table data by tableId/tableName for validation, preview data checks, or sample-driven API/page generation.',
     inputSchema: {
       type: 'object',
       properties: {
+        resourceId: { type: 'string' },
         tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        query: { type: 'object', additionalProperties: true },
         pageNo: { type: 'number' },
         pageSize: { type: 'number' },
       },
-      required: ['tableId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or insert rows into a metadata-backed backend table. Requires confirmWrite:true to write real data.',
+    inputSchema: databaseRowsInputSchema('rows'),
+  },
+  {
+    name: LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or update rows in a metadata-backed backend table by explicit primary-key objects. Requires confirmWrite:true to write real data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        updates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              pk: { type: 'object', additionalProperties: true },
+              values: { type: 'object', additionalProperties: true },
+            },
+            required: ['pk', 'values'],
+            additionalProperties: false,
+          },
+        },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['updates'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or delete rows from a metadata-backed backend table by explicit primary-key objects. Requires confirmWrite:true to delete real data.',
+    inputSchema: databaseRowsInputSchema('keys'),
+  },
+  {
+    name: LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+    description:
+      'Preview or insert mock data into multiple metadata-backed tables. Uses metadata relations to order parent tables before children and can fill child foreign-key columns from _mockRef/_relationRefs. Requires confirmWrite:true to write real data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tables: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              resourceId: { type: 'string' },
+              tableId: { type: 'string' },
+              tableName: { type: 'string' },
+              tableKey: { type: 'string' },
+              rows: { type: 'array', items: { type: 'object', additionalProperties: true } },
+            },
+            required: ['rows'],
+            additionalProperties: false,
+          },
+        },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['tables'],
       additionalProperties: false,
     },
   },
@@ -249,6 +326,25 @@ export const LOCODE_ARTIFACT_TOOLS = [
 }>;
 
 export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
+
+function databaseRowsInputSchema(rowsField: 'rows' | 'keys'): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      resourceId: { type: 'string' },
+      tableId: { type: 'string' },
+      tableName: { type: 'string' },
+      tableKey: { type: 'string' },
+      [rowsField]: {
+        type: 'array',
+        items: { type: 'object', additionalProperties: true },
+      },
+      confirmWrite: { type: 'boolean' },
+    },
+    required: [rowsField],
+    additionalProperties: false,
+  };
+}
 
 function artifactBatchInputSchema(): ToolInputSchema {
   return {

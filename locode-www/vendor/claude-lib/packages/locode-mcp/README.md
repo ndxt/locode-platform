@@ -83,10 +83,29 @@ LOCODE_MCP_CLIENT_NAME = "Codex"
 The server runs over stdio and provides these tools:
 
 - `mcp__locode_context__get`
+- `mcp__locode_db__list_resources`
+- `mcp__locode_db__read_context`
+- `mcp__locode_db__read_table_data`
+- `mcp__locode_db__insert_table_rows`
+- `mcp__locode_db__update_table_rows`
+- `mcp__locode_db__delete_table_rows`
+- `mcp__locode_db__seed_mock_data`
 - `mcp__locode_file__read`
 - `mcp__locode_artifact__validate`
 - `mcp__locode_artifact__stage`
 - `mcp__locode_artifact__commit`
+
+Database data write tools call the backend metadata data APIs under `/res/data/{tableId}`. They
+accept metadata `tableId`, or `tableName` / `tableKey` plus optional `resourceId`. Row fields may
+use metadata `propertyName` or physical `columnName`; requests are normalized to `propertyName`
+before calling the backend. Write tools only preview by default and require `confirmWrite: true` to
+insert, update, delete, or seed real data.
+
+For related mock data, first read `mcp__locode_db__read_context` so Codex can see table columns and
+top-level `relations`. Codex should generate explicit parent primary-key values, then call
+`mcp__locode_db__seed_mock_data`. The seed tool orders parent tables before child tables and can
+fill child foreign-key columns from `_mockRef` / `_relationRefs`; it does not generate mock content
+by itself and does not create physical foreign keys.
 
 `commit` writes backend drafts, immediately publishes the corresponding formal versions, and only
 then updates the shared file tree manifest. If publish fails, the staged artifacts are kept so the

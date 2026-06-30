@@ -57,11 +57,16 @@ import type {
   LocodeFileTreeResult,
   LocodeArtifactDiffInput,
   LocodeArtifactDiffResult,
+  LocodeDatabaseDeleteTableRowsInput,
+  LocodeDatabaseInsertTableRowsInput,
   LocodeDatabaseReadContextInput,
   LocodeDatabaseReadContextResult,
   LocodeDatabaseReadTableDataInput,
   LocodeDatabaseReadTableDataResult,
   LocodeDatabaseResourceListResult,
+  LocodeDatabaseSeedMockDataInput,
+  LocodeDatabaseUpdateTableRowsInput,
+  LocodeDatabaseWriteResult,
   LocodeFlowGetInstanceGraphInput,
   LocodeFlowGetInstanceGraphResult,
   LocodeFlowListInstancesInput,
@@ -552,6 +557,30 @@ export class LocodeArtifactService {
     input: LocodeDatabaseReadTableDataInput,
   ): Promise<LocodeDatabaseReadTableDataResult> {
     return await this.databaseService.readTableData(input);
+  }
+
+  async insertDatabaseTableRows(
+    input: LocodeDatabaseInsertTableRowsInput,
+  ): Promise<LocodeDatabaseWriteResult> {
+    return await this.databaseService.insertTableRows(input);
+  }
+
+  async updateDatabaseTableRows(
+    input: LocodeDatabaseUpdateTableRowsInput,
+  ): Promise<LocodeDatabaseWriteResult> {
+    return await this.databaseService.updateTableRows(input);
+  }
+
+  async deleteDatabaseTableRows(
+    input: LocodeDatabaseDeleteTableRowsInput,
+  ): Promise<LocodeDatabaseWriteResult> {
+    return await this.databaseService.deleteTableRows(input);
+  }
+
+  async seedDatabaseMockData(
+    input: LocodeDatabaseSeedMockDataInput,
+  ): Promise<LocodeDatabaseWriteResult> {
+    return await this.databaseService.seedMockData(input);
   }
 
   async runGateway(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
