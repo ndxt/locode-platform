@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.TenantMemberApply;
 import net.locode.platform.system.po.UnitInfo;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 
 import java.util.Collection;
@@ -49,7 +50,7 @@ public interface OrganizeManager {
     List<UserUnit> listUnitUsers(String unitCode);
     // ----------------邀请用户加入租户-------------
 
-    void inviteUserJoinTenant(TenantMemberApply tenantMemberApply);
+    void inviteUserJoinTenant(TenantMemberApply tenantMemberApply, UserInfo currentUser);
 
     void cancelInviteUserJoinTenant(TenantMemberApply tenantMemberApply);
 

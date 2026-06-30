@@ -12,6 +12,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.TenantMemberApplyDao;
 import net.locode.platform.system.dao.UnitInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
@@ -269,23 +270,48 @@ public class OrganizeManagerImpl implements OrganizeManager {
     }
 
     @Override
-    public void inviteUserJoinTenant(TenantMemberApply tenantMemberApply) {
+    public void inviteUserJoinTenant(TenantMemberApply tenantMemberApply, UserInfo currentUser) {
         if (tenantMemberApply == null) {
             throw new ObjectException(I18nSupport.getMessage("error.611.invite_info_required"));
         }
         if (tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
             throw new ObjectException(I18nSupport.getMessage("error.611.invite_info_incomplete"));
         }
+        if (currentUser == null || currentUser.getUserCode() == null) {
+            throw new ObjectException(I18nSupport.getMessage("error.302.user_not_login"));
+        }
         if(SecurityMetadata.isTenantUser(tenantMemberApply.getTopUnit(), tenantMemberApply.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.user_already_join_tenant"));
         }
 
+        String currentUserCode = currentUser.getUserCode();
+        boolean isSystemAdmin = SecurityMetadata.isTenantAdmin(
+                ConstValueRepo.SYSTEM_TENANT_TOP_UNIT, currentUserCode);
+        if (!isSystemAdmin) {
+            SecurityMetadata.assertOrganizeAdmin(tenantMemberApply.getTopUnit(), currentUserCode);
+        }
+
         tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
+        tenantMemberApply.setInviterUserCode(currentUserCode);
         tenantMemberApply.setApplyTime(DatetimeOpt.currentUtilDate());
         tenantMemberApply.setApplyType("T");
-        tenantMemberApply.setApplyState("A");
+        tenantMemberApply.setApplyState(isSystemAdmin ? "C" : "A");
         tenantMemberApplyDao.mergeObject(tenantMemberApply);
+        if (isSystemAdmin) {
+            saveInvitedUserUnit(tenantMemberApply);
+        }
+    }
+
+    private void saveInvitedUserUnit(TenantMemberApply tenantMemberApply) {
+        UserUnit userUnit = new UserUnit();
+        userUnit.setUserUnitId(UuidOpt.getUuidAsString22());
+        userUnit.copyForm(tenantMemberApply);
+        userUnitDao.saveNewObject(userUnit);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
+        SecurityMetadata.evictUserPowerInfo(userUnit.getUserCode());
     }
 
     @Override
