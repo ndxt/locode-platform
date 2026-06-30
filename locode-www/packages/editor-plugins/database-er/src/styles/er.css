@@ -1042,6 +1042,183 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: #0f172a;
 }
 
+.er-status-legend {
+  position: relative;
+  height: 40px;
+  flex: 0 0 auto;
+}
+
+.er-status-legend__trigger {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid var(--er-secondary-button-border);
+  border-radius: 10px;
+  background: var(--er-secondary-button-bg);
+  color: var(--er-secondary-button-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+
+.er-status-legend__trigger:hover,
+.er-status-legend--open .er-status-legend__trigger {
+  border-color: var(--er-hud-active-border);
+  background: color-mix(in srgb, var(--er-hud-active-bg) 45%, var(--er-secondary-button-bg));
+}
+
+.er-status-legend__trigger:focus-visible {
+  outline: 2px solid var(--er-hud-active-border);
+  outline-offset: 2px;
+}
+
+.er-status-legend__preview {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.er-status-legend__preview-dot {
+  width: 9px;
+  height: 9px;
+  margin-left: -2px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--er-secondary-button-bg) 92%, transparent);
+}
+
+.er-status-legend__preview-dot:first-child {
+  margin-left: 0;
+}
+
+.er-status-legend__trigger-text {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.er-status-legend__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 90;
+  width: 280px;
+  padding: 12px;
+  border: 1px solid var(--er-hud-border);
+  border-radius: 12px;
+  background: var(--er-hud-bg);
+  color: var(--er-hud-text-strong);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(14px);
+}
+
+.er-status-legend__heading {
+  margin-bottom: 8px;
+  color: var(--er-hud-text-strong);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.er-status-legend__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.er-status-legend__item {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.er-status-legend__item-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 2px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.er-status-legend__dot--synced {
+  background: var(--er-status-synced-header-bg);
+  color: var(--er-status-synced-header-border);
+}
+
+.er-status-legend__dot--local_only {
+  background: var(--er-status-local-only-header-bg);
+  color: var(--er-status-local-only-header-border);
+}
+
+.er-status-legend__dot--different {
+  background: var(--er-status-different-header-bg);
+  color: var(--er-status-different-header-border);
+}
+
+.er-status-legend__dot--out_of_sync {
+  background: var(--er-status-remote-missing-header-bg);
+  color: var(--er-status-remote-missing-header-border);
+}
+
+.er-status-legend__dot--deleted_intent {
+  background: var(--er-status-deleted-intent-header-bg);
+  color: var(--er-status-deleted-intent-header-border);
+}
+
+.er-status-legend__item--synced {
+  border-color: color-mix(in srgb, var(--er-status-synced-header-border) 20%, transparent);
+  background: color-mix(in srgb, var(--er-status-synced-header-bg) 8%, transparent);
+}
+
+.er-status-legend__item--local_only {
+  border-color: color-mix(in srgb, var(--er-status-local-only-text) 22%, transparent);
+  background: color-mix(in srgb, var(--er-status-local-only-bg) 70%, transparent);
+}
+
+.er-status-legend__item--different {
+  border-color: color-mix(in srgb, var(--er-status-different-text) 22%, transparent);
+  background: color-mix(in srgb, var(--er-status-different-bg) 76%, transparent);
+}
+
+.er-status-legend__item--out_of_sync {
+  border-color: color-mix(in srgb, var(--er-status-remote-missing-text) 24%, transparent);
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 78%, transparent);
+}
+
+.er-status-legend__item--deleted_intent {
+  border-color: color-mix(in srgb, var(--er-status-deleted-intent-text) 22%, transparent);
+  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 76%, transparent);
+}
+
+.er-status-legend__item-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.er-status-legend__item-label {
+  color: var(--er-hud-text-strong);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.er-status-legend__item-description {
+  color: var(--er-hud-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
 .er-canvas__busy-status {
   height: 40px;
   min-width: 220px;

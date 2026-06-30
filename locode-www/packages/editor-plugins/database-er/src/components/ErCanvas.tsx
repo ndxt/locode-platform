@@ -70,6 +70,7 @@ import type {
   DatabaseERDisplayDocument,
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
+  DisplaySchemaStatus,
   DatabaseTableDataReadResult,
   DisplayTableNode,
   InteractiveRelationEdge,
@@ -120,6 +121,115 @@ type ResourceHydrationResult = {
 type ResourceHydrationOptions = {
   force?: boolean;
 };
+type StatusLegendItem = {
+  status: DisplaySchemaStatus;
+  label: string;
+  description: string;
+};
+
+const STATUS_LEGEND_ITEMS: StatusLegendItem[] = [
+  {
+    status: 'synced',
+    label: '已一致',
+    description: '草稿、元数据、真实库已对齐。',
+  },
+  {
+    status: 'local_only',
+    label: '草稿新增',
+    description: '仅草稿存在，待发布到真实库。',
+  },
+  {
+    status: 'different',
+    label: '有差异',
+    description: '表或字段结构存在差异。',
+  },
+  {
+    status: 'out_of_sync',
+    label: '未对齐',
+    description: '真实库或元数据单边存在，需要同步处理。',
+  },
+  {
+    status: 'deleted_intent',
+    label: '删除/缺失',
+    description: '删除意图或真实库缺失。',
+  },
+];
+
+const STATUS_LEGEND_PREVIEW_ITEMS = STATUS_LEGEND_ITEMS.slice(0, 3);
+
+function StatusLegendControl() {
+  const [open, setOpen] = useState(false);
+  const panelId = 'er-status-legend-panel';
+
+  const handleBlur = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+    const nextTarget = event.relatedTarget;
+    if (!nextTarget || !event.currentTarget.contains(nextTarget as Node)) {
+      setOpen(false);
+    }
+  }, []);
+
+  const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      setOpen(false);
+    }
+  }, []);
+
+  return (
+    <div
+      className={`er-status-legend${open ? ' er-status-legend--open' : ''}`}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+    >
+      <button
+        type="button"
+        className="er-status-legend__trigger"
+        aria-label="状态颜色图例"
+        aria-expanded={open}
+        aria-controls={panelId}
+        title="查看 ER 状态颜色说明"
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="er-status-legend__preview" aria-hidden="true">
+          {STATUS_LEGEND_PREVIEW_ITEMS.map((item) => (
+            <span
+              key={item.status}
+              className={`er-status-legend__preview-dot er-status-legend__dot--${item.status}`}
+            />
+          ))}
+        </span>
+        <span className="er-status-legend__trigger-text">图例</span>
+      </button>
+      {open ? (
+        <div
+          id={panelId}
+          className="er-status-legend__panel"
+          role="region"
+          aria-label="ER 状态颜色图例"
+        >
+          <div className="er-status-legend__heading">状态颜色</div>
+          <ul className="er-status-legend__list">
+            {STATUS_LEGEND_ITEMS.map((item) => (
+              <li
+                key={item.status}
+                className={`er-status-legend__item er-status-legend__item--${item.status}`}
+                data-testid={`er-status-legend-item-${item.status}`}
+              >
+                <span
+                  className={`er-status-legend__item-dot er-status-legend__dot--${item.status}`}
+                  aria-hidden="true"
+                />
+                <span className="er-status-legend__item-copy">
+                  <span className="er-status-legend__item-label">{item.label}</span>
+                  <span className="er-status-legend__item-description">{item.description}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function capInitialViewportZoom(viewport: Viewport): Viewport {
   if (viewport.zoom <= FIT_VIEW_MAX_ZOOM) {
@@ -2790,6 +2900,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
               </button>
             ) : null}
           </div>
+          <StatusLegendControl />
           {canvasBusyStatus ? (
             <div className="er-canvas__busy-status" role="status" aria-live="polite">
               <LoaderCircle size={15} className="er-canvas__busy-status-icon" />

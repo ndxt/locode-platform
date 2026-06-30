@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from './ErCanvas';
@@ -361,6 +361,34 @@ afterEach(() => {
 });
 
 describe('ER canvas search guard', () => {
+  it('renders a compact status legend and expands all color meanings', async () => {
+    const { container } = renderCanvas();
+
+    const trigger = screen.getByRole('button', { name: '状态颜色图例' });
+    expect(trigger).toHaveTextContent('图例');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(container.querySelectorAll('.er-status-legend__preview-dot')).toHaveLength(3);
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const legend = screen.getByRole('region', { name: 'ER 状态颜色图例' });
+    const expectedItems = [
+      ['synced', '已一致', '草稿、元数据、真实库已对齐。'],
+      ['local_only', '草稿新增', '仅草稿存在，待发布到真实库。'],
+      ['different', '有差异', '表或字段结构存在差异。'],
+      ['out_of_sync', '未对齐', '真实库或元数据单边存在，需要同步处理。'],
+      ['deleted_intent', '删除/缺失', '删除意图或真实库缺失。'],
+    ] as const;
+
+    for (const [status, label, description] of expectedItems) {
+      const item = within(legend).getByTestId(`er-status-legend-item-${status}`);
+      expect(item).toHaveClass(`er-status-legend__item--${status}`);
+      expect(within(item).getByText(label)).toBeInTheDocument();
+      expect(within(item).getByText(description)).toBeInTheDocument();
+    }
+  });
+
   it('does not reopen a Locode resource when sidebar already seeded document and compare result', async () => {
     const document = createLocodeResourceDocument();
     seedLocodeResourceStore(document);
