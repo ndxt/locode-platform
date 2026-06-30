@@ -1,4 +1,6 @@
-export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow';
+export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow' | 'react-page';
+
+export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
 
 export interface LocodeApplicationInfo {
   applicationId?: string;
@@ -31,7 +33,9 @@ export interface LocodeArtifactRef {
 
 export interface LocodeArtifactInput {
   fileType: LocodeArtifactType;
-  content: Record<string, unknown>;
+  content?: Record<string, unknown>;
+  source?: string;
+  codePageUseCase?: LocodeReactPageCodeUseCase;
   fileId?: string;
   name?: string;
   moduleId?: string;

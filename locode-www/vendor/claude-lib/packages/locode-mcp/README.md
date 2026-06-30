@@ -5,6 +5,12 @@ generate page/API/flow JSON by itself; Codex should still load the `locode`, `lo
 `locode-api`, and `locode-flow` skills, then use these tools for context, validation, staging, and
 confirmed draft + publish commits.
 
+JSON page generation remains the default. `react-page` TSX drafts are only for requests where the
+user explicitly confirms code-based page creation, or where the requested interface is impractical
+to express as JSON. In artifact inputs, `react-page` must use `source` plus
+`codePageUseCase: "explicit-user-confirmed" | "json-impractical"`; page/API/flow artifacts still
+use JSON `content`.
+
 ## Environment
 
 - `LOCODE_BASE_URL`: Locode host, such as `http://localhost:5173` or the deployed shell origin.
@@ -85,6 +91,10 @@ The server runs over stdio and provides these tools:
 `commit` writes backend drafts, immediately publishes the corresponding formal versions, and only
 then updates the shared file tree manifest. If publish fails, the staged artifacts are kept so the
 same stage can be retried.
+
+For `react-page`, `commit` writes the TSX source into the existing page draft interface under
+`pageDefinition.config = { type: "react-page", version: 1, source }` and updates the shared file
+tree as `.page.tsx`. It does not publish a runtime version or bundle nested imports.
 
 ## Debugging
 

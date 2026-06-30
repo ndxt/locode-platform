@@ -28,6 +28,15 @@ import {
   normalizeLocodePageSchema,
   splitPageSchemaForDraft,
 } from './pageDraft.js';
+import {
+  buildReactPageDraftPageDefinition,
+  extractReactPageSourceFromDraft,
+  isReactPageDraft,
+  REACT_PAGE_CODE_USE_CASES,
+  REACT_PAGE_FILE_TYPE,
+  type ReactPageCodeUseCase,
+  validateReactPageSource,
+} from './reactPageSource.js';
 import type {
   LocodeApplicationInfo,
   LocodeArtifactInput,
@@ -236,8 +245,16 @@ export class LocodeArtifactService {
     fileId?: string;
     path?: string;
     fileType?: LocodeArtifactType;
-  }): Promise<{ ref: LocodeArtifactRef; content: Record<string, unknown> }> {
+  }): Promise<{ ref: LocodeArtifactRef; content?: Record<string, unknown>; source?: string }> {
     const ref = await this.resolveArtifactRef(input);
+    if (ref.fileType === REACT_PAGE_FILE_TYPE) {
+      const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+      const source = isRecord(draft) ? extractReactPageSourceFromDraft(draft) : undefined;
+      return {
+        ref,
+        source: source ?? '',
+      };
+    }
     if (ref.fileType === 'page' || ref.fileType === 'mobile') {
       const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
       return {
@@ -335,7 +352,8 @@ export class LocodeArtifactService {
     const syncedArtifacts: Array<{ artifact: StagedArtifact; result: unknown }> = [];
     for (const artifact of staged) {
       const result = await this.writeArtifact(artifact, application);
-      const publishResult = await this.publishArtifact(artifact);
+      const shouldPublish = artifact.input.fileType !== REACT_PAGE_FILE_TYPE;
+      const publishResult = shouldPublish ? await this.publishArtifact(artifact) : undefined;
       syncedArtifacts.push({ artifact, result });
       committed.push({
         fileId: artifact.fileId,
@@ -344,7 +362,7 @@ export class LocodeArtifactService {
         moduleId: artifact.moduleId,
         operation: artifact.operation,
         result,
-        published: true,
+        published: shouldPublish,
         publishResult,
       });
     }
@@ -494,7 +512,10 @@ export class LocodeArtifactService {
             path: artifact.path,
             fileType: artifact.fileType,
           });
-          const changes = diffJson(current.content, artifact.content);
+          const changes =
+            artifact.fileType === REACT_PAGE_FILE_TYPE
+              ? diffJson(current.source ?? '', artifact.source ?? '')
+              : diffJson(current.content, artifact.content);
           return {
             ...base,
             operation: 'update',
@@ -502,7 +523,10 @@ export class LocodeArtifactService {
             changes,
           };
         } catch {
-          const changes = diffJson(undefined, artifact.content);
+          const changes =
+            artifact.fileType === REACT_PAGE_FILE_TYPE
+              ? diffJson(undefined, artifact.source ?? '')
+              : diffJson(undefined, artifact.content);
           return {
             ...base,
             operation: artifact.fileId || artifact.path ? 'unknown' : 'create',
@@ -678,6 +702,21 @@ export class LocodeArtifactService {
     application: LocodeApplicationInfo,
   ): Promise<unknown> {
     const method = artifact.operation === 'update' ? 'PUT' : 'POST';
+    if (artifact.input.fileType === REACT_PAGE_FILE_TYPE) {
+      return await this.client.request('/page/info/draft', {
+        method,
+        body: {
+          pageId: artifact.fileId,
+          applicationId: this.applicationId,
+          moduleId: artifact.moduleId,
+          pageName: artifact.name,
+          pageDefinition: buildReactPageDraftPageDefinition(artifact.input.source ?? ''),
+          dataStructure: {},
+          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+          ...(application.appName ? { appName: application.appName } : {}),
+        },
+      });
+    }
     if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
       const schema = normalizeLocodePageSchema(artifact.input.content as unknown as PageSchema);
       const { pageDefinition, dataStructure } = splitPageSchemaForDraft(schema);
@@ -738,6 +777,9 @@ export class LocodeArtifactService {
   }
 
   private async publishArtifact(artifact: StagedArtifact): Promise<unknown> {
+    if (artifact.input.fileType === REACT_PAGE_FILE_TYPE) {
+      return undefined;
+    }
     if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
       return await this.client.request(`/page/info/publish/${artifact.fileId}`, {
         method: 'POST',
@@ -873,18 +915,13 @@ export class LocodeArtifactService {
     operation: 'create' | 'update',
   ): Promise<void> {
     const read = await this.readFile({ fileId: source.remoteId, fileType: source.fileType });
-    const content = normalizeCopiedFileOperationContent(
-      read.content,
-      source.fileType,
-      remoteId,
-      name,
-    );
+    const copiedInput = normalizeCopiedFileOperationInput(read, source.fileType, remoteId, name);
     const staged: StagedArtifact = {
       input: {
         fileType: source.fileType,
         fileId: remoteId,
         name,
-        content,
+        ...copiedInput,
       },
       fileId: remoteId,
       name,
@@ -1211,12 +1248,41 @@ function validateArtifactInput(
   artifactIndex: number,
 ): LocodeArtifactValidationIssue[] {
   const issues: LocodeArtifactValidationIssue[] = [];
-  if (!['page', 'mobile', 'api', 'flow'].includes(artifact.fileType)) {
+  if (!isArtifactFileType(artifact.fileType)) {
     issues.push({
       artifactIndex,
       severity: 'error',
-      message: 'fileType must be page, mobile, api, or flow.',
+      message: 'fileType must be page, mobile, api, flow, or react-page.',
     });
+  }
+  if (artifact.fileType === REACT_PAGE_FILE_TYPE) {
+    if (!REACT_PAGE_CODE_USE_CASES.has(artifact.codePageUseCase as ReactPageCodeUseCase)) {
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        message:
+          'react-page requires codePageUseCase: explicit-user-confirmed or json-impractical.',
+      });
+    }
+    if (!normalizeString(artifact.name) && !nameFromPath(artifact.path)) {
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        message: 'react-page artifact name or path is required.',
+      });
+    }
+    if (typeof artifact.source !== 'string' || !artifact.source.trim()) {
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        message: 'react-page source must be a non-empty TSX string.',
+      });
+      return issues;
+    }
+    for (const message of validateReactPageSource(artifact.source)) {
+      issues.push({ artifactIndex, severity: 'error', message });
+    }
+    return issues;
   }
   if (!isRecord(artifact.content)) {
     issues.push({ artifactIndex, severity: 'error', message: 'content must be a JSON object.' });
@@ -1300,17 +1366,21 @@ function normalizePageRef(
   const fileId = firstString(value, ['pageId']);
   const name = firstString(value, ['pageName']);
   if (!fileId || !name) return null;
+  const fileType: Extract<LocodeArtifactType, 'page' | 'react-page'> =
+    isReactPageDraft(value) || options.displayPathMap.has(artifactKey(REACT_PAGE_FILE_TYPE, fileId))
+      ? REACT_PAGE_FILE_TYPE
+      : 'page';
   const path = resolveArtifactRefDisplayPath({
     fileId,
-    fileType: 'page',
+    fileType,
     name,
-    fallbackPath: `${module.moduleName}/${name}.page.json`,
+    fallbackPath: `${module.moduleName}/${artifactFileName(name, fileType)}`,
     displayPathMap: options.displayPathMap,
     defaultDirectory: options.pageModuleNameByPageId.get(fileId),
   });
   return {
     fileId,
-    fileType: 'page',
+    fileType,
     name,
     moduleId: module.moduleId,
     path,
@@ -1505,6 +1575,9 @@ function shouldUseDefaultDirectory(
 }
 
 function artifactFileName(name: string, fileType: LocodeArtifactType): string {
+  if (fileType === REACT_PAGE_FILE_TYPE) {
+    return `${name}.page.tsx`;
+  }
   return `${name}.${fileType}.json`;
 }
 
@@ -1518,10 +1591,12 @@ function extractTotalRows(payload: unknown): number | undefined {
 }
 
 function artifactIdFromContent(artifact: LocodeArtifactInput): string | undefined {
+  if (!artifact.content) return undefined;
   return firstString(artifact.content, ['id']);
 }
 
 function artifactNameFromContent(artifact: LocodeArtifactInput): string | undefined {
+  if (!artifact.content) return undefined;
   if (artifact.fileType === 'flow') {
     const attrs = isRecord(artifact.content.attrs) ? artifact.content.attrs : undefined;
     return firstString(artifact.content, ['name']) ?? firstString(attrs, ['flowName']);
@@ -1531,6 +1606,7 @@ function artifactNameFromContent(artifact: LocodeArtifactInput): string | undefi
 
 function nameFromPath(path: string | undefined): string | undefined {
   return basename(path)
+    ?.replace(/\.page\.tsx$/i, '')
     ?.replace(/\.(?:page|mobile|api|flow)\.json$/i, '')
     .replace(/\.json$/i, '');
 }
@@ -1691,7 +1767,13 @@ function normalizeSharedFileTreeTombstone(value: unknown): SharedFileTreeTombsto
 }
 
 function isArtifactFileType(value: unknown): value is LocodeArtifactType {
-  return value === 'page' || value === 'mobile' || value === 'api' || value === 'flow';
+  return (
+    value === 'page' ||
+    value === 'mobile' ||
+    value === 'api' ||
+    value === 'flow' ||
+    value === REACT_PAGE_FILE_TYPE
+  );
 }
 
 function normalizeParentId(value: unknown): string | null {
@@ -2180,12 +2262,19 @@ function getFileOperationCopyName(baseName: string, siblingNames: Set<string>): 
   }
 }
 
-function normalizeCopiedFileOperationContent(
-  content: Record<string, unknown>,
+function normalizeCopiedFileOperationInput(
+  read: { content?: Record<string, unknown>; source?: string },
   fileType: LocodeArtifactType,
   id: string,
   name: string,
-): Record<string, unknown> {
+): Pick<LocodeArtifactInput, 'content' | 'source' | 'codePageUseCase'> {
+  if (fileType === REACT_PAGE_FILE_TYPE) {
+    return {
+      source: read.source ?? '',
+      codePageUseCase: 'explicit-user-confirmed',
+    };
+  }
+  const content = read.content ?? {};
   const next = JSON.parse(JSON.stringify(content)) as Record<string, unknown>;
   next.id = id;
   next.name = name;
@@ -2193,5 +2282,5 @@ function normalizeCopiedFileOperationContent(
     const attrs = isRecord(next.attrs) ? next.attrs : {};
     next.attrs = { ...attrs, flowName: name };
   }
-  return next;
+  return { content: next };
 }

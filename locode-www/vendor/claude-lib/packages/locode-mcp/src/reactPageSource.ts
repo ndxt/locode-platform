@@ -1,0 +1,123 @@
+import * as ts from 'typescript';
+import { firstString, isRecord, parseOptionalJsonObject } from './utils.js';
+
+export const REACT_PAGE_FILE_TYPE = 'react-page';
+export const REACT_PAGE_CONFIG_VERSION = 1;
+
+export type ReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
+
+export const REACT_PAGE_CODE_USE_CASES = new Set<ReactPageCodeUseCase>([
+  'explicit-user-confirmed',
+  'json-impractical',
+]);
+
+export function validateReactPageSource(source: string): string[] {
+  const sourceFile = ts.createSourceFile(
+    'react-page.page.tsx',
+    source,
+    ts.ScriptTarget.ES2020,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const issues = new Set<string>();
+
+  const compiled = ts.transpileModule(source, {
+    fileName: 'react-page.page.tsx',
+    reportDiagnostics: true,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2020,
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.React,
+      esModuleInterop: true,
+      isolatedModules: true,
+      skipLibCheck: true,
+      noEmitOnError: false,
+    },
+  });
+  for (const diagnostic of compiled.diagnostics ?? []) {
+    if (diagnostic.category === ts.DiagnosticCategory.Error) {
+      issues.add(formatDiagnostic(diagnostic));
+    }
+  }
+
+  if (!hasDefaultExport(sourceFile)) {
+    issues.add('React Page source must export a default React component.');
+  }
+  return [...issues];
+}
+
+export function buildReactPageDraftPageDefinition(source: string): Record<string, unknown> {
+  return {
+    body: {
+      id: 'root',
+      component: 'Container',
+      props: {
+        style: { minHeight: '100%' },
+      },
+      children: [],
+    },
+    config: {
+      type: REACT_PAGE_FILE_TYPE,
+      version: REACT_PAGE_CONFIG_VERSION,
+      source,
+    },
+  };
+}
+
+export function extractReactPageSourceFromDraft(
+  draft: Record<string, unknown>,
+): string | undefined {
+  const rawPageDefinition =
+    parseOptionalJsonObject(draft.pageDefinition) ??
+    parseOptionalJsonObject(draft.appPageDefinition) ??
+    parseOptionalJsonObject(draft.page);
+  return extractReactPageSourceFromPageDefinition(rawPageDefinition);
+}
+
+export function extractReactPageSourceFromPageDefinition(value: unknown): string | undefined {
+  const raw = parseOptionalJsonObject(value);
+  if (!raw) return undefined;
+  const pageDefinition = isRecord(raw.page) ? raw.page : raw;
+  const config = parseOptionalJsonObject(pageDefinition.config);
+  if (!config) return undefined;
+  const type = firstString(config, ['type', 'fileType', 'pageType']);
+  if (type !== REACT_PAGE_FILE_TYPE) return undefined;
+  return typeof config.source === 'string' ? config.source : undefined;
+}
+
+export function isReactPageDraft(draft: Record<string, unknown>): boolean {
+  return extractReactPageSourceFromDraft(draft) !== undefined;
+}
+
+function formatDiagnostic(diagnostic: ts.Diagnostic): string {
+  const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
+  if (!diagnostic.file || diagnostic.start === undefined) return message;
+  const position = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
+  return `${position.line + 1}:${position.character + 1} ${message}`;
+}
+
+function hasDefaultExport(sourceFile: ts.SourceFile): boolean {
+  for (const statement of sourceFile.statements) {
+    if (ts.isExportAssignment(statement)) return true;
+    if (hasDefaultModifier(statement)) return true;
+    if (ts.isExportDeclaration(statement) && statement.exportClause) {
+      if (ts.isNamedExports(statement.exportClause)) {
+        for (const element of statement.exportClause.elements) {
+          const exportedName = element.name.text;
+          const originalName = element.propertyName?.text;
+          if (exportedName === 'default' || originalName === 'default') {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function hasDefaultModifier(node: ts.Node): boolean {
+  return Boolean(
+    ts.canHaveModifiers(node) &&
+    ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword),
+  );
+}

@@ -33,7 +33,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_CONTEXT_GET_TOOL_NAME,
     description:
-      'Read Locode application context, modules, current page/api/flow drafts, default module ids, and available locode skills.',
+      'Read Locode application context, modules, current page/api/flow/react-page drafts, default module ids, and available locode skills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -74,13 +74,14 @@ export const LOCODE_ARTIFACT_TOOLS = [
   },
   {
     name: LOCODE_FILE_READ_TOOL_NAME,
-    description: 'Read a Locode page/api/flow draft as editor JSON by fileId or path.',
+    description:
+      'Read a Locode page/api/flow draft as editor JSON, or a react-page draft as TSX source, by fileId or path.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
       },
       additionalProperties: false,
     },
@@ -88,12 +89,12 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_FILE_SEARCH_TOOL_NAME,
     description:
-      'Search Locode page/api/flow drafts by id, name, path, route, module id, or file type before reading a specific file.',
+      'Search Locode page/api/flow/react-page drafts by id, name, path, route, module id, or file type before reading a specific file.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
         limit: { type: 'number' },
       },
       additionalProperties: false,
@@ -102,24 +103,25 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     description:
-      'Diff generated Locode page/api/flow JSON against existing backend drafts without writing data.',
+      'Diff generated Locode page/api/flow JSON or react-page TSX source against existing backend drafts without writing data.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-    description: 'Validate generated Locode page/api/flow JSON without writing backend drafts.',
+    description:
+      'Validate generated Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing backend drafts.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON for review. This validates and stores an in-memory stage, but does not write backend drafts.',
+      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores an in-memory stage, but does not write backend drafts.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow artifact batch to backend drafts after user confirmation.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch to backend drafts after user confirmation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -258,14 +260,18 @@ function artifactBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+            fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
             fileId: { type: 'string' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
             path: { type: 'string' },
             content: { type: 'object' },
+            source: { type: 'string' },
+            codePageUseCase: {
+              enum: ['explicit-user-confirmed', 'json-impractical'],
+            },
           },
-          required: ['fileType', 'content'],
+          required: ['fileType'],
           additionalProperties: false,
         },
       },

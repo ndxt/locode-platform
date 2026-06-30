@@ -152,7 +152,11 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
   if (!Array.isArray(parsed.artifacts)) return [];
   return parsed.artifacts.filter(isRecord).map((artifact) => ({
     fileType: isArtifactType(artifact.fileType) ? artifact.fileType : ('page' as const),
-    content: isRecord(artifact.content) ? artifact.content : {},
+    ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
+    ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
+    ...(isReactPageUseCase(artifact.codePageUseCase)
+      ? { codePageUseCase: artifact.codePageUseCase }
+      : {}),
     ...(typeof artifact.fileId === 'string' ? { fileId: artifact.fileId } : {}),
     ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
     ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
@@ -161,7 +165,19 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
 }
 
 function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {
-  return value === 'page' || value === 'mobile' || value === 'api' || value === 'flow';
+  return (
+    value === 'page' ||
+    value === 'mobile' ||
+    value === 'api' ||
+    value === 'flow' ||
+    value === 'react-page'
+  );
+}
+
+function isReactPageUseCase(
+  value: unknown,
+): value is NonNullable<LocodeArtifactInput['codePageUseCase']> {
+  return value === 'explicit-user-confirmed' || value === 'json-impractical';
 }
 
 function isFlowLogKind(value: unknown): value is 'logs' | 'warnings' | 'node' | 'user' {

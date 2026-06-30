@@ -1137,6 +1137,151 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   );
 });
 
+test('LocodeArtifactService stages and commits explicitly confirmed react-page drafts', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/react-page-1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          pageId: 'react-page-1',
+          pageName: '报销单',
+          pageDefinition: {
+            body: { id: 'root', component: 'Container', children: [] },
+            config: { type: 'react-page', version: 1, source: reactPageSource },
+          },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft')) {
+      return jsonResponse({
+        code: 0,
+        data: { ...(body as Record<string, unknown>), lastUpdateTime: '2026-06-30 10:00:00' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.includes('/publish/')) {
+      throw new Error(`react-page should not publish: ${parsed.pathname}`);
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'react-page',
+      fileId: 'react-page-1',
+      name: '报销单',
+      path: '报销/报销单.page.tsx',
+      source: reactPageSource,
+      codePageUseCase: 'explicit-user-confirmed',
+    },
+  ]);
+  assert.equal(stage.ok, true);
+  assert.ok(stage.stageId);
+  assert.equal(stage.artifacts[0]?.fileType, 'react-page');
+  assert.equal(stage.artifacts[0]?.path, '报销/报销单.page.tsx');
+
+  const commit = await service.commitStage(stage.stageId!);
+  assert.equal(commit.committed[0]?.published, false);
+
+  const pageWrite = requests.find((request) => request.pathname.endsWith('/page/info/draft'));
+  assert.equal(pageWrite?.method, 'POST');
+  const pageDefinition = (pageWrite?.body as { pageDefinition?: Record<string, unknown> })
+    .pageDefinition;
+  const config = pageDefinition?.config as { type?: string; source?: string } | undefined;
+  assert.equal(config?.type, 'react-page');
+  assert.equal(config?.source, reactPageSource);
+
+  const manifestWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  const fileTree = (
+    manifestWrite?.body as {
+      locodeIde?: { fileTree?: { nodes?: unknown[] } };
+    }
+  ).locodeIde?.fileTree;
+  assert.equal(
+    fileTree?.nodes?.some(
+      (node) =>
+        isRecord(node) &&
+        node.type === 'file' &&
+        node.fileType === 'react-page' &&
+        node.remoteId === 'react-page-1',
+    ),
+    true,
+  );
+  assert.equal(
+    requests.some((request) => request.pathname.includes('/publish/')),
+    false,
+  );
+
+  const read = await service.readFile({ fileId: 'react-page-1', fileType: 'react-page' });
+  assert.equal(read.source, reactPageSource);
+  const diff = await service.diffArtifacts({
+    artifacts: [
+      {
+        fileType: 'react-page',
+        fileId: 'react-page-1',
+        name: '报销单',
+        source: `${reactPageSource}\n`,
+        codePageUseCase: 'explicit-user-confirmed',
+      },
+    ],
+  });
+  assert.equal(diff[0]?.changed, true);
+});
+
+test('LocodeArtifactService rejects react-page drafts without explicit code opt-in', () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl: async () => jsonResponse({ code: 0, data: [] }),
+  });
+
+  const validation = service.validateArtifacts([
+    {
+      fileType: 'react-page',
+      name: '报销单',
+      source: reactPageSource,
+    },
+  ]);
+
+  assert.equal(validation.ok, false);
+  assert.match(validation.issues.map((issue) => issue.message).join('\n'), /codePageUseCase/);
+});
+
 test('LocodeArtifactService creates missing fileId drafts and updates shared file tree', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const statusPosts: unknown[] = [];
@@ -1549,6 +1694,9 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
   const api = await service.readFile({ fileId: 'api1', fileType: 'api' });
   const flow = await service.readFile({ fileId: 'flow1', fileType: 'flow' });
 
+  assert.ok(page.content);
+  assert.ok(api.content);
+  assert.ok(flow.content);
   assert.equal(page.content.id, 'page1');
   assert.deepEqual(page.content.state, { count: 1 });
   assert.equal(api.content.type, 'api-gateway');
@@ -1614,6 +1762,19 @@ const flowDoc = {
     },
   ],
 };
+
+const reactPageSource = `
+type ReactPageProps = {
+  React: typeof import('react');
+  antd: typeof import('antd');
+};
+
+export default function Page({ React, antd }: ReactPageProps) {
+  const { Button } = antd;
+  const [count, setCount] = React.useState(0);
+  return <Button onClick={() => setCount(count + 1)}>Count: {count}</Button>;
+}
+`.trim();
 
 function emptyFileTree(): Record<string, unknown> {
   return {

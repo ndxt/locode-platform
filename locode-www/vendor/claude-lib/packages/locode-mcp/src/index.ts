@@ -46,6 +46,7 @@ export type {
   LocodeArtifactValidationIssue,
   LocodeArtifactValidationResult,
   LocodeCommitResult,
+  LocodeReactPageCodeUseCase,
   LocodeDatabaseReadContextInput,
   LocodeDatabaseReadContextResult,
   LocodeDatabaseReadTableDataInput,
