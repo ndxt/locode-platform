@@ -2323,27 +2323,44 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       return;
     }
 
-    if (editableVisibleGraph.nodes.length === 0) {
+    if (visibleGraph.nodes.length === 0) {
       return;
     }
 
-    const layoutResult = buildErAutoLayout(editableVisibleGraph.nodes, {
+    const layoutResult = buildErAutoLayout(visibleGraph.nodes, {
       measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
       viewportSize,
       hasBottomDrawer: Boolean(selectedNodeId),
     });
 
-    replaceDocument({
+    const nextCanvasNodes = latestCanvasNodesRef.current.map((node) => {
+      const position = layoutResult.positions.get(node.id);
+      return position
+        ? {
+            ...node,
+            position: { ...position },
+          }
+        : node;
+    });
+    latestCanvasNodesRef.current = nextCanvasNodes;
+    setCanvasNodes(nextCanvasNodes);
+
+    const nextDocument = {
       ...document,
       nodes: document.nodes.map((node: PersistedTableNode) =>
         layoutResult.positions.has(node.id)
           ? {
               ...node,
-              position: layoutResult.positions.get(node.id) ?? node.position,
+              position: { ...(layoutResult.positions.get(node.id) ?? node.position) },
             }
           : node,
       ),
-    });
+    };
+    if (isLocodeResourceFile) {
+      commitCanvasNodePositions(nextCanvasNodes);
+    } else {
+      replaceDocument(nextDocument);
+    }
 
     requestAnimationFrame(() => {
       const nextViewport = buildErAutoLayoutViewport({
@@ -2360,7 +2377,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
 
       void reactFlowInstance.current?.fitView({
-        nodes: editableVisibleGraph.nodes.map((node) => ({ id: node.id })),
+        nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
         padding: selectedNodeId ? 0.28 : 0.2,
         duration: 220,
         maxZoom: FIT_VIEW_MAX_ZOOM,
@@ -2368,12 +2385,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     });
   }, [
     applyTemporarySearchLayout,
+    commitCanvasNodePositions,
     document,
-    editableVisibleGraph.nodes,
+    isLocodeResourceFile,
     isTableSearchActive,
     replaceDocument,
     selectedNodeId,
     setViewportImmediately,
+    visibleGraph.nodes,
     viewportSize,
   ]);
 
@@ -2385,7 +2404,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         icon: <LayoutDashboard size={14} />,
         disabled: isTableSearchActive
           ? tableSearchResultCount === 0
-          : editableVisibleGraph.nodes.length === 0,
+          : visibleGraph.nodes.length === 0,
         onClick: handleAutoLayout,
       },
       {
@@ -2415,8 +2434,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       handleFocusSelection,
       isTableSearchActive,
       selectedVisibleNodes.length,
-      editableVisibleGraph.nodes.length,
       tableSearchResultCount,
+      visibleGraph.nodes.length,
     ],
   );
 

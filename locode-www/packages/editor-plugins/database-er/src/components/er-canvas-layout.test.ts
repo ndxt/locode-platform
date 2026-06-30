@@ -72,15 +72,20 @@ describe('er-canvas-layout', () => {
     expect(position.y % ER_AUTO_LAYOUT_CONFIG.gridSize).toBe(0);
   });
 
-  it('reduces columns on narrow canvases and caps wide canvases at four columns', () => {
-    const nodes = Array.from({ length: 8 }, (_, index) => createTableNode(`table_${index}`, 2));
+  it('uses balanced multi-column layout for multi-table canvases', () => {
+    const nodes = Array.from({ length: 12 }, (_, index) => createTableNode(`table_${index}`, 2));
 
     expect(
       buildErAutoLayout(nodes, { viewportSize: { width: 700, height: 600 } }).columnCount,
-    ).toBe(1);
+    ).toBeGreaterThanOrEqual(2);
     expect(
       buildErAutoLayout(nodes, { viewportSize: { width: 2200, height: 1000 } }).columnCount,
     ).toBe(4);
+    expect(
+      buildErAutoLayout([createTableNode('single_table', 2)], {
+        viewportSize: { width: 700, height: 600 },
+      }).columnCount,
+    ).toBe(1);
   });
 
   it('returns positions only for the nodes passed into the visible layout set', () => {

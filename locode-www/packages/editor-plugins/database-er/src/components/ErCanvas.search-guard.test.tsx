@@ -117,6 +117,29 @@ function createDocument(): DatabaseERDocument {
   };
 }
 
+function createManyTablesDocument(tableCount: number): DatabaseERDocument {
+  return {
+    id: 'db-auto-layout',
+    name: '自动布局库',
+    nodes: Array.from({ length: tableCount }, (_, index) => ({
+      id: `table-${index + 1}`,
+      type: 'table',
+      position: { x: 96, y: 80 + index * 120 },
+      data: {
+        tableName: `TABLE_${index + 1}`,
+        tableLabelName: `表 ${index + 1}`,
+        columns: Array.from({ length: 4 }, (__, columnIndex) => ({
+          name: `COL_${columnIndex + 1}`,
+          type: 'VARCHAR',
+        })),
+      },
+    })),
+    edges: [],
+    groups: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+  };
+}
+
 function createContext(
   document: DatabaseERDocument,
   overrides?: {
@@ -172,6 +195,21 @@ function renderCanvas(options?: {
   return { ...view, context, document, markDirty, replaceDocument, commands };
 }
 
+function getAutoLayoutAction() {
+  const autoLayoutAction = toolRailMockState.props?.actions?.find(
+    (action) => action.id === 'auto-layout',
+  );
+  expect(autoLayoutAction).toBeDefined();
+  return autoLayoutAction!;
+}
+
+async function waitForAutoLayoutActionEnabled() {
+  await waitFor(() => {
+    expect(getAutoLayoutAction().disabled).toBe(false);
+  });
+  return getAutoLayoutAction();
+}
+
 async function activateSearch(text = 'BLANK') {
   fireEvent.change(screen.getByLabelText('搜索表'), { target: { value: text } });
   await waitFor(() => {
@@ -210,8 +248,95 @@ afterEach(() => {
 });
 
 describe('ER canvas search guard', () => {
+  it('lays normal visible tables into multiple columns instead of a single vertical line', async () => {
+    const document = createManyTablesDocument(12);
+    renderCanvas({ document });
+
+    const autoLayoutAction = await waitForAutoLayoutActionEnabled();
+
+    act(() => {
+      autoLayoutAction.onClick?.();
+    });
+
+    await waitFor(() => {
+      const nodes = reactFlowMockState.props?.nodes as Array<{
+        id: string;
+        position: { x: number; y: number };
+      }>;
+      expect(nodes).toHaveLength(12);
+      expect(new Set(nodes.map((node) => node.position.x)).size).toBeGreaterThan(1);
+      expect(nodes[0].position).toEqual({ x: 128, y: 112 });
+      expect(nodes[4].position.x).toBe(128);
+      expect(nodes[4].position.y).toBeGreaterThan(nodes[0].position.y);
+    });
+  });
+
+  it('persists Locode resource positions immediately after auto layout', async () => {
+    const document = createManyTablesDocument(12);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: {
+              serviceId: 'resource-1',
+              serviceName: '自动布局库',
+            },
+            fileId: 'db-search-guard-file',
+            document,
+          };
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+    const { markDirty, replaceDocument } = renderCanvas({ document, commands });
+
+    const autoLayoutAction = await waitForAutoLayoutActionEnabled();
+
+    act(() => {
+      autoLayoutAction.onClick?.();
+    });
+
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith(
+        'locode.database.persistProjectionPositions',
+        expect.objectContaining({ fileId: 'db-search-guard-file' }),
+      );
+    });
+
+    const persistCall = commands.execute.mock.calls.find(
+      ([command]) => command === 'locode.database.persistProjectionPositions',
+    );
+    const payload = persistCall?.[1] as
+      | {
+          fileId: string;
+          positions: Array<{
+            tableName: string;
+            source: string;
+            position: { x: number; y: number };
+          }>;
+        }
+      | undefined;
+    expect(payload?.positions).toHaveLength(12);
+    expect(new Set(payload?.positions.map((item) => item.position.x)).size).toBeGreaterThan(1);
+    expect(payload?.positions).toEqual(
+      expect.arrayContaining([
+        {
+          tableName: 'TABLE_1',
+          source: 'metadata',
+          position: { x: 128, y: 112 },
+        },
+      ]),
+    );
+    expect(markDirty).toHaveBeenCalledWith(true);
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
   it('uses a temporary search layout and keeps the document unchanged while search is active', async () => {
-    const { document, markDirty, replaceDocument } = renderCanvas();
+    const commands = { execute: vi.fn() };
+    const { document, markDirty, replaceDocument } = renderCanvas({ commands });
     act(() => {
       (reactFlowMockState.props?.onInit as (instance: unknown) => void)?.(
         reactFlowMockState.instance,
@@ -246,6 +371,10 @@ describe('ER canvas search guard', () => {
 
     expect(replaceDocument).not.toHaveBeenCalled();
     expect(markDirty).not.toHaveBeenCalled();
+    expect(commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.persistProjectionPositions',
+      expect.anything(),
+    );
     expect(document.nodes.map((node) => node.position)).toEqual([
       { x: 100, y: 200 },
       { x: 420, y: 200 },

@@ -143,25 +143,15 @@ function getSafeMargins(hasBottomDrawer: boolean | undefined): ErAutoLayoutSafeM
   };
 }
 
-function resolveColumnCount(
-  nodeCount: number,
-  widestNode: number,
-  viewportSize: ErAutoLayoutSize | undefined,
-  safeMargins: ErAutoLayoutSafeMargins,
-  maxColumns: number,
-) {
+function resolveColumnCount(nodeCount: number, maxColumns: number) {
   if (nodeCount === 0) {
     return 0;
   }
-  const viewportWidth = viewportSize?.width || ER_AUTO_LAYOUT_CONFIG.defaultViewportWidth;
-  const safeWidth = Math.max(
-    ER_AUTO_LAYOUT_CONFIG.minSafeWidth,
-    viewportWidth - safeMargins.left - safeMargins.right,
-  );
-  const columnsByWidth = Math.floor(
-    (safeWidth + ER_AUTO_LAYOUT_CONFIG.columnGap) / (widestNode + ER_AUTO_LAYOUT_CONFIG.columnGap),
-  );
-  return clamp(columnsByWidth || 1, 1, Math.min(nodeCount, maxColumns));
+  const maxColumnCount = Math.min(nodeCount, Math.max(1, Math.floor(maxColumns)));
+  if (nodeCount === 1 || maxColumnCount === 1) {
+    return 1;
+  }
+  return clamp(Math.ceil(Math.sqrt(nodeCount)), 2, maxColumnCount);
 }
 
 function buildBounds(
@@ -216,9 +206,6 @@ export function buildErAutoLayout(
   );
   const columnCount = resolveColumnCount(
     nodes.length,
-    widestNode,
-    options.viewportSize,
-    safeMargins,
     options.maxColumns ?? ER_AUTO_LAYOUT_CONFIG.maxColumns,
   );
 
