@@ -1,5 +1,9 @@
 import type { PageSchema } from '@shenbi/schema';
-import { LocodeBackendClient, type LocodeBackendClientOptions } from './client.js';
+import {
+  LocodeBackendClient,
+  resolveLocodeFetch,
+  type LocodeBackendClientOptions,
+} from './client.js';
 import {
   backendFormatToFlowDocument,
   extractFlowAttrs,
@@ -172,6 +176,7 @@ export class LocodeArtifactService {
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
   private readonly mcpStatusScope?: string;
+  private readonly fetchImpl: typeof fetch;
   private readonly stageStore = new Map<string, StagedArtifact[]>();
   private readonly fileOperationStageStore = new Map<string, StagedFileOperationBatch>();
   private readonly menuService: LocodeMenuService;
@@ -184,6 +189,7 @@ export class LocodeArtifactService {
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);
+    this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
     this.menuService = new LocodeMenuService({
       applicationId: options.applicationId,
       client: this.client,
@@ -1073,7 +1079,7 @@ export class LocodeArtifactService {
     const now = new Date().toISOString();
     const lastToolName = normalizeString(input.lastToolName);
     try {
-      await (this.options.fetchImpl ?? fetch)(this.mcpStatusUrl, {
+      await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
@@ -1104,7 +1110,7 @@ export class LocodeArtifactService {
     }
     const now = new Date().toISOString();
     try {
-      await (this.options.fetchImpl ?? fetch)(this.mcpStatusUrl, {
+      await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({

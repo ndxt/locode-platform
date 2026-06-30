@@ -1,4 +1,5 @@
 import type { Viewport } from '@xyflow/react';
+import dagre from 'dagre';
 import type { InteractiveTableNode, TableNode } from '../types';
 
 export interface ErAutoLayoutSize {
@@ -30,8 +31,14 @@ export interface ErAutoLayoutMeasurement {
   };
 }
 
+export interface ErAutoLayoutEdge {
+  source: string;
+  target: string;
+}
+
 export interface ErAutoLayoutOptions {
   measurements?: readonly ErAutoLayoutMeasurement[] | ReadonlyMap<string, ErAutoLayoutMeasurement>;
+  edges?: readonly ErAutoLayoutEdge[];
   viewportSize?: ErAutoLayoutSize;
   hasBottomDrawer?: boolean;
   maxColumns?: number;
@@ -189,6 +196,76 @@ function buildBounds(
   };
 }
 
+function buildRelationAwareLayout(
+  nodes: readonly ErLayoutNode[],
+  edges: readonly ErAutoLayoutEdge[],
+  sizes: Map<string, ErAutoLayoutSize>,
+  safeMargins: ErAutoLayoutSafeMargins,
+): Map<string, ErAutoLayoutPosition> | undefined {
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const validEdges = edges.filter(
+    (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target) && edge.source !== edge.target,
+  );
+  if (validEdges.length === 0) {
+    return undefined;
+  }
+
+  try {
+    const graph = new dagre.graphlib.Graph();
+    graph.setGraph({
+      rankdir: 'LR',
+      nodesep: ER_AUTO_LAYOUT_CONFIG.rowGap,
+      ranksep: ER_AUTO_LAYOUT_CONFIG.columnGap * 2,
+      marginx: 0,
+      marginy: 0,
+    });
+    graph.setDefaultEdgeLabel(() => ({}));
+    nodes.forEach((node) => {
+      const size = sizes.get(node.id) ?? {
+        width: ER_AUTO_LAYOUT_CONFIG.nodeWidthFallback,
+        height: ER_AUTO_LAYOUT_CONFIG.nodeMinHeight,
+      };
+      graph.setNode(node.id, size);
+    });
+    validEdges.forEach((edge) => {
+      graph.setEdge(edge.source, edge.target);
+    });
+    dagre.layout(graph);
+
+    const rawPositions = new Map<string, ErAutoLayoutPosition>();
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    nodes.forEach((node) => {
+      const graphNode = graph.node(node.id);
+      const size = sizes.get(node.id);
+      if (!graphNode || !size) {
+        return;
+      }
+      const x = graphNode.x - size.width / 2;
+      const y = graphNode.y - size.height / 2;
+      rawPositions.set(node.id, { x, y });
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+    });
+    if (rawPositions.size !== nodes.length || !Number.isFinite(minX) || !Number.isFinite(minY)) {
+      return undefined;
+    }
+
+    const offsetX = safeMargins.left - minX;
+    const offsetY = safeMargins.top - minY;
+    const positions = new Map<string, ErAutoLayoutPosition>();
+    rawPositions.forEach((position, nodeId) => {
+      positions.set(nodeId, {
+        x: snapUp(position.x + offsetX),
+        y: snapUp(position.y + offsetY),
+      });
+    });
+    return positions;
+  } catch {
+    return undefined;
+  }
+}
+
 export function buildErAutoLayout(
   nodes: readonly ErLayoutNode[],
   options: ErAutoLayoutOptions = {},
@@ -210,6 +287,22 @@ export function buildErAutoLayout(
   );
 
   const positions = new Map<string, ErAutoLayoutPosition>();
+  const relationPositions = buildRelationAwareLayout(
+    nodes,
+    options.edges ?? [],
+    sizes,
+    safeMargins,
+  );
+  if (relationPositions) {
+    return {
+      positions: relationPositions,
+      sizes,
+      bounds: buildBounds(relationPositions, sizes),
+      columnCount,
+      safeMargins,
+    };
+  }
+
   let currentY = snapUp(safeMargins.top);
   for (let rowStart = 0; rowStart < nodes.length; rowStart += columnCount || 1) {
     const rowNodes = nodes.slice(rowStart, rowStart + columnCount);

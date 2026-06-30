@@ -19,6 +19,7 @@ import {
   type DatabaseDiffScanResult,
   type DatabaseDraftTableCreateInput,
   type DatabaseDraftTableColumnsSaveInput,
+  type DatabaseMetadataRelationSaveInput,
   type DatabaseResourceTableDesignPersistInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
@@ -44,6 +45,7 @@ import {
   type ColumnDef,
   type DraftTableSnapshot,
   type MetadataDatabaseSnapshot,
+  type MetadataRelationSnapshot,
   type MetadataTableSnapshot,
   type PhysicalDatabaseSnapshot,
   type PhysicalDriftResult,
@@ -62,6 +64,7 @@ import {
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
   type LocodeDatabaseMetadataTableOption,
+  type LocodeDatabaseMetadataRelationSaveInput,
   type LocodeDatabaseSingleTableSchemaResult,
   updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
@@ -710,7 +713,13 @@ function buildDocumentFromModuleTableDesign(
       target: relation.target,
       ...(relation.sourceHandle ? { sourceHandle: relation.sourceHandle } : {}),
       ...(relation.targetHandle ? { targetHandle: relation.targetHandle } : {}),
-      ...(relation.relationType ? { data: { relationType: relation.relationType } } : {}),
+      data: {
+        ...(relation.relationType ? { relationType: relation.relationType } : {}),
+        ...(relation.metadataRelationId ? { metadataRelationId: relation.metadataRelationId } : {}),
+        ...(relation.relationName ? { relationName: relation.relationName } : {}),
+        ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+        ...(relation.relationDetail ? { relationDetail: { ...relation.relationDetail } } : {}),
+      },
     });
     return result;
   }, []);
@@ -1220,6 +1229,17 @@ async function readSchemaBundleFromModuleTableDesign(
   let schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
   document = buildDocumentFromModuleTableDesign(document, schemaBundle, tableDesign);
   schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
+  const backfilled = await backfillMetadataRelationsFromBackend(
+    context,
+    api,
+    resource,
+    schemaBundle,
+    document,
+  );
+  if (backfilled) {
+    schemaBundle = backfilled.schemaBundle;
+    document = backfilled.document;
+  }
   return {
     schemaBundle: await writeSchemaBundleContext(context, resource, schemaBundle),
     document,
@@ -2388,6 +2408,359 @@ export async function readCachedLocodeDatabaseSchemaBundle(
     return moduleResult.schemaBundle;
   }
   return undefined;
+}
+
+function normalizeRelationDetailInput(
+  input: DatabaseMetadataRelationSaveInput,
+): Record<string, string> {
+  const entries: Array<{ parentColumn: string; childColumn: string }> = [];
+  if (Array.isArray(input.referenceColumns)) {
+    for (const item of input.referenceColumns) {
+      const parentColumn = item?.parentColumn?.trim();
+      const childColumn = item?.childColumn?.trim();
+      if (!parentColumn || !childColumn) {
+        continue;
+      }
+      entries.push({ parentColumn, childColumn });
+    }
+  }
+  if (input.relationDetail && isRecord(input.relationDetail)) {
+    for (const [parentColumn, childColumn] of Object.entries(input.relationDetail)) {
+      const parent = parentColumn.trim();
+      const child = typeof childColumn === 'string' ? childColumn.trim() : '';
+      if (parent && child) {
+        entries.push({ parentColumn: parent, childColumn: child });
+      }
+    }
+  }
+
+  if (entries.length === 0) {
+    throw new Error('缺少关联字段映射 referenceColumns');
+  }
+
+  const parentColumns = new Map<string, { parentColumn: string; childKey: string }>();
+  const childColumns = new Map<string, { childColumn: string; parentKey: string }>();
+  const relationDetail: Record<string, string> = {};
+  for (const entry of entries) {
+    const parentKey = entry.parentColumn.toUpperCase();
+    const childKey = entry.childColumn.toUpperCase();
+    const existingParent = parentColumns.get(parentKey);
+    if (existingParent) {
+      if (existingParent.childKey === childKey) {
+        continue;
+      }
+      throw new Error(`父表字段重复：${entry.parentColumn}`);
+    }
+    const existingChild = childColumns.get(childKey);
+    if (existingChild) {
+      throw new Error(`子表字段重复：${entry.childColumn}`);
+    }
+    parentColumns.set(parentKey, { parentColumn: entry.parentColumn, childKey });
+    childColumns.set(childKey, { childColumn: entry.childColumn, parentKey });
+    relationDetail[entry.parentColumn] = entry.childColumn;
+  }
+  return relationDetail;
+}
+
+function findMetadataTableForRelation(
+  tables: MetadataTableSnapshot[],
+  input: { tableId?: string; tableName?: string },
+): MetadataTableSnapshot | undefined {
+  const tableId = input.tableId?.trim();
+  if (tableId) {
+    const byId = findSnapshotTableById(tables, tableId);
+    if (byId) {
+      return byId;
+    }
+  }
+  const tableName = input.tableName?.trim() ?? tableId;
+  return tableName ? findSnapshotTableByName(tables, tableName) : undefined;
+}
+
+function fillMetadataRelationSnapshot(
+  relation: MetadataRelationSnapshot | undefined,
+  input: LocodeDatabaseMetadataRelationSaveInput,
+  parentTable: MetadataTableSnapshot,
+  childTable: MetadataTableSnapshot,
+): MetadataRelationSnapshot {
+  return {
+    relationId:
+      relation?.relationId ??
+      input.relationId ??
+      `${parentTable.id}:${childTable.id}:${input.relationName}`,
+    relationName: relation?.relationName ?? input.relationName,
+    ...((relation?.relationComment ?? input.relationComment)
+      ? { relationComment: relation?.relationComment ?? input.relationComment }
+      : {}),
+    parentTableId: relation?.parentTableId ?? parentTable.id,
+    parentTableName: relation?.parentTableName ?? parentTable.tableName,
+    childTableId: relation?.childTableId ?? childTable.id,
+    childTableName: relation?.childTableName ?? childTable.tableName,
+    relationDetail: { ...(relation?.relationDetail ?? input.relationDetail) },
+  };
+}
+
+function upsertMetadataRelationInSchemaBundle(
+  schemaBundle: DatabaseSchemaBundle,
+  relation: MetadataRelationSnapshot,
+): DatabaseSchemaBundle {
+  const nextBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const relations = nextBundle.metadata.relations ?? [];
+  const nextRelations = relations.filter(
+    (item) =>
+      item.relationId !== relation.relationId &&
+      !(
+        item.parentTableId === relation.parentTableId &&
+        item.childTableId === relation.childTableId &&
+        item.relationName === relation.relationName
+      ),
+  );
+  nextBundle.metadata.relations = [
+    ...nextRelations,
+    { ...relation, relationDetail: { ...relation.relationDetail } },
+  ];
+  return nextBundle;
+}
+
+function upsertMetadataRelationEdge(
+  document: DatabaseERDocument,
+  relation: MetadataRelationSnapshot,
+): DatabaseERDocument {
+  const parentNode = document.nodes.find(
+    (node) =>
+      normalizeTableLookupName(node.data.tableName) ===
+      normalizeTableLookupName(relation.parentTableName ?? ''),
+  );
+  const childNode = document.nodes.find(
+    (node) =>
+      normalizeTableLookupName(node.data.tableName) ===
+      normalizeTableLookupName(relation.childTableName ?? ''),
+  );
+  if (!parentNode || !childNode) {
+    return document;
+  }
+
+  const edgeId = relation.relationId;
+  const edge = {
+    id: edgeId,
+    type: 'relation' as const,
+    source: parentNode.id,
+    target: childNode.id,
+    data: {
+      relationType: '1:N' as const,
+      metadataRelationId: relation.relationId,
+      relationName: relation.relationName,
+      ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+      relationDetail: { ...relation.relationDetail },
+    },
+  };
+  const edges = document.edges.filter((item) => {
+    const sameMetadataRelation =
+      item.data?.metadataRelationId && item.data.metadataRelationId === relation.relationId;
+    const sameNameAndTables =
+      item.source === parentNode.id &&
+      item.target === childNode.id &&
+      item.data?.relationName === relation.relationName;
+    return item.id !== edgeId && !sameMetadataRelation && !sameNameAndTables;
+  });
+  return {
+    ...document,
+    edges: [...edges, edge],
+  };
+}
+
+function normalizeBackendMetadataRelationForBackfill(
+  relation: MetadataRelationSnapshot,
+  parentTable: MetadataTableSnapshot,
+  tableById: Map<string, MetadataTableSnapshot>,
+): MetadataRelationSnapshot | undefined {
+  const relationId = relation.relationId?.trim();
+  const relationName = relation.relationName?.trim();
+  const parentTableId = relation.parentTableId?.trim() || parentTable.id;
+  const childTableId = relation.childTableId?.trim();
+  const relationDetail =
+    relation.relationDetail && Object.keys(relation.relationDetail).length > 0
+      ? { ...relation.relationDetail }
+      : undefined;
+  if (!relationId || !relationName || !childTableId || !relationDetail) {
+    return undefined;
+  }
+  const resolvedParent = tableById.get(parentTableId) ?? parentTable;
+  const resolvedChild = tableById.get(childTableId);
+  if (!resolvedChild) {
+    return undefined;
+  }
+  return {
+    relationId,
+    relationName,
+    ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+    parentTableId: resolvedParent.id,
+    parentTableName: relation.parentTableName ?? resolvedParent.tableName,
+    childTableId: resolvedChild.id,
+    childTableName: relation.childTableName ?? resolvedChild.tableName,
+    relationDetail,
+  };
+}
+
+async function readBackendMetadataRelationsForBackfill(
+  api: LocodeDatabaseResourceApi,
+  tables: MetadataTableSnapshot[],
+): Promise<MetadataRelationSnapshot[]> {
+  if (!api.listMetadataRelations || tables.length === 0) {
+    return [];
+  }
+  const tableById = new Map(tables.map((table) => [table.id, table]));
+  const relationByKey = new Map<string, MetadataRelationSnapshot>();
+  for (const table of tables) {
+    const relations = await api.listMetadataRelations({ tableId: table.id });
+    for (const relation of relations) {
+      const normalized = normalizeBackendMetadataRelationForBackfill(relation, table, tableById);
+      if (!normalized) {
+        continue;
+      }
+      relationByKey.set(normalized.relationId, normalized);
+    }
+  }
+  return Array.from(relationByKey.values());
+}
+
+async function backfillMetadataRelationsFromBackend(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+  document: DatabaseERDocument,
+): Promise<{ schemaBundle: DatabaseSchemaBundle; document: DatabaseERDocument } | undefined> {
+  if (
+    !api.listMetadataRelations ||
+    !api.writeResourceTableDesign ||
+    schemaBundle.metadata.tables.length === 0 ||
+    (schemaBundle.metadata.relations?.length ?? 0) > 0
+  ) {
+    return undefined;
+  }
+
+  let relations: MetadataRelationSnapshot[];
+  try {
+    relations = await readBackendMetadataRelationsForBackfill(api, schemaBundle.metadata.tables);
+  } catch {
+    return undefined;
+  }
+  if (relations.length === 0) {
+    return undefined;
+  }
+
+  let nextSchemaBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  let nextDocument = document;
+  for (const relation of relations) {
+    nextSchemaBundle = upsertMetadataRelationInSchemaBundle(nextSchemaBundle, relation);
+    nextDocument = upsertMetadataRelationEdge(nextDocument, relation);
+  }
+  const persistedBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    nextSchemaBundle,
+    { document: nextDocument },
+  );
+  cacheSchemaBundle(resource, persistedBundle);
+  return {
+    schemaBundle: persistedBundle,
+    document: nextDocument,
+  };
+}
+
+export interface SaveLocodeDatabaseMetadataRelationResult {
+  relation: MetadataRelationSnapshot;
+  schemaBundle: DatabaseSchemaBundle;
+}
+
+export async function saveLocodeDatabaseMetadataRelation(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseMetadataRelationSaveInput,
+): Promise<SaveLocodeDatabaseMetadataRelationResult> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    throw new Error('缺少数据库资源');
+  }
+  const relationName = input.relationName?.trim();
+  if (!relationName) {
+    throw new Error('缺少关联关系名称');
+  }
+  const relationDetail = normalizeRelationDetailInput(input);
+  const applicationId = requireApplicationId(context);
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const baseSchemaBundle = cachedSchemaBundle ?? moduleResult?.schemaBundle;
+  if (!baseSchemaBundle) {
+    throw new Error('请先打开数据库资源后再保存元数据关联关系');
+  }
+
+  const parentTable = findMetadataTableForRelation(baseSchemaBundle.metadata.tables, {
+    ...(input.parentTableId ? { tableId: input.parentTableId } : {}),
+    ...(input.parentTableName ? { tableName: input.parentTableName } : {}),
+  });
+  const childTable = findMetadataTableForRelation(baseSchemaBundle.metadata.tables, {
+    ...(input.childTableId ? { tableId: input.childTableId } : {}),
+    ...(input.childTableName ? { tableName: input.childTableName } : {}),
+  });
+  if (!parentTable || !childTable) {
+    throw new Error('请先发布或同步到元数据后再建立关联关系');
+  }
+  if (!api.listMetadataRelations) {
+    throw new Error('当前环境不支持元数据关联关系保存');
+  }
+
+  const existingRelations = await api.listMetadataRelations({ tableId: parentTable.id });
+  const relationId = input.relationId?.trim();
+  const existingRelation = relationId
+    ? existingRelations.find((relation) => relation.relationId === relationId)
+    : existingRelations.find(
+        (relation) =>
+          relation.relationName === relationName && relation.childTableId === childTable.id,
+      );
+  const relationIdForSave = relationId ?? existingRelation?.relationId;
+  const saveInput: LocodeDatabaseMetadataRelationSaveInput = {
+    ...(relationIdForSave ? { relationId: relationIdForSave } : {}),
+    parentTableId: parentTable.id,
+    childTableId: childTable.id,
+    relationName,
+    relationDetail,
+    ...(input.relationComment?.trim() ? { relationComment: input.relationComment.trim() } : {}),
+  };
+  if (saveInput.relationId && !api.updateMetadataRelation) {
+    throw new Error('当前环境不支持元数据关联关系更新');
+  }
+  if (!saveInput.relationId && !api.createMetadataRelation) {
+    throw new Error('当前环境不支持元数据关联关系创建');
+  }
+  const savedRelation = saveInput.relationId
+    ? await api.updateMetadataRelation!(saveInput)
+    : await api.createMetadataRelation!(saveInput);
+  const relation = fillMetadataRelationSnapshot(savedRelation, saveInput, parentTable, childTable);
+  const nextSchemaBundle = upsertMetadataRelationInSchemaBundle(baseSchemaBundle, relation);
+  const baseDocument =
+    moduleResult?.document ??
+    buildResourceDocumentFromSchemaBundle(applicationId, resource, nextSchemaBundle);
+  const document = upsertMetadataRelationEdge(
+    buildResourceDocumentFromSchemaBundle(applicationId, resource, nextSchemaBundle, baseDocument),
+    relation,
+  );
+  const persistedBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    nextSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedBundle);
+  return {
+    relation,
+    schemaBundle: persistedBundle,
+  };
 }
 
 export async function persistLocodeDatabaseResourceTableDesign(

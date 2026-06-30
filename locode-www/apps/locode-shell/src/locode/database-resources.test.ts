@@ -51,6 +51,9 @@ type ModuleTableDesignTableForTest = Record<string, unknown> & {
   };
 };
 type ModuleTableDesignBodyForTest = Record<string, unknown> & {
+  graph?: {
+    relations?: Array<Record<string, unknown>>;
+  };
   tables: ModuleTableDesignTableForTest[];
 };
 
@@ -2262,6 +2265,31 @@ describe('database resources adapters', () => {
               },
             ],
           },
+          {
+            id: 'meta-orders',
+            tableName: 'orders',
+            tableLabelName: '订单表',
+            position: { x: 360, y: 20 },
+            columns: [
+              {
+                name: 'user_code',
+                type: 'VARCHAR',
+                label: '用户编码',
+              },
+            ],
+          },
+        ],
+        relations: [
+          {
+            relationId: 'meta-rel-users-orders',
+            relationName: 'users_orders',
+            relationComment: '用户订单',
+            parentTableId: 'meta-users',
+            parentTableName: 'users',
+            childTableId: 'meta-orders',
+            childTableName: 'orders',
+            relationDetail: { user_code: 'user_code' },
+          },
         ],
       },
       physical: {
@@ -2350,6 +2378,20 @@ describe('database resources adapters', () => {
     expect(usersTable).not.toHaveProperty('physicalTableId');
     expect(usersTable).not.toHaveProperty('columnsSource');
     expect(usersTable).not.toHaveProperty('columns');
+    expect(context.relations).toEqual([
+      {
+        relationId: 'meta-rel-users-orders',
+        relationName: 'users_orders',
+        relationComment: '用户订单',
+        parentTableId: 'meta-users',
+        parentTableName: 'users',
+        childTableId: 'meta-orders',
+        childTableName: 'orders',
+        relationDetail: { user_code: 'user_code' },
+      },
+    ]);
+    expect(context).not.toHaveProperty('edges');
+    expect(context).not.toHaveProperty('graph');
     expect(usersTableContext).toEqual(
       expect.objectContaining({
         type: 'database-er-ai-table-context',
@@ -2624,7 +2666,13 @@ describe('database resources adapters', () => {
           type: 'relation' as const,
           source: 'node-users',
           target: 'node-orders',
-          data: { relationType: '1:N' as const },
+          data: {
+            relationType: '1:N' as const,
+            metadataRelationId: 'meta-rel-users-orders',
+            relationName: 'users_orders',
+            relationComment: '用户订单',
+            relationDetail: { id: 'user_id' },
+          },
         },
       ],
       groups: [{ id: 'group-core', name: '核心表', order: 1 }],
@@ -2667,9 +2715,14 @@ describe('database resources adapters', () => {
           ],
           relations: [
             expect.objectContaining({
+              id: 'relation-users-orders',
               source: 'table:USERS',
               target: 'table:ORDERS',
               relationType: '1:N',
+              metadataRelationId: 'meta-rel-users-orders',
+              relationName: 'users_orders',
+              relationComment: '用户订单',
+              relationDetail: { id: 'user_id' },
             }),
           ],
           groups: [{ id: 'group-core', name: '核心表', order: 1 }],

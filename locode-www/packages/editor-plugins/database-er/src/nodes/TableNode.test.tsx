@@ -228,6 +228,50 @@ describe('TableNode', () => {
     expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
   });
 
+  it('highlights relation nodes and mapped columns using normalized field names', () => {
+    renderTableNode({
+      id: 'table-shelf',
+      selected: false,
+      data: {
+        tableName: 'OIL_SHELF',
+        columns: [
+          {
+            name: 'warehouse_id',
+            propertyName: 'warehouseId',
+            displayName: 'warehouseId',
+            type: 'BIGINT',
+            label: '所属仓库',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+          {
+            name: 'shelf_code',
+            propertyName: 'shelfCode',
+            displayName: 'shelfCode',
+            type: 'VARCHAR(50)',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+        isRelationHighlighted: true,
+        relationHighlightedColumnNames: ['warehouse_id'],
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.getByLabelText('OIL_SHELF')).toHaveClass(
+      'er-table-node--relation-highlighted',
+    );
+    expect(screen.getByText('warehouseId').closest('.er-table-node__row')).toHaveClass(
+      'er-table-node__row--relation-highlighted',
+    );
+    expect(screen.getByText('shelfCode').closest('.er-table-node__row')).not.toHaveClass(
+      'er-table-node__row--relation-highlighted',
+    );
+  });
+
   it('renders the metadata sync action for physical-only tables', () => {
     const onSyncMetadata = vi.fn();
     renderTableNode({

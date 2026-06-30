@@ -87,6 +87,10 @@ export interface TableNode extends Node<TableNodeData> {
 
 export interface RelationEdgeData extends Record<string, unknown> {
   relationType?: RelationType;
+  metadataRelationId?: string;
+  relationName?: string;
+  relationComment?: string;
+  relationDetail?: Record<string, string>;
 }
 
 export interface RelationEdge extends Edge<RelationEdgeData, 'relation'> {
@@ -269,6 +273,18 @@ export interface MetadataDatabaseSnapshot {
   name: string;
   databaseType?: DatabaseType;
   tables: MetadataTableSnapshot[];
+  relations?: MetadataRelationSnapshot[];
+}
+
+export interface MetadataRelationSnapshot {
+  relationId: string;
+  relationName: string;
+  parentTableId: string;
+  parentTableName?: string;
+  childTableId: string;
+  childTableName?: string;
+  relationDetail: Record<string, string>;
+  relationComment?: string;
 }
 
 export interface PhysicalDatabaseSnapshot {
@@ -360,6 +376,8 @@ export interface DatabaseERDisplayDocument extends Omit<DatabaseERDocument, 'nod
 
 export interface InteractiveTableNodeData extends DisplayTableNodeData {
   highlightedColumnName?: string | null;
+  relationHighlightedColumnNames?: string[];
+  isRelationHighlighted?: boolean;
   isInteractionLocked?: boolean;
   onHoverColumn?: (columnName: string | null) => void;
   onEditTable?: () => void;
@@ -562,6 +580,21 @@ export interface DatabaseDraftTableCreateInput extends DatabaseSchemaBundleReadI
 export interface DatabaseDraftTableColumnsSaveInput extends DatabaseSchemaBundleReadInput {
   tableName: string;
   columns: ColumnDef[];
+}
+
+export interface DatabaseMetadataRelationSaveInput extends DatabaseSchemaBundleReadInput {
+  relationId?: string;
+  relationName: string;
+  parentTableName?: string;
+  parentTableId?: string;
+  childTableName?: string;
+  childTableId?: string;
+  referenceColumns?: Array<{
+    parentColumn: string;
+    childColumn: string;
+  }>;
+  relationDetail?: Record<string, string>;
+  relationComment?: string;
 }
 
 export type DatabaseDiffScanStatus = 'success' | 'error';

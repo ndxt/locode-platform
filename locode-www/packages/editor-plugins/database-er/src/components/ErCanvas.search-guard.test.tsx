@@ -144,6 +144,59 @@ function createManyTablesDocument(tableCount: number): DatabaseERDocument {
   };
 }
 
+function createRelationHighlightDocument(): DatabaseERDocument {
+  const document = createDocument();
+  return {
+    ...document,
+    nodes: document.nodes.map((node) => {
+      if (node.id === 'table-blank-cert') {
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            columns: [
+              { name: 'ID', type: 'NUMBER' },
+              { name: 'CERT_CODE', displayName: 'certCode', type: 'VARCHAR2' },
+            ],
+          },
+        };
+      }
+      if (node.id === 'table-blank-application') {
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            columns: [
+              {
+                name: 'blank_cert_id',
+                displayName: 'blankCertId',
+                propertyName: 'blankCertId',
+                type: 'NUMBER',
+              },
+              { name: 'APPLY_ID', type: 'NUMBER' },
+            ],
+          },
+        };
+      }
+      return node;
+    }),
+    edges: [
+      {
+        id: 'edge-blank-cert-application',
+        type: 'relation',
+        source: 'table-blank-cert',
+        target: 'table-blank-application',
+        data: {
+          relationName: 'fk_blank_application_cert',
+          relationDetail: {
+            ID: 'blank_cert_id',
+          },
+        },
+      },
+    ],
+  };
+}
+
 function createLocodeResourceDocument(document: DatabaseERDocument = createDocument()) {
   return {
     ...document,
@@ -389,6 +442,114 @@ describe('ER canvas search guard', () => {
     }
   });
 
+  it('emphasizes a clicked relation edge and highlights mapped fields on both tables', async () => {
+    const document = createRelationHighlightDocument();
+    renderCanvas({ document });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.edges as unknown[]).toHaveLength(1);
+    });
+
+    const edge = (reactFlowMockState.props?.edges as Array<{ id: string; data?: unknown }>)[0];
+    const stopPropagation = vi.fn();
+    act(() => {
+      (
+        reactFlowMockState.props?.onEdgeClick as (
+          event: { stopPropagation: () => void },
+          edge: unknown,
+        ) => void
+      )?.({ stopPropagation }, edge);
+    });
+
+    await waitFor(() => {
+      const edges = reactFlowMockState.props?.edges as Array<{
+        id: string;
+        data?: { isEmphasized?: boolean };
+      }>;
+      expect(edges[0]?.data?.isEmphasized).toBe(true);
+    });
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+
+    const nodes = reactFlowMockState.props?.nodes as Array<{
+      id: string;
+      data: {
+        isRelationHighlighted?: boolean;
+        relationHighlightedColumnNames?: string[];
+      };
+    }>;
+    expect(nodes.find((node) => node.id === 'table-blank-cert')?.data).toMatchObject({
+      isRelationHighlighted: true,
+      relationHighlightedColumnNames: ['ID'],
+    });
+    expect(nodes.find((node) => node.id === 'table-blank-application')?.data).toMatchObject({
+      isRelationHighlighted: true,
+      relationHighlightedColumnNames: ['blank_cert_id'],
+    });
+
+    act(() => {
+      (reactFlowMockState.props?.onPaneClick as () => void)?.();
+    });
+
+    await waitFor(() => {
+      const edges = reactFlowMockState.props?.edges as Array<{
+        id: string;
+        data?: { isEmphasized?: boolean };
+      }>;
+      expect(edges[0]?.data?.isEmphasized).toBe(false);
+    });
+  });
+
+  it('emphasizes incident relation edges and mapped fields when selecting a table node', async () => {
+    const document = createRelationHighlightDocument();
+    renderCanvas({ document });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
+    });
+
+    const warehouseNode = (reactFlowMockState.props?.nodes as Array<{ id: string }>).find(
+      (node) => node.id === 'table-blank-cert',
+    );
+    expect(warehouseNode).toBeDefined();
+
+    act(() => {
+      (
+        reactFlowMockState.props?.onNodeClick as (
+          event: { target: EventTarget | null },
+          node: unknown,
+        ) => void
+      )?.({ target: document.body }, warehouseNode);
+    });
+
+    await waitFor(() => {
+      const edges = reactFlowMockState.props?.edges as Array<{
+        id: string;
+        data?: { isEmphasized?: boolean };
+      }>;
+      expect(edges[0]?.data?.isEmphasized).toBe(true);
+    });
+
+    const nodes = reactFlowMockState.props?.nodes as Array<{
+      id: string;
+      selected?: boolean;
+      data: {
+        isRelationHighlighted?: boolean;
+        relationHighlightedColumnNames?: string[];
+      };
+    }>;
+    expect(nodes.find((node) => node.id === 'table-blank-cert')).toMatchObject({
+      selected: true,
+      data: {
+        isRelationHighlighted: true,
+        relationHighlightedColumnNames: ['ID'],
+      },
+    });
+    expect(nodes.find((node) => node.id === 'table-blank-application')?.data).toMatchObject({
+      isRelationHighlighted: true,
+      relationHighlightedColumnNames: ['blank_cert_id'],
+    });
+  });
+
   it('does not reopen a Locode resource when sidebar already seeded document and compare result', async () => {
     const document = createLocodeResourceDocument();
     seedLocodeResourceStore(document);
@@ -517,6 +678,95 @@ describe('ER canvas search guard', () => {
       const tableNode = nodes.find((node) => node.data.tableName === 'BLANK_CERT');
       expect(tableNode?.data.schemaStatus).toBe('synced');
       expect(tableNode?.data.displayStatus).toBe('synced');
+    });
+  });
+
+  it('applies relation layout and persists positions when external relation refresh adds edges', async () => {
+    const initialDocument = createLocodeResourceDocument({
+      ...createManyTablesDocument(3),
+      edges: [],
+    });
+    seedLocodeResourceStore(initialDocument);
+    const refreshedDocument = {
+      ...initialDocument,
+      edges: [
+        {
+          id: 'rel-table-1-table-2',
+          type: 'relation' as const,
+          source: 'table-1',
+          target: 'table-2',
+          data: {
+            relationName: 'fk_table_2_table_1',
+            relationDetail: { COL_1: 'COL_1' },
+          },
+        },
+      ],
+    };
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: {
+              serviceId: 'resource-1',
+              serviceName: refreshedDocument.name,
+            },
+            fileId: 'db-search-guard-file',
+            document: refreshedDocument,
+          };
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+
+    const { markDirty, replaceDocument, rerender, saveCallbacks } = renderCanvas({
+      document: initialDocument,
+      content: initialDocument,
+      commands,
+    });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(3);
+    });
+
+    rerender(
+      <ERCanvasRenderer
+        context={createContext(initialDocument, {
+          commands,
+          content: { ...initialDocument, templateVersion: 'relation-refresh' },
+          markDirty,
+          replaceDocument,
+          saveCallbacks,
+        })}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith(
+        'locode.database.persistProjectionPositions',
+        expect.objectContaining({ fileId: 'db-search-guard-file' }),
+      );
+    });
+
+    const nodes = reactFlowMockState.props?.nodes as Array<{
+      id: string;
+      position: { x: number; y: number };
+    }>;
+    expect(nodes.find((node) => node.id === 'table-1')!.position.x).toBeLessThan(
+      nodes.find((node) => node.id === 'table-2')!.position.x,
+    );
+
+    const persistCall = commands.execute.mock.calls.find(
+      ([command]) => command === 'locode.database.persistProjectionPositions',
+    );
+    expect(persistCall?.[1]).toMatchObject({
+      fileId: 'db-search-guard-file',
+      positions: expect.arrayContaining([
+        expect.objectContaining({ tableName: 'TABLE_1', source: 'metadata' }),
+        expect.objectContaining({ tableName: 'TABLE_2', source: 'metadata' }),
+      ]),
     });
   });
 

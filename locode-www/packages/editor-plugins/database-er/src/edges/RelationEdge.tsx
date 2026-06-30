@@ -26,6 +26,8 @@ interface RelationLabels {
 
 const EDGE_LABEL_OFFSET = 24;
 const EDGE_LABEL_CROSS_OFFSET = 12;
+export const RELATION_EDGE_MOTION_PATH_LENGTH = 1;
+export const RELATION_EDGE_RUNNER_DASH_ARRAY = '0.06 0.94';
 
 export function resolveRelationMarkers(relationType: RelationType): RelationMarkers {
   switch (relationType) {
@@ -48,6 +50,13 @@ export function getRelationEndpointLabels(relationType: RelationType): RelationL
     source: markers.start === 'many' ? 'N' : '1',
     target: markers.end === 'many' ? 'N' : '1',
   };
+}
+
+export function isRelationEdgeEmphasized(
+  selected?: boolean,
+  data?: RelationEdgeType['data'] & { isEmphasized?: boolean },
+) {
+  return Boolean(selected || data?.isEmphasized);
 }
 
 function getEndpointLabelPosition(
@@ -136,11 +145,11 @@ export function RelationEdge({
   const computedStyle = getComputedStyle(document.documentElement);
   const defaultStroke = computedStyle.getPropertyValue('--er-edge-color').trim() || '#5f8fbe';
   const selectedStroke = computedStyle.getPropertyValue('--er-edge-color-selected').trim() || '#79b8ff';
-  const emphasized = Boolean(data?.isEmphasized);
+  const emphasized = isRelationEdgeEmphasized(selected, data);
   const dimmed = Boolean(data?.isDimmed);
   const strokeColor = selected || emphasized ? selectedStroke : defaultStroke;
-  const strokeWidth = selected || emphasized ? 1.9 : 1.15;
-  const opacity = emphasized ? 0 : dimmed ? 0.32 : selected ? 0.98 : 0.88;
+  const strokeWidth = selected || emphasized ? 1.85 : 1.15;
+  const opacity = emphasized ? 0.98 : dimmed ? 0.26 : selected ? 0.98 : 0.88;
 
   return (
     <>
@@ -160,17 +169,28 @@ export function RelationEdge({
         }}
       />
       {emphasized ? (
-        <path
-          d={edgePath}
-          className="er-relation-edge__pulse"
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth={2.25}
-          strokeDasharray="10 10"
-          opacity={0.96}
-          markerStart={`url(#marker-${markers.start}-${id})`}
-          markerEnd={`url(#marker-${markers.end}-${id})`}
-        />
+        <>
+          <path
+            d={edgePath}
+            className="er-relation-edge__track"
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={4.8}
+            opacity={0.18}
+          />
+          <path
+            d={edgePath}
+            className="er-relation-edge__runner"
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={3.1}
+            pathLength={RELATION_EDGE_MOTION_PATH_LENGTH}
+            strokeDasharray={RELATION_EDGE_RUNNER_DASH_ARRAY}
+            opacity={0.96}
+            markerStart={`url(#marker-${markers.start}-${id})`}
+            markerEnd={`url(#marker-${markers.end}-${id})`}
+          />
+        </>
       ) : null}
       <EdgeLabelRenderer>
         <div

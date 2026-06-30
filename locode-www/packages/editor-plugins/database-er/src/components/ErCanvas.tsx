@@ -60,6 +60,10 @@ import {
 } from '../document';
 import { TableNode } from '../nodes/TableNode';
 import { TableManager } from '../panels/TableManager';
+import {
+  buildRelationNodeHighlightStateForEdges,
+  getRelationSignature,
+} from '../relation-highlight';
 import { isMockDatabaseDocument, rehydrateMockDatabaseDocument } from '../mock-data';
 import { useDatabaseErStore } from '../store';
 import type {
@@ -497,6 +501,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [selectedTableDataReloadKey, setSelectedTableDataReloadKey] = useState(0);
   const [selectedTableDataActive, setSelectedTableDataActive] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
+  const [selectedRelationEdgeId, setSelectedRelationEdgeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(
     null,
@@ -515,6 +520,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [newDraftTableForm, setNewDraftTableForm] = useState(createDefaultNewDraftTableForm);
   const [newDraftTableSubmitError, setNewDraftTableSubmitError] = useState<string | undefined>();
   const [isCreatingDraftTable, setIsCreatingDraftTable] = useState(false);
+  const [pendingRelationAutoLayoutSignature, setPendingRelationAutoLayoutSignature] = useState<
+    string | null
+  >(null);
   const isCanvasInteracting = isNodeDragging || isViewportPanning;
   const feedbackAccess = useMemo(
     () =>
@@ -785,7 +793,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     });
 
     if (missingNodes.length > 0) {
-      const layoutResult = buildErAutoLayout(filteredVisibleGraph.nodes, { viewportSize });
+      const layoutResult = buildErAutoLayout(filteredVisibleGraph.nodes, {
+        edges: filteredVisibleGraph.edges,
+        viewportSize,
+      });
       filteredVisibleGraph.nodes.forEach((node) => {
         if (!renderPositions.has(node.id)) {
           const position = layoutResult.positions.get(node.id);
@@ -831,7 +842,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => new Set(visibleGraph.nodes.map((node) => node.id)),
     [visibleGraph.nodes],
   );
-  const emphasizedEdgeIds = useMemo(
+  const hoverEmphasizedEdgeIds = useMemo(
     () =>
       buildErEmphasizedEdgeIds({
         edges: visibleGraph.edges,
@@ -841,7 +852,41 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }),
     [hoveredColumn, hoveredEdgeId, isCanvasInteracting, visibleGraph.edges],
   );
+  const selectedRelationEdge = useMemo(
+    () =>
+      selectedRelationEdgeId
+        ? (visibleGraph.edges.find((edge) => edge.id === selectedRelationEdgeId) ?? null)
+        : null,
+    [selectedRelationEdgeId, visibleGraph.edges],
+  );
+  const selectedNodeRelationEdges = useMemo(
+    () =>
+      selectedNodeId
+        ? visibleGraph.edges.filter(
+            (edge) => edge.source === selectedNodeId || edge.target === selectedNodeId,
+          )
+        : [],
+    [selectedNodeId, visibleGraph.edges],
+  );
+  const relationFocusEdges = useMemo(
+    () => (selectedRelationEdge ? [selectedRelationEdge] : selectedNodeRelationEdges),
+    [selectedNodeRelationEdges, selectedRelationEdge],
+  );
+  const emphasizedEdgeIds = useMemo(() => {
+    if (relationFocusEdges.length === 0) {
+      return hoverEmphasizedEdgeIds;
+    }
+    const nextEdgeIds = new Set(hoverEmphasizedEdgeIds);
+    relationFocusEdges.forEach((edge) => {
+      nextEdgeIds.add(edge.id);
+    });
+    return nextEdgeIds;
+  }, [hoverEmphasizedEdgeIds, relationFocusEdges]);
   const hasHoverFocus = emphasizedEdgeIds.size > 0;
+  const relationNodeHighlightState = useMemo(
+    () => buildRelationNodeHighlightStateForEdges(relationFocusEdges),
+    [relationFocusEdges],
+  );
   const selectedGroupName = useMemo(
     () =>
       selectedGroupId === ALL_DATABASE_GROUP_ID
@@ -913,6 +958,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [selectedNodeId, visibleNodeIds]);
 
   useEffect(() => {
+    if (
+      selectedRelationEdgeId &&
+      !visibleGraph.edges.some((edge) => edge.id === selectedRelationEdgeId)
+    ) {
+      setSelectedRelationEdgeId(null);
+    }
+  }, [selectedRelationEdgeId, visibleGraph.edges]);
+
+  useEffect(() => {
     if (isTableSearchActive) {
       setPendingConnection(null);
     }
@@ -979,6 +1033,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
     const request = (async (): Promise<ResourceHydrationResult> => {
       try {
+        const previousRelationSignature = getRelationSignature(latestDocumentRef.current.edges);
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           fileId,
           openTab: false,
@@ -996,6 +1051,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         setDocument(result.fileId, nextDocument);
         setActiveDatabaseId(result.fileId);
         setFocusedCompareTable(result.fileId, undefined);
+        const nextRelationSignature = getRelationSignature(nextDocument.edges);
+        if (
+          force &&
+          nextDocument.edges.length > 0 &&
+          nextRelationSignature !== previousRelationSignature
+        ) {
+          setPendingRelationAutoLayoutSignature(nextRelationSignature);
+        }
 
         if (result.schemaBundle) {
           const nextCompareResult = compareDatabaseSchemas(
@@ -1649,6 +1712,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           ...(isLocodeResourceFile ? { onSyncMetadata: handleSyncMetadataTable } : {}),
           publishingTableName,
           syncingTableName,
+          relationHighlightedNodeIds: relationNodeHighlightState.highlightedNodeIds,
+          relationHighlightedColumnNamesByNodeId:
+            relationNodeHighlightState.columnHighlightsByNodeId,
         },
       ),
     [
@@ -1662,6 +1728,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       isCanvasInteracting,
       isLocodeResourceFile,
       publishingTableName,
+      relationNodeHighlightState,
       selectedNodeId,
       syncingTableName,
       visibleGraph.nodes,
@@ -1793,6 +1860,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
 
       const layoutResult = buildErAutoLayout(filteredVisibleGraph.nodes, {
+        edges: filteredVisibleGraph.edges,
         measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
         viewportSize,
         hasBottomDrawer: Boolean(options.hasBottomDrawer),
@@ -2517,20 +2585,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [document, replaceDocument],
   );
 
-  const handleAutoLayout = useCallback(() => {
-    if (isTableSearchActive) {
-      applyTemporarySearchLayout({
-        duration: 220,
-        hasBottomDrawer: Boolean(selectedNodeId),
-      });
-      return;
+  const applyVisibleAutoLayout = useCallback((options?: { duration?: number }) => {
+    if (visibleGraph.nodes.length === 0) {
+      return false;
     }
 
-    if (visibleGraph.nodes.length === 0) {
-      return;
-    }
+    const duration = options?.duration ?? 220;
 
     const layoutResult = buildErAutoLayout(visibleGraph.nodes, {
+      edges: visibleGraph.edges,
       measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
       viewportSize,
       hasBottomDrawer: Boolean(selectedNodeId),
@@ -2574,7 +2637,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       });
 
       if (nextViewport) {
-        void reactFlowInstance.current?.setViewport(nextViewport, { duration: 220 });
+        void reactFlowInstance.current?.setViewport(nextViewport, { duration });
         setViewportImmediately(nextViewport);
         return;
       }
@@ -2582,21 +2645,55 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       void reactFlowInstance.current?.fitView({
         nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
         padding: selectedNodeId ? 0.28 : 0.2,
-        duration: 220,
+        duration,
         maxZoom: FIT_VIEW_MAX_ZOOM,
       });
     });
+    return true;
   }, [
-    applyTemporarySearchLayout,
     commitCanvasNodePositions,
     document,
     isLocodeResourceFile,
-    isTableSearchActive,
     replaceDocument,
     selectedNodeId,
     setViewportImmediately,
+    visibleGraph.edges,
     visibleGraph.nodes,
     viewportSize,
+  ]);
+
+  const handleAutoLayout = useCallback(() => {
+    if (isTableSearchActive) {
+      applyTemporarySearchLayout({
+        duration: 220,
+        hasBottomDrawer: Boolean(selectedNodeId),
+      });
+      return;
+    }
+
+    applyVisibleAutoLayout({ duration: 220 });
+  }, [
+    applyVisibleAutoLayout,
+    applyTemporarySearchLayout,
+    isTableSearchActive,
+    selectedNodeId,
+  ]);
+
+  useEffect(() => {
+    if (!pendingRelationAutoLayoutSignature || isTableSearchActive) {
+      return;
+    }
+    if (getRelationSignature(visibleGraph.edges) !== pendingRelationAutoLayoutSignature) {
+      return;
+    }
+
+    setPendingRelationAutoLayoutSignature(null);
+    applyVisibleAutoLayout({ duration: 220 });
+  }, [
+    applyVisibleAutoLayout,
+    isTableSearchActive,
+    pendingRelationAutoLayoutSignature,
+    visibleGraph.edges,
   ]);
 
   const railActions = useMemo(
@@ -2968,10 +3065,17 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           if (shouldIgnoreNodeSelection(event.target)) {
             return;
           }
+          setSelectedRelationEdgeId(null);
           setSelectedNodeId(node.id);
         }}
         onPaneClick={() => {
           setSelectedNodeId(null);
+          setSelectedRelationEdgeId(null);
+        }}
+        onEdgeClick={(event, edge) => {
+          event.stopPropagation();
+          setSelectedNodeId(null);
+          setSelectedRelationEdgeId((current) => (current === edge.id ? null : edge.id));
         }}
         onEdgeMouseEnter={(_, edge) => {
           if (!isCanvasInteractingRef.current) {

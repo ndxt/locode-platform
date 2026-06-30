@@ -22,6 +22,7 @@ import {
   type DraftTableSnapshot,
   type MetadataColumnSnapshot,
   type MetadataDatabaseSnapshot,
+  type MetadataRelationSnapshot,
   type MetadataTableSnapshot,
   type PhysicalColumnSnapshot,
   type PhysicalDatabaseSnapshot,
@@ -96,6 +97,10 @@ export interface LocodeDatabaseModuleTableDesignRelation {
   sourceHandle?: string;
   targetHandle?: string;
   relationType?: RelationType;
+  metadataRelationId?: string;
+  relationName?: string;
+  relationComment?: string;
+  relationDetail?: Record<string, string>;
 }
 
 export interface LocodeDatabaseModuleTableDesignGraph {
@@ -193,6 +198,17 @@ export interface LocodeDatabaseAiTableIndexContext {
   tableContextFileName?: string;
 }
 
+export interface LocodeDatabaseAiRelationContext {
+  relationId: string;
+  relationName: string;
+  parentTableId: string;
+  parentTableName?: string;
+  childTableId: string;
+  childTableName?: string;
+  relationDetail: Record<string, string>;
+  relationComment?: string;
+}
+
 export interface LocodeDatabaseAiTableContextContent {
   type: typeof LOCODE_DATABASE_AI_TABLE_CONTEXT_TYPE;
   version: typeof LOCODE_DATABASE_AI_CONTEXT_VERSION;
@@ -227,6 +243,7 @@ export interface LocodeDatabaseAiContextContent {
   scannedAt: string;
   databaseType?: PhysicalDatabaseSnapshot['databaseType'];
   tables: LocodeDatabaseAiTableIndexContext[];
+  relations?: LocodeDatabaseAiRelationContext[];
 }
 
 export interface LocodeDatabaseAiTableContextReference {
@@ -258,6 +275,16 @@ function cloneMetadataTableOptionList(
 
 function cloneStringRecord(record: Record<string, string>): Record<string, string> {
   return { ...record };
+}
+
+function normalizeStringRecord(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const entries = Object.entries(value)
+    .map(([key, item]) => [key.trim(), typeof item === 'string' ? item.trim() : ''] as const)
+    .filter(([key, item]) => key.length > 0 && item.length > 0);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema {
@@ -875,6 +902,35 @@ function normalizeMetadataTableDetail(
   };
 }
 
+function normalizeMetadataRelation(value: unknown): MetadataRelationSnapshot | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const relationId = pickString(value, ['relationId', 'id']);
+  const relationName = pickString(value, ['relationName', 'name']);
+  const parentTableId = pickString(value, ['parentTableId']);
+  const childTableId = pickString(value, ['childTableId']);
+  const relationDetail = normalizeStringRecord(value.relationDetail);
+  if (!relationId || !relationName || !parentTableId || !childTableId || !relationDetail) {
+    return undefined;
+  }
+  const parentTableName = pickString(value, ['parentTableName', 'parentTable', 'parentName']);
+  const childTableName = pickString(value, ['childTableName', 'childTable', 'childName']);
+  const relationComment = pickString(value, ['relationComment', 'comment']);
+
+  return {
+    relationId,
+    relationName,
+    ...(relationComment ? { relationComment } : {}),
+    parentTableId,
+    ...(parentTableName ? { parentTableName } : {}),
+    childTableId,
+    ...(childTableName ? { childTableName } : {}),
+    relationDetail,
+  };
+}
+
 function mapMetadataColumnTypeToContextKind(type: string | undefined): ContextValueSchemaKind {
   const normalized = type?.trim().toLowerCase() ?? '';
   if (
@@ -1243,6 +1299,15 @@ export interface SaveLocodeDatabaseDraftTableColumnsInput {
   columns: ColumnDef[];
 }
 
+export interface LocodeDatabaseMetadataRelationSaveInput {
+  relationId?: string;
+  parentTableId: string;
+  childTableId: string;
+  relationName: string;
+  relationDetail: Record<string, string>;
+  relationComment?: string;
+}
+
 export interface CreateLocodeDatabaseDraftTableInput {
   databaseId: string;
   tableName: string;
@@ -1297,6 +1362,13 @@ export interface LocodeDatabaseResourceApi {
   saveDraftTableColumns?: (
     input: SaveLocodeDatabaseDraftTableColumnsInput,
   ) => Promise<DraftTableSnapshot | undefined>;
+  listMetadataRelations?: (input: { tableId: string }) => Promise<MetadataRelationSnapshot[]>;
+  createMetadataRelation?: (
+    input: LocodeDatabaseMetadataRelationSaveInput,
+  ) => Promise<MetadataRelationSnapshot | undefined>;
+  updateMetadataRelation?: (
+    input: LocodeDatabaseMetadataRelationSaveInput,
+  ) => Promise<MetadataRelationSnapshot | undefined>;
   previewPublishTableSql?: (input: PublishLocodeDatabaseTableInput) => Promise<string[]>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readSingleTableSchema: (
@@ -1477,6 +1549,10 @@ function createModuleTableDesignRelations<TTable extends { id: string; tableName
       const relationType = isTableDesignRelationType(edge.data?.relationType)
         ? edge.data.relationType
         : undefined;
+      const metadataRelationId = pickString(edge.data ?? {}, ['metadataRelationId', 'relationId']);
+      const relationName = pickString(edge.data ?? {}, ['relationName']);
+      const relationComment = pickString(edge.data ?? {}, ['relationComment']);
+      const relationDetail = normalizeStringRecord(edge.data?.relationDetail);
       return {
         id: edge.id || `relation_${index + 1}`,
         source,
@@ -1484,6 +1560,10 @@ function createModuleTableDesignRelations<TTable extends { id: string; tableName
         ...(edge.sourceHandle ? { sourceHandle: edge.sourceHandle } : {}),
         ...(edge.targetHandle ? { targetHandle: edge.targetHandle } : {}),
         ...(relationType ? { relationType } : {}),
+        ...(metadataRelationId ? { metadataRelationId } : {}),
+        ...(relationName ? { relationName } : {}),
+        ...(relationComment ? { relationComment } : {}),
+        ...(relationDetail ? { relationDetail } : {}),
       };
     })
     .filter((relation): relation is LocodeDatabaseModuleTableDesignRelation => Boolean(relation));
@@ -1796,6 +1876,35 @@ export function createLocodeDatabaseAiTableContextContents(
   });
 }
 
+function createLocodeDatabaseAiRelationContexts(
+  schemaBundle: DatabaseSchemaBundle,
+): LocodeDatabaseAiRelationContext[] {
+  const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const tableById = new Map(bundle.metadata.tables.map((table) => [table.id, table]));
+  const relations: LocodeDatabaseAiRelationContext[] = [];
+  for (const relation of bundle.metadata.relations ?? []) {
+    const parentTable = tableById.get(relation.parentTableId);
+    const childTable = tableById.get(relation.childTableId);
+    const relationDetail = normalizeStringRecord(relation.relationDetail);
+    if (!relation.relationId || !relation.relationName || !relationDetail) {
+      continue;
+    }
+    const parentTableName = relation.parentTableName ?? parentTable?.tableName;
+    const childTableName = relation.childTableName ?? childTable?.tableName;
+    relations.push({
+      relationId: relation.relationId,
+      relationName: relation.relationName,
+      ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+      parentTableId: relation.parentTableId,
+      ...(parentTableName ? { parentTableName } : {}),
+      childTableId: relation.childTableId,
+      ...(childTableName ? { childTableName } : {}),
+      relationDetail,
+    });
+  }
+  return relations;
+}
+
 export function createLocodeDatabaseAiContextContent(
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
@@ -1805,6 +1914,7 @@ export function createLocodeDatabaseAiContextContent(
   const databaseType =
     bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
   const tableContexts = createLocodeDatabaseAiTableContextContents(resource, bundle);
+  const relations = createLocodeDatabaseAiRelationContexts(bundle);
 
   return {
     type: LOCODE_DATABASE_AI_CONTEXT_TYPE,
@@ -1829,6 +1939,7 @@ export function createLocodeDatabaseAiContextContent(
         ...(reference?.fileName ? { tableContextFileName: reference.fileName } : {}),
       };
     }),
+    ...(relations.length > 0 ? { relations } : {}),
   };
 }
 
@@ -1899,6 +2010,10 @@ function parseTableDesignRelations(value: unknown): LocodeDatabaseModuleTableDes
       const relationType = isTableDesignRelationType(item.relationType)
         ? item.relationType
         : undefined;
+      const metadataRelationId = pickString(item, ['metadataRelationId', 'relationId']);
+      const relationName = pickString(item, ['relationName']);
+      const relationComment = pickString(item, ['relationComment']);
+      const relationDetail = normalizeStringRecord(item.relationDetail);
       return {
         id: pickString(item, ['id']) ?? `relation_${index + 1}`,
         source,
@@ -1906,6 +2021,10 @@ function parseTableDesignRelations(value: unknown): LocodeDatabaseModuleTableDes
         ...(sourceHandle ? { sourceHandle } : {}),
         ...(targetHandle ? { targetHandle } : {}),
         ...(relationType ? { relationType } : {}),
+        ...(metadataRelationId ? { metadataRelationId } : {}),
+        ...(relationName ? { relationName } : {}),
+        ...(relationComment ? { relationComment } : {}),
+        ...(relationDetail ? { relationDetail } : {}),
       };
     })
     .filter((relation): relation is LocodeDatabaseModuleTableDesignRelation => Boolean(relation));
@@ -2136,6 +2255,48 @@ function getUnifiedTableLayout(
   );
 }
 
+function buildMetadataRelationsFromUnifiedTableDesign(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: LocodeDatabaseModuleUnifiedTableContent[],
+): MetadataRelationSnapshot[] {
+  const metadataByGraphId = new Map<string, LocodeDatabaseModuleMetadataTableContent>();
+  const metadataByTableId = new Map<string, LocodeDatabaseModuleMetadataTableContent>();
+  for (const table of tables) {
+    const metadata = table.sources.metadata;
+    if (!metadata) {
+      continue;
+    }
+    metadataByGraphId.set(table.id, metadata);
+    metadataByTableId.set(metadata.id, metadata);
+  }
+
+  const relations: MetadataRelationSnapshot[] = [];
+  for (const relation of graph.relations) {
+    const parent = metadataByGraphId.get(relation.source) ?? metadataByTableId.get(relation.source);
+    const child = metadataByGraphId.get(relation.target) ?? metadataByTableId.get(relation.target);
+    const relationDetail = normalizeStringRecord(relation.relationDetail);
+    if (!parent || !child || !relationDetail) {
+      continue;
+    }
+    const relationId = relation.metadataRelationId ?? relation.id;
+    const relationName = relation.relationName ?? relation.id;
+    if (!relationId || !relationName) {
+      continue;
+    }
+    relations.push({
+      relationId,
+      relationName,
+      ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+      parentTableId: parent.id,
+      parentTableName: parent.tableName,
+      childTableId: child.id,
+      childTableName: child.tableName,
+      relationDetail,
+    });
+  }
+  return relations;
+}
+
 function buildPhysicalSnapshotFromUnifiedTableDesign(
   graph: LocodeDatabaseModuleTableDesignGraph,
   tables: LocodeDatabaseModuleUnifiedTableContent[],
@@ -2192,6 +2353,7 @@ function buildMetadataSnapshotFromUnifiedTableDesign(
     name: graph.name,
     ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
     tables: snapshotTables,
+    relations: buildMetadataRelationsFromUnifiedTableDesign(graph, tables),
   });
 }
 
@@ -2914,6 +3076,77 @@ export async function calculateLocodeExpression(
   });
 
   return `计算结果：${result ?? '暂无结果'}`;
+}
+
+export async function listLocodeDatabaseMetadataRelations(
+  client: LocodeApiClient,
+  input: { tableId: string },
+): Promise<MetadataRelationSnapshot[]> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少元数据表ID');
+  }
+
+  const payload = await client.request<unknown>(
+    `/res/meta/relations/${encodeURIComponent(tableId)}`,
+    {
+      query: { pageSize: -1 },
+    },
+  );
+  return extractList<unknown>(payload)
+    .map((item) => normalizeMetadataRelation(item))
+    .filter((relation): relation is MetadataRelationSnapshot => Boolean(relation));
+}
+
+function buildMetadataRelationBody(
+  input: LocodeDatabaseMetadataRelationSaveInput,
+): Record<string, unknown> {
+  return {
+    ...(input.relationId ? { relationId: input.relationId } : {}),
+    parentTableId: input.parentTableId,
+    childTableId: input.childTableId,
+    relationName: input.relationName,
+    relationDetail: cloneStringRecord(input.relationDetail),
+    ...(input.relationComment ? { relationComment: input.relationComment } : {}),
+  };
+}
+
+function fallbackMetadataRelationSnapshot(
+  input: LocodeDatabaseMetadataRelationSaveInput,
+): MetadataRelationSnapshot | undefined {
+  if (!input.relationId) {
+    return undefined;
+  }
+  return {
+    relationId: input.relationId,
+    relationName: input.relationName,
+    ...(input.relationComment ? { relationComment: input.relationComment } : {}),
+    parentTableId: input.parentTableId,
+    childTableId: input.childTableId,
+    relationDetail: cloneStringRecord(input.relationDetail),
+  };
+}
+
+export async function createLocodeDatabaseMetadataRelation(
+  client: LocodeApiClient,
+  input: LocodeDatabaseMetadataRelationSaveInput,
+): Promise<MetadataRelationSnapshot | undefined> {
+  const payload = await client.request<unknown>('/res/meta/relation', {
+    method: 'POST',
+    body: buildMetadataRelationBody(input),
+  });
+  return normalizeMetadataRelation(payload) ?? fallbackMetadataRelationSnapshot(input);
+}
+
+export async function updateLocodeDatabaseMetadataRelation(
+  client: LocodeApiClient,
+  input: LocodeDatabaseMetadataRelationSaveInput,
+): Promise<MetadataRelationSnapshot | undefined> {
+  const payload = await client.request<unknown>('/res/meta/relation', {
+    method: 'PUT',
+    body: buildMetadataRelationBody(input),
+  });
+  return normalizeMetadataRelation(payload) ?? fallbackMetadataRelationSnapshot(input);
 }
 
 export async function syncLocodeDatabaseMetadataTables(
@@ -3756,6 +3989,9 @@ export function createLocodeDatabaseResourceApi(
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     createDraftTable: (input) => createLocodeDatabaseDraftTable(client, input),
     saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
+    listMetadataRelations: (input) => listLocodeDatabaseMetadataRelations(client, input),
+    createMetadataRelation: (input) => createLocodeDatabaseMetadataRelation(client, input),
+    updateMetadataRelation: (input) => updateLocodeDatabaseMetadataRelation(client, input),
     previewPublishTableSql: (input) => previewLocodeDatabasePublishTableSql(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
     readSingleTableSchema: (resource, input) =>

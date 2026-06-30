@@ -41,6 +41,42 @@ test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', asyn
   assert.equal(new Headers(captured?.init.headers).get('x-auth-token'), 'token-1');
 });
 
+test('LocodeBackendClient binds the default global fetch implementation', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedThis: unknown;
+  function rememberFetchContext(context: unknown): void {
+    capturedThis = context;
+  }
+  const fetchMock = function (this: unknown): ReturnType<typeof fetch> {
+    rememberFetchContext(this);
+    return Promise.resolve(jsonResponse({ code: 0, data: { ok: true } })) as ReturnType<
+      typeof fetch
+    >;
+  };
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: fetchMock as typeof fetch,
+  });
+
+  try {
+    const client = new LocodeBackendClient({
+      baseUrl: 'https://locode.example',
+      apiPrefix: '/apis/locode',
+    });
+    const result = await client.request<{ ok: boolean }>('/app/info/app1');
+
+    assert.deepEqual(result, { ok: true });
+    assert.equal(capturedThis, globalThis);
+  } finally {
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      writable: true,
+      value: originalFetch,
+    });
+  }
+});
+
 test('Locode MCP tool list includes menu management tools', () => {
   const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
   assert.equal(toolNames.includes('mcp__locode_db__list_resources'), true);

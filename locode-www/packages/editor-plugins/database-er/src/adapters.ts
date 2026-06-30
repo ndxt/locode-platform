@@ -16,12 +16,12 @@ import type {
   DraftTableSnapshot,
   MetadataColumnSnapshot,
   MetadataDatabaseSnapshot,
+  MetadataRelationSnapshot,
   MetadataTableSnapshot,
   PhysicalColumnSnapshot,
   PhysicalColumnDriftState,
   PhysicalDatabaseSnapshot,
   PhysicalDriftResult,
-  PhysicalTableDriftState,
   PhysicalTableSnapshot,
   RemoteColumnSnapshot,
   RemoteDatabaseSnapshot,
@@ -104,7 +104,7 @@ function toPosition(record: Record<string, unknown>) {
   };
 }
 
-function normalizeReadColumnDto(value: unknown, index: number): DatabaseSchemaReadColumnDto | null {
+function normalizeReadColumnDto(value: unknown): DatabaseSchemaReadColumnDto | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -174,7 +174,7 @@ function normalizeReadTableDto(value: unknown, index: number): DatabaseSchemaRea
     'tableSummary',
   ]);
   const columns = pickArray(value, ['columns', 'fields', 'columnList', 'column_list'])
-    .map((column, columnIndex) => normalizeReadColumnDto(column, columnIndex))
+    .map((column) => normalizeReadColumnDto(column))
     .filter((column): column is DatabaseSchemaReadColumnDto => Boolean(column));
 
   return {
@@ -386,6 +386,16 @@ export function cloneMetadataDatabaseSnapshot(
       position: { ...table.position },
       columns: table.columns.map((column) => cloneSchemaColumn<MetadataColumnSnapshot>(column)),
     })),
+    ...(snapshot.relations
+      ? { relations: snapshot.relations.map((relation) => cloneMetadataRelation(relation)) }
+      : {}),
+  };
+}
+
+function cloneMetadataRelation(relation: MetadataRelationSnapshot): MetadataRelationSnapshot {
+  return {
+    ...relation,
+    relationDetail: { ...relation.relationDetail },
   };
 }
 
@@ -469,6 +479,7 @@ export function createEmptyMetadataDatabaseSnapshot(input: {
     name: input.name,
     ...(input.databaseType ? { databaseType: input.databaseType } : {}),
     tables: [],
+    relations: [],
   };
 }
 
