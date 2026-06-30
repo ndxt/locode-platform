@@ -7,20 +7,28 @@ import {
 
 export interface DatabaseBrandIconProps extends DatabaseBrandResolutionInput {
   className?: string;
+  decorative?: boolean;
   title?: string;
 }
 
 const DATABASE_BRAND_LOGOS: Partial<Record<DatabaseBrandIconKind, string>> = {
+  access: new URL('../assets/database-brands/access.svg', import.meta.url).href,
   clickhouse: new URL('../assets/database-brands/clickhouse.svg', import.meta.url).href,
+  db2: new URL('../assets/database-brands/db2.svg', import.meta.url).href,
+  dm: new URL('../assets/database-brands/dm.png', import.meta.url).href,
+  gbase: new URL('../assets/database-brands/gbase.png', import.meta.url).href,
+  kingbase: new URL('../assets/database-brands/kingbase.png', import.meta.url).href,
   mysql: new URL('../assets/database-brands/mysql.svg', import.meta.url).href,
   oracle: new URL('../assets/database-brands/oracle.svg', import.meta.url).href,
   postgresql: new URL('../assets/database-brands/postgresql.svg', import.meta.url).href,
+  shentong: new URL('../assets/database-brands/shentong.png', import.meta.url).href,
   sqlite: new URL('../assets/database-brands/sqlite.svg', import.meta.url).href,
   sqlserver: new URL('../assets/database-brands/sqlserver.svg', import.meta.url).href,
 };
 
 export function DatabaseBrandIcon({
   className,
+  decorative = false,
   serviceUrl,
   dbtype,
   title,
@@ -36,8 +44,9 @@ export function DatabaseBrandIcon({
         color: meta.color,
         borderColor: meta.borderColor,
       }}
-      title={accessibleTitle}
-      aria-label={accessibleTitle}
+      title={decorative ? undefined : accessibleTitle}
+      aria-hidden={decorative ? true : undefined}
+      aria-label={decorative ? undefined : accessibleTitle}
     >
       <DatabaseBrandGlyph kind={meta.icon} label={accessibleTitle} />
     </span>

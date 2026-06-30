@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
 import * as antd from 'antd';
 import { Plus, Trash2 } from 'lucide-react';
 import type { BackendDatabaseType, DatabaseResourceCreateInput } from '../types';
+import { DatabaseBrandIcon } from './DatabaseBrandIcon';
 import {
   BACKEND_DATABASE_OPTIONS,
   buildDatabaseResourceServiceUrlPreview,
@@ -45,6 +46,25 @@ export interface DatabaseResourceCreateModalProps {
 interface ConnectionStatusMessage {
   type: 'success' | 'error' | 'info';
   message: string;
+}
+
+function DatabaseTypeOptionLabel({
+  dbtype,
+  label,
+}: {
+  dbtype: BackendDatabaseType;
+  label: string;
+}) {
+  return (
+    <span className="database-resource-create-modal__type-option">
+      <DatabaseBrandIcon
+        className="database-resource-create-modal__type-logo"
+        dbtype={dbtype}
+        decorative
+      />
+      <span className="database-resource-create-modal__type-label">{label}</span>
+    </span>
+  );
 }
 
 function normalizeFormValues(
@@ -456,7 +476,7 @@ export function DatabaseResourceCreateModal({
                     <antd.Select
                       options={BACKEND_DATABASE_OPTIONS.map((item) => ({
                         value: item.value,
-                        label: item.label,
+                        label: <DatabaseTypeOptionLabel dbtype={item.value} label={item.label} />,
                       }))}
                       disabled={isFormReadOnly}
                     />

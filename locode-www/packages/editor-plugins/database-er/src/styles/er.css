@@ -3344,6 +3344,37 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   grid-column: 1 / -1;
 }
 
+.database-resource-create-modal__type-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.database-resource-create-modal__type-logo {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  flex: 0 0 auto;
+}
+
+.database-resource-create-modal__type-logo .database-sidebar__database-glyph {
+  width: 19px;
+  height: 19px;
+}
+
+.database-resource-create-modal__type-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .database-resource-create-modal__preview {
   display: flex;
   flex-direction: column;
