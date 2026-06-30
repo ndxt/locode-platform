@@ -448,10 +448,11 @@ function PreviewShellAppContent({
   >({});
   const resolvedDocumentsUrl = useMemo(() => documentsUrl ?? resolveDocumentsUrl(), [documentsUrl]);
   const activeRendererDispatchRef = useRef<{
-    save: () => void;
+    save: () => Promise<void>;
     undo: () => void;
     redo: () => void;
   } | null>(null);
+  const suppressNextRendererSaveNotifyRef = useRef(false);
   const locodeDatabasePersistenceRef = useRef<{
     api?: LocodeDatabaseResourceApi | undefined;
     context?: LocodeDatabaseCommandContext | undefined;
@@ -684,7 +685,18 @@ function PreviewShellAppContent({
         },
         actions: {
           save: async () => {
-            await fileEditor.commands.execute('tab.save');
+            const rendererDispatch = activeRendererDispatchRef.current;
+            if (rendererDispatch) {
+              await rendererDispatch.save();
+              suppressNextRendererSaveNotifyRef.current = true;
+            }
+            try {
+              await fileEditor.commands.execute('tab.save');
+            } finally {
+              if (suppressNextRendererSaveNotifyRef.current) {
+                suppressNextRendererSaveNotifyRef.current = false;
+              }
+            }
             if (activeDocumentTab.fileType === 'flow') {
               const flowDocument = fileEditor.sessions?.getSession(activeDocumentTab.fileId)
                 ?.workingContent as Parameters<typeof getFlowCreateInstanceContextWarning>[0];
@@ -697,7 +709,7 @@ function PreviewShellAppContent({
               return;
             }
             const { api, context } = locodeDatabasePersistenceRef.current;
-            if (api && context) {
+            if (!rendererDispatch && api && context) {
               await persistLocodeDatabaseResourceTableDesign(context, api, {
                 fileId: activeDocumentTab.fileId,
               });
@@ -1606,18 +1618,22 @@ function PreviewShellAppContent({
           [],
         )}
         onRendererSaveNotify={useCallback(
-          (dispatch: () => void) => {
+          (dispatch: () => Promise<void>) => {
             return fileEditor.eventBus!.on('file:saved', ({ source }) => {
               if (!shouldNotifyRendererSave(source)) {
                 return;
               }
-              dispatch();
+              if (suppressNextRendererSaveNotifyRef.current) {
+                suppressNextRendererSaveNotifyRef.current = false;
+                return;
+              }
+              void dispatch().catch(() => undefined);
             });
           },
           [fileEditor.eventBus],
         )}
         onRendererDocumentDispatchChange={useCallback(
-          (dispatch: { save: () => void; undo: () => void; redo: () => void } | null) => {
+          (dispatch: { save: () => Promise<void>; undo: () => void; redo: () => void } | null) => {
             activeRendererDispatchRef.current = dispatch;
           },
           [],

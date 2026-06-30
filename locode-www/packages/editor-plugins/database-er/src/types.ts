@@ -513,6 +513,11 @@ export interface DatabaseSchemaProjectionPositionPersistInput extends DatabaseSc
   }>;
 }
 
+export interface DatabaseResourceTableDesignPersistInput extends DatabaseSchemaBundleReadInput {
+  document?: DatabaseERDocument;
+  positions?: DatabaseSchemaProjectionPositionPersistInput['positions'];
+}
+
 export interface DatabaseTableDataReadInput {
   tableId: string;
   pageNo?: number;

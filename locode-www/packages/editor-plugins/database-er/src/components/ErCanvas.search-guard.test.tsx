@@ -6,6 +6,8 @@ import { ERCanvasRenderer } from './ErCanvas';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseERDocument } from '../types';
 
+type SaveRequestCallback = () => void | Promise<void>;
+
 const reactFlowMockState = vi.hoisted(() => ({
   props: undefined as Record<string, unknown> | undefined,
   instance: {
@@ -146,6 +148,7 @@ function createContext(
     commands?: { execute: ReturnType<typeof vi.fn> };
     markDirty?: ReturnType<typeof vi.fn>;
     replaceDocument?: ReturnType<typeof vi.fn>;
+    saveCallbacks?: SaveRequestCallback[];
   },
 ): CanvasRendererRenderContext {
   return {
@@ -171,7 +174,16 @@ function createContext(
     document: {
       markDirty: overrides?.markDirty ?? vi.fn(),
       replaceDocument: overrides?.replaceDocument ?? vi.fn(),
-      onSaveRequest: vi.fn(() => () => undefined),
+      onSaveRequest: vi.fn((callback: SaveRequestCallback) => {
+        const callbacks = overrides?.saveCallbacks;
+        callbacks?.push(callback);
+        return () => {
+          const index = callbacks?.indexOf(callback) ?? -1;
+          if (callbacks && index >= 0) {
+            callbacks.splice(index, 1);
+          }
+        };
+      }),
       onUndoRequest: vi.fn(() => () => undefined),
       onRedoRequest: vi.fn(() => () => undefined),
       reportUndoRedoState: vi.fn(),
@@ -189,10 +201,11 @@ function renderCanvas(options?: {
   const markDirty = options?.markDirty ?? vi.fn();
   const replaceDocument = options?.replaceDocument ?? vi.fn();
   const commands = options?.commands ?? { execute: vi.fn() };
-  const context = createContext(document, { commands, markDirty, replaceDocument });
+  const saveCallbacks: SaveRequestCallback[] = [];
+  const context = createContext(document, { commands, markDirty, replaceDocument, saveCallbacks });
 
   const view = render(<ERCanvasRenderer context={context} />);
-  return { ...view, context, document, markDirty, replaceDocument, commands };
+  return { ...view, context, document, markDirty, replaceDocument, commands, saveCallbacks };
 }
 
 function getAutoLayoutAction() {
@@ -208,6 +221,16 @@ async function waitForAutoLayoutActionEnabled() {
     expect(getAutoLayoutAction().disabled).toBe(false);
   });
   return getAutoLayoutAction();
+}
+
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((innerResolve, innerReject) => {
+    resolve = innerResolve;
+    reject = innerReject;
+  });
+  return { promise, resolve, reject };
 }
 
 async function activateSearch(text = 'BLANK') {
@@ -291,8 +314,14 @@ describe('ER canvas search guard', () => {
         return undefined;
       }),
     };
-    const { markDirty, replaceDocument } = renderCanvas({ document, commands });
+    const { markDirty, replaceDocument, saveCallbacks } = renderCanvas({ document, commands });
 
+    await waitFor(() => {
+      expect(saveCallbacks).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(12);
+    });
     const autoLayoutAction = await waitForAutoLayoutActionEnabled();
 
     act(() => {
@@ -332,6 +361,150 @@ describe('ER canvas search guard', () => {
     );
     expect(markDirty).toHaveBeenCalledWith(true);
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('persists current canvas positions during explicit Locode save', async () => {
+    const document = createManyTablesDocument(12);
+    const persistTableDesign = createDeferred();
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return Promise.resolve({
+            resource: {
+              serviceId: 'resource-1',
+              serviceName: '自动布局库',
+            },
+            fileId: 'db-search-guard-file',
+            document,
+          });
+        }
+        if (command === 'locode.database.persistTableDesign') {
+          return persistTableDesign.promise;
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { markDirty, replaceDocument, saveCallbacks } = renderCanvas({ document, commands });
+
+    await waitFor(() => {
+      expect(saveCallbacks).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(12);
+    });
+    const autoLayoutAction = await waitForAutoLayoutActionEnabled();
+
+    act(() => {
+      autoLayoutAction.onClick?.();
+    });
+
+    await waitFor(() => {
+      const nodes = reactFlowMockState.props?.nodes as Array<{
+        id: string;
+        position: { x: number; y: number };
+      }>;
+      expect(new Set(nodes.map((node) => node.position.x)).size).toBeGreaterThan(1);
+    });
+
+    const saveCallback = saveCallbacks.at(-1);
+    expect(saveCallback).toBeDefined();
+    const savePromise = Promise.resolve(saveCallback?.());
+
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith(
+        'locode.database.persistTableDesign',
+        expect.objectContaining({ fileId: 'db-search-guard-file' }),
+      );
+    });
+
+    const persistCall = commands.execute.mock.calls.find(
+      ([command]) => command === 'locode.database.persistTableDesign',
+    );
+    const payload = persistCall?.[1] as
+      | {
+          document: DatabaseERDocument;
+          positions?: Array<{
+            tableName: string;
+            source: string;
+            position: { x: number; y: number };
+          }>;
+        }
+      | undefined;
+    expect(payload?.positions).toHaveLength(12);
+    expect(new Set(payload?.positions?.map((item) => item.position.x)).size).toBeGreaterThan(1);
+    expect(payload?.positions).toEqual(
+      expect.arrayContaining([
+        {
+          tableName: 'TABLE_1',
+          source: 'metadata',
+          position: { x: 128, y: 112 },
+        },
+      ]),
+    );
+    expect(payload?.document.nodes[0].position).toEqual({ x: 128, y: 112 });
+    expect(markDirty).not.toHaveBeenCalledWith(false);
+    expect(replaceDocument).not.toHaveBeenCalled();
+
+    persistTableDesign.resolve();
+    await act(async () => {
+      await savePromise;
+    });
+
+    expect(replaceDocument).toHaveBeenCalledWith(payload?.document);
+    expect(markDirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it('does not persist temporary search positions during explicit Locode save', async () => {
+    const document = createDocument();
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return Promise.resolve({
+            resource: {
+              serviceId: 'resource-1',
+              serviceName: '搜索保护库',
+            },
+            fileId: 'db-search-guard-file',
+            document,
+          });
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return Promise.resolve({});
+        }
+        return Promise.resolve(undefined);
+      }),
+    };
+    const { saveCallbacks } = renderCanvas({ document, commands });
+
+    await waitFor(() => {
+      expect(saveCallbacks).toHaveLength(1);
+    });
+    await activateSearch();
+
+    await act(async () => {
+      const saveCallback = saveCallbacks.at(-1);
+      expect(saveCallback).toBeDefined();
+      await Promise.resolve(saveCallback?.());
+    });
+
+    const persistCall = commands.execute.mock.calls.find(
+      ([command]) => command === 'locode.database.persistTableDesign',
+    );
+    const payload = persistCall?.[1] as
+      | {
+          document: DatabaseERDocument;
+          positions?: Array<unknown>;
+        }
+      | undefined;
+    expect(payload?.positions).toBeUndefined();
+    expect(payload?.document.nodes.map((node) => node.position)).toEqual([
+      { x: 100, y: 200 },
+      { x: 420, y: 200 },
+      { x: 760, y: 200 },
+    ]);
   });
 
   it('uses a temporary search layout and keeps the document unchanged while search is active', async () => {

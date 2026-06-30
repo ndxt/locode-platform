@@ -23,6 +23,7 @@ import type {
   DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
   DatabaseResourceDraftOpenInput,
+  DatabaseResourceTableDesignPersistInput,
   DatabaseResourceUnbindInput,
   DatabaseResourceUpdateInput,
   DatabaseSchemaBundleReadInput,
@@ -2321,7 +2322,7 @@ export function createLocodeAdminCommandBindings({
             persistLocodeDatabaseResourceTableDesign(
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
-              (payload ?? {}) as DatabaseSchemaBundleReadInput,
+              (payload ?? {}) as DatabaseResourceTableDesignPersistInput,
             ),
           'locode.database.createDraftTable': (payload: unknown) =>
             createLocodeDatabaseDraftTable(

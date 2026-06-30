@@ -9,9 +9,10 @@ import {
   type DatabaseSchemaBundle,
   type PhysicalDatabaseSnapshot,
 } from '@shenbi/editor-plugin-database-er';
-import type {
-  LocodeDatabaseModuleTableDesignSnapshot,
-  LocodeDatabaseResourceApi,
+import {
+  createLocodeDatabaseModuleTableDesignContent,
+  type LocodeDatabaseModuleTableDesignSnapshot,
+  type LocodeDatabaseResourceApi,
 } from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
@@ -1561,6 +1562,124 @@ describe('database resource host helpers', () => {
     });
     expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
     expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('nodes');
+  });
+
+  it('lets explicit save positions override document layout before writing tableDesign', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-save-position-override-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-save-position-override-1',
+      serviceName: '保存位置覆盖',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 160, y: 240 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+        {
+          id: 'physical-inventory',
+          tableName: 'INVENTORY',
+          position: { x: 260, y: 340 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle: vi.fn(async () => schemaBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    vi.mocked(api.writeResourceTableDesign!).mockClear();
+    const movedDocument = {
+      ...opened!.document,
+      nodes: opened!.document.nodes.map((node) => ({
+        ...node,
+        position:
+          node.data.tableName === 'USERS'
+            ? { x: 360, y: 480 }
+            : node.data.tableName === 'INVENTORY'
+              ? { x: 500, y: 600 }
+              : node.position,
+      })),
+    };
+
+    await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: opened!.fileId,
+      document: movedDocument,
+      positions: [
+        {
+          tableName: 'USERS',
+          source: 'metadata',
+          position: { x: 300, y: 400 },
+        },
+        {
+          tableName: 'INVENTORY',
+          source: 'physical',
+          position: { x: 700, y: 800 },
+        },
+      ],
+    });
+
+    const writeInput = vi.mocked(api.writeResourceTableDesign!).mock.calls[0]?.[0];
+    expect(writeInput).toBeDefined();
+    expect(writeInput?.document).toBeDefined();
+    const writtenDocument = writeInput!.document!;
+    expect(writeInput!.schemaBundle.metadata.tables).toEqual([
+      expect.objectContaining({ tableName: 'USERS', position: { x: 300, y: 400 } }),
+    ]);
+    expect(writeInput!.schemaBundle.physical.tables).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tableName: 'INVENTORY', position: { x: 700, y: 800 } }),
+      ]),
+    );
+    expect(writtenDocument.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          data: expect.objectContaining({ tableName: 'USERS' }),
+          position: { x: 300, y: 400 },
+        }),
+        expect.objectContaining({
+          data: expect.objectContaining({ tableName: 'INVENTORY' }),
+          position: { x: 700, y: 800 },
+        }),
+      ]),
+    );
+
+    const tableDesignContent = createLocodeDatabaseModuleTableDesignContent(
+      resource,
+      writeInput!.schemaBundle,
+      writtenDocument,
+    ) as { graph: { tables: Array<{ tableName: string; position: { x: number; y: number } }> } };
+    expect(tableDesignContent.graph.tables).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tableName: 'USERS', position: { x: 300, y: 400 } }),
+        expect.objectContaining({ tableName: 'INVENTORY', position: { x: 700, y: 800 } }),
+      ]),
+    );
   });
 
   it('syncs metadata tables through the resolved draft binding', async () => {

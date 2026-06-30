@@ -201,14 +201,14 @@ interface AppShellProps {
   /** Subscribe to renderer-save-notify events from the host. When called, renderer
    * save dispatch is triggered so the renderer can mark its history as saved.
    * Pass a `subscribe(callback)` function; AppShell calls dispatch.save() in the callback. */
-  onRendererSaveNotify?: ((dispatch: () => void) => () => void) | undefined;
+  onRendererSaveNotify?: ((dispatch: () => Promise<void>) => () => void) | undefined;
   /** Read initial content for a renderer-owned tab from DocumentSessionManager. */
   getRendererContent?: ((fileId: string) => FileContent | undefined) | undefined;
   /** Invalidation signal for same-tab renderer content updates in the host session. */
   rendererContentVersion?: number | undefined;
   /** Exposes the active renderer document dispatch so host toolbars can trigger save/undo/redo. */
   onRendererDocumentDispatchChange?:
-    | ((dispatch: { save: () => void; undo: () => void; redo: () => void } | null) => void)
+    | ((dispatch: { save: () => Promise<void>; undo: () => void; redo: () => void } | null) => void)
     | undefined;
   /** Title displayed in the title bar (defaults to 'Shenbi IDE') */
   title?: string;
@@ -3625,7 +3625,7 @@ export function AppShell({
     return onRendererSaveNotify(() => {
       invalidateGatewaySchema();
       setDiagnosticSaveEpoch((value) => value + 1);
-      canvasDocDispatchRef.current.save();
+      return canvasDocDispatchRef.current.save();
     });
   }, [onRendererSaveNotify]);
 

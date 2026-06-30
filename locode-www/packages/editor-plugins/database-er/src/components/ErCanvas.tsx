@@ -359,7 +359,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const externalResourceContentRef = useRef<unknown>(undefined);
   const isNodeDraggingRef = useRef(false);
   const isCanvasInteractingRef = useRef(false);
-  const isPersistingTableDesignRef = useRef(false);
+  const tableDesignPersistPromiseRef = useRef<Promise<void> | null>(null);
   const minimapModelRef = useRef<MinimapModel | undefined>(undefined);
   const hasPendingNodePositionCommitRef = useRef(false);
   const canvasBusyTokenRef = useRef(0);
@@ -818,28 +818,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     },
     [context.document, fileId, hasFileId, isLocodeResourceFile, setDocument],
   );
-
-  useEffect(() => {
-    if (!hasFileId || !isLocodeResourceFile || !commandAccess || !context.document?.onSaveRequest) {
-      return undefined;
-    }
-    return context.document.onSaveRequest(() => {
-      if (isPersistingTableDesignRef.current) {
-        return;
-      }
-      isPersistingTableDesignRef.current = true;
-      void Promise.resolve(
-        commandAccess.execute('locode.database.persistTableDesign', {
-          fileId,
-          document: latestDocumentRef.current,
-        }),
-      )
-        .catch(() => undefined)
-        .finally(() => {
-          isPersistingTableDesignRef.current = false;
-        });
-    });
-  }, [commandAccess, context.document, fileId, hasFileId, isLocodeResourceFile]);
 
   const hydrateResourceDraft = useCallback(async (): Promise<ResourceHydrationResult> => {
     if (!hasFileId || !commandAccess) {
@@ -1550,6 +1528,65 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       return nextNodes;
     });
   }, [interactiveNodes, isTableSearchActive]);
+
+  useEffect(() => {
+    if (!hasFileId || !isLocodeResourceFile || !commandAccess || !context.document?.onSaveRequest) {
+      return undefined;
+    }
+    return context.document.onSaveRequest(() => {
+      if (tableDesignPersistPromiseRef.current) {
+        return tableDesignPersistPromiseRef.current;
+      }
+
+      const documentForPersist = isTableSearchActive
+        ? latestDocumentRef.current
+        : applyCanvasNodePositionsToDocument(
+            latestDocumentRef.current,
+            latestCanvasNodesRef.current,
+          );
+      const positions = isTableSearchActive
+        ? []
+        : collectProjectionPositionPersistItems(latestCanvasNodesRef.current);
+
+      const persistPromise = Promise.resolve(
+        commandAccess.execute('locode.database.persistTableDesign', {
+          fileId,
+          document: documentForPersist,
+          ...(positions.length > 0 ? { positions } : {}),
+        }),
+      )
+        .then(() => {
+          setDocument(fileId, documentForPersist);
+          latestDocumentRef.current = documentForPersist;
+          context.document?.replaceDocument?.(
+            documentForPersist as unknown as Record<string, unknown>,
+          );
+          context.document?.markDirty(false);
+        })
+        .catch((error) => {
+          feedbackAccess?.notifications?.warning?.(
+            error instanceof Error && error.message
+              ? `布局保存失败：${error.message}`
+              : '布局保存失败',
+          );
+          throw error;
+        })
+        .finally(() => {
+          tableDesignPersistPromiseRef.current = null;
+        });
+      tableDesignPersistPromiseRef.current = persistPromise;
+      return persistPromise;
+    });
+  }, [
+    commandAccess,
+    context.document,
+    feedbackAccess,
+    fileId,
+    hasFileId,
+    isLocodeResourceFile,
+    isTableSearchActive,
+    setDocument,
+  ]);
 
   const fitTemporarySearchLayout = useCallback(
     (

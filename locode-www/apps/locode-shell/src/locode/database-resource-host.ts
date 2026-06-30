@@ -19,6 +19,7 @@ import {
   type DatabaseDiffScanResult,
   type DatabaseDraftTableCreateInput,
   type DatabaseDraftTableColumnsSaveInput,
+  type DatabaseResourceTableDesignPersistInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
   type DatabaseTablePublishInput,
@@ -748,6 +749,24 @@ function isValidProjectionPosition(value: unknown): value is { x: number; y: num
   );
 }
 
+function normalizeProjectionPositionPersistItems(
+  positions: DatabaseSchemaProjectionPositionPersistInput['positions'] | undefined,
+): DatabaseSchemaProjectionPositionPersistInput['positions'] {
+  return (Array.isArray(positions) ? positions : [])
+    .filter(
+      (item) =>
+        typeof item.tableName === 'string' &&
+        item.tableName.trim() &&
+        (item.source === 'metadata' || item.source === 'physical') &&
+        isValidProjectionPosition(item.position),
+    )
+    .map((item) => ({
+      tableName: item.tableName,
+      source: item.source,
+      position: { x: item.position.x, y: item.position.y },
+    }));
+}
+
 function applyDocumentLayoutToSchemaBundle(
   schemaBundle: DatabaseSchemaBundle,
   document: DatabaseERDocument,
@@ -831,6 +850,80 @@ function applyDocumentLayoutToSchemaBundle(
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
   });
+}
+
+function applyProjectionPositionsToSchemaBundle(
+  schemaBundle: DatabaseSchemaBundle,
+  positions: DatabaseSchemaProjectionPositionPersistInput['positions'],
+): DatabaseSchemaBundle | undefined {
+  if (positions.length === 0) {
+    return undefined;
+  }
+
+  const nextSchemaBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  let hasChanges = false;
+  for (const item of positions) {
+    const targetTables =
+      item.source === 'metadata'
+        ? nextSchemaBundle.metadata.tables
+        : nextSchemaBundle.physical.tables;
+    const table = targetTables.find(
+      (candidate) =>
+        normalizeTableLookupName(candidate.tableName) === normalizeTableLookupName(item.tableName),
+    );
+    if (table && !isSamePosition(table.position, item.position)) {
+      table.position = { ...item.position };
+      hasChanges = true;
+    }
+  }
+
+  if (!hasChanges) {
+    return undefined;
+  }
+
+  return createDatabaseSchemaBundle({
+    scannedAt: nextSchemaBundle.scannedAt,
+    draft: nextSchemaBundle.draft,
+    metadata: nextSchemaBundle.metadata,
+    physical: nextSchemaBundle.physical,
+    physicalDrift: computePhysicalDrift(nextSchemaBundle.metadata, nextSchemaBundle.physical),
+  });
+}
+
+function applyProjectionPositionsToDocument(
+  document: DatabaseERDocument,
+  positions: DatabaseSchemaProjectionPositionPersistInput['positions'],
+): DatabaseERDocument {
+  if (positions.length === 0) {
+    return document;
+  }
+
+  const metadataPositionByTableName = new Map<string, { x: number; y: number }>();
+  const physicalPositionByTableName = new Map<string, { x: number; y: number }>();
+  for (const item of positions) {
+    const key = normalizeTableLookupName(item.tableName);
+    if (item.source === 'metadata') {
+      metadataPositionByTableName.set(key, item.position);
+    } else {
+      physicalPositionByTableName.set(key, item.position);
+    }
+  }
+
+  let hasChanges = false;
+  const nodes = document.nodes.map((node) => {
+    const key = normalizeTableLookupName(node.data.tableName);
+    const position = metadataPositionByTableName.get(key) ?? physicalPositionByTableName.get(key);
+    if (!position || isSamePosition(node.position, position)) {
+      return node;
+    }
+    hasChanges = true;
+    return {
+      ...node,
+      position: { ...position },
+    };
+  });
+
+  return hasChanges ? { ...document, nodes } : document;
 }
 
 async function writeOrCreateSnapshotFile(
@@ -2260,7 +2353,7 @@ export async function readCachedLocodeDatabaseSchemaBundle(
 export async function persistLocodeDatabaseResourceTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
-  input: DatabaseSchemaBundleReadInput & { document?: DatabaseERDocument },
+  input: DatabaseResourceTableDesignPersistInput,
 ): Promise<void> {
   const resource = await resolveResourceForDraft(context, api, input);
   if (!resource?.serviceId || !api.writeResourceTableDesign) {
@@ -2283,7 +2376,12 @@ export async function persistLocodeDatabaseResourceTableDesign(
     currentDocument ??
     moduleResult?.document ??
     buildResourceDocumentFromSchemaBundle(applicationId, resource, schemaBundle);
-  const nextSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, document);
+  const positions = normalizeProjectionPositionPersistItems(input.positions);
+  const documentLayoutSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, document);
+  const nextSchemaBundle =
+    applyProjectionPositionsToSchemaBundle(documentLayoutSchemaBundle, positions) ??
+    documentLayoutSchemaBundle;
+  const documentForPersist = applyProjectionPositionsToDocument(document, positions);
   const persistedSchemaBundle = await writeSchemaBundleContext(context, resource, nextSchemaBundle);
   await api.ensureResourceModule?.({
     applicationId,
@@ -2294,7 +2392,7 @@ export async function persistLocodeDatabaseResourceTableDesign(
     applicationId,
     resource,
     schemaBundle: persistedSchemaBundle,
-    document,
+    document: documentForPersist,
   });
 }
 
@@ -2308,13 +2406,7 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
     return;
   }
 
-  const positions = (Array.isArray(input.positions) ? input.positions : []).filter(
-    (item) =>
-      typeof item.tableName === 'string' &&
-      item.tableName.trim() &&
-      (item.source === 'metadata' || item.source === 'physical') &&
-      isValidProjectionPosition(item.position),
-  );
+  const positions = normalizeProjectionPositionPersistItems(input.positions);
   if (positions.length === 0) {
     return;
   }
@@ -2329,38 +2421,21 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
     return;
   }
 
-  const nextSchemaBundle = cloneDatabaseSchemaBundle(baseSchemaBundle);
-  let hasChanges = false;
-  for (const item of positions) {
-    const targetTables =
-      item.source === 'metadata'
-        ? nextSchemaBundle.metadata.tables
-        : nextSchemaBundle.physical.tables;
-    const table = targetTables.find(
-      (candidate) =>
-        normalizeTableLookupName(candidate.tableName) === normalizeTableLookupName(item.tableName),
-    );
-    if (table && !isSamePosition(table.position, item.position)) {
-      table.position = cloneProjectionPosition(item.position);
-      hasChanges = true;
-    }
-  }
-  if (!hasChanges) {
+  const positionedSchemaBundle = applyProjectionPositionsToSchemaBundle(
+    baseSchemaBundle,
+    positions,
+  );
+  if (!positionedSchemaBundle) {
     return;
   }
-
-  const positionedSchemaBundle = createDatabaseSchemaBundle({
-    scannedAt: nextSchemaBundle.scannedAt,
-    draft: nextSchemaBundle.draft,
-    metadata: nextSchemaBundle.metadata,
-    physical: nextSchemaBundle.physical,
-    physicalDrift: computePhysicalDrift(nextSchemaBundle.metadata, nextSchemaBundle.physical),
-  });
-  const document = buildResourceDocumentFromSchemaBundle(
-    applicationId,
-    resource,
-    positionedSchemaBundle,
-    moduleResult?.document,
+  const document = applyProjectionPositionsToDocument(
+    buildResourceDocumentFromSchemaBundle(
+      applicationId,
+      resource,
+      positionedSchemaBundle,
+      moduleResult?.document,
+    ),
+    positions,
   );
   const persistedSchemaBundle = await writeSchemaBundlePersistence(
     context,
