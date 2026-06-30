@@ -7,7 +7,7 @@ import {
   getPluginWorkspaceAccess,
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { Database, Link2, Pencil, Plus, Trash2, Unplug } from 'lucide-react';
+import { Database, Link2, LoaderCircle, Pencil, Plus, Trash2, Unplug } from 'lucide-react';
 import { compareDatabaseSchemas } from '../compare';
 import {
   createEmptyDatabaseDocument,
@@ -226,6 +226,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     });
   const [isLoadingReferenceableResources, setIsLoadingReferenceableResources] = useState(false);
   const [isSavingReferenceChanges, setIsSavingReferenceChanges] = useState(false);
+  const [openingServiceId, setOpeningServiceId] = useState<string | undefined>();
   const [editingResource, setEditingResource] = useState<{
     summary: DatabaseResourceListItem;
     detail: DatabaseResourceDetail;
@@ -238,6 +239,10 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   const locodeResourcesLoadPromiseRef = useRef<Promise<
     DatabaseResourceListResult | undefined
   > | null>(null);
+  const openingResourcePromiseRef = useRef<{
+    serviceId: string;
+    promise: Promise<void>;
+  } | null>(null);
 
   useEffect(() => {
     if (!activeFileId) {
@@ -630,7 +635,16 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         return;
       }
 
-      try {
+      const serviceId = resource.serviceId;
+      const inflight = openingResourcePromiseRef.current;
+      if (inflight?.serviceId === serviceId) {
+        await inflight.promise.catch(() => undefined);
+        return;
+      }
+
+      let request!: Promise<void>;
+      request = (async () => {
+        setOpeningServiceId(serviceId);
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           resource,
           openTab: true,
@@ -642,10 +656,20 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         }
 
         applyResourceDraftResult(result);
+      })();
+      openingResourcePromiseRef.current = { serviceId, promise: request };
+
+      try {
+        await request;
       } catch (error) {
         feedbackAccess?.notifications?.error?.(
           error instanceof Error && error.message ? error.message : '数据库资源打开失败。',
         );
+      } finally {
+        if (openingResourcePromiseRef.current?.promise === request) {
+          openingResourcePromiseRef.current = null;
+        }
+        setOpeningServiceId((current) => (current === serviceId ? undefined : current));
       }
     },
     [applyResourceDraftResult, commandAccess, feedbackAccess],
@@ -1140,14 +1164,17 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                     activeLocodeDatabaseId,
                     activeLocodeServiceId,
                   );
+                  const isOpening = openingServiceId === resource.serviceId;
                   return (
                     <div
                       key={resource.serviceId}
-                      className={`database-sidebar__resource-item ${isActive ? 'database-sidebar__resource-item--active' : ''}`}
+                      className={`database-sidebar__resource-item ${isActive ? 'database-sidebar__resource-item--active' : ''} ${isOpening ? 'database-sidebar__resource-item--loading' : ''}`}
                     >
                       <button
                         type="button"
                         className="database-sidebar__resource-main"
+                        disabled={isOpening}
+                        aria-busy={isOpening}
                         onClick={() => {
                           void openLocodeResource(resource);
                         }}
@@ -1158,12 +1185,19 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                           dbtype={resource.dbtype}
                         />
                         <span>{resource.serviceName}</span>
+                        {isOpening ? (
+                          <span className="database-sidebar__resource-loading">
+                            <LoaderCircle size={12} />
+                            打开中...
+                          </span>
+                        ) : null}
                       </button>
                       <div className="database-sidebar__resource-actions">
                         <button
                           type="button"
                           className="database-sidebar__icon-button"
                           title="编辑连接"
+                          disabled={isOpening}
                           onClick={() => {
                             void handleOpenEditLocodeResource(resource);
                           }}
@@ -1174,6 +1208,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                           type="button"
                           className="database-sidebar__icon-button"
                           title="解除绑定"
+                          disabled={isOpening}
                           onClick={() => {
                             void handleUnbindLocodeResource(resource);
                           }}

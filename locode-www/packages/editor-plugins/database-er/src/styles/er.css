@@ -2769,6 +2769,10 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: rgba(37, 99, 235, 0.14);
 }
 
+.database-sidebar__resource-item--loading {
+  background: rgba(37, 99, 235, 0.08);
+}
+
 .database-sidebar__resource-main {
   min-width: 0;
   flex: 1;
@@ -2791,6 +2795,26 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.database-sidebar__resource-main:disabled,
+.database-sidebar__icon-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.database-sidebar__resource-loading {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.database-sidebar__resource-loading svg {
+  animation: er-canvas-spin 0.9s linear infinite;
 }
 
 .database-sidebar__database-icon {

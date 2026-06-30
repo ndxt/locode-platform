@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDatabaseDocument } from '../document';
 import { useDatabaseErStore } from '../store';
+import type { DatabaseResourceDraftOpenResult, DatabaseResourceListResult } from '../types';
 import { DatabaseSidebarPanel } from './DatabaseSidebarPanel';
 
 vi.setConfig({ testTimeout: 15_000 });
@@ -98,6 +99,16 @@ function createContext(file?: { id: string; name: string; type: string }) {
   } as any;
 }
 
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((innerResolve, innerReject) => {
+    resolve = innerResolve;
+    reject = innerReject;
+  });
+  return { promise, resolve, reject };
+}
+
 describe('DatabaseSidebarPanel', () => {
   beforeEach(() => {
     resetStore();
@@ -141,6 +152,97 @@ describe('DatabaseSidebarPanel', () => {
     });
     expect(screen.getByTitle('编辑连接')).toBeInTheDocument();
     expect(screen.getByTitle('解除绑定')).toBeInTheDocument();
+  });
+
+  it('shows row loading and deduplicates repeated clicks while opening a resource', async () => {
+    const openDeferred = createDeferred<DatabaseResourceDraftOpenResult | undefined>();
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') {
+        return {
+          resources: [
+            {
+              serviceId: 'svc-1',
+              serviceName: '测试数据库',
+              dbtype: 'mysql',
+              draftFileId: 'file-1',
+            },
+          ],
+          canCreate: true,
+        };
+      }
+      if (command === 'locode.database.openResourceDraft') {
+        return await openDeferred.promise;
+      }
+      return undefined;
+    });
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    const resourceButton = (await screen.findByText('测试数据库')).closest('button');
+    expect(resourceButton).toBeTruthy();
+
+    fireEvent.click(resourceButton!);
+    fireEvent.click(resourceButton!);
+
+    expect(await screen.findByText('打开中...')).toBeInTheDocument();
+    expect(resourceButton).toBeDisabled();
+    expect(screen.getByTitle('编辑连接')).toBeDisabled();
+    expect(screen.getByTitle('解除绑定')).toBeDisabled();
+    expect(
+      executeMock.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+    ).toHaveLength(1);
+
+    openDeferred.resolve({
+      resource: {
+        serviceId: 'svc-1',
+        serviceName: '测试数据库',
+        dbtype: 'mysql',
+      },
+      fileId: 'file-1',
+      document: createEmptyDatabaseDocument('测试数据库', 'mysql'),
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('打开中...')).not.toBeInTheDocument();
+    });
+    expect(useDatabaseErStore.getState().activeDatabaseId).toBe('file-1');
+  });
+
+  it('restores row loading state when resource opening fails', async () => {
+    const openDeferred = createDeferred<DatabaseResourceDraftOpenResult | undefined>();
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') {
+        return {
+          resources: [
+            {
+              serviceId: 'svc-1',
+              serviceName: '测试数据库',
+              dbtype: 'mysql',
+            },
+          ],
+          canCreate: true,
+        };
+      }
+      if (command === 'locode.database.openResourceDraft') {
+        return await openDeferred.promise;
+      }
+      return undefined;
+    });
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    const resourceButton = (await screen.findByText('测试数据库')).closest('button');
+    fireEvent.click(resourceButton!);
+
+    expect(await screen.findByText('打开中...')).toBeInTheDocument();
+
+    openDeferred.reject(new Error('打开失败'));
+
+    await waitFor(() => {
+      expect(feedbackAccess.notifications.error).toHaveBeenCalledWith('打开失败');
+    });
+    expect(screen.queryByText('打开中...')).not.toBeInTheDocument();
+    expect(resourceButton).not.toBeDisabled();
   });
 
   it('dedupes the initial locode resource request under StrictMode remounts', async () => {

@@ -114,6 +114,7 @@ const metadataTableOptionInflightReads = new Map<string, Promise<ContractCommand
 const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResult>();
 const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
+const resourceDraftOpenInflightReads = new Map<string, Promise<DatabaseResourceDraftOpenResult>>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1821,6 +1822,82 @@ async function finalizeDraftOpen(
   };
 }
 
+function getResourceDraftOpenInflightKey(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+  input: DatabaseResourceDraftOpenInput,
+): string {
+  return [
+    context.applicationId?.trim() || '__missing_application__',
+    resource.serviceId.trim(),
+    input.refreshSchemaBundle ? 'refresh' : 'cached',
+  ].join(':');
+}
+
+async function loadLocodeDatabaseResourceDraft(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  input: DatabaseResourceDraftOpenInput,
+): Promise<DatabaseResourceDraftOpenResult> {
+  if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
+    const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
+    if (moduleResult) {
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        schemaBundle: moduleResult.schemaBundle,
+        schemaBundleSource: 'module',
+        document: moduleResult.document,
+      });
+    }
+  } else if (!api.readResourceTableDesign) {
+    const cachedSchemaBundle = input.refreshSchemaBundle
+      ? undefined
+      : readCachedSchemaBundle(resource);
+    if (cachedSchemaBundle) {
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        schemaBundle: cachedSchemaBundle,
+        schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
+          ? 'cached'
+          : 'shallow',
+      });
+    }
+  }
+
+  if (api.readResourceTableDesign && api.writeResourceTableDesign) {
+    try {
+      const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
+      const persistedSchemaBundle = await writeSchemaBundlePersistence(
+        context,
+        api,
+        resource,
+        schemaBundle,
+      );
+      const document = buildResourceDocumentFromSchemaBundle(
+        requireApplicationId(context),
+        resource,
+        persistedSchemaBundle,
+      );
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        schemaBundle: persistedSchemaBundle,
+        schemaBundleSource: 'module',
+        document,
+      });
+    } catch (error) {
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        scanError: getScanErrorMessage(error),
+      });
+    }
+  }
+
+  return await finalizeDraftOpen(context, resource, {
+    openTab: false,
+  });
+}
+
 export async function listLocodeDatabaseResourceList(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -2116,62 +2193,25 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
-    const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
-    if (moduleResult) {
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        schemaBundle: moduleResult.schemaBundle,
-        schemaBundleSource: 'module',
-        document: moduleResult.document,
-      });
-    }
-  } else if (!api.readResourceTableDesign) {
-    const cachedSchemaBundle = input.refreshSchemaBundle
-      ? undefined
-      : readCachedSchemaBundle(resource);
-    if (cachedSchemaBundle) {
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        schemaBundle: cachedSchemaBundle,
-        schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
-          ? 'cached'
-          : 'shallow',
-      });
-    }
+  const inflightKey = getResourceDraftOpenInflightKey(context, resource, input);
+  let request = resourceDraftOpenInflightReads.get(inflightKey);
+  if (!request) {
+    request = loadLocodeDatabaseResourceDraft(context, api, resource, input);
+    resourceDraftOpenInflightReads.set(inflightKey, request);
+    void request
+      .finally(() => {
+        if (resourceDraftOpenInflightReads.get(inflightKey) === request) {
+          resourceDraftOpenInflightReads.delete(inflightKey);
+        }
+      })
+      .catch(() => undefined);
   }
 
-  if (api.readResourceTableDesign && api.writeResourceTableDesign) {
-    try {
-      const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
-      const persistedSchemaBundle = await writeSchemaBundlePersistence(
-        context,
-        api,
-        resource,
-        schemaBundle,
-      );
-      const document = buildResourceDocumentFromSchemaBundle(
-        requireApplicationId(context),
-        resource,
-        persistedSchemaBundle,
-      );
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        schemaBundle: persistedSchemaBundle,
-        schemaBundleSource: 'module',
-        document,
-      });
-    } catch (error) {
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        scanError: getScanErrorMessage(error),
-      });
-    }
+  const result = await request;
+  if (input.openTab !== false) {
+    await context.openTab?.(result.fileId);
   }
-
-  return await finalizeDraftOpen(context, resource, {
-    ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-  });
+  return result;
 }
 
 export async function enqueueLocodeDatabaseDiffScan(

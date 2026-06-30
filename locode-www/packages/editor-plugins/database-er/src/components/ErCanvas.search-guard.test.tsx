@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from './ErCanvas';
+import { compareDatabaseSchemas, createMockRemoteSnapshot } from '../compare';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseERDocument } from '../types';
 
@@ -142,10 +143,37 @@ function createManyTablesDocument(tableCount: number): DatabaseERDocument {
   };
 }
 
+function createLocodeResourceDocument(document: DatabaseERDocument = createDocument()) {
+  return {
+    ...document,
+    locodeResource: {
+      applicationId: 'app-1',
+      serviceId: 'resource-1',
+      moduleId: 'app-1_resource-1',
+      serviceName: document.name,
+    },
+  };
+}
+
+function seedLocodeResourceStore(document: DatabaseERDocument) {
+  useDatabaseErStore.setState({
+    documentsByFileId: {
+      'db-search-guard-file': document,
+    },
+    compareResultsByFileId: {
+      'db-search-guard-file': compareDatabaseSchemas(
+        document,
+        createMockRemoteSnapshot(document),
+      ),
+    },
+  });
+}
+
 function createContext(
   document: DatabaseERDocument,
   overrides?: {
     commands?: { execute: ReturnType<typeof vi.fn> };
+    content?: unknown;
     markDirty?: ReturnType<typeof vi.fn>;
     replaceDocument?: ReturnType<typeof vi.fn>;
     saveCallbacks?: SaveRequestCallback[];
@@ -153,7 +181,7 @@ function createContext(
 ): CanvasRendererRenderContext {
   return {
     file: { id: 'db-search-guard-file', name: document.name, type: 'db' },
-    content: document as unknown as Record<string, unknown>,
+    content: (overrides?.content ?? document) as unknown as Record<string, unknown>,
     surface: {},
     environment: {
       pluginContext: {
@@ -193,6 +221,7 @@ function createContext(
 
 function renderCanvas(options?: {
   document?: DatabaseERDocument;
+  content?: unknown;
   commands?: { execute: ReturnType<typeof vi.fn> };
   markDirty?: ReturnType<typeof vi.fn>;
   replaceDocument?: ReturnType<typeof vi.fn>;
@@ -202,7 +231,13 @@ function renderCanvas(options?: {
   const replaceDocument = options?.replaceDocument ?? vi.fn();
   const commands = options?.commands ?? { execute: vi.fn() };
   const saveCallbacks: SaveRequestCallback[] = [];
-  const context = createContext(document, { commands, markDirty, replaceDocument, saveCallbacks });
+  const context = createContext(document, {
+    commands,
+    content: options?.content,
+    markDirty,
+    replaceDocument,
+    saveCallbacks,
+  });
 
   const view = render(<ERCanvasRenderer context={context} />);
   return { ...view, context, document, markDirty, replaceDocument, commands, saveCallbacks };
@@ -271,6 +306,53 @@ afterEach(() => {
 });
 
 describe('ER canvas search guard', () => {
+  it('does not reopen a Locode resource when sidebar already seeded document and compare result', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const commands = {
+      execute: vi.fn(async () => undefined),
+    };
+
+    renderCanvas({ document, commands });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
+    });
+
+    expect(commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.openResourceDraft',
+      expect.anything(),
+    );
+  });
+
+  it('keeps a seeded Locode ER document when the active tab content is hidden AI context', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const commands = {
+      execute: vi.fn(async () => undefined),
+    };
+
+    renderCanvas({
+      document,
+      content: {
+        type: 'database-er-ai-context',
+        resourceId: 'resource-1',
+        tables: [],
+      },
+      commands,
+    });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
+    });
+
+    expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toBe(document);
+    expect(commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.openResourceDraft',
+      expect.anything(),
+    );
+  });
+
   it('lays normal visible tables into multiple columns instead of a single vertical line', async () => {
     const document = createManyTablesDocument(12);
     renderCanvas({ document });

@@ -512,8 +512,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [fileId, hasFileId, setActiveDatabaseId]);
 
   useEffect(() => {
-    setIsLocodeResourceFile(hasFileId && locodeResourceFileIdsRef.current.has(fileId));
-  }, [fileId, hasFileId]);
+    const isKnownResourceFile =
+      hasFileId &&
+      (locodeResourceFileIdsRef.current.has(fileId) ||
+        Boolean(currentDocument?.locodeResource?.serviceId));
+    if (isKnownResourceFile) {
+      locodeResourceFileIdsRef.current.add(fileId);
+    }
+    setIsLocodeResourceFile(isKnownResourceFile);
+  }, [currentDocument?.locodeResource?.serviceId, fileId, hasFileId]);
 
   useEffect(() => {
     if (!hasFileId) {
@@ -521,12 +528,20 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
     if (
       isDatabaseAiContextContent(context.content) &&
-      locodeResourceFileIdsRef.current.has(fileId)
+      (locodeResourceFileIdsRef.current.has(fileId) ||
+        Boolean(currentDocument?.locodeResource?.serviceId))
     ) {
       return;
     }
     setDocument(fileId, normalizeDatabaseDocument(context.content, fallbackName));
-  }, [context.content, fallbackName, fileId, hasFileId, setDocument]);
+  }, [
+    context.content,
+    currentDocument?.locodeResource?.serviceId,
+    fallbackName,
+    fileId,
+    hasFileId,
+    setDocument,
+  ]);
 
   useEffect(() => {
     if (!hasFileId || !currentDocument || mockHydratedFileIdsRef.current.has(fileId)) {
@@ -824,6 +839,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       return { kind: 'not-resource' };
     }
 
+    if (currentDocument?.locodeResource?.serviceId && compareResult) {
+      locodeResourceFileIdsRef.current.add(fileId);
+      setIsLocodeResourceFile(true);
+      return {
+        kind: 'hydrated',
+        compareResult,
+        schemaBundleSource: 'module',
+      };
+    }
+
     const inflight = resourceHydrationRef.current.get(fileId);
     if (inflight) {
       return await inflight;
@@ -902,6 +927,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [
     clearCompareResult,
     commandAccess,
+    compareResult,
+    currentDocument?.locodeResource?.serviceId,
     feedbackAccess,
     fileId,
     hasFileId,
@@ -1040,6 +1067,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       return;
     }
 
+    if (currentDocument.locodeResource?.serviceId && compareResult) {
+      locodeResourceFileIdsRef.current.add(fileId);
+      setIsLocodeResourceFile(true);
+      autoDiffFileIdsRef.current.add(fileId);
+      return;
+    }
+
     let cancelled = false;
 
     const syncCompareResult = async () => {
@@ -1092,6 +1126,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     compareResult?.metadataSnapshot,
     compareResult?.physicalDrift,
     compareResult?.scannedAt,
+    compareResult,
     currentDocument,
     beginCanvasBusy,
     endCanvasBusy,

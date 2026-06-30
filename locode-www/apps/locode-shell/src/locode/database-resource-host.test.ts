@@ -126,6 +126,16 @@ function getAiTableContext(
     : undefined;
 }
 
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((innerResolve, innerReject) => {
+    resolve = innerResolve;
+    reject = innerReject;
+  });
+  return { promise, resolve, reject };
+}
+
 function createPhysicalSnapshot(
   resource: { serviceId: string; serviceName: string },
   tables: PhysicalDatabaseSnapshot['tables'] = [],
@@ -712,6 +722,129 @@ describe('database resource host helpers', () => {
       }),
     );
     expect(filesystem.files.size).toBe(2);
+  });
+
+  it('deduplicates concurrent resource draft opens and preserves each openTab request', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const openTab = vi.fn(async () => undefined);
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-dedupe-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+      openTab,
+    };
+    const resource = {
+      serviceId: 'svc-module-dedupe-1',
+      serviceName: '并发打开库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [],
+        },
+      ],
+    });
+    const tableDesignDeferred = createDeferred<LocodeDatabaseModuleTableDesignSnapshot>();
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () => tableDesignDeferred.promise),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const openWithTab = openLocodeDatabaseResourceDraft(context, api, { resource });
+    const openWithoutTab = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    await vi.waitFor(() => {
+      expect(api.readResourceTableDesign).toHaveBeenCalledTimes(1);
+    });
+
+    tableDesignDeferred.resolve(createModuleTableDesignSnapshot(resource, schemaBundle));
+    const [firstOpen, secondOpen] = await Promise.all([openWithTab, openWithoutTab]);
+
+    expect(firstOpen?.fileId).toBe(secondOpen?.fileId);
+    expect(firstOpen?.schemaBundleSource).toBe('module');
+    expect(secondOpen?.schemaBundleSource).toBe('module');
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
+    expect(openTab).toHaveBeenCalledTimes(1);
+    expect(openTab).toHaveBeenCalledWith(firstOpen!.fileId);
+  });
+
+  it('deduplicates concurrent module misses so scan and tableDesign write run once', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-dedupe-miss-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-dedupe-miss-1',
+      serviceName: '并发初始化库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 160, y: 240 },
+          columns: [],
+        },
+      ],
+    });
+    const tableDesignDeferred = createDeferred<
+      LocodeDatabaseModuleTableDesignSnapshot | undefined
+    >();
+    const scanDeferred = createDeferred<DatabaseSchemaBundle>();
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () => tableDesignDeferred.promise),
+      scanSchemaBundle: vi.fn(async () => scanDeferred.promise),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const firstOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const secondOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    await vi.waitFor(() => {
+      expect(api.readResourceTableDesign).toHaveBeenCalledTimes(1);
+    });
+
+    tableDesignDeferred.resolve(undefined);
+    await vi.waitFor(() => {
+      expect(api.scanSchemaBundle).toHaveBeenCalledTimes(1);
+    });
+
+    scanDeferred.resolve(schemaBundle);
+    const [firstOpen, secondOpen] = await Promise.all([firstOpenPromise, secondOpenPromise]);
+
+    expect(firstOpen?.fileId).toBe(secondOpen?.fileId);
+    expect(firstOpen?.schemaBundleSource).toBe('module');
+    expect(secondOpen?.schemaBundleSource).toBe('module');
+    expect(api.writeResourceTableDesign).toHaveBeenCalledTimes(1);
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'app-module-dedupe-miss-1',
+        resource,
+      }),
+    );
   });
 
   it('opens unified module tableDesign with remote draft source and table keys', async () => {
