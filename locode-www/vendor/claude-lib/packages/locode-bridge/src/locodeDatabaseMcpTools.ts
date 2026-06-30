@@ -657,9 +657,47 @@ function normalizeColumns(value: unknown): ColumnPayload[] | undefined {
   for (const item of value) {
     const record = asRecord(item);
     if (!record) return undefined;
-    columns.push(record);
+    const column = normalizeDraftColumn(record);
+    if (!column) return undefined;
+    columns.push(column);
   }
   return columns;
+}
+
+function normalizeDraftColumn(column: Record<string, unknown>): ColumnPayload | undefined {
+  const name = pickString(column, ['name', 'columnName', 'propertyName', 'fieldName']);
+  const type = pickString(column, ['type', 'fieldType', 'columnType']);
+  if (!name || !type) return undefined;
+
+  const fieldType = pickString(column, ['fieldType', 'type', 'columnType']) ?? type;
+  const label = pickString(column, ['label', 'fieldLabelName']);
+  const comment = pickString(column, ['comment', 'columnComment']);
+  const length = pickNumber(column, ['length', 'maxLength', 'columnLength', 'column_length']);
+  const scale = pickNumber(column, ['scale']);
+  const isPrimaryKey = pickBoolean(column, ['isPrimaryKey', 'primaryKey']);
+  const isForeignKey = pickBoolean(column, ['isForeignKey', 'foreignKey']);
+  const notNull = pickBoolean(column, ['notNull', 'mandatory', 'isNotNull']);
+  const autoIncrement = pickBoolean(column, ['autoIncrement', 'isAutoIncrement']);
+  const defaultValue = normalizeDefaultValue(column.defaultValue);
+  const propertyName = pickString(column, ['propertyName']);
+  const index = pickNumber(column, ['index']);
+
+  return {
+    name,
+    type,
+    fieldType,
+    ...(label ? { label } : {}),
+    ...(comment ? { comment } : {}),
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(isPrimaryKey !== undefined ? { isPrimaryKey } : {}),
+    ...(isForeignKey !== undefined ? { isForeignKey } : {}),
+    ...(notNull !== undefined ? { notNull } : {}),
+    ...(autoIncrement !== undefined ? { autoIncrement } : {}),
+    ...(defaultValue !== undefined ? { defaultValue } : {}),
+    ...(propertyName ? { propertyName } : {}),
+    ...(index !== undefined ? { index } : {}),
+  };
 }
 
 function normalizePosition(value: unknown): { x: number; y: number } | undefined {
@@ -694,6 +732,53 @@ function normalizeString(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const normalized = value.trim();
   return normalized ? normalized : undefined;
+}
+
+function normalizeDefaultValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return String(value);
+  return undefined;
+}
+
+function pickString(record: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const value = normalizeString(record[key]);
+    if (value) return value;
+  }
+  return undefined;
+}
+
+function pickNumber(record: Record<string, unknown>, keys: readonly string[]): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string') {
+      const parsed = Number(value.trim());
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function pickBoolean(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): boolean | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') {
+      if (value === 1) return true;
+      if (value === 0) return false;
+    }
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (['true', 't', 'yes', 'y', '1'].includes(normalized)) return true;
+      if (['false', 'f', 'no', 'n', '0'].includes(normalized)) return false;
+    }
+  }
+  return undefined;
 }
 
 function extractMetadataTableIds(

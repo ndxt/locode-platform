@@ -330,6 +330,7 @@ describe('locode database MCP draft table tools', () => {
               columnName: 'id',
               fieldLabelName: 'ID',
               fieldType: 'long',
+              maxLength: 18,
               primaryKey: true,
               mandatory: true,
               index: 1,
@@ -345,11 +346,29 @@ describe('locode database MCP draft table tools', () => {
         tableLabelName: '用户表',
         columns: [
           {
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            label: 'ID',
+            length: 18,
+            isPrimaryKey: true,
+            notNull: true,
+            index: 1,
+          },
+        ],
+      });
+      expect(executeCommand).not.toHaveBeenCalledWith('locode.database.createDraftTable', {
+        fileId: 'db-file-1',
+        tableName: 'users',
+        tableLabelName: '用户表',
+        columns: [
+          {
             columnName: 'id',
             fieldLabelName: 'ID',
             fieldType: 'long',
             primaryKey: true,
             mandatory: true,
+            maxLength: 18,
             index: 1,
           },
         ],
@@ -411,7 +430,18 @@ describe('locode database MCP draft table tools', () => {
       expect(executeCommand).toHaveBeenCalledWith('locode.database.saveDraftTableColumns', {
         fileId: 'db-file-1',
         tableName: 'users',
-        columns,
+        columns: [
+          {
+            name: 'user_code',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户编码',
+            length: 32,
+            isPrimaryKey: true,
+            notNull: true,
+            index: 1,
+          },
+        ],
       });
       expect(refreshWorkspace).toHaveBeenCalledWith({
         fileId: 'db-file-1',

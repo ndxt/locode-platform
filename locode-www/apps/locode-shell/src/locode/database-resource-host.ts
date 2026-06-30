@@ -40,6 +40,7 @@ import {
   type DatabaseResourceSummary,
   type DatabaseResourceUnbindInput,
   type DatabaseResourceUpdateInput,
+  type ColumnDef,
   type DraftTableSnapshot,
   type MetadataDatabaseSnapshot,
   type MetadataTableSnapshot,
@@ -116,6 +117,112 @@ const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+type DraftColumnInput = ColumnDef & { index?: number };
+
+function normalizeDraftTableColumnsInput(columns: readonly ColumnDef[]): ColumnDef[] {
+  return columns.map((column) => {
+    const record = column as unknown as Record<string, unknown>;
+    const name = pickColumnString(record, ['name', 'columnName', 'propertyName', 'fieldName']);
+    const type = pickColumnString(record, ['type', 'fieldType', 'columnType']);
+    if (!name || !type) {
+      throw new Error('表结构草稿字段缺少字段名或字段类型');
+    }
+
+    const fieldType = pickColumnString(record, ['fieldType', 'type', 'columnType']) ?? type;
+    const label = pickColumnString(record, ['label', 'fieldLabelName']);
+    const comment = pickColumnString(record, ['comment', 'columnComment']);
+    const length = pickColumnNumber(record, [
+      'length',
+      'maxLength',
+      'columnLength',
+      'column_length',
+    ]);
+    const scale = pickColumnNumber(record, ['scale']);
+    const isPrimaryKey = pickColumnBoolean(record, ['isPrimaryKey', 'primaryKey']);
+    const isForeignKey = pickColumnBoolean(record, ['isForeignKey', 'foreignKey']);
+    const notNull = pickColumnBoolean(record, ['notNull', 'mandatory', 'isNotNull']);
+    const autoIncrement = pickColumnBoolean(record, ['autoIncrement', 'isAutoIncrement']);
+    const defaultValue = normalizeColumnDefaultValue(record.defaultValue);
+    const propertyName = pickColumnString(record, ['propertyName']);
+    const index = pickColumnNumber(record, ['index']);
+    const raw = isRecord(record.raw) ? { ...record.raw } : undefined;
+
+    const normalized: DraftColumnInput = {
+      name,
+      type,
+      fieldType,
+      ...(label ? { label } : {}),
+      ...(comment ? { comment } : {}),
+      ...(length !== undefined ? { length } : {}),
+      ...(scale !== undefined ? { scale } : {}),
+      ...(isPrimaryKey !== undefined ? { isPrimaryKey } : {}),
+      ...(isForeignKey !== undefined ? { isForeignKey } : {}),
+      ...(notNull !== undefined ? { notNull } : {}),
+      ...(autoIncrement !== undefined ? { autoIncrement } : {}),
+      ...(defaultValue !== undefined ? { defaultValue } : {}),
+      ...(propertyName ? { propertyName } : {}),
+      ...(raw ? { raw } : {}),
+      ...(index !== undefined ? { index } : {}),
+    };
+    return normalized;
+  });
+}
+
+function pickColumnString(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value !== 'string') continue;
+    const normalized = value.trim();
+    if (normalized) return normalized;
+  }
+  return undefined;
+}
+
+function pickColumnNumber(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string') {
+      const parsed = Number(value.trim());
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function pickColumnBoolean(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): boolean | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') {
+      if (value === 1) return true;
+      if (value === 0) return false;
+    }
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (['true', 't', 'yes', 'y', '1'].includes(normalized)) return true;
+      if (['false', 'f', 'no', 'n', '0'].includes(normalized)) return false;
+    }
+  }
+  return undefined;
+}
+
+function normalizeColumnDefaultValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return String(value);
+  return undefined;
 }
 
 function getDatabaseDiffTaskId(serviceId: string) {
@@ -2426,6 +2533,7 @@ export async function createLocodeDatabaseDraftTable(
   if (!api.createDraftTable) {
     throw new Error('当前后台资源 API 不支持创建表结构草稿');
   }
+  const columns = normalizeDraftTableColumnsInput(input.columns);
 
   const cachedSchemaBundle = readCachedSchemaBundle(resource);
   const moduleResult = cachedSchemaBundle
@@ -2455,7 +2563,7 @@ export async function createLocodeDatabaseDraftTable(
     tableName,
     tableLabelName,
     ...(input.tableComment?.trim() ? { tableComment: input.tableComment.trim() } : {}),
-    columns: input.columns,
+    columns,
     ...(input.position ? { position: input.position } : {}),
   });
   if (!createdDraftTable) {
@@ -2510,6 +2618,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
   if (!api.saveDraftTableColumns) {
     throw new Error('当前后台资源 API 不支持保存表结构草稿');
   }
+  const columns = normalizeDraftTableColumnsInput(input.columns);
 
   const cachedSchemaBundle = readCachedSchemaBundle(resource);
   const moduleResult = cachedSchemaBundle
@@ -2531,7 +2640,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
 
   const savedDraftTable = await api.saveDraftTableColumns({
     tableId: draftTable.id,
-    columns: input.columns,
+    columns,
   });
 
   bumpSchemaVersion(resource.serviceId);

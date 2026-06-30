@@ -5,6 +5,7 @@ import {
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
+  type ColumnDef,
   type DatabaseSchemaBundle,
   type PhysicalDatabaseSnapshot,
 } from '@shenbi/editor-plugin-database-er';
@@ -1835,16 +1836,16 @@ describe('database resource host helpers', () => {
       position: { x: 500, y: 600 },
       columns: [
         {
-          name: 'id',
-          type: 'long',
+          columnName: 'id',
           fieldType: 'long',
-          label: 'ID',
-          comment: 'ID',
-          isPrimaryKey: true,
-          notNull: true,
-          autoIncrement: false,
+          fieldLabelName: 'ID',
+          columnComment: 'ID',
+          maxLength: 18,
+          primaryKey: true,
+          mandatory: true,
+          isAutoIncrement: false,
         },
-      ],
+      ] as unknown as ColumnDef[],
     });
 
     expect(createDraftTable).toHaveBeenCalledWith({
@@ -1853,7 +1854,18 @@ describe('database resource host helpers', () => {
       tableLabelName: '订单表',
       tableComment: '订单草稿',
       position: { x: 500, y: 600 },
-      columns: [expect.objectContaining({ name: 'id', fieldType: 'long' })],
+      columns: [
+        expect.objectContaining({
+          name: 'id',
+          type: 'long',
+          fieldType: 'long',
+          label: 'ID',
+          length: 18,
+          isPrimaryKey: true,
+          notNull: true,
+          autoIncrement: false,
+        }),
+      ],
     });
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(result?.draft.tables).toEqual([
@@ -1863,7 +1875,16 @@ describe('database resource host helpers', () => {
         tableLabelName: '订单表',
         position: { x: 500, y: 600 },
         publishStatus: 'N',
-        columns: [expect.objectContaining({ name: 'id', isPrimaryKey: true, notNull: true })],
+        columns: [
+          expect.objectContaining({
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            length: 18,
+            isPrimaryKey: true,
+            notNull: true,
+          }),
+        ],
       }),
     ]);
     expect(result?.metadata.tables).toEqual([
@@ -1952,21 +1973,17 @@ describe('database resource host helpers', () => {
         },
       ],
     });
-    const savedUsersDraft = {
-      id: 'draft-users',
-      tableName: 'users',
-      tableLabelName: '用户表',
-      position: { x: 80, y: 120 },
-      columns: [
-        { name: 'id', type: 'long', fieldType: 'long', label: 'ID' },
-        { name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名', length: 100 },
-      ],
-      publishStatus: 'W' as const,
-    };
     const api = createApi({
       scanSchemaBundle: vi.fn(async () => initialBundle),
       writeResourceTableDesign: vi.fn(async () => undefined),
-      saveDraftTableColumns: vi.fn(async () => savedUsersDraft),
+      saveDraftTableColumns: vi.fn(async (input) => ({
+        id: input.tableId,
+        tableName: 'users',
+        tableLabelName: '用户表',
+        position: { x: 80, y: 120 },
+        columns: input.columns,
+        publishStatus: 'W' as const,
+      })),
       readSingleTableSchema: vi.fn(async () => {
         throw new Error('save draft columns should not read single table schema');
       }),
@@ -1987,16 +2004,41 @@ describe('database resource host helpers', () => {
       fileId: opened!.fileId,
       tableName: 'users',
       columns: [
-        { name: 'id', type: 'long', fieldType: 'long', label: 'ID' },
-        { name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名', length: 100 },
-      ],
+        {
+          columnName: 'id',
+          fieldType: 'long',
+          fieldLabelName: 'ID',
+          primaryKey: true,
+          mandatory: true,
+        },
+        {
+          columnName: 'user_name',
+          fieldType: 'string',
+          fieldLabelName: '用户姓名',
+          maxLength: 100,
+          mandatory: true,
+        },
+      ] as unknown as ColumnDef[],
     });
 
     expect(api.saveDraftTableColumns).toHaveBeenCalledWith({
       tableId: 'draft-users',
       columns: [
-        expect.objectContaining({ name: 'id', fieldType: 'long' }),
-        expect.objectContaining({ name: 'user_name', fieldType: 'string' }),
+        expect.objectContaining({
+          name: 'id',
+          type: 'long',
+          fieldType: 'long',
+          isPrimaryKey: true,
+          notNull: true,
+        }),
+        expect.objectContaining({
+          name: 'user_name',
+          type: 'string',
+          fieldType: 'string',
+          label: '用户姓名',
+          length: 100,
+          notNull: true,
+        }),
       ],
     });
     expect(api.readSingleTableSchema).not.toHaveBeenCalled();
@@ -2005,7 +2047,10 @@ describe('database resource host helpers', () => {
       expect.objectContaining({
         id: 'draft-users',
         tableName: 'users',
-        columns: [expect.any(Object), expect.objectContaining({ name: 'user_name', length: 100 })],
+        columns: [
+          expect.objectContaining({ name: 'id', isPrimaryKey: true, notNull: true }),
+          expect.objectContaining({ name: 'user_name', length: 100, notNull: true }),
+        ],
       }),
       expect.objectContaining({ id: 'draft-orders', tableName: 'orders' }),
     ]);
