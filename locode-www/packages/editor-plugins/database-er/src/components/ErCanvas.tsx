@@ -117,6 +117,9 @@ type ResourceHydrationResult = {
   compareResult?: DatabaseCompareResult;
   schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
 };
+type ResourceHydrationOptions = {
+  force?: boolean;
+};
 
 function capInitialViewportZoom(viewport: Viewport): Viewport {
   if (viewport.zoom <= FIT_VIEW_MAX_ZOOM) {
@@ -357,6 +360,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const resourceHydrationRef = useRef(new Map<string, Promise<ResourceHydrationResult>>());
   const locodeResourceFileIdsRef = useRef(new Set<string>());
   const externalResourceContentRef = useRef<unknown>(undefined);
+  const externalResourceContentSeenRef = useRef(false);
   const isNodeDraggingRef = useRef(false);
   const isCanvasInteractingRef = useRef(false);
   const tableDesignPersistPromiseRef = useRef<Promise<void> | null>(null);
@@ -510,6 +514,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   useEffect(() => {
     setActiveDatabaseId(hasFileId ? fileId : undefined);
   }, [fileId, hasFileId, setActiveDatabaseId]);
+
+  useEffect(() => {
+    externalResourceContentSeenRef.current = false;
+    externalResourceContentRef.current = undefined;
+  }, [fileId]);
 
   useEffect(() => {
     const isKnownResourceFile =
@@ -834,12 +843,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [context.document, fileId, hasFileId, isLocodeResourceFile, setDocument],
   );
 
-  const hydrateResourceDraft = useCallback(async (): Promise<ResourceHydrationResult> => {
+  const hydrateResourceDraft = useCallback(async (
+    options?: ResourceHydrationOptions,
+  ): Promise<ResourceHydrationResult> => {
     if (!hasFileId || !commandAccess) {
       return { kind: 'not-resource' };
     }
 
-    if (currentDocument?.locodeResource?.serviceId && compareResult) {
+    const force = options?.force === true;
+    if (!force && currentDocument?.locodeResource?.serviceId && compareResult) {
       locodeResourceFileIdsRef.current.add(fileId);
       setIsLocodeResourceFile(true);
       return {
@@ -849,7 +861,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       };
     }
 
-    const inflight = resourceHydrationRef.current.get(fileId);
+    const hydrationKey = force ? `${fileId}:force` : fileId;
+    const inflight = resourceHydrationRef.current.get(hydrationKey);
     if (inflight) {
       return await inflight;
     }
@@ -915,13 +928,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
     })();
 
-    resourceHydrationRef.current.set(fileId, request);
+    resourceHydrationRef.current.set(hydrationKey, request);
 
     try {
       return await request;
     } finally {
-      if (resourceHydrationRef.current.get(fileId) === request) {
-        resourceHydrationRef.current.delete(fileId);
+      if (resourceHydrationRef.current.get(hydrationKey) === request) {
+        resourceHydrationRef.current.delete(hydrationKey);
       }
     }
   }, [
@@ -940,6 +953,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   ]);
 
   useEffect(() => {
+    if (!hasFileId) {
+      return undefined;
+    }
+    if (!externalResourceContentSeenRef.current) {
+      externalResourceContentSeenRef.current = true;
+      externalResourceContentRef.current = context.content;
+      return undefined;
+    }
     if (
       !shouldRefreshLocodeResourceFromExternalContent({
         hasFileId,
@@ -957,7 +978,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     const refreshResourceState = async () => {
       const busyToken = beginCanvasBusy('加载数据库结构...');
       try {
-        const hydrated = await hydrateResourceDraft();
+        const hydrated = await hydrateResourceDraft({ force: true });
         if (!cancelled && hydrated.kind === 'hydrated') {
           autoDiffFileIdsRef.current.add(fileId);
         }

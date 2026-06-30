@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from './ErCanvas';
-import { compareDatabaseSchemas, createMockRemoteSnapshot } from '../compare';
+import { compareDatabaseSchemas, computePhysicalDrift, createMockRemoteSnapshot } from '../compare';
+import { createDatabaseSchemaBundle } from '../adapters';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseERDocument } from '../types';
 
@@ -166,6 +167,60 @@ function seedLocodeResourceStore(document: DatabaseERDocument) {
         createMockRemoteSnapshot(document),
       ),
     },
+  });
+}
+
+function createPublishedBlankCertSchemaBundle(document: DatabaseERDocument) {
+  const table = document.nodes.find((node) => node.data.tableName === 'BLANK_CERT');
+  if (!table) {
+    throw new Error('missing BLANK_CERT table');
+  }
+  const metadata = {
+    id: 'metadata-resource-1',
+    name: 'metadata-resource-1',
+    tables: [
+      {
+        id: 'metadata-blank-cert',
+        tableName: table.data.tableName,
+        tableLabelName: table.data.tableLabelName,
+        position: { ...table.position },
+        columns: table.data.columns.map((column) => ({ ...column })),
+      },
+    ],
+  };
+  const physical = {
+    id: 'physical-resource-1',
+    name: 'physical-resource-1',
+    tables: [
+      {
+        id: 'physical-blank-cert',
+        tableName: table.data.tableName,
+        tableLabelName: table.data.tableLabelName,
+        position: { ...table.position },
+        columns: table.data.columns.map((column) => ({ ...column })),
+      },
+    ],
+  };
+
+  return createDatabaseSchemaBundle({
+    scannedAt: '2026-06-30T05:00:00.000Z',
+    draft: {
+      id: 'draft-resource-1',
+      name: 'draft-resource-1',
+      tables: [
+        {
+          id: 'draft-blank-cert',
+          tableName: table.data.tableName,
+          tableLabelName: table.data.tableLabelName,
+          publishStatus: 'P',
+          position: { ...table.position },
+          columns: table.data.columns.map((column) => ({ ...column })),
+        },
+      ],
+    },
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
   });
 }
 
@@ -351,6 +406,90 @@ describe('ER canvas search guard', () => {
       'locode.database.openResourceDraft',
       expect.anything(),
     );
+  });
+
+  it('forces Locode resource hydration when external tab content changes after AI publish', async () => {
+    const document = createLocodeResourceDocument();
+    seedLocodeResourceStore(document);
+    const refreshedDocument = {
+      ...document,
+      viewport: { x: 24, y: 36, zoom: 1 },
+    };
+    const publishedBundle = createPublishedBlankCertSchemaBundle(refreshedDocument);
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          return {
+            resource: {
+              serviceId: 'resource-1',
+              serviceName: refreshedDocument.name,
+            },
+            fileId: 'db-search-guard-file',
+            document: refreshedDocument,
+            schemaBundle: publishedBundle,
+            schemaBundleSource: 'module',
+          };
+        }
+        if (command === 'locode.database.listFieldTypeLabels') {
+          return {};
+        }
+        return undefined;
+      }),
+    };
+
+    const { markDirty, replaceDocument, rerender, saveCallbacks } = renderCanvas({
+      document,
+      content: document,
+      commands,
+    });
+
+    await waitFor(() => {
+      expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
+    });
+    expect(commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.openResourceDraft',
+      expect.anything(),
+    );
+
+    const externalContent = {
+      ...document,
+      viewport: { x: 12, y: 18, zoom: 1 },
+    };
+    rerender(
+      <ERCanvasRenderer
+        context={createContext(document, {
+          commands,
+          content: externalContent,
+          markDirty,
+          replaceDocument,
+          saveCallbacks,
+        })}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+        fileId: 'db-search-guard-file',
+        openTab: false,
+      });
+    });
+    await waitFor(() => {
+      const table = useDatabaseErStore
+        .getState()
+        .compareResultsByFileId['db-search-guard-file']?.tables.find(
+          (item) => item.tableName === 'BLANK_CERT',
+        );
+      expect(table?.status).toBe('synced');
+      expect(table?.displayStatus).toBe('synced');
+    });
+    await waitFor(() => {
+      const nodes = reactFlowMockState.props?.nodes as Array<{
+        data: { tableName: string; schemaStatus?: string; displayStatus?: string };
+      }>;
+      const tableNode = nodes.find((node) => node.data.tableName === 'BLANK_CERT');
+      expect(tableNode?.data.schemaStatus).toBe('synced');
+      expect(tableNode?.data.displayStatus).toBe('synced');
+    });
   });
 
   it('lays normal visible tables into multiple columns instead of a single vertical line', async () => {
