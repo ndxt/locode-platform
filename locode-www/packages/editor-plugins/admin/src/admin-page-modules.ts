@@ -191,6 +191,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '更换项目经理',
     description: '通过宿主命令更换应用项目经理',
   },
+  createLocalDatabase: {
+    action: 'createLocalDatabase',
+    label: '创建应用本地数据库',
+    description: '通过宿主命令创建并关联应用本地数据库',
+  },
   listServices: {
     action: 'listServices',
     label: '资源配置',
@@ -738,6 +743,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'preview',
       'openIde',
       'changeManager',
+      'createLocalDatabase',
       'listServices',
       'listDictionaries',
       'listUserOptions',

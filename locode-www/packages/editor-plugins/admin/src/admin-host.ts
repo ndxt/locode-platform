@@ -54,6 +54,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'preview',
   'openIde',
   'changeManager',
+  'createLocalDatabase',
   'listServices',
   'listDictionaries',
   'listRoleUsers',

@@ -106,6 +106,7 @@ export type AdminHostAction =
   | 'preview'
   | 'openIde'
   | 'changeManager'
+  | 'createLocalDatabase'
   | 'listServices'
   | 'listDictionaries'
   | 'listRoleUsers'
@@ -760,6 +761,7 @@ export interface AdminApplicationViewProps {
 export interface AdminApplicationFormValues {
   appName: string;
   projectManager: string;
+  createLocalDatabase?: boolean | undefined;
   applicationId?: string | undefined;
   logoFileId?: string | undefined;
 }

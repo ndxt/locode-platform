@@ -142,6 +142,39 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('creates an application local database through POST /res/service/createH2/{applicationId}', async () => {
+    const request = vi.fn(async () => ({ serviceId: 'svc-local-1' }));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const createLocalDatabase =
+      bindings['locode.admin.application.createLocalDatabase' as keyof typeof bindings]!;
+
+    const result = await createLocalDatabase({
+      applicationId: 'app 1',
+      topUnit: 'tenant-a',
+      source: 'admin.myApplications',
+    });
+
+    expect(request).toHaveBeenCalledWith('/res/service/createH2/app%201', {
+      method: 'POST',
+      body: {
+        applicationId: 'app 1',
+        topUnit: 'tenant-a',
+        source: 'admin.myApplications',
+      },
+    });
+    expect(result).toEqual({ serviceId: 'svc-local-1' });
+  });
+
   it('reads application detail from /app/info/detail/{applicationId} and merges manager info', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/app/info/detail/app-1') {

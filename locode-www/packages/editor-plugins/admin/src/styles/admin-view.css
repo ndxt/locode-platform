@@ -28,9 +28,17 @@
 }
 
 .app-resource-section__header > span {
+  min-width: 0;
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 700;
+}
+
+.app-resource-section__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 
 .app-pull-modal {
