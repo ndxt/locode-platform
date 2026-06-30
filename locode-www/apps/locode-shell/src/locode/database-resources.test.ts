@@ -1289,6 +1289,80 @@ describe('database resources adapters', () => {
     });
   });
 
+  it('normalizes metadata decimal precision and treats zero precision as unknown', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              tableId: 'meta-warehouse',
+              tableName: 'OIL_WAREHOUSE',
+              tableLabelName: '仓库信息表',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableId: 'meta-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          tableLabelName: '仓库信息表',
+        })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              columnName: 'area_size',
+              fieldLabelName: '占地面积',
+              columnType: 'DECIMAL',
+              fieldType: 'decimal',
+              columnLength: 24,
+              scale: 0,
+            },
+            {
+              columnName: 'legacy_amount',
+              fieldLabelName: '旧金额',
+              columnType: 'DECIMAL',
+              fieldType: 'decimal',
+              columnLength: 0,
+              scale: 0,
+            },
+            {
+              columnName: 'precise_amount',
+              fieldLabelName: '精确金额',
+              columnType: 'NUMERIC',
+              fieldType: 'decimal',
+              precision: 18,
+              numericScale: 2,
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+
+    const schema = await readLocodeDatabaseMetadataSchema(client, {
+      serviceId: 'svc-meta-decimal',
+      serviceName: '油料库',
+      dbtype: 'mysql',
+    });
+    const columns = schema.tables[0]?.columns ?? [];
+
+    expect(columns.find((column) => column.name === 'area_size')).toMatchObject({
+      type: 'DECIMAL',
+      fieldType: 'decimal',
+      length: 24,
+      scale: 0,
+    });
+    expect(columns.find((column) => column.name === 'legacy_amount')).toMatchObject({
+      type: 'DECIMAL',
+      fieldType: 'decimal',
+      scale: 0,
+    });
+    expect(columns.find((column) => column.name === 'legacy_amount')).not.toHaveProperty('length');
+    expect(columns.find((column) => column.name === 'precise_amount')).toMatchObject({
+      type: 'NUMERIC',
+      length: 18,
+      scale: 2,
+    });
+  });
+
   it('uses metadata propertyName as context schema property keys', async () => {
     const client = {
       request: vi

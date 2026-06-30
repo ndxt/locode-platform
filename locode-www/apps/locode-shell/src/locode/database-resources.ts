@@ -469,7 +469,19 @@ function normalizeColumnTypeAlias(type: string) {
   return base;
 }
 
-function parseColumnTypeArgs(type: string | undefined): number[] {
+const PRECISION_COLUMN_TYPES = new Set(['DECIMAL', 'NUMERIC', 'NUMBER']);
+
+function isPrecisionColumnType(type: string | undefined): boolean {
+  if (!type) {
+    return false;
+  }
+  return PRECISION_COLUMN_TYPES.has(normalizeColumnTypeAlias(type));
+}
+
+function parseColumnTypeArgs(
+  type: string | undefined,
+  options: { allowZero?: boolean } = {},
+): number[] {
   if (!type) {
     return [];
   }
@@ -480,7 +492,7 @@ function parseColumnTypeArgs(type: string | undefined): number[] {
   return match[1]!
     .split(',')
     .map((part) => Number(part.trim()))
-    .filter((value) => Number.isFinite(value) && value > 0);
+    .filter((value) => Number.isFinite(value) && (options.allowZero ? value >= 0 : value > 0));
 }
 
 function formatColumnType(
@@ -509,12 +521,25 @@ function formatLogicalColumnType(column: Record<string, unknown>): string | unde
 function normalizeColumnLength(
   value: Record<string, unknown>,
   source: 'physical' | 'metadata' | 'draft',
+  type?: string,
 ): number | undefined {
   const explicitLength =
     source === 'draft'
       ? pickNumber(value, ['maxLength', 'length', 'columnLength', 'column_length'])
-      : pickNumber(value, ['columnLength', 'column_length', 'length', 'maxLength']);
+      : pickNumber(value, [
+          'columnLength',
+          'column_length',
+          'length',
+          'maxLength',
+          'precision',
+          'numericPrecision',
+          'dataPrecision',
+          'columnPrecision',
+        ]);
   if (explicitLength !== undefined) {
+    if (source === 'metadata' && explicitLength === 0 && isPrecisionColumnType(type)) {
+      return undefined;
+    }
     return explicitLength;
   }
   return parseColumnTypeArgs(pickString(value, ['columnType', 'type', 'fieldType']))[0];
@@ -540,10 +565,12 @@ function normalizeSourceColumnBase(
     value,
     includeBackendAliases ? ['comment', 'columnComment'] : ['comment'],
   );
-  const length = normalizeColumnLength(value, source);
+  const length = normalizeColumnLength(value, source, type);
   const scale =
-    pickNumber(value, ['scale']) ??
-    parseColumnTypeArgs(pickString(value, ['columnType', 'type', 'fieldType']))[1];
+    pickNumber(value, ['scale', 'numericScale', 'dataScale', 'decimalDigits']) ??
+    parseColumnTypeArgs(pickString(value, ['columnType', 'type', 'fieldType']), {
+      allowZero: true,
+    })[1];
   const fieldType = pickString(value, ['fieldType']);
   const defaultValue = pickString(value, ['defaultValue']);
   const dictCode = pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']);
