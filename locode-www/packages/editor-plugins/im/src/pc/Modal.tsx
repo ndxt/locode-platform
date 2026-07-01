@@ -566,7 +566,7 @@ export function MembersModal({
   const leftPane = (
     <div className="members__pane-shell">
       <div className="members__directory-rail" aria-label="项目沟通目录">
-        <Tooltip title="组员" placement="right">
+        <Tooltip title="组员" placement="left">
           <button
             type="button"
             className={`members__directory-button ${
@@ -579,7 +579,7 @@ export function MembersModal({
             <Users size={17} />
           </button>
         </Tooltip>
-        <Tooltip title="群" placement="right">
+        <Tooltip title="群" placement="left">
           <button
             type="button"
             className={`members__directory-button ${

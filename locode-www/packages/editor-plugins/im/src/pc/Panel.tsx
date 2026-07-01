@@ -19,6 +19,13 @@ type LocalAttachmentMessage = MessageProps & {
   objectUrl?: string | undefined;
 };
 
+type LoadMessagesOptions = {
+  silent?: boolean;
+  markRead?: boolean;
+};
+
+const DISCONNECTED_REFRESH_INTERVAL = 30000;
+
 function getMemberName(members: Member[], userCode?: string): string {
   if (!userCode) {
     return '';
@@ -198,7 +205,7 @@ export function Panel({
   }, [api, applicationId, currentUserCode, members, projectName, topUnit]);
 
   const loadMessages = React.useCallback(
-    async (options: { silent?: boolean } = {}) => {
+    async (options: LoadMessagesOptions = {}) => {
       if (!api || !resolvedTarget) {
         return;
       }
@@ -217,12 +224,14 @@ export function Panel({
             ? await api.listGroupMessages(resolvedTarget.id)
             : await api.listChatMessages(resolvedTarget.id);
         mergeMessages(result);
-        if (resolvedTarget.type === 'group') {
-          await api.markGroupRead(resolvedTarget.id);
-          markGroupRead(resolvedTarget.id);
-        } else {
-          await api.markChatRead(resolvedTarget.id);
-          markChatRead(resolvedTarget.id);
+        if (options.markRead !== false) {
+          if (resolvedTarget.type === 'group') {
+            await api.markGroupRead(resolvedTarget.id);
+            markGroupRead(resolvedTarget.id);
+          } else {
+            await api.markChatRead(resolvedTarget.id);
+            markChatRead(resolvedTarget.id);
+          }
         }
       } catch (err) {
         if (!silent) {
@@ -243,17 +252,17 @@ export function Panel({
   }, [loadMessages]);
 
   React.useEffect(() => {
-    if (!api || !resolvedTarget) {
+    if (!api || !resolvedTarget || connected) {
       return undefined;
     }
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'hidden') {
         return;
       }
-      void loadMessages({ silent: true });
-    }, 3000);
+      void loadMessages({ silent: true, markRead: false });
+    }, DISCONNECTED_REFRESH_INTERVAL);
     return () => window.clearInterval(intervalId);
-  }, [api, loadMessages, resolvedTarget]);
+  }, [api, connected, loadMessages, resolvedTarget]);
 
   React.useEffect(() => {
     if (!resolvedTarget) {

@@ -5,6 +5,7 @@ import {
   Descriptions,
   Form,
   Input,
+  InputNumber,
   Modal,
   Popconfirm,
   Select,
@@ -36,6 +37,7 @@ import type {
   AdminTenantAdminFormValues,
   AdminTenantAdminDraft,
   AdminTenantAdminRow,
+  AdminTenantFormValues,
   AdminTenantBlankOutFormValues,
   AdminTenantTransferFormValues,
 } from '../types';
@@ -184,11 +186,14 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   const [tenantLoading, setTenantLoading] = useState(false);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminSaving, setAdminSaving] = useState(false);
+  const [editTenantOpen, setEditTenantOpen] = useState(false);
+  const [editTenantSaving, setEditTenantSaving] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferSaving, setTransferSaving] = useState(false);
   const [blankOutOpen, setBlankOutOpen] = useState(false);
   const [blankOutSaving, setBlankOutSaving] = useState(false);
   const [transferForm] = Form.useForm<AdminTenantTransferFormValues>();
+  const [editTenantForm] = Form.useForm<AdminTenantFormValues>();
   const [blankOutForm] = Form.useForm<AdminTenantBlankOutFormValues>();
   const didInitialLoadRef = useRef(false);
   const hasTenant = Boolean(tenant?.topUnit);
@@ -424,6 +429,62 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     },
     [invoke, message, refreshAdmins, tenant?.topUnit],
   );
+
+  const openEditTenant = useCallback(() => {
+    if (!tenant?.topUnit) return;
+    editTenantForm.resetFields();
+    editTenantForm.setFieldsValue({
+      tenantName: tenant.tenantName,
+      ownUser: tenant.ownUser,
+      tenantDesc: tenant.tenantDesc || tenant.remarks || '',
+      appNumberLimit: tenant.appNumberLimit || 1,
+      serviceNumberLimit: tenant.serviceNumberLimit || 1,
+      userNumberLimit: tenant.userNumberLimit || 1,
+      unitNumberLimit: tenant.unitNumberLimit || 1,
+      fileSpaceLimit: tenant.fileSpaceLimit || 1,
+    });
+    setEditTenantOpen(true);
+  }, [editTenantForm, tenant]);
+
+  const closeEditTenant = useCallback(() => {
+    setEditTenantOpen(false);
+    editTenantForm.resetFields();
+  }, [editTenantForm]);
+
+  const submitEditTenant = useCallback(async () => {
+    if (!tenant?.topUnit || editTenantSaving) return;
+    const values = await editTenantForm.validateFields();
+    const record = {
+      topUnit: tenant.topUnit,
+      ownUser: tenant.ownUser,
+      logoFileId: tenant.logoFileId,
+      tenantName: String(values.tenantName ?? '').trim(),
+      tenantDesc: String(values.tenantDesc ?? '').trim(),
+      appNumberLimit: values.appNumberLimit || 1,
+      serviceNumberLimit: values.serviceNumberLimit || 1,
+      userNumberLimit: values.userNumberLimit || 1,
+      unitNumberLimit: values.unitNumberLimit || 1,
+      fileSpaceLimit: values.fileSpaceLimit || 1,
+    };
+    setEditTenantSaving(true);
+    try {
+      const result = await invoke('update', { record });
+      if (!result.ok) {
+        message.error(result.reason ?? '修改失败。');
+        return;
+      }
+      const quotaResult = await invoke('configTenantQuota', { record });
+      if (!quotaResult.ok) {
+        message.error(quotaResult.reason ?? '资源配额保存失败。');
+        return;
+      }
+      message.success(result.reason ?? '修改成功。');
+      closeEditTenant();
+      await loadTenant();
+    } finally {
+      setEditTenantSaving(false);
+    }
+  }, [closeEditTenant, editTenantForm, editTenantSaving, invoke, loadTenant, message, tenant]);
 
   const openTransfer = useCallback(() => {
     transferForm.resetFields();
@@ -736,6 +797,15 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                   ]}
                 />
                 <div className="admin-current-tenant-page__actions">
+                  <Tooltip title="修改信息">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={16} />}
+                      onClick={openEditTenant}
+                      disabled={!hasTenant || tenantLoading || adminLoading}
+                    />
+                  </Tooltip>
                   <Tooltip title="转让归属人">
                     <Button
                       size="small"
@@ -818,6 +888,77 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           </AdminPaginatedBlock>
         </section>
       </ResizableSplitPane>
+
+      <Modal
+        title="修改租户信息"
+        open={editTenantOpen}
+        centered
+        mask={{ closable: false }}
+        destroyOnHidden
+        confirmLoading={editTenantSaving}
+        okText="保存"
+        onCancel={closeEditTenant}
+        onOk={() => void submitEditTenant()}
+      >
+        <Form
+          form={editTenantForm}
+          labelCol={{ span: 10 }}
+          className="admin-modal-form admin-modal-form--two-column"
+        >
+          <Form.Item
+            name="tenantName"
+            label="租户名称"
+            labelCol={{ span: 5 }}
+            className="admin-modal-form__span-2"
+            rules={[{ required: true, message: '请输入租户名称' }]}
+          >
+            <Input placeholder="请输入租户名称" maxLength={60} />
+          </Form.Item>
+          <Form.Item
+            name="appNumberLimit"
+            label="应用数量"
+            rules={[{ required: true, message: '请输入应用数量限制' }]}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="serviceNumberLimit"
+            label="数据库数量"
+            rules={[{ required: true, message: '请输入数据库数量限制' }]}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="userNumberLimit"
+            label="用户数量"
+            rules={[{ required: true, message: '请输入用户数量限制' }]}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="unitNumberLimit"
+            label="机构数量"
+            rules={[{ required: true, message: '请输入机构数量限制' }]}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="fileSpaceLimit"
+            label="文件空间"
+            rules={[{ required: true, message: '请输入文件空间限制' }]}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="tenantDesc"
+            label="描述"
+            labelCol={{ span: 5 }}
+            className="admin-modal-form__span-2"
+          >
+            <Input.TextArea rows={3} placeholder="请输入描述" maxLength={200} />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       <Modal
         title="转让归属人"

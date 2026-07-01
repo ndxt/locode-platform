@@ -242,6 +242,12 @@ interface SharedRecycleRemoteIdsCacheEntry {
   promise?: Promise<Set<string>> | undefined;
 }
 
+interface SharedRecycleRowsCacheEntry {
+  value?: Record<string, unknown>[] | undefined;
+  fetchedAt?: number | undefined;
+  promise?: Promise<Record<string, unknown>[]> | undefined;
+}
+
 const sharedFileModuleInfoCacheByModuleId = new Map<string, SharedFileModuleInfoCacheEntry>();
 const sharedFileTreeTableDesignCacheByModuleId = new Map<
   string,
@@ -251,11 +257,13 @@ const sharedRecycleRemoteIdsCacheByApplicationId = new Map<
   string,
   SharedRecycleRemoteIdsCacheEntry
 >();
+const sharedRecycleRowsCacheByApplicationIdAndPath = new Map<string, SharedRecycleRowsCacheEntry>();
 
 export function __resetLocodeSyncedVfsCachesForTests(): void {
   sharedFileModuleInfoCacheByModuleId.clear();
   sharedFileTreeTableDesignCacheByModuleId.clear();
   sharedRecycleRemoteIdsCacheByApplicationId.clear();
+  sharedRecycleRowsCacheByApplicationIdAndPath.clear();
 }
 
 function isSyncedVfsDebugEnabled(): boolean {
@@ -2698,6 +2706,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private invalidateSharedRecycleRemoteIdsCache(): void {
     sharedRecycleRemoteIdsCacheByApplicationId.delete(this.options.applicationId);
+    const cacheKeyPrefix = `${this.options.applicationId}:`;
+    for (const cacheKey of sharedRecycleRowsCacheByApplicationIdAndPath.keys()) {
+      if (cacheKey.startsWith(cacheKeyPrefix)) {
+        sharedRecycleRowsCacheByApplicationIdAndPath.delete(cacheKey);
+      }
+    }
   }
 
   private async fetchSharedRemoteDraftRefs(): Promise<Map<string, RemoteDraftRef>> {
@@ -3468,6 +3482,53 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   private async fetchRecycleRows(path: string): Promise<Record<string, unknown>[]> {
+    const applicationId = this.options.applicationId;
+    const cacheKey = `${applicationId}:${path}`;
+    const now = Date.now();
+    const cached = sharedRecycleRowsCacheByApplicationIdAndPath.get(cacheKey);
+    if (
+      cached?.value &&
+      cached.fetchedAt !== undefined &&
+      now - cached.fetchedAt < SHARED_FILE_TREE_HYDRATE_TTL_MS
+    ) {
+      return cached.value;
+    }
+    if (cached?.promise) {
+      return await cached.promise;
+    }
+
+    const requestPromise = this.fetchRecycleRowsOnce(path)
+      .then((rows) => {
+        sharedRecycleRowsCacheByApplicationIdAndPath.set(cacheKey, {
+          value: rows,
+          fetchedAt: Date.now(),
+        });
+        return rows;
+      })
+      .catch((error) => {
+        const cachedAfterFailure = sharedRecycleRowsCacheByApplicationIdAndPath.get(cacheKey);
+        if (cachedAfterFailure?.promise === requestPromise) {
+          sharedRecycleRowsCacheByApplicationIdAndPath.delete(cacheKey);
+        }
+        throw error;
+      })
+      .finally(() => {
+        const latestCached = sharedRecycleRowsCacheByApplicationIdAndPath.get(cacheKey);
+        if (latestCached?.promise === requestPromise) {
+          sharedRecycleRowsCacheByApplicationIdAndPath.set(cacheKey, {
+            ...latestCached,
+            promise: undefined,
+          });
+        }
+      });
+    sharedRecycleRowsCacheByApplicationIdAndPath.set(cacheKey, {
+      ...(cached?.value ? { value: cached.value, fetchedAt: cached.fetchedAt } : {}),
+      promise: requestPromise,
+    });
+    return await requestPromise;
+  }
+
+  private async fetchRecycleRowsOnce(path: string): Promise<Record<string, unknown>[]> {
     const rows: Record<string, unknown>[] = [];
     for (let pageNo = 1; ; pageNo += 1) {
       const response = await this.client.request<unknown>(path, {

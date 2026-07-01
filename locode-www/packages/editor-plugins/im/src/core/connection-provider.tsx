@@ -1,7 +1,7 @@
 import React from 'react';
 import { createApi, type Api } from './api';
 import { StompClient } from './stomp-client';
-import { getConversationKey, uniqueMessages } from './message-utils';
+import { getConversationKey, getMessageClientId, uniqueMessages } from './message-utils';
 import type {
   ConnectionProviderProps,
   Conversation,
@@ -11,6 +11,7 @@ import type {
 } from '../types';
 
 const ConnectionContext = React.createContext<ConnectionContextValue | undefined>(undefined);
+const SEND_CONFIRM_TIMEOUT = 8000;
 
 export function ConnectionProvider({
   children,
@@ -30,6 +31,11 @@ export function ConnectionProvider({
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [conversations, setConversations] = React.useState<Conversation[]>([]);
   const [totalUnread, setTotalUnread] = React.useState(0);
+  const messagesRef = React.useRef<Message[]>([]);
+
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const refreshConversations = React.useCallback(async () => {
     if (!api) {
@@ -200,6 +206,31 @@ export function ConnectionProvider({
     [currentUserCode],
   );
 
+  const markUnconfirmedMessageFailed = React.useCallback((clientMsgId: string) => {
+    window.setTimeout(() => {
+      const hasPendingMessage = messagesRef.current.some(
+        (message) => getMessageClientId(message) === clientMsgId && message.pending,
+      );
+      if (!hasPendingMessage) {
+        return;
+      }
+      setMessages((previous) => {
+        const next = previous.map((message) => {
+          if (getMessageClientId(message) !== clientMsgId || !message.pending) {
+            return message;
+          }
+          return {
+            ...message,
+            pending: false,
+            failed: true,
+          };
+        });
+        return next;
+      });
+      setError('消息未被服务端确认，请检查即时通讯连接后重试');
+    }, SEND_CONFIRM_TIMEOUT);
+  }, []);
+
   const sendPrivateMessage = React.useCallback(
     (receiver: string, content: string, contentType = 'text') => {
       const clientMsgId = `im-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -211,10 +242,11 @@ export function ConnectionProvider({
         mergeMessages([
           createLocalMessage({ msgType: 'C', targetId: receiver, content, contentType, clientMsgId }),
         ]);
+        markUnconfirmedMessageFailed(clientMsgId);
       }
       return sent;
     },
-    [createLocalMessage, mergeMessages],
+    [createLocalMessage, markUnconfirmedMessageFailed, mergeMessages],
   );
 
   const sendGroupMessage = React.useCallback(
@@ -228,10 +260,11 @@ export function ConnectionProvider({
         mergeMessages([
           createLocalMessage({ msgType: 'G', targetId: groupId, content, contentType, clientMsgId }),
         ]);
+        markUnconfirmedMessageFailed(clientMsgId);
       }
       return sent;
     },
-    [createLocalMessage, mergeMessages],
+    [createLocalMessage, markUnconfirmedMessageFailed, mergeMessages],
   );
 
   const value = React.useMemo<ConnectionContextValue>(
