@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { Result, Spin } from 'antd';
 import {
   useLocation,
@@ -81,6 +89,14 @@ const RUNTIME_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
 const MOBILE_ROUTE_CACHE_LIMIT = 6;
 type MobileRouteTransitionDirection = 'none' | 'forward' | 'back';
 type MobileRouteTransitionPhase = 'none' | 'enter' | 'exit';
+
+function getRuntimePageShellStyle(page: PageSchema | undefined): CSSProperties | undefined {
+  const fixedWidth = page?.viewport?.mode === 'fixed' ? page.viewport.width : undefined;
+  if (typeof fixedWidth !== 'number' || !Number.isFinite(fixedWidth) || fixedWidth <= 0) {
+    return undefined;
+  }
+  return { minWidth: fixedWidth };
+}
 
 function RuntimeSpin({ description }: { description: string }) {
   return (
@@ -961,11 +977,13 @@ export function App() {
       mobileRouteTransitionDirection,
       routeIdentity,
     ].join(':');
+    const shellStyle = getRuntimePageShellStyle(loadState.page);
 
     return (
       <main
         key={key}
         className={className}
+        style={shellStyle}
         data-runtime-mobile-transition={
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
         }
@@ -1011,11 +1029,13 @@ export function App() {
       .filter(Boolean)
       .join(' ');
     const routeResult = active ? mobileRouteResultsRef.current.get(entry.routeIdentity) : undefined;
+    const shellStyle = getRuntimePageShellStyle(entry.page);
 
     return (
       <main
         key={entry.routeIdentity}
         className={className}
+        style={shellStyle}
         hidden={!visible}
         aria-hidden={!active}
         data-runtime-mobile-cache-entry={entry.routeIdentity}

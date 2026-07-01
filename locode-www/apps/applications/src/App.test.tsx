@@ -290,6 +290,38 @@ describe('applications App', () => {
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
   });
 
+  it('keeps fixed-width runtime pages scrollable inside the application shell', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-fixed');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-fixed',
+      pageName: '固定宽度页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-fixed',
+        name: '固定宽度页面',
+        viewport: {
+          mode: 'fixed',
+          width: 1200,
+          height: 800,
+        },
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const page = await screen.findByTestId('runtime-page');
+    expect(page.closest('main')).toHaveStyle({ minWidth: '1200px' });
+  });
+
   it('renders direct /page routes without the PC application shell', async () => {
     window.history.replaceState(
       null,
