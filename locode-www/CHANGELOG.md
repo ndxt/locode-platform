@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## cloud-v0.1.8 - 2026-07-01
+
+- Version: 0.1.8
+- Previous tag: cloud-v0.1.7
+- Source commit: 3f19fe71a38ad168e5d63620c31aea79361018ef
+
+### Changes
+
+- 3f19fe71a fix(publish): 修复 Cloud 发布前缀
+- cbb48802b merge: 同步远端 master
+- 53ce514c0 加一个注销账号
+
 ## cloud-v0.1.7 - 2026-07-01
 
 - Version: 0.1.7
