@@ -10,6 +10,8 @@ export const changelogPath = path.join(repoRoot, 'CHANGELOG.md');
 
 export class CloudReleaseError extends Error {}
 
+const NODE_MAX_OLD_SPACE_OPTION = '--max-old-space-size=8192';
+
 export function log(prefix, message) {
   console.log(`[${prefix}] ${message}`);
 }
@@ -110,9 +112,27 @@ export function runGit(prefix, args, label = `git ${args.join(' ')}`) {
   runStep(prefix, label, 'git', args);
 }
 
-export function runPnpm(prefix, args, label = `pnpm ${args.join(' ')}`) {
+export function mergeNodeOptions(existingOptions, requiredOption = NODE_MAX_OLD_SPACE_OPTION) {
+  const existing = (existingOptions ?? '').trim();
+  if (!existing) {
+    return requiredOption;
+  }
+  if (/(^|\s)--max-old-space-size(?:=|\s|$)/.test(existing)) {
+    return existing;
+  }
+  return `${existing} ${requiredOption}`;
+}
+
+export function createNodeMaxOldSpaceEnv(env = process.env) {
+  return {
+    ...env,
+    NODE_OPTIONS: mergeNodeOptions(env.NODE_OPTIONS),
+  };
+}
+
+export function runPnpm(prefix, args, label = `pnpm ${args.join(' ')}`, options = {}) {
   const invocation = resolvePnpmInvocation(args);
-  runStep(prefix, label, invocation.command, invocation.args);
+  runStep(prefix, label, invocation.command, invocation.args, options);
 }
 
 export function readPackageJson() {

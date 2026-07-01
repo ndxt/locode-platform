@@ -3,6 +3,7 @@
 import {
   changelogCwdPath,
   changelogGitPath,
+  createNodeMaxOldSpaceEnv,
   createCloudReleaseContext,
   ensureCleanWorktree,
   ensureLocalTagMissing,
@@ -21,6 +22,7 @@ import {
 } from './cloud-release-utils.mjs';
 
 const prefix = 'publish:cloud';
+const buildEnv = createNodeMaxOldSpaceEnv();
 
 let options;
 let context;
@@ -57,7 +59,7 @@ try {
   writeCloudReleaseFiles(context);
   versionWritten = true;
 
-  runPnpm(prefix, ['run', 'build'], 'pnpm build');
+  runPnpm(prefix, ['run', 'build'], 'pnpm build', { env: buildEnv });
   ensureOnlyAllowedDirtyPaths(prefix, 'creating the cloud release commit', [
     packageJsonGitPath,
     changelogGitPath,
@@ -78,8 +80,8 @@ try {
   );
   tagCreated = true;
 
-  runPnpm(prefix, ['run', 'publish:applications'], 'pnpm publish:applications');
-  runPnpm(prefix, ['run', 'publish:preview'], 'pnpm publish:preview');
+  runPnpm(prefix, ['run', 'publish:applications'], 'pnpm publish:applications', { env: buildEnv });
+  runPnpm(prefix, ['run', 'publish:preview'], 'pnpm publish:preview', { env: buildEnv });
   publishCompleted = true;
 
   if (options.noGitPush) {
