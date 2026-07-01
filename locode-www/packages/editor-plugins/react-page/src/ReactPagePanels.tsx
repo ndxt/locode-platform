@@ -13,6 +13,7 @@ import {
 import {
   Braces,
   Code2,
+  MousePointer2,
   Palette,
   Plus,
   SlidersHorizontal,
@@ -20,6 +21,7 @@ import {
 import {
   insertReactPageComponent,
   patchReactPageSelectedChildren,
+  patchReactPageSelectedEvents,
   patchReactPageSelectedProps,
   patchReactPageSelectedStyle,
   selectReactPageNode,
@@ -40,6 +42,14 @@ const REACT_PAGE_COMPONENTS = [
   { type: 'Divider', label: 'Divider 分割线' },
 ];
 
+const COMMON_REACT_EVENT_NAMES = [
+  'onClick',
+  'onChange',
+  'onSubmit',
+  'onMouseEnter',
+  'onMouseLeave',
+];
+
 function getFileId(context: InspectorTabRenderContext): string | undefined {
   return context.file?.type === 'react-page' ? context.file.id : undefined;
 }
@@ -47,6 +57,9 @@ function getFileId(context: InspectorTabRenderContext): string | undefined {
 function createSchemaNodeFromJsx(node: ReactPageJsxNode): SchemaNode {
   const props = { ...node.props };
   delete props.style;
+  for (const eventName of Object.keys(node.events)) {
+    delete props[eventName];
+  }
   return {
     id: node.id,
     component: node.tagName,
@@ -259,6 +272,112 @@ function ReactPageStyleInspector({ context }: { context: InspectorTabRenderConte
   );
 }
 
+function ReactPageEventExpressionField({
+  fileId,
+  eventName,
+  value,
+  description,
+}: {
+  fileId?: string | undefined;
+  eventName: string;
+  value: string;
+  description?: string | undefined;
+}) {
+  const [draft, setDraft] = React.useState(value);
+  React.useEffect(() => {
+    setDraft(value);
+  }, [eventName, value]);
+
+  const commit = React.useCallback(() => {
+    if (draft === value) {
+      return;
+    }
+    patchReactPageSelectedEvents(fileId, { [eventName]: draft });
+  }, [draft, eventName, fileId, value]);
+
+  return (
+    <section className="rounded border border-border-ide bg-bg-canvas p-2">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-mono text-[12px] text-text-primary">{eventName}</div>
+          {description ? (
+            <div className="truncate text-[11px] text-text-secondary" title={description}>
+              {description}
+            </div>
+          ) : null}
+        </div>
+        {value ? (
+          <button
+            type="button"
+            className="shrink-0 rounded border border-border-ide px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+            onClick={() => {
+              setDraft('');
+              patchReactPageSelectedEvents(fileId, { [eventName]: '' });
+            }}
+          >
+            清空
+          </button>
+        ) : null}
+      </div>
+      <textarea
+        aria-label={`${eventName} 事件源码`}
+        value={draft}
+        placeholder="() => {}"
+        className="min-h-[76px] w-full resize-y rounded border border-border-ide bg-bg-panel px-2 py-1.5 font-mono text-[11px] leading-5 text-text-primary outline-none focus:border-primary/60"
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            commit();
+          }
+        }}
+      />
+    </section>
+  );
+}
+
+function ReactPageEventsInspector({ context }: { context: InspectorTabRenderContext }) {
+  const fileId = getFileId(context);
+  const state = useReactPageFileState(fileId);
+  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
+  const contract = getContract(selected);
+
+  if (!selected) {
+    return <EmptyReactPagePanel>请先在画布中选择一个 JSX 元素。</EmptyReactPagePanel>;
+  }
+
+  const eventNames = Array.from(
+    new Set([
+      ...Object.keys(contract?.events ?? {}),
+      ...Object.keys(selected.events),
+      ...COMMON_REACT_EVENT_NAMES,
+    ]),
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg-panel">
+      <div className="shrink-0 border-b border-border-ide px-3 py-2 text-[12px] leading-5 text-text-secondary">
+        {'事件会回写为 JSX 属性，例如 onClick={() => {}}。'}
+      </div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
+        {eventNames.map((eventName) => (
+          <ReactPageEventExpressionField
+            key={eventName}
+            fileId={fileId}
+            eventName={eventName}
+            value={
+              selected.eventAttributes[eventName]?.expressionText ??
+              selected.events[eventName] ??
+              ''
+            }
+            description={contract?.events?.[eventName]?.description}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ReactPageSourceInspector({ context }: { context: InspectorTabRenderContext }) {
   const fileId = getFileId(context);
   const state = useReactPageFileState(fileId);
@@ -330,11 +449,20 @@ export function createReactPageInspectorTabs(): InspectorTabContribution[] {
       render: (context) => <ReactPageStyleInspector context={context} />,
     },
     {
+      id: 'react-page.events',
+      label: '事件',
+      icon: MousePointer2,
+      fileTypes: ['react-page'],
+      order: 30,
+      subscribe: subscribeReactPageFiles,
+      render: (context) => <ReactPageEventsInspector context={context} />,
+    },
+    {
       id: 'react-page.source',
       label: '源码',
       icon: Code2,
       fileTypes: ['react-page'],
-      order: 30,
+      order: 40,
       subscribe: subscribeReactPageFiles,
       render: (context) => <ReactPageSourceInspector context={context} />,
     },

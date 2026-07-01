@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { ReactPageDiagnostic } from './react-page-compiler';
 import {
   applyReactPageJsxChildrenPatch,
+  applyReactPageJsxEventsPatch,
   applyReactPageJsxPropsPatch,
   createReactPageComponentSnippet,
   findReactPageJsxNode,
@@ -59,7 +60,13 @@ export function getReactPageFileState(fileId: string | undefined): ReactPageFile
   if (!fileId) {
     return EMPTY_STATE;
   }
-  return fileStates.get(fileId) ?? { ...EMPTY_STATE, fileId };
+  const existing = fileStates.get(fileId);
+  if (existing) {
+    return existing;
+  }
+  const initialState = { ...EMPTY_STATE, fileId };
+  fileStates.set(fileId, initialState);
+  return initialState;
 }
 
 export function useReactPageFileState(fileId: string | undefined): ReactPageFileState {
@@ -104,7 +111,11 @@ export function registerReactPageSourceWriter(fileId: string, writer: SourceWrit
   };
 }
 
-function replaceReactPageSource(fileId: string, source: string, options?: SourceWriterOptions): void {
+function replaceReactPageSource(
+  fileId: string,
+  source: string,
+  options?: SourceWriterOptions,
+): void {
   const writer = sourceWriters.get(fileId);
   if (writer) {
     writer(source, options);
@@ -124,7 +135,19 @@ export function selectReactPageNode(fileId: string | undefined, nodeId: string |
     return;
   }
   const previous = getReactPageFileState(fileId);
-  if (!nodeId || previous.selectedNodeId === nodeId) {
+  if (!nodeId) {
+    if (!previous.selectedNodeId) {
+      return;
+    }
+    fileStates.set(fileId, {
+      ...previous,
+      selectedNodeId: undefined,
+      revision: previous.revision + 1,
+    });
+    emitReactPageStateChange();
+    return;
+  }
+  if (previous.selectedNodeId === nodeId) {
     return;
   }
   if (!findReactPageJsxNode(previous.outline, nodeId)) {
@@ -192,10 +215,26 @@ export function patchReactPageSelectedChildren(
   }
 }
 
-export function insertReactPageComponent(
+export function patchReactPageSelectedEvents(
   fileId: string | undefined,
-  componentType: string,
+  patch: Record<string, unknown>,
 ): void {
+  if (!fileId) {
+    return;
+  }
+  const state = getReactPageFileState(fileId);
+  const result = applyReactPageJsxEventsPatch(
+    state.source,
+    state.outline,
+    state.selectedNodeId,
+    patch,
+  );
+  if (result.changed) {
+    replaceReactPageSource(fileId, result.source, { markDirty: true });
+  }
+}
+
+export function insertReactPageComponent(fileId: string | undefined, componentType: string): void {
   if (!fileId) {
     return;
   }

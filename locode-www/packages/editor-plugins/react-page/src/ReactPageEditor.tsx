@@ -9,6 +9,7 @@ import {
   DEVICE_PRESETS,
   DevicePreviewBar,
   ResizableSplitPane,
+  SelectionOverlay,
   STAGE_MIN_HEIGHT,
   type CanvasSurfaceHandle,
   useCanvasPan,
@@ -18,8 +19,11 @@ import { setupReactPageMonaco } from './react-page-monaco';
 import { createReactPageTemplate } from './react-page-template';
 import {
   registerReactPageSourceWriter,
+  selectReactPageNode,
   updateReactPageFileState,
+  useReactPageFileState,
 } from './react-page-state';
+import { instrumentReactPageSourceForPreview } from './react-page-jsx';
 import {
   getReactPageRuntimeStatusClassName,
   getReactPageRuntimeStatusLabel,
@@ -47,16 +51,22 @@ interface ReactPageCanvasStageProps {
   source: string;
   runtimeState: ReturnType<typeof useReactPageRuntime>;
   surface: CanvasRendererRenderContext['surface'];
+  selectedNodeId?: string | undefined;
+  onSelectNode: (nodeId: string) => void;
+  onDeselectNode: () => void;
+  onRequestPropsInspector?: (() => void) | undefined;
   onOpenRuntimePage?: (() => void) | undefined;
-  onSurfaceReady?: ((surface: CanvasSurfaceHandle | null) => void) | undefined;
 }
 
 function ReactPageCanvasStage({
   source,
   runtimeState,
   surface,
+  selectedNodeId,
+  onSelectNode,
+  onDeselectNode,
+  onRequestPropsInspector,
   onOpenRuntimePage,
-  onSurfaceReady,
 }: ReactPageCanvasStageProps) {
   const canvasScrollRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -121,10 +131,6 @@ function ReactPageCanvasStage({
   );
 
   useEffect(() => {
-    onSurfaceReady?.(canvasSurface);
-  }, [canvasSurface, onSurfaceReady]);
-
-  useEffect(() => {
     if (!canvasSurface) {
       return;
     }
@@ -144,6 +150,48 @@ function ReactPageCanvasStage({
       window.clearTimeout(timerId);
     };
   }, [canvasSurface, fitCanvasToViewport, source]);
+
+  useEffect(() => {
+    const rootElement = canvasSurface?.rootElement;
+    if (!rootElement) {
+      return;
+    }
+    const handleClick = (event: MouseEvent) => {
+      if (isCanvasPanning || isSpacePressed) {
+        return;
+      }
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        onDeselectNode();
+        return;
+      }
+      const hit = target.closest('[data-shenbi-node-id]');
+      if (!hit || !rootElement.contains(hit)) {
+        onDeselectNode();
+        return;
+      }
+      const nodeId = hit.getAttribute('data-shenbi-node-id');
+      if (!nodeId) {
+        onDeselectNode();
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      onSelectNode(nodeId);
+      onRequestPropsInspector?.();
+    };
+    rootElement.addEventListener('click', handleClick, true);
+    return () => {
+      rootElement.removeEventListener('click', handleClick, true);
+    };
+  }, [
+    canvasSurface,
+    isCanvasPanning,
+    isSpacePressed,
+    onDeselectNode,
+    onRequestPropsInspector,
+    onSelectNode,
+  ]);
 
   const handleSelectDevice = useCallback((id: string) => {
     const nextDevice = DEVICE_PRESETS.find((device) => device.id === id);
@@ -302,6 +350,25 @@ function ReactPageCanvasStage({
               onOpenRuntimePage={onOpenRuntimePage}
             />
           </div>
+
+          <div
+            className="absolute"
+            style={{
+              left: `${canvasStageLeft + (framePad ? framePad[3] * canvasScale : 0)}px`,
+              top: `${canvasStageTop + (framePad ? framePad[0] * canvasScale : 0)}px`,
+              width: `${stageWidth * canvasScale}px`,
+              height: `${stageHeight * canvasScale}px`,
+              pointerEvents: 'none',
+              zIndex: 20,
+            }}
+          >
+            <SelectionOverlay
+              surface={canvasSurface}
+              selectedNodeSchemaId={selectedNodeId}
+              hoverEnabled={!isCanvasPanning && !isSpacePressed}
+              canvasScale={canvasScale}
+            />
+          </div>
         </div>
       </main>
     </section>
@@ -324,10 +391,16 @@ export function ReactPageEditor({
   const [source, setSource] = useState(externalSource);
   const previousFileKeyRef = useRef(fileKey);
   const lastExternalSourceRef = useRef(externalSource);
-  const runtimeState = useReactPageRuntime(source, {
+  const previewSource = useMemo(
+    () => instrumentReactPageSourceForPreview(source).source,
+    [source],
+  );
+  const runtimeState = useReactPageRuntime(previewSource, {
     fileName: file.name ?? 'react-page.page.tsx',
     ...(file.id ? { pageId: file.id } : {}),
   });
+  const reactPageState = useReactPageFileState(fileKey);
+  const onHostSurfaceReady = canvasHost.overlay.onSurfaceReady;
   const compileStatusLabel = getReactPageRuntimeStatusLabel(runtimeState);
   const compileStatusClass = getReactPageRuntimeStatusClassName(runtimeState);
 
@@ -357,6 +430,13 @@ export function ReactPageEditor({
       unsubscribeSave?.();
     };
   }, [document]);
+
+  useEffect(() => {
+    onHostSurfaceReady?.(null);
+    return () => {
+      onHostSurfaceReady?.(null);
+    };
+  }, [onHostSurfaceReady]);
 
   useEffect(() => {
     const compiled = runtimeState.compiled;
@@ -395,6 +475,21 @@ export function ReactPageEditor({
     canvasHost.interaction.onOpenRuntimePage?.();
   }, [canvasHost.interaction]);
 
+  const handleSelectPreviewNode = useCallback(
+    (nodeId: string) => {
+      selectReactPageNode(fileKey, nodeId);
+    },
+    [fileKey],
+  );
+
+  const handleDeselectPreviewNode = useCallback(() => {
+    selectReactPageNode(fileKey, undefined);
+  }, [fileKey]);
+
+  const handleRequestPropsInspector = useCallback(() => {
+    canvasHost.interaction.requestInspectorTab?.('react-page.props');
+  }, [canvasHost.interaction]);
+
   return (
     <ResizableSplitPane
       className="h-full bg-bg-editor text-text-primary"
@@ -429,13 +524,16 @@ export function ReactPageEditor({
       </section>
 
       <ReactPageCanvasStage
-        source={source}
+        source={previewSource}
         runtimeState={runtimeState}
         surface={surface}
+        selectedNodeId={reactPageState.selectedNodeId}
+        onSelectNode={handleSelectPreviewNode}
+        onDeselectNode={handleDeselectPreviewNode}
+        onRequestPropsInspector={handleRequestPropsInspector}
         onOpenRuntimePage={
           canvasHost.interaction.onOpenRuntimePage ? handleOpenRuntimePage : undefined
         }
-        onSurfaceReady={(nextSurface) => canvasHost.overlay.onSurfaceReady?.(nextSurface)}
       />
     </ResizableSplitPane>
   );

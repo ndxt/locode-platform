@@ -6,6 +6,7 @@ export interface ReactPageJsxAttributeInfo {
   end: number;
   value: unknown;
   raw: string;
+  expressionText?: string | undefined;
 }
 
 export interface ReactPageJsxNode {
@@ -23,9 +24,11 @@ export interface ReactPageJsxNode {
   line: number;
   column: number;
   props: Record<string, unknown>;
+  events: Record<string, string>;
   style?: Record<string, unknown> | undefined;
   textChildren?: string | undefined;
   attributes: Record<string, ReactPageJsxAttributeInfo>;
+  eventAttributes: Record<string, ReactPageJsxAttributeInfo>;
   children: ReactPageJsxNode[];
 }
 
@@ -98,10 +101,7 @@ function readExpressionValue(expression: ts.Expression, sourceFile: ts.SourceFil
   return expression.getText(sourceFile);
 }
 
-function readJsxAttributeValue(
-  attribute: ts.JsxAttribute,
-  sourceFile: ts.SourceFile,
-): unknown {
+function readJsxAttributeValue(attribute: ts.JsxAttribute, sourceFile: ts.SourceFile): unknown {
   const initializer = attribute.initializer;
   if (!initializer) {
     return true;
@@ -113,6 +113,21 @@ function readJsxAttributeValue(
     return initializer.expression ? readExpressionValue(initializer.expression, sourceFile) : true;
   }
   return initializer.getText(sourceFile);
+}
+
+function readJsxAttributeExpressionText(
+  attribute: ts.JsxAttribute,
+  sourceFile: ts.SourceFile,
+): string | undefined {
+  const initializer = attribute.initializer;
+  if (!initializer || !ts.isJsxExpression(initializer)) {
+    return undefined;
+  }
+  return initializer.expression?.getText(sourceFile) ?? '';
+}
+
+function isJsxEventAttributeName(name: string): boolean {
+  return /^on[A-Z]/.test(name);
 }
 
 function readTextChildren(children: readonly ts.JsxChild[]): string | undefined {
@@ -150,7 +165,9 @@ function createJsxNode(
   const start = node.getStart(sourceFile);
   const linePosition = sourceFile.getLineAndCharacterOfPosition(start);
   const attributes: Record<string, ReactPageJsxAttributeInfo> = {};
+  const eventAttributes: Record<string, ReactPageJsxAttributeInfo> = {};
   const props: Record<string, unknown> = {};
+  const events: Record<string, string> = {};
 
   for (const attribute of opening.attributes.properties) {
     if (!ts.isJsxAttribute(attribute)) {
@@ -160,14 +177,23 @@ function createJsxNode(
       ? attribute.name.text
       : attribute.name.getText(sourceFile);
     const value = readJsxAttributeValue(attribute, sourceFile);
+    const expressionText = readJsxAttributeExpressionText(attribute, sourceFile);
     props[name] = value;
-    attributes[name] = {
+    const attributeInfo: ReactPageJsxAttributeInfo = {
       name,
       start: attribute.getStart(sourceFile),
       end: attribute.end,
       value,
       raw: attribute.getText(sourceFile),
     };
+    if (expressionText !== undefined) {
+      attributeInfo.expressionText = expressionText;
+    }
+    attributes[name] = attributeInfo;
+    if (isJsxEventAttributeName(name)) {
+      eventAttributes[name] = attributeInfo;
+      events[name] = expressionText ?? attributeInfo.raw;
+    }
   }
 
   const style = isRecord(props.style) ? props.style : undefined;
@@ -188,9 +214,11 @@ function createJsxNode(
     line: linePosition.line + 1,
     column: linePosition.character + 1,
     props,
+    events,
     ...(style ? { style } : {}),
     ...(textChildren ? { textChildren } : {}),
     attributes,
+    eventAttributes,
     children,
   };
 
@@ -309,6 +337,39 @@ function applyTextEdits(
     );
 }
 
+function escapeJsxAttributeLiteral(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+}
+
+export function instrumentReactPageSourceForPreview(
+  source: string,
+  outline: readonly ReactPageJsxNode[] = parseReactPageJsx(source).outline,
+): ReactPageJsxSourceChangeResult {
+  const edits: Array<{ start: number; end: number; text: string }> = [];
+  for (const node of flattenReactPageJsxOutline(outline)) {
+    const additions: string[] = [];
+    if (!node.attributes['data-shenbi-node-id']) {
+      additions.push(`data-shenbi-node-id="${escapeJsxAttributeLiteral(node.id)}"`);
+    }
+    if (!node.attributes['data-shenbi-component-type']) {
+      additions.push(`data-shenbi-component-type="${escapeJsxAttributeLiteral(node.tagName)}"`);
+    }
+    if (additions.length === 0) {
+      continue;
+    }
+    edits.push({
+      start: node.insertAttributePosition,
+      end: node.insertAttributePosition,
+      text: ` ${additions.join(' ')}`,
+    });
+  }
+
+  if (edits.length === 0) {
+    return { source, changed: false };
+  }
+  return { source: applyTextEdits(source, edits), changed: true };
+}
+
 export function applyReactPageJsxPropsPatch(
   source: string,
   outline: readonly ReactPageJsxNode[],
@@ -353,6 +414,68 @@ export function applyReactPageJsxPropsPatch(
   return { source: applyTextEdits(source, edits), changed: true };
 }
 
+function normalizeJsxExpressionSource(value: unknown): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const raw = String(value).trim();
+  if (!raw) {
+    return undefined;
+  }
+  if (raw.startsWith('{') && raw.endsWith('}')) {
+    return raw.slice(1, -1).trim();
+  }
+  return raw;
+}
+
+function formatJsxEventAttribute(name: string, expression: string): string {
+  return `${name}={${expression}}`;
+}
+
+export function applyReactPageJsxEventsPatch(
+  source: string,
+  outline: readonly ReactPageJsxNode[],
+  nodeId: string | undefined,
+  patch: Record<string, unknown>,
+): ReactPageJsxSourceChangeResult {
+  const node = findReactPageJsxNode(outline, nodeId);
+  if (!node) {
+    return { source, changed: false, reason: 'No JSX element selected.' };
+  }
+
+  const edits: Array<{ start: number; end: number; text: string }> = [];
+  const additions: string[] = [];
+  for (const [name, value] of Object.entries(patch)) {
+    const attribute = node.attributes[name];
+    const expression = normalizeJsxExpressionSource(value);
+    if (!expression) {
+      if (attribute) {
+        edits.push({ start: attribute.start, end: attribute.end, text: '' });
+      }
+      continue;
+    }
+    const text = formatJsxEventAttribute(name, expression);
+    if (attribute) {
+      edits.push({ start: attribute.start, end: attribute.end, text });
+    } else {
+      additions.push(text);
+    }
+  }
+
+  if (additions.length > 0) {
+    edits.push({
+      start: node.insertAttributePosition,
+      end: node.insertAttributePosition,
+      text: ` ${additions.join(' ')}`,
+    });
+  }
+
+  if (edits.length === 0) {
+    return { source, changed: false };
+  }
+  return { source: applyTextEdits(source, edits), changed: true };
+}
+
 function escapeJsxText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -373,6 +496,13 @@ export function applyReactPageJsxChildrenPatch(
   const node = findReactPageJsxNode(outline, nodeId);
   if (!node || node.childrenStart === undefined || node.childrenEnd === undefined) {
     return { source, changed: false, reason: 'Selected JSX element cannot contain children.' };
+  }
+  if (node.children.length > 0) {
+    return {
+      source,
+      changed: false,
+      reason: 'Selected JSX element contains nested JSX children.',
+    };
   }
   return {
     source: applyTextEdits(source, [
@@ -414,7 +544,9 @@ export function insertReactPageJsxSnippet(
       : `\n${normalizedSnippet}`;
   const insertPosition = node.childrenEnd ?? node.end;
   return {
-    source: applyTextEdits(source, [{ start: insertPosition, end: insertPosition, text: insertText }]),
+    source: applyTextEdits(source, [
+      { start: insertPosition, end: insertPosition, text: insertText },
+    ]),
     changed: true,
   };
 }
