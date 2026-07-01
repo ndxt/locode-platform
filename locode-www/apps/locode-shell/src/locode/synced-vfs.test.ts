@@ -3006,6 +3006,56 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('reuses recycle row requests across remote filtering and recycle listing', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/page/info/recycle') {
+        return {
+          objList: [{ pageId: 'page-1', pageName: 'Deleted Page' }],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      if (path === '/dde/info/recycle') {
+        return {
+          objList: [{ optApiId: 'api-1', optName: 'Deleted API' }],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      if (path === '/flow/define/recycle') {
+        return {
+          objList: [{ flowCode: 'flow-1', flowName: 'Deleted Flow' }],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: createBaseVfs(createNode()),
+      client: { request } as never,
+    });
+    const fetchRecycleRemoteIds = (
+      adapter as unknown as { fetchSharedRecycleRemoteIds: () => Promise<Set<string>> }
+    ).fetchSharedRecycleRemoteIds.bind(adapter);
+
+    const [files, remoteIds] = await Promise.all([
+      adapter.listRecycleFiles('app-1'),
+      fetchRecycleRemoteIds(),
+    ]);
+    await adapter.listRecycleFiles('app-1');
+
+    expect(files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'page-1', fileType: 'page' }),
+        expect.objectContaining({ id: 'api-1', fileType: 'api' }),
+        expect.objectContaining({ id: 'flow-1', fileType: 'flow' }),
+      ]),
+    );
+    expect(Array.from(remoteIds).sort()).toEqual(['api-1', 'flow-1', 'page-1']);
+    expect(request.mock.calls.filter(([path]) => path === '/page/info/recycle')).toHaveLength(1);
+    expect(request.mock.calls.filter(([path]) => path === '/dde/info/recycle')).toHaveLength(1);
+    expect(request.mock.calls.filter(([path]) => path === '/flow/define/recycle')).toHaveLength(1);
+  });
+
   it('dispatches recycle restore and permanent delete operations by file type', async () => {
     const request = vi.fn(async () => ({}));
     const adapter = new LocodeSyncedVfsAdapter({

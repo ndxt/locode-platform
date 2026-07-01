@@ -521,14 +521,25 @@
   flex-wrap: wrap;
 }
 
-.personal-settings-page__tenant-empty {
-  min-height: 120px;
+.personal-settings-page__tenant-create-card {
+  border: 1px dashed #739fff;
+  background: #004bff0d;
+  cursor: pointer;
+  color: #739fff;
+  flex-direction: column;
+}
+
+.personal-settings-page__tenant-create-card .ant-card-body {
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 12px;
-  color: var(--text-muted);
-  font-size: 13px;
+  height: 100%;
+  align-items: center;
+  min-height: 92px;
+}
+
+.personal-settings-page__tenant-create-card:hover {
+  border-color: #2563eb;
+  color: #2563eb;
 }
 
 @media (max-width: 1280px) {
