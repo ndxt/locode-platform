@@ -311,6 +311,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '修改密码',
     description: '通过宿主命令修改密码',
   },
+  blankOutAccount: {
+    action: 'blankOutAccount',
+    label: '注销账号',
+    description: '通过宿主命令注销当前账号',
+  },
   loginInfos: {
     action: 'loginInfos',
     label: '登录信息',
@@ -713,6 +718,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'changeEmail',
       'changeLoginName',
       'changePassword',
+      'blankOutAccount',
       'loginInfos',
       'cancelAutoLogin',
       'deleteLoginInfo',

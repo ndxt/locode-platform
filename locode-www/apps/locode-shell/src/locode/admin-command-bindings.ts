@@ -2035,6 +2035,13 @@ export function createLocodeAdminCommandBindings({
         body: payload,
       });
     },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.blankOutAccount]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/blankOut', {
+        method: 'POST',
+        body: payload,
+      });
+    },
     [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.loginInfos]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;

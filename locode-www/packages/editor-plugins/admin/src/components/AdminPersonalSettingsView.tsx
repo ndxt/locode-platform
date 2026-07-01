@@ -269,6 +269,8 @@ export function AdminPersonalSettingsView({
   const [emailOpen, setEmailOpen] = useState(false);
   const [loginNameOpen, setLoginNameOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [blankOutAccountOpen, setBlankOutAccountOpen] = useState(false);
+  const [blankOutAccountSaving, setBlankOutAccountSaving] = useState(false);
   const [joinTenantOpen, setJoinTenantOpen] = useState(false);
   const [tenantEditorMode, setTenantEditorMode] = useState<'create' | 'edit' | null>(null);
   const [tenantEditorSaving, setTenantEditorSaving] = useState(false);
@@ -296,6 +298,10 @@ export function AdminPersonalSettingsView({
   const [emailForm] = Form.useForm();
   const [loginNameForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
+  const [blankOutAccountForm] = Form.useForm<{
+    verifyChannel?: string;
+    verifyCode?: string;
+  }>();
   const [verifyForm] = Form.useForm();
   const [tenantForm] = Form.useForm<AdminTenantFormValues>();
   const [transferTenantForm] = Form.useForm<AdminTenantTransferFormValues>();
@@ -646,6 +652,41 @@ export function AdminPersonalSettingsView({
     notifySuccess('密码已变更');
     setPasswordOpen(false);
   }, [invoke, notifyError, notifySuccess, passwordForm, profile.userCode]);
+
+  const openBlankOutAccount = useCallback(() => {
+    blankOutAccountForm.resetFields();
+    const defaultVerifyChannel = profile.phoneNumber ? 'P' : profile.emailId ? 'E' : undefined;
+    if (defaultVerifyChannel) {
+      blankOutAccountForm.setFieldsValue({ verifyChannel: defaultVerifyChannel });
+    }
+    setBlankOutAccountOpen(true);
+  }, [blankOutAccountForm, profile.emailId, profile.phoneNumber]);
+
+  const submitBlankOutAccount = useCallback(async () => {
+    const values = await blankOutAccountForm.validateFields();
+    setBlankOutAccountSaving(true);
+    try {
+      const result = await invoke('blankOutAccount', {
+        userCode: profile.userCode,
+        verifyChannel: values.verifyChannel,
+        verifyCode: values.verifyCode,
+      });
+      if (!result.ok) {
+        notifyError(result.reason ?? '注销失败。');
+        return;
+      }
+      notifySuccess(result.reason ?? '账号已注销。');
+      setBlankOutAccountOpen(false);
+      blankOutAccountForm.resetFields();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('locode-auth-required'));
+      }
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '注销失败。');
+    } finally {
+      setBlankOutAccountSaving(false);
+    }
+  }, [blankOutAccountForm, invoke, notifyError, notifySuccess, profile.userCode]);
 
   const openCreateTenant = useCallback(() => {
     tenantForm.resetFields();
@@ -1152,6 +1193,14 @@ export function AdminPersonalSettingsView({
                     onClick={() => setPasswordOpen(true)}
                   />
                 </Tooltip>
+                <Tooltip title="注销账号">
+                  <Button
+                    size="small"
+                    className="admin-icon-button admin-icon-button--danger"
+                    icon={<UserRoundX size={16} />}
+                    onClick={openBlankOutAccount}
+                  />
+                </Tooltip>
               </Space>
             </div>
           </div>
@@ -1656,6 +1705,72 @@ export function AdminPersonalSettingsView({
             ]}
           >
             <Input.Password />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="注销账号"
+        open={blankOutAccountOpen}
+        centered
+        width={400}
+        mask={{ closable: false }}
+        forceRender
+        destroyOnHidden
+        confirmLoading={blankOutAccountSaving}
+        okText="确认注销"
+        okButtonProps={{ danger: true, disabled: !profile.phoneNumber && !profile.emailId }}
+        onOk={() => void submitBlankOutAccount()}
+        onCancel={() => setBlankOutAccountOpen(false)}
+      >
+        <Form form={blankOutAccountForm} className="admin-modal-form" labelCol={{ span: 6 }}>
+          <div className="personal-settings-page__account-danger-text">
+            一旦注销账号成功，就无法挽回，请确认是否进行注销操作。
+          </div>
+          {!profile.phoneNumber && !profile.emailId ? (
+            <div className="personal-settings-page__account-danger-text">
+              当前账号未绑定手机号或邮箱，无法发送注销验证码。
+            </div>
+          ) : null}
+          <Form.Item
+            label="发送方式"
+            name="verifyChannel"
+            rules={[{ required: true, message: '请选择发送方式' }]}
+          >
+            <Radio.Group
+              options={[
+                { label: '手机', value: 'P', disabled: !profile.phoneNumber },
+                { label: '邮箱', value: 'E', disabled: !profile.emailId },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item
+            label="验证码"
+            name="verifyCode"
+            rules={[{ required: true, message: '请输入验证码' }]}
+          >
+            <Input
+              suffix={
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={verifyCountdown > 0 || (!profile.phoneNumber && !profile.emailId)}
+                  onClick={async () => {
+                    try {
+                      await blankOutAccountForm.validateFields(['verifyChannel']);
+                      await openVerifyModal(
+                        'V',
+                        String(blankOutAccountForm.getFieldValue('verifyChannel') ?? ''),
+                      );
+                    } catch {
+                      // Let antd show field validation message.
+                    }
+                  }}
+                >
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                </Button>
+              }
+            />
           </Form.Item>
         </Form>
       </Modal>

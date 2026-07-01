@@ -78,6 +78,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'changeEmail',
   'changeLoginName',
   'changePassword',
+  'blankOutAccount',
   'loginInfos',
   'cancelAutoLogin',
   'deleteLoginInfo',

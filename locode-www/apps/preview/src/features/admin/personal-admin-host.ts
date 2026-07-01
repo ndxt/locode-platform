@@ -34,6 +34,7 @@ export const LOCODE_ADMIN_PERSONAL_COMMAND_IDS = {
   changeEmail: 'locode.admin.personal.changeEmail',
   changeLoginName: 'locode.admin.personal.changeLoginName',
   changePassword: 'locode.admin.personal.changePassword',
+  blankOutAccount: 'locode.admin.personal.blankOutAccount',
   loginInfos: 'locode.admin.personal.loginInfos',
   cancelAutoLogin: 'locode.admin.personal.cancelAutoLogin',
   deleteLoginInfo: 'locode.admin.personal.deleteLoginInfo',
@@ -59,6 +60,7 @@ function supportsPersonalAction(context: AdminHostAdapterContext): boolean {
       'changeEmail',
       'changeLoginName',
       'changePassword',
+      'blankOutAccount',
       'loginInfos',
       'cancelAutoLogin',
       'deleteLoginInfo',
@@ -183,6 +185,15 @@ export function createLocodePersonalAdminHostAdapter({
             userCode,
           });
           return { ok: true, reason: '保存成功', data: result };
+        }
+
+        case 'blankOutAccount': {
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.blankOutAccount, {
+            ...getRequestRecord(request.params),
+            topUnit,
+            userCode,
+          });
+          return { ok: true, reason: '账号已注销', data: result };
         }
 
         case 'loginInfos': {
