@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node ./scripts/dev.mjs",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "publish": "npm run build && pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/v2/applications",
     "type-check": "tsc -p tsconfig.json --noEmit",
