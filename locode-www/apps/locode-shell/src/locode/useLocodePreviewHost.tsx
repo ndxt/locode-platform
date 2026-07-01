@@ -50,6 +50,7 @@ interface UseLocodePreviewHostOptions {
 
 type LocodeAuthDialogView = 'login' | 'register' | 'forgot';
 const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
+const LOCODE_LAST_SELECTED_TOP_UNIT_KEY = 'locode.lastSelectedTopUnit';
 const LOCODE_MCP_CONNECTION_TTL_MS = 75_000;
 const LOCODE_MCP_ACTIVITY_TTL_MS = 5_000;
 const LOCODE_MCP_REALTIME_RECONNECT_MS = 3_000;
@@ -270,6 +271,59 @@ function clearPostLoginTopUnit(): void {
     return;
   }
   sessionStorage.removeItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY);
+}
+
+function readLastSelectedTopUnit(userCode?: string): string | undefined {
+  if (typeof localStorage === 'undefined') {
+    return undefined;
+  }
+  const normalizedUserCode = normalizeTopUnit(userCode);
+  if (normalizedUserCode) {
+    const userValue = normalizeTopUnit(
+      localStorage.getItem(`${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${normalizedUserCode}`) ??
+        undefined,
+    );
+    if (userValue) {
+      return userValue;
+    }
+  }
+  return normalizeTopUnit(localStorage.getItem(LOCODE_LAST_SELECTED_TOP_UNIT_KEY) ?? undefined);
+}
+
+function writeLastSelectedTopUnit(topUnit: string, userCode?: string): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const normalizedTopUnit = normalizeTopUnit(topUnit);
+  if (!normalizedTopUnit || normalizedTopUnit === 'system') {
+    return;
+  }
+  localStorage.setItem(LOCODE_LAST_SELECTED_TOP_UNIT_KEY, normalizedTopUnit);
+  const normalizedUserCode = normalizeTopUnit(userCode);
+  if (normalizedUserCode) {
+    localStorage.setItem(
+      `${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${normalizedUserCode}`,
+      normalizedTopUnit,
+    );
+  }
+}
+
+function selectAvailableTopUnit(
+  candidates: Array<string | undefined>,
+  tenants: LocodeTenantOption[],
+  options: { allowUnknownWhenNoTenants?: boolean } = {},
+): string | undefined {
+  const normalizedCandidates = candidates
+    .map((candidate) => normalizeTopUnit(candidate))
+    .filter((candidate): candidate is string => Boolean(candidate) && candidate !== 'system');
+  if (tenants.length > 0) {
+    return (
+      normalizedCandidates.find((candidate) =>
+        tenants.some((tenant) => tenant.topUnit === candidate),
+      ) ?? tenants[0]?.topUnit
+    );
+  }
+  return options.allowUnknownWhenNoTenants ? normalizedCandidates[0] : undefined;
 }
 
 function buildLocodeAdminRedirectUrl(
@@ -520,18 +574,21 @@ export function useLocodePreviewHost({
   }, [activeLocodeProjectId, locodeClient]);
 
   const redirectToAdminAfterLogin = useCallback(async () => {
-    let targetTopUnit = normalizeTopUnit(context.bootstrapTopUnit);
-    if (!targetTopUnit) {
-      try {
-        const tenants = await listLocodeUserTenants(locodeClient);
-        targetTopUnit = tenants.find((tenant) => normalizeTopUnit(tenant.topUnit))?.topUnit?.trim();
-      } catch {
-        targetTopUnit = undefined;
-      }
+    let targetTopUnit: string | undefined;
+    try {
+      const tenants = await listLocodeUserTenants(locodeClient);
+      const availableTenants = tenants.filter((tenant) => tenant.topUnit !== 'system');
+      targetTopUnit = selectAvailableTopUnit(
+        [context.bootstrapTopUnit, readLastSelectedTopUnit(auth.state.user?.userCode)],
+        availableTenants,
+      );
+    } catch {
+      targetTopUnit = normalizeTopUnit(context.bootstrapTopUnit);
     }
 
     if (targetTopUnit) {
       writePostLoginTopUnit(targetTopUnit);
+      writeLastSelectedTopUnit(targetTopUnit, auth.state.user?.userCode);
       try {
         await saveLocodePersonalAppSet(locodeClient, { topUnit: targetTopUnit });
       } catch {
@@ -550,7 +607,7 @@ export function useLocodePreviewHost({
         window.location.hash,
       ),
     );
-  }, [closeCustom, context.bootstrapTopUnit, locodeClient]);
+  }, [auth.state.user?.userCode, closeCustom, context.bootstrapTopUnit, locodeClient]);
 
   useEffect(() => {
     const topUnit = effectiveTenantTopUnit?.trim();
@@ -611,6 +668,7 @@ export function useLocodePreviewHost({
           : [];
       const appSetTopUnit =
         appSetResult.status === 'fulfilled' ? appSetResult.value.topUnit : undefined;
+      const lastSelectedTopUnit = readLastSelectedTopUnit(auth.state.user?.userCode);
       const loginTopUnit =
         auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
           ? auth.state.loginInfo.topUnit
@@ -620,11 +678,17 @@ export function useLocodePreviewHost({
           ? context.bootstrapTopUnit
           : undefined;
       const fallbackTopUnit =
-        postLoginTopUnit ??
-        (appSetTopUnit && appSetTopUnit !== 'system' ? appSetTopUnit : undefined) ??
-        loginTopUnit ??
-        bootstrapTopUnit ??
-        tenants[0]?.topUnit;
+        selectAvailableTopUnit(
+          [
+            postLoginTopUnit,
+            lastSelectedTopUnit,
+            appSetTopUnit,
+            loginTopUnit,
+            bootstrapTopUnit,
+          ],
+          tenants,
+          { allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled' },
+        ) ?? tenants[0]?.topUnit;
 
       if (appSetResult.status === 'rejected' || tenantsResult.status === 'rejected') {
         notifyWarning('租户偏好或租户列表加载失败，已使用当前登录租户继续');
@@ -632,14 +696,20 @@ export function useLocodePreviewHost({
 
       setTenantOptions(tenants);
       setSelectedTopUnit((previous) => {
-        if (
-          previous &&
-          previous !== 'system' &&
-          (tenants.length === 0 || tenants.some((tenant) => tenant.topUnit === previous))
-        ) {
-          return previous;
-        }
-        return fallbackTopUnit;
+        return (
+          selectAvailableTopUnit(
+            [
+              previous,
+              postLoginTopUnit,
+              lastSelectedTopUnit,
+              appSetTopUnit,
+              loginTopUnit,
+              bootstrapTopUnit,
+            ],
+            tenants,
+            { allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled' },
+          ) ?? fallbackTopUnit
+        );
       });
     })();
 
@@ -649,6 +719,7 @@ export function useLocodePreviewHost({
   }, [
     auth.state.loginInfo?.topUnit,
     auth.state.status,
+    auth.state.user?.userCode,
     context.bootstrapTopUnit,
     locodeClient,
     notifyWarning,
@@ -664,10 +735,10 @@ export function useLocodePreviewHost({
           const tenants = result.filter((tenant) => tenant.topUnit !== 'system');
           setTenantOptions(tenants);
           setSelectedTopUnit((previous) => {
-            if (previous && tenants.some((tenant) => tenant.topUnit === previous)) {
-              return previous;
-            }
-            return tenants[0]?.topUnit;
+            return selectAvailableTopUnit(
+              [previous, readLastSelectedTopUnit(auth.state.user?.userCode)],
+              tenants,
+            );
           });
         })
         .catch(() => {
@@ -678,7 +749,14 @@ export function useLocodePreviewHost({
     return () => {
       window.removeEventListener('locode:tenant-list-changed', refreshTenantOptions);
     };
-  }, [auth.state.status, locodeClient, notifyWarning]);
+  }, [auth.state.status, auth.state.user?.userCode, locodeClient, notifyWarning]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !selectedTopUnit) {
+      return;
+    }
+    writeLastSelectedTopUnit(selectedTopUnit, auth.state.user?.userCode);
+  }, [auth.state.status, auth.state.user?.userCode, selectedTopUnit]);
 
   const handleSelectTenant = useCallback(
     async (topUnit: string) => {
@@ -687,6 +765,7 @@ export function useLocodePreviewHost({
         return;
       }
       setSelectedTopUnit(nextTopUnit);
+      writeLastSelectedTopUnit(nextTopUnit, auth.state.user?.userCode);
       try {
         await saveLocodePersonalAppSet(locodeClient, { topUnit: nextTopUnit });
       } catch (error) {
@@ -697,7 +776,7 @@ export function useLocodePreviewHost({
         );
       }
     },
-    [locodeClient, notifyWarning, selectedTopUnit],
+    [auth.state.user?.userCode, locodeClient, notifyWarning, selectedTopUnit],
   );
 
   const handleCreateLocodeProject = useCallback(

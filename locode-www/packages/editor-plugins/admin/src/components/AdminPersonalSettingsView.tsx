@@ -69,7 +69,7 @@ dayjs.locale('zh-cn');
 
 const PERSONAL_TENANT_CACHE_TTL_MS = 1500;
 const LOCODE_TENANT_LIST_CHANGED_EVENT = 'locode:tenant-list-changed';
-const CREATE_TENANT_DEFAULT_LIMIT = 1;
+const CREATE_TENANT_DEFAULT_LIMIT = 100;
 const personalTenantRowsCache = new Map<
   string,
   { rows: AdminPersonalTenantRow[]; expiresAt: number }
