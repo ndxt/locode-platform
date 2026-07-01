@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
-import { ReactPageEditor } from './ReactPageEditor';
+import { ReactPageEditor, resolveReactPageClickTarget } from './ReactPageEditor';
 import { createReactPageTemplate } from './react-page-template';
 
 const externalDepsMock = vi.hoisted(() => ({
@@ -179,6 +179,20 @@ describe('ReactPageEditor', () => {
     fireEvent.click(container.querySelector('[data-shenbi-node-id="0"]') as Element);
 
     expect(requestInspectorTab).toHaveBeenCalledWith('react-page.props');
+  });
+
+  it('recognizes click targets from an iframe document realm', () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const iframeDocument = iframe.contentDocument;
+    expect(iframeDocument).toBeTruthy();
+    const iframeButton = iframeDocument!.createElement('button');
+    iframeDocument!.body.appendChild(iframeButton);
+
+    expect(iframeButton instanceof Element).toBe(false);
+    expect(resolveReactPageClickTarget(iframeButton)).toBe(iframeButton);
+
+    document.body.removeChild(iframe);
   });
 
   it('pushes source edits into the renderer document context', () => {

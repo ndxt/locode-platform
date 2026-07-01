@@ -47,6 +47,15 @@ function clampNumber(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
+export function resolveReactPageClickTarget(target: EventTarget | null): Element | null {
+  if (!target) {
+    return null;
+  }
+  const ownerDocument = (target as { ownerDocument?: Document | null }).ownerDocument ?? null;
+  const elementCtor = ownerDocument?.defaultView?.Element ?? Element;
+  return target instanceof elementCtor ? target : null;
+}
+
 interface ReactPageCanvasStageProps {
   source: string;
   runtimeState: ReturnType<typeof useReactPageRuntime>;
@@ -160,8 +169,8 @@ function ReactPageCanvasStage({
       if (isCanvasPanning || isSpacePressed) {
         return;
       }
-      const target = event.target;
-      if (!(target instanceof Element)) {
+      const target = resolveReactPageClickTarget(event.target);
+      if (!target) {
         onDeselectNode();
         return;
       }
