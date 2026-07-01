@@ -5,6 +5,7 @@ import {
   Card,
   DatePicker,
   Descriptions,
+  Empty,
   Form,
   Image,
   Input,
@@ -1194,6 +1195,7 @@ export function AdminPersonalSettingsView({
             </div>
           ) : (
             <div className="personal-settings-page__tenant-grid">
+              {tenantRows.length === 0 ? <Empty style={{ margin: '0 auto' }} /> : null}
               {tenantRows.map((item, index) => {
                 const isTenantOwner =
                   tenantMode === 'O' &&
