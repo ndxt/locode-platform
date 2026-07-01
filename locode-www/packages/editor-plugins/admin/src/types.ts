@@ -130,6 +130,7 @@ export type AdminHostAction =
   | 'changeEmail'
   | 'changeLoginName'
   | 'changePassword'
+  | 'blankOutAccount'
   | 'loginInfos'
   | 'cancelAutoLogin'
   | 'deleteLoginInfo'
