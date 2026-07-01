@@ -5,6 +5,13 @@ Source: `packages/schema/contracts/page`
 - category: `data-entry`
 - runtimeType: `antd.Upload.Dragger`
 
+## Usage Note
+
+For ordinary Locode business file or attachment fields, use `FileUpload` with `listType` and
+`multiple` props instead. `FileUpload` stores `fileId`/`fileId[]` and auto-wires the Locode backend
+file upload/info/preview APIs. Use native `Upload.Dragger` only when explicitly requiring AntD's
+drag area behavior with a custom upload backend or raw AntD upload configuration.
+
 ## Props
 
 - `accept`: string; expression - 接受上传的文件类型
@@ -33,4 +40,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 拖拽区域内容
-

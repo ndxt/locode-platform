@@ -186,13 +186,13 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate generated Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing backend drafts.',
+      'Validate generated Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing backend drafts. For Locode PageSchema file fields, prefer FileUpload over native Upload because it auto-wires backend /file upload, info echo, and preview APIs.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores an in-memory stage, but does not write backend drafts.',
+      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores an in-memory stage, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {

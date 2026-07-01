@@ -29,6 +29,7 @@ const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Radio',
   'Radio.Group',
   'Switch',
+  'FileUpload',
   'Upload',
   'Upload.Dragger',
   'Cascader',
@@ -106,7 +107,9 @@ function validateLocodeId(filePath, label, value, { allowDynamic = false } = {})
   }
   if (allowDynamic && isDynamicRef(value)) return;
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
+    errors.push(
+      `${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`,
+    );
   }
 }
 
@@ -146,8 +149,7 @@ function hasRouteNavigation(doc) {
     if (action.back === true) return false;
     const target = action.to;
     return (
-      isObject(target) &&
-      (typeof target.pageId === 'string' || typeof target.fileId === 'string')
+      isObject(target) && (typeof target.pageId === 'string' || typeof target.fileId === 'string')
     );
   });
 }
@@ -235,8 +237,7 @@ function validateCallModuleMethodTargets(filePath, doc) {
   );
 
   for (const action of findActions(doc, 'callModuleMethod')) {
-    const moduleNodeId =
-      typeof action.moduleNodeId === 'string' ? action.moduleNodeId.trim() : '';
+    const moduleNodeId = typeof action.moduleNodeId === 'string' ? action.moduleNodeId.trim() : '';
     if (!moduleNodeId) {
       errors.push(
         `${filePath}: callModuleMethod.moduleNodeId must be a non-empty string matching a same-page mounted Model.id`,
@@ -858,8 +859,7 @@ function validateTableCellRenderValueControls(filePath, table, column, render, c
       }
     }
 
-    const nextAncestors =
-      typeof value.component === 'string' ? [...ancestors, value] : ancestors;
+    const nextAncestors = typeof value.component === 'string' ? [...ancestors, value] : ancestors;
     for (const child of childrenOf(value)) walk(child, nextAncestors);
   }
 
@@ -976,7 +976,9 @@ function validateFormItemRuleDuplicates(filePath, doc) {
 
     const requiredRules = props.rules.filter((rule) => isObject(rule) && rule.required === true);
     if (requiredRules.length === 0) continue;
-    const validatorRules = props.rules.filter((rule) => isObject(rule) && rule.validator !== undefined);
+    const validatorRules = props.rules.filter(
+      (rule) => isObject(rule) && rule.validator !== undefined,
+    );
     if (validatorRules.length === 0) continue;
 
     for (const requiredRule of requiredRules) {
@@ -1474,9 +1476,7 @@ function hasMethod(doc, name) {
 function validateGatewayActionMethod(filePath, action, apiMethodsById, actionType) {
   const actionMethod = normalizeHttpMethod(action.method);
   if (action.method !== undefined && !actionMethod) {
-    errors.push(
-      `${filePath}: ${actionType}.method must be one of ${[...HTTP_METHODS].join(', ')}`,
-      );
+    errors.push(`${filePath}: ${actionType}.method must be one of ${[...HTTP_METHODS].join(', ')}`);
   }
 
   if (action.data !== undefined && !actionMethod) {
@@ -1504,7 +1504,6 @@ function validateGatewayActionMethod(filePath, action, apiMethodsById, actionTyp
     }
     return;
   }
-
 }
 
 function validateBrowserOnlyExcelDownloads(filePath, doc) {
