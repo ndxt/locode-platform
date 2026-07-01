@@ -63,6 +63,30 @@ export default function Page() {
     expect(result.ok).toBe(true);
   });
 
+  it('resolves three namespace imports from preloaded external modules', () => {
+    const result = compileReactPageSource(
+      `
+import * as THREE from 'three';
+
+export default function Page() {
+  return new THREE.Scene().type;
+}
+`,
+      {
+        modules: {
+          three: {
+            __esModule: true,
+            Scene: class Scene {
+              type = 'Scene';
+            },
+          },
+        },
+      },
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
   it('returns a displayable error when an imported module has not been loaded', () => {
     const result = compileReactPageSource(`
 import dayjs from 'dayjs';

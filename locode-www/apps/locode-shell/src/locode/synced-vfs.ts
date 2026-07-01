@@ -33,6 +33,11 @@ import {
   getFlowSaveBlockReason,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
+import type {
+  PluginDebugCommandRequest,
+  PluginDebugSessionStartOptions,
+  PluginDebugSessionState,
+} from '@shenbi/editor-plugin-api';
 import type { PageSchema } from '@shenbi/schema';
 import {
   ensureLocodeInternalModules,
@@ -1859,13 +1864,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     fileId: string,
     request: Record<string, unknown>,
-    options?: {
-      mode?: 'debug' | 'run';
-      method?: string;
-      query?: Record<string, unknown>;
-      headers?: Record<string, unknown>;
-      runTargetNodeId?: string;
-    },
+    options?: PluginDebugSessionStartOptions,
   ): Promise<{
     status: number;
     data: unknown;
@@ -1881,8 +1880,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       getGatewayDebugHttpMethod(await this.readGatewayDocument(projectId, fileId)) ??
       'GET'
     ).toUpperCase();
-    const path = `/dde/${options?.mode === 'run' ? 'run' : 'debug'}/${remoteId}`;
-    const query = options?.query ?? this.extractQuery(request);
+    const isRunMode = options?.mode === 'run';
+    const path = `/dde/${isRunMode ? 'run' : 'debug'}/${remoteId}`;
+    const query = this.withDebugTargetNode(
+      options?.query ?? options?.params ?? this.extractQuery(request),
+      isRunMode ? undefined : options?.runTargetNodeId,
+    );
     const body = this.extractBody(request);
 
     try {
@@ -1905,6 +1908,55 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         error,
       };
     }
+  }
+
+  async startDebugSession(
+    projectId: string,
+    fileId: string,
+    request: Record<string, unknown>,
+    options?: PluginDebugSessionStartOptions,
+  ): Promise<PluginDebugSessionState> {
+    const link = await loadLocodeDraftLink(projectId, fileId);
+    const remoteId = link?.remoteId ?? fileId;
+    const method = (
+      options?.method ??
+      getGatewayDebugHttpMethod(await this.readGatewayDocument(projectId, fileId)) ??
+      'GET'
+    ).toUpperCase();
+    const queryParams = options?.query ?? options?.params ?? this.extractQuery(request);
+    const body = this.extractBody(request);
+    return await this.client.request('/dde/debug/session/start', {
+      method: 'POST',
+      body: {
+        optApiId: remoteId,
+        method,
+        queryParams,
+        ...(body !== undefined ? { body } : {}),
+        ...(options?.headers ? { headers: options.headers } : {}),
+        ...(options?.cookies ? { cookies: options.cookies } : {}),
+        ...(options?.runTargetNodeId ? { runTargetNodeId: options.runTargetNodeId } : {}),
+        ...(options?.debugId ? { debugId: options.debugId } : {}),
+        ...(typeof options?.breakStepNo === 'number' ? { breakStepNo: options.breakStepNo } : {}),
+        ...(options?.breakpoints ? { breakpoints: options.breakpoints } : {}),
+      },
+    });
+  }
+
+  async sendDebugCommand(
+    _projectId: string,
+    sessionId: string,
+    command: PluginDebugCommandRequest,
+  ): Promise<PluginDebugSessionState> {
+    return await this.client.request(`/dde/debug/session/${sessionId}/command`, {
+      method: 'POST',
+      body: command,
+    });
+  }
+
+  async stopDebugSession(_projectId: string, sessionId: string): Promise<PluginDebugSessionState> {
+    return await this.client.request(`/dde/debug/session/${sessionId}`, {
+      method: 'DELETE',
+    });
   }
 
   private clearSharedFileTreeCaches(projectId: string): void {
@@ -3821,6 +3873,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private extractQuery(request: Record<string, unknown>): Record<string, unknown> {
     return isRecord(request.query) ? request.query : {};
+  }
+
+  private withDebugTargetNode(
+    query: Record<string, unknown>,
+    runTargetNodeId: string | undefined,
+  ): Record<string, unknown> {
+    if (!runTargetNodeId) {
+      return query;
+    }
+    return {
+      ...query,
+      debugId: runTargetNodeId,
+    };
   }
 
   private extractBody(request: Record<string, unknown>): unknown {

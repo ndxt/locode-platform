@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
+import { canBindPort, findAvailablePort, resolvePort } from './preview-web-port-utils.mjs';
 
 const TARGET_PRESETS = {
   1: 'local',
@@ -95,32 +95,6 @@ function parseArgs(argv) {
   return { help: false, passThroughArgs, target };
 }
 
-function resolvePort(value, fallback) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : fallback;
-}
-
-function canBindPort(port) {
-  return new Promise((resolve) => {
-    const server = net.createServer();
-    server.once('error', (error) => {
-      resolve(error?.code !== 'EADDRINUSE');
-    });
-    server.once('listening', () => {
-      server.close(() => resolve(true));
-    });
-    server.listen(port);
-  });
-}
-
-async function findAvailablePort(startPort) {
-  let port = startPort;
-  while (!(await canBindPort(port))) {
-    port += 1;
-  }
-  return port;
-}
-
 const options = parseArgs(process.argv.slice(2));
 
 if (options.help) {
@@ -146,7 +120,10 @@ const applicationsPort = resolvePort(
   process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
   8888,
 );
-const previewBasePort = resolvePort(process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT, 5173);
+const previewBasePort = resolvePort(
+  process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT,
+  5173,
+);
 const previewPort = await findAvailablePort(previewBasePort);
 const shouldStartWebApi = await canBindPort(webApiPort);
 const shouldStartApplications = await canBindPort(applicationsPort);

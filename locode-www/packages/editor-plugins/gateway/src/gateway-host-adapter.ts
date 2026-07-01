@@ -1,4 +1,9 @@
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import type {
+  PluginDebugCommandRequest,
+  PluginDebugSessionStartOptions,
+  PluginDebugSessionState,
+} from '@shenbi/editor-plugin-api';
 import { getPluginFeedbackAccess, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import type { GatewayDocumentSchema } from './types';
 
@@ -29,6 +34,16 @@ export interface GatewayHostAdapter {
         error?: unknown;
       }>)
     | undefined;
+  startDebugSession?:
+    | ((
+        request: Record<string, unknown>,
+        options?: PluginDebugSessionStartOptions,
+      ) => Promise<PluginDebugSessionState>)
+    | undefined;
+  sendDebugCommand?:
+    | ((sessionId: string, command: PluginDebugCommandRequest) => Promise<PluginDebugSessionState>)
+    | undefined;
+  stopDebugSession?: ((sessionId: string) => Promise<PluginDebugSessionState>) | undefined;
   notifyError: (message: string) => void;
 }
 
@@ -79,6 +94,30 @@ export function createGatewayHostAdapter(
             },
           ) => {
             return await filesystem.executeFile!(fileId, request, options);
+          },
+        }
+      : {}),
+    ...(filesystem.startDebugSession
+      ? {
+          startDebugSession: async (
+            request: Record<string, unknown>,
+            options?: PluginDebugSessionStartOptions,
+          ) => {
+            return await filesystem.startDebugSession!(fileId, request, options);
+          },
+        }
+      : {}),
+    ...(filesystem.sendDebugCommand
+      ? {
+          sendDebugCommand: async (sessionId: string, command: PluginDebugCommandRequest) => {
+            return await filesystem.sendDebugCommand!(sessionId, command);
+          },
+        }
+      : {}),
+    ...(filesystem.stopDebugSession
+      ? {
+          stopDebugSession: async (sessionId: string) => {
+            return await filesystem.stopDebugSession!(sessionId);
           },
         }
       : {}),

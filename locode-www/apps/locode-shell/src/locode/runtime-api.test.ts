@@ -242,6 +242,37 @@ describe('locode runtime page loader', () => {
     });
   });
 
+  it('extracts react-page source from runtime page definitions', async () => {
+    const request = vi.fn().mockResolvedValue({
+      pageId: 'react-page-detail',
+      pageName: 'React 页面',
+      applicationId: 'app-1',
+      pageDefinition: {
+        body: {
+          id: 'root',
+          component: 'Container',
+          children: [],
+        },
+        config: {
+          type: 'react-page',
+          source: 'export default function Page() { return <main>React 页面</main>; }',
+        },
+      },
+    });
+
+    const detail = await loadLocodeRuntimePageDetail('react-page-detail', createClient(request));
+
+    expect(detail.reactPageSource).toBe(
+      'export default function Page() { return <main>React 页面</main>; }',
+    );
+    expect(detail.schema).toMatchObject({
+      config: {
+        type: 'react-page',
+        source: 'export default function Page() { return <main>React 页面</main>; }',
+      },
+    });
+  });
+
   it('preserves mobile page surface metadata from runtime page detail', async () => {
     const request = vi.fn().mockResolvedValue({
       page: {

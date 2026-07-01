@@ -82,6 +82,40 @@ export interface PluginFileExecutionResult {
   error?: unknown;
 }
 
+export type PluginDebugCommand = 'continue' | 'stepInto' | 'stepOver' | 'stepOut' | 'stop';
+
+export interface PluginDebugSessionStartOptions extends PluginFileExecutionOptions {
+  breakpoints?: string[];
+  breakStepNo?: number;
+  debugId?: string;
+}
+
+export interface PluginDebugCommandRequest {
+  command: PluginDebugCommand | string;
+  targetNodeId?: string;
+  debugId?: string;
+  breakStepNo?: number;
+  breakpoints?: string[];
+}
+
+export interface PluginDebugSessionState {
+  sessionId?: string;
+  status?: 'paused' | 'completed' | 'stopped' | 'error' | 'expired' | string;
+  stepNo?: number;
+  currentFrame?: Record<string, unknown>;
+  snapshot?: Record<string, unknown>;
+  result?: unknown;
+  errorMessage?: string;
+  errorData?: unknown;
+  breakpoints?: string[];
+  controls?: string[];
+  trace?: Array<Record<string, unknown>>;
+  startedAt?: number;
+  updatedAt?: number;
+  expiresAt?: number;
+  [key: string]: unknown;
+}
+
 export interface PluginFileOption {
   label: string;
   path?: string;
@@ -137,6 +171,17 @@ export interface PluginFileSystemService {
         options?: PluginFileExecutionOptions,
       ) => Promise<PluginFileExecutionResult>)
     | undefined;
+  startDebugSession?:
+    | ((
+        fileId: string,
+        request: Record<string, unknown>,
+        options?: PluginDebugSessionStartOptions,
+      ) => Promise<PluginDebugSessionState>)
+    | undefined;
+  sendDebugCommand?:
+    | ((sessionId: string, command: PluginDebugCommandRequest) => Promise<PluginDebugSessionState>)
+    | undefined;
+  stopDebugSession?: ((sessionId: string) => Promise<PluginDebugSessionState>) | undefined;
   queryFileOptions?:
     | ((type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => PluginFileOption[])
     | undefined;

@@ -16,6 +16,7 @@ import {
   type NavigateFunction,
 } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
+import { ReactPageRuntimeView } from '@shenbi/editor-plugin-react-page/runtime';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
 import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
@@ -68,6 +69,7 @@ interface MobilePageCacheEntry {
   application?: LocodeApplicationDetail;
   pageId?: string;
   applicationId?: string;
+  topUnit?: string;
   pageParams?: Record<string, string>;
 }
 
@@ -762,6 +764,7 @@ export function App() {
       ...(loadState.application ? { application: loadState.application } : {}),
       ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
       ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
+      ...(loadState.topUnit ? { topUnit: loadState.topUnit } : {}),
       ...(loadState.pageParams ? { pageParams: loadState.pageParams } : {}),
     };
   }, [
@@ -773,6 +776,7 @@ export function App() {
     loadState.pageDetail,
     loadState.pageId,
     loadState.pageParams,
+    loadState.topUnit,
     loadedRuntimeRouteIdentity,
     loadedRuntimeSurface,
   ]);
@@ -978,6 +982,7 @@ export function App() {
       routeIdentity,
     ].join(':');
     const shellStyle = getRuntimePageShellStyle(loadState.page);
+    const reactPageSource = loadState.pageDetail?.reactPageSource;
 
     return (
       <main
@@ -991,22 +996,33 @@ export function App() {
         <h1 className="runtime-page-title">
           {loadState.page?.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
-        <RuntimePageView
-          key={loadedRuntimeRouteIdentity ?? routeIdentity}
-          schema={loadState.page!}
-          fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
-          gatewayDownloader={gatewayDownloader}
-          {...(!directPageRoute && runtimeShellApplicationId
-            ? { applicationId: runtimeShellApplicationId }
-            : {})}
-          fileLoader={fileLoader}
-          params={runtimeViewParams}
-          surface={loadState.pageDetail?.surface}
-          onBackResult={(result) =>
-            rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
-          }
-        />
+        {reactPageSource !== undefined ? (
+          <ReactPageRuntimeView
+            key={loadedRuntimeRouteIdentity ?? routeIdentity}
+            source={reactPageSource}
+            fileName={`${loadState.page?.name ?? loadState.pageId ?? 'react-page'}.page.tsx`}
+            pageId={loadState.pageId ?? loadState.page?.id}
+            appId={directPageRoute ? undefined : runtimeShellApplicationId}
+          />
+        ) : (
+          <RuntimePageView
+            key={loadedRuntimeRouteIdentity ?? routeIdentity}
+            schema={loadState.page!}
+            fetcher={runtimeFetch}
+            gatewayExecutor={gatewayExecutor}
+            gatewayDownloader={gatewayDownloader}
+            {...(!directPageRoute && runtimeShellApplicationId
+              ? { applicationId: runtimeShellApplicationId }
+              : {})}
+            topUnit={loadState.topUnit}
+            fileLoader={fileLoader}
+            params={runtimeViewParams}
+            surface={loadState.pageDetail?.surface}
+            onBackResult={(result) =>
+              rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
+            }
+          />
+        )}
       </main>
     );
   };
@@ -1065,6 +1081,7 @@ export function App() {
           {...(!entry.directPageRoute && entry.applicationId
             ? { applicationId: entry.applicationId }
             : {})}
+          topUnit={entry.topUnit}
           fileLoader={fileLoader}
           params={entry.pageParams ?? {}}
           surface={entry.pageDetail?.surface}

@@ -50,6 +50,13 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
     allowStaticImport: true,
   },
   {
+    specifier: 'three',
+    kind: 'esm',
+    version: '0.183.2',
+    url: 'https://esm.sh/three@0.183.2',
+    allowStaticImport: true,
+  },
+  {
     specifier: 'baidu-map-gl',
     kind: 'script-global',
     version: '1.0',

@@ -183,6 +183,10 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../packages/editor-ui/src/context-schema-editor.tsx',
       ),
+      '@shenbi/editor-ui/canvas-preview': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/canvas-preview.ts',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@shenbi/editor-plugin-gateway': path.resolve(
         __dirname,

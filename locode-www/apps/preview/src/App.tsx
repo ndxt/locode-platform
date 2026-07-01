@@ -39,6 +39,7 @@ import {
   usePluginContext,
   useScenarioSession,
   useTabManager,
+  isRuntimePreviewableFileType,
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import {
@@ -1010,8 +1011,8 @@ function PreviewShellAppContent({
 
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
-      if (!isPageSchemaFileType(file.fileType)) {
-        void messageApi.warning('只有页面/手机文件可以打开运行时');
+      if (!isRuntimePreviewableFileType(file.fileType)) {
+        void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
         return;
       }
 

@@ -27,7 +27,10 @@ Use this map to choose visual components that already exist in Locode page contr
 - `Form`: search area, create/edit form, settings form.
 - `Form.Item`: field wrapper; keep labels short and consistent.
 - `Input`, `Select`, `DatePicker.RangePicker`, `InputNumber`, `Switch`, `Radio.Group`, `Checkbox.Group`: choose by data type, not visual novelty.
-- `Upload` / `Upload.Dragger`: attachments or import forms.
+- `FileUpload`: default for Locode business attachments, avatars, images, certificates, and
+  evidence uploads because it stores `fileId`/`fileId[]` and auto-wires Locode backend file APIs.
+- `Upload` / `Upload.Dragger`: use only for explicit custom backend, third-party upload, directory
+  upload, or raw AntD upload behavior.
 
 ## Charts
 

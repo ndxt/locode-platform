@@ -66,6 +66,9 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const hasFilesystem = Boolean(options.filesystem);
   const hasFilesystemListTree = Boolean(options.filesystem?.listTree);
   const hasFilesystemExecuteFile = Boolean(options.filesystem?.executeFile);
+  const hasFilesystemStartDebugSession = Boolean(options.filesystem?.startDebugSession);
+  const hasFilesystemSendDebugCommand = Boolean(options.filesystem?.sendDebugCommand);
+  const hasFilesystemStopDebugSession = Boolean(options.filesystem?.stopDebugSession);
   const hasFilesystemQueryFileOptions = Boolean(options.filesystem?.queryFileOptions);
   const hasBackend = Boolean(options.backend);
   const backendApplicationId = options.backend?.applicationId;
@@ -151,6 +154,23 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
                 filesystemRef.current!.executeFile!(fileId, request, executionOptions),
             }
           : {}),
+        ...(hasFilesystemStartDebugSession
+          ? {
+              startDebugSession: (fileId, request, executionOptions) =>
+                filesystemRef.current!.startDebugSession!(fileId, request, executionOptions),
+            }
+          : {}),
+        ...(hasFilesystemSendDebugCommand
+          ? {
+              sendDebugCommand: (sessionId, command) =>
+                filesystemRef.current!.sendDebugCommand!(sessionId, command),
+            }
+          : {}),
+        ...(hasFilesystemStopDebugSession
+          ? {
+              stopDebugSession: (sessionId) => filesystemRef.current!.stopDebugSession!(sessionId),
+            }
+          : {}),
         ...(hasFilesystemQueryFileOptions
           ? {
               queryFileOptions: (type) => filesystemRef.current?.queryFileOptions?.(type) ?? [],
@@ -180,6 +200,9 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
     hasFilesystem,
     hasFilesystemListTree,
     hasFilesystemExecuteFile,
+    hasFilesystemStartDebugSession,
+    hasFilesystemSendDebugCommand,
+    hasFilesystemStopDebugSession,
     hasFilesystemQueryFileOptions,
     hasNotifications,
   ]);

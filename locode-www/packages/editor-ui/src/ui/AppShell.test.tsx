@@ -56,6 +56,18 @@ function createPageTab() {
   };
 }
 
+function createReactPageTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'react-page-1',
+    filePath: '/react-page-1.page.tsx',
+    fileType: 'react-page' as const,
+    fileName: 'React Page 1',
+    schema: 'export default function Page() { return <main>React Page 1</main>; }',
+    isDirty: false,
+  };
+}
+
 function createApiTab() {
   return {
     kind: 'file' as const,
@@ -3249,6 +3261,58 @@ describe('AppShell', () => {
         'api-1:doc-api-1-agent',
       );
     });
+  });
+
+  it('passes runtime page opener to react-page canvas renderers', () => {
+    function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {
+      return (
+        <button
+          type="button"
+          onClick={() => context.canvasHost.interaction.onOpenRuntimePage?.()}
+        >
+          Open React Runtime
+        </button>
+      );
+    }
+
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.react-page-runtime-opener-test',
+        name: 'React Page Runtime Opener Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'react-page-runtime-opener-test',
+              fileTypes: ['react-page'],
+              render: (context) => <RendererProbe context={context} />,
+            },
+          ],
+        },
+      }),
+    ];
+    const reactPageTab = createReactPageTab();
+    const onOpenRuntimePage = vi.fn();
+
+    render(
+      <AppShell
+        tabs={[reactPageTab]}
+        activeTabId="react-page-1"
+        plugins={plugins}
+        getRendererContent={() => reactPageTab.schema}
+        onOpenRuntimePage={onOpenRuntimePage}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open React Runtime' }));
+
+    expect(onOpenRuntimePage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: 'react-page-1',
+        fileType: 'react-page',
+      }),
+    );
   });
 
   it('rendererContentVersion overrides stale provider content after renderer-local updates', async () => {

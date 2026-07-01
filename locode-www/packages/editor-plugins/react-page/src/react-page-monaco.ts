@@ -106,6 +106,39 @@ declare module 'echarts' {
   export default echarts;
 }
 
+declare module 'three' {
+  export const AmbientLight: any;
+  export const AdditiveBlending: any;
+  export const BufferAttribute: any;
+  export const BufferGeometry: any;
+  export const CatmullRomCurve3: any;
+  export const Clock: any;
+  export const Color: any;
+  export const CylinderGeometry: any;
+  export const DoubleSide: any;
+  export const ExtrudeGeometry: any;
+  export const Fog: any;
+  export const Group: any;
+  export const Line: any;
+  export const LineBasicMaterial: any;
+  export const Mesh: any;
+  export const MeshBasicMaterial: any;
+  export const MeshPhongMaterial: any;
+  export const PerspectiveCamera: any;
+  export const PlaneGeometry: any;
+  export const PointLight: any;
+  export const Points: any;
+  export const PointsMaterial: any;
+  export const Scene: any;
+  export const Shape: any;
+  export const ShapeGeometry: any;
+  export const SphereGeometry: any;
+  export const Vector2: any;
+  export const Vector3: any;
+  export const WebGLRenderer: any;
+  const THREE: Record<string, any>;
+}
+
 declare type ReactPageLocode = {
   pageId?: string;
   appId?: string;

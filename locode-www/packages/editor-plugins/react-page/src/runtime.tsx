@@ -1,0 +1,278 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import * as antd from 'antd';
+import * as Icons from 'lucide-react';
+import {
+  compileReactPageSource,
+  type ReactPageCompileResult,
+  type ReactPageLocodeContext,
+} from './react-page-compiler';
+import {
+  collectReactPageExternalImports,
+  loadReactPageExternalDependency,
+  loadReactPageExternalModules,
+  readReactPageExternalConfig,
+  validateReactPageExternalImports,
+  type ReactPageExternalModuleMap,
+} from './react-page-external-deps';
+
+type ReactPageExternalModulesState =
+  | {
+      status: 'ready';
+      modules: ReactPageExternalModuleMap;
+    }
+  | {
+      status: 'loading';
+      modules: ReactPageExternalModuleMap;
+    }
+  | {
+      status: 'error';
+      error: string;
+      modules: ReactPageExternalModuleMap;
+    };
+
+export interface ReactPageRuntimeState {
+  compiled: ReactPageCompileResult;
+  externalStatus: ReactPageExternalModulesState['status'];
+  locode: ReactPageLocodeContext;
+}
+
+export interface UseReactPageRuntimeOptions {
+  fileName?: string | undefined;
+  pageId?: string | undefined;
+  appId?: string | undefined;
+}
+
+export interface ReactPageRuntimeViewProps extends UseReactPageRuntimeOptions {
+  source: string;
+  className?: string | undefined;
+  runtimeState?: ReactPageRuntimeState | undefined;
+}
+
+function formatDiagnosticLocation(diagnostic: {
+  line?: number | undefined;
+  column?: number | undefined;
+}): string {
+  if (!diagnostic.line) {
+    return '';
+  }
+  return diagnostic.column ? `${diagnostic.line}:${diagnostic.column}` : String(diagnostic.line);
+}
+
+function createCompileBlockedResult(
+  error: string,
+  diagnostics: ReactPageCompileResult['diagnostics'] = [],
+): ReactPageCompileResult {
+  return {
+    ok: false,
+    error,
+    diagnostics,
+  };
+}
+
+export function getReactPageRuntimeStatusLabel(state: ReactPageRuntimeState): string {
+  if (state.externalStatus === 'loading') {
+    return 'Loading';
+  }
+  return state.compiled.ok ? 'Compiled' : 'Error';
+}
+
+export function getReactPageRuntimeStatusClassName(state: ReactPageRuntimeState): string {
+  if (state.externalStatus === 'loading') {
+    return 'text-blue-500';
+  }
+  return state.compiled.ok ? 'text-green-500' : 'text-red-500';
+}
+
+export function useReactPageRuntime(
+  source: string,
+  options: UseReactPageRuntimeOptions = {},
+): ReactPageRuntimeState {
+  const { fileName, pageId, appId } = options;
+  const externalConfig = useMemo(() => readReactPageExternalConfig(), []);
+  const staticImports = useMemo(() => collectReactPageExternalImports(source), [source]);
+  const staticImportKey = staticImports.join('\u0000');
+  const [externalModules, setExternalModules] = useState<ReactPageExternalModulesState>({
+    status: 'ready',
+    modules: {},
+  });
+  const [runtimeExternals, setRuntimeExternals] = useState<Record<string, unknown>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const importIssues = validateReactPageExternalImports(staticImports);
+    if (importIssues.length > 0) {
+      setExternalModules({
+        status: 'error',
+        error: importIssues.map((issue) => issue.message).join('\n'),
+        modules: {},
+      });
+      return;
+    }
+    if (staticImports.length === 0) {
+      setExternalModules({ status: 'ready', modules: {} });
+      return;
+    }
+
+    setExternalModules((current) => ({
+      status: 'loading',
+      modules: current.modules,
+    }));
+    loadReactPageExternalModules(staticImports, { config: externalConfig })
+      .then((modules) => {
+        if (!cancelled) {
+          setExternalModules({ status: 'ready', modules });
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setExternalModules({
+            status: 'error',
+            error:
+              error instanceof Error
+                ? error.message
+                : 'React Page external dependency loading failed.',
+            modules: {},
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [externalConfig, staticImportKey, staticImports]);
+
+  const loadExternal = useCallback(
+    async (specifier: string) => {
+      const value = await loadReactPageExternalDependency(specifier, { config: externalConfig });
+      setRuntimeExternals((current) =>
+        current[specifier] === value ? current : { ...current, [specifier]: value },
+      );
+      return value;
+    },
+    [externalConfig],
+  );
+
+  const locode = useMemo(
+    (): ReactPageLocodeContext => ({
+      ...(pageId ? { pageId } : {}),
+      ...(appId ? { appId } : {}),
+      config: externalConfig,
+      externals: runtimeExternals,
+      loadExternal,
+    }),
+    [appId, externalConfig, loadExternal, pageId, runtimeExternals],
+  );
+
+  const compiled = useMemo((): ReactPageCompileResult => {
+    if (externalModules.status === 'loading') {
+      return createCompileBlockedResult('正在加载 React Page 外部依赖...');
+    }
+    if (externalModules.status === 'error') {
+      return createCompileBlockedResult(externalModules.error);
+    }
+    return compileReactPageSource(source, {
+      fileName: fileName ?? 'react-page.page.tsx',
+      modules: externalModules.modules,
+    });
+  }, [externalModules, fileName, source]);
+
+  return {
+    compiled,
+    externalStatus: externalModules.status,
+    locode,
+  };
+}
+
+export class ReactPageErrorBoundary extends React.Component<
+  { children: React.ReactNode; resetKey: string },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidUpdate(previousProps: { resetKey: string }) {
+    if (previousProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="m-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+          {this.state.error.message}
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function ReactPageRuntimeContent({
+  source,
+  className,
+  state,
+}: {
+  source: string;
+  className?: string | undefined;
+  state: ReactPageRuntimeState;
+}) {
+  if (state.compiled.ok) {
+    const PreviewComponent = state.compiled.component;
+    return (
+      <div className={className}>
+        <ReactPageErrorBoundary resetKey={source}>
+          <PreviewComponent React={React} antd={antd} icons={Icons} locode={state.locode} />
+        </ReactPageErrorBoundary>
+      </div>
+    );
+  }
+
+  return (
+    <div className={className}>
+      <div className="m-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="font-medium">{state.compiled.error}</div>
+        {state.compiled.diagnostics.length > 0 ? (
+          <ul className="mt-2 space-y-1">
+            {state.compiled.diagnostics.map((diagnostic, index) => {
+              const location = formatDiagnosticLocation(diagnostic);
+              return (
+                <li key={`${diagnostic.message}-${index}`}>
+                  {location ? <span className="font-mono">{location} </span> : null}
+                  {diagnostic.message}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ReactPageRuntimeViewWithHook({
+  source,
+  fileName,
+  pageId,
+  appId,
+  className,
+}: ReactPageRuntimeViewProps) {
+  const state = useReactPageRuntime(source, { fileName, pageId, appId });
+  return <ReactPageRuntimeContent source={source} className={className} state={state} />;
+}
+
+export function ReactPageRuntimeView(props: ReactPageRuntimeViewProps) {
+  if (props.runtimeState) {
+    return (
+      <ReactPageRuntimeContent
+        source={props.source}
+        className={props.className}
+        state={props.runtimeState}
+      />
+    );
+  }
+  return <ReactPageRuntimeViewWithHook {...props} />;
+}

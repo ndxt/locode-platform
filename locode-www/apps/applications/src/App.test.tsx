@@ -123,6 +123,22 @@ vi.mock('./runtime/RuntimePageView', async () => {
   };
 });
 
+vi.mock('@shenbi/editor-plugin-react-page/runtime', () => ({
+  ReactPageRuntimeView: (props: {
+    source: string;
+    pageId?: string | undefined;
+    appId?: string | undefined;
+  }) => (
+    <div
+      data-app-id={props.appId ?? ''}
+      data-page-id={props.pageId ?? ''}
+      data-testid="react-page-runtime"
+    >
+      {props.source}
+    </div>
+  ),
+}));
+
 function renderApp() {
   return render(
     <BrowserRouter>
@@ -288,6 +304,42 @@ describe('applications App', () => {
     });
     expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
+  });
+
+  it('loads and renders a react-page draft through the TSX runtime view', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/react-page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'react-page-1',
+      pageName: '代码大屏',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      reactPageSource: 'export default function Page() { return <main>代码运行</main>; }',
+      schema: {
+        id: 'react-page-1',
+        name: '代码大屏',
+        body: [],
+        config: {
+          type: 'react-page',
+          source: 'export default function Page() { return <main>代码运行</main>; }',
+        },
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const runtime = await screen.findByTestId('react-page-runtime');
+    expect(runtime).toHaveTextContent('代码运行');
+    expect(runtime).toHaveAttribute('data-page-id', 'react-page-1');
+    expect(runtime).toHaveAttribute('data-app-id', 'app-from-page');
+    expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument();
+    expect(await screen.findByText('应用一')).toBeInTheDocument();
   });
 
   it('keeps fixed-width runtime pages scrollable inside the application shell', async () => {

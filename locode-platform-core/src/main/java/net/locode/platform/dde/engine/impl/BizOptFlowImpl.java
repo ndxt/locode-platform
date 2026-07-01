@@ -178,6 +178,9 @@ public class BizOptFlowImpl implements BizOptFlow {
                 dump.put("stackData", bizModel.dumpStackData());
                 //添加计步器
                 bizData.put("stepNo", dataOptContext.getStepNo());
+                bizData.put("currentNodeId", currentNodeId);
+                bizData.put("currentNodeType", stepType);
+                bizData.put("currentNodeName", stepNode.getName());
                 //添加当前节点数据
                 Object currentNodeData = bizModel.getDataSet(currentNodeId);
                 if (currentNodeData == null) {

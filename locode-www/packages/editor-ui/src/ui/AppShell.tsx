@@ -131,6 +131,10 @@ const TOOLBAR_FILE_TYPES = new Set<FileType>([
 ]);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
 
+export function isRuntimePreviewableFileType(fileType: FileType | undefined): boolean {
+  return Boolean(fileType && (isPageSchemaFileType(fileType) || fileType === 'react-page'));
+}
+
 interface AppShellProps {
   children: React.ReactNode;
   workspaceId: string;
@@ -1115,6 +1119,7 @@ export function AppShell({
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
   const isPageSurfaceActive = isPageSchemaFileType(activeFileTab?.fileType);
+  const isRuntimePreviewableActive = isRuntimePreviewableFileType(activeFileTab?.fileType);
   const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
   const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canOpenComponentQuickInsert = Boolean(
@@ -3243,15 +3248,15 @@ export function AppShell({
           ? {
               runActive: pageDebugLockActive,
               onRun: () => handleGlobalRunRef.current(),
-              ...(onOpenRuntimePage
-                ? {
-                    onOpenRuntimePage: () => {
-                      if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
-                        onOpenRuntimePage(activeFileTab);
-                      }
-                    },
-                  }
-                : {}),
+            }
+          : {}),
+        ...(isRuntimePreviewableActive && onOpenRuntimePage
+          ? {
+              onOpenRuntimePage: () => {
+                if (activeFileTab && isRuntimePreviewableFileType(activeFileTab.fileType)) {
+                  onOpenRuntimePage(activeFileTab);
+                }
+              },
             }
           : {}),
       },
@@ -3269,6 +3274,7 @@ export function AppShell({
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
       handleRequestInspectorTab,
+      isRuntimePreviewableActive,
       isPageSurfaceActive,
       activeFileTab,
       pageDebugLockActive,
@@ -4000,11 +4006,11 @@ export function AppShell({
               onExportImage={handleExportActiveCanvasImage}
               canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
               canOpenRuntimePage={Boolean(
-                isPageSchemaFileType(activeFileTab?.fileType) && onOpenRuntimePage,
+                isRuntimePreviewableFileType(activeFileTab?.fileType) && onOpenRuntimePage,
               )}
-              showRuntimePageButton={isPageSchemaFileType(activeFileTab?.fileType)}
+              showRuntimePageButton={isRuntimePreviewableFileType(activeFileTab?.fileType)}
               onOpenRuntimePage={() => {
-                if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
+                if (activeFileTab && isRuntimePreviewableFileType(activeFileTab.fileType)) {
                   onOpenRuntimePage?.(activeFileTab);
                 }
               }}

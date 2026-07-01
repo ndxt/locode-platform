@@ -86,6 +86,11 @@ document ids in model text.
   `defaultValue` first; use current timestamps only for audit datetime fields.
 - Every value `Form.Item` has `props.name`. Use `props.required: true` for simple required fields;
   reserve `rules` for complex validation.
+- Desktop business file, attachment, avatar, image, or evidence upload fields use `FileUpload` by
+  default. `FileUpload` stores `fileId`/`fileId[]`, auto-wires Locode `/file` upload/info/preview
+  APIs, and does not need a Gateway API or manual AntD `action`. Use native `Upload` or
+  `Upload.Dragger` only when the user explicitly needs a custom backend, third-party upload, or raw
+  AntD upload behavior.
 - DatePicker default values and edit echoes use `utils.dayjs(...)` in expressions. Do not generate
   bare `dayjs(...)`; the page runtime exposes date helpers under `utils`.
 - DatePicker values sent to Gateway APIs must be formatted before submission, for example

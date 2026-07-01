@@ -113,6 +113,44 @@ describe('ReactPageEditor', () => {
     );
   });
 
+  it('renders source code beside a JSON-style canvas stage with runtime preview entry', () => {
+    const onOpenRuntimePage = vi.fn();
+    const source = createReactPageTemplate('Demo');
+
+    const { container } = render(
+      <ReactPageEditor
+        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: { onOpenRuntimePage },
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    expect(screen.getByLabelText('React page source')).toBeTruthy();
+    expect(
+      screen.getByRole('separator', { name: '调整 React Page 代码和画布区域宽度' }),
+    ).toBeTruthy();
+    expect(container.querySelector('.canvas-grid')).not.toBeNull();
+    expect(container.querySelector('.stage-viewport')).not.toBeNull();
+    expect(container.querySelector('.device-preview-bar')).not.toBeNull();
+    expect(container.querySelector('.canvas-zoom-hud')).not.toBeNull();
+    expect(screen.queryByText('Preview')).toBeNull();
+    expect(screen.queryByRole('button', { name: '代码' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '分屏' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '预览' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开运行时页面' }));
+
+    expect(onOpenRuntimePage).toHaveBeenCalledTimes(1);
+  });
+
   it('pushes source edits into the renderer document context', () => {
     const document = createDocumentContext();
     const source = createReactPageTemplate('Demo');
