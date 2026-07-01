@@ -13,13 +13,14 @@ describe('react-page-external-deps', () => {
       collectReactPageExternalImports(`
 import dayjs from 'dayjs';
 import * as echarts from 'echarts';
+import * as THREE from 'three';
 import type { ReactNode } from 'react';
 
 export default function Page() {
   return <main />;
 }
 `),
-    ).toEqual(['dayjs', 'echarts', 'react']);
+    ).toEqual(['dayjs', 'echarts', 'react', 'three']);
   });
 
   it('rejects unsupported static imports', () => {
@@ -48,6 +49,21 @@ export default function Page() {
     expect(modules.dayjs).toMatchObject({
       __esModule: true,
       default: 'dayjs-module',
+    });
+  });
+
+  it('loads three as an allowed static ESM dependency', async () => {
+    const importModule = vi.fn(async () => ({ Scene: vi.fn() }));
+
+    const modules = await loadReactPageExternalModules(['three'], {
+      importModule,
+      useCache: false,
+    });
+
+    expect(importModule).toHaveBeenCalledWith('https://esm.sh/three@0.183.2');
+    expect(modules.three).toMatchObject({
+      __esModule: true,
+      Scene: expect.any(Function),
     });
   });
 
