@@ -170,6 +170,9 @@ importers:
       react-router-dom:
         specifier: ^7.13.2
         version: 7.18.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      spark-md5:
+        specifier: ^3.0.2
+        version: 3.0.2
     devDependencies:
       '@testing-library/jest-dom':
         specifier: ^6.9.1
@@ -10418,6 +10421,12 @@ packages:
         integrity: sha512-PEGlAwrG8yXGXRjW32fGbg66JAlOAwbObuqVoJpv/mRgoWDQfgH1wDPvtzWyUSNAXBGSk8h755YDbbcEy3SH2Q==,
       }
 
+  spark-md5@3.0.2:
+    resolution:
+      {
+        integrity: sha512-wcFzz9cDfbuqe0FZzfi2or1sgyIrsDwmPwfZC4hiNidPdPINjeUwNfv5kldczoEAcjl9Y1L3SM7Uz2PUEQzxQw==,
+      }
+
   speakingurl@14.0.1:
     resolution:
       {
@@ -17634,6 +17643,8 @@ snapshots:
   source-map@0.7.6: {}
 
   space-separated-tokens@2.0.2: {}
+
+  spark-md5@3.0.2: {}
 
   speakingurl@14.0.1: {}
 

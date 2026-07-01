@@ -111,6 +111,7 @@ import {
 import {
   transferContract,
   treeSelectContract,
+  fileUploadContract,
   uploadContract,
   uploadDraggerContract,
 } from './page/data-entry';
@@ -254,6 +255,7 @@ export const builtinContracts: ComponentContract[] = [
   mentionsContract,
   transferContract,
   treeSelectContract,
+  fileUploadContract,
   uploadContract,
   uploadDraggerContract,
 

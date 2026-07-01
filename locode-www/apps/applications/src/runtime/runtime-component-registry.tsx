@@ -15,6 +15,7 @@ import {
 } from '@shenbi/schema';
 import { Container, createResolver, PageEmbed } from '@shenbi/engine';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
+import { FileUpload } from './FileUpload';
 
 export { AntdApp, ConfigProvider, Form, message, notification };
 
@@ -509,6 +510,7 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   'Form.Item': Form.Item,
   'Form.List': Form.List,
   PageEmbed,
+  FileUpload,
   Select: SafeSelect as ComponentType<any>,
   DatePicker: SafeDatePicker as ComponentType<any>,
   'DatePicker.RangePicker': SafeRangePicker as ComponentType<any>,

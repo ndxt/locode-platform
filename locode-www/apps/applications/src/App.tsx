@@ -68,6 +68,7 @@ interface MobilePageCacheEntry {
   application?: LocodeApplicationDetail;
   pageId?: string;
   applicationId?: string;
+  topUnit?: string;
   pageParams?: Record<string, string>;
 }
 
@@ -762,6 +763,7 @@ export function App() {
       ...(loadState.application ? { application: loadState.application } : {}),
       ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
       ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
+      ...(loadState.topUnit ? { topUnit: loadState.topUnit } : {}),
       ...(loadState.pageParams ? { pageParams: loadState.pageParams } : {}),
     };
   }, [
@@ -773,6 +775,7 @@ export function App() {
     loadState.pageDetail,
     loadState.pageId,
     loadState.pageParams,
+    loadState.topUnit,
     loadedRuntimeRouteIdentity,
     loadedRuntimeSurface,
   ]);
@@ -1000,6 +1003,7 @@ export function App() {
           {...(!directPageRoute && runtimeShellApplicationId
             ? { applicationId: runtimeShellApplicationId }
             : {})}
+          topUnit={loadState.topUnit}
           fileLoader={fileLoader}
           params={runtimeViewParams}
           surface={loadState.pageDetail?.surface}
@@ -1065,6 +1069,7 @@ export function App() {
           {...(!entry.directPageRoute && entry.applicationId
             ? { applicationId: entry.applicationId }
             : {})}
+          topUnit={entry.topUnit}
           fileLoader={fileLoader}
           params={entry.pageParams ?? {}}
           surface={entry.pageDetail?.surface}

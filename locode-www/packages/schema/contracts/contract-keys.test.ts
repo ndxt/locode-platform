@@ -89,6 +89,32 @@ describe('contract-keys snapshot', () => {
     expect(props.extra?.setterGroup).toBe('advanced');
   });
 
+  it('FileUpload contract exposes backend upload defaults and grouped setters', () => {
+    const fileUpload = builtinContractMap.FileUpload;
+    const props = contractPropsToRecord(fileUpload.props);
+
+    expect(fileUpload.runtimeType).toBe('locode.FileUpload');
+    expect(fileUpload.setterGroups?.map((group) => group.key)).toEqual([
+      'basic',
+      'storage',
+      'upload',
+      'display',
+      'advanced',
+    ]);
+    expect(props.folderPath).toMatchObject({ default: 'static', setterGroup: 'storage' });
+    expect(props.libraryId).toMatchObject({ setterGroup: 'storage', allowExpression: true });
+    expect(props.uploadMode).toMatchObject({
+      enum: ['whole', 'resumable'],
+      default: 'whole',
+      setterGroup: 'upload',
+    });
+    expect(props.listType).toMatchObject({
+      enum: ['text', 'picture', 'picture-card'],
+      default: 'text',
+      setterGroup: 'display',
+    });
+  });
+
   it('Table contract exposes setter groups for the grouped setter panel', () => {
     const table = builtinContractMap.Table;
     const props = contractPropsToRecord(table.props);

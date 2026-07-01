@@ -19,6 +19,7 @@ import {
   noMotionTheme,
   notification,
 } from './runtime-component-registry';
+import { FileUploadRuntimeContext } from './file-upload-context';
 import { createApplicationRuntimeRouterAdapter } from './runtime-router';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
@@ -45,6 +46,8 @@ export interface RuntimePageViewProps {
   gatewayExecutor: GatewayExecutor;
   gatewayDownloader?: GatewayDownloader | undefined;
   applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  fileApiPrefix?: string | undefined;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   params?: Record<string, unknown> | undefined;
   surface?: PageSurface | undefined;
@@ -86,6 +89,8 @@ function RuntimePageViewContent({
   gatewayExecutor,
   gatewayDownloader,
   applicationId,
+  topUnit,
+  fileApiPrefix,
   fileLoader,
   params,
   surface,
@@ -155,23 +160,31 @@ function RuntimePageViewContent({
   const runtimeSurface = resolvePageSchemaSurface(schema, surface);
 
   const pageElement = (
-    <ShenbiPage
-      schema={schema}
-      resolver={resolver}
-      runtime={runtime}
-      compiledBody={compiledBody}
-      compiledDialogs={compiledDialogs as any}
-      fileLoader={fileLoader}
-      gatewayExecutor={gatewayExecutor}
-      {...(gatewayDownloader ? { gatewayDownloader } : {})}
-      message={messageApi}
-      notification={notificationApi}
-      router={router}
-      {...(confirm ? { confirm } : {})}
-      onRootReady={setPageRoot}
-      mode="runtime"
-      nestedModuleRegistry={nestedModuleRegistryRef.current}
-    />
+    <FileUploadRuntimeContext.Provider
+      value={{
+        ...(fileApiPrefix ? { apiPrefix: fileApiPrefix } : {}),
+        ...(applicationId ? { applicationId } : {}),
+        ...(topUnit ? { topUnit } : {}),
+      }}
+    >
+      <ShenbiPage
+        schema={schema}
+        resolver={resolver}
+        runtime={runtime}
+        compiledBody={compiledBody}
+        compiledDialogs={compiledDialogs as any}
+        fileLoader={fileLoader}
+        gatewayExecutor={gatewayExecutor}
+        {...(gatewayDownloader ? { gatewayDownloader } : {})}
+        message={messageApi}
+        notification={notificationApi}
+        router={router}
+        {...(confirm ? { confirm } : {})}
+        onRootReady={setPageRoot}
+        mode="runtime"
+        nestedModuleRegistry={nestedModuleRegistryRef.current}
+      />
+    </FileUploadRuntimeContext.Provider>
   );
 
   return (

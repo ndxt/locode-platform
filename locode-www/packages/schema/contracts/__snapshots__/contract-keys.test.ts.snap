@@ -896,6 +896,41 @@ exports[`contract-keys snapshot > Empty keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > FileUpload keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "node",
+  "componentType": "FileUpload",
+  "eventKeys": [
+    "onChange",
+    "onPreview",
+    "onRemove",
+  ],
+  "propKeys": [
+    "accept",
+    "apiPrefix",
+    "applicationId",
+    "buttonText",
+    "chunkSize",
+    "className",
+    "defaultValue",
+    "deleteOnRemove",
+    "disabled",
+    "folderPath",
+    "libraryId",
+    "listType",
+    "maxCount",
+    "multiple",
+    "showUploadList",
+    "style",
+    "topUnit",
+    "uploadMode",
+    "value",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Flex keys snapshot 1`] = `
 {
   "category": "layout",
@@ -2524,4 +2559,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `106`;
+exports[`contract-keys snapshot > total component count 1`] = `107`;

@@ -61,6 +61,7 @@ describe('runtime component registry', () => {
     expect(resolver.has('Descriptions')).toBe(true);
     expect(resolver.has('Row')).toBe(true);
     expect(resolver.has('Icon')).toBe(true);
+    expect(resolver.has('FileUpload')).toBe(true);
   });
 
   it('registers compound date picker and chart components used by schema', () => {
