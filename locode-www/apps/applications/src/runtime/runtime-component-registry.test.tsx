@@ -5,6 +5,7 @@ import {
   createRuntimeResolver,
   normalizeRuntimeDatePickerValue,
   normalizeRuntimeRangePickerValue,
+  normalizeRuntimeTableLoading,
 } from './runtime-component-registry';
 
 describe('runtime component registry', () => {
@@ -189,5 +190,48 @@ describe('runtime component registry', () => {
     expect(value.every((item) => item.isValid())).toBe(true);
     expect(value.map((item) => item.format('YYYY-MM-DD'))).toEqual(['2025-03-10', '2025-03-12']);
     expect(normalizeRuntimeRangePickerValue('')).toBeNull();
+  });
+
+  it('normalizes boolean table loading into a visible runtime loading state', () => {
+    expect(normalizeRuntimeTableLoading(true)).toEqual({
+      spinning: true,
+      tip: '数据加载中...',
+      size: 'large',
+    });
+    expect(normalizeRuntimeTableLoading(false)).toBe(false);
+    expect(normalizeRuntimeTableLoading(undefined)).toBeUndefined();
+    expect(normalizeRuntimeTableLoading(null)).toBe(false);
+  });
+
+  it('preserves table loading object settings and fills missing defaults', () => {
+    expect(normalizeRuntimeTableLoading({ spinning: true })).toEqual({
+      spinning: true,
+      tip: '数据加载中...',
+      size: 'large',
+    });
+    expect(
+      normalizeRuntimeTableLoading({
+        spinning: true,
+        tip: undefined,
+        size: undefined,
+      }),
+    ).toEqual({
+      spinning: true,
+      tip: '数据加载中...',
+      size: 'large',
+    });
+    expect(
+      normalizeRuntimeTableLoading({
+        spinning: true,
+        tip: '正在读取库存...',
+        size: 'small',
+        delay: 200,
+      }),
+    ).toEqual({
+      spinning: true,
+      tip: '正在读取库存...',
+      size: 'small',
+      delay: 200,
+    });
   });
 });

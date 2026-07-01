@@ -32,6 +32,7 @@ function lazyDefault(loader: () => Promise<{ default: ComponentType<any> }>): La
 }
 
 const LazySelect = lazyDefault(() => import('antd/es/select'));
+const LazyTable = lazyDefault(() => import('antd/es/table'));
 
 const lazyAntdComponents: RuntimeComponentMap = {
   Affix: lazyDefault(() => import('antd/es/affix')),
@@ -85,7 +86,6 @@ const lazyAntdComponents: RuntimeComponentMap = {
   Statistic: lazyDefault(() => import('antd/es/statistic')),
   Steps: lazyDefault(() => import('antd/es/steps')),
   Switch: lazyDefault(() => import('antd/es/switch')),
-  Table: lazyDefault(() => import('antd/es/table')),
   Tabs: lazyDefault(() => import('antd/es/tabs')),
   Tag: lazyDefault(() => import('antd/es/tag')),
   TimePicker: lazyDefault(() => import('antd/es/time-picker')),
@@ -448,6 +448,45 @@ const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
   return <LazySelect {...nextProps} ref={ref} />;
 });
 
+export function normalizeRuntimeTableLoading(value: unknown): unknown {
+  if (value === true) {
+    return {
+      spinning: true,
+      tip: '数据加载中...',
+      size: 'large',
+    };
+  }
+  if (value === null) {
+    return false;
+  }
+  if (value === false || value === undefined) {
+    return value;
+  }
+  if (isRecord(value)) {
+    return {
+      ...value,
+      spinning: value.spinning ?? true,
+      tip: value.tip ?? '数据加载中...',
+      size: value.size ?? 'large',
+    };
+  }
+  return value;
+}
+
+function normalizeRuntimeTableProps(props: Record<string, unknown>): Record<string, unknown> {
+  if (!('loading' in props)) {
+    return props;
+  }
+  return {
+    ...props,
+    loading: normalizeRuntimeTableLoading(props.loading),
+  };
+}
+
+const SafeTable = forwardRef(function SafeTable(props: any, ref: any) {
+  return <LazyTable {...normalizeRuntimeTableProps(props)} ref={ref} />;
+});
+
 function isDayjsLike(value: unknown): value is Dayjs {
   return (
     Boolean(value) && typeof value === 'object' && typeof (value as any).isValid === 'function'
@@ -512,6 +551,7 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   PageEmbed,
   FileUpload,
   Select: SafeSelect as ComponentType<any>,
+  Table: SafeTable as ComponentType<any>,
   DatePicker: SafeDatePicker as ComponentType<any>,
   'DatePicker.RangePicker': SafeRangePicker as ComponentType<any>,
 };
