@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildClaudeCodeMcpAddCommand,
   buildClaudeCodeMcpJson,
@@ -22,6 +22,10 @@ const completeInput = {
 };
 
 describe('codex-mcp-setup', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('builds complete Codex MCP TOML', () => {
     const toml = buildCodexMcpToml(completeInput);
 
@@ -57,6 +61,26 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain('Set-Location -LiteralPath');
     expect(command).toContain(
       'vendor\\claude-lib\\packages\\locode-mcp\\bin\\locode-mcp-server.mjs',
+    );
+  });
+
+  it('uses the configured Cloud agent prefix for MCP status urls', () => {
+    vi.stubEnv('VITE_LOCODE_AGENT_PREFIX', '/locode/shenbi/api/agent');
+    const input = {
+      ...completeInput,
+      baseUrl: 'https://cloud.centit.com',
+      apiPrefix: '/locode/v2/api',
+    };
+
+    const toml = buildCodexMcpToml(input);
+    const command = buildCodexMcpAddCommand(input);
+
+    expect(toml).toContain('LOCODE_API_PREFIX = "/locode/v2/api"');
+    expect(toml).toContain(
+      'LOCODE_MCP_STATUS_URL = "https://cloud.centit.com/locode/shenbi/api/agent/mcp/status"',
+    );
+    expect(command).toContain(
+      "--env 'LOCODE_MCP_STATUS_URL=https://cloud.centit.com/locode/shenbi/api/agent/mcp/status'",
     );
   });
 

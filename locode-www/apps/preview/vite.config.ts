@@ -26,8 +26,18 @@ const applicationsPort = resolvePort(
 const applicationsOrigin =
   process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
 
+function normalizePublicBase(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized =
+    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
+  return normalized.endsWith('/') ? normalized : `${normalized}/`;
+}
+
 export default defineConfig(({ command, mode }) => ({
-  base: command === 'build' ? '/locode2/' : '/',
+  base:
+    command === 'build'
+      ? normalizePublicBase(process.env.VITE_PREVIEW_PUBLIC_BASE, '/locode2/')
+      : '/',
   define: {
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
     global: 'globalThis',

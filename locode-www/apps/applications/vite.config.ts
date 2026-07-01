@@ -20,6 +20,19 @@ const applicationsPort = resolvePort(
   process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
 );
 
+function normalizePublicBase(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized =
+    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
+  return normalized.endsWith('/') ? normalized : `${normalized}/`;
+}
+
+function normalizePathPrefix(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return normalized.replace(/\/+$/g, '');
+}
+
 type RollupPlugins = NonNullable<
   NonNullable<NonNullable<UserConfig['build']>['rollupOptions']>['plugins']
 >;
@@ -38,13 +51,19 @@ export default defineConfig(({ command, mode }) => {
           }) as unknown as RollupPluginOption,
         ]
       : [];
+  const publicBase =
+    command === 'build'
+      ? normalizePublicBase(process.env.VITE_APPLICATIONS_PUBLIC_BASE, '/locode2/applications/')
+      : '/';
+  const locodeApiPrefix =
+    command === 'build'
+      ? normalizePathPrefix(process.env.VITE_LOCODE_API_PREFIX, '/locode2/api')
+      : process.env.VITE_LOCODE_API_PREFIX?.trim() || '';
 
   return {
-    base: command === 'build' ? '/locode2/applications/' : '/',
+    base: publicBase,
     define: {
-      'import.meta.env.VITE_LOCODE_API_PREFIX': JSON.stringify(
-        command === 'build' ? '/locode2/api' : '',
-      ),
+      'import.meta.env.VITE_LOCODE_API_PREFIX': JSON.stringify(locodeApiPrefix),
     },
     plugins: [react()],
     build: {

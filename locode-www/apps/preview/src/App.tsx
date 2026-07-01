@@ -223,10 +223,12 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
     DEV?: boolean;
     VITE_DOCUMENTS_URL?: string;
     VITE_APPLICATIONS_ORIGIN?: string;
+    VITE_APPLICATIONS_PUBLIC_BASE?: string;
   };
 };
 
 const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode2/documents/';
+const DEFAULT_APPLICATIONS_PUBLIC_BASE = '/locode2/applications/';
 
 function resolveDocumentsUrl(): string {
   const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
@@ -237,12 +239,27 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function resolveApplicationsRuntimeUrl(): URL {
-  const configuredOrigin = (
-    import.meta as ImportMetaWithOptionalEnv
-  ).env?.VITE_APPLICATIONS_ORIGIN?.trim();
+function normalizePublicBase(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized =
+    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
+  return normalized.endsWith('/') ? normalized : `${normalized}/`;
+}
+
+interface ApplicationsRuntimeUrlOptions {
+  isLocalDev?: boolean | undefined;
+  applicationsOrigin?: string | undefined;
+  applicationsPublicBase?: string | undefined;
+}
+
+function resolveApplicationsRuntimeUrl(options: ApplicationsRuntimeUrlOptions = {}): URL {
+  const env = (import.meta as ImportMetaWithOptionalEnv).env;
+  const configuredOrigin = options.applicationsOrigin ?? env?.VITE_APPLICATIONS_ORIGIN?.trim();
+  const configuredPublicBase =
+    options.applicationsPublicBase ?? env?.VITE_APPLICATIONS_PUBLIC_BASE?.trim();
   const url = new URL(window.location.href);
-  const isLocalDev = (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
+  const isLocalDev =
+    options.isLocalDev ?? (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
 
   if (isLocalDev) {
     if (configuredOrigin) {
@@ -250,7 +267,8 @@ function resolveApplicationsRuntimeUrl(): URL {
     }
     url.pathname = '/applications/';
   } else {
-    url.pathname = '/locode2/applications/';
+    const runtimeBase = normalizePublicBase(configuredPublicBase, DEFAULT_APPLICATIONS_PUBLIC_BASE);
+    return new URL(runtimeBase, window.location.origin);
   }
 
   url.search = '';
@@ -258,14 +276,17 @@ function resolveApplicationsRuntimeUrl(): URL {
   return url;
 }
 
-export function buildApplicationsRuntimePageUrl(input: {
-  pageId: string;
-  applicationId?: string | undefined;
-  token?: string | undefined;
-  unit?: string | undefined;
-  direct?: boolean | undefined;
-}): string {
-  const url = resolveApplicationsRuntimeUrl();
+export function buildApplicationsRuntimePageUrl(
+  input: {
+    pageId: string;
+    applicationId?: string | undefined;
+    token?: string | undefined;
+    unit?: string | undefined;
+    direct?: boolean | undefined;
+  },
+  options: ApplicationsRuntimeUrlOptions = {},
+): string {
+  const url = resolveApplicationsRuntimeUrl(options);
   const params = new URLSearchParams();
   if (input.token) {
     params.set('token', input.token);

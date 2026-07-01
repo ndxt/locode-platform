@@ -22,7 +22,17 @@ import {
 } from './cloud-release-utils.mjs';
 
 const prefix = 'publish:cloud';
-const buildEnv = createNodeMaxOldSpaceEnv();
+const CLOUD_PUBLISH_ENV = {
+  VITE_PREVIEW_PUBLIC_BASE: '/locode/shenbi/',
+  VITE_APPLICATIONS_PUBLIC_BASE: '/locode/v2/applications/',
+  VITE_LOCODE_API_PREFIX: '/locode/v2/api',
+  VITE_LOCODE_AGENT_PREFIX: '/locode/shenbi/api/agent',
+  VITE_DOCUMENTS_URL: 'https://cloud.centit.com/locode/shenbi/documents/',
+};
+const buildEnv = createNodeMaxOldSpaceEnv({
+  ...process.env,
+  ...CLOUD_PUBLISH_ENV,
+});
 
 let options;
 let context;

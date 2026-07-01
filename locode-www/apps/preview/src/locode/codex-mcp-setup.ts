@@ -4,6 +4,20 @@ export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
 export const LOCODE_MCP_SERVER_RELATIVE_SCRIPT =
   'vendor/claude-lib/packages/locode-mcp/bin/locode-mcp-server.mjs';
 
+const DEFAULT_LOCODE_AGENT_PREFIX = '/locode2/agents';
+
+type ImportMetaWithOptionalEnv = ImportMeta & {
+  env?: {
+    VITE_LOCODE_AGENT_PREFIX?: string | undefined;
+  };
+};
+
+declare const process:
+  | {
+      env?: Record<string, string | undefined>;
+    }
+  | undefined;
+
 export type CodexMcpSetupMissingField =
   | 'localWorkspacePath'
   | 'authToken'
@@ -108,15 +122,29 @@ function getPreferredSeparator(workspacePath: string): '\\' | '/' {
   return workspacePath.includes('\\') ? '\\' : '/';
 }
 
+function normalizePathPrefix(prefix: string | undefined, fallback: string): string {
+  const trimmed = prefix?.trim() || fallback;
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return normalized.replace(/\/+$/g, '');
+}
+
+function resolveLocodeAgentPrefix(): string {
+  const configuredPrefix =
+    (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_AGENT_PREFIX ??
+    (typeof process !== 'undefined' ? process.env?.VITE_LOCODE_AGENT_PREFIX : undefined);
+  return normalizePathPrefix(configuredPrefix, DEFAULT_LOCODE_AGENT_PREFIX);
+}
+
 export function buildLocodeMcpStatusUrl(baseUrl?: string | undefined): string {
+  const statusPath = `${resolveLocodeAgentPrefix()}/mcp/status`;
   const normalizedBaseUrl = normalizeText(baseUrl);
   if (!normalizedBaseUrl) {
-    return '/locode2/agents/mcp/status';
+    return statusPath;
   }
   try {
-    return new URL('/locode2/agents/mcp/status', normalizedBaseUrl).toString();
+    return new URL(statusPath, normalizedBaseUrl).toString();
   } catch {
-    return '/locode2/agents/mcp/status';
+    return statusPath;
   }
 }
 

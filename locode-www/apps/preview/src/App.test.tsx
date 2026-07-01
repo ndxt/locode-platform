@@ -668,6 +668,10 @@ describe('title bar tenant application selection', () => {
 });
 
 describe('buildApplicationsRuntimePageUrl', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('builds hash runtime page urls for applications deployment', () => {
     const url = buildApplicationsRuntimePageUrl({
       applicationId: 'app-1',
@@ -693,6 +697,27 @@ describe('buildApplicationsRuntimePageUrl', () => {
     expect(url).toContain(`${window.location.origin}/applications/page/mobile-page?`);
     expect(url).not.toContain('#/page/mobile-page');
     expect(url).not.toContain('/app/app-1/page/mobile-page');
+    expect(url).toContain('token=token-1');
+    expect(url).toContain('unit=unit-1');
+  });
+
+  it('uses configured Cloud applications base in production builds', () => {
+    const url = buildApplicationsRuntimePageUrl(
+      {
+        applicationId: 'app-1',
+        pageId: 'page-1',
+        token: 'token-1',
+        unit: 'unit-1',
+      },
+      {
+        isLocalDev: false,
+        applicationsPublicBase: '/locode/v2/applications/',
+      },
+    );
+
+    expect(url).toContain(
+      `${window.location.origin}/locode/v2/applications/#/app/app-1/page/page-1?`,
+    );
     expect(url).toContain('token=token-1');
     expect(url).toContain('unit=unit-1');
   });
