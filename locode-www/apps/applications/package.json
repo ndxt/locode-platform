@@ -13,6 +13,7 @@
   "dependencies": {
     "@ant-design/charts": "^2.6.7",
     "@ant-design/icons": "^6.1.0",
+    "@shenbi/editor-plugin-react-page": "workspace:*",
     "@shenbi/engine": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",

@@ -146,6 +146,9 @@ importers:
       '@ant-design/icons':
         specifier: ^6.1.0
         version: 6.2.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@shenbi/editor-plugin-react-page':
+        specifier: workspace:*
+        version: link:../../packages/editor-plugins/react-page
       '@shenbi/engine':
         specifier: workspace:*
         version: link:../../packages/engine

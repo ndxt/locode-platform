@@ -83,7 +83,11 @@ function setupView(options: SetupViewOptions = {}) {
 
   const view = render(
     <AntdApp>
-      <AdminApplicationView pageModule={pageModule!} pluginContext={pluginContext} />
+      <AdminApplicationView
+        viewId="admin.myApplications"
+        pageModule={pageModule!}
+        pluginContext={pluginContext}
+      />
     </AntdApp>,
   );
   return { ...view, execute };

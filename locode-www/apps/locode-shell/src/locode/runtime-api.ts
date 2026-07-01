@@ -14,6 +14,7 @@ import {
   setAccessToken,
 } from './client';
 import { normalizeLocodePageDefinition } from './page-schema-normalize';
+import { extractReactPageSourceFromDraft } from './react-page-draft';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 
@@ -40,6 +41,7 @@ export interface LocodeRuntimePageDetail {
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   surface?: PageSurface | undefined;
+  reactPageSource?: string | undefined;
   raw: Record<string, unknown>;
 }
 
@@ -187,6 +189,7 @@ export async function loadLocodeRuntimePageDetail(
   const topUnit = firstString(raw, ['topUnit']);
   const surface =
     readPageSurface(raw) ?? readPageSurface(schema as unknown as Record<string, unknown>);
+  const reactPageSource = extractReactPageSourceFromDraft(raw);
   return {
     schema,
     ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
@@ -194,6 +197,7 @@ export async function loadLocodeRuntimePageDetail(
     ...(applicationId ? { applicationId } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(surface ? { surface } : {}),
+    ...(reactPageSource !== undefined ? { reactPageSource } : {}),
     raw,
   };
 }

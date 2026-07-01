@@ -113,6 +113,37 @@ describe('ReactPageEditor', () => {
     );
   });
 
+  it('renders a fixed code and preview split with runtime preview entry', () => {
+    const onOpenRuntimePage = vi.fn();
+    const source = createReactPageTemplate('Demo');
+
+    render(
+      <ReactPageEditor
+        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: { onOpenRuntimePage },
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    expect(screen.getByLabelText('React page source')).toBeTruthy();
+    expect(screen.getByText('Preview')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '代码' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '分屏' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '预览' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开运行时页面' }));
+
+    expect(onOpenRuntimePage).toHaveBeenCalledTimes(1);
+  });
+
   it('pushes source edits into the renderer document context', () => {
     const document = createDocumentContext();
     const source = createReactPageTemplate('Demo');
