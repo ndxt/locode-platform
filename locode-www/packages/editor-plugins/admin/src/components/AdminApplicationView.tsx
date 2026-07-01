@@ -1,6 +1,7 @@
 import {
   App,
   Button,
+  Checkbox,
   Form,
   Input,
   Modal,
@@ -13,6 +14,7 @@ import {
 import {
   BookA,
   Copy,
+  Database,
   ExternalLink,
   HardDrive,
   Link2Off,
@@ -164,6 +166,12 @@ function getApplicationResourceId(
   ).trim();
 }
 
+function isApplicationLocalFileDatabase(row: AdminApplicationResourceRow): boolean {
+  const serviceName = (row.serviceName || pickString(row.raw, 'serviceName')).trim();
+  const serviceUrl = (row.serviceUrl || pickString(row.raw, 'serviceUrl')).trim().toLowerCase();
+  return serviceName.includes('内置文件数据库') && serviceUrl.startsWith('jdbc:h2:file:');
+}
+
 function buildListQuery(filters: AdminApplicationFilters): Record<string, string> {
   return filters.appName.trim() ? { appName: filters.appName.trim() } : {};
 }
@@ -183,6 +191,17 @@ function normalizeUploadFile(payload: unknown, fallbackName: string): UploadFile
   };
 }
 
+function resolveCreatedApplicationId(payload: unknown, fallbackApplicationId: string | undefined): string {
+  const value = unwrapPayload(payload);
+  const record = isRecord(value) ? value : undefined;
+  return (
+    pickString(record, 'applicationId').trim() ||
+    pickString(record, 'id').trim() ||
+    fallbackApplicationId?.trim() ||
+    ''
+  );
+}
+
 export function AdminApplicationView({ pageModule, pluginContext }: AdminApplicationViewProps) {
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
@@ -194,6 +213,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [listLoading, setListLoading] = useState(false);
   const [resourceLoading, setResourceLoading] = useState(false);
   const [resourceSaving, setResourceSaving] = useState(false);
+  const [localDatabaseCreating, setLocalDatabaseCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
   const [pullType, setPullType] = useState<AdminApplicationPullResourceType>('database');
@@ -375,12 +395,27 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
   const submitCreate = useCallback(async () => {
     const values = await createForm.validateFields();
+    const { createLocalDatabase, ...record } = values;
     setCreateSaving(true);
     try {
-      const result = await invoke('create', { record: values });
+      const result = await invoke('create', { record });
       if (!result.ok) {
         notifyError(result.reason ?? '新建应用失败。');
         return;
+      }
+      if (createLocalDatabase) {
+        const applicationId = resolveCreatedApplicationId(result.data, record.applicationId);
+        const localDatabaseResult = applicationId
+          ? await invoke('createLocalDatabase', { applicationId })
+          : { ok: false, reason: '缺少应用 ID' };
+        if (!localDatabaseResult.ok) {
+          resetCreateModal();
+          await loadApplications(filters, pagination, true);
+          notifyWarning(
+            `应用已创建，但本地数据库创建或关联失败：${localDatabaseResult.reason ?? '未知错误。'}`,
+          );
+          return;
+        }
       }
       notifySuccess(result.reason ?? '新建应用成功。');
       resetCreateModal();
@@ -388,7 +423,17 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     } finally {
       setCreateSaving(false);
     }
-  }, [filters, invoke, loadApplications, notifyError, notifySuccess, pagination, resetCreateModal]);
+  }, [
+    createForm,
+    filters,
+    invoke,
+    loadApplications,
+    notifyError,
+    notifySuccess,
+    notifyWarning,
+    pagination,
+    resetCreateModal,
+  ]);
 
   const copyApplicationId = useCallback(async (applicationId: string) => {
     await copyAdminText({
@@ -625,6 +670,27 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     [notifyWarning, selectedApp],
   );
 
+  const createLocalDatabaseForSelectedApp = useCallback(async () => {
+    if (!selectedApp) {
+      notifyWarning('请先选择应用。');
+      return;
+    }
+    setLocalDatabaseCreating(true);
+    try {
+      const result = await invoke('createLocalDatabase', {
+        applicationId: selectedApp.applicationId,
+      });
+      if (!result.ok) {
+        notifyError(result.reason ?? '应用本地数据库创建失败。');
+        return;
+      }
+      notifySuccess(result.reason ?? '应用本地数据库创建成功。');
+      await loadResources(selectedApp);
+    } finally {
+      setLocalDatabaseCreating(false);
+    }
+  }, [invoke, loadResources, notifyError, notifySuccess, notifyWarning, selectedApp]);
+
   const submitPull = useCallback(async () => {
     if (!selectedApp) return;
     const resourceIds =
@@ -743,35 +809,39 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         key: 'actions',
         width: 50,
         className: 'admin-table__actions-cell',
-        render: (_, row) => (
-          <span className="admin-table__actions">
-            <Tooltip title="解除关联">
-              <span
-                onClick={(event) => {
-                  event.stopPropagation();
-                }}
-              >
-                <Popconfirm
-                  title={`解除资源关联（${row.serviceName || row.serviceId || row.resourceId || '-'}）？`}
-                  okText="解除"
-                  cancelText="取消"
-                  onConfirm={(event) => {
-                    event?.stopPropagation();
-                    void removeDispense(row, 'database');
+        render: (_, row) => {
+          if (isApplicationLocalFileDatabase(row)) return null;
+          return (
+            <span className="admin-table__actions">
+              <Tooltip title="解除关联">
+                <span
+                  onClick={(event) => {
+                    event.stopPropagation();
                   }}
                 >
-                  <Button
-                    size="small"
-                    danger
-                    className="admin-icon-button admin-icon-button--danger"
+                  <Popconfirm
+                    title={`解除资源关联（${row.serviceName || row.serviceId || row.resourceId || '-'}）？`}
+                    okText="解除"
+                    cancelText="取消"
+                    onConfirm={(event) => {
+                      event?.stopPropagation();
+                      void removeDispense(row, 'database');
+                    }}
                   >
-                    <Link2Off size={14} />
-                  </Button>
-                </Popconfirm>
-              </span>
-            </Tooltip>
-          </span>
-        ),
+                    <Button
+                      size="small"
+                      danger
+                      aria-label="解除资源关联"
+                      className="admin-icon-button admin-icon-button--danger"
+                    >
+                      <Link2Off size={14} />
+                    </Button>
+                  </Popconfirm>
+                </span>
+              </Tooltip>
+            </span>
+          );
+        },
       },
     ],
     [removeDispense],
@@ -825,6 +895,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   <Button
                     size="small"
                     danger
+                    aria-label="解除字典关联"
                     className="admin-icon-button admin-icon-button--danger"
                   >
                     <Link2Off size={14} />
@@ -849,6 +920,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               <Tooltip title="新建应用">
                 <Button
                   size="small"
+                  aria-label="新建应用"
                   className="admin-icon-button"
                   onClick={() => {
                     createForm.resetFields();
@@ -966,16 +1038,31 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               <div className="app-resource-section">
                 <div className="app-resource-section__header">
                   <span>资源配置</span>
-                  <Tooltip title="引入资源">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      disabled={resourceSaving || resourceLoading}
-                      onClick={() => void openPull('database')}
-                    >
-                      <HardDrive size={14} />
-                    </Button>
-                  </Tooltip>
+                  <div className="app-resource-section__actions">
+                    <Tooltip title="创建应用本地数据库">
+                      <Button
+                        size="small"
+                        aria-label="创建应用本地数据库"
+                        className="admin-icon-button"
+                        disabled={resourceSaving || resourceLoading || localDatabaseCreating}
+                        loading={localDatabaseCreating}
+                        onClick={() => void createLocalDatabaseForSelectedApp()}
+                      >
+                        <Database size={14} />
+                      </Button>
+                    </Tooltip>
+                    <Tooltip title="引入资源">
+                      <Button
+                        size="small"
+                        aria-label="引入资源"
+                        className="admin-icon-button"
+                        disabled={resourceSaving || resourceLoading}
+                        onClick={() => void openPull('database')}
+                      >
+                        <HardDrive size={14} />
+                      </Button>
+                    </Tooltip>
+                  </div>
                 </div>
                 <Table
                   className="admin-table--compact"
@@ -996,16 +1083,19 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               <div className="app-resource-section">
                 <div className="app-resource-section__header">
                   <span>字典配置</span>
-                  <Tooltip title="引入字典">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      disabled={resourceSaving || resourceLoading}
-                      onClick={() => void openPull('dictionary')}
-                    >
-                      <BookA size={14} />
-                    </Button>
-                  </Tooltip>
+                  <div className="app-resource-section__actions">
+                    <Tooltip title="引入字典">
+                      <Button
+                        size="small"
+                        aria-label="引入字典"
+                        className="admin-icon-button"
+                        disabled={resourceSaving || resourceLoading}
+                        onClick={() => void openPull('dictionary')}
+                      >
+                        <BookA size={14} />
+                      </Button>
+                    </Tooltip>
+                  </div>
                 </div>
                 <Table
                   className="admin-table--compact"
@@ -1063,6 +1153,14 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           </Form.Item>
           <Form.Item label="指定应用 ID:" name="applicationId">
             <Input />
+          </Form.Item>
+          <Form.Item
+            name="createLocalDatabase"
+            valuePropName="checked"
+            initialValue={false}
+            wrapperCol={{ offset: 5 }}
+          >
+            <Checkbox>同时创建应用本地数据库</Checkbox>
           </Form.Item>
           <Form.Item label="Logo:" name="logoFileId" className="admin-modal-form__upload">
             <AdminUploadBlock

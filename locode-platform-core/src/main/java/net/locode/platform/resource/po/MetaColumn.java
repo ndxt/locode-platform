@@ -161,8 +161,7 @@ public class MetaColumn  implements TableField {
         return this;
     }
     public Integer getColumnLength() {
-        if(StringUtils.equalsAnyIgnoreCase(this.fieldType, FieldType.STRING,
-                FieldType.FLOAT, FieldType.DOUBLE, FieldType.MONEY, FieldType.INTEGER, FieldType.LONG))
+        if(hasLength())
             return columnLength == null ? 0 : columnLength;
         return 0;
     }
@@ -176,8 +175,7 @@ public class MetaColumn  implements TableField {
     @Override
     @Schema(hidden = true)
     public Integer getScale() {
-        if(StringUtils.equalsAnyIgnoreCase(this.fieldType,
-                FieldType.FLOAT, FieldType.DOUBLE, FieldType.MONEY))
+        if(hasScale())
             return scale ==null ? 0 : scale;
         return 0;
     }
@@ -213,5 +211,26 @@ public class MetaColumn  implements TableField {
     @Override
     public Class<?> getJavaType() {
         return FieldType.mapToJavaType(fieldType, scale==null? 0 : scale);
+    }
+
+    private boolean hasLength() {
+        return StringUtils.equalsAnyIgnoreCase(this.fieldType, FieldType.STRING,
+                FieldType.FLOAT, FieldType.DOUBLE, FieldType.MONEY, FieldType.INTEGER, FieldType.LONG,
+                "decimal", "numeric", "number")
+                || isDecimalColumnType(this.columnType);
+    }
+
+    private boolean hasScale() {
+        return StringUtils.equalsAnyIgnoreCase(this.fieldType,
+                FieldType.FLOAT, FieldType.DOUBLE, FieldType.MONEY, "decimal", "numeric", "number")
+                || isDecimalColumnType(this.columnType);
+    }
+
+    private static boolean isDecimalColumnType(String columnType) {
+        if (StringUtils.isBlank(columnType)) {
+            return false;
+        }
+        String baseType = StringUtils.substringBefore(columnType, "(").trim();
+        return StringUtils.equalsAnyIgnoreCase(baseType, "DECIMAL", "NUMERIC", "NUMBER");
     }
 }

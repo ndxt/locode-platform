@@ -4,8 +4,12 @@ import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+  LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
@@ -41,11 +45,51 @@ test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', asyn
   assert.equal(new Headers(captured?.init.headers).get('x-auth-token'), 'token-1');
 });
 
+test('LocodeBackendClient binds the default global fetch implementation', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedThis: unknown;
+  function rememberFetchContext(context: unknown): void {
+    capturedThis = context;
+  }
+  const fetchMock = function (this: unknown): ReturnType<typeof fetch> {
+    rememberFetchContext(this);
+    return Promise.resolve(jsonResponse({ code: 0, data: { ok: true } })) as ReturnType<
+      typeof fetch
+    >;
+  };
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: fetchMock as typeof fetch,
+  });
+
+  try {
+    const client = new LocodeBackendClient({
+      baseUrl: 'https://locode.example',
+      apiPrefix: '/apis/locode',
+    });
+    const result = await client.request<{ ok: boolean }>('/app/info/app1');
+
+    assert.deepEqual(result, { ok: true });
+    assert.equal(capturedThis, globalThis);
+  } finally {
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      writable: true,
+      value: originalFetch,
+    });
+  }
+});
+
 test('Locode MCP tool list includes menu management tools', () => {
   const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
   assert.equal(toolNames.includes('mcp__locode_db__list_resources'), true);
   assert.equal(toolNames.includes('mcp__locode_db__read_context'), true);
   assert.equal(toolNames.includes('mcp__locode_db__read_table_data'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__insert_table_rows'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__update_table_rows'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__delete_table_rows'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__seed_mock_data'), true);
   assert.equal(toolNames.includes('mcp__locode_file__search'), true);
   assert.equal(toolNames.includes('mcp__locode_artifact__diff'), true);
   assert.equal(toolNames.includes('mcp__locode_gateway__run'), true);
@@ -91,7 +135,32 @@ test('Locode database tools list resources, read metadata context, and sample ro
       return jsonResponse({
         code: 0,
         data: {
-          objList: [{ tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' }],
+          objList: [
+            { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+            { tableId: 'table2', tableName: 'CERT_OWNER', tableLabelName: '证书持有人' },
+          ],
+        },
+      });
+    }
+    if (
+      parsed.pathname.endsWith('/res/meta/relations/table1') ||
+      parsed.pathname.endsWith('/res/meta/relations/table2')
+    ) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [
+            {
+              relationId: 'rel-cert-owner',
+              relationName: 'fk_cert_apply_owner',
+              relationComment: '证书申请所属持有人',
+              parentTableId: 'table2',
+              parentTableName: 'CERT_OWNER',
+              childTableId: 'table1',
+              childTableName: 'CERT_APPLY',
+              relationDetail: { OWNER_ID: 'OWNER_ID' },
+            },
+          ],
         },
       });
     }
@@ -134,9 +203,29 @@ test('Locode database tools list resources, read metadata context, and sample ro
     tableName: 'cert_apply',
   })) as Awaited<ReturnType<LocodeArtifactService['readDatabaseContext']>>;
   assert.equal(context.context.resourceId, 'db1');
+  assert.deepEqual(context.context.relations, [
+    {
+      relationId: 'rel-cert-owner',
+      relationName: 'fk_cert_apply_owner',
+      relationComment: '证书申请所属持有人',
+      parentTableId: 'table2',
+      parentTableName: 'CERT_OWNER',
+      childTableId: 'table1',
+      childTableName: 'CERT_APPLY',
+      relationDetail: { OWNER_ID: 'OWNER_ID' },
+    },
+  ]);
   assert.equal(context.tableContext?.tableId, 'table1');
   assert.equal(context.tableContext?.columns[0]?.propertyName, 'certNo');
   assert.deepEqual(context.issues, []);
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.pathname.endsWith('/res/meta/relations/table1') &&
+        request.search.includes('pageSize=-1'),
+    ),
+    true,
+  );
 
   const rows = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_TABLE_DATA_TOOL_NAME, {
     tableId: 'table1',
@@ -151,6 +240,266 @@ test('Locode database tools list resources, read metadata context, and sample ro
     ),
     true,
   );
+});
+
+test('Locode database data tools preview, write, and seed metadata-backed table rows', async () => {
+  const requests: Array<{
+    method: string;
+    pathname: string;
+    search: string;
+    body?: unknown;
+  }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db1', serviceName: '业务库', asDefault: 'T' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/service')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/res/meta/tables/db1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [
+            { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+            { tableId: 'table2', tableName: 'CERT_OWNER', tableLabelName: '证书持有人' },
+          ],
+        },
+      });
+    }
+    if (
+      parsed.pathname.endsWith('/res/meta/relations/table1') ||
+      parsed.pathname.endsWith('/res/meta/relations/table2')
+    ) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [
+            {
+              relationId: 'rel-cert-owner',
+              relationName: 'fk_cert_apply_owner',
+              parentTableId: 'table2',
+              parentTableName: 'CERT_OWNER',
+              childTableId: 'table1',
+              childTableName: 'CERT_APPLY',
+              relationDetail: { OWNER_ID: 'OWNER_ID' },
+            },
+          ],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/table/table1')) {
+      return jsonResponse({
+        code: 0,
+        data: { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/table/table2')) {
+      return jsonResponse({
+        code: 0,
+        data: { tableId: 'table2', tableName: 'CERT_OWNER', tableLabelName: '证书持有人' },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/columns/table1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [
+            { columnName: 'CERT_NO', propertyName: 'certNo', primaryKey: true },
+            { columnName: 'OWNER_ID', propertyName: 'ownerId' },
+            { columnName: 'STATUS', propertyName: 'status' },
+          ],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/columns/table2')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [
+            { columnName: 'OWNER_ID', propertyName: 'ownerId', primaryKey: true },
+            { columnName: 'OWNER_NAME', propertyName: 'ownerName' },
+          ],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/data/table1/list')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ certNo: 'ORD0001', ownerId: 'owner-1' }], pageDesc: { totalRows: 1 } },
+      });
+    }
+    return jsonResponse({ code: 0, data: { success: true } });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const rows = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_TABLE_DATA_TOOL_NAME, {
+    tableName: 'cert_apply',
+    query: { ownerId: 'owner-1' },
+  })) as Awaited<ReturnType<LocodeArtifactService['readDatabaseTableData']>>;
+  assert.deepEqual(rows.rows, [{ certNo: 'ORD0001', ownerId: 'owner-1' }]);
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.pathname.endsWith('/res/data/table1/list') &&
+        request.search.includes('ownerId=owner-1'),
+    ),
+    true,
+  );
+
+  const preview = (await executeLocodeArtifactTool(service, LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME, {
+    tableName: 'cert_apply',
+    rows: [{ CERT_NO: 'ORD0002', OWNER_ID: 'owner-1', STATUS: 'draft' }],
+  })) as Awaited<ReturnType<LocodeArtifactService['insertDatabaseTableRows']>>;
+  assert.equal(preview.requiresConfirmation, true);
+  assert.equal(preview.confirmed, false);
+  assert.equal(preview.preview[0]?.tableId, 'table1');
+  assert.deepEqual(preview.preview[0]?.rows, [
+    { certNo: 'ORD0002', ownerId: 'owner-1', status: 'draft' },
+  ]);
+  assert.equal(
+    requests.some((request) => request.method === 'POST' && request.pathname.endsWith('/table1')),
+    false,
+  );
+
+  const inserted = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
+    {
+      tableName: 'cert_apply',
+      rows: [{ CERT_NO: 'ORD0002', OWNER_ID: 'owner-1', STATUS: 'draft' }],
+      confirmWrite: true,
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['insertDatabaseTableRows']>>;
+  assert.equal(inserted.confirmed, true);
+  assert.equal(inserted.written?.[0]?.rowCount, 1);
+  const insertRequest = requests.find(
+    (request) => request.method === 'POST' && request.pathname.endsWith('/res/data/table1'),
+  );
+  assert.deepEqual(insertRequest?.body, {
+    certNo: 'ORD0002',
+    ownerId: 'owner-1',
+    status: 'draft',
+  });
+
+  await executeLocodeArtifactTool(service, LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME, {
+    tableName: 'cert_apply',
+    updates: [{ pk: { CERT_NO: 'ORD0002' }, values: { STATUS: 'approved' } }],
+    confirmWrite: true,
+  });
+  const updateRequest = requests.find(
+    (request) => request.method === 'PUT' && request.pathname.endsWith('/res/data/table1'),
+  );
+  assert.deepEqual(updateRequest?.body, { certNo: 'ORD0002', status: 'approved' });
+
+  await executeLocodeArtifactTool(service, LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME, {
+    tableName: 'cert_apply',
+    keys: [{ CERT_NO: 'ORD0002' }],
+    confirmWrite: true,
+  });
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'DELETE' &&
+        request.pathname.endsWith('/res/data/table1') &&
+        request.search.includes('certNo=ORD0002'),
+    ),
+    true,
+  );
+
+  await executeLocodeArtifactTool(service, LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME, {
+    tables: [
+      {
+        tableName: 'cert_apply',
+        rows: [{ _relationRefs: { CERT_OWNER: 'ownerA' }, CERT_NO: 'ORD0003', STATUS: 'draft' }],
+      },
+      {
+        tableName: 'cert_owner',
+        rows: [{ _mockRef: 'ownerA', OWNER_ID: 'owner-2', OWNER_NAME: '张三' }],
+      },
+    ],
+    confirmWrite: true,
+  });
+  const seedWrites = requests.filter(
+    (request) => request.method === 'POST' && request.pathname.includes('/res/data/table'),
+  );
+  assert.equal(seedWrites.at(-2)?.pathname.endsWith('/res/data/table2'), true);
+  assert.deepEqual(seedWrites.at(-2)?.body, { ownerId: 'owner-2', ownerName: '张三' });
+  assert.equal(seedWrites.at(-1)?.pathname.endsWith('/res/data/table1'), true);
+  assert.deepEqual(seedWrites.at(-1)?.body, {
+    certNo: 'ORD0003',
+    ownerId: 'owner-2',
+    status: 'draft',
+  });
+});
+
+test('Locode database context keeps tables when metadata relation lookup fails', async () => {
+  const fetchImpl: typeof fetch = async (url) => {
+    const parsed = new URL(String(url));
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db1', serviceName: '业务库', asDefault: 'T' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/service')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/res/meta/tables/db1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [{ tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' }],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/relations/table1')) {
+      return jsonResponse({ code: 500, message: 'relation service unavailable', data: null });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const context = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+    {},
+  )) as Awaited<ReturnType<LocodeArtifactService['readDatabaseContext']>>;
+
+  assert.equal(context.context.tables.length, 1);
+  assert.equal(context.context.relations, undefined);
+  assert.match(context.issues.join('\n'), /关联关系/);
 });
 
 test('Locode file search, artifact diff, and Gateway run tools use backend drafts', async () => {
@@ -1101,6 +1450,151 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   );
 });
 
+test('LocodeArtifactService stages and commits explicitly confirmed react-page drafts', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
+        ],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/react-page-1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          pageId: 'react-page-1',
+          pageName: '报销单',
+          pageDefinition: {
+            body: { id: 'root', component: 'Container', children: [] },
+            config: { type: 'react-page', version: 1, source: reactPageSource },
+          },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft')) {
+      return jsonResponse({
+        code: 0,
+        data: { ...(body as Record<string, unknown>), lastUpdateTime: '2026-06-30 10:00:00' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.includes('/publish/')) {
+      throw new Error(`react-page should not publish: ${parsed.pathname}`);
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const stage = await service.stageArtifacts([
+    {
+      fileType: 'react-page',
+      fileId: 'react-page-1',
+      name: '报销单',
+      path: '报销/报销单.page.tsx',
+      source: reactPageSource,
+      codePageUseCase: 'explicit-user-confirmed',
+    },
+  ]);
+  assert.equal(stage.ok, true);
+  assert.ok(stage.stageId);
+  assert.equal(stage.artifacts[0]?.fileType, 'react-page');
+  assert.equal(stage.artifacts[0]?.path, '报销/报销单.page.tsx');
+
+  const commit = await service.commitStage(stage.stageId!);
+  assert.equal(commit.committed[0]?.published, false);
+
+  const pageWrite = requests.find((request) => request.pathname.endsWith('/page/info/draft'));
+  assert.equal(pageWrite?.method, 'POST');
+  const pageDefinition = (pageWrite?.body as { pageDefinition?: Record<string, unknown> })
+    .pageDefinition;
+  const config = pageDefinition?.config as { type?: string; source?: string } | undefined;
+  assert.equal(config?.type, 'react-page');
+  assert.equal(config?.source, reactPageSource);
+
+  const manifestWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  const fileTree = (
+    manifestWrite?.body as {
+      locodeIde?: { fileTree?: { nodes?: unknown[] } };
+    }
+  ).locodeIde?.fileTree;
+  assert.equal(
+    fileTree?.nodes?.some(
+      (node) =>
+        isRecord(node) &&
+        node.type === 'file' &&
+        node.fileType === 'react-page' &&
+        node.remoteId === 'react-page-1',
+    ),
+    true,
+  );
+  assert.equal(
+    requests.some((request) => request.pathname.includes('/publish/')),
+    false,
+  );
+
+  const read = await service.readFile({ fileId: 'react-page-1', fileType: 'react-page' });
+  assert.equal(read.source, reactPageSource);
+  const diff = await service.diffArtifacts({
+    artifacts: [
+      {
+        fileType: 'react-page',
+        fileId: 'react-page-1',
+        name: '报销单',
+        source: `${reactPageSource}\n`,
+        codePageUseCase: 'explicit-user-confirmed',
+      },
+    ],
+  });
+  assert.equal(diff[0]?.changed, true);
+});
+
+test('LocodeArtifactService rejects react-page drafts without explicit code opt-in', () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl: async () => jsonResponse({ code: 0, data: [] }),
+  });
+
+  const validation = service.validateArtifacts([
+    {
+      fileType: 'react-page',
+      name: '报销单',
+      source: reactPageSource,
+    },
+  ]);
+
+  assert.equal(validation.ok, false);
+  assert.match(validation.issues.map((issue) => issue.message).join('\n'), /codePageUseCase/);
+});
+
 test('LocodeArtifactService creates missing fileId drafts and updates shared file tree', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const statusPosts: unknown[] = [];
@@ -1513,6 +2007,9 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
   const api = await service.readFile({ fileId: 'api1', fileType: 'api' });
   const flow = await service.readFile({ fileId: 'flow1', fileType: 'flow' });
 
+  assert.ok(page.content);
+  assert.ok(api.content);
+  assert.ok(flow.content);
   assert.equal(page.content.id, 'page1');
   assert.deepEqual(page.content.state, { count: 1 });
   assert.equal(api.content.type, 'api-gateway');
@@ -1578,6 +2075,19 @@ const flowDoc = {
     },
   ],
 };
+
+const reactPageSource = `
+type ReactPageProps = {
+  React: typeof import('react');
+  antd: typeof import('antd');
+};
+
+export default function Page({ React, antd }: ReactPageProps) {
+  const { Button } = antd;
+  const [count, setCount] = React.useState(0);
+  return <Button onClick={() => setCount(count + 1)}>Count: {count}</Button>;
+}
+`.trim();
 
 function emptyFileTree(): Record<string, unknown> {
   return {

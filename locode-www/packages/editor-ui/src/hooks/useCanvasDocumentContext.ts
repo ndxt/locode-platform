@@ -30,7 +30,7 @@ export function useCanvasDocumentContext(options: {
 }): {
   context: CanvasRendererDocumentContext;
   dispatch: {
-    save: () => void;
+    save: () => Promise<void>;
     undo: () => void;
     redo: () => void;
   };

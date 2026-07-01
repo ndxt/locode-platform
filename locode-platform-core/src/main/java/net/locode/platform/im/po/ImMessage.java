@@ -65,7 +65,7 @@ public class ImMessage {
     private Date readTime;
 
     @Column(name = "CONTENT_TYPE", length = 32)
-    @Schema(title = "消息内容类型", description = "text文本 json数据 html页面 markdown富文本文档 form表单 image图片 file文件 video视频 audio音频等")
+    @Schema(title = "消息内容类型 text文本 json数据 html页面 markdown富文本文档 form表单 image图片 file文件 video视频 audio音频 url连接 genPage一次性生成表单等")
     private String contentType;
 
     @Column(name = "CONTENT", length = 4000)

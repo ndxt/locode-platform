@@ -51,6 +51,9 @@ type ModuleTableDesignTableForTest = Record<string, unknown> & {
   };
 };
 type ModuleTableDesignBodyForTest = Record<string, unknown> & {
+  graph?: {
+    relations?: Array<Record<string, unknown>>;
+  };
   tables: ModuleTableDesignTableForTest[];
 };
 
@@ -1289,6 +1292,80 @@ describe('database resources adapters', () => {
     });
   });
 
+  it('normalizes metadata decimal precision and treats zero precision as unknown', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              tableId: 'meta-warehouse',
+              tableName: 'OIL_WAREHOUSE',
+              tableLabelName: '仓库信息表',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableId: 'meta-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          tableLabelName: '仓库信息表',
+        })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              columnName: 'area_size',
+              fieldLabelName: '占地面积',
+              columnType: 'DECIMAL',
+              fieldType: 'decimal',
+              columnLength: 24,
+              scale: 0,
+            },
+            {
+              columnName: 'legacy_amount',
+              fieldLabelName: '旧金额',
+              columnType: 'DECIMAL',
+              fieldType: 'decimal',
+              columnLength: 0,
+              scale: 0,
+            },
+            {
+              columnName: 'precise_amount',
+              fieldLabelName: '精确金额',
+              columnType: 'NUMERIC',
+              fieldType: 'decimal',
+              precision: 18,
+              numericScale: 2,
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+
+    const schema = await readLocodeDatabaseMetadataSchema(client, {
+      serviceId: 'svc-meta-decimal',
+      serviceName: '油料库',
+      dbtype: 'mysql',
+    });
+    const columns = schema.tables[0]?.columns ?? [];
+
+    expect(columns.find((column) => column.name === 'area_size')).toMatchObject({
+      type: 'DECIMAL',
+      fieldType: 'decimal',
+      length: 24,
+      scale: 0,
+    });
+    expect(columns.find((column) => column.name === 'legacy_amount')).toMatchObject({
+      type: 'DECIMAL',
+      fieldType: 'decimal',
+      scale: 0,
+    });
+    expect(columns.find((column) => column.name === 'legacy_amount')).not.toHaveProperty('length');
+    expect(columns.find((column) => column.name === 'precise_amount')).toMatchObject({
+      type: 'NUMERIC',
+      length: 18,
+      scale: 2,
+    });
+  });
+
   it('uses metadata propertyName as context schema property keys', async () => {
     const client = {
       request: vi
@@ -2188,6 +2265,31 @@ describe('database resources adapters', () => {
               },
             ],
           },
+          {
+            id: 'meta-orders',
+            tableName: 'orders',
+            tableLabelName: '订单表',
+            position: { x: 360, y: 20 },
+            columns: [
+              {
+                name: 'user_code',
+                type: 'VARCHAR',
+                label: '用户编码',
+              },
+            ],
+          },
+        ],
+        relations: [
+          {
+            relationId: 'meta-rel-users-orders',
+            relationName: 'users_orders',
+            relationComment: '用户订单',
+            parentTableId: 'meta-users',
+            parentTableName: 'users',
+            childTableId: 'meta-orders',
+            childTableName: 'orders',
+            relationDetail: { user_code: 'user_code' },
+          },
         ],
       },
       physical: {
@@ -2276,6 +2378,20 @@ describe('database resources adapters', () => {
     expect(usersTable).not.toHaveProperty('physicalTableId');
     expect(usersTable).not.toHaveProperty('columnsSource');
     expect(usersTable).not.toHaveProperty('columns');
+    expect(context.relations).toEqual([
+      {
+        relationId: 'meta-rel-users-orders',
+        relationName: 'users_orders',
+        relationComment: '用户订单',
+        parentTableId: 'meta-users',
+        parentTableName: 'users',
+        childTableId: 'meta-orders',
+        childTableName: 'orders',
+        relationDetail: { user_code: 'user_code' },
+      },
+    ]);
+    expect(context).not.toHaveProperty('edges');
+    expect(context).not.toHaveProperty('graph');
     expect(usersTableContext).toEqual(
       expect.objectContaining({
         type: 'database-er-ai-table-context',
@@ -2550,7 +2666,13 @@ describe('database resources adapters', () => {
           type: 'relation' as const,
           source: 'node-users',
           target: 'node-orders',
-          data: { relationType: '1:N' as const },
+          data: {
+            relationType: '1:N' as const,
+            metadataRelationId: 'meta-rel-users-orders',
+            relationName: 'users_orders',
+            relationComment: '用户订单',
+            relationDetail: { id: 'user_id' },
+          },
         },
       ],
       groups: [{ id: 'group-core', name: '核心表', order: 1 }],
@@ -2593,9 +2715,14 @@ describe('database resources adapters', () => {
           ],
           relations: [
             expect.objectContaining({
+              id: 'relation-users-orders',
               source: 'table:USERS',
               target: 'table:ORDERS',
               relationType: '1:N',
+              metadataRelationId: 'meta-rel-users-orders',
+              relationName: 'users_orders',
+              relationComment: '用户订单',
+              relationDetail: { id: 'user_id' },
             }),
           ],
           groups: [{ id: 'group-core', name: '核心表', order: 1 }],

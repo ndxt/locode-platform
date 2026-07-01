@@ -10,3 +10,20 @@
 
 ## 结果
 生成改进建议 和 执行计划，也写入到 document\mcp 目录中。
+
+## 补充材料
+
+流程定义相关代码：locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowDefineImpl.java
+流程执行引擎 ： locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowEngineImpl.java
+表结构生成代码：locode-platform-core/src/main/java/net/locode/platform/resource/service/impl/TableStructManagerImpl.java
+DDE的执行引擎： locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java
+DDE的组件列表在目录 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt 中
+
+## 第一步更新文档
+
+现在AI相关的提示文档：
+document/ai-prompt/prompt
+document/ai-prompt/template
+locode-www/skills/locode-api/references/recipes
+locode-www/skills/locode-api/references/nodes
+locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams

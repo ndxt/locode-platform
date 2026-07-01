@@ -1,9 +1,26 @@
 /* @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import { ReactPageEditor } from './ReactPageEditor';
 import { createReactPageTemplate } from './react-page-template';
+
+const externalDepsMock = vi.hoisted(() => ({
+  loadReactPageExternalDependency: vi.fn(),
+  loadReactPageExternalModules: vi.fn(),
+  readReactPageExternalConfig: vi.fn(() => ({})),
+}));
+
+vi.mock('./react-page-external-deps', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('./react-page-external-deps')>();
+  return {
+    ...actual,
+    loadReactPageExternalDependency: externalDepsMock.loadReactPageExternalDependency,
+    loadReactPageExternalModules: externalDepsMock.loadReactPageExternalModules,
+    readReactPageExternalConfig: externalDepsMock.readReactPageExternalConfig,
+  };
+});
 
 vi.mock('@shenbi/monaco-tools', () => ({
   monaco: {
@@ -44,6 +61,10 @@ vi.mock('@shenbi/monaco-tools', () => ({
 }));
 
 afterEach(() => {
+  externalDepsMock.loadReactPageExternalDependency.mockReset();
+  externalDepsMock.loadReactPageExternalModules.mockReset();
+  externalDepsMock.readReactPageExternalConfig.mockReset();
+  externalDepsMock.readReactPageExternalConfig.mockReturnValue({});
   cleanup();
 });
 
@@ -144,5 +165,53 @@ describe('ReactPageEditor', () => {
     }
 
     expect(document.markDirty).toHaveBeenCalledWith(false);
+  });
+
+  it('loads static external imports before reporting the preview as compiled', async () => {
+    externalDepsMock.loadReactPageExternalModules.mockResolvedValue({
+      dayjs: {
+        __esModule: true,
+        default: () => ({
+          format: () => '2026-07-01',
+        }),
+      },
+    });
+    const source = `import dayjs from 'dayjs';
+
+type ReactPageProps = {
+  React: typeof import('react');
+  antd: typeof import('antd');
+  icons: typeof import('lucide-react');
+  locode: { pageId?: string; appId?: string };
+};
+
+export default function Page({ React }: ReactPageProps) {
+  return <main>{dayjs('2026-07-01').format('YYYY-MM-DD')}</main>;
+}
+`;
+
+    render(
+      <ReactPageEditor
+        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: {},
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(externalDepsMock.loadReactPageExternalModules).toHaveBeenCalledWith(
+        ['dayjs'],
+        expect.objectContaining({ config: {} }),
+      );
+      expect(screen.getByTestId('react-page-compile-status').textContent).toBe('Compiled');
+    });
   });
 });

@@ -47,7 +47,7 @@ export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPlug
           active: true,
           section: 'main',
           target: { type: 'panel', panelId },
-          relatedFileTypes: ['page', 'mobile', 'api', 'md'],
+          relatedFileTypes: ['page', 'mobile', 'api', 'md', 'react-page'],
         },
       ],
       primaryPanels: [

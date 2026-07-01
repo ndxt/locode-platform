@@ -14,7 +14,9 @@
   },
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-plugin-setter": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",
+    "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
     "typescript": "^5.7.3"

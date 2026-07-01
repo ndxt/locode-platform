@@ -394,7 +394,7 @@ export interface CanvasRendererDocumentContext {
   /** Backward-compatible alias for replaceDocument. */
   syncSchema?: ((schema: object | string) => void) | undefined;
   /** Register callback for host-initiated save (Ctrl+S). Returns unsubscribe. */
-  onSaveRequest: (callback: () => void) => () => void;
+  onSaveRequest: (callback: () => void | Promise<void>) => () => void;
   /** Register callback for host-initiated undo (Ctrl+Z). Returns unsubscribe. */
   onUndoRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated redo (Ctrl+Y). Returns unsubscribe. */

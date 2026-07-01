@@ -245,15 +245,16 @@ public class OrganizeController extends BaseController {
     @PostMapping("/inviteUser")
     @WrapUpResponseBody
     @Operation(summary = "邀请用户加入租户", description = "租户管理员邀请用户加入租户")
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    @CertificateFilter
     @RecordOperationLog(content = "邀请用户加入租户：{tenantMemberApply.userCode}", module = "organize", method = "inviteUser", topUnit = "tenantMemberApply.topUnit")
     public void inviteUserJoinTenant(
-            @RequestBody TenantMemberApply tenantMemberApply) {
+            @RequestBody TenantMemberApply tenantMemberApply, HttpServletRequest request) {
         if(StringUtils.isBlank(tenantMemberApply.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.user_code_required"));
         }
-        organizeManager.inviteUserJoinTenant(tenantMemberApply);
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        organizeManager.inviteUserJoinTenant(tenantMemberApply, currentUser);
     }
 
     @PostMapping("/cancelInvite")

@@ -2,6 +2,10 @@ export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
 export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
 export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
+export const LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__insert_table_rows';
+export const LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__update_table_rows';
+export const LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__delete_table_rows';
+export const LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME = 'mcp__locode_db__seed_mock_data';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
@@ -33,7 +37,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_CONTEXT_GET_TOOL_NAME,
     description:
-      'Read Locode application context, modules, current page/api/flow drafts, default module ids, and available locode skills.',
+      'Read Locode application context, modules, current page/api/flow/react-page drafts, default module ids, and available locode skills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -60,27 +64,101 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
     description:
-      'Read a small page of backend table data by tableId for validation, preview data checks, or sample-driven API/page generation.',
+      'Read a small page of metadata-backed backend table data by tableId/tableName for validation, preview data checks, or sample-driven API/page generation.',
     inputSchema: {
       type: 'object',
       properties: {
+        resourceId: { type: 'string' },
         tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        query: { type: 'object', additionalProperties: true },
         pageNo: { type: 'number' },
         pageSize: { type: 'number' },
       },
-      required: ['tableId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or insert rows into a metadata-backed backend table. Requires confirmWrite:true to write real data.',
+    inputSchema: databaseRowsInputSchema('rows'),
+  },
+  {
+    name: LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or update rows in a metadata-backed backend table by explicit primary-key objects. Requires confirmWrite:true to write real data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        updates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              pk: { type: 'object', additionalProperties: true },
+              values: { type: 'object', additionalProperties: true },
+            },
+            required: ['pk', 'values'],
+            additionalProperties: false,
+          },
+        },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['updates'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
+    description:
+      'Preview or delete rows from a metadata-backed backend table by explicit primary-key objects. Requires confirmWrite:true to delete real data.',
+    inputSchema: databaseRowsInputSchema('keys'),
+  },
+  {
+    name: LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+    description:
+      'Preview or insert mock data into multiple metadata-backed tables. Uses metadata relations to order parent tables before children and can fill child foreign-key columns from _mockRef/_relationRefs. Requires confirmWrite:true to write real data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tables: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              resourceId: { type: 'string' },
+              tableId: { type: 'string' },
+              tableName: { type: 'string' },
+              tableKey: { type: 'string' },
+              rows: { type: 'array', items: { type: 'object', additionalProperties: true } },
+            },
+            required: ['rows'],
+            additionalProperties: false,
+          },
+        },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['tables'],
       additionalProperties: false,
     },
   },
   {
     name: LOCODE_FILE_READ_TOOL_NAME,
-    description: 'Read a Locode page/api/flow draft as editor JSON by fileId or path.',
+    description:
+      'Read a Locode page/api/flow draft as editor JSON, or a react-page draft as TSX source, by fileId or path.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
       },
       additionalProperties: false,
     },
@@ -88,12 +166,12 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_FILE_SEARCH_TOOL_NAME,
     description:
-      'Search Locode page/api/flow drafts by id, name, path, route, module id, or file type before reading a specific file.',
+      'Search Locode page/api/flow/react-page drafts by id, name, path, route, module id, or file type before reading a specific file.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string' },
-        fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+        fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
         limit: { type: 'number' },
       },
       additionalProperties: false,
@@ -102,24 +180,25 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     description:
-      'Diff generated Locode page/api/flow JSON against existing backend drafts without writing data.',
+      'Diff generated Locode page/api/flow JSON or react-page TSX source against existing backend drafts without writing data.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-    description: 'Validate generated Locode page/api/flow JSON without writing backend drafts.',
+    description:
+      'Validate generated Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing backend drafts.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON for review. This validates and stores an in-memory stage, but does not write backend drafts.',
+      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores an in-memory stage, but does not write backend drafts.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow artifact batch to backend drafts after user confirmation.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch to backend drafts after user confirmation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -248,6 +327,25 @@ export const LOCODE_ARTIFACT_TOOLS = [
 
 export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
 
+function databaseRowsInputSchema(rowsField: 'rows' | 'keys'): ToolInputSchema {
+  return {
+    type: 'object',
+    properties: {
+      resourceId: { type: 'string' },
+      tableId: { type: 'string' },
+      tableName: { type: 'string' },
+      tableKey: { type: 'string' },
+      [rowsField]: {
+        type: 'array',
+        items: { type: 'object', additionalProperties: true },
+      },
+      confirmWrite: { type: 'boolean' },
+    },
+    required: [rowsField],
+    additionalProperties: false,
+  };
+}
+
 function artifactBatchInputSchema(): ToolInputSchema {
   return {
     type: 'object',
@@ -258,14 +356,18 @@ function artifactBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            fileType: { enum: ['page', 'mobile', 'api', 'flow'] },
+            fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
             fileId: { type: 'string' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
             path: { type: 'string' },
             content: { type: 'object' },
+            source: { type: 'string' },
+            codePageUseCase: {
+              enum: ['explicit-user-confirmed', 'json-impractical'],
+            },
           },
-          required: ['fileType', 'content'],
+          required: ['fileType'],
           additionalProperties: false,
         },
       },

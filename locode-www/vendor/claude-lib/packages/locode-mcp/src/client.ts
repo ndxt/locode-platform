@@ -21,6 +21,15 @@ export interface LocodeRequestOptions {
   body?: unknown;
 }
 
+export function resolveLocodeFetch(fetchImpl?: typeof fetch): typeof fetch {
+  if (fetchImpl) return fetchImpl;
+  const globalFetch = globalThis.fetch;
+  if (typeof globalFetch !== 'function') {
+    throw new Error('fetch is not available in this runtime.');
+  }
+  return globalFetch.bind(globalThis) as typeof fetch;
+}
+
 export class LocodeBackendError extends Error {
   constructor(
     message: string,
@@ -37,7 +46,7 @@ export class LocodeBackendClient {
   private readonly logger: LocodeDebugLogger;
 
   constructor(private readonly options: LocodeBackendClientOptions = {}) {
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
     this.logger = createLocodeDebugLogger(options.debug);
   }
 

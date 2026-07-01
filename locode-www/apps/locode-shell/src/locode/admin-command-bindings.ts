@@ -20,9 +20,11 @@ import type {
   DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
   DatabaseDraftTableColumnsSaveInput,
+  DatabaseMetadataRelationSaveInput,
   DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
   DatabaseResourceDraftOpenInput,
+  DatabaseResourceTableDesignPersistInput,
   DatabaseResourceUnbindInput,
   DatabaseResourceUpdateInput,
   DatabaseSchemaBundleReadInput,
@@ -80,6 +82,7 @@ import {
   readLocodeDatabaseTableData,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
+  saveLocodeDatabaseMetadataRelation,
   syncLocodeDatabaseMetadataTables,
   syncLocodeDatabaseSingleTableMetadata,
   testLocodeDatabaseResourceConnection,
@@ -1758,6 +1761,15 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/app/info', { method: 'POST', body: payload });
     },
+    ['locode.admin.application.createLocalDatabase']: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      return locodeDatabaseApiClient.request(`/res/service/createH2/${applicationId}`, {
+        method: 'POST',
+        body: payload,
+      });
+    },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.set]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const result = await locodeDatabaseApiClient.request('/app/info', {
@@ -2321,7 +2333,7 @@ export function createLocodeAdminCommandBindings({
             persistLocodeDatabaseResourceTableDesign(
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
-              (payload ?? {}) as DatabaseSchemaBundleReadInput,
+              (payload ?? {}) as DatabaseResourceTableDesignPersistInput,
             ),
           'locode.database.createDraftTable': (payload: unknown) =>
             createLocodeDatabaseDraftTable(
@@ -2334,6 +2346,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseDraftTableColumnsSaveInput,
+            ),
+          'locode.database.saveMetadataRelation': (payload: unknown) =>
+            saveLocodeDatabaseMetadataRelation(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseMetadataRelationSaveInput,
             ),
           'locode.database.previewPublishTableSql': (payload: unknown) =>
             previewLocodeDatabaseDraftTablePublishSql(

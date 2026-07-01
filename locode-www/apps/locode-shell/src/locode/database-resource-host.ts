@@ -19,6 +19,8 @@ import {
   type DatabaseDiffScanResult,
   type DatabaseDraftTableCreateInput,
   type DatabaseDraftTableColumnsSaveInput,
+  type DatabaseMetadataRelationSaveInput,
+  type DatabaseResourceTableDesignPersistInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
   type DatabaseTablePublishInput,
@@ -40,8 +42,10 @@ import {
   type DatabaseResourceSummary,
   type DatabaseResourceUnbindInput,
   type DatabaseResourceUpdateInput,
+  type ColumnDef,
   type DraftTableSnapshot,
   type MetadataDatabaseSnapshot,
+  type MetadataRelationSnapshot,
   type MetadataTableSnapshot,
   type PhysicalDatabaseSnapshot,
   type PhysicalDriftResult,
@@ -60,6 +64,7 @@ import {
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
   type LocodeDatabaseMetadataTableOption,
+  type LocodeDatabaseMetadataRelationSaveInput,
   type LocodeDatabaseSingleTableSchemaResult,
   updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
@@ -112,10 +117,117 @@ const metadataTableOptionInflightReads = new Map<string, Promise<ContractCommand
 const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResult>();
 const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
+const resourceDraftOpenInflightReads = new Map<string, Promise<DatabaseResourceDraftOpenResult>>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+type DraftColumnInput = ColumnDef & { index?: number };
+
+function normalizeDraftTableColumnsInput(columns: readonly ColumnDef[]): ColumnDef[] {
+  return columns.map((column) => {
+    const record = column as unknown as Record<string, unknown>;
+    const name = pickColumnString(record, ['name', 'columnName', 'propertyName', 'fieldName']);
+    const type = pickColumnString(record, ['type', 'fieldType', 'columnType']);
+    if (!name || !type) {
+      throw new Error('表结构草稿字段缺少字段名或字段类型');
+    }
+
+    const fieldType = pickColumnString(record, ['fieldType', 'type', 'columnType']) ?? type;
+    const label = pickColumnString(record, ['label', 'fieldLabelName']);
+    const comment = pickColumnString(record, ['comment', 'columnComment']);
+    const length = pickColumnNumber(record, [
+      'length',
+      'maxLength',
+      'columnLength',
+      'column_length',
+    ]);
+    const scale = pickColumnNumber(record, ['scale']);
+    const isPrimaryKey = pickColumnBoolean(record, ['isPrimaryKey', 'primaryKey']);
+    const isForeignKey = pickColumnBoolean(record, ['isForeignKey', 'foreignKey']);
+    const notNull = pickColumnBoolean(record, ['notNull', 'mandatory', 'isNotNull']);
+    const autoIncrement = pickColumnBoolean(record, ['autoIncrement', 'isAutoIncrement']);
+    const defaultValue = normalizeColumnDefaultValue(record.defaultValue);
+    const propertyName = pickColumnString(record, ['propertyName']);
+    const index = pickColumnNumber(record, ['index']);
+    const raw = isRecord(record.raw) ? { ...record.raw } : undefined;
+
+    const normalized: DraftColumnInput = {
+      name,
+      type,
+      fieldType,
+      ...(label ? { label } : {}),
+      ...(comment ? { comment } : {}),
+      ...(length !== undefined ? { length } : {}),
+      ...(scale !== undefined ? { scale } : {}),
+      ...(isPrimaryKey !== undefined ? { isPrimaryKey } : {}),
+      ...(isForeignKey !== undefined ? { isForeignKey } : {}),
+      ...(notNull !== undefined ? { notNull } : {}),
+      ...(autoIncrement !== undefined ? { autoIncrement } : {}),
+      ...(defaultValue !== undefined ? { defaultValue } : {}),
+      ...(propertyName ? { propertyName } : {}),
+      ...(raw ? { raw } : {}),
+      ...(index !== undefined ? { index } : {}),
+    };
+    return normalized;
+  });
+}
+
+function pickColumnString(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value !== 'string') continue;
+    const normalized = value.trim();
+    if (normalized) return normalized;
+  }
+  return undefined;
+}
+
+function pickColumnNumber(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string') {
+      const parsed = Number(value.trim());
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function pickColumnBoolean(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): boolean | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') {
+      if (value === 1) return true;
+      if (value === 0) return false;
+    }
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (['true', 't', 'yes', 'y', '1'].includes(normalized)) return true;
+      if (['false', 'f', 'no', 'n', '0'].includes(normalized)) return false;
+    }
+  }
+  return undefined;
+}
+
+function normalizeColumnDefaultValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return String(value);
+  return undefined;
 }
 
 function getDatabaseDiffTaskId(serviceId: string) {
@@ -601,7 +713,13 @@ function buildDocumentFromModuleTableDesign(
       target: relation.target,
       ...(relation.sourceHandle ? { sourceHandle: relation.sourceHandle } : {}),
       ...(relation.targetHandle ? { targetHandle: relation.targetHandle } : {}),
-      ...(relation.relationType ? { data: { relationType: relation.relationType } } : {}),
+      data: {
+        ...(relation.relationType ? { relationType: relation.relationType } : {}),
+        ...(relation.metadataRelationId ? { metadataRelationId: relation.metadataRelationId } : {}),
+        ...(relation.relationName ? { relationName: relation.relationName } : {}),
+        ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+        ...(relation.relationDetail ? { relationDetail: { ...relation.relationDetail } } : {}),
+      },
     });
     return result;
   }, []);
@@ -639,6 +757,24 @@ function isValidProjectionPosition(value: unknown): value is { x: number; y: num
     typeof value.y === 'number' &&
     Number.isFinite(value.y)
   );
+}
+
+function normalizeProjectionPositionPersistItems(
+  positions: DatabaseSchemaProjectionPositionPersistInput['positions'] | undefined,
+): DatabaseSchemaProjectionPositionPersistInput['positions'] {
+  return (Array.isArray(positions) ? positions : [])
+    .filter(
+      (item) =>
+        typeof item.tableName === 'string' &&
+        item.tableName.trim() &&
+        (item.source === 'metadata' || item.source === 'physical') &&
+        isValidProjectionPosition(item.position),
+    )
+    .map((item) => ({
+      tableName: item.tableName,
+      source: item.source,
+      position: { x: item.position.x, y: item.position.y },
+    }));
 }
 
 function applyDocumentLayoutToSchemaBundle(
@@ -724,6 +860,80 @@ function applyDocumentLayoutToSchemaBundle(
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
   });
+}
+
+function applyProjectionPositionsToSchemaBundle(
+  schemaBundle: DatabaseSchemaBundle,
+  positions: DatabaseSchemaProjectionPositionPersistInput['positions'],
+): DatabaseSchemaBundle | undefined {
+  if (positions.length === 0) {
+    return undefined;
+  }
+
+  const nextSchemaBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  let hasChanges = false;
+  for (const item of positions) {
+    const targetTables =
+      item.source === 'metadata'
+        ? nextSchemaBundle.metadata.tables
+        : nextSchemaBundle.physical.tables;
+    const table = targetTables.find(
+      (candidate) =>
+        normalizeTableLookupName(candidate.tableName) === normalizeTableLookupName(item.tableName),
+    );
+    if (table && !isSamePosition(table.position, item.position)) {
+      table.position = { ...item.position };
+      hasChanges = true;
+    }
+  }
+
+  if (!hasChanges) {
+    return undefined;
+  }
+
+  return createDatabaseSchemaBundle({
+    scannedAt: nextSchemaBundle.scannedAt,
+    draft: nextSchemaBundle.draft,
+    metadata: nextSchemaBundle.metadata,
+    physical: nextSchemaBundle.physical,
+    physicalDrift: computePhysicalDrift(nextSchemaBundle.metadata, nextSchemaBundle.physical),
+  });
+}
+
+function applyProjectionPositionsToDocument(
+  document: DatabaseERDocument,
+  positions: DatabaseSchemaProjectionPositionPersistInput['positions'],
+): DatabaseERDocument {
+  if (positions.length === 0) {
+    return document;
+  }
+
+  const metadataPositionByTableName = new Map<string, { x: number; y: number }>();
+  const physicalPositionByTableName = new Map<string, { x: number; y: number }>();
+  for (const item of positions) {
+    const key = normalizeTableLookupName(item.tableName);
+    if (item.source === 'metadata') {
+      metadataPositionByTableName.set(key, item.position);
+    } else {
+      physicalPositionByTableName.set(key, item.position);
+    }
+  }
+
+  let hasChanges = false;
+  const nodes = document.nodes.map((node) => {
+    const key = normalizeTableLookupName(node.data.tableName);
+    const position = metadataPositionByTableName.get(key) ?? physicalPositionByTableName.get(key);
+    if (!position || isSamePosition(node.position, position)) {
+      return node;
+    }
+    hasChanges = true;
+    return {
+      ...node,
+      position: { ...position },
+    };
+  });
+
+  return hasChanges ? { ...document, nodes } : document;
 }
 
 async function writeOrCreateSnapshotFile(
@@ -1019,6 +1229,17 @@ async function readSchemaBundleFromModuleTableDesign(
   let schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
   document = buildDocumentFromModuleTableDesign(document, schemaBundle, tableDesign);
   schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
+  const backfilled = await backfillMetadataRelationsFromBackend(
+    context,
+    api,
+    resource,
+    schemaBundle,
+    document,
+  );
+  if (backfilled) {
+    schemaBundle = backfilled.schemaBundle;
+    document = backfilled.document;
+  }
   return {
     schemaBundle: await writeSchemaBundleContext(context, resource, schemaBundle),
     document,
@@ -1621,6 +1842,82 @@ async function finalizeDraftOpen(
   };
 }
 
+function getResourceDraftOpenInflightKey(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+  input: DatabaseResourceDraftOpenInput,
+): string {
+  return [
+    context.applicationId?.trim() || '__missing_application__',
+    resource.serviceId.trim(),
+    input.refreshSchemaBundle ? 'refresh' : 'cached',
+  ].join(':');
+}
+
+async function loadLocodeDatabaseResourceDraft(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  input: DatabaseResourceDraftOpenInput,
+): Promise<DatabaseResourceDraftOpenResult> {
+  if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
+    const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
+    if (moduleResult) {
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        schemaBundle: moduleResult.schemaBundle,
+        schemaBundleSource: 'module',
+        document: moduleResult.document,
+      });
+    }
+  } else if (!api.readResourceTableDesign) {
+    const cachedSchemaBundle = input.refreshSchemaBundle
+      ? undefined
+      : readCachedSchemaBundle(resource);
+    if (cachedSchemaBundle) {
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        schemaBundle: cachedSchemaBundle,
+        schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
+          ? 'cached'
+          : 'shallow',
+      });
+    }
+  }
+
+  if (api.readResourceTableDesign && api.writeResourceTableDesign) {
+    try {
+      const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
+      const persistedSchemaBundle = await writeSchemaBundlePersistence(
+        context,
+        api,
+        resource,
+        schemaBundle,
+      );
+      const document = buildResourceDocumentFromSchemaBundle(
+        requireApplicationId(context),
+        resource,
+        persistedSchemaBundle,
+      );
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        schemaBundle: persistedSchemaBundle,
+        schemaBundleSource: 'module',
+        document,
+      });
+    } catch (error) {
+      return await finalizeDraftOpen(context, resource, {
+        openTab: false,
+        scanError: getScanErrorMessage(error),
+      });
+    }
+  }
+
+  return await finalizeDraftOpen(context, resource, {
+    openTab: false,
+  });
+}
+
 export async function listLocodeDatabaseResourceList(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -1916,62 +2213,25 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
-    const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
-    if (moduleResult) {
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        schemaBundle: moduleResult.schemaBundle,
-        schemaBundleSource: 'module',
-        document: moduleResult.document,
-      });
-    }
-  } else if (!api.readResourceTableDesign) {
-    const cachedSchemaBundle = input.refreshSchemaBundle
-      ? undefined
-      : readCachedSchemaBundle(resource);
-    if (cachedSchemaBundle) {
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        schemaBundle: cachedSchemaBundle,
-        schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
-          ? 'cached'
-          : 'shallow',
-      });
-    }
+  const inflightKey = getResourceDraftOpenInflightKey(context, resource, input);
+  let request = resourceDraftOpenInflightReads.get(inflightKey);
+  if (!request) {
+    request = loadLocodeDatabaseResourceDraft(context, api, resource, input);
+    resourceDraftOpenInflightReads.set(inflightKey, request);
+    void request
+      .finally(() => {
+        if (resourceDraftOpenInflightReads.get(inflightKey) === request) {
+          resourceDraftOpenInflightReads.delete(inflightKey);
+        }
+      })
+      .catch(() => undefined);
   }
 
-  if (api.readResourceTableDesign && api.writeResourceTableDesign) {
-    try {
-      const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
-      const persistedSchemaBundle = await writeSchemaBundlePersistence(
-        context,
-        api,
-        resource,
-        schemaBundle,
-      );
-      const document = buildResourceDocumentFromSchemaBundle(
-        requireApplicationId(context),
-        resource,
-        persistedSchemaBundle,
-      );
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        schemaBundle: persistedSchemaBundle,
-        schemaBundleSource: 'module',
-        document,
-      });
-    } catch (error) {
-      return await finalizeDraftOpen(context, resource, {
-        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        scanError: getScanErrorMessage(error),
-      });
-    }
+  const result = await request;
+  if (input.openTab !== false) {
+    await context.openTab?.(result.fileId);
   }
-
-  return await finalizeDraftOpen(context, resource, {
-    ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-  });
+  return result;
 }
 
 export async function enqueueLocodeDatabaseDiffScan(
@@ -2150,10 +2410,363 @@ export async function readCachedLocodeDatabaseSchemaBundle(
   return undefined;
 }
 
+function normalizeRelationDetailInput(
+  input: DatabaseMetadataRelationSaveInput,
+): Record<string, string> {
+  const entries: Array<{ parentColumn: string; childColumn: string }> = [];
+  if (Array.isArray(input.referenceColumns)) {
+    for (const item of input.referenceColumns) {
+      const parentColumn = item?.parentColumn?.trim();
+      const childColumn = item?.childColumn?.trim();
+      if (!parentColumn || !childColumn) {
+        continue;
+      }
+      entries.push({ parentColumn, childColumn });
+    }
+  }
+  if (input.relationDetail && isRecord(input.relationDetail)) {
+    for (const [parentColumn, childColumn] of Object.entries(input.relationDetail)) {
+      const parent = parentColumn.trim();
+      const child = typeof childColumn === 'string' ? childColumn.trim() : '';
+      if (parent && child) {
+        entries.push({ parentColumn: parent, childColumn: child });
+      }
+    }
+  }
+
+  if (entries.length === 0) {
+    throw new Error('缺少关联字段映射 referenceColumns');
+  }
+
+  const parentColumns = new Map<string, { parentColumn: string; childKey: string }>();
+  const childColumns = new Map<string, { childColumn: string; parentKey: string }>();
+  const relationDetail: Record<string, string> = {};
+  for (const entry of entries) {
+    const parentKey = entry.parentColumn.toUpperCase();
+    const childKey = entry.childColumn.toUpperCase();
+    const existingParent = parentColumns.get(parentKey);
+    if (existingParent) {
+      if (existingParent.childKey === childKey) {
+        continue;
+      }
+      throw new Error(`父表字段重复：${entry.parentColumn}`);
+    }
+    const existingChild = childColumns.get(childKey);
+    if (existingChild) {
+      throw new Error(`子表字段重复：${entry.childColumn}`);
+    }
+    parentColumns.set(parentKey, { parentColumn: entry.parentColumn, childKey });
+    childColumns.set(childKey, { childColumn: entry.childColumn, parentKey });
+    relationDetail[entry.parentColumn] = entry.childColumn;
+  }
+  return relationDetail;
+}
+
+function findMetadataTableForRelation(
+  tables: MetadataTableSnapshot[],
+  input: { tableId?: string; tableName?: string },
+): MetadataTableSnapshot | undefined {
+  const tableId = input.tableId?.trim();
+  if (tableId) {
+    const byId = findSnapshotTableById(tables, tableId);
+    if (byId) {
+      return byId;
+    }
+  }
+  const tableName = input.tableName?.trim() ?? tableId;
+  return tableName ? findSnapshotTableByName(tables, tableName) : undefined;
+}
+
+function fillMetadataRelationSnapshot(
+  relation: MetadataRelationSnapshot | undefined,
+  input: LocodeDatabaseMetadataRelationSaveInput,
+  parentTable: MetadataTableSnapshot,
+  childTable: MetadataTableSnapshot,
+): MetadataRelationSnapshot {
+  return {
+    relationId:
+      relation?.relationId ??
+      input.relationId ??
+      `${parentTable.id}:${childTable.id}:${input.relationName}`,
+    relationName: relation?.relationName ?? input.relationName,
+    ...((relation?.relationComment ?? input.relationComment)
+      ? { relationComment: relation?.relationComment ?? input.relationComment }
+      : {}),
+    parentTableId: relation?.parentTableId ?? parentTable.id,
+    parentTableName: relation?.parentTableName ?? parentTable.tableName,
+    childTableId: relation?.childTableId ?? childTable.id,
+    childTableName: relation?.childTableName ?? childTable.tableName,
+    relationDetail: { ...(relation?.relationDetail ?? input.relationDetail) },
+  };
+}
+
+function upsertMetadataRelationInSchemaBundle(
+  schemaBundle: DatabaseSchemaBundle,
+  relation: MetadataRelationSnapshot,
+): DatabaseSchemaBundle {
+  const nextBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const relations = nextBundle.metadata.relations ?? [];
+  const nextRelations = relations.filter(
+    (item) =>
+      item.relationId !== relation.relationId &&
+      !(
+        item.parentTableId === relation.parentTableId &&
+        item.childTableId === relation.childTableId &&
+        item.relationName === relation.relationName
+      ),
+  );
+  nextBundle.metadata.relations = [
+    ...nextRelations,
+    { ...relation, relationDetail: { ...relation.relationDetail } },
+  ];
+  return nextBundle;
+}
+
+function upsertMetadataRelationEdge(
+  document: DatabaseERDocument,
+  relation: MetadataRelationSnapshot,
+): DatabaseERDocument {
+  const parentNode = document.nodes.find(
+    (node) =>
+      normalizeTableLookupName(node.data.tableName) ===
+      normalizeTableLookupName(relation.parentTableName ?? ''),
+  );
+  const childNode = document.nodes.find(
+    (node) =>
+      normalizeTableLookupName(node.data.tableName) ===
+      normalizeTableLookupName(relation.childTableName ?? ''),
+  );
+  if (!parentNode || !childNode) {
+    return document;
+  }
+
+  const edgeId = relation.relationId;
+  const edge = {
+    id: edgeId,
+    type: 'relation' as const,
+    source: parentNode.id,
+    target: childNode.id,
+    data: {
+      relationType: '1:N' as const,
+      metadataRelationId: relation.relationId,
+      relationName: relation.relationName,
+      ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+      relationDetail: { ...relation.relationDetail },
+    },
+  };
+  const edges = document.edges.filter((item) => {
+    const sameMetadataRelation =
+      item.data?.metadataRelationId && item.data.metadataRelationId === relation.relationId;
+    const sameNameAndTables =
+      item.source === parentNode.id &&
+      item.target === childNode.id &&
+      item.data?.relationName === relation.relationName;
+    return item.id !== edgeId && !sameMetadataRelation && !sameNameAndTables;
+  });
+  return {
+    ...document,
+    edges: [...edges, edge],
+  };
+}
+
+function normalizeBackendMetadataRelationForBackfill(
+  relation: MetadataRelationSnapshot,
+  parentTable: MetadataTableSnapshot,
+  tableById: Map<string, MetadataTableSnapshot>,
+): MetadataRelationSnapshot | undefined {
+  const relationId = relation.relationId?.trim();
+  const relationName = relation.relationName?.trim();
+  const parentTableId = relation.parentTableId?.trim() || parentTable.id;
+  const childTableId = relation.childTableId?.trim();
+  const relationDetail =
+    relation.relationDetail && Object.keys(relation.relationDetail).length > 0
+      ? { ...relation.relationDetail }
+      : undefined;
+  if (!relationId || !relationName || !childTableId || !relationDetail) {
+    return undefined;
+  }
+  const resolvedParent = tableById.get(parentTableId) ?? parentTable;
+  const resolvedChild = tableById.get(childTableId);
+  if (!resolvedChild) {
+    return undefined;
+  }
+  return {
+    relationId,
+    relationName,
+    ...(relation.relationComment ? { relationComment: relation.relationComment } : {}),
+    parentTableId: resolvedParent.id,
+    parentTableName: relation.parentTableName ?? resolvedParent.tableName,
+    childTableId: resolvedChild.id,
+    childTableName: relation.childTableName ?? resolvedChild.tableName,
+    relationDetail,
+  };
+}
+
+async function readBackendMetadataRelationsForBackfill(
+  api: LocodeDatabaseResourceApi,
+  tables: MetadataTableSnapshot[],
+): Promise<MetadataRelationSnapshot[]> {
+  if (!api.listMetadataRelations || tables.length === 0) {
+    return [];
+  }
+  const tableById = new Map(tables.map((table) => [table.id, table]));
+  const relationByKey = new Map<string, MetadataRelationSnapshot>();
+  for (const table of tables) {
+    const relations = await api.listMetadataRelations({ tableId: table.id });
+    for (const relation of relations) {
+      const normalized = normalizeBackendMetadataRelationForBackfill(relation, table, tableById);
+      if (!normalized) {
+        continue;
+      }
+      relationByKey.set(normalized.relationId, normalized);
+    }
+  }
+  return Array.from(relationByKey.values());
+}
+
+async function backfillMetadataRelationsFromBackend(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+  document: DatabaseERDocument,
+): Promise<{ schemaBundle: DatabaseSchemaBundle; document: DatabaseERDocument } | undefined> {
+  if (
+    !api.listMetadataRelations ||
+    !api.writeResourceTableDesign ||
+    schemaBundle.metadata.tables.length === 0 ||
+    (schemaBundle.metadata.relations?.length ?? 0) > 0
+  ) {
+    return undefined;
+  }
+
+  let relations: MetadataRelationSnapshot[];
+  try {
+    relations = await readBackendMetadataRelationsForBackfill(api, schemaBundle.metadata.tables);
+  } catch {
+    return undefined;
+  }
+  if (relations.length === 0) {
+    return undefined;
+  }
+
+  let nextSchemaBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  let nextDocument = document;
+  for (const relation of relations) {
+    nextSchemaBundle = upsertMetadataRelationInSchemaBundle(nextSchemaBundle, relation);
+    nextDocument = upsertMetadataRelationEdge(nextDocument, relation);
+  }
+  const persistedBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    nextSchemaBundle,
+    { document: nextDocument },
+  );
+  cacheSchemaBundle(resource, persistedBundle);
+  return {
+    schemaBundle: persistedBundle,
+    document: nextDocument,
+  };
+}
+
+export interface SaveLocodeDatabaseMetadataRelationResult {
+  relation: MetadataRelationSnapshot;
+  schemaBundle: DatabaseSchemaBundle;
+}
+
+export async function saveLocodeDatabaseMetadataRelation(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseMetadataRelationSaveInput,
+): Promise<SaveLocodeDatabaseMetadataRelationResult> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    throw new Error('缺少数据库资源');
+  }
+  const relationName = input.relationName?.trim();
+  if (!relationName) {
+    throw new Error('缺少关联关系名称');
+  }
+  const relationDetail = normalizeRelationDetailInput(input);
+  const applicationId = requireApplicationId(context);
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const baseSchemaBundle = cachedSchemaBundle ?? moduleResult?.schemaBundle;
+  if (!baseSchemaBundle) {
+    throw new Error('请先打开数据库资源后再保存元数据关联关系');
+  }
+
+  const parentTable = findMetadataTableForRelation(baseSchemaBundle.metadata.tables, {
+    ...(input.parentTableId ? { tableId: input.parentTableId } : {}),
+    ...(input.parentTableName ? { tableName: input.parentTableName } : {}),
+  });
+  const childTable = findMetadataTableForRelation(baseSchemaBundle.metadata.tables, {
+    ...(input.childTableId ? { tableId: input.childTableId } : {}),
+    ...(input.childTableName ? { tableName: input.childTableName } : {}),
+  });
+  if (!parentTable || !childTable) {
+    throw new Error('请先发布或同步到元数据后再建立关联关系');
+  }
+  if (!api.listMetadataRelations) {
+    throw new Error('当前环境不支持元数据关联关系保存');
+  }
+
+  const existingRelations = await api.listMetadataRelations({ tableId: parentTable.id });
+  const relationId = input.relationId?.trim();
+  const existingRelation = relationId
+    ? existingRelations.find((relation) => relation.relationId === relationId)
+    : existingRelations.find(
+        (relation) =>
+          relation.relationName === relationName && relation.childTableId === childTable.id,
+      );
+  const relationIdForSave = relationId ?? existingRelation?.relationId;
+  const saveInput: LocodeDatabaseMetadataRelationSaveInput = {
+    ...(relationIdForSave ? { relationId: relationIdForSave } : {}),
+    parentTableId: parentTable.id,
+    childTableId: childTable.id,
+    relationName,
+    relationDetail,
+    ...(input.relationComment?.trim() ? { relationComment: input.relationComment.trim() } : {}),
+  };
+  if (saveInput.relationId && !api.updateMetadataRelation) {
+    throw new Error('当前环境不支持元数据关联关系更新');
+  }
+  if (!saveInput.relationId && !api.createMetadataRelation) {
+    throw new Error('当前环境不支持元数据关联关系创建');
+  }
+  const savedRelation = saveInput.relationId
+    ? await api.updateMetadataRelation!(saveInput)
+    : await api.createMetadataRelation!(saveInput);
+  const relation = fillMetadataRelationSnapshot(savedRelation, saveInput, parentTable, childTable);
+  const nextSchemaBundle = upsertMetadataRelationInSchemaBundle(baseSchemaBundle, relation);
+  const baseDocument =
+    moduleResult?.document ??
+    buildResourceDocumentFromSchemaBundle(applicationId, resource, nextSchemaBundle);
+  const document = upsertMetadataRelationEdge(
+    buildResourceDocumentFromSchemaBundle(applicationId, resource, nextSchemaBundle, baseDocument),
+    relation,
+  );
+  const persistedBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    nextSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedBundle);
+  return {
+    relation,
+    schemaBundle: persistedBundle,
+  };
+}
+
 export async function persistLocodeDatabaseResourceTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
-  input: DatabaseSchemaBundleReadInput & { document?: DatabaseERDocument },
+  input: DatabaseResourceTableDesignPersistInput,
 ): Promise<void> {
   const resource = await resolveResourceForDraft(context, api, input);
   if (!resource?.serviceId || !api.writeResourceTableDesign) {
@@ -2176,7 +2789,12 @@ export async function persistLocodeDatabaseResourceTableDesign(
     currentDocument ??
     moduleResult?.document ??
     buildResourceDocumentFromSchemaBundle(applicationId, resource, schemaBundle);
-  const nextSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, document);
+  const positions = normalizeProjectionPositionPersistItems(input.positions);
+  const documentLayoutSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, document);
+  const nextSchemaBundle =
+    applyProjectionPositionsToSchemaBundle(documentLayoutSchemaBundle, positions) ??
+    documentLayoutSchemaBundle;
+  const documentForPersist = applyProjectionPositionsToDocument(document, positions);
   const persistedSchemaBundle = await writeSchemaBundleContext(context, resource, nextSchemaBundle);
   await api.ensureResourceModule?.({
     applicationId,
@@ -2187,7 +2805,7 @@ export async function persistLocodeDatabaseResourceTableDesign(
     applicationId,
     resource,
     schemaBundle: persistedSchemaBundle,
-    document,
+    document: documentForPersist,
   });
 }
 
@@ -2201,13 +2819,7 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
     return;
   }
 
-  const positions = (Array.isArray(input.positions) ? input.positions : []).filter(
-    (item) =>
-      typeof item.tableName === 'string' &&
-      item.tableName.trim() &&
-      (item.source === 'metadata' || item.source === 'physical') &&
-      isValidProjectionPosition(item.position),
-  );
+  const positions = normalizeProjectionPositionPersistItems(input.positions);
   if (positions.length === 0) {
     return;
   }
@@ -2222,38 +2834,21 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
     return;
   }
 
-  const nextSchemaBundle = cloneDatabaseSchemaBundle(baseSchemaBundle);
-  let hasChanges = false;
-  for (const item of positions) {
-    const targetTables =
-      item.source === 'metadata'
-        ? nextSchemaBundle.metadata.tables
-        : nextSchemaBundle.physical.tables;
-    const table = targetTables.find(
-      (candidate) =>
-        normalizeTableLookupName(candidate.tableName) === normalizeTableLookupName(item.tableName),
-    );
-    if (table && !isSamePosition(table.position, item.position)) {
-      table.position = cloneProjectionPosition(item.position);
-      hasChanges = true;
-    }
-  }
-  if (!hasChanges) {
+  const positionedSchemaBundle = applyProjectionPositionsToSchemaBundle(
+    baseSchemaBundle,
+    positions,
+  );
+  if (!positionedSchemaBundle) {
     return;
   }
-
-  const positionedSchemaBundle = createDatabaseSchemaBundle({
-    scannedAt: nextSchemaBundle.scannedAt,
-    draft: nextSchemaBundle.draft,
-    metadata: nextSchemaBundle.metadata,
-    physical: nextSchemaBundle.physical,
-    physicalDrift: computePhysicalDrift(nextSchemaBundle.metadata, nextSchemaBundle.physical),
-  });
-  const document = buildResourceDocumentFromSchemaBundle(
-    applicationId,
-    resource,
-    positionedSchemaBundle,
-    moduleResult?.document,
+  const document = applyProjectionPositionsToDocument(
+    buildResourceDocumentFromSchemaBundle(
+      applicationId,
+      resource,
+      positionedSchemaBundle,
+      moduleResult?.document,
+    ),
+    positions,
   );
   const persistedSchemaBundle = await writeSchemaBundlePersistence(
     context,
@@ -2426,6 +3021,7 @@ export async function createLocodeDatabaseDraftTable(
   if (!api.createDraftTable) {
     throw new Error('当前后台资源 API 不支持创建表结构草稿');
   }
+  const columns = normalizeDraftTableColumnsInput(input.columns);
 
   const cachedSchemaBundle = readCachedSchemaBundle(resource);
   const moduleResult = cachedSchemaBundle
@@ -2455,7 +3051,7 @@ export async function createLocodeDatabaseDraftTable(
     tableName,
     tableLabelName,
     ...(input.tableComment?.trim() ? { tableComment: input.tableComment.trim() } : {}),
-    columns: input.columns,
+    columns,
     ...(input.position ? { position: input.position } : {}),
   });
   if (!createdDraftTable) {
@@ -2510,6 +3106,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
   if (!api.saveDraftTableColumns) {
     throw new Error('当前后台资源 API 不支持保存表结构草稿');
   }
+  const columns = normalizeDraftTableColumnsInput(input.columns);
 
   const cachedSchemaBundle = readCachedSchemaBundle(resource);
   const moduleResult = cachedSchemaBundle
@@ -2531,7 +3128,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
 
   const savedDraftTable = await api.saveDraftTableColumns({
     tableId: draftTable.id,
-    columns: input.columns,
+    columns,
   });
 
   bumpSchemaVersion(resource.serviceId);

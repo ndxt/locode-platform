@@ -109,8 +109,8 @@ describe('database compare helpers', () => {
         (node) =>
           node.data.tableName === 'REMOTE_ONLY_TABLE' &&
           node.data.schemaStatus === 'metadata_only' &&
-          node.data.displayStatus === 'deleted_intent' &&
-          node.data.compareKind === 'physical_missing',
+          node.data.displayStatus === 'out_of_sync' &&
+          node.data.compareKind === 'metadata_only',
       ),
     ).toBe(true);
   });
@@ -128,7 +128,7 @@ describe('database compare helpers', () => {
     });
   });
 
-  it('prefers metadata projections for cached remote tables unless they are physical only', () => {
+  it('keeps physical-only tables out of main display while preserving physical drift diagnostics', () => {
     const document = createBlankDatabaseDocument('demo');
     const metadataSnapshot = {
       id: 'metadata',
@@ -213,15 +213,12 @@ describe('database compare helpers', () => {
       isRemoteProjection: true,
     });
     expect(customerNode?.position).toEqual({ x: 320, y: 120 });
-    expect(aiLogNode?.data).toMatchObject({
-      schemaStatus: 'physical_only',
-      projectionSource: 'physical',
-      isRemoteProjection: true,
-    });
-    expect(aiLogNode?.position).toEqual({ x: 640, y: 220 });
+    expect(aiLogNode).toBeUndefined();
+    expect(compareResult.physicalDrift.physicalOnlyCount).toBe(1);
+    expect(compareResult.pushPreview.some((line) => line.includes('AI_LOG'))).toBe(false);
   });
 
-  it('overlays physical column drift onto existing display tables', () => {
+  it('keeps physical column drift out of main table status and publish preview', () => {
     const document = {
       ...createBlankDatabaseDocument('demo'),
       nodes: [
@@ -289,40 +286,36 @@ describe('database compare helpers', () => {
       ],
     };
 
+    const physicalDrift = computePhysicalDrift(metadataSnapshot, physicalSnapshot);
     const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
       draftSnapshot,
-      physicalDrift: computePhysicalDrift(metadataSnapshot, physicalSnapshot),
+      physicalDrift,
     });
     const usersTable = compareResult.tables.find((table) => table.tableName === 'users');
     const displayNode = buildDisplayNodes(document, compareResult).find(
       (node) => node.data.tableName === 'users',
     );
 
-    expect(usersTable?.status).toBe('different');
+    expect(physicalDrift.driftedColumnCount).toBeGreaterThan(0);
+    expect(usersTable?.status).toBe('synced');
     expect(usersTable?.columns.map((column) => `${column.columnName}:${column.status}`)).toEqual([
       'id:synced',
-      'login_name:different',
-      'legacy_code:metadata_only',
-      'new_not_exist:physical_only',
+      'login_name:synced',
+      'legacy_code:synced',
     ]);
-    expect(displayNode?.data.schemaStatus).toBe('different');
+    expect(compareResult.pushPreview).toEqual([]);
+    expect(displayNode?.data.schemaStatus).toBe('synced');
     expect(displayNode?.data.columns.find((column) => column.name === 'login_name')?.type).toBe(
       'VARCHAR',
     );
-    expect(
-      displayNode?.data.columns.find((column) => column.name === 'new_not_exist'),
-    ).toMatchObject({
-      type: 'VARCHAR',
-      schemaStatus: 'physical_only',
-      displayStatus: 'out_of_sync',
-      isProjected: true,
-    });
+    expect(displayNode?.data.columns.find((column) => column.name === 'new_not_exist')).toBe(
+      undefined,
+    );
     expect(displayNode?.data.columns.find((column) => column.name === 'legacy_code')).toMatchObject(
       {
         type: 'VARCHAR',
-        schemaStatus: 'metadata_only',
-        displayStatus: 'deleted_intent',
-        compareKind: 'physical_missing',
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
       },
     );
   });
@@ -392,8 +385,8 @@ describe('database compare helpers', () => {
     });
     expect(usersTable).toMatchObject({
       status: 'synced',
-      physicalDriftStatus: 'matched',
     });
+    expect(usersTable?.physicalDriftStatus).toBeUndefined();
     expect(usersTable?.columns[0]).toMatchObject({
       columnName: 'STATUS',
       status: 'synced',
@@ -479,7 +472,183 @@ describe('database compare helpers', () => {
     expect(typesByName.get('AMOUNT')).toBe('DECIMAL(18,2)');
   });
 
-  it('uses fieldType labels for draft and metadata columns while keeping physical-only SQL types', () => {
+  it('does not mark draft metadata columns different only because metadata decimal precision is missing', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'warehouse-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'OIL_WAREHOUSE',
+            columns: [
+              { name: 'area_size', type: 'DECIMAL', length: 24, scale: 0, fieldType: 'decimal' },
+            ],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'area_size', type: 'DECIMAL', scale: 0, fieldType: 'decimal' }],
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'area_size', type: 'DECIMAL', length: 24, scale: 0, fieldType: 'decimal' },
+          ],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, metadataSnapshot),
+    });
+
+    expect(compareResult.tables[0]).toMatchObject({
+      tableName: 'OIL_WAREHOUSE',
+      status: 'synced',
+    });
+    expect(compareResult.tables[0]?.columns[0]).toMatchObject({
+      columnName: 'area_size',
+      status: 'synced',
+    });
+  });
+
+  it('keeps draft metadata decimal columns different when metadata reports another precision', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'warehouse-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'OIL_WAREHOUSE',
+            columns: [
+              { name: 'area_size', type: 'DECIMAL', length: 24, scale: 0, fieldType: 'decimal' },
+            ],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'area_size', type: 'DECIMAL', length: 12, scale: 2, fieldType: 'decimal' },
+          ],
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'area_size', type: 'DECIMAL', length: 24, scale: 0, fieldType: 'decimal' },
+          ],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, metadataSnapshot),
+    });
+
+    expect(compareResult.tables[0]).toMatchObject({
+      tableName: 'OIL_WAREHOUSE',
+      status: 'different',
+    });
+    expect(compareResult.tables[0]?.columns[0]).toMatchObject({
+      columnName: 'area_size',
+      status: 'different',
+      changedFields: ['length', 'scale'],
+    });
+  });
+
+  it('treats semantic integer draft metadata columns as equivalent across TINYINT database mapping', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'warehouse-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'OIL_WAREHOUSE',
+            columns: [{ name: 'status', type: 'TINYINT', length: 3, fieldType: 'integer' }],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'status', type: 'INT', length: 3, fieldType: 'integer' }],
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-warehouse',
+          tableName: 'OIL_WAREHOUSE',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'status', type: 'TINYINT', length: 3, fieldType: 'integer' }],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, metadataSnapshot),
+    });
+
+    expect(compareResult.tables[0]).toMatchObject({
+      tableName: 'OIL_WAREHOUSE',
+      status: 'synced',
+    });
+    expect(compareResult.tables[0]?.columns[0]).toMatchObject({
+      columnName: 'status',
+      status: 'synced',
+    });
+  });
+
+  it('uses fieldType labels for draft and metadata columns without physical-only overlays', () => {
     const document = {
       ...createBlankDatabaseDocument('demo'),
       nodes: [
@@ -576,7 +745,7 @@ describe('database compare helpers', () => {
 
     expect(typesByName.get('USER_CODE')).toBe('长整型');
     expect(typesByName.get('META_ONLY')).toBe('字符串(64)');
-    expect(typesByName.get('PHYSICAL_ONLY')).toBe('VARCHAR(100)');
+    expect(typesByName.get('PHYSICAL_ONLY')).toBeUndefined();
     expect(displayNode?.data.columns.find((column) => column.name === 'USER_CODE')).toMatchObject({
       name: 'USER_CODE',
       displayName: 'userCode',
@@ -760,16 +929,19 @@ describe('database compare helpers', () => {
       status: 'metadata_missing_in_physical',
     });
     expect(tableState).toMatchObject({
-      physicalDriftStatus: 'metadata_missing_in_physical',
+      status: 'synced',
+      compareKind: 'synced',
     });
+    expect(tableState?.physicalDriftStatus).toBeUndefined();
     expect(displayNode?.data).toMatchObject({
-      physicalDriftStatus: 'metadata_missing_in_physical',
+      schemaStatus: 'synced',
       tableLabelName: '新的table',
     });
+    expect(displayNode?.data.physicalDriftStatus).toBeUndefined();
     expect(displayNode?.data.columns[0]).toMatchObject({
       name: 'Column1',
       type: 'VARCHAR',
-      schemaStatus: 'metadata_only',
+      schemaStatus: 'synced',
     });
   });
 
@@ -840,7 +1012,7 @@ describe('database compare helpers', () => {
     });
   });
 
-  it('marks draft-only columns as additions and draft-missing existing columns as delete intent', () => {
+  it('marks draft-only columns as additions and draft-missing existing columns as metadata-only', () => {
     const document = {
       ...createBlankDatabaseDocument('demo'),
       nodes: [
@@ -931,7 +1103,7 @@ describe('database compare helpers', () => {
     expect(deletedColumn).toMatchObject({
       type: 'VARCHAR',
       schemaStatus: 'metadata_only',
-      displayStatus: 'deleted_intent',
+      displayStatus: 'out_of_sync',
     });
   });
 
@@ -976,10 +1148,10 @@ describe('database compare helpers', () => {
     expect(remoteExtra).toBeDefined();
     expect(remoteExtra?.schemaStatus).toBe('metadata_only');
     expect(remoteExtra?.displayStatus).toBe('deleted_intent');
-    expect(remoteExtra?.compareKind).toBe('physical_missing');
+    expect(remoteExtra?.compareKind).toBe('delete_intent');
     expect(remoteExtra?.isProjected).toBe(true);
     expect(remoteOnly?.data.displayStatus).toBe('deleted_intent');
-    expect(remoteOnly?.data.compareKind).toBe('physical_missing');
+    expect(remoteOnly?.data.compareKind).toBe('delete_intent');
     expect(
       remoteOnly?.data.columns.every((column) => column.displayStatus === 'deleted_intent'),
     ).toBe(true);

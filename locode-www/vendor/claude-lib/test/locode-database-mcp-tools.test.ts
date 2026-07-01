@@ -4,6 +4,7 @@ import {
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+  LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   createLocodeDatabaseMcpTools,
 } from '../packages/locode-bridge/src/locodeDatabaseMcpTools.js';
@@ -27,6 +28,7 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SYNC_METADATA_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME);
+    expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
   });
@@ -302,6 +304,126 @@ describe('locode database MCP metadata sync tool', () => {
   });
 });
 
+describe('locode database MCP metadata relation tool', () => {
+  it('saves metadata relations through the host command and refreshes DB context', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async () => ({
+        relation: {
+          relationId: 'metadata-relation-users-orders',
+          relationName: 'users_orders',
+          parentTableName: 'users',
+          childTableName: 'orders',
+          relationDetail: { id: 'user_id' },
+        },
+      }));
+      const refreshWorkspace = vi.fn(async () => ({
+        fileId: '__db_resource__svc__context',
+      }));
+      const tool = getDatabaseTool(
+        { executeCommand, refreshWorkspace },
+        LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
+      );
+
+      const { result } = await runTool(
+        tool,
+        {
+          fileId: 'db-file-1',
+          relationName: 'users_orders',
+          relationComment: '用户订单',
+          parentTableName: 'users',
+          childTableName: 'orders',
+          referenceColumns: [{ parentColumn: 'id', childColumn: 'user_id' }],
+        },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.saveMetadataRelation', {
+        fileId: 'db-file-1',
+        relationName: 'users_orders',
+        relationComment: '用户订单',
+        parentTableName: 'users',
+        childTableName: 'orders',
+        relationDetail: { id: 'user_id' },
+      });
+      expect(refreshWorkspace).toHaveBeenCalledWith({
+        fileId: 'db-file-1',
+        tableNames: ['users', 'orders'],
+        operation: 'save_metadata_relation',
+        result: expect.any(Object),
+      });
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toContain('Saved metadata relation users_orders.');
+      expect(result.content).toContain('Re-read database-er-ai-context');
+      expect(result.data).toMatchObject({
+        fileId: 'db-file-1',
+        relationId: 'metadata-relation-users-orders',
+        relationName: 'users_orders',
+        parentTableName: 'users',
+        childTableName: 'orders',
+        refreshedFileId: '__db_resource__svc__context',
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('does not save metadata relation when permission is denied', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn();
+      const tool = getDatabaseTool({ executeCommand }, LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME);
+
+      const { result } = await runTool(
+        tool,
+        {
+          fileId: 'db-file-1',
+          relationName: 'users_orders',
+          parentTableName: 'users',
+          childTableName: 'orders',
+          referenceColumns: [{ parentColumn: 'id', childColumn: 'user_id' }],
+        },
+        createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission({ behavior: 'deny', message: 'no relation' }),
+        }),
+      );
+
+      expect(executeCommand).not.toHaveBeenCalled();
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('no relation');
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('rejects missing relation field mappings before requesting permission', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn();
+      const tool = getDatabaseTool({ executeCommand }, LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME);
+
+      const { result } = await runTool(
+        tool,
+        {
+          fileId: 'db-file-1',
+          relationName: 'users_orders',
+          parentTableName: 'users',
+          childTableName: 'orders',
+          referenceColumns: [],
+        },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+
+      expect(executeCommand).not.toHaveBeenCalled();
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('referenceColumns');
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+});
+
 describe('locode database MCP draft table tools', () => {
   it('creates a draft table through the host command and refreshes the DB context', async () => {
     const workspace = await createTempWorkspace();
@@ -330,6 +452,7 @@ describe('locode database MCP draft table tools', () => {
               columnName: 'id',
               fieldLabelName: 'ID',
               fieldType: 'long',
+              maxLength: 18,
               primaryKey: true,
               mandatory: true,
               index: 1,
@@ -345,11 +468,29 @@ describe('locode database MCP draft table tools', () => {
         tableLabelName: '用户表',
         columns: [
           {
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            label: 'ID',
+            length: 18,
+            isPrimaryKey: true,
+            notNull: true,
+            index: 1,
+          },
+        ],
+      });
+      expect(executeCommand).not.toHaveBeenCalledWith('locode.database.createDraftTable', {
+        fileId: 'db-file-1',
+        tableName: 'users',
+        tableLabelName: '用户表',
+        columns: [
+          {
             columnName: 'id',
             fieldLabelName: 'ID',
             fieldType: 'long',
             primaryKey: true,
             mandatory: true,
+            maxLength: 18,
             index: 1,
           },
         ],
@@ -411,7 +552,18 @@ describe('locode database MCP draft table tools', () => {
       expect(executeCommand).toHaveBeenCalledWith('locode.database.saveDraftTableColumns', {
         fileId: 'db-file-1',
         tableName: 'users',
-        columns,
+        columns: [
+          {
+            name: 'user_code',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户编码',
+            length: 32,
+            isPrimaryKey: true,
+            notNull: true,
+            index: 1,
+          },
+        ],
       });
       expect(refreshWorkspace).toHaveBeenCalledWith({
         fileId: 'db-file-1',

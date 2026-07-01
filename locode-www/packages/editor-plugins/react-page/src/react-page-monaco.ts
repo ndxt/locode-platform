@@ -92,6 +92,29 @@ declare module 'lucide-react' {
   const icons: Record<string, any>;
   export default icons;
 }
+
+declare module 'dayjs' {
+  const dayjs: any;
+  export default dayjs;
+}
+
+declare module 'echarts' {
+  export const init: any;
+  export const graphic: any;
+  export const use: any;
+  const echarts: Record<string, any>;
+  export default echarts;
+}
+
+declare type ReactPageLocode = {
+  pageId?: string;
+  appId?: string;
+  config?: Record<string, unknown> & {
+    baiduMapAk?: string;
+  };
+  externals?: Record<string, unknown>;
+  loadExternal?: (specifier: 'baidu-map-gl' | string) => Promise<unknown>;
+};
 `;
 
 let reactPageMonacoReady = false;

@@ -1,6 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DatabaseBrandIcon } from './DatabaseBrandIcon';
 import { DatabaseResourceCreateModal } from './DatabaseResourceCreateModal';
 
 beforeAll(() => {
@@ -19,14 +20,40 @@ beforeAll(() => {
   });
 });
 
-async function selectDatabaseType(label: string) {
+afterEach(() => {
+  cleanup();
+});
+
+function getDatabaseTypeSelector() {
   const selector = document.body.querySelector('.ant-select-selector');
   if (!selector) {
     throw new Error('Database type selector not found');
   }
 
+  return selector;
+}
+
+async function openDatabaseTypeDropdown() {
+  const selector = getDatabaseTypeSelector();
   fireEvent.mouseDown(selector);
+  await screen.findByText('PostgreSQL');
+
+  return selector;
+}
+
+async function selectDatabaseType(label: string) {
+  await openDatabaseTypeDropdown();
   fireEvent.click(await screen.findByText(label));
+}
+
+function getDatabaseTypeOption(label: string) {
+  const textNode = screen.getByText(label);
+  const optionLabel = textNode.closest('.database-resource-create-modal__type-option');
+  if (!optionLabel) {
+    throw new Error(`Database type option not found: ${label}`);
+  }
+
+  return optionLabel;
 }
 
 describe('DatabaseResourceCreateModal', () => {
@@ -56,6 +83,52 @@ describe('DatabaseResourceCreateModal', () => {
     expect(screen.getByDisplayValue('useSSL')).toBeInTheDocument();
     expect(screen.getByDisplayValue('useUnicode')).toBeInTheDocument();
     expect(screen.getByDisplayValue('serverTimezone')).toBeInTheDocument();
+  });
+
+  it('shows database logos in type options and selected value', async () => {
+    render(
+      <DatabaseResourceCreateModal
+        open
+        onCancel={() => {}}
+        onTestConnection={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
+      />,
+    );
+
+    const selector = await openDatabaseTypeDropdown();
+
+    expect(selector.querySelector('.database-resource-create-modal__type-logo')).not.toBeNull();
+    expect(
+      document.body.querySelectorAll(
+        '.ant-select-dropdown .database-resource-create-modal__type-logo',
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
+    for (const label of ['达梦 DM', '人大金仓 Kingbase', 'ClickHouse']) {
+      expect(
+        getDatabaseTypeOption(label).querySelector('img.database-sidebar__database-glyph'),
+      ).not.toBeNull();
+    }
+
+    fireEvent.click(await screen.findByText('Oracle'));
+
+    await waitFor(() => {
+      expect(within(selector as HTMLElement).getByText('Oracle')).toBeInTheDocument();
+      expect(selector.querySelector('.database-resource-create-modal__type-logo')).not.toBeNull();
+    });
+  });
+
+  it('uses brand image assets for database types that previously fell back to generic glyphs', () => {
+    render(
+      <>
+        {(['dm', 'kingbase', 'db2', 'access', 'gbase', 'shentong'] as const).map((dbtype) => (
+          <DatabaseBrandIcon key={dbtype} dbtype={dbtype} />
+        ))}
+      </>,
+    );
+
+    expect(document.body.querySelectorAll('img.database-sidebar__database-glyph')).toHaveLength(6);
+    expect(document.body.querySelector('svg.database-sidebar__database-glyph')).toBeNull();
   });
 
   it('renders type-specific structured fields and keeps unsupported types in jdbc-only mode', async () => {

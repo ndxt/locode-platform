@@ -132,6 +132,19 @@ function createFlowNode(): FSNodeMetadata {
   };
 }
 
+function createReactPageNode(): FSNodeMetadata {
+  return {
+    id: 'react-page-1',
+    name: 'React Page 1',
+    type: 'file',
+    fileType: 'react-page',
+    parentId: null,
+    path: '/React Page 1.page.tsx',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
 function createDbNode(): FSNodeMetadata {
   return {
     id: 'db-1',
@@ -505,7 +518,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     });
   });
 
-  it('hydrates missing local folders and page/api files from the shared file tree manifest', async () => {
+  it('hydrates missing local folders and page/api/react-page files from the shared file tree manifest', async () => {
     const { vfs, nodes } = createStatefulBaseVfs();
     const fileTree = {
       version: 1,
@@ -542,16 +555,39 @@ describe('LocodeSyncedVfsAdapter', () => {
           createdAt: 1,
           updatedAt: 1,
         },
+        {
+          id: 'local-react-page-1',
+          type: 'file',
+          fileType: 'react-page',
+          name: '报销代码页',
+          parentId: 'dir-attendance',
+          remoteId: 'remote-react-page-1',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
       ],
       tombstones: [],
     };
+    const reactPageSource = 'export default function Page() { return <main>报销单</main>; }';
     const request = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
       void options;
       if (path === FILE_TREE_TABLE_DESIGN_PATH) {
         return { locodeIde: { fileTree } };
       }
       if (path === '/page/info/draft/module/app-1_files') {
-        return { objList: [{ pageId: 'remote-page-1', pageName: '请假申请' }] };
+        return {
+          objList: [
+            { pageId: 'remote-page-1', pageName: '请假申请' },
+            {
+              pageId: 'remote-react-page-1',
+              pageName: '报销代码页',
+              pageDefinition: {
+                config: { type: 'react-page', version: 1, source: reactPageSource },
+              },
+            },
+          ],
+        };
       }
       if (path === '/dde/info/draft/module/app-1_files') {
         return { objList: [{ optApiId: 'remote-api-1', optName: '请假查询' }] };
@@ -564,6 +600,16 @@ describe('LocodeSyncedVfsAdapter', () => {
           pageId: 'remote-page-1',
           pageName: '请假申请',
           pageDefinition: createPageSchema('请假申请'),
+        };
+      }
+      if (path === '/page/info/draft/remote-react-page-1') {
+        return {
+          pageId: 'remote-react-page-1',
+          pageName: '报销代码页',
+          pageDefinition: {
+            body: { id: 'root', component: 'Container', children: [] },
+            config: { type: 'react-page', version: 1, source: reactPageSource },
+          },
         };
       }
       if (path === '/dde/info/draft/remote-api-1') {
@@ -601,6 +647,14 @@ describe('LocodeSyncedVfsAdapter', () => {
       'api',
       expect.objectContaining({ type: 'api-gateway' }),
       { id: 'local-api-1' },
+    );
+    expect(vfs.createFile).toHaveBeenCalledWith(
+      'app-1',
+      'dir-attendance',
+      '报销代码页',
+      'react-page',
+      reactPageSource,
+      { id: 'local-react-page-1' },
     );
     expect(nodes.has('dir-attendance')).toBe(true);
     expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(
@@ -3276,6 +3330,72 @@ describe('LocodeSyncedVfsAdapter', () => {
       expect.objectContaining({
         fileId: 'api-json-id',
         remoteId: 'api-json-id',
+      }),
+    );
+  });
+
+  it('passes a requested react-page id to local VFS and remote page draft config sync', async () => {
+    const node = {
+      ...createReactPageNode(),
+      id: 'react-page-json-id',
+      name: '报销代码页',
+      path: '/报销代码页.page.tsx',
+    };
+    const baseVfs = createBaseVfs(node);
+    const client = {
+      request: vi.fn(async (path: string) => {
+        void path;
+        return { pageId: 'react-page-json-id' };
+      }),
+    };
+    const source = 'export default function Page() { return <main>报销单</main>; }';
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.createFile('app-1', null, '报销代码页', 'react-page', source, {
+      id: 'react-page-json-id',
+    });
+
+    expect(baseVfs.createFile).toHaveBeenCalledWith(
+      'app-1',
+      null,
+      '报销代码页',
+      'react-page',
+      source,
+      { id: 'react-page-json-id' },
+    );
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({
+          pageId: 'react-page-json-id',
+          pageName: '报销代码页',
+          pageDefinition: expect.objectContaining({
+            config: {
+              type: 'react-page',
+              version: 1,
+              source,
+            },
+          }),
+        }),
+      }),
+    );
+    expect(client.request.mock.calls.some(([path]) => String(path).includes('/publish/'))).toBe(
+      false,
+    );
+    expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: 'react-page-json-id',
+        fileType: 'react-page',
+        remoteId: 'react-page-json-id',
+        lastSyncedDigest: createDraftDigest(node, source),
+        lastPublishedDigest: createDraftDigest(node, source),
       }),
     );
   });

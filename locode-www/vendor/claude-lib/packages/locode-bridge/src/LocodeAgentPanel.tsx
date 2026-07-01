@@ -624,6 +624,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
                 : undefined,
             apiPrefix: resolveBrowserLocodeApiPrefix(),
             authToken: readLocodeAccessToken(),
+            fetchImpl:
+              typeof window !== 'undefined' && typeof window.fetch === 'function'
+                ? window.fetch.bind(window)
+                : undefined,
             credentials: 'include',
           })
         : undefined,

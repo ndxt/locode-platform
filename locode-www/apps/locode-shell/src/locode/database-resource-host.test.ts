@@ -5,12 +5,14 @@ import {
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
+  type ColumnDef,
   type DatabaseSchemaBundle,
   type PhysicalDatabaseSnapshot,
 } from '@shenbi/editor-plugin-database-er';
-import type {
-  LocodeDatabaseModuleTableDesignSnapshot,
-  LocodeDatabaseResourceApi,
+import {
+  createLocodeDatabaseModuleTableDesignContent,
+  type LocodeDatabaseModuleTableDesignSnapshot,
+  type LocodeDatabaseResourceApi,
 } from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
@@ -26,6 +28,7 @@ import {
   publishLocodeDatabaseDraftTable,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
+  saveLocodeDatabaseMetadataRelation,
   syncLocodeDatabaseSingleTableMetadata,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
@@ -124,6 +127,16 @@ function getAiTableContext(
     : undefined;
 }
 
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((innerResolve, innerReject) => {
+    resolve = innerResolve;
+    reject = innerReject;
+  });
+  return { promise, resolve, reject };
+}
+
 function createPhysicalSnapshot(
   resource: { serviceId: string; serviceName: string },
   tables: PhysicalDatabaseSnapshot['tables'] = [],
@@ -141,6 +154,7 @@ function createSchemaBundle(
   options?: {
     draftTables?: DatabaseSchemaBundle['draft']['tables'];
     metadataTables?: DatabaseSchemaBundle['metadata']['tables'];
+    metadataRelations?: DatabaseSchemaBundle['metadata']['relations'];
     physicalTables?: PhysicalDatabaseSnapshot['tables'];
   },
 ): DatabaseSchemaBundle {
@@ -170,6 +184,7 @@ function createSchemaBundle(
         databaseType: 'postgresql',
       }),
       tables: metadataTables,
+      ...(options?.metadataRelations ? { relations: options.metadataRelations } : {}),
     },
     physical: createPhysicalSnapshot(resource, physicalTables),
     physicalDrift: {
@@ -244,6 +259,10 @@ function createModuleTableDesignSnapshot(
       source: string;
       target: string;
       relationType?: '1:1' | '1:N' | 'N:1' | 'N:N';
+      metadataRelationId?: string;
+      relationName?: string;
+      relationComment?: string;
+      relationDetail?: Record<string, string>;
     }>;
     metadataGroups?: Array<{ id: string; name: string; order: number }>;
   },
@@ -278,6 +297,10 @@ function createUnifiedModuleTableDesignSnapshot(
       source: string;
       target: string;
       relationType?: '1:1' | '1:N' | 'N:1' | 'N:N';
+      metadataRelationId?: string;
+      relationName?: string;
+      relationComment?: string;
+      relationDetail?: Record<string, string>;
     }>;
     groups?: Array<{ id: string; name: string; order: number }>;
   },
@@ -712,6 +735,129 @@ describe('database resource host helpers', () => {
     expect(filesystem.files.size).toBe(2);
   });
 
+  it('deduplicates concurrent resource draft opens and preserves each openTab request', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const openTab = vi.fn(async () => undefined);
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-dedupe-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+      openTab,
+    };
+    const resource = {
+      serviceId: 'svc-module-dedupe-1',
+      serviceName: '并发打开库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [],
+        },
+      ],
+    });
+    const tableDesignDeferred = createDeferred<LocodeDatabaseModuleTableDesignSnapshot>();
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () => tableDesignDeferred.promise),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const openWithTab = openLocodeDatabaseResourceDraft(context, api, { resource });
+    const openWithoutTab = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    await vi.waitFor(() => {
+      expect(api.readResourceTableDesign).toHaveBeenCalledTimes(1);
+    });
+
+    tableDesignDeferred.resolve(createModuleTableDesignSnapshot(resource, schemaBundle));
+    const [firstOpen, secondOpen] = await Promise.all([openWithTab, openWithoutTab]);
+
+    expect(firstOpen?.fileId).toBe(secondOpen?.fileId);
+    expect(firstOpen?.schemaBundleSource).toBe('module');
+    expect(secondOpen?.schemaBundleSource).toBe('module');
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
+    expect(openTab).toHaveBeenCalledTimes(1);
+    expect(openTab).toHaveBeenCalledWith(firstOpen!.fileId);
+  });
+
+  it('deduplicates concurrent module misses so scan and tableDesign write run once', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-dedupe-miss-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-dedupe-miss-1',
+      serviceName: '并发初始化库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 160, y: 240 },
+          columns: [],
+        },
+      ],
+    });
+    const tableDesignDeferred = createDeferred<
+      LocodeDatabaseModuleTableDesignSnapshot | undefined
+    >();
+    const scanDeferred = createDeferred<DatabaseSchemaBundle>();
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () => tableDesignDeferred.promise),
+      scanSchemaBundle: vi.fn(async () => scanDeferred.promise),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const firstOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const secondOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    await vi.waitFor(() => {
+      expect(api.readResourceTableDesign).toHaveBeenCalledTimes(1);
+    });
+
+    tableDesignDeferred.resolve(undefined);
+    await vi.waitFor(() => {
+      expect(api.scanSchemaBundle).toHaveBeenCalledTimes(1);
+    });
+
+    scanDeferred.resolve(schemaBundle);
+    const [firstOpen, secondOpen] = await Promise.all([firstOpenPromise, secondOpenPromise]);
+
+    expect(firstOpen?.fileId).toBe(secondOpen?.fileId);
+    expect(firstOpen?.schemaBundleSource).toBe('module');
+    expect(secondOpen?.schemaBundleSource).toBe('module');
+    expect(api.writeResourceTableDesign).toHaveBeenCalledTimes(1);
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'app-module-dedupe-miss-1',
+        resource,
+      }),
+    );
+  });
+
   it('opens unified module tableDesign with remote draft source and table keys', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -824,6 +970,101 @@ describe('database resource host helpers', () => {
     });
   });
 
+  it('backfills metadata relations into module tableDesign when opening a stale resource snapshot', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-relation-backfill-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-relation-backfill-1',
+      serviceName: '关系回填库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-warehouse',
+          tableName: 'oil_warehouse',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'id', type: 'BIGINT', isPrimaryKey: true }],
+        },
+        {
+          id: 'metadata-shelf',
+          tableName: 'oil_shelf',
+          position: { x: 360, y: 120 },
+          columns: [{ name: 'warehouse_id', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createUnifiedModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      listMetadataRelations: vi.fn(async ({ tableId }) =>
+        tableId === 'metadata-warehouse'
+          ? [
+              {
+                relationId: 'relation-warehouse-shelf',
+                relationName: 'fk_shelf_warehouse',
+                relationComment: '货架所属仓库',
+                parentTableId: 'metadata-warehouse',
+                childTableId: 'metadata-shelf',
+                relationDetail: { id: 'warehouse_id' },
+              },
+            ]
+          : [],
+      ),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    expect(opened?.document.edges).toEqual([
+      expect.objectContaining({
+        id: 'relation-warehouse-shelf',
+        source: 'table:OIL_WAREHOUSE',
+        target: 'table:OIL_SHELF',
+        data: expect.objectContaining({
+          metadataRelationId: 'relation-warehouse-shelf',
+          relationName: 'fk_shelf_warehouse',
+          relationDetail: { id: 'warehouse_id' },
+        }),
+      }),
+    ]);
+    expect(opened?.schemaBundle?.metadata.relations).toEqual([
+      expect.objectContaining({
+        relationId: 'relation-warehouse-shelf',
+        parentTableId: 'metadata-warehouse',
+        parentTableName: 'oil_warehouse',
+        childTableId: 'metadata-shelf',
+        childTableName: 'oil_shelf',
+        relationDetail: { id: 'warehouse_id' },
+      }),
+    ]);
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'app-module-relation-backfill-1',
+        resource,
+        document: expect.objectContaining({
+          edges: [
+            expect.objectContaining({
+              id: 'relation-warehouse-shelf',
+              source: 'table:OIL_WAREHOUSE',
+              target: 'table:OIL_SHELF',
+            }),
+          ],
+        }),
+      }),
+    );
+  });
+
   it('restores groups and relations from unified module tableDesign', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -928,6 +1169,386 @@ describe('database resource host helpers', () => {
     expect(tableContext).not.toHaveProperty('sources');
     expect(tableContext).not.toHaveProperty('position');
     expect(tableContext).not.toHaveProperty('groupId');
+  });
+
+  it('creates metadata relations for metadata-backed tables and refreshes tableDesign context', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-save-relation-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-save-relation-1',
+      serviceName: '关系测试库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'id', type: 'BIGINT', isPrimaryKey: true }],
+        },
+        {
+          id: 'metadata-orders',
+          tableName: 'orders',
+          position: { x: 360, y: 120 },
+          columns: [{ name: 'user_id', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      listMetadataRelations: vi.fn(async () => []),
+      createMetadataRelation: vi.fn(async (input) => ({
+        ...input,
+        relationId: 'metadata-relation-users-orders',
+        parentTableName: 'users',
+        childTableName: 'orders',
+      })),
+    });
+
+    const result = await saveLocodeDatabaseMetadataRelation(context, api, {
+      resource,
+      relationName: 'users_orders',
+      relationComment: '用户订单',
+      parentTableName: 'users',
+      childTableName: 'orders',
+      referenceColumns: [{ parentColumn: 'id', childColumn: 'user_id' }],
+    });
+
+    expect(api.listMetadataRelations).toHaveBeenCalledWith({ tableId: 'metadata-users' });
+    expect(api.createMetadataRelation).toHaveBeenCalledWith({
+      parentTableId: 'metadata-users',
+      childTableId: 'metadata-orders',
+      relationName: 'users_orders',
+      relationComment: '用户订单',
+      relationDetail: { id: 'user_id' },
+    });
+    expect(result.relation).toEqual(
+      expect.objectContaining({
+        relationId: 'metadata-relation-users-orders',
+        relationName: 'users_orders',
+        relationDetail: { id: 'user_id' },
+      }),
+    );
+
+    const writeInput = vi.mocked(api.writeResourceTableDesign!).mock.calls[0]?.[0];
+    expect(writeInput).toBeDefined();
+    const persistedDocument = writeInput?.document;
+    expect(persistedDocument).toBeDefined();
+    expect(persistedDocument!.edges).toEqual([
+      expect.objectContaining({
+        id: 'metadata-relation-users-orders',
+        source: 'table:USERS',
+        target: 'table:ORDERS',
+        data: expect.objectContaining({
+          relationType: '1:N',
+          metadataRelationId: 'metadata-relation-users-orders',
+          relationName: 'users_orders',
+          relationComment: '用户订单',
+          relationDetail: { id: 'user_id' },
+        }),
+      }),
+    ]);
+    expect(writeInput?.schemaBundle.metadata.relations).toEqual([
+      expect.objectContaining({
+        relationId: 'metadata-relation-users-orders',
+        parentTableId: 'metadata-users',
+        parentTableName: 'users',
+        childTableId: 'metadata-orders',
+        childTableName: 'orders',
+        relationDetail: { id: 'user_id' },
+      }),
+    ]);
+    const aiContext = Array.from(filesystem.files.values()).find(
+      (file) => file.content.type === 'database-er-ai-context',
+    )?.content;
+    expect(aiContext).toEqual(
+      expect.objectContaining({
+        relations: [
+          expect.objectContaining({
+            relationId: 'metadata-relation-users-orders',
+            relationName: 'users_orders',
+            parentTableName: 'users',
+            childTableName: 'orders',
+            relationDetail: { id: 'user_id' },
+          }),
+        ],
+      }),
+    );
+    expect(aiContext).not.toHaveProperty('graph');
+  });
+
+  it('deduplicates equivalent referenceColumns and relationDetail when saving metadata relations', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-relation-dedup-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-relation-dedup-1',
+      serviceName: '关系去重库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'id', type: 'BIGINT', isPrimaryKey: true }],
+        },
+        {
+          id: 'metadata-orders',
+          tableName: 'orders',
+          position: { x: 360, y: 120 },
+          columns: [{ name: 'user_id', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      listMetadataRelations: vi.fn(async () => []),
+      createMetadataRelation: vi.fn(async (input) => ({
+        ...input,
+        relationId: 'metadata-relation-users-orders',
+        parentTableName: 'users',
+        childTableName: 'orders',
+      })),
+    });
+
+    await saveLocodeDatabaseMetadataRelation(context, api, {
+      resource,
+      relationName: 'users_orders',
+      parentTableName: 'users',
+      childTableName: 'orders',
+      referenceColumns: [{ parentColumn: 'id', childColumn: 'user_id' }],
+      relationDetail: { id: 'user_id' },
+    });
+
+    expect(api.createMetadataRelation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        relationDetail: { id: 'user_id' },
+      }),
+    );
+  });
+
+  it('rejects conflicting metadata relation field mappings', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-relation-conflict-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-relation-conflict-1',
+      serviceName: '关系冲突库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'id', type: 'BIGINT' },
+            { name: 'created_by', type: 'BIGINT' },
+          ],
+        },
+        {
+          id: 'metadata-orders',
+          tableName: 'orders',
+          position: { x: 360, y: 120 },
+          columns: [
+            { name: 'user_id', type: 'BIGINT' },
+            { name: 'buyer_id', type: 'BIGINT' },
+          ],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      listMetadataRelations: vi.fn(async () => []),
+      createMetadataRelation: vi.fn(async () => {
+        throw new Error('should reject before backend save');
+      }),
+    });
+
+    await expect(
+      saveLocodeDatabaseMetadataRelation(context, api, {
+        resource,
+        relationName: 'users_orders',
+        parentTableName: 'users',
+        childTableName: 'orders',
+        referenceColumns: [{ parentColumn: 'id', childColumn: 'user_id' }],
+        relationDetail: { id: 'buyer_id' },
+      }),
+    ).rejects.toThrow('父表字段重复：id');
+
+    await expect(
+      saveLocodeDatabaseMetadataRelation(context, api, {
+        resource,
+        relationName: 'users_orders',
+        parentTableName: 'users',
+        childTableName: 'orders',
+        referenceColumns: [
+          { parentColumn: 'id', childColumn: 'user_id' },
+          { parentColumn: 'created_by', childColumn: 'user_id' },
+        ],
+      }),
+    ).rejects.toThrow('子表字段重复：user_id');
+    expect(api.createMetadataRelation).not.toHaveBeenCalled();
+  });
+
+  it('updates an existing metadata relation when relationId or same child relation exists', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-update-relation-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-update-relation-1',
+      serviceName: '关系更新库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'id', type: 'BIGINT' }],
+        },
+        {
+          id: 'metadata-orders',
+          tableName: 'orders',
+          position: { x: 360, y: 120 },
+          columns: [{ name: 'user_id', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      listMetadataRelations: vi.fn(async () => [
+        {
+          relationId: 'existing-relation',
+          relationName: 'users_orders',
+          parentTableId: 'metadata-users',
+          parentTableName: 'users',
+          childTableId: 'metadata-orders',
+          childTableName: 'orders',
+          relationDetail: { id: 'old_user_id' },
+        },
+      ]),
+      createMetadataRelation: vi.fn(async () => {
+        throw new Error('should update existing relation');
+      }),
+      updateMetadataRelation: vi.fn(async (input) => ({
+        ...input,
+        relationId: 'existing-relation',
+        parentTableName: 'users',
+        childTableName: 'orders',
+      })),
+    });
+
+    await saveLocodeDatabaseMetadataRelation(context, api, {
+      resource,
+      relationName: 'users_orders',
+      parentTableName: 'users',
+      childTableName: 'orders',
+      referenceColumns: [{ parentColumn: 'id', childColumn: 'user_id' }],
+    });
+
+    expect(api.createMetadataRelation).not.toHaveBeenCalled();
+    expect(api.updateMetadataRelation).toHaveBeenCalledWith({
+      relationId: 'existing-relation',
+      parentTableId: 'metadata-users',
+      childTableId: 'metadata-orders',
+      relationName: 'users_orders',
+      relationDetail: { id: 'user_id' },
+    });
+  });
+
+  it('rejects relation saves when either table is not metadata-backed', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-reject-relation-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-reject-relation-1',
+      serviceName: '关系拒绝库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'id', type: 'BIGINT' }],
+        },
+      ],
+      draftTables: [
+        {
+          id: 'draft-orders',
+          tableName: 'orders',
+          position: { x: 360, y: 120 },
+          columns: [{ name: 'user_id', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      listMetadataRelations: vi.fn(async () => []),
+      createMetadataRelation: vi.fn(async () => {
+        throw new Error('should reject before backend save');
+      }),
+    });
+
+    await expect(
+      saveLocodeDatabaseMetadataRelation(context, api, {
+        resource,
+        relationName: 'users_orders',
+        parentTableName: 'users',
+        childTableName: 'orders',
+        referenceColumns: [{ parentColumn: 'id', childColumn: 'user_id' }],
+      }),
+    ).rejects.toThrow('请先发布或同步到元数据');
+    expect(api.createMetadataRelation).not.toHaveBeenCalled();
+    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
   });
 
   it('runs a full scan and writes module tableDesign when the module has no value', async () => {
@@ -1562,6 +2183,124 @@ describe('database resource host helpers', () => {
     expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('nodes');
   });
 
+  it('lets explicit save positions override document layout before writing tableDesign', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-save-position-override-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-save-position-override-1',
+      serviceName: '保存位置覆盖',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 160, y: 240 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+        {
+          id: 'physical-inventory',
+          tableName: 'INVENTORY',
+          position: { x: 260, y: 340 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle: vi.fn(async () => schemaBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    vi.mocked(api.writeResourceTableDesign!).mockClear();
+    const movedDocument = {
+      ...opened!.document,
+      nodes: opened!.document.nodes.map((node) => ({
+        ...node,
+        position:
+          node.data.tableName === 'USERS'
+            ? { x: 360, y: 480 }
+            : node.data.tableName === 'INVENTORY'
+              ? { x: 500, y: 600 }
+              : node.position,
+      })),
+    };
+
+    await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: opened!.fileId,
+      document: movedDocument,
+      positions: [
+        {
+          tableName: 'USERS',
+          source: 'metadata',
+          position: { x: 300, y: 400 },
+        },
+        {
+          tableName: 'INVENTORY',
+          source: 'physical',
+          position: { x: 700, y: 800 },
+        },
+      ],
+    });
+
+    const writeInput = vi.mocked(api.writeResourceTableDesign!).mock.calls[0]?.[0];
+    expect(writeInput).toBeDefined();
+    expect(writeInput?.document).toBeDefined();
+    const writtenDocument = writeInput!.document!;
+    expect(writeInput!.schemaBundle.metadata.tables).toEqual([
+      expect.objectContaining({ tableName: 'USERS', position: { x: 300, y: 400 } }),
+    ]);
+    expect(writeInput!.schemaBundle.physical.tables).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tableName: 'INVENTORY', position: { x: 700, y: 800 } }),
+      ]),
+    );
+    expect(writtenDocument.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          data: expect.objectContaining({ tableName: 'USERS' }),
+          position: { x: 300, y: 400 },
+        }),
+        expect.objectContaining({
+          data: expect.objectContaining({ tableName: 'INVENTORY' }),
+          position: { x: 700, y: 800 },
+        }),
+      ]),
+    );
+
+    const tableDesignContent = createLocodeDatabaseModuleTableDesignContent(
+      resource,
+      writeInput!.schemaBundle,
+      writtenDocument,
+    ) as { graph: { tables: Array<{ tableName: string; position: { x: number; y: number } }> } };
+    expect(tableDesignContent.graph.tables).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tableName: 'USERS', position: { x: 300, y: 400 } }),
+        expect.objectContaining({ tableName: 'INVENTORY', position: { x: 700, y: 800 } }),
+      ]),
+    );
+  });
+
   it('syncs metadata tables through the resolved draft binding', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -1835,16 +2574,16 @@ describe('database resource host helpers', () => {
       position: { x: 500, y: 600 },
       columns: [
         {
-          name: 'id',
-          type: 'long',
+          columnName: 'id',
           fieldType: 'long',
-          label: 'ID',
-          comment: 'ID',
-          isPrimaryKey: true,
-          notNull: true,
-          autoIncrement: false,
+          fieldLabelName: 'ID',
+          columnComment: 'ID',
+          maxLength: 18,
+          primaryKey: true,
+          mandatory: true,
+          isAutoIncrement: false,
         },
-      ],
+      ] as unknown as ColumnDef[],
     });
 
     expect(createDraftTable).toHaveBeenCalledWith({
@@ -1853,7 +2592,18 @@ describe('database resource host helpers', () => {
       tableLabelName: '订单表',
       tableComment: '订单草稿',
       position: { x: 500, y: 600 },
-      columns: [expect.objectContaining({ name: 'id', fieldType: 'long' })],
+      columns: [
+        expect.objectContaining({
+          name: 'id',
+          type: 'long',
+          fieldType: 'long',
+          label: 'ID',
+          length: 18,
+          isPrimaryKey: true,
+          notNull: true,
+          autoIncrement: false,
+        }),
+      ],
     });
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(result?.draft.tables).toEqual([
@@ -1863,7 +2613,16 @@ describe('database resource host helpers', () => {
         tableLabelName: '订单表',
         position: { x: 500, y: 600 },
         publishStatus: 'N',
-        columns: [expect.objectContaining({ name: 'id', isPrimaryKey: true, notNull: true })],
+        columns: [
+          expect.objectContaining({
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            length: 18,
+            isPrimaryKey: true,
+            notNull: true,
+          }),
+        ],
       }),
     ]);
     expect(result?.metadata.tables).toEqual([
@@ -1952,21 +2711,17 @@ describe('database resource host helpers', () => {
         },
       ],
     });
-    const savedUsersDraft = {
-      id: 'draft-users',
-      tableName: 'users',
-      tableLabelName: '用户表',
-      position: { x: 80, y: 120 },
-      columns: [
-        { name: 'id', type: 'long', fieldType: 'long', label: 'ID' },
-        { name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名', length: 100 },
-      ],
-      publishStatus: 'W' as const,
-    };
     const api = createApi({
       scanSchemaBundle: vi.fn(async () => initialBundle),
       writeResourceTableDesign: vi.fn(async () => undefined),
-      saveDraftTableColumns: vi.fn(async () => savedUsersDraft),
+      saveDraftTableColumns: vi.fn(async (input) => ({
+        id: input.tableId,
+        tableName: 'users',
+        tableLabelName: '用户表',
+        position: { x: 80, y: 120 },
+        columns: input.columns,
+        publishStatus: 'W' as const,
+      })),
       readSingleTableSchema: vi.fn(async () => {
         throw new Error('save draft columns should not read single table schema');
       }),
@@ -1987,16 +2742,41 @@ describe('database resource host helpers', () => {
       fileId: opened!.fileId,
       tableName: 'users',
       columns: [
-        { name: 'id', type: 'long', fieldType: 'long', label: 'ID' },
-        { name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名', length: 100 },
-      ],
+        {
+          columnName: 'id',
+          fieldType: 'long',
+          fieldLabelName: 'ID',
+          primaryKey: true,
+          mandatory: true,
+        },
+        {
+          columnName: 'user_name',
+          fieldType: 'string',
+          fieldLabelName: '用户姓名',
+          maxLength: 100,
+          mandatory: true,
+        },
+      ] as unknown as ColumnDef[],
     });
 
     expect(api.saveDraftTableColumns).toHaveBeenCalledWith({
       tableId: 'draft-users',
       columns: [
-        expect.objectContaining({ name: 'id', fieldType: 'long' }),
-        expect.objectContaining({ name: 'user_name', fieldType: 'string' }),
+        expect.objectContaining({
+          name: 'id',
+          type: 'long',
+          fieldType: 'long',
+          isPrimaryKey: true,
+          notNull: true,
+        }),
+        expect.objectContaining({
+          name: 'user_name',
+          type: 'string',
+          fieldType: 'string',
+          label: '用户姓名',
+          length: 100,
+          notNull: true,
+        }),
       ],
     });
     expect(api.readSingleTableSchema).not.toHaveBeenCalled();
@@ -2005,7 +2785,10 @@ describe('database resource host helpers', () => {
       expect.objectContaining({
         id: 'draft-users',
         tableName: 'users',
-        columns: [expect.any(Object), expect.objectContaining({ name: 'user_name', length: 100 })],
+        columns: [
+          expect.objectContaining({ name: 'id', isPrimaryKey: true, notNull: true }),
+          expect.objectContaining({ name: 'user_name', length: 100, notNull: true }),
+        ],
       }),
       expect.objectContaining({ id: 'draft-orders', tableName: 'orders' }),
     ]);

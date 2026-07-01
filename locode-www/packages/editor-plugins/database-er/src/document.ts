@@ -268,6 +268,37 @@ function asRelationEdges(value: unknown): RelationEdge[] {
       VALID_RELATION_TYPES.has(item.data.relationType as RelationType)
         ? (item.data.relationType as RelationType)
         : undefined;
+    const relationDetail =
+      isRecord(item.data) && isRecord(item.data.relationDetail)
+        ? Object.fromEntries(
+            Object.entries(item.data.relationDetail).filter(
+              (entry): entry is [string, string] =>
+                typeof entry[0] === 'string' &&
+                entry[0].trim().length > 0 &&
+                typeof entry[1] === 'string' &&
+                entry[1].trim().length > 0,
+            ),
+          )
+        : undefined;
+    const relationData = {
+      ...(relationType ? { relationType } : {}),
+      ...(isRecord(item.data) &&
+      typeof item.data.metadataRelationId === 'string' &&
+      item.data.metadataRelationId.trim().length > 0
+        ? { metadataRelationId: item.data.metadataRelationId.trim() }
+        : {}),
+      ...(isRecord(item.data) &&
+      typeof item.data.relationName === 'string' &&
+      item.data.relationName.trim().length > 0
+        ? { relationName: item.data.relationName.trim() }
+        : {}),
+      ...(isRecord(item.data) &&
+      typeof item.data.relationComment === 'string' &&
+      item.data.relationComment.trim().length > 0
+        ? { relationComment: item.data.relationComment.trim() }
+        : {}),
+      ...(relationDetail && Object.keys(relationDetail).length > 0 ? { relationDetail } : {}),
+    };
 
     const edge: RelationEdge = {
       id: typeof item.id === 'string' && item.id.trim().length > 0 ? item.id : `edge-${index + 1}`,
@@ -276,7 +307,7 @@ function asRelationEdges(value: unknown): RelationEdge[] {
       target,
       ...(typeof item.sourceHandle === 'string' ? { sourceHandle: item.sourceHandle } : {}),
       ...(typeof item.targetHandle === 'string' ? { targetHandle: item.targetHandle } : {}),
-      ...(relationType ? { data: { relationType } } : {}),
+      ...(Object.keys(relationData).length > 0 ? { data: relationData } : {}),
     };
 
     edges.push(edge);

@@ -134,6 +134,16 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
         setValue(nextValue: string) {
           editorRef.current?.setValue(nextValue);
         },
+        revealPosition(lineNumber: number, column = 1) {
+          const editor = editorRef.current;
+          if (!editor) {
+            return;
+          }
+          const position = { lineNumber, column };
+          editor.setPosition(position);
+          editor.revealPositionInCenter(position);
+          editor.focus();
+        },
         insertText(text: string, cursorOffset = text.length) {
           const editor = editorRef.current;
           const model = editor?.getModel();
