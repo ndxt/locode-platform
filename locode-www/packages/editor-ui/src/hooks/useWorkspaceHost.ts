@@ -29,7 +29,13 @@ import {
   type SharedFileTreeSyncResult,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import type { PluginFileOption, PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type {
+  PluginDebugCommandRequest,
+  PluginDebugSessionStartOptions,
+  PluginDebugSessionState,
+  PluginFileOption,
+  PluginFileSystemService,
+} from '@shenbi/editor-plugin-api';
 import { useFileWorkspace } from '@shenbi/editor-plugin-files';
 import type { PageSchema } from '@shenbi/schema';
 import { useTabManager } from './useTabManager';
@@ -380,6 +386,24 @@ export interface WorkspaceHostVfsAdapter extends Pick<
         duration: number;
         error?: unknown;
       }>)
+    | undefined;
+  startDebugSession?:
+    | ((
+        projectId: string,
+        fileId: string,
+        request: Record<string, unknown>,
+        options?: PluginDebugSessionStartOptions,
+      ) => Promise<PluginDebugSessionState>)
+    | undefined;
+  sendDebugCommand?:
+    | ((
+        projectId: string,
+        sessionId: string,
+        command: PluginDebugCommandRequest,
+      ) => Promise<PluginDebugSessionState>)
+    | undefined;
+  stopDebugSession?:
+    | ((projectId: string, sessionId: string) => Promise<PluginDebugSessionState>)
     | undefined;
 }
 
@@ -1089,6 +1113,31 @@ export function useWorkspaceHost({
               },
             ) => {
               return await vfs.executeFile!(activeProjectId, fileId, request, options);
+            },
+          }
+        : {}),
+      ...(vfs.startDebugSession
+        ? {
+            startDebugSession: async (
+              fileId: string,
+              request: Record<string, unknown>,
+              options?: PluginDebugSessionStartOptions,
+            ) => {
+              return await vfs.startDebugSession!(activeProjectId, fileId, request, options);
+            },
+          }
+        : {}),
+      ...(vfs.sendDebugCommand
+        ? {
+            sendDebugCommand: async (sessionId: string, command: PluginDebugCommandRequest) => {
+              return await vfs.sendDebugCommand!(activeProjectId, sessionId, command);
+            },
+          }
+        : {}),
+      ...(vfs.stopDebugSession
+        ? {
+            stopDebugSession: async (sessionId: string) => {
+              return await vfs.stopDebugSession!(activeProjectId, sessionId);
             },
           }
         : {}),

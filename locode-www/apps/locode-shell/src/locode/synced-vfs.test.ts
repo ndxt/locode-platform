@@ -4324,4 +4324,127 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
     expect(result.status).toBe(200);
   });
+
+  it('maps runTargetNodeId to backend debugId for remote gateway debug requests', async () => {
+    const node = createApiNode();
+    const gatewayContent = createGatewaySchema('API 1');
+    const baseVfs = createBaseVfs(node);
+    baseVfs.readFile = vi.fn(async () => gatewayContent);
+    const client = { request: vi.fn(async () => ({ code: 0 })) };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'api-1',
+      fileType: 'api',
+      remoteId: 'remote-api-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(gatewayContent),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.executeFile(
+      'app-1',
+      'api-1',
+      {
+        query: { pageNo: 1 },
+        body: { status: 'ok' },
+      },
+      { method: 'POST', runTargetNodeId: 'data2' },
+    );
+
+    expect(client.request).toHaveBeenCalledWith(
+      '/dde/debug/remote-api-1',
+      expect.objectContaining({
+        method: 'POST',
+        query: { pageNo: 1, debugId: 'data2' },
+        body: { status: 'ok' },
+      }),
+    );
+  });
+
+  it('starts and controls remote gateway debug sessions through backend session endpoints', async () => {
+    const node = createApiNode();
+    const gatewayContent = createGatewaySchema('API 1');
+    const baseVfs = createBaseVfs(node);
+    baseVfs.readFile = vi.fn(async () => gatewayContent);
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path === '/dde/debug/session/start') {
+          return { sessionId: 'debug-1', status: 'paused' };
+        }
+        if (path === '/dde/debug/session/debug-1/command') {
+          return { sessionId: 'debug-1', status: 'paused', stepNo: 1 };
+        }
+        if (path === '/dde/debug/session/debug-1') {
+          return { sessionId: 'debug-1', status: 'stopped' };
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      }),
+    };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'api-1',
+      fileType: 'api',
+      remoteId: 'remote-api-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(gatewayContent),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await expect(
+      adapter.startDebugSession(
+        'app-1',
+        'api-1',
+        { query: { pageNo: 1 }, body: { status: 'ok' } },
+        { method: 'POST', runTargetNodeId: 'data2', breakpoints: ['data2'] },
+      ),
+    ).resolves.toEqual({ sessionId: 'debug-1', status: 'paused' });
+    await expect(
+      adapter.sendDebugCommand('app-1', 'debug-1', { command: 'stepInto' }),
+    ).resolves.toEqual({ sessionId: 'debug-1', status: 'paused', stepNo: 1 });
+    await expect(adapter.stopDebugSession('app-1', 'debug-1')).resolves.toEqual({
+      sessionId: 'debug-1',
+      status: 'stopped',
+    });
+
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/dde/debug/session/start',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({
+          optApiId: 'remote-api-1',
+          method: 'POST',
+          queryParams: { pageNo: 1 },
+          body: { status: 'ok' },
+          runTargetNodeId: 'data2',
+          breakpoints: ['data2'],
+        }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(
+      2,
+      '/dde/debug/session/debug-1/command',
+      expect.objectContaining({
+        method: 'POST',
+        body: { command: 'stepInto' },
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(
+      3,
+      '/dde/debug/session/debug-1',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
 });

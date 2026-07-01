@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Play, X } from 'lucide-react';
+import { FastForward, Play, Square, StepForward, X } from 'lucide-react';
 import { createGatewayRuntime, type GatewayDocument, type GatewayRequest } from '@shenbi/engine';
 import {
   GatewayDebugRequestForm,
@@ -48,6 +48,19 @@ function parseJsonValue(source: string): unknown {
   return JSON.parse(source || '{}') as unknown;
 }
 
+function debugSessionStateToExecutionResult(state: Record<string, unknown>, duration: number) {
+  return {
+    status: state.status === 'error' ? 500 : 200,
+    data: state,
+    logs: [],
+    duration,
+  };
+}
+
+function isTerminalDebugSessionState(state: Record<string, unknown>): boolean {
+  return state.status === 'completed' || state.status === 'stopped' || state.status === 'error';
+}
+
 export function GatewayTestPanel({
   document,
   fileId,
@@ -60,6 +73,7 @@ export function GatewayTestPanel({
     (state) => state.recordGatewayExecutionResult,
   );
   const [running, setRunning] = useState(false);
+  const [debugSessionId, setDebugSessionId] = useState<string | null>(null);
 
   const normalizedDocument = useMemo(() => applyGatewayMetaToDocument(document as any), [document]);
   const httpMethod = getGatewayDebugHttpMethod(normalizedDocument);
@@ -99,9 +113,7 @@ export function GatewayTestPanel({
     ],
   );
 
-  const handleRun = async (draft: GatewayDebugDraft) => {
-    if (!debugTarget.canRun) return;
-
+  const buildDebugRequest = (draft: GatewayDebugDraft) => {
     const query = parseJsonStringRecord(draft.query);
     const shouldSendBody = method !== 'GET' && method !== 'DELETE';
     const bodyMode = shouldSendBody ? draft.bodyMode : 'json';
@@ -115,22 +127,29 @@ export function GatewayTestPanel({
     const headers = parseJsonStringRecord(draft.headers);
     const params = parseJsonStringRecord(draft.urlParams);
     const cookies = parseJsonStringRecord(draft.cookies);
+    const req: GatewayRequest = {
+      method,
+      path,
+      query,
+      params,
+      bodyMode,
+      body,
+      ...(formData ? { formData } : {}),
+      headers,
+    };
+    return { req, query, params, body, bodyMode, formData, headers, cookies };
+  };
+
+  const handleRun = async (draft: GatewayDebugDraft) => {
+    if (!debugTarget.canRun) return;
 
     setDebugDraft(draft);
     setRunning(true);
     startExecution(debugTarget);
 
     try {
-      const req: GatewayRequest = {
-        method,
-        path,
-        query,
-        params,
-        bodyMode,
-        body,
-        ...(formData ? { formData } : {}),
-        headers,
-      };
+      const { req, query, params, body, bodyMode, formData, headers, cookies } =
+        buildDebugRequest(draft);
       const res = hostAdapter?.executeDocument
         ? await hostAdapter.executeDocument(req as unknown as Record<string, unknown>, {
             mode: 'debug',
@@ -178,6 +197,91 @@ export function GatewayTestPanel({
     }
   };
 
+  const handleStartDebugSession = async (draft: GatewayDebugDraft) => {
+    if (!hostAdapter?.startDebugSession || !debugTarget.canRun) {
+      return;
+    }
+    setDebugDraft(draft);
+    setRunning(true);
+    startExecution(debugTarget);
+    const startedAt = Date.now();
+    try {
+      const { req, query, params, body, bodyMode, formData, headers, cookies } =
+        buildDebugRequest(draft);
+      const state = await hostAdapter.startDebugSession(req as unknown as Record<string, unknown>, {
+        mode: 'debug',
+        method,
+        query,
+        params,
+        headers,
+        cookies,
+        bodyMode,
+        ...(formData ? { formData } : {}),
+        ...(runTargetNodeId ? { runTargetNodeId, breakpoints: [runTargetNodeId] } : {}),
+      });
+      const stateRecord = state as Record<string, unknown>;
+      const sessionId = typeof state.sessionId === 'string' ? state.sessionId : null;
+      setDebugSessionId(sessionId && !isTerminalDebugSessionState(stateRecord) ? sessionId : null);
+      const result = debugSessionStateToExecutionResult(stateRecord, Date.now() - startedAt);
+      setExecutionResult(result as any, debugTarget);
+      recordGatewayExecutionResult(fileId ?? document.id, result as any, {
+        gatewayFileId: fileId ?? document.id,
+        method,
+        path,
+        query,
+        params,
+        data: body,
+        bodyMode,
+        ...(formData ? { formData } : {}),
+        headers,
+        cookies,
+      });
+    } catch (err) {
+      const errorResult = {
+        status: 500,
+        data: { error: String(err) },
+        logs: [],
+        duration: Date.now() - startedAt,
+      };
+      setExecutionResult(errorResult as any, debugTarget);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleDebugCommand = async (command: 'continue' | 'stepInto' | 'stop') => {
+    if (!debugSessionId || !hostAdapter?.sendDebugCommand) {
+      return;
+    }
+    setRunning(true);
+    startExecution(debugTarget);
+    const startedAt = Date.now();
+    try {
+      const state =
+        command === 'stop' && hostAdapter.stopDebugSession
+          ? await hostAdapter.stopDebugSession(debugSessionId)
+          : await hostAdapter.sendDebugCommand(debugSessionId, { command });
+      const stateRecord = state as Record<string, unknown>;
+      setDebugSessionId(isTerminalDebugSessionState(stateRecord) ? null : debugSessionId);
+      setExecutionResult(
+        debugSessionStateToExecutionResult(stateRecord, Date.now() - startedAt) as any,
+        debugTarget,
+      );
+    } catch (err) {
+      setExecutionResult(
+        {
+          status: 500,
+          data: { error: String(err) },
+          logs: [],
+          duration: Date.now() - startedAt,
+        } as any,
+        debugTarget,
+      );
+    } finally {
+      setRunning(false);
+    }
+  };
+
   return (
     <div className="gateway-test-panel-overlay">
       <div className="gateway-test-panel">
@@ -202,6 +306,50 @@ export function GatewayTestPanel({
             onDraftChange={setDebugDraft}
             onRun={handleRun}
           />
+          {hostAdapter?.startDebugSession && debugTarget.canRun && (
+            <div className="gateway-test-panel__debug-session-actions">
+              <button
+                type="button"
+                className="gateway-test-panel__debug-session-btn"
+                disabled={running}
+                onClick={() => handleStartDebugSession(debugDraft)}
+                title="启动单步调试会话"
+              >
+                <Play size={14} />
+                <span>单步</span>
+              </button>
+              <button
+                type="button"
+                className="gateway-test-panel__debug-session-btn"
+                disabled={running || !debugSessionId}
+                onClick={() => handleDebugCommand('stepInto')}
+                title="执行下一步"
+              >
+                <StepForward size={14} />
+                <span>下一步</span>
+              </button>
+              <button
+                type="button"
+                className="gateway-test-panel__debug-session-btn"
+                disabled={running || !debugSessionId}
+                onClick={() => handleDebugCommand('continue')}
+                title="继续执行"
+              >
+                <FastForward size={14} />
+                <span>继续</span>
+              </button>
+              <button
+                type="button"
+                className="gateway-test-panel__debug-session-btn"
+                disabled={running || !debugSessionId}
+                onClick={() => handleDebugCommand('stop')}
+                title="停止调试会话"
+              >
+                <Square size={14} />
+                <span>停止</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -153,4 +153,52 @@ describe('usePluginContext', () => {
       suppressFileTreeRefresh: true,
     });
   });
+
+  it('filesystem debug session methods 会透传到宿主实现', async () => {
+    const startDebugSession = vi.fn(async () => ({ sessionId: 'debug-1', status: 'paused' }));
+    const sendDebugCommand = vi.fn(async () => ({ sessionId: 'debug-1', status: 'completed' }));
+    const stopDebugSession = vi.fn(async () => ({ sessionId: 'debug-1', status: 'stopped' }));
+    const { result } = renderHook(() =>
+      usePluginContext({
+        schema: createSchema('initial'),
+        selectedNode: undefined,
+        selectedNodeId: undefined,
+        replaceSchema: vi.fn(),
+        patchSelectedNode: {},
+        executeCommand: vi.fn(),
+        filesystem: {
+          createFile: vi.fn(),
+          readFile: vi.fn(async () => ({})),
+          writeFile: vi.fn(async () => undefined),
+          deleteFile: vi.fn(async () => undefined),
+          startDebugSession,
+          sendDebugCommand,
+          stopDebugSession,
+        },
+      }),
+    );
+
+    await expect(
+      result.current.filesystem?.startDebugSession?.(
+        'api-1',
+        { query: { pageNo: 1 } },
+        { method: 'POST', runTargetNodeId: 'data2' },
+      ),
+    ).resolves.toEqual({ sessionId: 'debug-1', status: 'paused' });
+    await expect(
+      result.current.filesystem?.sendDebugCommand?.('debug-1', { command: 'continue' }),
+    ).resolves.toEqual({ sessionId: 'debug-1', status: 'completed' });
+    await expect(result.current.filesystem?.stopDebugSession?.('debug-1')).resolves.toEqual({
+      sessionId: 'debug-1',
+      status: 'stopped',
+    });
+
+    expect(startDebugSession).toHaveBeenCalledWith(
+      'api-1',
+      { query: { pageNo: 1 } },
+      { method: 'POST', runTargetNodeId: 'data2' },
+    );
+    expect(sendDebugCommand).toHaveBeenCalledWith('debug-1', { command: 'continue' });
+    expect(stopDebugSession).toHaveBeenCalledWith('debug-1');
+  });
 });
