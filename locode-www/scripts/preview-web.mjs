@@ -101,6 +101,13 @@ function resolvePort(value, fallback) {
 }
 
 function canBindPort(port) {
+  const hosts = ['127.0.0.1', '::1'];
+  return Promise.all(hosts.map((host) => canBindPortOnHost(port, host))).then((results) =>
+    results.every(Boolean),
+  );
+}
+
+function canBindPortOnHost(port, host) {
   return new Promise((resolve) => {
     const server = net.createServer();
     server.once('error', (error) => {
@@ -109,7 +116,7 @@ function canBindPort(port) {
     server.once('listening', () => {
       server.close(() => resolve(true));
     });
-    server.listen(port);
+    server.listen({ port, host });
   });
 }
 
@@ -146,7 +153,10 @@ const applicationsPort = resolvePort(
   process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
   8888,
 );
-const previewBasePort = resolvePort(process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT, 5173);
+const previewBasePort = resolvePort(
+  process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT,
+  5173,
+);
 const previewPort = await findAvailablePort(previewBasePort);
 const shouldStartWebApi = await canBindPort(webApiPort);
 const shouldStartApplications = await canBindPort(applicationsPort);

@@ -17,6 +17,13 @@ function resolveApplicationsPort() {
 }
 
 function canBindPort(port) {
+  const hosts = ['127.0.0.1', '::1'];
+  return Promise.all(hosts.map((host) => canBindPortOnHost(port, host))).then((results) =>
+    results.every(Boolean),
+  );
+}
+
+function canBindPortOnHost(port, host) {
   return new Promise((resolve) => {
     const server = net.createServer();
 
@@ -28,7 +35,7 @@ function canBindPort(port) {
       server.close(() => resolve(true));
     });
 
-    server.listen(port);
+    server.listen({ port, host });
   });
 }
 
