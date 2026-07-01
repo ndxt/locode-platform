@@ -113,11 +113,11 @@ describe('ReactPageEditor', () => {
     );
   });
 
-  it('renders a fixed code and preview split with runtime preview entry', () => {
+  it('renders source code beside a JSON-style canvas stage with runtime preview entry', () => {
     const onOpenRuntimePage = vi.fn();
     const source = createReactPageTemplate('Demo');
 
-    render(
+    const { container } = render(
       <ReactPageEditor
         file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
         content={source}
@@ -134,7 +134,14 @@ describe('ReactPageEditor', () => {
     );
 
     expect(screen.getByLabelText('React page source')).toBeTruthy();
-    expect(screen.getByText('Preview')).toBeTruthy();
+    expect(
+      screen.getByRole('separator', { name: '调整 React Page 代码和画布区域宽度' }),
+    ).toBeTruthy();
+    expect(container.querySelector('.canvas-grid')).not.toBeNull();
+    expect(container.querySelector('.stage-viewport')).not.toBeNull();
+    expect(container.querySelector('.device-preview-bar')).not.toBeNull();
+    expect(container.querySelector('.canvas-zoom-hud')).not.toBeNull();
+    expect(screen.queryByText('Preview')).toBeNull();
     expect(screen.queryByRole('button', { name: '代码' })).toBeNull();
     expect(screen.queryByRole('button', { name: '分屏' })).toBeNull();
     expect(screen.queryByRole('button', { name: '预览' })).toBeNull();

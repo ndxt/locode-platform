@@ -1139,6 +1139,9 @@ importers:
       '@shenbi/editor-plugin-setter':
         specifier: workspace:*
         version: link:../setter
+      '@shenbi/editor-ui':
+        specifier: workspace:*
+        version: link:../../editor-ui
       '@shenbi/monaco-tools':
         specifier: workspace:*
         version: link:../../monaco-tools

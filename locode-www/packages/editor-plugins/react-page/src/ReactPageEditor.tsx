@@ -1,7 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
 import { MonacoContent } from '@shenbi/monaco-tools';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import {
+  buildPageMinimapModel,
+  CanvasSurface,
+  CanvasZoomHud,
+  DEVICE_FRAME_PADDING,
+  DEVICE_PRESETS,
+  DevicePreviewBar,
+  ResizableSplitPane,
+  STAGE_MIN_HEIGHT,
+  type CanvasSurfaceHandle,
+  useCanvasPan,
+  useCanvasZoom,
+} from '@shenbi/editor-ui/canvas-preview';
 import { setupReactPageMonaco } from './react-page-monaco';
 import { createReactPageTemplate } from './react-page-template';
 import {
@@ -19,6 +31,281 @@ function resolveSource(content: CanvasRendererRenderContext['content'], fileName
   return typeof content === 'string'
     ? content
     : createReactPageTemplate(fileName || 'React Page PoC');
+}
+
+const MIN_PREVIEW_WIDTH = 200;
+const MAX_PREVIEW_WIDTH = 3840;
+const MIN_PREVIEW_HEIGHT = 200;
+const MAX_PREVIEW_HEIGHT = 4320;
+const DEFAULT_PREVIEW_DEVICE_ID = 'desktop';
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+interface ReactPageCanvasStageProps {
+  source: string;
+  runtimeState: ReturnType<typeof useReactPageRuntime>;
+  surface: CanvasRendererRenderContext['surface'];
+  onOpenRuntimePage?: (() => void) | undefined;
+  onSurfaceReady?: ((surface: CanvasSurfaceHandle | null) => void) | undefined;
+}
+
+function ReactPageCanvasStage({
+  source,
+  runtimeState,
+  surface,
+  onOpenRuntimePage,
+  onSurfaceReady,
+}: ReactPageCanvasStageProps) {
+  const canvasScrollRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [canvasSurface, setCanvasSurface] = useState<CanvasSurfaceHandle | null>(null);
+  const [activeDeviceId, setActiveDeviceId] = useState(DEFAULT_PREVIEW_DEVICE_ID);
+  const activeDevice =
+    DEVICE_PRESETS.find((device) => device.id === activeDeviceId) ??
+    DEVICE_PRESETS.find((device) => device.id === DEFAULT_PREVIEW_DEVICE_ID) ??
+    DEVICE_PRESETS[0]!;
+  const [stageWidth, setStageWidth] = useState(activeDevice.width);
+  const [stageHeight, setStageHeight] = useState(STAGE_MIN_HEIGHT);
+  const [showDeviceFrame, setShowDeviceFrame] = useState(false);
+  const effectiveDevice =
+    activeDeviceId === 'custom'
+      ? { ...activeDevice, id: 'custom', width: stageWidth }
+      : activeDevice;
+  const framePad =
+    showDeviceFrame && effectiveDevice.frame ? DEVICE_FRAME_PADDING[effectiveDevice.frame] : null;
+  const framePadH = framePad ? framePad[1] + framePad[3] : 0;
+  const framePadV = framePad ? framePad[0] + framePad[2] : 0;
+
+  const zoom = useCanvasZoom({
+    canvasScrollRef,
+    stageRef,
+    canvasSurface,
+    stageWidth,
+    stageHeight,
+    stageHeightMode: 'fixed',
+  });
+  const pan = useCanvasPan({
+    canvasScrollRef,
+    canvasSurface,
+    activeCanvasTool: 'select',
+    syncCanvasViewportState: zoom.syncCanvasViewportState,
+    closeZoomMenu: () => zoom.setZoomMenuState({ open: false }),
+  });
+  const {
+    canvasScale,
+    canvasViewportState,
+    canvasWorkspaceWidth,
+    canvasWorkspaceHeight,
+    canvasStageLeft,
+    canvasStageTop,
+    zoomMenuState,
+    zoomMenuRef,
+    canvasChromeRef,
+    updateCanvasScalePreset,
+    fitCanvasToViewport,
+  } = zoom;
+  const { isCanvasPanning, isSpacePressed } = pan;
+  const minimapModel = useMemo(
+    () =>
+      buildPageMinimapModel({
+        viewportState: canvasViewportState,
+        canvasScale,
+        stageWidth,
+        stageHeight,
+        stageLeft: canvasStageLeft,
+        stageTop: canvasStageTop,
+      }),
+    [canvasScale, canvasStageLeft, canvasStageTop, canvasViewportState, stageHeight, stageWidth],
+  );
+
+  useEffect(() => {
+    onSurfaceReady?.(canvasSurface);
+  }, [canvasSurface, onSurfaceReady]);
+
+  useEffect(() => {
+    if (!canvasSurface) {
+      return;
+    }
+    let cancelled = false;
+    const runFit = () => {
+      if (!cancelled) {
+        fitCanvasToViewport();
+      }
+    };
+    const rafId = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(runFit);
+    });
+    const timerId = window.setTimeout(runFit, 150);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [canvasSurface, fitCanvasToViewport, source]);
+
+  const handleSelectDevice = useCallback((id: string) => {
+    const nextDevice = DEVICE_PRESETS.find((device) => device.id === id);
+    if (!nextDevice) {
+      return;
+    }
+    setActiveDeviceId(id);
+    setStageWidth(nextDevice.width);
+  }, []);
+
+  const handleChangeViewportWidth = useCallback((width: number) => {
+    setActiveDeviceId('custom');
+    setStageWidth(clampNumber(Math.round(width), MIN_PREVIEW_WIDTH, MAX_PREVIEW_WIDTH));
+  }, []);
+
+  const handleChangeViewportHeight = useCallback((height: number) => {
+    setStageHeight(clampNumber(Math.round(height), MIN_PREVIEW_HEIGHT, MAX_PREVIEW_HEIGHT));
+  }, []);
+
+  const canvasCursorClassName = isCanvasPanning
+    ? 'cursor-grabbing'
+    : isSpacePressed
+      ? 'cursor-grab'
+      : '';
+
+  return (
+    <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg-canvas">
+      <div ref={canvasChromeRef} className="canvas-toolbar-layer">
+        <CanvasZoomHud
+          scale={canvasScale}
+          minimapModel={minimapModel}
+          menuOpen={zoomMenuState.open}
+          menuRef={zoomMenuRef}
+          onZoomOut={() => zoom.zoomCanvasOut()}
+          onZoomIn={() => zoom.zoomCanvasIn()}
+          onToggleMenu={() => zoom.setZoomMenuState((current) => ({ open: !current.open }))}
+          onSelectScale={updateCanvasScalePreset}
+          onFit={() => {
+            fitCanvasToViewport();
+            zoom.setZoomMenuState({ open: false });
+          }}
+        />
+      </div>
+      <main
+        data-shenbi-shortcut-area="canvas"
+        ref={(node) => {
+          canvasScrollRef.current = node;
+        }}
+        className={`relative flex-1 overflow-auto scrollbar-hide canvas-grid ${canvasCursorClassName}`}
+        onPointerDown={pan.handleCanvasPointerDown}
+        onPointerMove={pan.handleCanvasPointerMove}
+        onPointerUp={pan.handleCanvasPointerUp}
+        onPointerCancel={pan.handleCanvasPointerUp}
+      >
+        <div
+          className="relative"
+          style={{
+            width: `${canvasWorkspaceWidth}px`,
+            height: `${canvasWorkspaceHeight}px`,
+            minWidth: `${canvasWorkspaceWidth}px`,
+            minHeight: `${canvasWorkspaceHeight}px`,
+          }}
+        >
+          <div
+            ref={stageRef}
+            className="absolute"
+            style={{
+              left: `${canvasStageLeft}px`,
+              top: `${canvasStageTop}px`,
+              width: `${stageWidth + framePadH}px`,
+              minHeight: `${stageHeight + framePadV}px`,
+              transform: `translate3d(0, 0, 0) scale(${canvasScale})`,
+              transformOrigin: 'top left',
+              willChange: 'transform',
+              backfaceVisibility: 'hidden',
+            }}
+          >
+            {framePad ? (
+              <div className={`device-frame device-frame--${effectiveDevice.frame}`}>
+                <div
+                  className="relative z-10 stage-viewport overflow-hidden rounded-sm border border-border-ide"
+                  style={{
+                    width: `${stageWidth}px`,
+                    minHeight: `${stageHeight}px`,
+                    height: `${stageHeight}px`,
+                  }}
+                >
+                  <CanvasSurface
+                    mode={surface.renderMode ?? 'direct'}
+                    themeClassName={`theme-${surface.theme ?? 'light'}`}
+                    heightMode="fixed"
+                    minHeight={stageHeight}
+                    onReady={setCanvasSurface}
+                  >
+                    <ReactPageRuntimeView
+                      source={source}
+                      runtimeState={runtimeState}
+                      className="h-full min-h-full"
+                    />
+                  </CanvasSurface>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="relative z-10 stage-viewport overflow-hidden rounded-sm border border-border-ide"
+                style={{
+                  width: `${stageWidth}px`,
+                  minHeight: `${stageHeight}px`,
+                  height: `${stageHeight}px`,
+                }}
+              >
+                <CanvasSurface
+                  mode={surface.renderMode ?? 'direct'}
+                  themeClassName={`theme-${surface.theme ?? 'light'}`}
+                  heightMode="fixed"
+                  minHeight={stageHeight}
+                  onReady={setCanvasSurface}
+                >
+                  <ReactPageRuntimeView
+                    source={source}
+                    runtimeState={runtimeState}
+                    className="h-full min-h-full"
+                  />
+                </CanvasSurface>
+              </div>
+            )}
+          </div>
+
+          <div
+            className="absolute flex items-center justify-center"
+            style={{
+              left: `${canvasStageLeft}px`,
+              top: `${canvasStageTop - 48}px`,
+              width: `${(stageWidth + framePadH) * canvasScale}px`,
+              pointerEvents: 'none',
+              zIndex: 20,
+            }}
+          >
+            <DevicePreviewBar
+              presets={DEVICE_PRESETS}
+              activeDeviceId={activeDeviceId}
+              stageWidth={stageWidth}
+              viewportMode="fixed"
+              widthMode="fixed"
+              widthLabel={String(stageWidth)}
+              heightLabel={String(stageHeight)}
+              scale={canvasViewportState.scale}
+              showDeviceFrame={showDeviceFrame}
+              hasFrame={Boolean(effectiveDevice.frame)}
+              onSelectDevice={handleSelectDevice}
+              onChangeWidth={handleChangeViewportWidth}
+              onChangeHeight={handleChangeViewportHeight}
+              onToggleFrame={() => setShowDeviceFrame((value) => !value)}
+              onSelectScale={updateCanvasScalePreset}
+              onFit={fitCanvasToViewport}
+              onOpenRuntimePage={onOpenRuntimePage}
+            />
+          </div>
+        </div>
+      </main>
+    </section>
+  );
 }
 
 export function ReactPageEditor({
@@ -109,8 +396,14 @@ export function ReactPageEditor({
   }, [canvasHost.interaction]);
 
   return (
-    <div className="relative flex h-full min-h-0 bg-bg-editor text-text-primary">
-      <section className="flex min-w-[420px] flex-1 flex-col border-r border-border-ide">
+    <ResizableSplitPane
+      className="h-full bg-bg-editor text-text-primary"
+      defaultLeftWidth={520}
+      minLeftWidth={420}
+      minRightWidth={620}
+      resizerLabel="调整 React Page 代码和画布区域宽度"
+    >
+      <section className="flex min-h-0 min-w-0 flex-col border-r border-border-ide">
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border-ide bg-bg-panel px-3">
           <span className="text-xs font-medium text-text-primary">{file.name ?? 'React Page'}</span>
           <span
@@ -135,25 +428,15 @@ export function ReactPageEditor({
         </div>
       </section>
 
-      <section className="flex min-w-[360px] flex-1 flex-col bg-white text-slate-900">
-        <div className="flex h-9 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-3">
-          <span className="text-xs font-medium">Preview</span>
-          {canvasHost.interaction.onOpenRuntimePage ? (
-            <button
-              type="button"
-              aria-label="打开运行时页面"
-              title="打开运行时页面"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-600"
-              onClick={handleOpenRuntimePage}
-            >
-              <ExternalLink size={14} aria-hidden />
-            </button>
-          ) : null}
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto">
-          <ReactPageRuntimeView source={source} runtimeState={runtimeState} />
-        </div>
-      </section>
-    </div>
+      <ReactPageCanvasStage
+        source={source}
+        runtimeState={runtimeState}
+        surface={surface}
+        onOpenRuntimePage={
+          canvasHost.interaction.onOpenRuntimePage ? handleOpenRuntimePage : undefined
+        }
+        onSurfaceReady={(nextSurface) => canvasHost.overlay.onSurfaceReady?.(nextSurface)}
+      />
+    </ResizableSplitPane>
   );
 }
