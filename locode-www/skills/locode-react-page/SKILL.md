@@ -19,6 +19,10 @@ stating why JSON PageSchema is impractical for the requested UI.
   or `lucide-react`.
 - Keep the source single-file. Do not use relative imports, nested modules, CSS files, or unbundled
   npm dependencies.
+- External dependencies are opt-in and platform-controlled:
+  - Static imports are allowed only for whitelisted CDN ESM packages such as `dayjs` and `echarts`.
+  - Script/global SDKs such as Baidu Map GL must use `locode.loadExternal("baidu-map-gl")`.
+  - Do not hard-code arbitrary CDN URLs in TSX source.
 
 Use this shape:
 
@@ -27,7 +31,13 @@ type ReactPageProps = {
   React: typeof import('react');
   antd: typeof import('antd');
   icons: typeof import('lucide-react');
-  locode: { pageId?: string; appId?: string };
+  locode: {
+    pageId?: string;
+    appId?: string;
+    config?: { baiduMapAk?: string } & Record<string, unknown>;
+    externals?: Record<string, unknown>;
+    loadExternal?: (specifier: string) => Promise<unknown>;
+  };
 };
 
 export default function Page({ React, antd, icons, locode }: ReactPageProps) {
@@ -74,6 +84,10 @@ export default function Page({ React, antd, icons, locode }: ReactPageProps) {
 - Prefer AntD v6-compatible props such as `Space.orientation` and `Card.variant="borderless"`;
   avoid known deprecated props.
 - Use lucide icons from `icons` for visible actions when suitable.
+- If the user explicitly asks for a third-party package, use only the platform whitelist:
+  `dayjs`, `echarts`, and `baidu-map-gl`. Prefer built-in AntD/React before adding dependencies.
+- For Baidu Map GL, read the AK from `locode.config?.baiduMapAk` or rely on
+  `locode.loadExternal("baidu-map-gl")`; provide a graceful no-AK fallback UI.
 - Use stable responsive layouts with `Row`/`Col`, `Space`, `Flex`, `Card`, `Form`, `Table`,
   `Tabs`, `Modal`, or `Drawer` as appropriate.
 - Keep business labels, file names, and user-facing text in Chinese unless the user asks otherwise.
