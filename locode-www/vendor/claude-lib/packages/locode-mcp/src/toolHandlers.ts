@@ -6,9 +6,13 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+  LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
@@ -44,13 +48,55 @@ export async function executeLocodeArtifactTool(
   }
   if (name === LOCODE_DB_READ_TABLE_DATA_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    if (typeof parsed.tableId !== 'string' || !parsed.tableId.trim()) {
-      throw new Error('tableId is required.');
-    }
     return await service.readDatabaseTableData({
-      tableId: parsed.tableId.trim(),
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      ...(isRecord(parsed.query) ? { query: parsed.query } : {}),
       ...(typeof parsed.pageNo === 'number' ? { pageNo: parsed.pageNo } : {}),
       ...(typeof parsed.pageSize === 'number' ? { pageSize: parsed.pageSize } : {}),
+    });
+  }
+  if (name === LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.insertDatabaseTableRows({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      rows: readRecordArray(parsed.rows),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.updateDatabaseTableRows({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      updates: readUpdateArray(parsed.updates),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.deleteDatabaseTableRows({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      keys: readRecordArray(parsed.keys),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.seedDatabaseMockData({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      tables: readSeedTables(parsed.tables),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
   if (name === LOCODE_FILE_READ_TOOL_NAME) {
@@ -152,7 +198,11 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
   if (!Array.isArray(parsed.artifacts)) return [];
   return parsed.artifacts.filter(isRecord).map((artifact) => ({
     fileType: isArtifactType(artifact.fileType) ? artifact.fileType : ('page' as const),
-    content: isRecord(artifact.content) ? artifact.content : {},
+    ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
+    ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
+    ...(isReactPageUseCase(artifact.codePageUseCase)
+      ? { codePageUseCase: artifact.codePageUseCase }
+      : {}),
     ...(typeof artifact.fileId === 'string' ? { fileId: artifact.fileId } : {}),
     ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
     ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
@@ -160,8 +210,53 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
   }));
 }
 
+function readRecordArray(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((record) => ({ ...record }));
+}
+
+function readUpdateArray(value: unknown): Array<{
+  pk: Record<string, unknown>;
+  values: Record<string, unknown>;
+}> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((update) => ({
+    pk: isRecord(update.pk) ? { ...update.pk } : {},
+    values: isRecord(update.values) ? { ...update.values } : {},
+  }));
+}
+
+function readSeedTables(value: unknown): Array<{
+  resourceId?: string;
+  tableId?: string;
+  tableName?: string;
+  tableKey?: string;
+  rows: Record<string, unknown>[];
+}> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((table) => ({
+    ...(typeof table.resourceId === 'string' ? { resourceId: table.resourceId } : {}),
+    ...(typeof table.tableId === 'string' ? { tableId: table.tableId } : {}),
+    ...(typeof table.tableName === 'string' ? { tableName: table.tableName } : {}),
+    ...(typeof table.tableKey === 'string' ? { tableKey: table.tableKey } : {}),
+    rows: readRecordArray(table.rows),
+  }));
+}
+
 function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {
-  return value === 'page' || value === 'mobile' || value === 'api' || value === 'flow';
+  return (
+    value === 'page' ||
+    value === 'mobile' ||
+    value === 'api' ||
+    value === 'flow' ||
+    value === 'react-page'
+  );
+}
+
+function isReactPageUseCase(
+  value: unknown,
+): value is NonNullable<LocodeArtifactInput['codePageUseCase']> {
+  return value === 'explicit-user-confirmed' || value === 'json-impractical';
 }
 
 function isFlowLogKind(value: unknown): value is 'logs' | 'warnings' | 'node' | 'user' {

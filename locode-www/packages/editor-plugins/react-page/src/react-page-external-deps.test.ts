@@ -1,0 +1,71 @@
+/* @vitest-environment jsdom */
+import { describe, expect, it, vi } from 'vitest';
+import {
+  collectReactPageExternalImports,
+  loadReactPageExternalDependency,
+  loadReactPageExternalModules,
+  validateReactPageExternalImports,
+} from './react-page-external-deps';
+
+describe('react-page-external-deps', () => {
+  it('collects static external import specifiers from TSX source', () => {
+    expect(
+      collectReactPageExternalImports(`
+import dayjs from 'dayjs';
+import * as echarts from 'echarts';
+import type { ReactNode } from 'react';
+
+export default function Page() {
+  return <main />;
+}
+`),
+    ).toEqual(['dayjs', 'echarts', 'react']);
+  });
+
+  it('rejects unsupported static imports', () => {
+    const issues = validateReactPageExternalImports(['lodash']);
+
+    expect(issues).toEqual([
+      {
+        specifier: 'lodash',
+        message: 'React Page external dependency is not allowed: lodash.',
+      },
+    ]);
+  });
+
+  it('rejects static imports for script-global dependencies', () => {
+    const issues = validateReactPageExternalImports(['baidu-map-gl']);
+
+    expect(issues[0]?.message).toContain('locode.loadExternal');
+  });
+
+  it('loads allowed ESM dependencies with a fixed CDN URL', async () => {
+    const importModule = vi.fn(async () => ({ default: 'dayjs-module' }));
+
+    const modules = await loadReactPageExternalModules(['dayjs'], { importModule });
+
+    expect(importModule).toHaveBeenCalledWith('https://esm.sh/dayjs@1.11.13');
+    expect(modules.dayjs).toMatchObject({
+      __esModule: true,
+      default: 'dayjs-module',
+    });
+  });
+
+  it('loads script-global dependencies through a script loader and returns the global value', async () => {
+    const scriptLoader = vi.fn(async () => ({ Map: vi.fn() }));
+
+    const value = await loadReactPageExternalDependency('baidu-map-gl', {
+      config: { baiduMapAk: 'test-ak' },
+      scriptLoader,
+    });
+
+    expect(scriptLoader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        specifier: 'baidu-map-gl',
+        kind: 'script-global',
+      }),
+      expect.objectContaining({ config: { baiduMapAk: 'test-ak' } }),
+    );
+    expect(value).toMatchObject({ Map: expect.any(Function) });
+  });
+});

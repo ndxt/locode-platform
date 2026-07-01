@@ -36,4 +36,46 @@ describe('compileReactPageSource', () => {
       expect(result.error).toContain('default React component');
     }
   });
+
+  it('resolves static imports from preloaded external modules', () => {
+    const result = compileReactPageSource(
+      `
+import dayjs from 'dayjs';
+
+const formatted = dayjs('2026-07-01').format('YYYY-MM-DD');
+
+export default function Page() {
+  return formatted;
+}
+`,
+      {
+        modules: {
+          dayjs: {
+            __esModule: true,
+            default: () => ({
+              format: () => '2026-07-01',
+            }),
+          },
+        },
+      },
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('returns a displayable error when an imported module has not been loaded', () => {
+    const result = compileReactPageSource(`
+import dayjs from 'dayjs';
+
+export default function Page() {
+  return dayjs().format('YYYY-MM-DD');
+}
+`);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain('not loaded');
+      expect(result.error).toContain('dayjs');
+    }
+  });
 });

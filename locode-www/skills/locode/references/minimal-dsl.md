@@ -10,6 +10,8 @@ A Locode business set is a group of JSON definition files for custom business ca
 - `.db.json`: business metadata tables and table node ids.
 - Menu entries: in live Locode backend mode, sync through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`; in offline/file-only mode, use one application-level `菜单.menu.json` document for visible navigation entries and permission keys.
 - `.page.json`: list, form, detail, todo, or approval handling pages.
+- `.page.tsx`: optional React Page code drafts, only when the user explicitly asks for TSX/code
+  pages or the requested UI is impractical to express as PageSchema JSON.
 - `.api.json`: Gateway APIs called by pages.
 - `.flow.json`: workflow topology, only for explicit approval processes.
 
@@ -56,6 +58,9 @@ For menus, do not repeat the shape per business folder. In live backend mode, sy
 For Chinese business output, use these Chinese business-description file names by default. Do not
 default to English slugs such as `user-list.page.json` or `user-query.api.json` just because the
 physical table, route path, or runtime field keys are English.
+
+React Page code drafts use the same Chinese business-description naming with `.page.tsx`, such as
+`报销单.page.tsx`, but they remain opt-in exceptions to the default JSON page flow.
 
 ## Cross-File References
 

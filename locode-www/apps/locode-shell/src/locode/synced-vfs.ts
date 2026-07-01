@@ -49,6 +49,12 @@ import {
 } from './draft-link-store';
 import { isLocodeDatabaseSnapshotFileName } from './database-draft-bindings';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
+import {
+  buildReactPageDraftPageDefinition,
+  extractReactPageSourceFromDraft,
+  isReactPageDraft,
+  REACT_PAGE_FILE_TYPE,
+} from './react-page-draft';
 
 interface LocodeSyncedVfsOptions {
   applicationId: string;
@@ -110,7 +116,7 @@ interface FlowDraftPayload {
   lastUpdateTime?: string;
 }
 
-type SharedFileTreeFileType = Extract<FileType, 'page' | 'mobile' | 'api' | 'flow'>;
+type SharedFileTreeFileType = Extract<FileType, 'page' | 'mobile' | 'api' | 'flow' | 'react-page'>;
 
 interface SharedFileTreeDirectoryNode {
   id: string;
@@ -489,7 +495,13 @@ function applyTestsToGatewaySchemaProps(
 function isSharedFileType(
   fileType: FileType | string | undefined,
 ): fileType is SharedFileTreeFileType {
-  return fileType === 'page' || fileType === 'mobile' || fileType === 'api' || fileType === 'flow';
+  return (
+    fileType === 'page' ||
+    fileType === 'mobile' ||
+    fileType === 'api' ||
+    fileType === 'flow' ||
+    fileType === REACT_PAGE_FILE_TYPE
+  );
 }
 
 function normalizeParentId(value: unknown): string | null {
@@ -1442,7 +1454,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isAgentRuntimeNode(node)) {
       return node;
     }
-    if (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow') {
+    if (
+      isPageSchemaFileType(fileType) ||
+      fileType === 'api' ||
+      fileType === 'flow' ||
+      fileType === REACT_PAGE_FILE_TYPE
+    ) {
       if (
         fileType === 'flow' &&
         getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
@@ -1460,7 +1477,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
       await saveLocodeDraftLink(pendingLink);
       await this.ensureFileModule();
-      if (isPageSchemaFileType(fileType)) {
+      if (fileType === REACT_PAGE_FILE_TYPE) {
+        await this.syncReactPageDraft(projectId, node, content, pendingLink);
+      } else if (isPageSchemaFileType(fileType)) {
         await this.syncPageDraft(projectId, node, content, pendingLink);
       } else if (fileType === 'api') {
         await this.syncApiDraft(projectId, node, content, pendingLink);
@@ -1491,7 +1510,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       !node ||
       node.type !== 'file' ||
-      (!isPageSchemaFileType(node.fileType) && node.fileType !== 'api' && node.fileType !== 'flow')
+      (!isPageSchemaFileType(node.fileType) &&
+        node.fileType !== 'api' &&
+        node.fileType !== 'flow' &&
+        node.fileType !== REACT_PAGE_FILE_TYPE)
     ) {
       return;
     }
@@ -1505,6 +1527,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     await this.ensureFileModule();
+    if (node.fileType === REACT_PAGE_FILE_TYPE) {
+      await this.syncReactPageDraft(projectId, node, content, existingLink);
+      await this.syncSharedFileTreeFromLocal(
+        projectId,
+        [],
+        `writeFile:${node.fileType}:${node.name}`,
+      );
+      return;
+    }
     if (isPageSchemaFileType(node.fileType)) {
       await this.syncPageDraft(projectId, node, content, existingLink);
       await this.syncSharedFileTreeFromLocal(
@@ -1539,7 +1570,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ? []
       : await this.buildTombstonesForNodes(projectId, node ? [node] : []);
     if (node?.type === 'file' && link?.syncStatus === 'synced' && !isInternalRuntimeFile) {
-      if (isPageSchemaFileType(node.fileType)) {
+      if (isPageSchemaFileType(node.fileType) || node.fileType === REACT_PAGE_FILE_TYPE) {
         await this.client.request(`/page/info/recycle/${link.remoteId}`, { method: 'POST' });
       } else if (node.fileType === 'api') {
         await this.client.request(`/dde/info/recycle/${link.remoteId}`, { method: 'POST' });
@@ -1602,7 +1633,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       renamedNode.type !== 'file' ||
       (!isPageSchemaFileType(renamedNode.fileType) &&
         renamedNode.fileType !== 'api' &&
-        renamedNode.fileType !== 'flow')
+        renamedNode.fileType !== 'flow' &&
+        renamedNode.fileType !== REACT_PAGE_FILE_TYPE)
     ) {
       await this.syncSharedFileTreeFromLocal(projectId, [], `rename:${nodeId}->${newName}`);
       return renamedNode;
@@ -1611,7 +1643,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const content = await this.baseVfs.readFile(projectId, nodeId);
     const existingLink = await loadLocodeDraftLink(projectId, nodeId);
     await this.ensureFileModule();
-    if (isPageSchemaFileType(renamedNode.fileType)) {
+    if (renamedNode.fileType === REACT_PAGE_FILE_TYPE) {
+      await this.syncReactPageDraft(projectId, renamedNode, content, existingLink);
+    } else if (isPageSchemaFileType(renamedNode.fileType)) {
       await this.syncPageDraft(projectId, renamedNode, content, existingLink);
     } else if (renamedNode.fileType === 'api') {
       await this.syncApiDraft(projectId, renamedNode, content, existingLink);
@@ -1663,7 +1697,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         node.type === 'file' &&
         (isPageSchemaFileType(node.fileType) ||
           node.fileType === 'api' ||
-          node.fileType === 'flow'),
+          node.fileType === 'flow' ||
+          node.fileType === REACT_PAGE_FILE_TYPE),
     );
     if (copiedSharedFiles.length > 0) {
       await this.ensureFileModule();
@@ -1685,13 +1720,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         fileId: node.id,
         fileType: isPageSchemaFileType(node.fileType)
           ? (node.fileType as PageSchemaFileType)
-          : (node.fileType as Extract<FileType, 'api' | 'flow'>),
+          : (node.fileType as Extract<FileType, 'api' | 'flow' | 'react-page'>),
         remoteId: node.id,
         syncStatus: 'pending',
         lastSyncedDigest,
       };
       await saveLocodeDraftLink(pendingLink);
-      if (isPageSchemaFileType(node.fileType)) {
+      if (node.fileType === REACT_PAGE_FILE_TYPE) {
+        await this.syncReactPageDraft(projectId, node, content, pendingLink);
+      } else if (isPageSchemaFileType(node.fileType)) {
         await this.syncPageDraft(projectId, node, content, pendingLink);
       } else if (node.fileType === 'api') {
         await this.syncApiDraft(projectId, node, content, pendingLink);
@@ -2638,13 +2675,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         (pageDefinition
           ? firstString(pageDefinition, ['surface', 'fileType', 'pageType', 'type'])
           : undefined);
+      const fileType: SharedFileTreeFileType = isReactPageDraft(row)
+        ? REACT_PAGE_FILE_TYPE
+        : surface === 'mobile'
+          ? 'mobile'
+          : 'page';
       const createdAt = firstNumber(row, ['createTime', 'createdAt']);
       const lastUpdateTime = firstString(row, ['lastUpdateTime', 'updateTime', 'updatedAt']);
       const updatedAt = firstNumber(row, ['lastUpdateTime', 'updateTime', 'updatedAt']);
       refs.set(id, {
         id,
         name: firstString(row, ['pageName', 'name']) ?? id,
-        fileType: surface === 'mobile' ? 'mobile' : 'page',
+        fileType,
         ...(createdAt !== undefined ? { createdAt } : {}),
         ...(lastUpdateTime ? { lastUpdateTime } : {}),
         ...(updatedAt !== undefined ? { updatedAt } : {}),
@@ -3296,6 +3338,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     node: SharedFileTreeFileNode,
     remote?: RemoteDraftRef,
   ): Promise<LoadedSharedFileContent | undefined> {
+    if (node.fileType === REACT_PAGE_FILE_TYPE) {
+      const draft = await this.client.request<unknown>(`/page/info/draft/${node.remoteId}`);
+      const raw = isRecord(draft) ? draft : (remote?.raw ?? {});
+      const source = extractReactPageSourceFromDraft(raw);
+      const remoteVersion = extractDraftRemoteVersion(
+        raw,
+        getSharedFileRemoteVersion(node, remote),
+      );
+      return {
+        fileType: REACT_PAGE_FILE_TYPE,
+        content: source ?? '',
+        ...(remoteVersion.lastUpdateTime ? { lastUpdateTime: remoteVersion.lastUpdateTime } : {}),
+        ...(remoteVersion.remoteUpdatedAt !== undefined
+          ? { remoteUpdatedAt: remoteVersion.remoteUpdatedAt }
+          : {}),
+      };
+    }
     if (node.fileType === 'page' || node.fileType === 'mobile') {
       const draft = await this.client.request<unknown>(`/page/info/draft/${node.remoteId}`);
       const raw = isRecord(draft) ? draft : (remote?.raw ?? {});
@@ -3400,6 +3459,53 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private async publishApiDraft(optApiId: string): Promise<void> {
     await this.client.request(`/dde/info/publish/${optApiId}`, { method: 'POST' });
+  }
+
+  private async syncReactPageDraft(
+    projectId: string,
+    node: FSNodeMetadata,
+    content: FileContent,
+    existingLink: LocodeDraftLink | undefined,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    const remoteId = existingLink?.remoteId ?? node.id;
+    const source = typeof content === 'string' ? content : '';
+    const nextDigest = getDraftDigest(node, source);
+    const topUnit = this.options.getTopUnit?.();
+    const userCode = this.options.getUserCode?.();
+    const body: PageDraftPayload = {
+      pageId: remoteId,
+      pageName: getNodeName(node, source),
+      applicationId: this.options.applicationId,
+      moduleId: getLocodeFileModuleId(this.options.applicationId),
+      ...(topUnit ? { topUnit } : {}),
+      pageDefinition: buildReactPageDraftPageDefinition(source),
+      dataStructure: {},
+      ...(userCode ? { lastUpdator: userCode } : {}),
+      lastUpdateTime: now,
+    };
+    const response =
+      existingLink?.syncStatus === 'synced'
+        ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
+        : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
+    const returnedRemoteId = getRemoteId(response, ['pageId']);
+    if (returnedRemoteId && returnedRemoteId !== remoteId) {
+      throw new Error(`后台返回的代码页面ID与请求不一致: ${remoteId} -> ${returnedRemoteId}`);
+    }
+    const nextRemoteId = returnedRemoteId ?? remoteId;
+    const nextRemoteVersion = extractDraftRemoteVersion(response, { lastUpdateTime: now });
+    await saveLocodeDraftLink({
+      projectId,
+      fileId: node.id,
+      fileType: REACT_PAGE_FILE_TYPE,
+      remoteId: nextRemoteId,
+      syncStatus: 'synced',
+      lastSyncedDigest: nextDigest,
+      lastPublishedDigest: nextDigest,
+      ...draftLinkVersionFields(nextRemoteVersion),
+      ...(existingLink?.createdAt ? { createdAt: existingLink.createdAt } : {}),
+      updatedAt: now,
+    });
   }
 
   private async syncPageDraft(

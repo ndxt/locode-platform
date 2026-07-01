@@ -4,6 +4,9 @@ import * as ts from 'typescript';
 export interface ReactPageLocodeContext {
   pageId?: string | undefined;
   appId?: string | undefined;
+  config?: Record<string, unknown> | undefined;
+  externals?: Record<string, unknown> | undefined;
+  loadExternal?: ((specifier: string) => Promise<unknown>) | undefined;
 }
 
 export interface ReactPageRuntimeProps {
@@ -37,7 +40,9 @@ interface CommonJsModule {
   exports: Record<string, unknown> | unknown;
 }
 
-type ModuleRequire = (specifier: string) => never;
+type ModuleRequire = (specifier: string) => unknown;
+
+export type ReactPageExternalModuleMap = Record<string, unknown>;
 
 function normalizeTsxFileName(fileName: string | undefined): string {
   const trimmed = fileName?.trim();
@@ -74,11 +79,14 @@ function readDefaultExport(moduleExports: unknown): unknown {
   return (moduleExports as { default?: unknown }).default;
 }
 
-function executeCompiledModule(js: string): unknown {
+function executeCompiledModule(js: string, modules: ReactPageExternalModuleMap = {}): unknown {
   const module: CommonJsModule = { exports: {} };
   const exports = module.exports as Record<string, unknown>;
   const requireModule: ModuleRequire = (specifier) => {
-    throw new Error(`React Page PoC does not support imports yet: ${specifier}`);
+    if (Object.prototype.hasOwnProperty.call(modules, specifier)) {
+      return modules[specifier];
+    }
+    throw new Error(`React Page external dependency is not loaded: ${specifier}.`);
   };
   const runner = new Function(
     'module',
@@ -93,7 +101,10 @@ function executeCompiledModule(js: string): unknown {
 
 export function compileReactPageSource(
   source: string,
-  options?: { fileName?: string | undefined },
+  options?: {
+    fileName?: string | undefined;
+    modules?: ReactPageExternalModuleMap | undefined;
+  },
 ): ReactPageCompileResult {
   const compiled = ts.transpileModule(source, {
     fileName: normalizeTsxFileName(options?.fileName),
@@ -123,7 +134,7 @@ export function compileReactPageSource(
   }
 
   try {
-    const defaultExport = executeCompiledModule(compiled.outputText);
+    const defaultExport = executeCompiledModule(compiled.outputText, options?.modules);
     if (typeof defaultExport !== 'function') {
       return {
         ok: false,
