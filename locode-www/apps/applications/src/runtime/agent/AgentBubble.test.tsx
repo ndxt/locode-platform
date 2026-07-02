@@ -132,6 +132,94 @@ describe('AgentBubble runtime component', () => {
       expect(screen.getByText('报销制度')).toBeInTheDocument();
     });
   });
+
+  it('renders assistant deltas while the SSE stream is still open', async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const encoder = new TextEncoder();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/agent/runtime/sessions')) {
+        return jsonResponse({ sessionId: 'session-1' });
+      }
+      if (url.endsWith('/api/agent/runtime/sessions/session-1/messages/stream')) {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              streamController = controller;
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const schema: PageSchema = {
+      id: 'agent-page',
+      body: [
+        {
+          component: 'AgentBubble',
+          props: {
+            agentProfileId: 'support-agent',
+            title: '业务助手',
+            displayMode: 'inline',
+            allowUpload: false,
+            showConversationList: false,
+          },
+        },
+      ],
+    };
+
+    render(
+      <BrowserRouter>
+        <RuntimePageView
+          schema={schema}
+          fetcher={fetcher}
+          agentRuntimeFetcher={fetcher}
+          gatewayExecutor={vi.fn()}
+          applicationId="demo-app"
+        />
+      </BrowserRouter>,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+      target: { value: '你好' },
+    });
+    fireEvent.keyDown(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+      key: 'Enter',
+      code: 'Enter',
+    });
+
+    await waitFor(() => {
+      expect(streamController).toBeDefined();
+    });
+
+    streamController?.enqueue(
+      encoder.encode(['event: message_delta', 'data: {"text":"第一段"}', '', ''].join('\n')),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('第一段')).toBeInTheDocument();
+    });
+
+    streamController?.enqueue(
+      encoder.encode(
+        [
+          'event: message_delta',
+          'data: {"text":"\\n\\n**第二段**"}',
+          '',
+          'event: message_done',
+          'data: {"messageId":"message-1"}',
+          '',
+          '',
+        ].join('\n'),
+      ),
+    );
+    streamController?.close();
+
+    await waitFor(() => {
+      expect(screen.getByText('第二段')).toBeInTheDocument();
+    });
+  });
 });
 
 function jsonResponse(value: unknown): Response {
