@@ -210,7 +210,21 @@ public class UserInfoManagerImpl implements UserInfoManager {
      */
     @Override
     public void changeUserPassword(LoginDto loginDto, int changType) {
-        UserInfo userInfo = userInfoDao.getUserByCode(loginDto.getUserCode());
+        UserInfo userInfo;
+        if(StringUtils.isNotBlank(loginDto.getUserCode())){
+            userInfo = userInfoDao.getUserByCode(loginDto.getUserCode());
+        } else if(StringUtils.isNotBlank(loginDto.getUsername())){
+            String userId = loginDto.getUsername();
+            if(userId.indexOf('@') >= 0){
+                userInfo = userInfoDao.getUserByEmailId(userId);
+            } else if(DataValidateUtils.isCellPhoneNumber(userId)){
+                userInfo = userInfoDao.getUserByPhoneNumber(userId);
+            } else {
+                userInfo = userInfoDao.getUserByLoginName(userId);
+            }
+        } else {
+            userInfo = null;
+        }
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.604.user_not_exist"));
