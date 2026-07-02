@@ -167,7 +167,15 @@
   background: #fff;
   padding: 8px;
   text-align: left;
+}
+
+.test-center-target-item {
   cursor: pointer;
+}
+
+.test-center-case-item {
+  position: relative;
+  padding-right: 40px;
 }
 
 .test-center-target-item.is-active,
@@ -181,6 +189,47 @@
 .test-center-case-meta {
   justify-content: space-between;
   gap: 8px;
+}
+
+.test-center-case-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.test-center-case-delete {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.test-center-case-delete:hover {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.test-center-case-delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .test-center-target-name,
@@ -453,8 +502,15 @@
 
 .test-center-compare-card {
   display: flex;
+  flex: 1 1 0;
   min-height: 0;
   flex-direction: column;
+}
+
+.test-center-detail-grid--details-open .test-center-compare-card {
+  flex: none;
+  height: var(--test-center-compare-height, 220px);
+  min-height: 140px;
 }
 
 .test-center-card-title {
@@ -707,9 +763,9 @@
 
 .test-center-assertion-card.is-open {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
-  height: var(--test-center-assertion-height, 220px);
-  min-height: 120px;
+  min-height: 160px;
 }
 
 .test-center-assertion-content {

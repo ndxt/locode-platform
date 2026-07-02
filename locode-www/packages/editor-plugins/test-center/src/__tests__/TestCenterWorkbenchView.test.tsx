@@ -32,6 +32,45 @@ vi.mock('@shenbi/monaco-tools', async () => {
   };
 });
 
+vi.mock('antd', async () => {
+  const ReactModule = await import('react');
+  type MockPopconfirmProps = {
+    children?: React.ReactNode;
+    title?: React.ReactNode;
+    disabled?: boolean | undefined;
+    onConfirm?: (() => void) | undefined;
+  };
+  return {
+    Popconfirm: ({ children, title, disabled, onConfirm }: MockPopconfirmProps) => {
+      const [open, setOpen] = ReactModule.useState(false);
+      return ReactModule.createElement(
+        'span',
+        {
+          onClick: () => {
+            if (!disabled) setOpen(true);
+          },
+        },
+        children,
+        open
+          ? ReactModule.createElement(
+              'button',
+              {
+                type: 'button',
+                'aria-label': `确认${String(title)}`,
+                onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+                  event.stopPropagation();
+                  onConfirm?.();
+                  setOpen(false);
+                },
+              },
+              '确认',
+            )
+          : null,
+      );
+    },
+  };
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const roots: Root[] = [];
@@ -125,20 +164,22 @@ async function dragSeparator(
 async function renderWorkbench(options: {
   target: TestTargetFile;
   testCase: TestCaseDraft;
+  testCases?: TestCaseDraft[] | undefined;
   result?: TestRunResult | undefined;
   fileContent?: Record<string, unknown> | undefined;
 }) {
-  const { target, testCase, result, fileContent } = options;
+  const { target, testCase, testCases, result, fileContent } = options;
+  const initialCases = testCases ?? [testCase];
   const store = createTestCenterStore();
   store.setTargets([target]);
-  store.setCases(target.id, [testCase]);
+  store.setCases(target.id, initialCases);
   store.setActiveCase(target.id, testCase.caseId);
   if (result) store.setResult(testCase.caseId, result);
   const writeFile = vi.fn(async (_fileId: string, _content: unknown) => undefined);
 
   const context = {
     filesystem: {
-      readFile: vi.fn(async () => fileContent ?? { tests: [testCase] }),
+      readFile: vi.fn(async () => fileContent ?? { tests: initialCases }),
       writeFile,
     },
   } as unknown as PluginContext;
@@ -317,13 +358,25 @@ describe('TestCenterWorkbenchView result panel', () => {
       detailToggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
+    expect(layout.classList.contains('test-center-detail-grid--details-open')).toBe(true);
+    expect(layout.style.getPropertyValue('--test-center-assertion-height')).toBe('');
+    expect(layout.style.getPropertyValue('--test-center-compare-height')).toBe('220px');
+
     await dragSeparator(
       container,
       '调整断言区域高度',
       { x: 500, y: 620 },
       { x: 500, y: 580 },
     );
-    expect(layout.style.getPropertyValue('--test-center-assertion-height')).toBe('260px');
+    expect(layout.style.getPropertyValue('--test-center-compare-height')).toBe('180px');
+
+    await dragSeparator(
+      container,
+      '调整断言区域高度',
+      { x: 500, y: 580 },
+      { x: 500, y: 660 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-compare-height')).toBe('260px');
   });
 
   it('shows editable expected result area when expected.response is missing', async () => {
@@ -528,5 +581,77 @@ describe('TestCenterWorkbenchView result panel', () => {
 
     expect(text).toContain('页面运行预览');
     expect(text).not.toContain('预期结果 vs 实际结果');
+  });
+
+  it('hides fake create, preset and refresh actions from the case header', async () => {
+    const target: TestTargetFile = {
+      id: 'api-actions',
+      name: '操作接口',
+      fileType: 'api',
+      path: '/api/actions.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/actions',
+      assertions: [],
+    });
+
+    const container = await renderWorkbench({ target, testCase });
+
+    expect(container.querySelector('button[aria-label="新增用例"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="重新生成预置用例"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="刷新用例"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="批量执行启用用例"]')).not.toBeNull();
+  });
+
+  it('deletes a test case directly from the case list', async () => {
+    const target: TestTargetFile = {
+      id: 'api-delete',
+      name: '删除接口',
+      fileType: 'api',
+      path: '/api/delete.api.json',
+    };
+    const firstCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'sandbox',
+      method: 'GET',
+      path: '/api/delete',
+      assertions: [],
+    });
+    const secondCase: TestCaseDraft = {
+      ...firstCase,
+      caseId: 'case-api-delete-second',
+      name: '分页边界',
+    };
+    const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => {
+      throw new Error('window.confirm should not be called');
+    });
+
+    const container = await renderWorkbench({
+      target,
+      testCase: firstCase,
+      testCases: [firstCase, secondCase],
+    });
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="删除用例 分页边界"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="确认删除测试用例「分页边界」？"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    const saved = container.writeFile.mock.calls.at(-1)?.[1] as { tests?: TestCaseDraft[] };
+    expect(saved.tests?.map((item) => item.caseId)).toEqual([firstCase.caseId]);
+    expect(container.textContent).not.toContain('分页边界');
+    confirmSpy.mockRestore();
   });
 });
