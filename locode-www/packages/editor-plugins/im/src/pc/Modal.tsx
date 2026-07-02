@@ -48,6 +48,53 @@ const MEMBER_AVATAR_TONES = [
   'indigo',
 ] as const;
 
+const PROJECT_MEMBER_CACHE_TTL_MS = 1500;
+const projectMembersInflight = new Map<string, Promise<Member[]>>();
+const projectMembersCache = new Map<string, { expiresAt: number; value: Member[] }>();
+const projectMemberUsersInflight = new Map<string, Promise<MemberUserOption[]>>();
+const projectMemberUsersCache = new Map<
+  string,
+  { expiresAt: number; value: MemberUserOption[] }
+>();
+
+async function loadCachedCollection<T>(
+  key: string,
+  inflight: Map<string, Promise<T>>,
+  cache: Map<string, { expiresAt: number; value: T }>,
+  loader: () => Promise<T>,
+  options?: { force?: boolean },
+): Promise<T> {
+  const normalizedKey = key.trim();
+  if (!normalizedKey) {
+    return await loader();
+  }
+  if (!options?.force) {
+    const cached = cache.get(normalizedKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+    const activeRequest = inflight.get(normalizedKey);
+    if (activeRequest) {
+      return await activeRequest;
+    }
+  }
+  const request = loader()
+    .then((result) => {
+      cache.set(normalizedKey, {
+        expiresAt: Date.now() + PROJECT_MEMBER_CACHE_TTL_MS,
+        value: result,
+      });
+      return result;
+    })
+    .finally(() => {
+      if (inflight.get(normalizedKey) === request) {
+        inflight.delete(normalizedKey);
+      }
+    });
+  inflight.set(normalizedKey, request);
+  return await request;
+}
+
 function getStableToneIndex(value: string, fallback: number): number {
   const source = value.trim();
   if (!source) {
@@ -255,12 +302,15 @@ export function MembersModal({
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [members, setMembers] = React.useState<Member[]>([]);
+  const [membersLoaded, setMembersLoaded] = React.useState(false);
   const [memberSearchText, setMemberSearchText] = React.useState('');
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = React.useState(false);
-  const [userOptions, setUserOptions] = React.useState<MemberUserOption[]>([]);
+  const [allUserOptions, setAllUserOptions] = React.useState<MemberUserOption[]>([]);
   const [selectedUserCode, setSelectedUserCode] = React.useState<string | undefined>(undefined);
   const [activeChatTarget, setActiveChatTarget] = React.useState<ChatTarget | undefined>(undefined);
   const [directoryView, setDirectoryView] = React.useState<DirectoryView>('members');
+  const memberRequestIdRef = React.useRef(0);
+  const userOptionsRequestIdRef = React.useRef(0);
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -305,58 +355,95 @@ export function MembersModal({
     [commandAccess],
   );
 
-  const loadMembers = React.useCallback(async () => {
+  const loadMembers = React.useCallback(async (requestId: number) => {
     if (!applicationId) {
-      setMembers([]);
+      if (memberRequestIdRef.current === requestId) {
+        setMembers([]);
+        setMembersLoaded(true);
+      }
       return;
     }
-    setLoading(true);
+    if (memberRequestIdRef.current === requestId) {
+      setLoading(true);
+      setMembersLoaded(false);
+    }
     try {
-      const result = await executeCommand<unknown>(MEMBER_COMMAND_IDS.list, {
+      const result = await loadCachedCollection(
         applicationId,
-      });
-      setMembers(normalizeMemberRows(result));
+        projectMembersInflight,
+        projectMembersCache,
+        async () => {
+          const response = await executeCommand<unknown>(MEMBER_COMMAND_IDS.list, {
+            applicationId,
+          });
+          return normalizeMemberRows(response);
+        },
+      );
+      if (memberRequestIdRef.current === requestId) {
+        setMembers(result);
+      }
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '项目组员加载失败');
+      if (memberRequestIdRef.current === requestId) {
+        notifyError(error instanceof Error ? error.message : '项目组员加载失败');
+      }
     } finally {
-      setLoading(false);
+      if (memberRequestIdRef.current === requestId) {
+        setLoading(false);
+        setMembersLoaded(true);
+      }
     }
   }, [applicationId, executeCommand, notifyError]);
 
-  const loadUserOptions = React.useCallback(async () => {
-    if (!pluginContext.backend?.topUnit) {
-      setUserOptions([]);
+  const loadUserOptions = React.useCallback(async (requestId: number) => {
+    const topUnit = pluginContext.backend?.topUnit?.trim();
+    if (!topUnit) {
+      if (userOptionsRequestIdRef.current === requestId) {
+        setAllUserOptions([]);
+      }
       return;
     }
     try {
-      const result = await executeCommand<unknown>(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
-        topUnit: pluginContext.backend.topUnit,
-        pageSize: -1,
-      });
-      setUserOptions(normalizeUserOptions(result, new Set(members.map((item) => item.userCode))));
+      const result = await loadCachedCollection(
+        topUnit,
+        projectMemberUsersInflight,
+        projectMemberUsersCache,
+        async () => {
+          const response = await executeCommand<unknown>(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return normalizeUserOptions(response, new Set());
+        },
+      );
+      if (userOptionsRequestIdRef.current === requestId) {
+        setAllUserOptions(result);
+      }
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '可选成员加载失败');
+      if (userOptionsRequestIdRef.current === requestId) {
+        notifyError(error instanceof Error ? error.message : '可选成员加载失败');
+      }
     }
-  }, [executeCommand, members, notifyError, pluginContext.backend?.topUnit]);
+  }, [executeCommand, notifyError, pluginContext.backend?.topUnit]);
 
   React.useEffect(() => {
     if (!open) {
+      memberRequestIdRef.current += 1;
+      userOptionsRequestIdRef.current += 1;
       setIsAddMemberModalOpen(false);
       setSelectedUserCode(undefined);
       setMemberSearchText('');
       setActiveChatTarget(undefined);
       setDirectoryView('members');
+      setMembersLoaded(false);
       return;
     }
-    void loadMembers();
-  }, [loadMembers, open]);
-
-  React.useEffect(() => {
-    if (!open) {
-      return;
-    }
-    void loadUserOptions();
-  }, [loadUserOptions, open]);
+    const memberRequestId = memberRequestIdRef.current + 1;
+    memberRequestIdRef.current = memberRequestId;
+    const userOptionsRequestId = userOptionsRequestIdRef.current + 1;
+    userOptionsRequestIdRef.current = userOptionsRequestId;
+    void loadMembers(memberRequestId);
+    void loadUserOptions(userOptionsRequestId);
+  }, [loadMembers, loadUserOptions, open]);
 
   const handleAddMember = React.useCallback(async () => {
     if (!applicationId || !selectedUserCode) {
@@ -372,7 +459,9 @@ export function MembersModal({
       notifySuccess('添加成功');
       setSelectedUserCode(undefined);
       setIsAddMemberModalOpen(false);
-      await loadMembers();
+      const memberRequestId = memberRequestIdRef.current + 1;
+      memberRequestIdRef.current = memberRequestId;
+      await loadMembers(memberRequestId);
     } catch (error) {
       notifyError(error instanceof Error ? error.message : '添加失败');
     } finally {
@@ -392,7 +481,9 @@ export function MembersModal({
           userCode,
         });
         notifySuccess('移除成功');
-        await loadMembers();
+        const memberRequestId = memberRequestIdRef.current + 1;
+        memberRequestIdRef.current = memberRequestId;
+        await loadMembers(memberRequestId);
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '移除失败');
       } finally {
@@ -430,6 +521,11 @@ export function MembersModal({
     const query = normalizeText(memberSearchText);
     return members.filter((member) => matchesMemberSearch(member, query));
   }, [memberSearchText, members]);
+
+  const userOptions = React.useMemo(() => {
+    const currentMemberCodes = new Set(members.map((item) => item.userCode));
+    return allUserOptions.filter((option) => !currentMemberCodes.has(option.value));
+  }, [allUserOptions, members]);
 
   const memberDirectory = (
     <>
@@ -629,7 +725,7 @@ export function MembersModal({
       >
         {!applicationId ? (
           <Empty description="缺少当前项目上下文" />
-        ) : loading ? (
+        ) : loading || !membersLoaded ? (
           <Spin className="members__loading" />
         ) : (
           <div className="members__layout">
