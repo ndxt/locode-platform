@@ -75,6 +75,17 @@ export default defineConfig(({ command, mode }) => {
       port: applicationsPort,
       strictPort: true,
       proxy: {
+        '/api/agent': {
+          target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
+          changeOrigin: true,
+          ws: true,
+        },
+        '/locode2/agents': {
+          target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
+          changeOrigin: true,
+          ws: true,
+          rewrite: (proxyPath) => proxyPath.replace(/^\/locode2\/agents/, '/api/agent'),
+        },
         '/apis/locode': createLocodeApiProxy({
           appName: 'applications',
           appRoot: __dirname,

@@ -67,17 +67,18 @@ export function AgentBubble({
   showSources = true,
   showConversationList = true,
 }: AgentBubbleProps) {
-  const { fetcher, applicationId } = useAgentRuntimeContext();
-  const client = useMemo(() => createAgentRuntimeClient({ fetcher }), [fetcher]);
+  const { fetcher, basePath, applicationId } = useAgentRuntimeContext();
+  const client = useMemo(
+    () => createAgentRuntimeClient({ fetcher, ...(basePath ? { basePath } : {}) }),
+    [basePath, fetcher],
+  );
   const [open, setOpen] = useState(defaultOpen || displayMode === 'inline');
   const [input, setInput] = useState('');
   const [requesting, setRequesting] = useState(false);
   const [sessionId, setSessionId] = useState<string>();
   const sessionIdRef = useRef<string | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    welcomeMessage
-      ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }]
-      : [],
+    welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
   );
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
 
@@ -169,9 +170,7 @@ export function AgentBubble({
         const text = errorToMessage(error);
         setMessages((items) =>
           items.map((item) =>
-            item.id === assistantMessage.id
-              ? { ...item, content: text, loading: false }
-              : item,
+            item.id === assistantMessage.id ? { ...item, content: text, loading: false } : item,
           ),
         );
       } finally {
@@ -402,7 +401,9 @@ function AgentChatPanel({
                       description: '支持文档、PDF 和文本文件',
                     }}
                   />
-                ) : false
+                ) : (
+                  false
+                )
               }
             />
           </div>
@@ -459,10 +460,7 @@ function bubbleButtonStyle(position: AgentBubblePosition): CSSProperties {
   };
 }
 
-function panelPositionStyle(
-  position: AgentBubblePosition,
-  width: number,
-): CSSProperties {
+function panelPositionStyle(position: AgentBubblePosition, width: number): CSSProperties {
   return {
     position: 'fixed',
     zIndex: 1000,

@@ -44,6 +44,8 @@ interface RuntimeConfirmConfig {
 export interface RuntimePageViewProps {
   schema: PageSchema;
   fetcher: typeof fetch;
+  agentRuntimeFetcher?: typeof fetch | undefined;
+  agentRuntimeBasePath?: string | undefined;
   gatewayExecutor: GatewayExecutor;
   gatewayDownloader?: GatewayDownloader | undefined;
   applicationId?: string | undefined;
@@ -84,9 +86,13 @@ export function createRuntimeConfirmAdapter(
   };
 }
 
+const defaultAgentRuntimeFetcher: typeof fetch = (...args) => globalThis.fetch(...args);
+
 function RuntimePageViewContent({
   schema,
   fetcher,
+  agentRuntimeFetcher,
+  agentRuntimeBasePath,
   gatewayExecutor,
   gatewayDownloader,
   applicationId,
@@ -159,9 +165,17 @@ function RuntimePageViewContent({
     [schema, resolver],
   );
   const runtimeSurface = resolvePageSchemaSurface(schema, surface);
+  const agentRuntimeContextValue = useMemo(
+    () => ({
+      fetcher: agentRuntimeFetcher ?? defaultAgentRuntimeFetcher,
+      ...(agentRuntimeBasePath ? { basePath: agentRuntimeBasePath } : {}),
+      ...(applicationId ? { applicationId } : {}),
+    }),
+    [agentRuntimeBasePath, agentRuntimeFetcher, applicationId],
+  );
 
   const pageElement = (
-    <AgentRuntimeContext.Provider value={{ fetcher, ...(applicationId ? { applicationId } : {}) }}>
+    <AgentRuntimeContext.Provider value={agentRuntimeContextValue}>
       <FileUploadRuntimeContext.Provider
         value={{
           ...(fileApiPrefix ? { apiPrefix: fileApiPrefix } : {}),

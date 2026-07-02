@@ -58,6 +58,7 @@ describe('AgentBubble runtime component', () => {
         <RuntimePageView
           schema={schema}
           fetcher={fetcher}
+          agentRuntimeFetcher={fetcher}
           gatewayExecutor={vi.fn()}
           applicationId="demo-app"
         />

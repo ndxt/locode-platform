@@ -1,11 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createAgentRuntimeClient,
   parseAgentRuntimeSse,
+  resolveAgentRuntimeBasePath,
   type AgentRuntimeStreamEvent,
 } from './agent-runtime-client';
 
 describe('agent runtime client', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.history.pushState({}, '', '/');
+  });
+
   it('parses runtime SSE events from the agent API', () => {
     const events = Array.from(
       parseAgentRuntimeSse(
@@ -82,6 +88,25 @@ describe('agent runtime client', () => {
       { type: 'message_delta', text: '需要发票' },
       { type: 'message_done', messageId: 'message-1' },
     ]);
+  });
+
+  it('resolves the local agent runtime API path by default', () => {
+    window.history.pushState({}, '', '/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/api/agent/runtime');
+  });
+
+  it('resolves the deployed Locode agent proxy path', () => {
+    window.history.pushState({}, '', '/locode2/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/locode2/agents/runtime');
+  });
+
+  it('resolves a configured cloud agent prefix', () => {
+    vi.stubEnv('VITE_LOCODE_AGENT_PREFIX', '/locode/shenbi/api/agent');
+    window.history.pushState({}, '', '/locode/shenbi/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/locode/shenbi/api/agent/runtime');
   });
 });
 
