@@ -21,8 +21,11 @@ declare module 'react' {
     deps: any[] | undefined,
   ): T;
   export function useEffect(effect: () => void | (() => void), deps?: any[]): void;
+  export function useLayoutEffect(effect: () => void | (() => void), deps?: any[]): void;
   export function useRef<T>(initialValue: T): { current: T };
   export function useState<S>(initialState: S | (() => S)): [S, Dispatch<SetStateAction<S>>];
+  export function lazy(factory: any): any;
+  export const Suspense: any;
 
   export const Fragment: any;
 
@@ -31,6 +34,7 @@ declare module 'react' {
     Fragment: typeof Fragment;
     useCallback: typeof useCallback;
     useEffect: typeof useEffect;
+    useLayoutEffect: typeof useLayoutEffect;
     useMemo: typeof useMemo;
     useRef: typeof useRef;
     useState: typeof useState;
@@ -109,6 +113,8 @@ declare module 'echarts' {
 declare module 'three' {
   export const AmbientLight: any;
   export const AdditiveBlending: any;
+  export const BackSide: any;
+  export const Box2: any;
   export const BufferAttribute: any;
   export const BufferGeometry: any;
   export const CatmullRomCurve3: any;
@@ -121,6 +127,7 @@ declare module 'three' {
   export const Group: any;
   export const Line: any;
   export const LineBasicMaterial: any;
+  export const LineSegments: any;
   export const Mesh: any;
   export const MeshBasicMaterial: any;
   export const MeshPhongMaterial: any;
@@ -136,7 +143,27 @@ declare module 'three' {
   export const Vector2: any;
   export const Vector3: any;
   export const WebGLRenderer: any;
+  export class TextureLoader {
+    load(url: string, onLoad?: (texture: any) => void): any;
+  }
   const THREE: Record<string, any>;
+}
+
+declare module '@react-three/fiber' {
+  export const Canvas: any;
+  export function useFrame(callback: any): void;
+  export function useThree(selector?: any): any;
+}
+
+declare module '@react-three/drei' {
+  export const ContactShadows: any;
+  export const Html: any;
+  export const OrbitControls: any;
+}
+
+declare module 'autofit.js' {
+  const autofit: any;
+  export default autofit;
 }
 
 declare module 'd3-geo' {
@@ -147,6 +174,20 @@ declare module 'd3-geo' {
 declare module 'gsap' {
   export const gsap: any;
   export default gsap;
+}
+
+declare module 'keli-heatmap.js' {
+  const Heatmap: any;
+  export default Heatmap;
+}
+
+declare module 'styled-components' {
+  const styled: any;
+  export default styled;
+}
+
+declare module 'zustand' {
+  export function create<T = any>(initializer: any): any;
 }
 
 declare type ReactPageLocode = {

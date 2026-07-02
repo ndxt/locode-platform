@@ -14,6 +14,7 @@ import {
   validateReactPageExternalImports,
   type ReactPageExternalModuleMap,
 } from './react-page-external-deps';
+import { REACT_PAGE_HOST_MODULES } from './react-page-host-modules';
 
 type ReactPageExternalModulesState =
   | {
@@ -29,6 +30,11 @@ type ReactPageExternalModulesState =
       error: string;
       modules: ReactPageExternalModuleMap;
     };
+
+type ReactPageCompiledState = {
+  key: string;
+  result: ReactPageCompileResult;
+};
 
 export interface ReactPageRuntimeState {
   compiled: ReactPageCompileResult;
@@ -129,6 +135,10 @@ export function useReactPageRuntime(
     modules: {},
   });
   const [runtimeExternals, setRuntimeExternals] = useState<Record<string, unknown>>({});
+  const [compiledState, setCompiledState] = useState<ReactPageCompiledState>(() => ({
+    key: '',
+    result: createCompileBlockedResult('正在编译 React Page...'),
+  }));
 
   useEffect(() => {
     let cancelled = false;
@@ -150,7 +160,10 @@ export function useReactPageRuntime(
       status: 'loading',
       modules: current.modules,
     }));
-    loadReactPageExternalModules(staticImports, { config: externalConfig })
+    loadReactPageExternalModules(staticImports, {
+      config: externalConfig,
+      hostModules: REACT_PAGE_HOST_MODULES,
+    })
       .then((modules) => {
         if (!cancelled) {
           setExternalModules({ status: 'ready', modules });
@@ -176,7 +189,10 @@ export function useReactPageRuntime(
 
   const loadExternal = useCallback(
     async (specifier: string) => {
-      const value = await loadReactPageExternalDependency(specifier, { config: externalConfig });
+      const value = await loadReactPageExternalDependency(specifier, {
+        config: externalConfig,
+        hostModules: REACT_PAGE_HOST_MODULES,
+      });
       setRuntimeExternals((current) =>
         current[specifier] === value ? current : { ...current, [specifier]: value },
       );
@@ -198,19 +214,45 @@ export function useReactPageRuntime(
     [apiPrefix, appId, externalConfig, loadExternal, pageId, runtimeExternals],
   );
 
-  const compiled = useMemo((): ReactPageCompileResult => {
-    if (externalModules.status === 'loading') {
-      return createCompileBlockedResult('正在加载 React Page 外部依赖...');
+  const externalModulesReady =
+    externalModules.status === 'ready' &&
+    staticImports.every((specifier) =>
+      Object.prototype.hasOwnProperty.call(externalModules.modules, specifier),
+    );
+  const compileKey = useMemo(
+    () => [fileName ?? 'react-page.page.tsx', source, staticImportKey].join('\u0000'),
+    [fileName, source, staticImportKey],
+  );
+
+  useEffect(() => {
+    if (!externalModulesReady) {
+      return;
     }
-    if (externalModules.status === 'error') {
-      return createCompileBlockedResult(externalModules.error);
-    }
-    return compileReactPageSource(source, {
+    let cancelled = false;
+    const result = compileReactPageSource(source, {
       fileName: fileName ?? 'react-page.page.tsx',
       modules: externalModules.modules,
       globals: { React },
     });
-  }, [externalModules, fileName, source]);
+    if (!cancelled) {
+      setCompiledState({ key: compileKey, result });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [compileKey, externalModules.modules, externalModulesReady, fileName, source]);
+
+  const compiled = useMemo((): ReactPageCompileResult => {
+    if (externalModules.status === 'error') {
+      return createCompileBlockedResult(externalModules.error);
+    }
+    if (externalModules.status === 'loading' || !externalModulesReady) {
+      return createCompileBlockedResult('正在加载 React Page 外部依赖...');
+    }
+    return compiledState.key === compileKey
+      ? compiledState.result
+      : createCompileBlockedResult('正在编译 React Page...');
+  }, [compileKey, compiledState, externalModules, externalModulesReady]);
 
   return {
     compiled,
