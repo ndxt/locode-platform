@@ -419,7 +419,14 @@ export interface LocodeApiTestAssertion {
   expected?: unknown;
 }
 
-export interface LocodeApiTestCaseContent {
+export type LocodeApiStaticCheckCategory =
+  | 'graph'
+  | 'ports'
+  | 'control-flow'
+  | 'node-config'
+  | 'expressions';
+
+export interface LocodeApiRuntimeTestCaseContent {
   kind: 'api';
   executionMode?: 'sandbox' | 'remoteDebug';
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -447,6 +454,16 @@ export interface LocodeApiTestCaseContent {
   steps?: LocodeApiTestStep[];
   cleanupSteps?: LocodeApiTestStep[];
 }
+
+export interface LocodeApiStaticTestCaseContent {
+  kind: 'api-static';
+  validatorVersion?: 1;
+  checks?: LocodeApiStaticCheckCategory[];
+}
+
+export type LocodeApiTestCaseContent =
+  | LocodeApiRuntimeTestCaseContent
+  | LocodeApiStaticTestCaseContent;
 
 export interface LocodeApiTestStep {
   id?: string;
@@ -525,6 +542,33 @@ export interface LocodeApiTestContextResult {
     config: Record<string, unknown>;
   };
   existingTests: LocodeApiTestCaseDraft[];
+}
+
+export interface LocodeApiStaticValidationIssue {
+  ruleId: string;
+  category: LocodeApiStaticCheckCategory;
+  severity: 'error' | 'warning';
+  message: string;
+  target?: string;
+  nodeId?: string;
+  edgeId?: string;
+  expected?: unknown;
+  actual?: unknown;
+}
+
+export interface LocodeApiStaticValidationResult {
+  ref: LocodeArtifactRef;
+  api: {
+    fileId: string;
+    name: string;
+    method: string;
+    path: string;
+    taskType?: string;
+    requestBodyType?: string;
+  };
+  ok: boolean;
+  checkedCategories: LocodeApiStaticCheckCategory[];
+  issues: LocodeApiStaticValidationIssue[];
 }
 
 export interface LocodeApiTestCasesSaveInput {

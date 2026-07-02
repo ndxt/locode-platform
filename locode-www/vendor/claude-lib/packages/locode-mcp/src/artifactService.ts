@@ -1,4 +1,4 @@
-import type { PageSchema } from '@shenbi/schema';
+import { validateGatewayApiStaticDocument, type PageSchema } from '@shenbi/schema';
 import {
   LocodeBackendClient,
   resolveLocodeFetch,
@@ -51,6 +51,8 @@ import type {
   LocodeApiTestCasesSaveResult,
   LocodeApiTestContextInput,
   LocodeApiTestContextResult,
+  LocodeApiStaticCheckCategory,
+  LocodeApiStaticValidationResult,
   LocodeCommitResult,
   LocodeFileOperation,
   LocodeFileOperationCommitResult,
@@ -582,6 +584,42 @@ export class LocodeArtifactService {
     };
   }
 
+  async validateApiStatic(
+    input: LocodeApiTestContextInput,
+  ): Promise<LocodeApiStaticValidationResult> {
+    const ref = await this.resolveArtifactRef({
+      ...input,
+      fileType: 'api',
+    });
+    if (ref.fileType !== 'api') {
+      throw new Error('API static validation only supports api drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const document = backendDraftToGatewayDocument(draft, {
+      id: ref.fileId,
+      name: ref.name,
+    });
+    const api = describeGatewayApi(ref, document);
+    const validation = validateGatewayApiStaticDocument(document);
+    return {
+      ref,
+      api,
+      ok: validation.ok,
+      checkedCategories: validation.checkedCategories as LocodeApiStaticCheckCategory[],
+      issues: validation.issues.map((issue) => ({
+        ruleId: issue.ruleId,
+        category: issue.category as LocodeApiStaticCheckCategory,
+        severity: issue.severity,
+        message: issue.message,
+        ...(issue.target ? { target: issue.target } : {}),
+        ...(issue.nodeId ? { nodeId: issue.nodeId } : {}),
+        ...(issue.edgeId ? { edgeId: issue.edgeId } : {}),
+        ...(issue.expected !== undefined ? { expected: issue.expected } : {}),
+        ...(issue.actual !== undefined ? { actual: issue.actual } : {}),
+      })),
+    };
+  }
+
   async saveApiTestCases(
     input: LocodeApiTestCasesSaveInput,
   ): Promise<LocodeApiTestCasesSaveResult> {
@@ -615,8 +653,12 @@ export class LocodeArtifactService {
       }),
     );
     const replaceAiGenerated = input.replaceAiGenerated !== false;
+    const incomingKinds = new Set(incoming.map((testCase) => getApiCaseContentKind(testCase)));
     const retained = replaceAiGenerated
-      ? existing.filter((testCase) => testCase.source !== 'ai')
+      ? existing.filter(
+          (testCase) =>
+            testCase.source !== 'ai' || !incomingKinds.has(getApiCaseContentKind(testCase)),
+        )
       : existing;
     const replacedCount = existing.length - retained.length;
     const nextCases = replaceAiGenerated
@@ -1374,9 +1416,11 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
 }
 
 type ApiDescriptor = LocodeApiTestContextResult['api'];
-type ApiHttpMethod = NonNullable<LocodeApiTestCaseContent['method']>;
+type ApiRuntimeTestCaseContent = Extract<LocodeApiTestCaseContent, { kind: 'api' }>;
+type ApiHttpMethod = NonNullable<ApiRuntimeTestCaseContent['method']>;
 type ApiRequestRoot = LocodeApiTestContextResult['requestRoot'];
-type ApiTestStep = NonNullable<LocodeApiTestCaseContent['steps']>[number];
+type ApiTestStep = NonNullable<ApiRuntimeTestCaseContent['steps']>[number];
+type ApiTestAssertions = NonNullable<ApiRuntimeTestCaseContent['assertions']>;
 type GatewayNodeRecord = Record<string, unknown>;
 
 const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -1584,6 +1628,9 @@ function normalizeExistingApiTestCases(
 function normalizeExistingApiContent(value: unknown, api: ApiDescriptor): LocodeApiTestCaseContent {
   const parsed = parseJsonValue(value);
   const record = isRecord(parsed) ? parsed : {};
+  if (record.kind === 'api-static') {
+    return normalizeStaticApiContent(record);
+  }
   const method = normalizeHttpMethod(record.method) ?? api.method;
   const path = typeof record.path === 'string' ? normalizeRoutePath(record.path) : api.path;
   return {
@@ -1599,6 +1646,10 @@ function normalizeExistingApiContent(value: unknown, api: ApiDescriptor): Locode
   } as LocodeApiTestCaseContent;
 }
 
+function getApiCaseContentKind(testCase: LocodeApiTestCaseDraft): LocodeApiTestCaseContent['kind'] {
+  return testCase.content.kind === 'api-static' ? 'api-static' : 'api';
+}
+
 function normalizeIncomingApiTestCase(
   input: LocodeApiTestCaseInput,
   index: number,
@@ -1611,23 +1662,29 @@ function normalizeIncomingApiTestCase(
 ): LocodeApiTestCaseDraft {
   const name = normalizeString(input.name);
   if (!name) throw new Error(`测试用例 ${index + 1} 缺少 name。`);
-  if (!isRecord(input.content) || input.content.kind !== 'api') {
-    throw new Error(`测试用例 ${name} 的 content.kind 必须是 api。`);
+  if (
+    !isRecord(input.content) ||
+    (input.content.kind !== 'api' && input.content.kind !== 'api-static')
+  ) {
+    throw new Error(`测试用例 ${name} 的 content.kind 必须是 api 或 api-static。`);
   }
-  const content = normalizeIncomingApiContent(
-    input.content,
-    context.api,
-    context.requestRoot,
-    name,
-  );
+  const content =
+    input.content.kind === 'api-static'
+      ? normalizeStaticApiContent(input.content)
+      : normalizeIncomingApiContent(input.content, context.api, context.requestRoot, name);
   const enabled = typeof input.enabled === 'boolean' ? input.enabled : true;
-  validateMutationTestCaseSafety(name, content, enabled);
+  if (content.kind === 'api') {
+    validateMutationTestCaseSafety(name, content, enabled);
+  }
   const timestamp = new Date().toISOString();
   const tags = uniqueStrings([
     ...(input.tags ?? []),
     'ai',
     'node-derived',
-    ...(hasMutationSteps(content) || isMutatingMethod(content.method) ? ['mutation'] : []),
+    ...(content.kind === 'api-static' ? ['static', 'gateway-graph'] : []),
+    ...(content.kind === 'api' && (hasMutationSteps(content) || isMutatingMethod(content.method))
+      ? ['mutation']
+      : []),
   ]);
   return {
     caseId: normalizeString(input.caseId) ?? createApiTestCaseId(context.ref, name, index),
@@ -1646,7 +1703,7 @@ function normalizeIncomingApiTestCase(
 }
 
 function normalizeIncomingApiContent(
-  input: LocodeApiTestCaseContent,
+  input: ApiRuntimeTestCaseContent,
   api: ApiDescriptor,
   requestRoot: ApiRequestRoot,
   caseName: string,
@@ -1690,6 +1747,31 @@ function normalizeIncomingApiContent(
     assertions,
     ...(steps.length > 0 ? { steps } : {}),
     ...(cleanupSteps.length > 0 ? { cleanupSteps } : {}),
+  };
+}
+
+const API_STATIC_CHECK_CATEGORIES: LocodeApiStaticCheckCategory[] = [
+  'graph',
+  'ports',
+  'control-flow',
+  'node-config',
+  'expressions',
+];
+
+function normalizeStaticApiContent(input: unknown): LocodeApiTestCaseContent {
+  const record = isRecord(input) ? input : {};
+  const checks = Array.isArray(record.checks)
+    ? record.checks.filter((item): item is LocodeApiStaticCheckCategory =>
+        API_STATIC_CHECK_CATEGORIES.includes(item as LocodeApiStaticCheckCategory),
+      )
+    : [];
+  return {
+    kind: 'api-static',
+    validatorVersion: 1,
+    checks:
+      checks.length > 0
+        ? (uniqueStrings(checks) as LocodeApiStaticCheckCategory[])
+        : API_STATIC_CHECK_CATEGORIES,
   };
 }
 
@@ -1768,7 +1850,7 @@ function normalizeCaptureMap(value: Record<string, unknown>): Record<string, str
   return capture;
 }
 
-function normalizeAssertions(value: unknown): NonNullable<LocodeApiTestCaseContent['assertions']> {
+function normalizeAssertions(value: unknown): ApiTestAssertions {
   if (!Array.isArray(value)) return [];
   return value.filter(isRecord).flatMap((assertion) => {
     const target = firstString(assertion, ['target']);
@@ -1779,9 +1861,7 @@ function normalizeAssertions(value: unknown): NonNullable<LocodeApiTestCaseConte
         ...(firstString(assertion, ['id']) ? { id: firstString(assertion, ['id']) } : {}),
         ...(firstString(assertion, ['name']) ? { name: firstString(assertion, ['name']) } : {}),
         target,
-        operator: operator as NonNullable<
-          LocodeApiTestCaseContent['assertions']
-        >[number]['operator'],
+        operator: operator as ApiTestAssertions[number]['operator'],
         ...(Object.prototype.hasOwnProperty.call(assertion, 'expected')
           ? { expected: assertion.expected }
           : {}),
@@ -1791,10 +1871,10 @@ function normalizeAssertions(value: unknown): NonNullable<LocodeApiTestCaseConte
 }
 
 function ensureRequiredAssertions(
-  assertions: NonNullable<LocodeApiTestCaseContent['assertions']>,
+  assertions: ApiTestAssertions,
   api: ApiDescriptor,
-  expected: LocodeApiTestCaseContent['expected'],
-): NonNullable<LocodeApiTestCaseContent['assertions']> {
+  expected: ApiRuntimeTestCaseContent['expected'],
+): ApiTestAssertions {
   const next = [...assertions];
   if (!next.some((assertion) => assertion.target === 'status')) {
     next.unshift({
@@ -1817,9 +1897,7 @@ function ensureRequiredAssertions(
   return next;
 }
 
-function ensureStepRequiredAssertions(
-  assertions: NonNullable<LocodeApiTestCaseContent['assertions']>,
-): NonNullable<LocodeApiTestCaseContent['assertions']> {
+function ensureStepRequiredAssertions(assertions: ApiTestAssertions): ApiTestAssertions {
   const next = [...assertions];
   if (!next.some((assertion) => assertion.target === 'status')) {
     next.unshift({ target: 'status', operator: 'equals', expected: 200 });
@@ -1832,7 +1910,7 @@ function ensureStepRequiredAssertions(
 
 function validateMutationTestCaseSafety(
   caseName: string,
-  content: LocodeApiTestCaseContent,
+  content: ApiRuntimeTestCaseContent,
   enabled: boolean,
 ): void {
   if (!enabled) return;
@@ -1850,11 +1928,11 @@ function validateMutationTestCaseSafety(
   }
 }
 
-function hasMutationSteps(content: LocodeApiTestCaseContent): boolean {
+function hasMutationSteps(content: ApiRuntimeTestCaseContent): boolean {
   return (content.steps ?? []).some((step) => isMutatingMethod(step.method));
 }
 
-function isUnsafeSingleMutationCase(content: LocodeApiTestCaseContent): boolean {
+function isUnsafeSingleMutationCase(content: ApiRuntimeTestCaseContent): boolean {
   if (!isMutatingMethod(content.method)) return false;
   if (content.executionMode === 'sandbox') return false;
   return !isExpectedErrorCase(content);
@@ -1864,7 +1942,7 @@ function isMutatingMethod(method: unknown): boolean {
   return method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
 }
 
-function isExpectedErrorCase(content: LocodeApiTestCaseContent): boolean {
+function isExpectedErrorCase(content: ApiRuntimeTestCaseContent): boolean {
   if (typeof content.expected?.status === 'number' && content.expected.status >= 400) return true;
   return (content.assertions ?? []).some((assertion) => {
     if (assertion.target === 'status') {
@@ -1886,9 +1964,7 @@ function containsAiTestMarker(value: unknown): boolean {
   return Object.values(value).some((item) => containsAiTestMarker(item));
 }
 
-function hasListShapeAssertions(
-  assertions: NonNullable<LocodeApiTestCaseContent['assertions']>,
-): boolean {
+function hasListShapeAssertions(assertions: ApiTestAssertions): boolean {
   return assertions.some((assertion) =>
     /(\.list|\[\]|objList|records|pageDesc|totalRows|\btotal\b)/.test(assertion.target),
   );

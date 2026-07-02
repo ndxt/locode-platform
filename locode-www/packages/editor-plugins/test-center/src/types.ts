@@ -1,4 +1,4 @@
-import type { PageSchema } from '@shenbi/schema';
+import type { GatewayApiStaticCheckCategory, PageSchema } from '@shenbi/schema';
 
 export type TestTargetFileType = 'page' | 'mobile' | 'api';
 export type TestCaseSource = 'manual' | 'preset' | 'ai';
@@ -98,6 +98,12 @@ export interface ApiTestCaseContent {
   cleanupSteps?: ApiTestStep[] | undefined;
 }
 
+export interface ApiStaticTestCaseContent {
+  kind: 'api-static';
+  validatorVersion?: 1 | undefined;
+  checks?: GatewayApiStaticCheckCategory[] | undefined;
+}
+
 export type PageStepType =
   | 'click'
   | 'fill'
@@ -149,7 +155,7 @@ export interface PageTestCaseContent {
   schemaSnapshot?: PageSchema | undefined;
 }
 
-export type TestCaseContent = ApiTestCaseContent | PageTestCaseContent;
+export type TestCaseContent = ApiTestCaseContent | ApiStaticTestCaseContent | PageTestCaseContent;
 
 export interface TestRunLogEntry {
   level: 'info' | 'warning' | 'error';
@@ -239,6 +245,12 @@ export interface TestCenterOptions {
 
 export function isApiTestCaseContent(content: TestCaseContent): content is ApiTestCaseContent {
   return content.kind === 'api';
+}
+
+export function isApiStaticTestCaseContent(
+  content: TestCaseContent,
+): content is ApiStaticTestCaseContent {
+  return content.kind === 'api-static';
 }
 
 export function isPageTestCaseContent(content: TestCaseContent): content is PageTestCaseContent {

@@ -35,6 +35,7 @@ import {
   LOCODE_MENU_VALIDATE_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
 
@@ -126,6 +127,13 @@ export async function executeLocodeArtifactTool(
   if (name === LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     return await service.readApiTestContext({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.validateApiStatic({
       ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
       ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
     });
@@ -277,8 +285,11 @@ function readApiTestCases(value: unknown): LocodeApiTestCaseInput[] {
     if (typeof item.name !== 'string' || !item.name.trim()) {
       throw new Error('每个测试用例都必须提供 name。');
     }
-    if (!isRecord(item.content) || item.content.kind !== 'api') {
-      throw new Error(`测试用例 ${item.name} 的 content.kind 必须是 api。`);
+    if (
+      !isRecord(item.content) ||
+      (item.content.kind !== 'api' && item.content.kind !== 'api-static')
+    ) {
+      throw new Error(`测试用例 ${item.name} 的 content.kind 必须是 api 或 api-static。`);
     }
     return {
       ...(typeof item.caseId === 'string' ? { caseId: item.caseId } : {}),

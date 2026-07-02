@@ -21,6 +21,7 @@ import {
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LocodeArtifactService,
   LocodeBackendClient,
   executeLocodeArtifactTool,
@@ -104,6 +105,7 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('mcp__locode_menu__commit'), true);
   assert.equal(toolNames.includes('mcp__locode_test__read_api_test_context'), true);
   assert.equal(toolNames.includes('mcp__locode_test__save_api_test_cases'), true);
+  assert.equal(toolNames.includes('mcp__locode_test__validate_api_static'), true);
   assert.equal(toolNames.includes('mcp__locode_file_tree__list'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__validate'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__stage'), true);
@@ -2287,6 +2289,144 @@ test('Locode API test tools save safe mutation lifecycle cases and reject raw wr
       }),
     /生命周期步骤/,
   );
+});
+
+test('Locode API test tools save static cases without replacing dynamic AI cases', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const existingDynamicAiCase = {
+    caseId: 'dynamic-ai-case',
+    applicationId: 'app1',
+    targetFileId: 'api1',
+    targetFileType: 'api',
+    name: '动态 AI 查询',
+    enabled: true,
+    source: 'ai',
+    tags: ['ai', 'node-derived'],
+    content: {
+      kind: 'api',
+      executionMode: 'remoteDebug',
+      method: 'GET',
+      path: '/test/list',
+      assertions: [{ target: 'status', operator: 'equals', expected: 200 }],
+    },
+  };
+  const existingStaticAiCase = {
+    ...existingDynamicAiCase,
+    caseId: 'old-static-case',
+    name: '旧静态检查',
+    tags: ['ai', 'node-derived', 'static'],
+    content: {
+      kind: 'api-static',
+      validatorVersion: 1,
+      checks: ['graph'],
+    },
+  };
+  const apiWithTests = {
+    ...apiDoc,
+    id: 'api1',
+    name: '接口一',
+    tests: [existingDynamicAiCase, existingStaticAiCase],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '模块一' }],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: { locodeIde: { fileTree: emptyFileTree(), testCenterStats: {} } },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/mod1')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/mod1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ optApiId: 'api1', optName: '接口一', routeUrl: '/test/list' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/flow/define/module/mod1/map')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api1',
+          optName: '接口一',
+          routeUrl: '/test/list',
+          taskType: 'G',
+          requestBodyType: 'obj',
+          schemaProps: { gatewayEditorDocument: apiWithTests },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const validation = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+    { fileId: 'api1' },
+  )) as Awaited<ReturnType<LocodeArtifactService['validateApiStatic']>>;
+  assert.equal(validation.ok, true);
+
+  const saved = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+    {
+      fileId: 'api1',
+      cases: [
+        {
+          name: '静态结构检查',
+          content: {
+            kind: 'api-static',
+            validatorVersion: 1,
+            checks: ['graph', 'ports', 'control-flow', 'node-config', 'expressions'],
+          },
+        },
+      ],
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['saveApiTestCases']>>;
+
+  assert.equal(saved.savedCount, 1);
+  assert.equal(saved.replacedCount, 1);
+  assert.equal(saved.total, 2);
+  assert.equal(
+    saved.cases.some((testCase) => testCase.caseId === 'dynamic-ai-case'),
+    true,
+  );
+  assert.equal(
+    saved.cases.some((testCase) => testCase.caseId === 'old-static-case'),
+    false,
+  );
+  const staticCase = saved.cases.find((testCase) => testCase.content.kind === 'api-static');
+  assert.equal(staticCase?.tags.includes('static'), true);
+  assert.equal(staticCase?.tags.includes('gateway-graph'), true);
 });
 
 test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', async () => {

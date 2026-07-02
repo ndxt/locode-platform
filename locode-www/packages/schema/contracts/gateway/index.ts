@@ -3,6 +3,7 @@ import { mergeGatewayNodeProps } from './shared';
 import { gatewayNodeContracts } from './nodes';
 
 export * from './shared';
+export * from './static-validation';
 export { getFocusedProps } from './nodes';
 
 /** Maps backend nodeType → frontend kind when they differ (for contracts without explicit kind) */

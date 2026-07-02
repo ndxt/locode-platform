@@ -10,6 +10,7 @@ export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
   'mcp__locode_test__read_api_test_context';
+export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
 export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
@@ -184,6 +185,19 @@ export const LOCODE_ARTIFACT_TOOLS = [
     name: LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
     description:
       'Read one Locode Gateway API draft for node-derived test-case generation, including method/path, request root, node summaries, return node, and existing embedded tests.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+    description:
+      'Validate one Locode Gateway API draft statically as a test case source, checking graph structure, port handles, control-flow pairing, required node config, and legacy expressions without running backend data.',
     inputSchema: {
       type: 'object',
       properties: {

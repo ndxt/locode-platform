@@ -39,6 +39,7 @@ import {
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   type LocodeArtifactService,
 } from '@local/claude-code-agent-locode-mcp';
 import { createLocodeArtifactRuntimeTools } from '@local/claude-code-agent-locode-mcp/runtime-tools';
@@ -87,6 +88,7 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
 ]);
 
 export interface LocodeRuntimeHost {

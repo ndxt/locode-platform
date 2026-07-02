@@ -38,6 +38,7 @@ export {
   LOCODE_MENU_VALIDATE_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_TOOLS,
 } from './toolDefinitions.js';
 export { executeLocodeArtifactTool } from './toolHandlers.js';
@@ -52,6 +53,9 @@ export type {
   LocodeArtifactValidationIssue,
   LocodeArtifactValidationResult,
   LocodeApiTestAssertion,
+  LocodeApiStaticCheckCategory,
+  LocodeApiStaticValidationIssue,
+  LocodeApiStaticValidationResult,
   LocodeApiTestCaseContent,
   LocodeApiTestCaseDraft,
   LocodeApiTestCaseInput,
