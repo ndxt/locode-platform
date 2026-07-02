@@ -16,6 +16,13 @@ export interface FigmaImportOptions {
   surface?: 'page' | 'mobile' | undefined;
 }
 
+export class FigmaImportValidationError extends Error {
+  constructor(message = 'Input does not look like a Figma file or node.') {
+    super(message);
+    this.name = 'FigmaImportValidationError';
+  }
+}
+
 interface FigmaRect {
   x?: number | undefined;
   y?: number | undefined;
@@ -69,16 +76,51 @@ interface ConversionContext {
   diagnostics: FigmaImportDiagnostic[];
 }
 
+const FIGMA_NODE_TYPES = new Set([
+  'BOOLEAN_OPERATION',
+  'CANVAS',
+  'CODE_BLOCK',
+  'COMPONENT',
+  'COMPONENT_SET',
+  'CONNECTOR',
+  'DOCUMENT',
+  'ELLIPSE',
+  'EMBED',
+  'FRAME',
+  'GROUP',
+  'INSTANCE',
+  'LINE',
+  'LINK_UNFURL',
+  'POLYGON',
+  'RECTANGLE',
+  'SECTION',
+  'SHAPE_WITH_TEXT',
+  'SLICE',
+  'STAMP',
+  'STAR',
+  'STICKY',
+  'TABLE',
+  'TEXT',
+  'VECTOR',
+  'WASHI_TAPE',
+  'WIDGET',
+]);
+
 export function convertFigmaToPageSchema(
-  input: FigmaFileLike | FigmaNode,
+  input: unknown,
   options: FigmaImportOptions = {},
 ): FigmaImportResult {
   const context: ConversionContext = { diagnostics: [] };
+  const hasFigmaEnvelope = isFigmaFileLike(input);
   const root = resolveImportRoot(input);
-  const fileName = isFigmaFileLike(input) ? input.name : undefined;
+  const fileName = hasFigmaEnvelope ? input.name : undefined;
   const pageName = fileName ?? root?.name ?? 'Figma 导入页面';
 
   if (!root) {
+    if (!hasFigmaEnvelope) {
+      throw new FigmaImportValidationError();
+    }
+
     return {
       schema: {
         id: 'figma-import-empty',
@@ -95,6 +137,10 @@ export function convertFigmaToPageSchema(
     };
   }
 
+  if (!isFigmaNode(root)) {
+    throw new FigmaImportValidationError();
+  }
+
   return {
     schema: {
       id: toSchemaId(root.id ?? pageName),
@@ -106,20 +152,37 @@ export function convertFigmaToPageSchema(
   };
 }
 
-function isFigmaFileLike(input: FigmaFileLike | FigmaNode): input is FigmaFileLike {
-  return 'document' in input || 'nodes' in input;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function resolveImportRoot(input: FigmaFileLike | FigmaNode): FigmaNode | undefined {
-  if ('nodes' in input && input.nodes) {
-    const firstNode = Object.values(input.nodes).find((entry) => entry?.document)?.document;
+function isFigmaFileLike(input: unknown): input is FigmaFileLike {
+  return isRecord(input) && ('document' in input || 'nodes' in input);
+}
+
+function isFigmaNode(input: unknown): input is FigmaNode {
+  return isRecord(input) && typeof input.type === 'string' && FIGMA_NODE_TYPES.has(input.type);
+}
+
+function resolveImportRoot(input: unknown): FigmaNode | undefined {
+  if (!isRecord(input)) {
+    return undefined;
+  }
+
+  if (isRecord(input.nodes)) {
+    const firstNode = Object.values(input.nodes).find(
+      (entry): entry is { document: FigmaNode } =>
+        isRecord(entry) && isRecord(entry.document),
+    )?.document;
     if (firstNode) {
       return unwrapDocumentRoot(firstNode);
     }
   }
-  if ('document' in input && input.document) {
+
+  if (isRecord(input.document)) {
     return unwrapDocumentRoot(input.document);
   }
+
   return unwrapDocumentRoot(input as FigmaNode);
 }
 

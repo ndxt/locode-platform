@@ -170,6 +170,30 @@ describe('convertFigmaToPageSchema', () => {
     ]);
   });
 
+  it('rejects non-Figma JSON instead of importing it as an empty design', () => {
+    const pageSchema = {
+      id: 'page-1',
+      name: '普通页面',
+      surface: 'page',
+      body: [{ id: 'button-1', component: 'Button', children: '保存' }],
+    };
+    const gatewayDocument = {
+      id: 'api-1',
+      name: '接口定义',
+      type: 'api-gateway',
+      nodes: [],
+      edges: [],
+    };
+    const randomJson = { foo: 'bar', list: [1, 2, 3] };
+    const jsonArray = ['not', 'figma'];
+
+    for (const input of [pageSchema, gatewayDocument, randomJson, jsonArray]) {
+      expect(() =>
+        convertFigmaToPageSchema(input as Parameters<typeof convertFigmaToPageSchema>[0]),
+      ).toThrowError(/not look like a Figma/i);
+    }
+  });
+
   it('converts the bundled admin fixture into a useful PageSchema', () => {
     const result = convertFigmaToPageSchema(sampleFigmaAdminPage);
     const root = Array.isArray(result.schema.body) ? result.schema.body[0] : result.schema.body;
