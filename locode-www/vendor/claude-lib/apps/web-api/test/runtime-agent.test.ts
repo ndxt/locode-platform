@@ -299,6 +299,204 @@ test('runtime agent registers knowledge bases and uses configured documents in s
   ]);
 });
 
+test('runtime agent manages knowledge documents and profile instructions for admin pages', async () => {
+  const prompts: string[] = [];
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'support-agent',
+        applicationId: 'demo-app',
+        name: '知识助手',
+        systemInstructionMarkdown: '旧指令',
+        knowledgeBaseRefs: [],
+        model: 'gpt-4o',
+        uploadPolicy: { enabled: true, maxFiles: 1, accept: '.txt' },
+        toolAllowlist: ['runtime_docs.search'],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    streamModel: async function* ({ prompt }) {
+      prompts.push(prompt);
+      yield 'ok';
+    },
+  });
+
+  await app.request('/knowledge/bases', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      knowledgeBaseId: 'kb-admin',
+      applicationId: 'demo-app',
+      name: '管理知识库',
+    }),
+  });
+  await app.request('/knowledge/bases/kb-admin/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fileId: 'warehouse-doc',
+      title: '仓储制度',
+      content: '油料入库需要双人复核。',
+      type: 'text/plain',
+    }),
+  });
+
+  const listResponse = await app.request(
+    '/knowledge/bases/kb-admin/documents?applicationId=demo-app',
+  );
+  assert.equal(listResponse.status, 200);
+  assert.deepEqual(await listResponse.json(), {
+    knowledgeBaseId: 'kb-admin',
+    documents: [
+      {
+        id: 'warehouse-doc',
+        title: '仓储制度',
+        type: 'text/plain',
+        contentLength: 11,
+      },
+    ],
+  });
+
+  const instructionsResponse = await app.request(
+    '/profiles/support-agent/instructions?applicationId=demo-app',
+  );
+  assert.equal(instructionsResponse.status, 200);
+  assert.deepEqual(await instructionsResponse.json(), {
+    profileId: 'support-agent',
+    systemInstructionMarkdown: '旧指令',
+  });
+
+  const updateInstructionsResponse = await app.request('/profiles/support-agent/instructions', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'demo-app',
+      systemInstructionMarkdown: '只允许依据仓储制度回答。',
+    }),
+  });
+  assert.equal(updateInstructionsResponse.status, 200);
+  assert.deepEqual(await updateInstructionsResponse.json(), {
+    profileId: 'support-agent',
+    systemInstructionMarkdown: '只允许依据仓储制度回答。',
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'support-agent',
+      applicationId: 'demo-app',
+      knowledgeBaseId: 'kb-admin',
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as { sessionId: string };
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '入库要求是什么？' }),
+  });
+  assert.equal(streamResponse.status, 200);
+  await streamResponse.text();
+  assert.match(prompts.at(-1) ?? '', /只允许依据仓储制度回答/);
+
+  const deleteResponse = await app.request(
+    '/knowledge/bases/kb-admin/documents/warehouse-doc?applicationId=demo-app',
+    {
+      method: 'DELETE',
+    },
+  );
+  assert.equal(deleteResponse.status, 200);
+  assert.deepEqual(await deleteResponse.json(), {
+    knowledgeBaseId: 'kb-admin',
+    documentId: 'warehouse-doc',
+    documentCount: 0,
+  });
+
+  const listAfterDeleteResponse = await app.request(
+    '/knowledge/bases/kb-admin/documents?applicationId=demo-app',
+  );
+  assert.equal(listAfterDeleteResponse.status, 200);
+  assert.deepEqual(await listAfterDeleteResponse.json(), {
+    knowledgeBaseId: 'kb-admin',
+    documents: [],
+  });
+});
+
+test('runtime agent syncs uploaded file ids through a configured knowledge resolver', async () => {
+  const app = createRuntimeAgentRouter({
+    knowledgeBases: [
+      {
+        id: 'kb-docs',
+        applicationId: 'demo-app',
+        name: '文档库',
+        documents: [],
+      },
+    ],
+    resolveKnowledgeFileDocuments: async ({ fileIds, knowledgeBaseId, applicationId }) => {
+      assert.equal(knowledgeBaseId, 'kb-docs');
+      assert.equal(applicationId, 'demo-app');
+      return fileIds.map((fileId) => ({
+        id: fileId,
+        title: `${fileId}.txt`,
+        content: `文档 ${fileId} 的正文。`,
+        type: 'text/plain',
+      }));
+    },
+    streamModel: async function* () {
+      yield 'never';
+    },
+  });
+
+  const response = await app.request('/knowledge/bases/kb-docs/documents/sync', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'demo-app',
+      fileIds: ['file-a', 'file-b'],
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    knowledgeBaseId: 'kb-docs',
+    documents: [
+      { id: 'file-a', title: 'file-a.txt', type: 'text/plain', contentLength: 14 },
+      { id: 'file-b', title: 'file-b.txt', type: 'text/plain', contentLength: 14 },
+    ],
+    documentCount: 2,
+  });
+});
+
+test('runtime agent explains uploaded file sync when no knowledge resolver is configured', async () => {
+  const app = createRuntimeAgentRouter({
+    knowledgeBases: [
+      {
+        id: 'kb-docs',
+        applicationId: 'demo-app',
+        name: '文档库',
+        documents: [],
+      },
+    ],
+    streamModel: async function* () {
+      yield 'never';
+    },
+  });
+
+  const response = await app.request('/knowledge/bases/kb-docs/documents/sync', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'demo-app',
+      fileIds: ['file-a'],
+    }),
+  });
+
+  assert.equal(response.status, 500);
+  const payload = (await response.json()) as { error?: string };
+  assert.match(payload.error ?? '', /knowledge file resolver/i);
+});
+
 test('runtime agent rejects sessions with unavailable knowledge bases', async () => {
   const app = createRuntimeAgentRouter({
     profiles: [

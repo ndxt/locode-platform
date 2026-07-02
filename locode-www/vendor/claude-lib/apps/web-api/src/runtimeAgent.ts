@@ -94,6 +94,11 @@ export interface RuntimeAgentRouterOptions {
     name: string,
     mimeType?: string,
   ) => Promise<{ text: string; extracted: boolean; error?: string }>;
+  resolveKnowledgeFileDocuments?: (input: {
+    knowledgeBaseId: string;
+    applicationId?: string | undefined;
+    fileIds: string[];
+  }) => Promise<RuntimeAgentKnowledgeDocument[]>;
   streamModel: RuntimeAgentModelStreamer;
   modelOptions?: ModelOptionsResponse;
   knowledgeBases?: RuntimeAgentKnowledgeBase[];
@@ -186,6 +191,77 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     return context.json(toPublicKnowledgeBase(knowledgeBase));
   });
 
+  router.get('/knowledge/bases/:knowledgeBaseId/documents', (context) => {
+    const knowledgeBase = getVisibleKnowledgeBaseForRequest(store, context);
+    if (!knowledgeBase) {
+      return context.json({ error: 'Knowledge base not found.' }, 404);
+    }
+    return context.json({
+      knowledgeBaseId: knowledgeBase.id,
+      documents: knowledgeBase.documents.map(toPublicKnowledgeDocument),
+    });
+  });
+
+  router.post('/knowledge/bases/:knowledgeBaseId/documents/sync', async (context) => {
+    const body = await readJsonBody<{
+      applicationId?: string;
+      fileIds?: string[];
+      documents?: RuntimeAgentKnowledgeDocument[];
+    }>(context);
+    const knowledgeBase = getVisibleKnowledgeBaseForRequest(
+      store,
+      context,
+      body.applicationId?.trim(),
+    );
+    if (!knowledgeBase) {
+      return context.json({ error: 'Knowledge base not found.' }, 404);
+    }
+
+    const fileIds = normalizeKnowledgeFileIds(body.fileIds);
+    const inlineDocuments = normalizeKnowledgeDocuments(body.documents);
+    if (fileIds.length === 0 && inlineDocuments.length === 0) {
+      return context.json({ error: 'fileIds or documents are required.' }, 400);
+    }
+
+    let resolvedDocuments: RuntimeAgentKnowledgeDocument[] = [];
+    if (fileIds.length > 0) {
+      if (!options.resolveKnowledgeFileDocuments) {
+        return context.json(
+          {
+            error:
+              'No knowledge file resolver is configured. Configure resolveKnowledgeFileDocuments to sync uploaded fileIds.',
+          },
+          500,
+        );
+      }
+      try {
+        resolvedDocuments = normalizeKnowledgeDocuments(
+          await options.resolveKnowledgeFileDocuments({
+            knowledgeBaseId: knowledgeBase.id,
+            ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
+            fileIds,
+          }),
+        );
+      } catch (error) {
+        return context.json({ error: errorToMessage(error) }, 500);
+      }
+      if (resolvedDocuments.length === 0) {
+        return context.json({ error: 'No knowledge documents were resolved.' }, 400);
+      }
+    }
+
+    const documents = [...inlineDocuments, ...resolvedDocuments];
+    for (const document of documents) {
+      knowledgeBase.documents = upsertKnowledgeDocument(knowledgeBase.documents, document);
+    }
+    knowledgeBase.updatedAt = now();
+    return context.json({
+      knowledgeBaseId: knowledgeBase.id,
+      documents: documents.map(toPublicKnowledgeDocument),
+      documentCount: knowledgeBase.documents.length,
+    });
+  });
+
   router.post('/knowledge/bases/:knowledgeBaseId/files', async (context) => {
     const knowledgeBase = store.knowledgeBases.get(context.req.param('knowledgeBaseId'));
     if (!knowledgeBase) {
@@ -207,12 +283,68 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     });
   });
 
+  router.delete('/knowledge/bases/:knowledgeBaseId/documents/:documentId', (context) => {
+    const knowledgeBase = getVisibleKnowledgeBaseForRequest(store, context);
+    if (!knowledgeBase) {
+      return context.json({ error: 'Knowledge base not found.' }, 404);
+    }
+    const documentId = context.req.param('documentId')?.trim();
+    const previousCount = knowledgeBase.documents.length;
+    knowledgeBase.documents = knowledgeBase.documents.filter(
+      (document) => document.id !== documentId,
+    );
+    if (knowledgeBase.documents.length === previousCount) {
+      return context.json({ error: 'Knowledge document not found.' }, 404);
+    }
+    knowledgeBase.updatedAt = now();
+    return context.json({
+      knowledgeBaseId: knowledgeBase.id,
+      documentId,
+      documentCount: knowledgeBase.documents.length,
+    });
+  });
+
   router.get('/profiles/:profileId/public', (context) => {
     const profile = findProfileForRequest(store, context);
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
     }
     return context.json(toPublicProfile(profile));
+  });
+
+  router.get('/profiles/:profileId/instructions', (context) => {
+    const profile = findProfileForRequest(store, context);
+    if (!profile) {
+      return context.json({ error: 'Agent profile not found.' }, 404);
+    }
+    return context.json(toPublicProfileInstructions(profile));
+  });
+
+  router.put('/profiles/:profileId/instructions', async (context) => {
+    const body = await readJsonBody<{
+      applicationId?: string;
+      agentsMd?: string;
+      systemInstructionMarkdown?: string;
+    }>(context);
+    const profile = getProfile(
+      store,
+      context.req.param('profileId') || DEFAULT_PROFILE_ID,
+      body.applicationId?.trim() || context.req.query('applicationId') || undefined,
+    );
+    if (!profile) {
+      return context.json({ error: 'Agent profile not found.' }, 404);
+    }
+    const instruction =
+      typeof body.systemInstructionMarkdown === 'string'
+        ? body.systemInstructionMarkdown
+        : typeof body.agentsMd === 'string'
+          ? body.agentsMd
+          : undefined;
+    if (instruction === undefined) {
+      return context.json({ error: 'systemInstructionMarkdown is required.' }, 400);
+    }
+    profile.systemInstructionMarkdown = instruction.trim();
+    return context.json(toPublicProfileInstructions(profile));
   });
 
   router.get('/sessions', (context) => {
@@ -547,6 +679,28 @@ function findProfileForRequest(
   );
 }
 
+function getVisibleKnowledgeBaseForRequest(
+  store: RuntimeAgentStore,
+  context: Context,
+  applicationIdOverride?: string | undefined,
+): RuntimeAgentKnowledgeBase | undefined {
+  const knowledgeBaseId = context.req.param('knowledgeBaseId');
+  if (!knowledgeBaseId) {
+    return undefined;
+  }
+  const knowledgeBase = store.knowledgeBases.get(knowledgeBaseId);
+  if (
+    !knowledgeBase ||
+    !isKnowledgeBaseVisibleForApplication(
+      knowledgeBase,
+      applicationIdOverride ?? context.req.query('applicationId'),
+    )
+  ) {
+    return undefined;
+  }
+  return knowledgeBase;
+}
+
 function getProfile(
   store: RuntimeAgentStore,
   profileId: string,
@@ -683,6 +837,13 @@ function toPublicProfile(profile: RuntimeAgentProfile) {
     uploadPolicy: profile.uploadPolicy,
     sessionPolicy: profile.sessionPolicy,
     knowledgeBaseCount: profile.knowledgeBaseRefs.length,
+  };
+}
+
+function toPublicProfileInstructions(profile: RuntimeAgentProfile) {
+  return {
+    profileId: profile.id,
+    systemInstructionMarkdown: profile.systemInstructionMarkdown,
   };
 }
 
