@@ -18,6 +18,32 @@ exports[`contract-keys snapshot > Affix keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > AgentBubble keys snapshot 1`] = `
+{
+  "category": "other",
+  "childrenType": "none",
+  "componentType": "AgentBubble",
+  "eventKeys": [],
+  "propKeys": [
+    "accept",
+    "agentProfileId",
+    "allowUpload",
+    "defaultOpen",
+    "displayMode",
+    "height",
+    "maxFiles",
+    "placeholder",
+    "position",
+    "showConversationList",
+    "showSources",
+    "title",
+    "welcomeMessage",
+    "width",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Alert keys snapshot 1`] = `
 {
   "category": "feedback",
@@ -2559,4 +2585,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `107`;
+exports[`contract-keys snapshot > total component count 1`] = `108`;

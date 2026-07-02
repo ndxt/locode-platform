@@ -47,6 +47,7 @@ export interface FileUploadDependencies {
 
 const DEFAULT_FOLDER_PATH = 'static';
 const DEFAULT_CHUNK_SIZE = 10 * 1024 * 1024;
+const RUNTIME_FILE_CATALOG = 'C';
 
 function normalizeApiPrefix(apiPrefix?: string): string {
   return (apiPrefix ?? resolveLocodeApiPrefix()).replace(/\/+$/, '');
@@ -222,9 +223,10 @@ export function createFileUploadMeta(
     fileSize: file.size,
     size: file.size,
     folderPath: options.folderPath?.trim() || DEFAULT_FOLDER_PATH,
+    fileCatalog: RUNTIME_FILE_CATALOG,
     ...(libraryId ? { libraryId } : {}),
     ...(applicationId ? { applicationId } : {}),
-    ...(topUnit ? { topUnit, fileCatalog: topUnit } : {}),
+    ...(topUnit ? { topUnit } : {}),
   };
 }
 

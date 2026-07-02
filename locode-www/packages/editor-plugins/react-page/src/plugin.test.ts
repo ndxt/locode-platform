@@ -5,12 +5,26 @@ vi.mock('./ReactPageEditor', () => ({
   ReactPageEditor: () => null,
 }));
 
+vi.mock('./ReactPagePanels', () => ({
+  createReactPageInspectorTabs: () => [
+    { id: 'react-page.props', label: '属性', fileTypes: ['react-page'], render: () => null },
+    { id: 'react-page.style', label: '样式', fileTypes: ['react-page'], render: () => null },
+    { id: 'react-page.events', label: '事件', fileTypes: ['react-page'], render: () => null },
+    { id: 'react-page.source', label: '源码', fileTypes: ['react-page'], render: () => null },
+  ],
+}));
+
 describe('createReactPagePlugin', () => {
-  it('registers only the react-page canvas renderer', () => {
+  it('registers the react-page canvas renderer and inspector tabs', () => {
     const plugin = createReactPagePlugin();
 
     expect(plugin.contributes?.canvasRenderers?.[0]?.fileTypes).toEqual(['react-page']);
     expect(plugin.contributes?.fileContextPanels).toBeUndefined();
-    expect(plugin.contributes?.inspectorTabs).toBeUndefined();
+    expect(plugin.contributes?.inspectorTabs?.map((tab) => tab.id)).toEqual([
+      'react-page.props',
+      'react-page.style',
+      'react-page.events',
+      'react-page.source',
+    ]);
   });
 });

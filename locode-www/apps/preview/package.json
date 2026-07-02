@@ -39,6 +39,7 @@
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/engine": "workspace:*",
     "@shenbi/expression-tools": "workspace:*",
+    "@shenbi/figma-importer": "workspace:*",
     "@shenbi/formula-tools": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",

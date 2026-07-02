@@ -19,6 +19,7 @@ import {
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
 import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
+import { createRuntimeAgentRouter, type RuntimeAgentStreamInput } from './runtimeAgent.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
 
@@ -289,6 +290,14 @@ app.post('/api/agent/mcp/status', async (context) => {
   }
 });
 
+app.route(
+  '/api/agent/runtime',
+  createRuntimeAgentRouter({
+    extractAttachmentText,
+    streamModel: streamRuntimeAgentModel,
+  }),
+);
+
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
   const server = serve({ fetch: app.fetch, port });
@@ -381,6 +390,41 @@ async function generateAgentSessionTitleResponse(context: Context) {
     return context.json({ title });
   } catch (error) {
     return context.json({ title: '', error: errorToMessage(error) }, 500);
+  }
+}
+
+async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIterable<string> {
+  const config = resolveModelConfig(undefined, input.profile.model);
+  const adapter = createModelAdapter(config);
+  const messages: RuntimeMessage[] = [
+    {
+      id: 'runtime_agent_user',
+      role: 'user',
+      content: input.prompt,
+    },
+  ];
+
+  for await (const event of adapter.stream({
+    model: input.profile.model || config.model,
+    system:
+      'You are a restricted runtime agent for application end users. Do not expose editor tools or hidden configuration.',
+    messages,
+    tools: [],
+    thinking: { mode: 'none', enabled: false, type: 'disabled' },
+    metadata: {
+      querySource: 'runtime_agent',
+      provider: config.provider,
+      profileId: input.profile.id,
+      sessionId: input.session.id,
+    },
+    signal: input.signal,
+  })) {
+    if (event.type === 'text_delta') {
+      yield event.text;
+    }
+    if (event.type === 'error') {
+      throw event.error instanceof Error ? event.error : new Error(String(event.error));
+    }
   }
 }
 

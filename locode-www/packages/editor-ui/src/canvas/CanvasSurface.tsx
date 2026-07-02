@@ -19,6 +19,13 @@ function normalizeMinHeight(minHeight: number | undefined): number {
   return Math.max(1, Math.round(minHeight ?? DEFAULT_IFRAME_MIN_HEIGHT));
 }
 
+function escapeAttributeValue(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/["\\]/g, '\\$&');
+}
+
 function createDirectHandle(hostElement: HTMLElement): CanvasSurfaceHandle {
   return {
     mode: 'direct',
@@ -37,7 +44,9 @@ function createDirectHandle(hostElement: HTMLElement): CanvasSurfaceHandle {
       };
     },
     findNodeElement(nodeId) {
-      return hostElement.querySelector(`[data-shenbi-node-id="${CSS.escape(nodeId)}"]`);
+      return hostElement.querySelector(
+        `[data-shenbi-node-id="${escapeAttributeValue(nodeId)}"]`,
+      );
     },
     elementFromPoint(clientX, clientY) {
       return hostElement.ownerDocument.elementFromPoint(clientX, clientY);
@@ -69,7 +78,9 @@ function createIframeHandle(
       };
     },
     findNodeElement(nodeId) {
-      return rootElement.querySelector(`[data-shenbi-node-id="${CSS.escape(nodeId)}"]`);
+      return rootElement.querySelector(
+        `[data-shenbi-node-id="${escapeAttributeValue(nodeId)}"]`,
+      );
     },
     elementFromPoint(clientX, clientY) {
       const frameRect = iframe.getBoundingClientRect();

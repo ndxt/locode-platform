@@ -28,7 +28,7 @@ public class OneTimePage {
     private String relMsgId;
 
     @Column(name = "REL_ENTITY_ID")
-    @Schema(title = "关联主体（人员/群）", description = "userCode or group_id")
+    @Schema(title = "发起人", description = "发起人 userCode（个人助理=用户本人；群助手=群内发起人）")
     private String relEntityId;
 
     @Column(name = "IS_ACCEPT")

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
-import { ReactPageEditor } from './ReactPageEditor';
+import { ReactPageEditor, resolveReactPageClickTarget } from './ReactPageEditor';
 import { createReactPageTemplate } from './react-page-template';
 
 const externalDepsMock = vi.hoisted(() => ({
@@ -145,10 +145,54 @@ describe('ReactPageEditor', () => {
     expect(screen.queryByRole('button', { name: '代码' })).toBeNull();
     expect(screen.queryByRole('button', { name: '分屏' })).toBeNull();
     expect(screen.queryByRole('button', { name: '预览' })).toBeNull();
+    expect(container.querySelector('.selection-overlay')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '打开运行时页面' }));
 
     expect(onOpenRuntimePage).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects an instrumented JSX element from the canvas and opens the props inspector', async () => {
+    const requestInspectorTab = vi.fn();
+    const source = createReactPageTemplate('Demo');
+
+    const { container } = render(
+      <ReactPageEditor
+        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: { requestInspectorTab },
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-shenbi-node-id="0"]')).not.toBeNull();
+    });
+
+    fireEvent.click(container.querySelector('[data-shenbi-node-id="0"]') as Element);
+
+    expect(requestInspectorTab).toHaveBeenCalledWith('react-page.props');
+  });
+
+  it('recognizes click targets from an iframe document realm', () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const iframeDocument = iframe.contentDocument;
+    expect(iframeDocument).toBeTruthy();
+    const iframeButton = iframeDocument!.createElement('button');
+    iframeDocument!.body.appendChild(iframeButton);
+
+    expect(iframeButton instanceof Element).toBe(false);
+    expect(resolveReactPageClickTarget(iframeButton)).toBe(iframeButton);
+
+    document.body.removeChild(iframe);
   });
 
   it('pushes source edits into the renderer document context', () => {

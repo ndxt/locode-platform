@@ -1,0 +1,510 @@
+import type { PageSchema, PropValue, SchemaNode } from '@shenbi/schema';
+
+export interface FigmaImportDiagnostic {
+  level: 'warning' | 'info';
+  nodeId?: string | undefined;
+  nodeName?: string | undefined;
+  message: string;
+}
+
+export interface FigmaImportResult {
+  schema: PageSchema;
+  diagnostics: FigmaImportDiagnostic[];
+}
+
+export interface FigmaImportOptions {
+  surface?: 'page' | 'mobile' | undefined;
+}
+
+interface FigmaRect {
+  x?: number | undefined;
+  y?: number | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+}
+
+interface FigmaSolidPaint {
+  type?: string | undefined;
+  visible?: boolean | undefined;
+  opacity?: number | undefined;
+  color?: {
+    r?: number | undefined;
+    g?: number | undefined;
+    b?: number | undefined;
+  };
+}
+
+interface FigmaTextStyle {
+  fontSize?: number | undefined;
+  fontWeight?: number | undefined;
+}
+
+interface FigmaNode {
+  id?: string | undefined;
+  name?: string | undefined;
+  type?: string | undefined;
+  visible?: boolean | undefined;
+  children?: FigmaNode[] | undefined;
+  characters?: string | undefined;
+  absoluteBoundingBox?: FigmaRect | undefined;
+  layoutMode?: 'HORIZONTAL' | 'VERTICAL' | 'NONE' | string | undefined;
+  itemSpacing?: number | undefined;
+  paddingLeft?: number | undefined;
+  paddingRight?: number | undefined;
+  paddingTop?: number | undefined;
+  paddingBottom?: number | undefined;
+  fills?: FigmaSolidPaint[] | undefined;
+  strokes?: FigmaSolidPaint[] | undefined;
+  cornerRadius?: number | undefined;
+  style?: FigmaTextStyle | undefined;
+}
+
+interface FigmaFileLike {
+  name?: string | undefined;
+  document?: FigmaNode | undefined;
+  nodes?: Record<string, { document?: FigmaNode | undefined } | null> | undefined;
+}
+
+interface ConversionContext {
+  diagnostics: FigmaImportDiagnostic[];
+}
+
+export function convertFigmaToPageSchema(
+  input: FigmaFileLike | FigmaNode,
+  options: FigmaImportOptions = {},
+): FigmaImportResult {
+  const context: ConversionContext = { diagnostics: [] };
+  const root = resolveImportRoot(input);
+  const fileName = isFigmaFileLike(input) ? input.name : undefined;
+  const pageName = fileName ?? root?.name ?? 'Figma 导入页面';
+
+  if (!root) {
+    return {
+      schema: {
+        id: 'figma-import-empty',
+        name: pageName,
+        surface: options.surface ?? 'page',
+        body: [],
+      },
+      diagnostics: [
+        {
+          level: 'warning',
+          message: 'No importable Figma document node was found.',
+        },
+      ],
+    };
+  }
+
+  return {
+    schema: {
+      id: toSchemaId(root.id ?? pageName),
+      name: pageName,
+      surface: options.surface ?? 'page',
+      body: convertNode(root, context),
+    },
+    diagnostics: context.diagnostics,
+  };
+}
+
+function isFigmaFileLike(input: FigmaFileLike | FigmaNode): input is FigmaFileLike {
+  return 'document' in input || 'nodes' in input;
+}
+
+function resolveImportRoot(input: FigmaFileLike | FigmaNode): FigmaNode | undefined {
+  if ('nodes' in input && input.nodes) {
+    const firstNode = Object.values(input.nodes).find((entry) => entry?.document)?.document;
+    if (firstNode) {
+      return unwrapDocumentRoot(firstNode);
+    }
+  }
+  if ('document' in input && input.document) {
+    return unwrapDocumentRoot(input.document);
+  }
+  return unwrapDocumentRoot(input as FigmaNode);
+}
+
+function unwrapDocumentRoot(node: FigmaNode): FigmaNode {
+  if (node.type === 'DOCUMENT') {
+    const firstCanvas =
+      node.children?.find((child) => child.type === 'CANVAS') ?? node.children?.[0];
+    return firstCanvas?.children?.[0] ?? firstCanvas ?? node;
+  }
+  if (node.type === 'CANVAS') {
+    return node.children?.[0] ?? node;
+  }
+  return node;
+}
+
+function convertNode(node: FigmaNode, context: ConversionContext): SchemaNode {
+  const name = node.name ?? '';
+  const lowerName = name.toLowerCase();
+
+  if (node.visible === false) {
+    return buildContainer(node, context, []);
+  }
+
+  if (node.type === 'TEXT') {
+    return convertTextNode(node);
+  }
+
+  if (isButtonName(lowerName)) {
+    return {
+      id: toSchemaId(node.id ?? name),
+      component: 'Button',
+      props: lowerName.includes('primary') || name.includes('主') ? { type: 'primary' } : {},
+      children: firstText(node) || name || '按钮',
+    };
+  }
+
+  if (lowerName.includes('input') || name.includes('输入')) {
+    return {
+      id: toSchemaId(node.id ?? name),
+      component: 'Input',
+      props: { placeholder: firstText(node) || '请输入' },
+    };
+  }
+
+  if (lowerName.includes('select') || name.includes('选择')) {
+    return {
+      id: toSchemaId(node.id ?? name),
+      component: 'Select',
+      props: { placeholder: firstText(node) || '请选择' },
+    };
+  }
+
+  if (lowerName.includes('table') || name.includes('表格')) {
+    return convertTableNode(node);
+  }
+
+  if (lowerName.includes('statistic') || name.includes('指标')) {
+    return convertStatisticCard(node);
+  }
+
+  if (lowerName.includes('tag') || name.includes('标签')) {
+    return {
+      id: toSchemaId(node.id ?? name),
+      component: 'Tag',
+      children: firstText(node) || name,
+    };
+  }
+
+  if (lowerName.includes('card') || name.includes('卡片')) {
+    return convertCardNode(node, context);
+  }
+
+  if (node.layoutMode === 'HORIZONTAL' && (node.children?.length ?? 0) > 0) {
+    return convertHorizontalRow(node, context);
+  }
+
+  if (isContainerLike(node)) {
+    return buildContainer(
+      node,
+      context,
+      (node.children ?? []).filter(isVisibleNode).map((child) => convertNode(child, context)),
+    );
+  }
+
+  context.diagnostics.push({
+    level: 'warning',
+    nodeId: node.id,
+    nodeName: node.name,
+    message: `Unsupported Figma node type "${node.type ?? 'UNKNOWN'}"; imported as Container.`,
+  });
+
+  return buildContainer(node, context, []);
+}
+
+function isVisibleNode(node: FigmaNode): boolean {
+  return node.visible !== false;
+}
+
+function isContainerLike(node: FigmaNode): boolean {
+  return (
+    node.type === 'FRAME' ||
+    node.type === 'GROUP' ||
+    node.type === 'SECTION' ||
+    node.type === 'COMPONENT' ||
+    node.type === 'INSTANCE'
+  );
+}
+
+function buildContainer(
+  node: FigmaNode,
+  _context: ConversionContext,
+  children: SchemaNode[],
+): SchemaNode {
+  const props: Record<string, PropValue> = {};
+  if (node.layoutMode === 'HORIZONTAL') {
+    props.direction = 'row';
+  } else {
+    props.direction = 'column';
+  }
+  if (typeof node.itemSpacing === 'number') {
+    props.gap = node.itemSpacing;
+  }
+
+  const style = buildNodeStyle(node);
+  if (Object.keys(style).length > 0) {
+    props.style = style;
+  }
+
+  return {
+    id: toSchemaId(node.id ?? node.name ?? 'container'),
+    component: 'Container',
+    props,
+    ...(children.length > 0 ? { children } : {}),
+  };
+}
+
+function convertHorizontalRow(node: FigmaNode, context: ConversionContext): SchemaNode {
+  const parentWidth = node.absoluteBoundingBox?.width;
+  const children: SchemaNode[] = (node.children ?? []).filter(isVisibleNode).map((child) => {
+    const span = estimateColSpan(child.absoluteBoundingBox?.width, parentWidth);
+    return {
+      id: `${toSchemaId(child.id ?? child.name ?? 'col')}-col`,
+      component: 'Col',
+      props: { span },
+      children: [convertNode(child, context)],
+    };
+  });
+
+  return {
+    id: toSchemaId(node.id ?? node.name ?? 'row'),
+    component: 'Row',
+    props: {
+      gutter: [node.itemSpacing ?? 0, node.itemSpacing ?? 0],
+      align: 'middle',
+    },
+    children,
+  };
+}
+
+function convertTextNode(node: FigmaNode): SchemaNode {
+  const text = node.characters ?? '';
+  const fontSize = node.style?.fontSize ?? 14;
+  const isTitle =
+    fontSize >= 20 ||
+    (node.name ?? '').toLowerCase().includes('title') ||
+    node.name?.includes('标题');
+
+  if (isTitle) {
+    return {
+      id: toSchemaId(node.id ?? node.name ?? text),
+      component: 'Typography.Title',
+      props: { level: fontSize >= 28 ? 2 : 3 },
+      children: text,
+    };
+  }
+
+  const props: Record<string, PropValue> = {};
+  if ((node.style?.fontWeight ?? 400) >= 600) {
+    props.strong = true;
+  }
+
+  const schemaNode: SchemaNode = {
+    id: toSchemaId(node.id ?? node.name ?? text),
+    component: 'Typography.Text',
+    children: text,
+  };
+  if (Object.keys(props).length > 0) {
+    schemaNode.props = props;
+  }
+  return schemaNode;
+}
+
+function convertCardNode(node: FigmaNode, context: ConversionContext): SchemaNode {
+  const title = titledText(node) ?? firstText(node);
+  const children = (node.children ?? [])
+    .filter(isVisibleNode)
+    .filter((child) => !(child.type === 'TEXT' && child.characters === title))
+    .map((child) => convertNode(child, context));
+
+  return {
+    id: toSchemaId(node.id ?? node.name ?? 'card'),
+    component: 'Card',
+    props: {
+      ...(title ? { title } : {}),
+      variant: 'outlined',
+    },
+    ...(children.length > 0 ? { children } : {}),
+  };
+}
+
+function convertStatisticCard(node: FigmaNode): SchemaNode {
+  const texts = collectText(node);
+  const title = texts[0] ?? node.name ?? '指标';
+  const valueText = texts.find((text) => /^-?\d+(\.\d+)?$/.test(text)) ?? texts[1] ?? '0';
+  const value = Number.isFinite(Number(valueText)) ? Number(valueText) : valueText;
+
+  return {
+    id: toSchemaId(node.id ?? node.name ?? 'statistic-card'),
+    component: 'Card',
+    props: {
+      title,
+      variant: 'outlined',
+    },
+    children: [
+      {
+        id: `${toSchemaId(node.id ?? node.name ?? 'statistic')}-stat`,
+        component: 'Statistic',
+        props: {
+          title,
+          value,
+        },
+      },
+    ],
+  };
+}
+
+function convertTableNode(node: FigmaNode): SchemaNode {
+  const texts = collectText(node);
+  const title = titledText(node);
+  const columnTexts = texts.filter((text) => text && text !== title);
+  const columns = (columnTexts.length > 0 ? columnTexts : ['名称', '状态', '更新时间']).map(
+    (text, index) => ({
+      title: text,
+      dataIndex: toFieldName(text, index),
+      key: toFieldName(text, index),
+    }),
+  );
+
+  const table: SchemaNode = {
+    id: `${toSchemaId(node.id ?? node.name ?? 'table')}-table`,
+    component: 'Table',
+    props: {
+      rowKey: 'id',
+      dataSource: [],
+      pagination: false,
+    },
+    columns,
+  };
+
+  if ((node.name ?? '').toLowerCase().includes('card') || node.name?.includes('卡片')) {
+    return {
+      id: toSchemaId(node.id ?? node.name ?? 'table-card'),
+      component: 'Card',
+      props: {
+        ...(title ? { title } : {}),
+        variant: 'outlined',
+      },
+      children: [table],
+    };
+  }
+
+  return table;
+}
+
+function buildNodeStyle(node: FigmaNode): Record<string, PropValue> {
+  const style: Record<string, PropValue> = {};
+  const background = firstSolidColor(node.fills);
+  const borderColor = firstSolidColor(node.strokes);
+  const padding = buildPadding(node);
+
+  if (background) {
+    style.background = background;
+  }
+  if (borderColor) {
+    style.border = `1px solid ${borderColor}`;
+  }
+  if (typeof node.cornerRadius === 'number') {
+    style.borderRadius = node.cornerRadius;
+  }
+  if (padding) {
+    style.padding = padding;
+  }
+  if (!node.children?.length) {
+    if (typeof node.absoluteBoundingBox?.width === 'number') {
+      style.width = node.absoluteBoundingBox.width;
+    }
+    if (typeof node.absoluteBoundingBox?.height === 'number') {
+      style.height = node.absoluteBoundingBox.height;
+    }
+  }
+
+  return style;
+}
+
+function buildPadding(node: FigmaNode): string | undefined {
+  const top = node.paddingTop ?? 0;
+  const right = node.paddingRight ?? 0;
+  const bottom = node.paddingBottom ?? 0;
+  const left = node.paddingLeft ?? 0;
+  if (!top && !right && !bottom && !left) {
+    return undefined;
+  }
+  if (top === bottom && left === right) {
+    return `${top}px ${left}px`;
+  }
+  return `${top}px ${right}px ${bottom}px ${left}px`;
+}
+
+function firstSolidColor(paints: FigmaSolidPaint[] | undefined): string | undefined {
+  const paint = paints?.find(
+    (item) => item.type === 'SOLID' && item.visible !== false && item.color,
+  );
+  if (!paint?.color) {
+    return undefined;
+  }
+  return rgbToHex(paint.color.r ?? 0, paint.color.g ?? 0, paint.color.b ?? 0);
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return `#${[r, g, b]
+    .map((value) =>
+      Math.round(clamp(value, 0, 1) * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function estimateColSpan(width: number | undefined, parentWidth: number | undefined): number {
+  if (!width || !parentWidth || parentWidth <= 0) {
+    return 24;
+  }
+  return Math.max(1, Math.min(24, Math.round((width / parentWidth) * 24)));
+}
+
+function isButtonName(lowerName: string): boolean {
+  return lowerName.includes('button') || lowerName.includes('btn') || lowerName.includes('按钮');
+}
+
+function collectText(node: FigmaNode): string[] {
+  const own = node.type === 'TEXT' && node.characters ? [node.characters] : [];
+  const childText = (node.children ?? []).flatMap((child) => collectText(child));
+  return [...own, ...childText].map((text) => text.trim()).filter(Boolean);
+}
+
+function firstText(node: FigmaNode): string | undefined {
+  return collectText(node)[0];
+}
+
+function titledText(node: FigmaNode): string | undefined {
+  const titleNode = (node.children ?? []).find((child) => {
+    const name = child.name ?? '';
+    return child.type === 'TEXT' && (name.toLowerCase().includes('title') || name.includes('标题'));
+  });
+  return titleNode?.characters ?? undefined;
+}
+
+function toSchemaId(value: string): string {
+  const normalized = value
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+  return `figma-${normalized || 'node'}`;
+}
+
+function toFieldName(text: string, index: number): string {
+  const normalized = text
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+  return normalized || `field_${index + 1}`;
+}

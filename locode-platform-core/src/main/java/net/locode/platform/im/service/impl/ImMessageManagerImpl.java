@@ -6,6 +6,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.im.constant.ImBotConstants;
 import net.locode.platform.im.dao.*;
 import net.locode.platform.im.po.ImConversation;
 import net.locode.platform.im.po.ImGroup;
@@ -170,6 +171,64 @@ public class ImMessageManagerImpl implements ImMessageManager {
 
         imMessageDao.saveMessage(message);
         return message;
+    }
+
+    @Override
+    public ImMessage sendBotMessage(String receiver, String contentType, String content) {
+        if (StringUtils.isBlank(receiver) || StringUtils.isBlank(content)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_receiver_content_required"));
+        }
+        ImMessage message = new ImMessage();
+        message.setMsgId(UuidOpt.getUuidAsString32());
+        message.setMsgType("C");
+        message.setSender(ImBotConstants.BOT_USER_CODE);
+        message.setSenderName(ImBotConstants.BOT_DISPLAY_NAME);
+        message.setReceiver(receiver);
+        message.setContent(content);
+        message.setContentType(StringUtils.isBlank(contentType) ? "text" : contentType);
+        message.setMsgState("U");
+        Date now = DatetimeOpt.currentUtilDate();
+        message.setSendTime(now);
+        imMessageDao.saveMessage(message);
+
+        // 更新接收方会话摘要（机器人会话）
+        String preview = truncate(content, 500);
+        upsertConversation(receiver, "C", ImBotConstants.BOT_USER_CODE,
+            ImBotConstants.BOT_DISPLAY_NAME, preview, now, message.getContentType(), true);
+        return message;
+    }
+
+    @Override
+    public List<ImMessage> sendBotGroupMessage(String groupId, String contentType, String content) {
+        if (StringUtils.isBlank(groupId) || StringUtils.isBlank(content)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_group_content_required"));
+        }
+        List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(groupId);
+        List<ImMessage> messages = new ArrayList<>();
+        Date now = DatetimeOpt.currentUtilDate();
+        String type = StringUtils.isBlank(contentType) ? "text" : contentType;
+        ImGroup group = imGroupDao.getGroupById(groupId);
+        String groupName = group != null ? group.getGroupName() : groupId;
+        String preview = truncate(content, 500);
+
+        for (String memberUserCode : memberUserCodes) {
+            ImMessage message = new ImMessage();
+            message.setMsgId(UuidOpt.getUuidAsString32());
+            message.setMsgType("G");
+            message.setGroupId(groupId);
+            message.setSender(ImBotConstants.BOT_USER_CODE);
+            message.setSenderName(ImBotConstants.BOT_DISPLAY_NAME);
+            message.setReceiver(memberUserCode);
+            message.setContent(content);
+            message.setContentType(type);
+            message.setMsgState("U");
+            message.setSendTime(now);
+            imMessageDao.saveMessage(message);
+            messages.add(message);
+            upsertConversation(memberUserCode, "G", groupId,
+                groupName, preview, now, type, true);
+        }
+        return messages;
     }
 
     @Override

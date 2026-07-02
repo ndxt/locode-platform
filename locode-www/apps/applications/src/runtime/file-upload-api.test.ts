@@ -35,7 +35,7 @@ describe('file-upload-api', () => {
       libraryId: 'app-1',
       applicationId: 'app-1',
       topUnit: 'unit-1',
-      fileCatalog: 'unit-1',
+      fileCatalog: 'C',
       folderPath: 'static',
       fileSize: 5,
     });
@@ -88,7 +88,7 @@ describe('file-upload-api', () => {
     expect(String(url)).toContain('/apis/file/upload/whole?');
     expect(String(url)).toContain('libraryId=app-1');
     expect(String(url)).toContain('topUnit=unit-1');
-    expect(String(url)).toContain('fileCatalog=unit-1');
+    expect(String(url)).toContain('fileCatalog=C');
     expect(String(url)).toContain('folderPath=static');
     expect(init).toMatchObject({ method: 'POST' });
     expect(init.body).toBeInstanceOf(FormData);

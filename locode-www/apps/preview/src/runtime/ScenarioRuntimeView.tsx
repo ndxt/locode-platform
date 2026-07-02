@@ -29,6 +29,7 @@ import { AntdSchemaIcon } from './AntdSchemaIcon';
 const pageResolver = antdResolver(antd);
 pageResolver.register('Container', Container);
 pageResolver.register('Icon', AntdSchemaIcon);
+pageResolver.register('AgentBubble', AgentBubblePreview);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;
@@ -39,6 +40,46 @@ const noMotionTheme = { token: { motion: false } };
 
 function isRecord(value: unknown): value is Record<string, any> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function AgentBubblePreview(props: {
+  title?: string;
+  welcomeMessage?: string;
+  displayMode?: 'floating' | 'inline';
+  width?: number;
+  height?: number;
+}) {
+  const title = props.title ?? 'AI 助手';
+  const welcomeMessage = props.welcomeMessage ?? '您好，请问有什么可以帮您？';
+  const displayMode = props.displayMode ?? 'floating';
+  const content = (
+    <antd.Card
+      size="small"
+      title={title}
+      style={{
+        width: props.width ?? 360,
+        maxWidth: '100%',
+        height: Math.min(props.height ?? 360, 420),
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+      styles={{ body: { flex: 1, color: 'rgba(0, 0, 0, 0.65)' } }}
+    >
+      {welcomeMessage}
+    </antd.Card>
+  );
+
+  if (displayMode === 'inline') {
+    return content;
+  }
+
+  return (
+    <div style={{ position: 'relative', minHeight: 96 }}>
+      <antd.Button shape="circle" type="primary" aria-label="AI 助手预览">
+        AI
+      </antd.Button>
+    </div>
+  );
 }
 
 function mergeStyleSlot(styles: unknown, slot: string, styleValue: unknown): Record<string, any> {

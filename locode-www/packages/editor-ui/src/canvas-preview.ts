@@ -5,5 +5,7 @@ export { buildPageMinimapModel } from './canvas/page-minimap-model';
 export { CanvasZoomHud } from './ui/CanvasZoomHud';
 export { DevicePreviewBar } from './ui/DevicePreviewBar';
 export { ResizableSplitPane } from './ui/ResizableSplitPane';
+export { SelectionOverlay } from './ui/SelectionOverlay';
+export type { SelectionOverlayAction } from './ui/SelectionOverlay';
 export { useCanvasPan } from './hooks/useCanvasPan';
 export { useCanvasZoom } from './hooks/useCanvasZoom';

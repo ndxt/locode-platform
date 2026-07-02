@@ -49,6 +49,7 @@
     "currentFile": "当前文件",
     "untitled": "未命名页面",
     "importJSON": "导入 JSON 文件",
+    "importFigmaSample": "导入 Figma 示例",
     "exportJSON": "导出 JSON 文件",
     "downloadMarkdown": "下载 Markdown 文件",
     "codexMcpSetup": "Locode MCP 配置",
@@ -58,6 +59,8 @@
     "invalidJSON": "文件内容不是有效的 JSON",
     "invalidDbDocument": "JSON 不是有效的数据库 ER 文档",
     "missingBody": "JSON 缺少 body 字段，不是有效的 PageSchema",
+    "figmaSampleSuccess": "已导入 Figma 示例页面",
+    "figmaSampleSuccessWithWarnings": "已导入 Figma 示例页面，包含 {{count}} 条转换提示",
     "success": "导入成功",
     "successPreview": "导入成功（预览模式）",
     "readError": "读取文件失败"

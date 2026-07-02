@@ -11,6 +11,8 @@ const translations: Record<string, string> = {
   'toolbar.save': '保存 (Ctrl+S)',
   'toolbar.saving': '保存中...',
   'toolbar.importJSON': '导入 JSON 文件',
+  'toolbar.importFigmaSample': '导入 Figma 示例',
+  'toolbar.exportJSON': '导出 JSON 文件',
   'toolbar.downloadMarkdown': '下载 Markdown 文件',
   'toolbar.undo': '撤销 (Ctrl+Z)',
   'toolbar.redo': '重做 (Ctrl+Shift+Z)',
@@ -25,6 +27,7 @@ function renderToolbar(overrides: Partial<PreviewToolbarProps> = {}) {
     onActiveScenarioChange: vi.fn(),
     fileInputRef: createRef<HTMLInputElement>(),
     onImportJSONFile: vi.fn(),
+    onImportFigmaSample: vi.fn(),
     onExportJSON: vi.fn(),
     isDirty: true,
     isSaving: false,
@@ -100,5 +103,15 @@ describe('PreviewToolbar', () => {
     renderToolbar();
 
     expect(screen.queryByRole('button', { name: '下载 Markdown 文件' })).not.toBeInTheDocument();
+  });
+
+  it('runs the Figma sample import action when enabled', () => {
+    const onImportFigmaSample = vi.fn();
+    renderToolbar({ onImportFigmaSample });
+
+    const button = screen.getByRole('button', { name: '导入 Figma 示例' });
+    fireEvent.click(button);
+
+    expect(onImportFigmaSample).toHaveBeenCalledTimes(1);
   });
 });

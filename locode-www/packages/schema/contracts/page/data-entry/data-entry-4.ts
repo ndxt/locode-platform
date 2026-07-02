@@ -639,7 +639,7 @@ export const fileUploadContract: ComponentContract = {
       type: 'string',
       allowExpression: true,
       setter: 'text',
-      description: '租户/顶级机构编码；会作为 fileCatalog 传给后台',
+      description: '租户/顶级机构编码；作为上传接口的租户上下文传给后台',
       setterGroup: 'storage',
     },
     uploadMode: {

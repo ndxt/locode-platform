@@ -1,4 +1,4 @@
-import { FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
+import { Figma, FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
 import { TooltipButton } from '@shenbi/editor-ui';
 import type { ChangeEvent, RefObject } from 'react';
 import type { AppMode, ScenarioKey } from '../preview-types';
@@ -16,10 +16,12 @@ interface PreviewToolbarProps {
   onActiveScenarioChange: (scenario: ScenarioKey) => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
+  onImportFigmaSample?: (() => void) | undefined;
   onExportJSON: () => void;
   onDownloadMarkdown?: (() => void) | undefined;
   showSaveAction?: boolean | undefined;
   showImportJSON?: boolean | undefined;
+  showImportFigmaSample?: boolean | undefined;
   showExportJSON?: boolean | undefined;
   showDownloadMarkdown?: boolean | undefined;
   showHistoryActions?: boolean | undefined;
@@ -41,10 +43,12 @@ export function PreviewToolbar({
   onActiveScenarioChange,
   fileInputRef,
   onImportJSONFile,
+  onImportFigmaSample,
   onExportJSON,
   onDownloadMarkdown,
   showSaveAction = true,
   showImportJSON = true,
+  showImportFigmaSample = true,
   showExportJSON = true,
   showDownloadMarkdown = false,
   showHistoryActions = true,
@@ -117,6 +121,15 @@ export function PreviewToolbar({
                 <FileUp size={15} />
               </TooltipButton>
             </>
+          ) : null}
+          {showImportFigmaSample && onImportFigmaSample ? (
+            <TooltipButton
+              label={previewT('toolbar.importFigmaSample')}
+              className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+              onClick={onImportFigmaSample}
+            >
+              <Figma size={15} />
+            </TooltipButton>
           ) : null}
 
           {showHistoryActions ? (

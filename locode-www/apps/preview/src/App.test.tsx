@@ -866,8 +866,23 @@ describe('preview/App integration', () => {
 
     expect(screen.queryByLabelText('Canvas render mode')).toBeNull();
     expect(screen.getByRole('button', { name: /导入 JSON|Import JSON/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /导入 Figma 示例|Import Figma Sample/i }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /导出 JSON|Export JSON/i })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
+  });
+
+  it('shell 工具栏可以导入 Figma 示例并替换为 PageSchema 页面', async () => {
+    await renderAppAndWaitFirstPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /导入 Figma 示例|Import Figma Sample/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('运营工作台')).toBeInTheDocument();
+    });
+    expect(screen.getByText('主数据管理')).toBeInTheDocument();
+    expect(messageMock.success).toHaveBeenCalledWith('已导入 Figma 示例页面');
   });
 
   it('编辑器：Delete 会删除当前选中的节点', async () => {
