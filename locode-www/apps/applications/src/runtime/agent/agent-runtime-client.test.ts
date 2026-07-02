@@ -47,6 +47,7 @@ describe('agent runtime client', () => {
           model: 'gpt-4o',
           knowledgeBaseId: 'kb-hr',
           knowledgeFileIds: ['leave-policy', 'expense-policy'],
+          toolSetId: 'oa-tools',
         });
         return jsonResponse({ sessionId: 'session-1' });
       }
@@ -81,6 +82,7 @@ describe('agent runtime client', () => {
       model: 'gpt-4o',
       knowledgeBaseId: 'kb-hr',
       knowledgeFileIds: ['leave-policy', 'expense-policy'],
+      toolSetId: 'oa-tools',
     });
     const attachment = await client.uploadAttachment(
       session.sessionId,

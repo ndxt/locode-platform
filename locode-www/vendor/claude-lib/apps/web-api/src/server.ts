@@ -22,9 +22,11 @@ import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
 import {
   buildRuntimeAgentSystemPrompt,
   createRuntimeAgentRouter,
+  type RuntimeAgentGatewayTool,
   type RuntimeAgentKnowledgeDocument,
   type RuntimeAgentKnowledgeFileResolverInput,
   type RuntimeAgentPersistedState,
+  type RuntimeAgentSession,
   type RuntimeAgentStreamInput,
 } from './runtimeAgent.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
@@ -45,6 +47,7 @@ const DEFAULT_MAX_MARKDOWN_CHARS = 100_000;
 const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024;
 const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const MAX_RUNTIME_TOOL_TURNS = 4;
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
 const SKILL_RESOURCE_PREFIX = 'skill://';
@@ -369,6 +372,76 @@ export async function resolveLocodeKnowledgeFileDocuments(
   return documents;
 }
 
+interface LocodeGatewayToolExecutorOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+}
+
+export async function executeLocodeGatewayTool(
+  input: {
+    tool: RuntimeAgentGatewayTool;
+    input: unknown;
+    requestHeaders?: Headers | undefined;
+  },
+  options: LocodeGatewayToolExecutorOptions = {},
+): Promise<unknown> {
+  const fetcher = options.fetcher ?? fetch;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const method = (input.tool.method || 'POST').toUpperCase();
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+  headers.set('Accept', 'application/json');
+
+  const path = `/dde/run/${encodeURIComponent(input.tool.gatewayFileId)}`;
+  let url = buildLocodeApiUrl(baseUrl, path);
+  const init: RequestInit = { method, headers };
+  if (method === 'GET' || method === 'DELETE') {
+    const query = buildGatewayToolQuery(input.input);
+    if (query) {
+      url = `${url}?${query}`;
+    }
+  } else {
+    headers.set('content-type', 'application/json');
+    init.body = JSON.stringify(normalizeGatewayToolBody(input.input));
+  }
+
+  const response = await fetcher(url, init);
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      `Locode Gateway tool "${input.tool.label || input.tool.id}" failed: HTTP ${response.status}${
+        text ? ` ${text}` : ''
+      }`,
+    );
+  }
+  return unwrapLocodeResponsePayload(await readResponseJson(response));
+}
+
+function buildGatewayToolQuery(input: unknown): string {
+  if (!isRecord(input)) {
+    return '';
+  }
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined || value === null) continue;
+    query.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  return query.toString();
+}
+
+function normalizeGatewayToolBody(input: unknown): unknown {
+  return isRecord(input) ? input : { input };
+}
+
+function unwrapLocodeResponsePayload(payload: unknown): unknown {
+  if (!isRecord(payload)) return payload;
+  for (const key of ['data', 'obj', 'result']) {
+    if (key in payload) return payload[key];
+  }
+  return payload;
+}
+
 function loadRuntimeAgentState(): RuntimeAgentPersistedState {
   const filePath = resolveRuntimeAgentStateFile();
   if (!existsSync(filePath)) {
@@ -563,6 +636,42 @@ async function generateAgentSessionTitleResponse(context: Context) {
 async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIterable<string> {
   const config = resolveModelConfig(input.profile.modelProvider, input.profile.model);
   const adapter = createModelAdapter(config);
+  yield* streamRuntimeAgentModelWithAdapter(input, adapter, config, (toolInput) =>
+    executeLocodeGatewayTool({
+      ...toolInput,
+      requestHeaders: input.requestHeaders,
+    }),
+  );
+}
+
+type RuntimeModelConfig = ReturnType<typeof resolveModelConfig>;
+
+type RuntimeToolCallAccumulator = {
+  index: number;
+  id?: string;
+  name?: string;
+  inputText: string;
+};
+
+type RuntimeAgentToolExecutor = (input: {
+  tool: RuntimeAgentGatewayTool;
+  input: unknown;
+  session: RuntimeAgentSession;
+}) => Promise<unknown>;
+
+type RuntimeToolCall = {
+  id: string;
+  name: string;
+  input: unknown;
+};
+
+export async function* streamRuntimeAgentModelWithAdapter(
+  input: RuntimeAgentStreamInput,
+  adapter: ModelAdapter,
+  config: RuntimeModelConfig,
+  executeTool?: RuntimeAgentToolExecutor,
+): AsyncIterable<string> {
+  const toolBindings = buildRuntimeToolBindings(input.tools);
   const messages: RuntimeMessage[] = [
     {
       id: 'runtime_agent_user',
@@ -571,27 +680,167 @@ async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIt
     },
   ];
 
-  for await (const event of adapter.stream({
-    model: input.profile.model || config.model,
-    system: buildRuntimeAgentSystemPrompt(input.profile),
-    messages,
-    tools: [],
-    thinking: { mode: 'none', enabled: false, type: 'disabled' },
-    metadata: {
-      querySource: 'runtime_agent',
-      provider: config.provider,
-      profileId: input.profile.id,
-      sessionId: input.session.id,
-    },
-    signal: input.signal,
-  })) {
-    if (event.type === 'text_delta') {
-      yield event.text;
+  for (let turn = 0; turn < MAX_RUNTIME_TOOL_TURNS; turn += 1) {
+    let assistantText = '';
+    const toolAccumulators = new Map<string, RuntimeToolCallAccumulator>();
+    for await (const event of adapter.stream({
+      model: input.profile.model || config.model,
+      system: buildRuntimeAgentSystemPrompt(input.profile),
+      messages,
+      tools: toolBindings.schemas,
+      thinking: { mode: 'none', enabled: false, type: 'disabled' },
+      metadata: {
+        querySource: 'runtime_agent',
+        provider: config.provider,
+        profileId: input.profile.id,
+        sessionId: input.session.id,
+      },
+      signal: input.signal,
+    })) {
+      if (event.type === 'text_delta') {
+        assistantText += event.text;
+        yield event.text;
+        continue;
+      }
+      if (event.type === 'tool_use_delta') {
+        accumulateRuntimeToolCall(toolAccumulators, event);
+        continue;
+      }
+      if (event.type === 'error') {
+        throw event.error instanceof Error ? event.error : new Error(String(event.error));
+      }
     }
-    if (event.type === 'error') {
-      throw event.error instanceof Error ? event.error : new Error(String(event.error));
+
+    const toolCalls = parseRuntimeToolCalls(toolAccumulators).filter((toolCall) =>
+      toolBindings.byName.has(toolCall.name),
+    );
+    if (toolCalls.length === 0) {
+      return;
+    }
+    if (!executeTool) {
+      throw new Error('Runtime agent tool execution is not configured.');
+    }
+
+    messages.push({
+      id: `assistant_tool_${turn}`,
+      role: 'assistant',
+      content: assistantText,
+      toolCalls,
+    });
+
+    for (const toolCall of toolCalls) {
+      const tool = toolBindings.byName.get(toolCall.name);
+      if (!tool) continue;
+      const result = tool.confirmationRequired
+        ? {
+            requiresConfirmation: true,
+            message: `Tool "${tool.label}" requires explicit confirmation before execution.`,
+          }
+        : await executeTool({ tool, input: toolCall.input, session: input.session });
+      messages.push({
+        id: `tool_${toolCall.id}`,
+        role: 'tool',
+        toolCallId: toolCall.id,
+        name: toolCall.name,
+        content: JSON.stringify(result),
+      });
     }
   }
+
+  throw new Error(`Runtime agent exceeded max tool turns (${MAX_RUNTIME_TOOL_TURNS}).`);
+}
+
+function buildRuntimeToolBindings(tools: RuntimeAgentGatewayTool[]): {
+  schemas: ModelRequest['tools'];
+  byName: Map<string, RuntimeAgentGatewayTool>;
+} {
+  const byName = new Map<string, RuntimeAgentGatewayTool>();
+  const schemas: ModelRequest['tools'] = [];
+  for (const tool of tools) {
+    const name = uniqueRuntimeToolName(tool.id, byName);
+    byName.set(name, tool);
+    schemas.push({
+      name,
+      description: [tool.label, tool.description].filter(Boolean).join('\n'),
+      inputSchema: normalizeRuntimeToolSchema(tool.inputSchema),
+    });
+  }
+  return { schemas, byName };
+}
+
+function uniqueRuntimeToolName(
+  toolId: string,
+  existing: Map<string, RuntimeAgentGatewayTool>,
+): string {
+  const base = sanitizeRuntimeToolName(toolId) || 'runtime_tool';
+  if (!existing.has(base)) return base;
+  for (let index = 2; index < 1000; index += 1) {
+    const candidate = `${base}_${index}`;
+    if (!existing.has(candidate)) return candidate;
+  }
+  return `${base}_${existing.size + 1}`;
+}
+
+function sanitizeRuntimeToolName(value: string): string {
+  return value
+    .replace(/[^A-Za-z0-9_-]/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+}
+
+function normalizeRuntimeToolSchema(
+  schema: Record<string, unknown> | undefined,
+): ModelRequest['tools'][number]['inputSchema'] {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return { type: 'object', properties: {}, additionalProperties: false };
+  }
+  return { ...schema, type: 'object' };
+}
+
+function accumulateRuntimeToolCall(
+  accumulators: Map<string, RuntimeToolCallAccumulator>,
+  event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>,
+): void {
+  const key = runtimeToolCallKey(event);
+  const accumulator =
+    accumulators.get(key) ??
+    ({
+      index: event.index ?? accumulators.size,
+      id: event.toolUseId,
+      name: event.name,
+      inputText: '',
+    } satisfies RuntimeToolCallAccumulator);
+  if (event.toolUseId) accumulator.id = event.toolUseId;
+  if (event.name) accumulator.name = event.name;
+  if (event.inputDelta) accumulator.inputText += event.inputDelta;
+  accumulators.set(key, accumulator);
+}
+
+function parseRuntimeToolCalls(
+  accumulators: Map<string, RuntimeToolCallAccumulator>,
+): RuntimeToolCall[] {
+  return [...accumulators.values()]
+    .sort((left, right) => left.index - right.index)
+    .map((accumulator) => ({
+      id: accumulator.id ?? `tool_${accumulator.index}`,
+      name: accumulator.name ?? '',
+      input: parseRuntimeToolInput(accumulator.inputText),
+    }))
+    .filter((toolCall) => toolCall.name);
+}
+
+function parseRuntimeToolInput(inputText: string): unknown {
+  const trimmed = inputText.trim();
+  if (!trimmed) return {};
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return { _raw: inputText };
+  }
+}
+
+function runtimeToolCallKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {
+  return event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`;
 }
 
 async function generateAgentSessionTitle(input: {

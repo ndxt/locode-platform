@@ -40,6 +40,7 @@ exports[`contract-keys snapshot > AgentBubble keys snapshot 1`] = `
     "showConversationList",
     "showSources",
     "title",
+    "toolSetId",
     "welcomeMessage",
     "width",
   ],

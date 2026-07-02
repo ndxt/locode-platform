@@ -69,6 +69,7 @@ describe('AgentBubble runtime component', () => {
           model: 'gpt-4o',
           knowledgeBaseId: 'kb-hr',
           knowledgeFileIds: ['leave-policy', 'expense-policy'],
+          toolSetId: 'oa-tools',
         });
         return jsonResponse({ sessionId: 'session-1' });
       }
@@ -103,6 +104,7 @@ describe('AgentBubble runtime component', () => {
             modelSelection: 'openai::gpt-4o',
             knowledgeBaseId: 'kb-hr',
             knowledgeFileIds: ['leave-policy', 'expense-policy'],
+            toolSetId: 'oa-tools',
           },
         },
       ],

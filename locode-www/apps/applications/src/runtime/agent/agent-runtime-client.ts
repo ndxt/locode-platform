@@ -27,6 +27,7 @@ export interface CreateAgentRuntimeSessionInput {
   model?: string | undefined;
   knowledgeBaseId?: string | undefined;
   knowledgeFileIds?: string[] | undefined;
+  toolSetId?: string | undefined;
 }
 
 export interface AgentRuntimeSession {
@@ -34,6 +35,7 @@ export interface AgentRuntimeSession {
   profileId?: string;
   knowledgeBaseId?: string;
   knowledgeFileIds?: string[];
+  toolSetId?: string;
   title?: string;
 }
 

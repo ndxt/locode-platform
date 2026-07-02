@@ -314,6 +314,7 @@ const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications';
 const DEFAULT_LOCODE_API_PREFIX = '/locode2/api';
 const LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeModelOptions';
 const LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID = 'locode.agent.listKnowledgeBaseOptions';
+const LOCODE_AGENT_RUNTIME_TOOL_SET_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeToolSetOptions';
 const DEFAULT_AGENT_API_PREFIX = '/api/agent';
 const DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX = '/locode2/agents';
 
@@ -355,6 +356,12 @@ function resolveAgentModelOptionsUrl(): string {
 
 function resolveAgentKnowledgeBaseOptionsUrl(applicationId: string | undefined): string {
   return resolveAgentApiUrl('/runtime/knowledge/bases/options', {
+    ...(applicationId ? { applicationId } : {}),
+  });
+}
+
+function resolveAgentRuntimeToolSetOptionsUrl(applicationId: string | undefined): string {
+  return resolveAgentApiUrl('/runtime/tool-sets/options', {
     ...(applicationId ? { applicationId } : {}),
   });
 }
@@ -448,6 +455,16 @@ async function listLocodeAgentKnowledgeBaseOptions(
   return normalizeAgentKnowledgeBaseOptionsPayload(payload);
 }
 
+async function listLocodeAgentRuntimeToolSetOptions(
+  applicationId: string | undefined,
+): Promise<ContractCommandEnumResult> {
+  const payload = await fetch(resolveAgentRuntimeToolSetOptionsUrl(applicationId), {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  }).then(readLocodeFetchPayload);
+  return normalizeAgentKnowledgeBaseOptionsPayload(payload);
+}
+
 function buildOpenIdeUrl(applicationId: string): string {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
@@ -475,6 +492,8 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),
     [LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID]: () =>
       listLocodeAgentKnowledgeBaseOptions(databaseHostApplicationId),
+    [LOCODE_AGENT_RUNTIME_TOOL_SET_OPTIONS_COMMAND_ID]: () =>
+      listLocodeAgentRuntimeToolSetOptions(databaseHostApplicationId),
     [EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate]: (payload) =>
       locodeDatabaseApi?.calculateExpression(payload as LocodeExpressionCalculateInput),
     [FORMULA_DIALOG_HOST_COMMAND_IDS.previewUsers]: (payload) => {

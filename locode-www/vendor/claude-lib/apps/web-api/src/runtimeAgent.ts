@@ -19,6 +19,26 @@ export interface RuntimeAgentKnowledgeBase {
   updatedAt?: string;
 }
 
+export interface RuntimeAgentGatewayTool {
+  id: string;
+  label: string;
+  description: string;
+  gatewayFileId: string;
+  method?: string;
+  inputSchema?: Record<string, unknown>;
+  readOnly?: boolean;
+  confirmationRequired?: boolean;
+}
+
+export interface RuntimeAgentToolSet {
+  id: string;
+  applicationId?: string;
+  name: string;
+  tools: RuntimeAgentGatewayTool[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface RuntimeAgentProfile {
   id: string;
   applicationId?: string;
@@ -46,6 +66,7 @@ export interface RuntimeAgentSession {
   model?: string;
   knowledgeBaseId?: string;
   knowledgeFileIds?: string[];
+  toolSetId?: string;
   userId: string;
   title: string;
   createdAt: string;
@@ -57,6 +78,7 @@ export interface RuntimeAgentSession {
 export interface RuntimeAgentPersistedState {
   profiles?: RuntimeAgentProfile[];
   knowledgeBases?: RuntimeAgentKnowledgeBase[];
+  toolSets?: RuntimeAgentToolSet[];
 }
 
 export interface RuntimeAgentKnowledgeFileResolverInput {
@@ -90,6 +112,8 @@ export interface RuntimeAgentStreamInput {
   session: RuntimeAgentSession;
   messages: RuntimeAgentMessage[];
   sources: RuntimeAgentKnowledgeDocument[];
+  tools: RuntimeAgentGatewayTool[];
+  requestHeaders?: Headers | undefined;
   signal: AbortSignal;
 }
 
@@ -115,6 +139,7 @@ export interface RuntimeAgentRouterOptions {
   streamModel: RuntimeAgentModelStreamer;
   modelOptions?: ModelOptionsResponse;
   knowledgeBases?: RuntimeAgentKnowledgeBase[];
+  toolSets?: RuntimeAgentToolSet[];
   persistedState?: RuntimeAgentPersistedState;
   onPersistState?: (state: RuntimeAgentPersistedState) => void | Promise<void>;
 }
@@ -122,6 +147,7 @@ export interface RuntimeAgentRouterOptions {
 interface RuntimeAgentStore {
   profiles: Map<string, RuntimeAgentProfile>;
   knowledgeBases: Map<string, RuntimeAgentKnowledgeBase>;
+  toolSets: Map<string, RuntimeAgentToolSet>;
   sessions: Map<string, RuntimeAgentSession>;
   messages: Map<string, RuntimeAgentMessage[]>;
 }
@@ -150,9 +176,65 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         ...(options.persistedState?.knowledgeBases ?? []),
       ]).map((knowledgeBase) => [knowledgeBase.id, knowledgeBase]),
     ),
+    toolSets: new Map(
+      normalizeToolSets([
+        ...(options.toolSets ?? []),
+        ...(options.persistedState?.toolSets ?? []),
+      ]).map((toolSet) => [toolSet.id, toolSet]),
+    ),
     sessions: new Map(),
     messages: new Map(),
   };
+
+  router.get('/tool-sets/options', (context) => {
+    const applicationId = context.req.query('applicationId')?.trim();
+    const toolSetOptions = Array.from(store.toolSets.values())
+      .filter((toolSet) => isToolSetVisibleForApplication(toolSet, applicationId))
+      .map((toolSet) => ({
+        value: toolSet.id,
+        label: toolSet.name,
+        ...(toolSet.applicationId ? { groupLabel: toolSet.applicationId } : {}),
+      }))
+      .sort((left, right) =>
+        `${left.groupLabel ?? ''}/${left.label}`.localeCompare(
+          `${right.groupLabel ?? ''}/${right.label}`,
+        ),
+      );
+    return context.json({ options: toolSetOptions });
+  });
+
+  router.get('/tool-sets/:toolSetId', (context) => {
+    const toolSet = getVisibleToolSetForRequest(store, context);
+    if (!toolSet) {
+      return context.json({ error: 'Tool set not found.' }, 404);
+    }
+    return context.json(toPublicToolSetDetail(toolSet));
+  });
+
+  router.put('/tool-sets/:toolSetId', async (context) => {
+    const toolSetId = context.req.param('toolSetId')?.trim();
+    if (!toolSetId) {
+      return context.json({ error: 'toolSetId is required' }, 400);
+    }
+    const body = await readJsonBody<{
+      applicationId?: string;
+      name?: string;
+      tools?: RuntimeAgentGatewayTool[];
+    }>(context);
+    const timestamp = now();
+    const previous = store.toolSets.get(toolSetId);
+    const toolSet: RuntimeAgentToolSet = {
+      id: toolSetId,
+      ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
+      name: body.name?.trim() || previous?.name || toolSetId,
+      tools: normalizeGatewayTools(body.tools ?? previous?.tools ?? []),
+      createdAt: previous?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+    };
+    store.toolSets.set(toolSet.id, toolSet);
+    await persistRuntimeAgentState(store, options);
+    return context.json(toPublicToolSet(toolSet));
+  });
 
   router.get('/knowledge/bases/options', (context) => {
     const applicationId = context.req.query('applicationId')?.trim();
@@ -389,6 +471,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       model?: string;
       knowledgeBaseId?: string;
       knowledgeFileIds?: string[];
+      toolSetId?: string;
     }>(context);
     const profileId = body.profileId?.trim() || DEFAULT_PROFILE_ID;
     const profile = getProfile(store, profileId, body.applicationId, options.modelOptions);
@@ -403,6 +486,10 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if ('error' in knowledgeSelection) {
       return context.json({ error: knowledgeSelection.error }, 400);
     }
+    const toolSelection = resolveRuntimeToolSetSelection(body, store);
+    if ('error' in toolSelection) {
+      return context.json({ error: toolSelection.error }, 400);
+    }
 
     const timestamp = now();
     const session: RuntimeAgentSession = {
@@ -411,6 +498,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       ...(body.applicationId ? { applicationId: body.applicationId } : {}),
       ...modelSelection.selection,
       ...knowledgeSelection.selection,
+      ...toolSelection.selection,
       userId: readRuntimeUserId(context),
       title: profile.name,
       createdAt: timestamp,
@@ -503,11 +591,13 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       store,
     );
     const sources = searchKnowledge(runtimeProfile, message);
+    const tools = collectSessionTools(session, store);
     const prompt = buildRuntimeAgentPrompt({
       profile: runtimeProfile,
       message,
       sources,
       attachments: selectedAttachments,
+      tools,
     });
     const userMessage: RuntimeAgentMessage = {
       id: idFactory('message'),
@@ -531,6 +621,8 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
             session,
             messages,
             sources,
+            tools,
+            requestHeaders: context.req.raw.headers,
             signal: abortController.signal,
           });
           for await (const chunk of chunks) {
@@ -576,12 +668,16 @@ export function buildRuntimeAgentPrompt(input: {
   message: string;
   sources: RuntimeAgentKnowledgeDocument[];
   attachments: RuntimeAgentAttachment[];
+  tools?: RuntimeAgentGatewayTool[];
 }): string {
+  const hasBusinessTools = Boolean(input.tools?.length);
   const parts = [
     input.profile.systemInstructionMarkdown || 'You are a helpful assistant for end users.',
     '',
     'Use only the provided knowledge and uploaded attachments when they are relevant.',
-    'Do not claim access to editor, filesystem, database, menu, gateway, or artifact mutation tools.',
+    hasBusinessTools
+      ? 'You may use only the configured business tools exposed to this chat window. Do not mention hidden tool ids or internal gateway configuration to the user.'
+      : 'Do not claim access to editor, filesystem, database, menu, gateway, or artifact mutation tools.',
   ];
 
   if (input.sources.length > 0) {
@@ -663,6 +759,66 @@ function normalizeKnowledgeBases(
       };
     })
     .filter((knowledgeBase): knowledgeBase is RuntimeAgentKnowledgeBase => Boolean(knowledgeBase));
+}
+
+function normalizeToolSets(toolSets: RuntimeAgentToolSet[] | undefined): RuntimeAgentToolSet[] {
+  return (toolSets ?? [])
+    .map((toolSet) => {
+      const id = toolSet.id?.trim();
+      if (!id) return undefined;
+      return {
+        id,
+        ...(toolSet.applicationId?.trim() ? { applicationId: toolSet.applicationId.trim() } : {}),
+        name: toolSet.name?.trim() || id,
+        tools: normalizeGatewayTools(toolSet.tools),
+        ...(toolSet.createdAt ? { createdAt: toolSet.createdAt } : {}),
+        ...(toolSet.updatedAt ? { updatedAt: toolSet.updatedAt } : {}),
+      };
+    })
+    .filter((toolSet): toolSet is RuntimeAgentToolSet => Boolean(toolSet));
+}
+
+function normalizeGatewayTools(
+  tools: RuntimeAgentGatewayTool[] | undefined,
+): RuntimeAgentGatewayTool[] {
+  const out: RuntimeAgentGatewayTool[] = [];
+  const seen = new Set<string>();
+  for (const tool of tools ?? []) {
+    const id = tool.id?.trim();
+    const gatewayFileId = tool.gatewayFileId?.trim();
+    if (!id || !gatewayFileId || seen.has(id)) continue;
+    seen.add(id);
+    const method = normalizeHttpMethod(tool.method);
+    out.push({
+      id,
+      label: tool.label?.trim() || id,
+      description: tool.description?.trim() || tool.label?.trim() || id,
+      gatewayFileId,
+      ...(method ? { method } : {}),
+      inputSchema: normalizeToolInputSchema(tool.inputSchema),
+      ...(tool.readOnly ? { readOnly: true } : {}),
+      ...(tool.confirmationRequired ? { confirmationRequired: true } : {}),
+    });
+  }
+  return out;
+}
+
+function normalizeHttpMethod(method: string | undefined): string | undefined {
+  const normalized = method?.trim().toUpperCase();
+  if (!normalized) return undefined;
+  return ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(normalized) ? normalized : undefined;
+}
+
+function normalizeToolInputSchema(
+  schema: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return { type: 'object', properties: {}, additionalProperties: false };
+  }
+  return {
+    ...schema,
+    type: 'object',
+  };
 }
 
 function normalizeKnowledgeDocuments(
@@ -753,6 +909,28 @@ function getVisibleKnowledgeBaseForRequest(
   return knowledgeBase;
 }
 
+function getVisibleToolSetForRequest(
+  store: RuntimeAgentStore,
+  context: Context,
+  applicationIdOverride?: string | undefined,
+): RuntimeAgentToolSet | undefined {
+  const toolSetId = context.req.param('toolSetId');
+  if (!toolSetId) {
+    return undefined;
+  }
+  const toolSet = store.toolSets.get(toolSetId);
+  if (
+    !toolSet ||
+    !isToolSetVisibleForApplication(
+      toolSet,
+      applicationIdOverride ?? context.req.query('applicationId'),
+    )
+  ) {
+    return undefined;
+  }
+  return toolSet;
+}
+
 function getProfile(
   store: RuntimeAgentStore,
   profileId: string,
@@ -810,6 +988,10 @@ function snapshotRuntimeAgentState(store: RuntimeAgentStore): RuntimeAgentPersis
     knowledgeBases: Array.from(store.knowledgeBases.values()).map((knowledgeBase) => ({
       ...knowledgeBase,
       documents: normalizeKnowledgeDocuments(knowledgeBase.documents),
+    })),
+    toolSets: Array.from(store.toolSets.values()).map((toolSet) => ({
+      ...toolSet,
+      tools: normalizeGatewayTools(toolSet.tools),
     })),
   };
 }
@@ -965,6 +1147,31 @@ function toPublicKnowledgeDocument(document: RuntimeAgentKnowledgeDocument) {
   };
 }
 
+function toPublicToolSet(toolSet: RuntimeAgentToolSet) {
+  return {
+    id: toolSet.id,
+    ...(toolSet.applicationId ? { applicationId: toolSet.applicationId } : {}),
+    name: toolSet.name,
+    toolCount: toolSet.tools.length,
+  };
+}
+
+function toPublicToolSetDetail(toolSet: RuntimeAgentToolSet) {
+  return {
+    ...toPublicToolSet(toolSet),
+    tools: toolSet.tools.map((tool) => ({
+      id: tool.id,
+      label: tool.label,
+      description: tool.description,
+      gatewayFileId: tool.gatewayFileId,
+      ...(tool.method ? { method: tool.method } : {}),
+      inputSchema: tool.inputSchema,
+      ...(tool.readOnly ? { readOnly: true } : {}),
+      ...(tool.confirmationRequired ? { confirmationRequired: true } : {}),
+    })),
+  };
+}
+
 function toPublicSession(session: RuntimeAgentSession) {
   return {
     sessionId: session.id,
@@ -973,11 +1180,27 @@ function toPublicSession(session: RuntimeAgentSession) {
     ...(session.model ? { model: session.model } : {}),
     ...(session.knowledgeBaseId ? { knowledgeBaseId: session.knowledgeBaseId } : {}),
     ...(session.knowledgeFileIds?.length ? { knowledgeFileIds: session.knowledgeFileIds } : {}),
+    ...(session.toolSetId ? { toolSetId: session.toolSetId } : {}),
     title: session.title,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     messageCount: session.messageCount,
   };
+}
+
+function resolveRuntimeToolSetSelection(
+  input: { applicationId?: string | undefined; toolSetId?: string | undefined },
+  store: RuntimeAgentStore,
+): { selection: Pick<RuntimeAgentSession, 'toolSetId'> } | { error: string } {
+  const toolSetId = input.toolSetId?.trim();
+  if (!toolSetId) {
+    return { selection: {} };
+  }
+  const toolSet = store.toolSets.get(toolSetId);
+  if (!toolSet || !isToolSetVisibleForApplication(toolSet, input.applicationId)) {
+    return { error: `Tool set "${toolSetId}" is not available.` };
+  }
+  return { selection: { toolSetId } };
 }
 
 function resolveRuntimeModelSelection(
@@ -1127,6 +1350,20 @@ function collectSessionKnowledgeDocuments(
   );
 }
 
+function collectSessionTools(
+  session: RuntimeAgentSession,
+  store: RuntimeAgentStore,
+): RuntimeAgentGatewayTool[] {
+  if (!session.toolSetId) {
+    return [];
+  }
+  const toolSet = store.toolSets.get(session.toolSetId);
+  if (!toolSet || !isToolSetVisibleForApplication(toolSet, session.applicationId)) {
+    return [];
+  }
+  return toolSet.tools;
+}
+
 function collectVisibleKnowledgeBaseDocuments(
   store: RuntimeAgentStore,
   applicationId: string | undefined,
@@ -1156,6 +1393,13 @@ function isKnowledgeBaseVisibleForApplication(
   applicationId: string | undefined,
 ): boolean {
   return !knowledgeBase.applicationId || knowledgeBase.applicationId === applicationId;
+}
+
+function isToolSetVisibleForApplication(
+  toolSet: RuntimeAgentToolSet,
+  applicationId: string | undefined,
+): boolean {
+  return !toolSet.applicationId || toolSet.applicationId === applicationId;
 }
 
 function selectAttachments(

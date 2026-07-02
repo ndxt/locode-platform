@@ -33,6 +33,7 @@ export interface AgentBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   modelSelection?: string;
   knowledgeBaseId?: string;
   knowledgeFileIds?: string[];
+  toolSetId?: string;
   welcomeMessage?: string;
   placeholder?: string;
   defaultOpen?: boolean;
@@ -71,6 +72,7 @@ export function AgentBubble({
   modelSelection,
   knowledgeBaseId,
   knowledgeFileIds,
+  toolSetId,
   welcomeMessage = '您好，请问有什么可以帮您？',
   placeholder = '输入问题，Shift + Enter 换行',
   defaultOpen = false,
@@ -113,11 +115,20 @@ export function AgentBubble({
       ...(applicationId ? { applicationId } : {}),
       ...parseAgentRuntimeModelSelection(modelSelection),
       ...buildKnowledgeSessionInput(knowledgeBaseId, knowledgeFileIds),
+      ...buildToolSessionInput(toolSetId),
     });
     sessionIdRef.current = session.sessionId;
     setSessionId(session.sessionId);
     return session.sessionId;
-  }, [agentProfileId, applicationId, client, knowledgeBaseId, knowledgeFileIds, modelSelection]);
+  }, [
+    agentProfileId,
+    applicationId,
+    client,
+    knowledgeBaseId,
+    knowledgeFileIds,
+    modelSelection,
+    toolSetId,
+  ]);
 
   const handleFiles = useCallback(
     async (files: File[] | FileList | null | undefined) => {
@@ -466,6 +477,13 @@ function buildKnowledgeSessionInput(
       ? { knowledgeFileIds: normalizedKnowledgeFileIds }
       : {}),
   };
+}
+
+function buildToolSessionInput(
+  toolSetId: string | undefined,
+): Pick<CreateAgentRuntimeSessionInput, 'toolSetId'> {
+  const normalizedToolSetId = toolSetId?.trim();
+  return normalizedToolSetId ? { toolSetId: normalizedToolSetId } : {};
 }
 
 function normalizeKnowledgeFileIds(value: string[] | undefined): string[] {

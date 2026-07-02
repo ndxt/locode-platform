@@ -189,6 +189,147 @@ test('runtime agent validates selected session model against runtime model optio
   assert.match(payload.error ?? '', /not-supported/);
 });
 
+test('runtime agent exposes tool set options and isolates session tools by application', async () => {
+  const seenToolSetIds: Array<string | undefined> = [];
+  const app = createRuntimeAgentRouter({
+    toolSets: [
+      {
+        id: 'oa-tools',
+        applicationId: 'demo-app',
+        name: '请假报销工具',
+        tools: [
+          {
+            id: 'leave_apply',
+            label: '提交请假申请',
+            description: '为当前用户提交请假申请。',
+            gatewayFileId: 'api-leave-apply',
+            method: 'POST',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                leaveType: { type: 'string' },
+                startTime: { type: 'string' },
+                endTime: { type: 'string' },
+                reason: { type: 'string' },
+              },
+              required: ['leaveType', 'startTime', 'endTime'],
+              additionalProperties: false,
+            },
+          },
+        ],
+      },
+      {
+        id: 'expense-tools',
+        applicationId: 'other-app',
+        name: '其他应用报销工具',
+        tools: [],
+      },
+    ],
+    streamModel: async function* ({ session, tools }) {
+      seenToolSetIds.push(session.toolSetId);
+      assert.equal(tools.length, 1);
+      assert.equal(tools[0]?.id, 'leave_apply');
+      yield 'ok';
+    },
+  });
+
+  const optionsResponse = await app.request('/tool-sets/options?applicationId=demo-app');
+  assert.equal(optionsResponse.status, 200);
+  assert.deepEqual(await optionsResponse.json(), {
+    options: [{ value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' }],
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'default',
+      applicationId: 'demo-app',
+      toolSetId: 'oa-tools',
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as { sessionId: string; toolSetId?: string };
+  assert.equal(session.toolSetId, 'oa-tools');
+
+  const invalidResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'default',
+      applicationId: 'demo-app',
+      toolSetId: 'expense-tools',
+    }),
+  });
+  assert.equal(invalidResponse.status, 400);
+  const invalidPayload = (await invalidResponse.json()) as { error?: string };
+  assert.match(invalidPayload.error ?? '', /Tool set "expense-tools" is not available/);
+
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '帮我申请明天年假' }),
+  });
+  assert.equal(streamResponse.status, 200);
+  await streamResponse.text();
+  assert.deepEqual(seenToolSetIds, ['oa-tools']);
+});
+
+test('runtime agent persists tool set admin state', async () => {
+  const persistedStates: unknown[] = [];
+  const app = createRuntimeAgentRouter({
+    onPersistState: async (state) => {
+      persistedStates.push(JSON.parse(JSON.stringify(state)));
+    },
+    streamModel: async function* () {
+      yield 'ok';
+    },
+  });
+
+  const response = await app.request('/tool-sets/oa-tools', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'demo-app',
+      name: '请假报销工具',
+      tools: [
+        {
+          id: 'leave_status',
+          label: '查询请假状态',
+          description: '查询当前用户请假申请状态。',
+          gatewayFileId: 'api-leave-status',
+          method: 'GET',
+          readOnly: true,
+          inputSchema: {
+            type: 'object',
+            properties: {},
+            additionalProperties: false,
+          },
+        },
+      ],
+    }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    id: 'oa-tools',
+    applicationId: 'demo-app',
+    name: '请假报销工具',
+    toolCount: 1,
+  });
+
+  const replay = createRuntimeAgentRouter({
+    persistedState: persistedStates.at(-1),
+    streamModel: async function* () {
+      yield 'ok';
+    },
+  });
+  const replayOptions = await replay.request('/tool-sets/options?applicationId=demo-app');
+  assert.equal(replayOptions.status, 200);
+  assert.deepEqual(await replayOptions.json(), {
+    options: [{ value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' }],
+  });
+});
+
 test('runtime agent registers knowledge bases and uses configured documents in sessions', async () => {
   const seen: Array<{
     knowledgeBaseId?: string;
