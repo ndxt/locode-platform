@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
@@ -19,7 +19,14 @@ import {
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
 import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
-import { createRuntimeAgentRouter, type RuntimeAgentStreamInput } from './runtimeAgent.js';
+import {
+  buildRuntimeAgentSystemPrompt,
+  createRuntimeAgentRouter,
+  type RuntimeAgentKnowledgeDocument,
+  type RuntimeAgentKnowledgeFileResolverInput,
+  type RuntimeAgentPersistedState,
+  type RuntimeAgentStreamInput,
+} from './runtimeAgent.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
 
@@ -295,10 +302,168 @@ app.route(
   '/api/agent/runtime',
   createRuntimeAgentRouter({
     extractAttachmentText,
+    resolveKnowledgeFileDocuments: resolveLocodeKnowledgeFileDocuments,
     streamModel: streamRuntimeAgentModel,
     modelOptions: agentRuntimeModelOptions,
+    persistedState: loadRuntimeAgentState(),
+    onPersistState: persistRuntimeAgentState,
   }),
 );
+
+interface LocodeKnowledgeResolverOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+  extractAttachmentText?: typeof extractAttachmentText;
+}
+
+export async function resolveLocodeKnowledgeFileDocuments(
+  input: RuntimeAgentKnowledgeFileResolverInput,
+  options: LocodeKnowledgeResolverOptions = {},
+): Promise<RuntimeAgentKnowledgeDocument[]> {
+  const fetcher = options.fetcher ?? fetch;
+  const extractor = options.extractAttachmentText ?? extractAttachmentText;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+  const documents: RuntimeAgentKnowledgeDocument[] = [];
+
+  for (const fileId of input.fileIds) {
+    const normalizedFileId = fileId.trim();
+    if (!normalizedFileId) continue;
+
+    const infoUrl = buildLocodeApiUrl(
+      baseUrl,
+      `/file/info/file/${encodeURIComponent(normalizedFileId)}`,
+    );
+    const infoResponse = await fetcher(infoUrl, { headers });
+    if (!infoResponse.ok) {
+      throw new Error(`读取文件信息失败 (${normalizedFileId}): HTTP ${infoResponse.status}`);
+    }
+    const info = unwrapLocodePayload(await readResponseJson(infoResponse));
+    const title = pickLocodeFileTitle(info) ?? normalizedFileId;
+    const mimeType = pickLocodeFileMimeType(info);
+
+    const downloadUrl = buildLocodeApiUrl(
+      baseUrl,
+      `/file/download/file/${encodeURIComponent(normalizedFileId)}`,
+    );
+    const downloadResponse = await fetcher(downloadUrl, { headers });
+    if (!downloadResponse.ok) {
+      throw new Error(`下载文件失败 (${title}): HTTP ${downloadResponse.status}`);
+    }
+    const bytes = Buffer.from(await downloadResponse.arrayBuffer());
+    const extracted = await extractor(bytes, title, mimeType);
+    if (!extracted.extracted || !extracted.text.trim()) {
+      throw new Error(`文件 "${title}" 文本解析失败: ${extracted.error ?? '未提取到文本'}`);
+    }
+
+    documents.push({
+      id: normalizedFileId,
+      title,
+      content: extracted.text.trim(),
+      ...(mimeType ? { type: mimeType } : {}),
+    });
+  }
+
+  return documents;
+}
+
+function loadRuntimeAgentState(): RuntimeAgentPersistedState {
+  const filePath = resolveRuntimeAgentStateFile();
+  if (!existsSync(filePath)) {
+    return {};
+  }
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8')) as RuntimeAgentPersistedState;
+  } catch {
+    return {};
+  }
+}
+
+async function persistRuntimeAgentState(state: RuntimeAgentPersistedState): Promise<void> {
+  const filePath = resolveRuntimeAgentStateFile();
+  await mkdir(dirname(filePath), { recursive: true });
+  await writeFile(filePath, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+}
+
+function resolveRuntimeAgentStateFile(): string {
+  const configured = optionalEnv('AGENT_RUNTIME_STATE_FILE');
+  return configured
+    ? resolve(configured)
+    : resolve(process.cwd(), '.agent-runtime', 'runtime-agent-state.json');
+}
+
+function resolveLocodeApiBaseUrlFromEnv(): string {
+  return (
+    optionalEnv('LOCODE_API_BASE_URL') ??
+    optionalEnv('AGENT_LOCODE_API_BASE_URL') ??
+    'http://127.0.0.1:8888/apis/locode'
+  );
+}
+
+function normalizeLocodeApiBaseUrl(value: string): string {
+  return value.replace(/\/+$/, '');
+}
+
+function buildLocodeApiUrl(baseUrl: string, path: string): string {
+  return `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function buildForwardedLocodeHeaders(source: Headers | undefined): Headers {
+  const headers = new Headers();
+  for (const name of [
+    'authorization',
+    'cookie',
+    'x-auth-token',
+    'x-access-token',
+    'x-user-code',
+    'x-user-id',
+  ]) {
+    const value = source?.get(name);
+    if (value) headers.set(name, value);
+  }
+  return headers;
+}
+
+async function readResponseJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
+function unwrapLocodePayload(payload: unknown): Record<string, unknown> {
+  if (!isRecord(payload)) return {};
+  for (const key of ['data', 'obj', 'result']) {
+    const value = payload[key];
+    if (isRecord(value)) return value;
+  }
+  return payload;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function pickLocodeFileTitle(info: Record<string, unknown>): string | undefined {
+  return pickString(info, ['fileName', 'name', 'originFileName', 'originalName', 'title']);
+}
+
+function pickLocodeFileMimeType(info: Record<string, unknown>): string | undefined {
+  return pickString(info, ['mimeType', 'contentType', 'fileType']);
+}
+
+function pickString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
 
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
@@ -408,8 +573,7 @@ async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIt
 
   for await (const event of adapter.stream({
     model: input.profile.model || config.model,
-    system:
-      'You are a restricted runtime agent for application end users. Do not expose editor tools or hidden configuration.',
+    system: buildRuntimeAgentSystemPrompt(input.profile),
     messages,
     tools: [],
     thinking: { mode: 'none', enabled: false, type: 'disabled' },

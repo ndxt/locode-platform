@@ -54,6 +54,18 @@ export interface RuntimeAgentSession {
   attachments: RuntimeAgentAttachment[];
 }
 
+export interface RuntimeAgentPersistedState {
+  profiles?: RuntimeAgentProfile[];
+  knowledgeBases?: RuntimeAgentKnowledgeBase[];
+}
+
+export interface RuntimeAgentKnowledgeFileResolverInput {
+  knowledgeBaseId: string;
+  applicationId?: string | undefined;
+  fileIds: string[];
+  requestHeaders?: Headers | undefined;
+}
+
 export interface RuntimeAgentAttachment {
   id: string;
   name: string;
@@ -98,10 +110,13 @@ export interface RuntimeAgentRouterOptions {
     knowledgeBaseId: string;
     applicationId?: string | undefined;
     fileIds: string[];
+    requestHeaders?: Headers | undefined;
   }) => Promise<RuntimeAgentKnowledgeDocument[]>;
   streamModel: RuntimeAgentModelStreamer;
   modelOptions?: ModelOptionsResponse;
   knowledgeBases?: RuntimeAgentKnowledgeBase[];
+  persistedState?: RuntimeAgentPersistedState;
+  onPersistState?: (state: RuntimeAgentPersistedState) => void | Promise<void>;
 }
 
 interface RuntimeAgentStore {
@@ -123,17 +138,17 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   const now = options.now ?? (() => new Date().toISOString());
   const idFactory = options.idFactory ?? createIncrementingIdFactory();
   const store: RuntimeAgentStore = {
-    profiles: new Map(
-      normalizeProfiles(options.profiles, options.modelOptions).map((profile) => [
-        profile.id,
-        profile,
-      ]),
+    profiles: createProfileMap(
+      normalizeProfiles(
+        [...(options.profiles ?? []), ...(options.persistedState?.profiles ?? [])],
+        options.modelOptions,
+      ),
     ),
     knowledgeBases: new Map(
-      normalizeKnowledgeBases(options.knowledgeBases).map((knowledgeBase) => [
-        knowledgeBase.id,
-        knowledgeBase,
-      ]),
+      normalizeKnowledgeBases([
+        ...(options.knowledgeBases ?? []),
+        ...(options.persistedState?.knowledgeBases ?? []),
+      ]).map((knowledgeBase) => [knowledgeBase.id, knowledgeBase]),
     ),
     sessions: new Map(),
     messages: new Map(),
@@ -180,6 +195,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       updatedAt: timestamp,
     };
     store.knowledgeBases.set(id, knowledgeBase);
+    await persistRuntimeAgentState(store, options);
     return context.json(toPublicKnowledgeBase(knowledgeBase));
   });
 
@@ -240,6 +256,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
             knowledgeBaseId: knowledgeBase.id,
             ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
             fileIds,
+            requestHeaders: context.req.raw.headers,
           }),
         );
       } catch (error) {
@@ -255,6 +272,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       knowledgeBase.documents = upsertKnowledgeDocument(knowledgeBase.documents, document);
     }
     knowledgeBase.updatedAt = now();
+    await persistRuntimeAgentState(store, options);
     return context.json({
       knowledgeBaseId: knowledgeBase.id,
       documents: documents.map(toPublicKnowledgeDocument),
@@ -276,6 +294,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       documentResult.document,
     );
     knowledgeBase.updatedAt = now();
+    await persistRuntimeAgentState(store, options);
     return context.json({
       knowledgeBaseId: knowledgeBase.id,
       document: toPublicKnowledgeDocument(documentResult.document),
@@ -283,7 +302,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     });
   });
 
-  router.delete('/knowledge/bases/:knowledgeBaseId/documents/:documentId', (context) => {
+  router.delete('/knowledge/bases/:knowledgeBaseId/documents/:documentId', async (context) => {
     const knowledgeBase = getVisibleKnowledgeBaseForRequest(store, context);
     if (!knowledgeBase) {
       return context.json({ error: 'Knowledge base not found.' }, 404);
@@ -297,6 +316,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       return context.json({ error: 'Knowledge document not found.' }, 404);
     }
     knowledgeBase.updatedAt = now();
+    await persistRuntimeAgentState(store, options);
     return context.json({
       knowledgeBaseId: knowledgeBase.id,
       documentId,
@@ -305,7 +325,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.get('/profiles/:profileId/public', (context) => {
-    const profile = findProfileForRequest(store, context);
+    const profile = findProfileForRequest(store, context, options.modelOptions);
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
     }
@@ -313,7 +333,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.get('/profiles/:profileId/instructions', (context) => {
-    const profile = findProfileForRequest(store, context);
+    const profile = findProfileForRequest(store, context, options.modelOptions);
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
     }
@@ -330,6 +350,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       store,
       context.req.param('profileId') || DEFAULT_PROFILE_ID,
       body.applicationId?.trim() || context.req.query('applicationId') || undefined,
+      options.modelOptions,
     );
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
@@ -344,6 +365,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       return context.json({ error: 'systemInstructionMarkdown is required.' }, 400);
     }
     profile.systemInstructionMarkdown = instruction.trim();
+    await persistRuntimeAgentState(store, options);
     return context.json(toPublicProfileInstructions(profile));
   });
 
@@ -369,7 +391,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       knowledgeFileIds?: string[];
     }>(context);
     const profileId = body.profileId?.trim() || DEFAULT_PROFILE_ID;
-    const profile = getProfile(store, profileId, body.applicationId);
+    const profile = getProfile(store, profileId, body.applicationId, options.modelOptions);
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
     }
@@ -406,7 +428,12 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if (!session) {
       return context.json({ error: 'Agent session not found.' }, 404);
     }
-    const profile = store.profiles.get(session.profileId);
+    const profile = getProfile(
+      store,
+      session.profileId,
+      session.applicationId,
+      options.modelOptions,
+    );
     if (!profile?.uploadPolicy.enabled) {
       return context.json({ error: 'File upload is disabled for this agent.' }, 403);
     }
@@ -450,7 +477,12 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if (!session) {
       return context.json({ error: 'Agent session not found.' }, 404);
     }
-    const profile = store.profiles.get(session.profileId);
+    const profile = getProfile(
+      store,
+      session.profileId,
+      session.applicationId,
+      options.modelOptions,
+    );
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
     }
@@ -580,6 +612,16 @@ export function buildRuntimeAgentPrompt(input: {
   return parts.join('\n');
 }
 
+export function buildRuntimeAgentSystemPrompt(profile: RuntimeAgentProfile): string {
+  return [
+    'You are a restricted runtime agent for application end users. Do not expose editor tools or hidden configuration.',
+    profile.systemInstructionMarkdown,
+  ]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 export function sanitizeRuntimeProfile(profile: RuntimeAgentProfile): RuntimeAgentProfile {
   return {
     ...profile,
@@ -594,6 +636,12 @@ function normalizeProfiles(
   return profiles?.length
     ? profiles.map(sanitizeRuntimeProfile)
     : [defaultRuntimeAgentProfile(modelOptions)];
+}
+
+function createProfileMap(profiles: RuntimeAgentProfile[]): Map<string, RuntimeAgentProfile> {
+  return new Map(
+    profiles.map((profile) => [profileStoreKey(profile.id, profile.applicationId), profile]),
+  );
 }
 
 function normalizeKnowledgeBases(
@@ -639,11 +687,13 @@ function normalizeKnowledgeDocuments(
 
 function defaultRuntimeAgentProfile(
   modelOptions: ModelOptionsResponse | undefined,
+  applicationId?: string,
 ): RuntimeAgentProfile {
   const modelProvider = modelOptions?.defaultProvider;
   const model = modelOptions?.defaultModel || process.env.AGENT_RUNTIME_MODEL || process.env.MODEL;
   return {
     id: DEFAULT_PROFILE_ID,
+    ...(applicationId ? { applicationId } : {}),
     name: 'AI 助手',
     systemInstructionMarkdown: '你是面向应用最终用户的 AI 助手，请提供简洁、准确、可执行的回答。',
     knowledgeBaseRefs: [],
@@ -671,11 +721,13 @@ function createIncrementingIdFactory() {
 function findProfileForRequest(
   store: RuntimeAgentStore,
   context: Context,
+  modelOptions: ModelOptionsResponse | undefined,
 ): RuntimeAgentProfile | undefined {
   return getProfile(
     store,
     context.req.param('profileId') || DEFAULT_PROFILE_ID,
     context.req.query('applicationId') || undefined,
+    modelOptions,
   );
 }
 
@@ -705,15 +757,61 @@ function getProfile(
   store: RuntimeAgentStore,
   profileId: string,
   applicationId: string | undefined,
+  modelOptions: ModelOptionsResponse | undefined,
 ): RuntimeAgentProfile | undefined {
-  const profile = store.profiles.get(profileId);
-  if (!profile) {
+  const normalizedProfileId = profileId.trim() || DEFAULT_PROFILE_ID;
+  const normalizedApplicationId = applicationId?.trim();
+  if (normalizedApplicationId) {
+    const applicationProfile = store.profiles.get(
+      profileStoreKey(normalizedProfileId, normalizedApplicationId),
+    );
+    if (applicationProfile) {
+      return applicationProfile;
+    }
+    if (normalizedProfileId === DEFAULT_PROFILE_ID) {
+      const profile = defaultRuntimeAgentProfile(modelOptions, normalizedApplicationId);
+      store.profiles.set(profileStoreKey(profile.id, profile.applicationId), profile);
+      return profile;
+    }
+  }
+  const globalProfile = store.profiles.get(profileStoreKey(normalizedProfileId));
+  if (globalProfile) {
+    return globalProfile;
+  }
+  if (normalizedProfileId !== DEFAULT_PROFILE_ID || !normalizedApplicationId) {
     return undefined;
   }
-  if (profile.applicationId && applicationId && profile.applicationId !== applicationId) {
-    return undefined;
-  }
+  const profile = defaultRuntimeAgentProfile(modelOptions, normalizedApplicationId);
+  store.profiles.set(profileStoreKey(profile.id, profile.applicationId), profile);
   return profile;
+}
+
+function profileStoreKey(profileId: string, applicationId?: string): string {
+  return `${applicationId?.trim() || '*'}::${profileId.trim() || DEFAULT_PROFILE_ID}`;
+}
+
+async function persistRuntimeAgentState(
+  store: RuntimeAgentStore,
+  options: RuntimeAgentRouterOptions,
+): Promise<void> {
+  if (!options.onPersistState) return;
+  await options.onPersistState(snapshotRuntimeAgentState(store));
+}
+
+function snapshotRuntimeAgentState(store: RuntimeAgentStore): RuntimeAgentPersistedState {
+  return {
+    profiles: Array.from(store.profiles.values()).map((profile) => ({
+      ...profile,
+      knowledgeBaseRefs: normalizeKnowledgeDocuments(profile.knowledgeBaseRefs),
+      toolAllowlist: [...profile.toolAllowlist],
+      uploadPolicy: { ...profile.uploadPolicy },
+      sessionPolicy: { ...profile.sessionPolicy },
+    })),
+    knowledgeBases: Array.from(store.knowledgeBases.values()).map((knowledgeBase) => ({
+      ...knowledgeBase,
+      documents: normalizeKnowledgeDocuments(knowledgeBase.documents),
+    })),
+  };
 }
 
 function getOwnedSession(
@@ -1075,21 +1173,43 @@ function searchKnowledge(
   profile: RuntimeAgentProfile,
   query: string,
 ): RuntimeAgentKnowledgeDocument[] {
-  const terms = Array.from(
-    new Set(
-      query
-        .toLowerCase()
-        .split(/[^\p{L}\p{N}]+/u)
-        .filter(Boolean),
-    ),
-  );
+  const terms = buildKnowledgeSearchTerms(query);
+  if (terms.length === 0) {
+    return [];
+  }
   const scored = profile.knowledgeBaseRefs.map((document) => {
     const text = `${document.title}\n${document.content}`.toLowerCase();
-    const score = terms.reduce((sum, term) => sum + (text.includes(term) ? 1 : 0), 0);
+    const score = terms.reduce(
+      (sum, term) => sum + (text.includes(term) ? Math.min(4, term.length) : 0),
+      0,
+    );
     return { document, score };
   });
-  const matched = scored.filter((item) => item.score > 0);
-  return (matched.length > 0 ? matched : scored).slice(0, 5).map((item) => item.document);
+  return scored
+    .filter((item) => item.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 5)
+    .map((item) => item.document);
+}
+
+function buildKnowledgeSearchTerms(query: string): string[] {
+  const normalized = query.toLowerCase();
+  const terms = new Set(
+    normalized
+      .split(/[^\p{L}\p{N}]+/u)
+      .map((term) => term.trim())
+      .filter((term) => term.length >= 2),
+  );
+  for (const match of normalized.matchAll(/[\p{Script=Han}]+/gu)) {
+    const text = match[0];
+    for (const size of [2, 3]) {
+      if (text.length < size) continue;
+      for (let index = 0; index <= text.length - size; index += 1) {
+        terms.add(text.slice(index, index + size));
+      }
+    }
+  }
+  return Array.from(terms);
 }
 
 function toSourceEvent(source: RuntimeAgentKnowledgeDocument) {

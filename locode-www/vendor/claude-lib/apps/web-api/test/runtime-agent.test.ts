@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRuntimeAgentRouter } from '../src/runtimeAgent.ts';
+import { buildRuntimeAgentSystemPrompt, createRuntimeAgentRouter } from '../src/runtimeAgent.ts';
 
 const testModelOptions = {
   defaultProvider: 'openai',
@@ -421,6 +421,172 @@ test('runtime agent manages knowledge documents and profile instructions for adm
     knowledgeBaseId: 'kb-admin',
     documents: [],
   });
+});
+
+test('runtime agent isolates default profile instructions per application and persists admin state', async () => {
+  const persistedStates: unknown[] = [];
+  const app = createRuntimeAgentRouter({
+    onPersistState: async (state) => {
+      persistedStates.push(JSON.parse(JSON.stringify(state)));
+    },
+    streamModel: async function* () {
+      yield 'ok';
+    },
+  });
+
+  const updateAppA = await app.request('/profiles/default/instructions', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'app-a',
+      systemInstructionMarkdown: '只回答 A 应用资料。',
+    }),
+  });
+  assert.equal(updateAppA.status, 200);
+
+  const updateAppB = await app.request('/profiles/default/instructions', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'app-b',
+      systemInstructionMarkdown: '只回答 B 应用资料。',
+    }),
+  });
+  assert.equal(updateAppB.status, 200);
+
+  await app.request('/knowledge/bases', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'app-a',
+      knowledgeBaseId: 'app-a-kb',
+      name: 'A 应用知识库',
+    }),
+  });
+  await app.request('/knowledge/bases/app-a-kb/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fileId: 'doc-a',
+      title: 'A 文档',
+      content: 'A 应用专属制度。',
+      type: 'text/plain',
+    }),
+  });
+
+  const appAInstructions = await app.request('/profiles/default/instructions?applicationId=app-a');
+  assert.deepEqual(await appAInstructions.json(), {
+    profileId: 'default',
+    systemInstructionMarkdown: '只回答 A 应用资料。',
+  });
+  const appBInstructions = await app.request('/profiles/default/instructions?applicationId=app-b');
+  assert.deepEqual(await appBInstructions.json(), {
+    profileId: 'default',
+    systemInstructionMarkdown: '只回答 B 应用资料。',
+  });
+
+  assert.ok(persistedStates.length >= 3);
+  const replay = createRuntimeAgentRouter({
+    persistedState: persistedStates.at(-1),
+    streamModel: async function* () {
+      yield 'ok';
+    },
+  });
+
+  const replayInstructions = await replay.request(
+    '/profiles/default/instructions?applicationId=app-a',
+  );
+  assert.deepEqual(await replayInstructions.json(), {
+    profileId: 'default',
+    systemInstructionMarkdown: '只回答 A 应用资料。',
+  });
+
+  const replayDocuments = await replay.request(
+    '/knowledge/bases/app-a-kb/documents?applicationId=app-a',
+  );
+  assert.equal(replayDocuments.status, 200);
+  assert.deepEqual(await replayDocuments.json(), {
+    knowledgeBaseId: 'app-a-kb',
+    documents: [{ id: 'doc-a', title: 'A 文档', type: 'text/plain', contentLength: 9 }],
+  });
+});
+
+test('runtime agent system prompt includes profile instructions', () => {
+  assert.match(
+    buildRuntimeAgentSystemPrompt({
+      id: 'default',
+      applicationId: 'app-a',
+      name: 'AI 助手',
+      systemInstructionMarkdown: '必须依据知识库回答。',
+      knowledgeBaseRefs: [],
+      model: 'gpt-4o',
+      uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
+      toolAllowlist: [],
+      sessionPolicy: { persistByUser: true },
+    }),
+    /必须依据知识库回答/,
+  );
+});
+
+test('runtime agent only injects relevant knowledge documents into prompts', async () => {
+  const prompts: string[] = [];
+  const app = createRuntimeAgentRouter({
+    streamModel: async function* ({ prompt }) {
+      prompts.push(prompt);
+      yield 'ok';
+    },
+  });
+
+  await app.request('/knowledge/bases', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      applicationId: 'demo-app',
+      knowledgeBaseId: 'kb-oil',
+      name: '油料知识库',
+    }),
+  });
+  await app.request('/knowledge/bases/kb-oil/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fileId: 'outbound',
+      title: '出库制度',
+      content: '出库操作遵循先进先出原则。',
+    }),
+  });
+  await app.request('/knowledge/bases/kb-oil/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fileId: 'inbound',
+      title: '入库制度',
+      content: '入库验收需要绑定 RFID 标签。',
+    }),
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'default',
+      applicationId: 'demo-app',
+      knowledgeBaseId: 'kb-oil',
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as { sessionId: string };
+
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '出库原则是什么？' }),
+  });
+  assert.equal(streamResponse.status, 200);
+  await streamResponse.text();
+
+  assert.match(prompts.at(-1) ?? '', /先进先出/);
+  assert.doesNotMatch(prompts.at(-1) ?? '', /入库验收/);
 });
 
 test('runtime agent syncs uploaded file ids through a configured knowledge resolver', async () => {
