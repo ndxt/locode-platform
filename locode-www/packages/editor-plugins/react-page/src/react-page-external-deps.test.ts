@@ -67,6 +67,24 @@ export default function Page() {
     });
   });
 
+  it('loads sc-datav as a local host module instead of a CDN import', async () => {
+    const importModule = vi.fn(async () => {
+      throw new Error('host modules must not call dynamic import');
+    });
+
+    const modules = await loadReactPageExternalModules(['@shenbi/react-page-sc-datav'], {
+      importModule,
+      useCache: false,
+    });
+
+    expect(importModule).not.toHaveBeenCalled();
+    expect(modules['@shenbi/react-page-sc-datav']).toMatchObject({
+      __esModule: true,
+      ScDatavDemo1: expect.any(Function),
+      ScDatavDemo2: expect.any(Function),
+    });
+  });
+
   it('loads script-global dependencies through a script loader and returns the global value', async () => {
     const scriptLoader = vi.fn(async () => ({ Map: vi.fn() }));
 

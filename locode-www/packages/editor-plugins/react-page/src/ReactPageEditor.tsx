@@ -10,7 +10,6 @@ import {
   DevicePreviewBar,
   ResizableSplitPane,
   SelectionOverlay,
-  STAGE_MIN_HEIGHT,
   type CanvasSurfaceHandle,
   useCanvasPan,
   useCanvasZoom,
@@ -42,6 +41,10 @@ const MAX_PREVIEW_WIDTH = 3840;
 const MIN_PREVIEW_HEIGHT = 200;
 const MAX_PREVIEW_HEIGHT = 4320;
 const DEFAULT_PREVIEW_DEVICE_ID = 'desktop';
+const DEFAULT_REACT_PAGE_PREVIEW_HEIGHT = 1080;
+const REACT_PAGE_DEVICE_PRESETS = DEVICE_PRESETS.map((device) =>
+  device.id === DEFAULT_PREVIEW_DEVICE_ID ? { ...device, width: 1920 } : device,
+);
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -82,11 +85,11 @@ function ReactPageCanvasStage({
   const [canvasSurface, setCanvasSurface] = useState<CanvasSurfaceHandle | null>(null);
   const [activeDeviceId, setActiveDeviceId] = useState(DEFAULT_PREVIEW_DEVICE_ID);
   const activeDevice =
-    DEVICE_PRESETS.find((device) => device.id === activeDeviceId) ??
-    DEVICE_PRESETS.find((device) => device.id === DEFAULT_PREVIEW_DEVICE_ID) ??
-    DEVICE_PRESETS[0]!;
+    REACT_PAGE_DEVICE_PRESETS.find((device) => device.id === activeDeviceId) ??
+    REACT_PAGE_DEVICE_PRESETS.find((device) => device.id === DEFAULT_PREVIEW_DEVICE_ID) ??
+    REACT_PAGE_DEVICE_PRESETS[0]!;
   const [stageWidth, setStageWidth] = useState(activeDevice.width);
-  const [stageHeight, setStageHeight] = useState(STAGE_MIN_HEIGHT);
+  const [stageHeight, setStageHeight] = useState(DEFAULT_REACT_PAGE_PREVIEW_HEIGHT);
   const [showDeviceFrame, setShowDeviceFrame] = useState(false);
   const effectiveDevice =
     activeDeviceId === 'custom'
@@ -203,7 +206,7 @@ function ReactPageCanvasStage({
   ]);
 
   const handleSelectDevice = useCallback((id: string) => {
-    const nextDevice = DEVICE_PRESETS.find((device) => device.id === id);
+    const nextDevice = REACT_PAGE_DEVICE_PRESETS.find((device) => device.id === id);
     if (!nextDevice) {
       return;
     }
@@ -340,7 +343,7 @@ function ReactPageCanvasStage({
             }}
           >
             <DevicePreviewBar
-              presets={DEVICE_PRESETS}
+              presets={REACT_PAGE_DEVICE_PRESETS}
               activeDeviceId={activeDeviceId}
               stageWidth={stageWidth}
               viewportMode="fixed"

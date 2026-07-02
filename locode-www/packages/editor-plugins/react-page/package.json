@@ -18,6 +18,7 @@
     "@shenbi/editor-plugin-setter": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",
+    "@shenbi/react-page-sc-datav": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",

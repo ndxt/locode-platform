@@ -1,12 +1,14 @@
 import * as ts from 'typescript';
+import * as scDatav from '@shenbi/react-page-sc-datav';
 
-type ReactPageExternalDependencyKind = 'esm' | 'script-global';
+type ReactPageExternalDependencyKind = 'esm' | 'script-global' | 'host-module';
 
 export interface ReactPageExternalDependency {
   specifier: string;
   kind: ReactPageExternalDependencyKind;
   version: string;
   url: string | ((context: ReactPageExternalLoadContext) => string);
+  module?: unknown;
   globalName?: string | undefined;
   allowStaticImport?: boolean | undefined;
   missingConfigMessage?: string | undefined;
@@ -54,6 +56,14 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
     kind: 'esm',
     version: '0.183.2',
     url: 'https://esm.sh/three@0.183.2',
+    allowStaticImport: true,
+  },
+  {
+    specifier: '@shenbi/react-page-sc-datav',
+    kind: 'host-module',
+    version: '0.1.0',
+    url: 'host:@shenbi/react-page-sc-datav',
+    module: scDatav,
     allowStaticImport: true,
   },
   {
@@ -168,7 +178,9 @@ export async function loadReactPageExternalDependency(
   const loadPromise =
     dependency.kind === 'esm'
       ? loadEsmDependency(url, options)
-      : loadScriptGlobalDependency(dependency, options);
+      : dependency.kind === 'host-module'
+        ? Promise.resolve(normalizeEsmForCommonJsInterop(dependency.module))
+        : loadScriptGlobalDependency(dependency, options);
   if (options.useCache !== false) {
     externalLoadCache.set(cacheKey, loadPromise);
   }
