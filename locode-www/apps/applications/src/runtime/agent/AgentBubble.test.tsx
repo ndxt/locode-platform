@@ -1,8 +1,8 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RuntimePageView } from '../RuntimePageView';
 
 class ResizeObserverStub {
@@ -13,7 +13,51 @@ class ResizeObserverStub {
 
 globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
 
+afterEach(() => {
+  cleanup();
+});
+
 describe('AgentBubble runtime component', () => {
+  it('passes editor DOM markers to a stable wrapper without creating a session eagerly', async () => {
+    const fetcher = vi.fn(async () =>
+      jsonResponse({ sessionId: 'unexpected' }),
+    ) as unknown as typeof fetch;
+    const schema: PageSchema = {
+      id: 'agent-page',
+      body: {
+        id: 'agent-bubble-node',
+        component: 'AgentBubble',
+        className: 'agent-bubble-shell',
+        style: { marginTop: 12 },
+        props: {
+          agentProfileId: 'support-agent',
+          title: '业务助手',
+          displayMode: 'inline',
+          allowUpload: false,
+        },
+      },
+    };
+
+    render(
+      <BrowserRouter>
+        <RuntimePageView
+          schema={schema}
+          fetcher={fetcher}
+          agentRuntimeFetcher={fetcher}
+          gatewayExecutor={vi.fn()}
+          applicationId="demo-app"
+        />
+      </BrowserRouter>,
+    );
+
+    expect((await screen.findAllByText('业务助手')).length).toBeGreaterThan(0);
+    const wrapper = document.querySelector('[data-shenbi-node-id="agent-bubble-node"]');
+    expect(wrapper).toHaveAttribute('data-shenbi-component-type', 'AgentBubble');
+    expect(wrapper).toHaveClass('agent-bubble-shell');
+    expect(wrapper).toHaveStyle({ marginTop: '12px' });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('opens a floating chat and streams an assistant answer', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
