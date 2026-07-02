@@ -35,6 +35,6 @@ public class WebSocketEventListener {
         offlineMessage.setContent("用户下线");
         offlineMessage.setSendTime(DatetimeOpt.currentUtilDate());
         simpMessagingTemplate.convertAndSend("/topic/online", offlineMessage);
-        logger.info("用户断线下线广播: {}", userCode);
+        logger.error("IM WebSocket 用户断线下线广播: {}", userCode);
     }
 }
