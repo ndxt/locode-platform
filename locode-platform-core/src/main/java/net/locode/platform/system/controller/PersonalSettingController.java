@@ -91,13 +91,12 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "用户修改自己登录密码", description = "修改用户密码，必须通过旧密码验证")
     @PutMapping("/changePassword")
     @WrapUpResponseBody
-    @CertificateFilter
     @RecordOperationLog(content = "修改密码", module = "user", method = "changePassword", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        loginDto.setUserCode(currentUser.getUserCode());
+        //UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        //loginDto.setUserCode(currentUser.getUserCode());
         userInfoManager.changeUserPassword(loginDto, 1);
     }
 
