@@ -151,11 +151,11 @@ Node agent 服务：
    2. LLM 意图匹配 → 命中 survey 能力
    3. pageBuilderOrchestrator：按 survey.inputSchema 生成问卷 PageSchema
    4. 回写 Java：调 survey 能力端点 /im/capabilities/survey/create
-      → Java 创建 OneTimePage（relEntityId=groupId）+ 批量发给群成员 genPage 消息
+      → Java 创建 OneTimePage（relEntityId=发起人 userCode）+ 批量发给群成员 genPage 消息
    ↓
-群成员各自填写确认（提交走 PageSchema 绑定的问卷回收接口）
+群成员各自填写确认（提交走 PageSchema 绑定的问卷回收接口，由后台 DDE 能力处理）
    ↓
-Java 问卷能力：统计提交进度（基于 isAccept），达标后汇总通知管理员
+Java 问卷能力：由发起人确认 OneTimePage.isAccept（标记问卷任务完成）；多人填写明细由 DDE 业务接口自行记录
 ```
 
 ---
@@ -166,12 +166,13 @@ Java 问卷能力：统计提交进度（基于 isAccept），达标后汇总通
 
 新建 `OneTimePageDao` / `OneTimePageManager` / `OneTimePageController`，路径 `/im/onetime`：
 
-| 接口 | 说明 |
-|---|---|
-| `GET /im/onetime/{pageId}` | 获取一次性页面内容 |
-| `POST /im/onetime/{pageId}/accept` | 用户确认（标记 isAccept，提交数据由 PageSchema 绑定的业务接口处理） |
-| `GET /im/onetime/list` | 当前用户的一次性页面列表 |
-| `GET /im/onetime/group/{groupId}/submissions` | 群问卷提交情况（管理员） |
+| 接口 | 说明 | 阶段 |
+|---|---|---|
+| `GET /im/onetime/{pageId}` | 获取一次性页面内容 | 一阶段 |
+| `POST /im/onetime/{pageId}/accept` | 提交人确认（标记 isAccept，提交数据由 PageSchema 绑定的业务接口处理） | 一阶段 |
+| `GET /im/onetime/list` | 当前用户发起的一次性页面列表（relEntityId=发起人） | 一阶段 |
+
+> 注：`relEntityId` 统一为**发起人 userCode**（个人助理=用户本人；群助手=群内发起人）。群场景多人填写明细由后台 DDE 业务接口记录，不经 OneTimePage.accept；OneTimePage.isAccept 由发起人标记任务完成。无需"按 groupId 统计提交数"的接口。
 
 ### 4.2 Java 后端 — MCP 描述接口
 
@@ -217,7 +218,7 @@ CREATE TABLE F_ONE_TIME_PAGE (
     PAGE_ID       VARCHAR(32)   NOT NULL PRIMARY KEY COMMENT '页面ID',
     TOP_UNIT      VARCHAR(32)   NOT NULL             COMMENT '租户机构',
     REL_MSG_ID    VARCHAR(32)                        COMMENT '关联消息ID',
-    REL_ENTITY_ID VARCHAR(32)                        COMMENT '关联主体（userCode或groupId）',
+    REL_ENTITY_ID VARCHAR(32)                        COMMENT '发起人 userCode（个人助理=用户本人；群助手=群内发起人）',
     IS_ACCEPT     CHAR(1)       DEFAULT 'F'          COMMENT '是否已确认，T/F',
     PAGE_NAME     VARCHAR(200)                       COMMENT '页面名称',
     PAGE_CONTENT  LONGTEXT                           COMMENT '页面内容（PageSchema JSON）',
@@ -249,10 +250,11 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 | HTTP | 路径 | 说明 |
 |------|------|------|
 | `GET` | `/im/onetime/{pageId}` | 获取一次性页面内容 |
-| `POST` | `/im/onetime/{pageId}/accept` | 用户确认一次性页面 |
-| `GET` | `/im/onetime/list` | 当前用户的一次性页面列表 |
-| `GET` | `/im/onetime/group/{groupId}/submissions` | 群问卷提交情况（管理员） |
+| `POST` | `/im/onetime/{pageId}/accept` | 提交人确认一次性页面（标记 isAccept） |
+| `GET` | `/im/onetime/list` | 当前用户发起的一次性页面列表 |
 | `GET` | `/im/meta/user-tools` | 用户权限内业务 API 的 MCP 描述（一阶段） |
+| `GET` | `/im/meta/user-tools/{optApiId}` | 单个 API 的完整 MCP 描述（一阶段） |
+| `GET` | `/im/meta/user-tools/applications` | 用户可访问应用目录（一阶段） |
 | `GET` | `/im/meta/capabilities` | 平台通用能力的 MCP 描述（二阶段） |
 | `POST` | `/im/capabilities/{capabilityId}/execute` | 通用能力执行入口（二阶段，如 survey） |
 

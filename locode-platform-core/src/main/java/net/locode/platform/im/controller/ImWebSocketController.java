@@ -1,6 +1,8 @@
 package net.locode.platform.im.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.im.constant.ImBotConstants;
 import net.locode.platform.im.po.ImMessage;
 import net.locode.platform.im.service.ImGroupManager;
 import net.locode.platform.im.service.ImMessageSender;
@@ -62,6 +64,19 @@ public class ImWebSocketController {
         }
         message.setSender(sender);
         message.setReceiver(receiver);
+
+        // 机器人消息路由：发给 __im_bot__ 的消息触发 Agent
+        if (ImBotConstants.BOT_USER_CODE.equals(receiver)) {
+            // Phase 1：agent 服务尚未就绪，先记录日志，不进正常消息持久化路径
+            logger.info("收到机器人消息 [sender={}, content={}]，AI 助手尚未就绪", sender, message.getContent());
+            // 提示用户机器人尚未就绪（避免消息静默丢失）
+            ImMessage reply = new ImMessage();
+            reply.setSender(ImBotConstants.BOT_USER_CODE);
+            reply.setContent(I18nSupport.getMessage("error.611.im_bot_not_ready"));
+            simpMessagingTemplate.convertAndSendToUser(sender, "/queue/messages", reply);
+            return;
+        }
+
         imMessageSender.sendChatMessage(message);
     }
 
@@ -93,6 +108,8 @@ public class ImWebSocketController {
         }
         message.setGroupId(groupId);
         message.setSender(sender);
+        // TODO 第二阶段（群聊助手）：检测消息 content 含 @机器人 标记时，触发群聊 Agent
+        // Phase 1 暂不处理群聊机器人路由
         imMessageSender.sendGroupMessage(message);
     }
 
