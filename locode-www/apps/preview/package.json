@@ -18,6 +18,7 @@
   "dependencies": {
     "@ant-design/charts": "^2.6.7",
     "@ant-design/icons": "^6.1.0",
+    "@ant-design/x": "^2.8.0",
     "@local/claude-code-agent-locode-bridge": "workspace:*",
     "@local/claude-code-agent-web": "workspace:*",
     "@shenbi/editor-core": "workspace:*",

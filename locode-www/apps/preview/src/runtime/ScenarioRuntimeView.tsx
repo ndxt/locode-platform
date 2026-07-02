@@ -2,6 +2,8 @@ import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import * as antd from 'antd';
 import * as antdMobile from 'antd-mobile';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
+import { Bubble, Sender, XProvider } from '@ant-design/x';
+import type { BubbleItemType } from '@ant-design/x';
 import {
   mobileBuiltinContracts,
   resolvePageSchemaSurface,
@@ -46,27 +48,85 @@ function AgentBubblePreview(props: {
   title?: string;
   welcomeMessage?: string;
   displayMode?: 'floating' | 'inline';
+  placeholder?: string;
   width?: number;
   height?: number;
 }) {
   const title = props.title ?? 'AI 助手';
   const welcomeMessage = props.welcomeMessage ?? '您好，请问有什么可以帮您？';
   const displayMode = props.displayMode ?? 'floating';
+  const placeholder = props.placeholder ?? '输入问题，Shift + Enter 换行';
+  const [input, setInput] = useState('');
+  const [messages, setMessages] = useState<BubbleItemType[]>(() =>
+    welcomeMessage
+      ? [
+          {
+            key: 'welcome',
+            role: 'ai',
+            content: welcomeMessage,
+          },
+        ]
+      : [],
+  );
+  const handleSubmit = useCallback((message: string) => {
+    const text = message.trim();
+    if (!text) {
+      return;
+    }
+    setInput('');
+    setMessages((items) => [
+      ...items,
+      { key: `user-${items.length}`, role: 'user', content: text },
+      {
+        key: `preview-${items.length}`,
+        role: 'ai',
+        content: '这是编辑器画布预览，真实 Agent 对话请在应用运行态中测试。',
+      },
+    ]);
+  }, []);
   const content = (
-    <antd.Card
-      size="small"
-      title={title}
-      style={{
-        width: props.width ?? 360,
-        maxWidth: '100%',
-        height: Math.min(props.height ?? 360, 420),
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-      styles={{ body: { flex: 1, color: 'rgba(0, 0, 0, 0.65)' } }}
-    >
-      {welcomeMessage}
-    </antd.Card>
+    <XProvider>
+      <antd.Card
+        size="small"
+        title={title}
+        style={{
+          width: props.width ?? 360,
+          maxWidth: '100%',
+          height: Math.min(props.height ?? 360, 520),
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+        styles={{
+          body: {
+            flex: 1,
+            minHeight: 0,
+            padding: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          },
+        }}
+      >
+        <Bubble.List
+          autoScroll
+          items={messages}
+          role={{
+            user: { placement: 'end', variant: 'filled' },
+            ai: { placement: 'start', variant: 'outlined' },
+          }}
+          style={{ flex: 1, minHeight: 0, padding: 16 }}
+        />
+        <div style={{ borderTop: '1px solid rgba(5, 5, 5, 0.08)', padding: 12 }}>
+          <Sender
+            value={input}
+            placeholder={placeholder}
+            submitType="enter"
+            onChange={setInput}
+            onSubmit={handleSubmit}
+          />
+        </div>
+      </antd.Card>
+    </XProvider>
   );
 
   if (displayMode === 'inline') {
