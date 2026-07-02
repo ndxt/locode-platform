@@ -107,6 +107,15 @@ describe('useLocodeAuth', () => {
   });
 
   it('persists user, loginInfo, and the loginInfo accessToken after refresh', async () => {
+    // Pre-populate cached user so refreshSession knows there's a session to validate.
+    // Without cached user or bootstrap token, currentUser would be skipped.
+    setLocodeCache({
+      user: {
+        userCode: 'u1',
+        loginName: 'zhang',
+        raw: { userCode: 'u1', loginName: 'zhang' },
+      },
+    });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/sys/auth/currentUser')) {

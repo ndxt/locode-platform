@@ -90,6 +90,16 @@ public class ImMessageSenderImpl implements ImMessageSender, MessageSender {
             simpMessagingTemplate.convertAndSendToUser(savedMessage.getSender(), "/queue/messages", savedMessage);
             logger.error("IM WebSocket 已回推发送者确认: msgId={}, sender={}, destination=/user/{}/queue/messages",
                 savedMessage.getMsgId(), savedMessage.getSender(), savedMessage.getSender());
+            // 发送确认回执到 /queue/receipts，前端根据 clientMsgId 清除 pending 状态
+            ImMessage receipt = new ImMessage();
+            receipt.setMsgType("R");
+            receipt.setMsgId(savedMessage.getMsgId());
+            receipt.setSender(savedMessage.getSender());
+            receipt.setReceiver(savedMessage.getReceiver());
+            receipt.setExtraParams(savedMessage.getExtraParams());
+            simpMessagingTemplate.convertAndSendToUser(savedMessage.getSender(), "/queue/receipts", receipt);
+            logger.error("IM WebSocket 已发送私聊确认回执: msgId={}, sender={}, receiver={}, destination=/user/{}/queue/receipts",
+                savedMessage.getMsgId(), savedMessage.getSender(), savedMessage.getReceiver(), savedMessage.getSender());
             logger.error("IM WebSocket 私聊消息处理完成: msgId={}, {} -> {}",
                 savedMessage.getMsgId(), savedMessage.getSender(), savedMessage.getReceiver());
         } catch (Exception e) {
@@ -123,6 +133,20 @@ public class ImMessageSenderImpl implements ImMessageSender, MessageSender {
             }
             // 广播消息到群组
             // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, message);
+            // 发送确认回执到 /queue/receipts，前端根据 clientMsgId 清除 pending 状态
+            ImMessage senderMessage = savedMessages.stream()
+                .filter(savedMessage -> StringUtils.equals(savedMessage.getReceiver(), message.getSender()))
+                .findFirst()
+                .orElse(message);
+            ImMessage receipt = new ImMessage();
+            receipt.setMsgType("R");
+            receipt.setMsgId(senderMessage.getMsgId());
+            receipt.setSender(message.getSender());
+            receipt.setGroupId(message.getGroupId());
+            receipt.setExtraParams(message.getExtraParams());
+            simpMessagingTemplate.convertAndSendToUser(message.getSender(), "/queue/receipts", receipt);
+            logger.error("IM WebSocket 已发送群聊确认回执: msgId={}, sender={}, groupId={}, destination=/user/{}/queue/receipts",
+                senderMessage.getMsgId(), message.getSender(), message.getGroupId(), message.getSender());
             logger.error("IM WebSocket 群聊消息处理完成: sender={}, groupId={}, savedCount={}",
                 message.getSender(), message.getGroupId(), savedMessages.size());
         } catch (Exception e) {

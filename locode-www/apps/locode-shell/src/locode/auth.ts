@@ -503,6 +503,16 @@ export function useLocodeAuth(
     applyBootstrapAuth();
     const ticket = Date.now();
     refreshTicketRef.current = ticket;
+
+    // Skip the currentUser call if there's nothing to restore from.
+    // Without a cached user or bootstrap token, currentUser would return 401
+    // anyway (no session cookie expected on fresh login).
+    const cache = getLocodeCache();
+    if (!cache.user && !context?.bootstrapToken) {
+      markUnauthenticated();
+      return false;
+    }
+
     setState((previous) => ({
       status: 'checking',
       ...(previous.user ? { user: previous.user } : {}),
