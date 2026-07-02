@@ -137,6 +137,22 @@ describe('web model options', () => {
     expect(options.providers[0]?.modelContexts?.['qwen-pro']?.creditMultiplier).toBe(1);
   });
 
+  it('uses runtime model env as the default provider model option', () => {
+    const options = resolveModelOptions({
+      AI_PROVIDER: 'openai',
+      AGENT_RUNTIME_MODEL: 'runtime-chat-model',
+      MODEL: 'generic-chat-model',
+    });
+
+    expect(options.defaultProvider).toBe('openai');
+    expect(options.defaultModel).toBe('runtime-chat-model');
+    expect(options.providers[0]).toMatchObject({
+      provider: 'openai',
+      models: ['runtime-chat-model', 'generic-chat-model'],
+      defaultModel: 'runtime-chat-model',
+    });
+  });
+
   it('falls back to openai when provider env is absent', () => {
     expect(resolveModelOptions({}).providers[0]).toMatchObject({
       provider: 'openai',

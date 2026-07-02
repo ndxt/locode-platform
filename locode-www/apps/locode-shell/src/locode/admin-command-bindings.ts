@@ -1,5 +1,6 @@
 import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
 import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
+import type { ContractCommandEnumResult } from '@shenbi/schema';
 import {
   FLOW_HOST_COMMAND_IDS,
   type FlowHostDeletePayload,
@@ -304,12 +305,16 @@ function parseDictionarySyncQuery(value: unknown): Record<string, string> {
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     VITE_LOCODE_IDE_ORIGIN?: string;
+    VITE_LOCODE_AGENT_PREFIX?: string;
   };
 };
 
 const DEFAULT_PRODUCTION_LOCODE2_IDE_PATH = '/locode2/';
 const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications';
 const DEFAULT_LOCODE_API_PREFIX = '/locode2/api';
+const LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeModelOptions';
+const DEFAULT_AGENT_API_PREFIX = '/api/agent';
+const DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX = '/locode2/agents';
 
 function resolveLocodeIdeUrl(): URL {
   const configuredUrl = (
@@ -337,6 +342,61 @@ function isLocode2IdePath(pathname: string): boolean {
   return pathname === '/locode2' || pathname.startsWith(DEFAULT_PRODUCTION_LOCODE2_IDE_PATH);
 }
 
+function normalizeAgentPrefix(prefix: string | undefined): string | undefined {
+  const trimmed = prefix?.trim();
+  if (!trimmed) return undefined;
+  return (trimmed.startsWith('/') ? trimmed : `/${trimmed}`).replace(/\/+$/g, '');
+}
+
+function resolveAgentModelOptionsUrl(): string {
+  const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+  const configuredPrefix = normalizeAgentPrefix(
+    (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_AGENT_PREFIX,
+  );
+  const prefix =
+    configuredPrefix ??
+    (typeof window !== 'undefined' && isLocode2IdePath(window.location.pathname)
+      ? DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX
+      : DEFAULT_AGENT_API_PREFIX);
+  return new URL(`${prefix}/model/options`, origin).toString();
+}
+
+function encodeAgentModelSelection(provider: string, model: string): string {
+  return `${encodeURIComponent(provider)}::${encodeURIComponent(model)}`;
+}
+
+function normalizeAgentModelOptionsPayload(payload: unknown): ContractCommandEnumResult {
+  const source = isPlainRecord(payload) && isPlainRecord(payload.data) ? payload.data : payload;
+  const providers =
+    isPlainRecord(source) && Array.isArray(source.providers) ? source.providers : [];
+  const options = providers.flatMap((rawProvider) => {
+    if (!isPlainRecord(rawProvider)) return [];
+    const provider =
+      typeof rawProvider.provider === 'string' && rawProvider.provider.trim()
+        ? rawProvider.provider.trim()
+        : '';
+    const models = Array.isArray(rawProvider.models) ? rawProvider.models : [];
+    if (!provider || models.length === 0) return [];
+    return models
+      .map((rawModel) => (typeof rawModel === 'string' ? rawModel.trim() : ''))
+      .filter(Boolean)
+      .map((model) => ({
+        value: encodeAgentModelSelection(provider, model),
+        label: model,
+        groupLabel: provider,
+      }));
+  });
+  return { options };
+}
+
+async function listLocodeAgentRuntimeModelOptions(): Promise<ContractCommandEnumResult> {
+  const payload = await fetch(resolveAgentModelOptionsUrl(), {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  }).then(readLocodeFetchPayload);
+  return normalizeAgentModelOptionsPayload(payload);
+}
+
 function buildOpenIdeUrl(applicationId: string): string {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
@@ -361,6 +421,7 @@ export function createLocodeAdminCommandBindings({
   const flowUserCode = locodeFlowCommandContext?.userCode ?? '';
 
   return {
+    [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),
     [EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate]: (payload) =>
       locodeDatabaseApi?.calculateExpression(payload as LocodeExpressionCalculateInput),
     [FORMULA_DIALOG_HOST_COMMAND_IDS.previewUsers]: (payload) => {

@@ -3,9 +3,28 @@ export interface AgentRuntimeClientOptions {
   basePath?: string;
 }
 
+const DEPLOYED_LOCODE_PREFIX = '/locode2';
+const DEPLOYED_AGENT_PREFIX = '/locode2/agents';
+const AGENT_API_PREFIX = '/api/agent';
+const AGENT_RUNTIME_API_PATH = '/api/agent/runtime';
+
+type ImportMetaWithOptionalEnv = ImportMeta & {
+  env?: {
+    VITE_LOCODE_AGENT_PREFIX?: string | undefined;
+  };
+};
+
+declare const process:
+  | {
+      env?: Record<string, string | undefined>;
+    }
+  | undefined;
+
 export interface CreateAgentRuntimeSessionInput {
   profileId: string;
   applicationId?: string | undefined;
+  modelProvider?: string | undefined;
+  model?: string | undefined;
 }
 
 export interface AgentRuntimeSession {
@@ -52,7 +71,7 @@ export function createAgentRuntimeClient(
   options: AgentRuntimeClientOptions = {},
 ): AgentRuntimeClient {
   const fetcher = options.fetcher ?? fetch;
-  const basePath = options.basePath ?? '/api/agent/runtime';
+  const basePath = options.basePath ?? resolveAgentRuntimeBasePath();
 
   return {
     async createSession(input) {
@@ -120,6 +139,24 @@ export function createAgentRuntimeClient(
       }
     },
   };
+}
+
+export function resolveAgentRuntimeBasePath(): string {
+  return resolveAgentApiPath(AGENT_RUNTIME_API_PATH);
+}
+
+export function parseAgentRuntimeModelSelection(
+  selection: string | undefined,
+): Pick<CreateAgentRuntimeSessionInput, 'modelProvider' | 'model'> | undefined {
+  const value = selection?.trim();
+  if (!value) return undefined;
+  const separatorIndex = value.indexOf('::');
+  if (separatorIndex <= 0 || separatorIndex >= value.length - 2) {
+    return undefined;
+  }
+  const modelProvider = decodeModelSelectionPart(value.slice(0, separatorIndex)).trim();
+  const model = decodeModelSelectionPart(value.slice(separatorIndex + 2)).trim();
+  return modelProvider && model ? { modelProvider, model } : undefined;
 }
 
 export function* parseAgentRuntimeSse(input: string): Generator<AgentRuntimeStreamEvent> {
@@ -206,10 +243,70 @@ async function readJsonResponse<T>(response: Response): Promise<T> {
 
 async function readResponseError(response: Response): Promise<string> {
   try {
-    const payload = (await response.json()) as { error?: string };
-    if (payload.error) return payload.error;
+    const payload = await response.json();
+    const message = extractErrorMessage(payload);
+    if (message) return message;
   } catch {
     // fall through
   }
   return `${response.status} ${response.statusText}`.trim();
+}
+
+function extractErrorMessage(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  return extractErrorMessage(record.message) ?? extractErrorMessage(record.error);
+}
+
+function decodeModelSelectionPart(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function resolveAgentApiPath(path: string): string {
+  if (isAbsoluteUrl(path)) return path;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  if (normalizedPath.startsWith(AGENT_API_PREFIX)) {
+    const suffix = normalizedPath.slice(AGENT_API_PREFIX.length);
+    const configuredPrefix = resolveConfiguredAgentPrefix();
+    if (configuredPrefix) {
+      return `${configuredPrefix}${suffix}`;
+    }
+    if (isDeployedLocodePath()) {
+      return `${DEPLOYED_AGENT_PREFIX}${suffix}`;
+    }
+  }
+  return normalizedPath;
+}
+
+function resolveConfiguredAgentPrefix(): string | undefined {
+  const configuredPrefix =
+    (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_AGENT_PREFIX ??
+    (typeof process !== 'undefined' ? process.env?.VITE_LOCODE_AGENT_PREFIX : undefined);
+  return normalizePathPrefix(configuredPrefix);
+}
+
+function normalizePathPrefix(prefix: string | undefined): string | undefined {
+  const trimmed = prefix?.trim();
+  if (!trimmed) return undefined;
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return normalized.replace(/\/+$/g, '');
+}
+
+function isDeployedLocodePath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location?.pathname ?? '';
+  return pathname === DEPLOYED_LOCODE_PREFIX || pathname.startsWith(`${DEPLOYED_LOCODE_PREFIX}/`);
+}
+
+function isAbsoluteUrl(path: string): boolean {
+  return /^[a-z][a-z\d+\-.]*:\/\//i.test(path) || path.startsWith('//');
 }

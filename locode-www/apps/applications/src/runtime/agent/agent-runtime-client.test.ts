@@ -1,11 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createAgentRuntimeClient,
   parseAgentRuntimeSse,
+  resolveAgentRuntimeBasePath,
   type AgentRuntimeStreamEvent,
 } from './agent-runtime-client';
 
 describe('agent runtime client', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.history.pushState({}, '', '/');
+  });
+
   it('parses runtime SSE events from the agent API', () => {
     const events = Array.from(
       parseAgentRuntimeSse(
@@ -34,6 +40,12 @@ describe('agent runtime client', () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/sessions')) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          profileId: 'support-agent',
+          applicationId: 'demo-app',
+          modelProvider: 'openai',
+          model: 'gpt-4o',
+        });
         return jsonResponse({ sessionId: 'session-1' });
       }
       if (url.endsWith('/sessions/session-1/attachments?name=invoice.txt&mimeType=text%2Fplain')) {
@@ -63,6 +75,8 @@ describe('agent runtime client', () => {
     const session = await client.createSession({
       profileId: 'support-agent',
       applicationId: 'demo-app',
+      modelProvider: 'openai',
+      model: 'gpt-4o',
     });
     const attachment = await client.uploadAttachment(
       session.sessionId,
@@ -82,6 +96,50 @@ describe('agent runtime client', () => {
       { type: 'message_delta', text: '需要发票' },
       { type: 'message_done', messageId: 'message-1' },
     ]);
+  });
+
+  it('resolves the local agent runtime API path by default', () => {
+    window.history.pushState({}, '', '/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/api/agent/runtime');
+  });
+
+  it('resolves the deployed Locode agent proxy path', () => {
+    window.history.pushState({}, '', '/locode2/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/locode2/agents/runtime');
+  });
+
+  it('resolves a configured cloud agent prefix', () => {
+    vi.stubEnv('VITE_LOCODE_AGENT_PREFIX', '/locode/shenbi/api/agent');
+    window.history.pushState({}, '', '/locode/shenbi/applications/');
+
+    expect(resolveAgentRuntimeBasePath()).toBe('/locode/shenbi/api/agent/runtime');
+  });
+
+  it('uses nested JSON error messages from failed runtime requests', async () => {
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: '模型 gpt-4.1-mini 不可用，请重新选择模型',
+            },
+          }),
+          {
+            status: 400,
+            statusText: 'Bad Request',
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+    ) as unknown as typeof fetch;
+    const client = createAgentRuntimeClient({ fetcher });
+
+    await expect(
+      client.createSession({
+        profileId: 'support-agent',
+      }),
+    ).rejects.toThrow('模型 gpt-4.1-mini 不可用，请重新选择模型');
   });
 });
 

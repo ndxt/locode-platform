@@ -110,8 +110,8 @@ public class DownloadController extends BaseController {
             }
             if(fileStoreInfo == null && StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())){
                 fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getPreviewFileMd5());
-                fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
-                        + "." + fileInfo.getPreviewType());
+                fileName = FileType.truncateFileExtName(fileInfo.getFileName())
+                        + "." + fileInfo.getPreviewType();
             }
             if(fileStoreInfo == null) {
                 fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
@@ -124,7 +124,7 @@ public class DownloadController extends BaseController {
             }
 
             if(fileStoreInfo.getFileSize() == 0){
-                UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
+                UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileName, response);
                 return ;
             }
             String fileType = FileType.getFileExtName(fileName);
@@ -158,7 +158,7 @@ public class DownloadController extends BaseController {
             }
             try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
                 UploadDownloadUtils.downFileRange(request, response, is,
-                        fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
+                        fileStoreInfo.getFileSize(), fileName, "inline", charset);
             }
             if(writeLog && userInfo!=null) {
                 fileManager.writeDownloadFileLog(fileInfo, userInfo, request);

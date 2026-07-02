@@ -223,11 +223,12 @@ function evaluateAssertions(
   responseData: unknown,
 ): TestAssertionResult[] {
   const results: TestAssertionResult[] = [];
+  const assertionData = buildAssertionResponseData(responseStatus, responseData);
   for (const assertion of assertions ?? []) {
     const actualValue =
       assertion.target === 'status'
         ? responseStatus
-        : getJsonPathValue(responseData, assertion.target);
+        : getJsonPathValue(assertionData, assertion.target);
     const passed = matchesOperator(actualValue, assertion);
     results.push({
       id: assertion.id,
@@ -241,6 +242,19 @@ function evaluateAssertions(
     });
   }
   return results;
+}
+
+function buildAssertionResponseData(responseStatus: number, responseData: unknown): unknown {
+  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'code')) {
+    return responseData;
+  }
+  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'data')) {
+    return responseData;
+  }
+  if (responseStatus >= 200 && responseStatus < 300) {
+    return { code: 0, data: responseData };
+  }
+  return responseData;
 }
 
 function buildRemoteExecuteOptions(content: ApiTestCaseContent) {

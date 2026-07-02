@@ -20,9 +20,14 @@ stating why JSON PageSchema is impractical for the requested UI.
 - Keep the source single-file. Do not use relative imports, nested modules, CSS files, or unbundled
   npm dependencies.
 - External dependencies are opt-in and platform-controlled:
-  - Static imports are allowed only for whitelisted CDN ESM packages such as `dayjs` and `echarts`.
+  - Static imports are allowed only for whitelisted CDN ESM packages such as `dayjs`, `echarts`,
+    `three`, `d3-geo`, and `gsap`.
   - Script/global SDKs such as Baidu Map GL must use `locode.loadExternal("baidu-map-gl")`.
   - Do not hard-code arbitrary CDN URLs in TSX source.
+- For complex visual pages with images, GeoJSON, textures, or other binary/static assets, upload
+  assets to the Locode file service first, then reference them with `locode.assetUrl(fileId)`.
+- Do not solve complex React Page requests by adding a source package to the platform and importing
+  it from TSX. The `.page.tsx` draft itself must contain the page implementation.
 
 Use this shape:
 
@@ -34,9 +39,11 @@ type ReactPageProps = {
   locode: {
     pageId?: string;
     appId?: string;
+    apiPrefix?: string;
     config?: { baiduMapAk?: string } & Record<string, unknown>;
     externals?: Record<string, unknown>;
     loadExternal?: (specifier: string) => Promise<unknown>;
+    assetUrl?: (fileId: string, mode?: 'preview' | 'download') => string;
   };
 };
 
@@ -85,7 +92,13 @@ export default function Page({ React, antd, icons, locode }: ReactPageProps) {
   avoid known deprecated props.
 - Use lucide icons from `icons` for visible actions when suitable.
 - If the user explicitly asks for a third-party package, use only the platform whitelist:
-  `dayjs`, `echarts`, and `baidu-map-gl`. Prefer built-in AntD/React before adding dependencies.
+  `dayjs`, `echarts`, `three`, `d3-geo`, `gsap`, and `baidu-map-gl`.
+  Prefer built-in AntD/React before adding dependencies.
+- For sc-datav-style demo reproduction, write the page implementation directly in the TSX source.
+  Upload upstream images/GeoJSON/textures into Locode files first and keep their file ids in an
+  `ASSETS` constant. Use `locode.assetUrl(ASSETS.someTexture)` when loading images or JSON.
+- Do not import `@shenbi/react-page-sc-datav` or any other platform-local demo module from a
+  generated page.
 - For Baidu Map GL, read the AK from `locode.config?.baiduMapAk` or rely on
   `locode.loadExternal("baidu-map-gl")`; provide a graceful no-AK fallback UI.
 - Use stable responsive layouts with `Row`/`Col`, `Space`, `Flex`, `Card`, `Form`, `Table`,

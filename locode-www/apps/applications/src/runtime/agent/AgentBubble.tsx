@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+} from 'react';
 import { MessageOutlined, CloseOutlined, PaperClipOutlined } from '@ant-design/icons';
 import { Attachments, Bubble, Conversations, Sender, Sources, XProvider } from '@ant-design/x';
 import type { AttachmentsProps, BubbleItemType } from '@ant-design/x';
@@ -9,6 +16,7 @@ import Tooltip from 'antd/es/tooltip';
 import Typography from 'antd/es/typography';
 import {
   createAgentRuntimeClient,
+  parseAgentRuntimeModelSelection,
   type AgentRuntimeSource,
   type AgentRuntimeStreamEvent,
 } from './agent-runtime-client';
@@ -17,10 +25,11 @@ import { useAgentRuntimeContext } from './agent-runtime-context';
 type DisplayMode = 'floating' | 'inline';
 type AgentBubblePosition = 'right-bottom' | 'right-top' | 'left-bottom' | 'left-top';
 
-export interface AgentBubbleProps {
+export interface AgentBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   agentProfileId?: string;
   displayMode?: DisplayMode;
   title?: string;
+  modelSelection?: string;
   welcomeMessage?: string;
   placeholder?: string;
   defaultOpen?: boolean;
@@ -55,6 +64,7 @@ export function AgentBubble({
   agentProfileId,
   displayMode = 'floating',
   title = 'AI 助手',
+  modelSelection,
   welcomeMessage = '您好，请问有什么可以帮您？',
   placeholder = '输入问题，Shift + Enter 换行',
   defaultOpen = false,
@@ -66,18 +76,22 @@ export function AgentBubble({
   accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
   showSources = true,
   showConversationList = true,
+  className,
+  style,
+  ...domProps
 }: AgentBubbleProps) {
-  const { fetcher, applicationId } = useAgentRuntimeContext();
-  const client = useMemo(() => createAgentRuntimeClient({ fetcher }), [fetcher]);
+  const { fetcher, basePath, applicationId } = useAgentRuntimeContext();
+  const client = useMemo(
+    () => createAgentRuntimeClient({ fetcher, ...(basePath ? { basePath } : {}) }),
+    [basePath, fetcher],
+  );
   const [open, setOpen] = useState(defaultOpen || displayMode === 'inline');
   const [input, setInput] = useState('');
   const [requesting, setRequesting] = useState(false);
   const [sessionId, setSessionId] = useState<string>();
   const sessionIdRef = useRef<string | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    welcomeMessage
-      ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }]
-      : [],
+    welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
   );
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
 
@@ -91,11 +105,12 @@ export function AgentBubble({
     const session = await client.createSession({
       profileId: agentProfileId,
       ...(applicationId ? { applicationId } : {}),
+      ...parseAgentRuntimeModelSelection(modelSelection),
     });
     sessionIdRef.current = session.sessionId;
     setSessionId(session.sessionId);
     return session.sessionId;
-  }, [agentProfileId, applicationId, client]);
+  }, [agentProfileId, applicationId, client, modelSelection]);
 
   const handleFiles = useCallback(
     async (files: File[] | FileList | null | undefined) => {
@@ -169,9 +184,7 @@ export function AgentBubble({
         const text = errorToMessage(error);
         setMessages((items) =>
           items.map((item) =>
-            item.id === assistantMessage.id
-              ? { ...item, content: text, loading: false }
-              : item,
+            item.id === assistantMessage.id ? { ...item, content: text, loading: false } : item,
           ),
         );
       } finally {
@@ -208,11 +221,15 @@ export function AgentBubble({
   );
 
   if (displayMode === 'inline') {
-    return panel;
+    return (
+      <div {...domProps} className={className} style={style}>
+        {panel}
+      </div>
+    );
   }
 
   return (
-    <>
+    <div {...domProps} className={className} style={style}>
       {open ? <div style={panelPositionStyle(position, width)}>{panel}</div> : null}
       <Tooltip title={title}>
         <Button
@@ -225,7 +242,7 @@ export function AgentBubble({
           style={bubbleButtonStyle(position)}
         />
       </Tooltip>
-    </>
+    </div>
   );
 }
 
@@ -402,7 +419,9 @@ function AgentChatPanel({
                       description: '支持文档、PDF 和文本文件',
                     }}
                   />
-                ) : false
+                ) : (
+                  false
+                )
               }
             />
           </div>
@@ -459,10 +478,7 @@ function bubbleButtonStyle(position: AgentBubblePosition): CSSProperties {
   };
 }
 
-function panelPositionStyle(
-  position: AgentBubblePosition,
-  width: number,
-): CSSProperties {
+function panelPositionStyle(position: AgentBubblePosition, width: number): CSSProperties {
   return {
     position: 'fixed',
     zIndex: 1000,

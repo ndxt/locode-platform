@@ -11,6 +11,68 @@ describe('createLocodeAdminCommandBindings', () => {
     vi.unstubAllGlobals();
   });
 
+  it('lists runtime agent model options for commandEnum setters', async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            defaultProvider: 'openai',
+            defaultModel: 'gpt-4o',
+            providers: [
+              {
+                provider: 'openai',
+                models: ['gpt-4o', 'openai/custom:model'],
+                defaultModel: 'gpt-4o',
+              },
+              {
+                provider: 'anthropic',
+                models: ['claude-sonnet-4-20250514'],
+                defaultModel: 'claude-sonnet-4-20250514',
+              },
+            ],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      location: {
+        pathname: '/locode2/',
+        origin: 'https://cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    const result = await bindings['locode.agent.listRuntimeModelOptions']!();
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://cloud.centit.com/locode2/agents/model/options',
+    );
+    expect(result).toEqual({
+      options: [
+        { value: 'openai::gpt-4o', label: 'gpt-4o', groupLabel: 'openai' },
+        {
+          value: 'openai::openai%2Fcustom%3Amodel',
+          label: 'openai/custom:model',
+          groupLabel: 'openai',
+        },
+        {
+          value: 'anthropic::claude-sonnet-4-20250514',
+          label: 'claude-sonnet-4-20250514',
+          groupLabel: 'anthropic',
+        },
+      ],
+    });
+  });
+
   it('requests the permission tree from /dde/info/apiTree/{topUnit}', async () => {
     const request = vi.fn(async () => []);
     const bindings = createLocodeAdminCommandBindings({

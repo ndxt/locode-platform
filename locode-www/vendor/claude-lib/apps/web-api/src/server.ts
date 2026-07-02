@@ -61,6 +61,7 @@ const webSkillRegistry = createWebSkillRegistry({
   server: LOCODE_SKILLS_MCP_SERVER,
   skillResourcePrefix: SKILL_RESOURCE_PREFIX,
 });
+const agentRuntimeModelOptions = resolveModelOptions(process.env);
 
 export const app = new Hono();
 app.use('*', cors());
@@ -295,6 +296,7 @@ app.route(
   createRuntimeAgentRouter({
     extractAttachmentText,
     streamModel: streamRuntimeAgentModel,
+    modelOptions: agentRuntimeModelOptions,
   }),
 );
 
@@ -394,7 +396,7 @@ async function generateAgentSessionTitleResponse(context: Context) {
 }
 
 async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIterable<string> {
-  const config = resolveModelConfig(undefined, input.profile.model);
+  const config = resolveModelConfig(input.profile.modelProvider, input.profile.model);
   const adapter = createModelAdapter(config);
   const messages: RuntimeMessage[] = [
     {

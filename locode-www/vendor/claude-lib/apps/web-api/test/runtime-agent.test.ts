@@ -2,6 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRuntimeAgentRouter } from '../src/runtimeAgent.ts';
 
+const testModelOptions = {
+  defaultProvider: 'openai',
+  defaultModel: 'gpt-4o',
+  providers: [
+    {
+      provider: 'openai',
+      models: ['gpt-4o'],
+      defaultModel: 'gpt-4o',
+    },
+    {
+      provider: 'anthropic',
+      models: ['claude-sonnet-4-20250514'],
+      defaultModel: 'claude-sonnet-4-20250514',
+    },
+  ],
+};
+
 test('runtime agent exposes profile metadata, sessions, attachments, and SSE message stream', async () => {
   const app = createRuntimeAgentRouter({
     profiles: [
@@ -119,4 +136,117 @@ test('runtime agent rejects cross-application profile access and editor tools', 
   assert.equal(streamResponse.status, 200);
   const text = await streamResponse.text();
   assert.doesNotMatch(text, /Write/);
+});
+
+test('runtime agent default profile follows configured runtime model options', async () => {
+  const app = createRuntimeAgentRouter({
+    modelOptions: testModelOptions,
+    streamModel: async function* () {
+      yield 'never';
+    },
+  });
+
+  const profileResponse = await app.request('/profiles/default/public');
+
+  assert.equal(profileResponse.status, 200);
+  const profile = (await profileResponse.json()) as { model?: string; modelProvider?: string };
+  assert.equal(profile.model, 'gpt-4o');
+  assert.equal(profile.modelProvider, 'openai');
+});
+
+test('runtime agent validates selected session model against runtime model options', async () => {
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'support-agent',
+        name: '知识助手',
+        systemInstructionMarkdown: '',
+        knowledgeBaseRefs: [],
+        model: 'gpt-4o',
+        uploadPolicy: { enabled: true, maxFiles: 1, accept: '.txt' },
+        toolAllowlist: ['runtime_docs.search'],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    modelOptions: testModelOptions,
+    streamModel: async function* () {
+      yield 'never';
+    },
+  });
+
+  const response = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'support-agent',
+      modelProvider: 'openai',
+      model: 'not-supported',
+    }),
+  });
+
+  assert.equal(response.status, 400);
+  const payload = (await response.json()) as { error?: string };
+  assert.match(payload.error ?? '', /not-supported/);
+});
+
+test('runtime agent streams with selected session provider and model', async () => {
+  const seen: Array<{
+    modelProvider?: string;
+    model?: string;
+    sessionModelProvider?: string;
+    sessionModel?: string;
+  }> = [];
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'support-agent',
+        name: '知识助手',
+        systemInstructionMarkdown: '',
+        knowledgeBaseRefs: [],
+        model: 'gpt-4o',
+        uploadPolicy: { enabled: true, maxFiles: 1, accept: '.txt' },
+        toolAllowlist: ['runtime_docs.search'],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    modelOptions: testModelOptions,
+    streamModel: async function* ({ profile, session }) {
+      seen.push({
+        modelProvider: profile.modelProvider,
+        model: profile.model,
+        sessionModelProvider: session.modelProvider,
+        sessionModel: session.model,
+      });
+      yield 'ok';
+    },
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'support-agent',
+      modelProvider: 'anthropic',
+      model: 'claude-sonnet-4-20250514',
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as { sessionId: string };
+
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '你好' }),
+  });
+
+  assert.equal(streamResponse.status, 200);
+  await streamResponse.text();
+  assert.deepEqual(seen, [
+    {
+      modelProvider: 'anthropic',
+      model: 'claude-sonnet-4-20250514',
+      sessionModelProvider: 'anthropic',
+      sessionModel: 'claude-sonnet-4-20250514',
+    },
+  ]);
 });

@@ -4,9 +4,11 @@ import * as ts from 'typescript';
 export interface ReactPageLocodeContext {
   pageId?: string | undefined;
   appId?: string | undefined;
+  apiPrefix?: string | undefined;
   config?: Record<string, unknown> | undefined;
   externals?: Record<string, unknown> | undefined;
   loadExternal?: ((specifier: string) => Promise<unknown>) | undefined;
+  assetUrl?: ((fileId: string, mode?: 'preview' | 'download') => string) | undefined;
 }
 
 export interface ReactPageRuntimeProps {
@@ -43,6 +45,9 @@ interface CommonJsModule {
 type ModuleRequire = (specifier: string) => unknown;
 
 export type ReactPageExternalModuleMap = Record<string, unknown>;
+export interface ReactPageHostGlobals {
+  React?: unknown;
+}
 
 function normalizeTsxFileName(fileName: string | undefined): string {
   const trimmed = fileName?.trim();
@@ -79,7 +84,11 @@ function readDefaultExport(moduleExports: unknown): unknown {
   return (moduleExports as { default?: unknown }).default;
 }
 
-function executeCompiledModule(js: string, modules: ReactPageExternalModuleMap = {}): unknown {
+function executeCompiledModule(
+  js: string,
+  modules: ReactPageExternalModuleMap = {},
+  globals: ReactPageHostGlobals = {},
+): unknown {
   const module: CommonJsModule = { exports: {} };
   const exports = module.exports as Record<string, unknown>;
   const requireModule: ModuleRequire = (specifier) => {
@@ -92,10 +101,16 @@ function executeCompiledModule(js: string, modules: ReactPageExternalModuleMap =
     'module',
     'exports',
     'require',
+    'React',
     `${js}\n//# sourceURL=locode-react-page-poc.js`,
-  ) as (module: CommonJsModule, exports: Record<string, unknown>, require: ModuleRequire) => void;
+  ) as (
+    module: CommonJsModule,
+    exports: Record<string, unknown>,
+    require: ModuleRequire,
+    React: unknown,
+  ) => void;
 
-  runner(module, exports, requireModule);
+  runner(module, exports, requireModule, globals.React);
   return readDefaultExport(module.exports);
 }
 
@@ -104,6 +119,7 @@ export function compileReactPageSource(
   options?: {
     fileName?: string | undefined;
     modules?: ReactPageExternalModuleMap | undefined;
+    globals?: ReactPageHostGlobals | undefined;
   },
 ): ReactPageCompileResult {
   const compiled = ts.transpileModule(source, {
@@ -134,7 +150,11 @@ export function compileReactPageSource(
   }
 
   try {
-    const defaultExport = executeCompiledModule(compiled.outputText, options?.modules);
+    const defaultExport = executeCompiledModule(
+      compiled.outputText,
+      options?.modules,
+      options?.globals,
+    );
     if (typeof defaultExport !== 'function') {
       return {
         ok: false,

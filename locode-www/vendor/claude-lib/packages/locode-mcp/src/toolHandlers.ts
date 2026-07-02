@@ -1,5 +1,11 @@
 import type { LocodeArtifactService } from './artifactService.js';
-import type { LocodeArtifactInput, LocodeFileOperation, LocodeMenuOperation } from './types.js';
+import type {
+  LocodeApiTestCaseContent,
+  LocodeApiTestCaseInput,
+  LocodeArtifactInput,
+  LocodeFileOperation,
+  LocodeMenuOperation,
+} from './types.js';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
@@ -27,6 +33,8 @@ import {
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MENU_VALIDATE_TOOL_NAME,
+  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
 
@@ -113,6 +121,26 @@ export async function executeLocodeArtifactTool(
       ...(typeof parsed.query === 'string' ? { query: parsed.query } : {}),
       ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
       ...(typeof parsed.limit === 'number' ? { limit: parsed.limit } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readApiTestContext({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
+      throw new Error('fileId is required.');
+    }
+    return await service.saveApiTestCases({
+      fileId: parsed.fileId.trim(),
+      cases: readApiTestCases(parsed.cases),
+      ...(typeof parsed.replaceAiGenerated === 'boolean'
+        ? { replaceAiGenerated: parsed.replaceAiGenerated }
+        : {}),
     });
   }
   if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {
@@ -241,6 +269,27 @@ function readSeedTables(value: unknown): Array<{
     ...(typeof table.tableKey === 'string' ? { tableKey: table.tableKey } : {}),
     rows: readRecordArray(table.rows),
   }));
+}
+
+function readApiTestCases(value: unknown): LocodeApiTestCaseInput[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((item) => {
+    if (typeof item.name !== 'string' || !item.name.trim()) {
+      throw new Error('每个测试用例都必须提供 name。');
+    }
+    if (!isRecord(item.content) || item.content.kind !== 'api') {
+      throw new Error(`测试用例 ${item.name} 的 content.kind 必须是 api。`);
+    }
+    return {
+      ...(typeof item.caseId === 'string' ? { caseId: item.caseId } : {}),
+      name: item.name.trim(),
+      ...(typeof item.enabled === 'boolean' ? { enabled: item.enabled } : {}),
+      ...(Array.isArray(item.tags)
+        ? { tags: item.tags.filter((tag): tag is string => typeof tag === 'string') }
+        : {}),
+      content: item.content as unknown as LocodeApiTestCaseContent,
+    };
+  });
 }
 
 function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {

@@ -2,10 +2,12 @@ import { defineConfig, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
 
 const DEFAULT_APPLICATIONS_PORT = 8888;
 
@@ -75,6 +77,17 @@ export default defineConfig(({ command, mode }) => {
       port: applicationsPort,
       strictPort: true,
       proxy: {
+        '/api/agent': {
+          target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
+          changeOrigin: true,
+          ws: true,
+        },
+        '/locode2/agents': {
+          target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
+          changeOrigin: true,
+          ws: true,
+          rewrite: (proxyPath) => proxyPath.replace(/^\/locode2\/agents/, '/api/agent'),
+        },
         '/apis/locode': createLocodeApiProxy({
           appName: 'applications',
           appRoot: __dirname,
@@ -86,6 +99,10 @@ export default defineConfig(({ command, mode }) => {
     appType: 'spa',
     resolve: {
       alias: [
+        {
+          find: 'tslib',
+          replacement: require.resolve('tslib/tslib.es6.mjs'),
+        },
         {
           find: '@shenbi/engine',
           replacement: path.resolve(__dirname, '../../packages/engine/src/index.ts'),

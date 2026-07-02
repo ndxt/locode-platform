@@ -6,9 +6,11 @@ export function createReactPageTemplate(name = 'React Page PoC'): string {
   locode: {
     pageId?: string;
     appId?: string;
+    apiPrefix?: string;
     config?: Record<string, unknown>;
     externals?: Record<string, unknown>;
     loadExternal?: (specifier: string) => Promise<unknown>;
+    assetUrl?: (fileId: string, mode?: 'preview' | 'download') => string;
   };
 };
 

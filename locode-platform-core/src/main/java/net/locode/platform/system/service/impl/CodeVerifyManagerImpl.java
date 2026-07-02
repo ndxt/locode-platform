@@ -86,12 +86,48 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
             // 复制代码运行请自行打印 API 的返回值
             SendSmsResponseBody result = client.sendSms(sendSmsRequest).get().getBody();
 
+            if(result == null) {
+                log.error("阿里云短信发送失败，返回体为空。mobile={}, signName={}, templateCode={}, endpoint={}, region={}",
+                        maskMobile(mobile), signName, templateCode,
+                        applicationProperties.getAliyunSmsService().getEndpoint(),
+                        applicationProperties.getAliyunSmsService().getRegion());
+                return "阿里云短信发送失败，返回体为空";
+            }
+            if(!StringUtils.equals(result.getCode(), "OK")) {
+                log.error("阿里云短信发送失败。mobile={}, signName={}, templateCode={}, code={}, message={}, requestId={}, bizId={}",
+                        maskMobile(mobile), signName, templateCode, result.getCode(), result.getMessage(),
+                        result.getRequestId(), result.getBizId());
+                return result.getMessage();
+            }
+
             verifyCode.setSendTime(DatetimeOpt.currentUtilDate());
             verifyCodeDao.saveVerifyCode(verifyCode);
-            return result.getCode().equals("OK") ? "OK" : result.getMessage();
+            return "OK";
         } catch (Exception e) {
+            log.error("调用阿里云短信接口异常。mobile={}, signName={}, templateCode={}, endpoint={}, region={}, accessKeyConfigured={}, accessSecretConfigured={}, accessSecretUnresolved={}",
+                    maskMobile(mobile), signName, templateCode,
+                    applicationProperties.getAliyunSmsService().getEndpoint(),
+                    applicationProperties.getAliyunSmsService().getRegion(),
+                    hasConfiguredValue(applicationProperties.getAliyunSmsService().getAccessKey()),
+                    hasConfiguredValue(applicationProperties.getAliyunSmsService().getAccessSecret()),
+                    isUnresolvedPlaceholder(applicationProperties.getAliyunSmsService().getAccessSecret()), e);
             throw new ObjectException(I18nSupport.getMessage("error.704.sms_send_fail"), e);
         }
+    }
+
+    private String maskMobile(String mobile) {
+        if(StringUtils.length(mobile) <= 7) {
+            return "****";
+        }
+        return StringUtils.left(mobile, 3) + "****" + StringUtils.right(mobile, 4);
+    }
+
+    private boolean hasConfiguredValue(String value) {
+        return StringUtils.isNotBlank(value) && !isUnresolvedPlaceholder(value);
+    }
+
+    private boolean isUnresolvedPlaceholder(String value) {
+        return StringUtils.startsWith(value, "${") && StringUtils.endsWith(value, "}");
     }
 
     private String createVerifyCode(int length, boolean numberOnly) {

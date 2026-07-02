@@ -1,7 +1,21 @@
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 import * as antd from 'antd';
 import * as antdMobile from 'antd-mobile';
+import type { UploadFile, UploadProps } from 'antd';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
+import { PaperClipOutlined } from '@ant-design/icons';
+import { Attachments, Bubble, Conversations, Sender, XProvider } from '@ant-design/x';
+import type { BubbleItemType } from '@ant-design/x';
 import {
   mobileBuiltinContracts,
   resolvePageSchemaSurface,
@@ -30,6 +44,7 @@ const pageResolver = antdResolver(antd);
 pageResolver.register('Container', Container);
 pageResolver.register('Icon', AntdSchemaIcon);
 pageResolver.register('AgentBubble', AgentBubblePreview);
+pageResolver.register('FileUpload', FileUploadPreview);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;
@@ -42,43 +57,304 @@ function isRecord(value: unknown): value is Record<string, any> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function AgentBubblePreview(props: {
+interface AgentBubblePreviewProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   title?: string;
   welcomeMessage?: string;
   displayMode?: 'floating' | 'inline';
+  placeholder?: string;
+  defaultOpen?: boolean;
   width?: number;
   height?: number;
-}) {
-  const title = props.title ?? 'AI 助手';
-  const welcomeMessage = props.welcomeMessage ?? '您好，请问有什么可以帮您？';
-  const displayMode = props.displayMode ?? 'floating';
-  const content = (
-    <antd.Card
-      size="small"
-      title={title}
-      style={{
-        width: props.width ?? 360,
-        maxWidth: '100%',
-        height: Math.min(props.height ?? 360, 420),
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-      styles={{ body: { flex: 1, color: 'rgba(0, 0, 0, 0.65)' } }}
-    >
-      {welcomeMessage}
-    </antd.Card>
+  allowUpload?: boolean;
+  maxFiles?: number;
+  accept?: string;
+  showConversationList?: boolean;
+}
+
+function AgentBubblePreview({
+  title = 'AI 助手',
+  welcomeMessage = '您好，请问有什么可以帮您？',
+  displayMode = 'floating',
+  placeholder = '输入问题，Shift + Enter 换行',
+  defaultOpen = false,
+  width = 420,
+  height = 620,
+  allowUpload = true,
+  maxFiles = 5,
+  accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
+  showConversationList = true,
+  className,
+  style,
+  ...domProps
+}: AgentBubblePreviewProps) {
+  const [input, setInput] = useState('');
+  const [messages, setMessages] = useState<BubbleItemType[]>(() =>
+    welcomeMessage
+      ? [
+          {
+            key: 'welcome',
+            role: 'ai',
+            content: welcomeMessage,
+          },
+        ]
+      : [],
+  );
+  const handleSubmit = useCallback((message: string) => {
+    const text = message.trim();
+    if (!text) {
+      return;
+    }
+    setInput('');
+    setMessages((items) => [
+      ...items,
+      { key: `user-${items.length}`, role: 'user', content: text },
+      {
+        key: `preview-${items.length}`,
+        role: 'ai',
+        content: '这是编辑器画布预览，真实 Agent 对话请在应用运行态中测试。',
+      },
+    ]);
+  }, []);
+  const panelWidth = normalizePreviewSize(width, 420);
+  const panelHeight = normalizePreviewSize(height, 620);
+  const panel = (
+    <XProvider>
+      <antd.Card
+        data-agent-bubble-preview-panel
+        title={
+          <div style={agentPreviewHeaderStyle}>
+            <span>{title}</span>
+          </div>
+        }
+        style={{
+          width: panelWidth,
+          maxWidth: 'calc(100vw - 32px)',
+          height: panelHeight,
+          maxHeight: 'calc(100vh - 32px)',
+          boxShadow: '0 18px 48px rgba(15, 23, 42, 0.18)',
+        }}
+        styles={{
+          body: {
+            height: Math.max(360, panelHeight - 58),
+            padding: 0,
+            display: 'flex',
+            overflow: 'hidden',
+          },
+        }}
+      >
+        {showConversationList ? (
+          <div style={agentPreviewConversationStyle}>
+            <Conversations
+              activeKey="preview"
+              items={[
+                {
+                  key: 'preview',
+                  label: title,
+                },
+              ]}
+            />
+          </div>
+        ) : null}
+        <div style={agentPreviewChatStyle}>
+          <Bubble.List
+            autoScroll
+            items={messages}
+            role={{
+              user: { placement: 'end', variant: 'filled' },
+              ai: { placement: 'start', variant: 'outlined' },
+            }}
+            style={{ flex: 1, minHeight: 0, padding: 16 }}
+          />
+          <div style={agentPreviewComposerStyle}>
+            <Sender
+              value={input}
+              placeholder={placeholder}
+              submitType="enter"
+              onChange={setInput}
+              onSubmit={handleSubmit}
+              onPasteFile={() => undefined}
+              header={
+                allowUpload ? (
+                  <Attachments
+                    accept={accept}
+                    maxCount={maxFiles}
+                    items={[]}
+                    beforeUpload={() => false}
+                    placeholder={{
+                      icon: <PaperClipOutlined />,
+                      title: '上传文件',
+                      description: '支持文档、PDF 和文本文件',
+                    }}
+                  />
+                ) : (
+                  false
+                )
+              }
+            />
+          </div>
+        </div>
+      </antd.Card>
+    </XProvider>
   );
 
   if (displayMode === 'inline') {
-    return content;
+    return (
+      <div {...domProps} className={className} style={style}>
+        {panel}
+      </div>
+    );
   }
 
   return (
-    <div style={{ position: 'relative', minHeight: 96 }}>
+    <div {...domProps} className={className} style={{ ...agentPreviewFloatingStyle, ...style }}>
+      {defaultOpen ? <div style={agentPreviewFloatingPanelStyle}>{panel}</div> : null}
       <antd.Button shape="circle" type="primary" aria-label="AI 助手预览">
         AI
       </antd.Button>
     </div>
+  );
+}
+
+function normalizePreviewSize(value: number | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return fallback;
+  }
+  return value;
+}
+
+const agentPreviewHeaderStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+};
+
+const agentPreviewConversationStyle: CSSProperties = {
+  width: 132,
+  borderRight: '1px solid rgba(5, 5, 5, 0.08)',
+  padding: 8,
+  overflow: 'auto',
+};
+
+const agentPreviewChatStyle: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const agentPreviewComposerStyle: CSSProperties = {
+  borderTop: '1px solid rgba(5, 5, 5, 0.08)',
+  padding: 12,
+};
+
+const agentPreviewFloatingStyle: CSSProperties = {
+  position: 'relative',
+  minHeight: 96,
+};
+
+const agentPreviewFloatingPanelStyle: CSSProperties = {
+  marginBottom: 12,
+};
+
+interface FileUploadPreviewProps extends Omit<UploadProps, 'value' | 'onChange' | 'fileList'> {
+  value?: string | string[] | undefined;
+  defaultValue?: string | string[] | undefined;
+  onChange?: ((value: string | string[]) => void) | undefined;
+  buttonText?: ReactNode;
+}
+
+function toValueList(value: string | string[] | undefined): string[] {
+  if (!value) {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  const normalized = String(value).trim();
+  return normalized ? [normalized] : [];
+}
+
+function createPreviewUploadFile(fileId: string): UploadFile {
+  return {
+    uid: fileId,
+    name: fileId,
+    status: 'done',
+  };
+}
+
+function FileUploadPreview({
+  value,
+  defaultValue,
+  onChange,
+  buttonText = '上传',
+  multiple = false,
+  maxCount,
+  disabled = false,
+  children,
+  ...uploadProps
+}: FileUploadPreviewProps) {
+  const currentValue = value ?? defaultValue;
+  const resolvedMaxCount = maxCount ?? (multiple ? undefined : 1);
+  const valueKey = useMemo(() => toValueList(currentValue).join('\u0001'), [currentValue]);
+  const [fileList, setFileList] = useState<UploadFile[]>(() =>
+    toValueList(currentValue).map(createPreviewUploadFile),
+  );
+
+  useEffect(() => {
+    setFileList(toValueList(currentValue).map(createPreviewUploadFile));
+  }, [valueKey, currentValue]);
+
+  const emitValue = useCallback(
+    (nextList: UploadFile[]) => {
+      const ids = nextList.map((file) => String(file.uid)).filter(Boolean);
+      const shouldEmitArray = Array.isArray(currentValue) || multiple || resolvedMaxCount !== 1;
+      onChange?.(shouldEmitArray ? ids : (ids[0] ?? ''));
+    },
+    [currentValue, multiple, onChange, resolvedMaxCount],
+  );
+
+  const handleUploadChange = useCallback<NonNullable<UploadProps['onChange']>>(
+    ({ fileList: nextList }) => {
+      const normalizedList = nextList.map((file) => ({
+        ...file,
+        status: file.status ?? 'done',
+      }));
+      setFileList(normalizedList);
+      emitValue(normalizedList);
+    },
+    [emitValue],
+  );
+
+  const handleCustomRequest = useCallback<NonNullable<UploadProps['customRequest']>>(
+    ({ file, onSuccess }) => {
+      const payload = {
+        fileId:
+          typeof file === 'object' && file && 'name' in file
+            ? String((file as { name?: unknown }).name)
+            : String(file),
+      };
+      window.setTimeout(() => {
+        onSuccess?.(payload);
+      }, 0);
+    },
+    [],
+  );
+
+  const normalizedUploadProps: UploadProps = {
+    ...uploadProps,
+    customRequest: handleCustomRequest,
+    disabled,
+    fileList,
+    multiple,
+    onChange: handleUploadChange,
+    ...(resolvedMaxCount !== undefined ? { maxCount: resolvedMaxCount } : {}),
+  };
+
+  return (
+    <antd.Upload {...normalizedUploadProps}>
+      {children ?? <antd.Button disabled={disabled}>{buttonText}</antd.Button>}
+    </antd.Upload>
   );
 }
 

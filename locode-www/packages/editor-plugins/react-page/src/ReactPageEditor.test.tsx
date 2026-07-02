@@ -141,6 +141,8 @@ describe('ReactPageEditor', () => {
     expect(container.querySelector('.stage-viewport')).not.toBeNull();
     expect(container.querySelector('.device-preview-bar')).not.toBeNull();
     expect(container.querySelector('.canvas-zoom-hud')).not.toBeNull();
+    expect(screen.getByText('1920')).toBeTruthy();
+    expect(screen.getByText('1080')).toBeTruthy();
     expect(screen.queryByText('Preview')).toBeNull();
     expect(screen.queryByRole('button', { name: '代码' })).toBeNull();
     expect(screen.queryByRole('button', { name: '分屏' })).toBeNull();

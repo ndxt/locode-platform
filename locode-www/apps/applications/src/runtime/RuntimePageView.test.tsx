@@ -1,10 +1,22 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRuntimeConfirmAdapter } from './RuntimePageView';
 import { RuntimePageView } from './RuntimePageView';
+
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
+
+afterEach(() => {
+  cleanup();
+});
 
 describe('createRuntimeConfirmAdapter', () => {
   it('routes confirm action configs to AntD App modal APIs', async () => {
@@ -106,3 +118,83 @@ describe('RuntimePageView dialogs', () => {
     });
   });
 });
+
+describe('RuntimePageView Agent runtime', () => {
+  it('keeps AgentBubble requests on the raw agent runtime endpoint', async () => {
+    const originalFetch = globalThis.fetch;
+    const agentFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/agent/runtime/sessions')) {
+        return jsonResponse({ sessionId: 'agent-session-1' });
+      }
+      if (url.endsWith('/api/agent/runtime/sessions/agent-session-1/messages/stream')) {
+        return new Response(
+          [
+            'event: message_delta',
+            'data: {"text":"Agent 正常返回"}',
+            '',
+            'event: message_done',
+            'data: {"messageId":"message-1"}',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+        );
+      }
+      throw new Error(`Unexpected agent request: ${url}`);
+    }) as unknown as typeof fetch;
+    const pageFetcher = vi.fn(
+      async () => new Response('Not Found', { status: 404 }),
+    ) as unknown as typeof fetch;
+    const schema: PageSchema = {
+      id: 'agent-runtime-page',
+      name: 'Agent 运行页',
+      body: [
+        {
+          id: 'agent-bubble',
+          component: 'AgentBubble',
+          props: {
+            agentProfileId: 'support-agent',
+            displayMode: 'inline',
+            title: 'AI 助手',
+            allowUpload: false,
+            showConversationList: false,
+          },
+        },
+      ],
+    };
+
+    globalThis.fetch = agentFetch;
+    try {
+      render(
+        <BrowserRouter>
+          <RuntimePageView schema={schema} fetcher={pageFetcher} gatewayExecutor={vi.fn()} />
+        </BrowserRouter>,
+      );
+
+      fireEvent.change(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+        target: { value: '你好' },
+      });
+      fireEvent.keyDown(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+        key: 'Enter',
+        code: 'Enter',
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Agent 正常返回')).toBeInTheDocument();
+      });
+      expect(agentFetch).toHaveBeenCalledWith(
+        '/api/agent/runtime/sessions',
+        expect.objectContaining({ method: 'POST' }),
+      );
+      expect(pageFetcher).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+function jsonResponse(value: unknown): Response {
+  return new Response(JSON.stringify(value), {
+    headers: { 'content-type': 'application/json' },
+  });
+}

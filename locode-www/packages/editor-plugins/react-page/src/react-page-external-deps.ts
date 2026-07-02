@@ -1,12 +1,12 @@
 import * as ts from 'typescript';
 
-type ReactPageExternalDependencyKind = 'esm' | 'script-global';
+type ReactPageExternalDependencyKind = 'esm' | 'script-global' | 'host';
 
 export interface ReactPageExternalDependency {
   specifier: string;
   kind: ReactPageExternalDependencyKind;
   version: string;
-  url: string | ((context: ReactPageExternalLoadContext) => string);
+  url?: string | ((context: ReactPageExternalLoadContext) => string) | undefined;
   globalName?: string | undefined;
   allowStaticImport?: boolean | undefined;
   missingConfigMessage?: string | undefined;
@@ -18,6 +18,7 @@ export interface ReactPageExternalLoadContext {
 
 export interface ReactPageExternalLoadOptions extends ReactPageExternalLoadContext {
   importModule?: ((url: string) => Promise<unknown>) | undefined;
+  hostModules?: ReactPageExternalModuleMap | undefined;
   scriptLoader?:
     | ((
         dependency: ReactPageExternalDependency,
@@ -36,6 +37,30 @@ export type ReactPageExternalModuleMap = Record<string, unknown>;
 
 const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
   {
+    specifier: 'react',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: '@react-three/fiber',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: '@react-three/drei',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'autofit.js',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
     specifier: 'dayjs',
     kind: 'esm',
     version: '1.11.13',
@@ -44,16 +69,44 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
   },
   {
     specifier: 'echarts',
-    kind: 'esm',
-    version: '5.6.0',
-    url: 'https://esm.sh/echarts@5.6.0',
+    kind: 'host',
+    version: 'host',
     allowStaticImport: true,
   },
   {
     specifier: 'three',
-    kind: 'esm',
-    version: '0.183.2',
-    url: 'https://esm.sh/three@0.183.2',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'd3-geo',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'gsap',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'keli-heatmap.js',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'styled-components',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'zustand',
+    kind: 'host',
+    version: 'host',
     allowStaticImport: true,
   },
   {
@@ -159,6 +212,14 @@ export async function loadReactPageExternalDependency(
     throw new Error(`React Page external dependency is not allowed: ${specifier}.`);
   }
 
+  if (dependency.kind === 'host') {
+    const hostValue = options.hostModules?.[specifier];
+    if (hostValue === undefined) {
+      throw new Error(`React Page host dependency is not registered: ${specifier}.`);
+    }
+    return hostValue;
+  }
+
   const url = resolveDependencyUrl(dependency, options);
   const cacheKey = `${dependency.specifier}:${url}`;
   if (options.useCache !== false && externalLoadCache.has(cacheKey)) {
@@ -194,6 +255,9 @@ function resolveDependencyUrl(
   dependency: ReactPageExternalDependency,
   context: ReactPageExternalLoadContext,
 ): string {
+  if (!dependency.url) {
+    throw new Error(`React Page dependency ${dependency.specifier} does not define a URL.`);
+  }
   return typeof dependency.url === 'function' ? dependency.url(context) : dependency.url;
 }
 
