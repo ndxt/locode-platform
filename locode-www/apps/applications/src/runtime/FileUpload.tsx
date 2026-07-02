@@ -70,6 +70,18 @@ function isFileLike(value: unknown): value is File {
   );
 }
 
+function resolveShowUploadListConfig(
+  showUploadList: FileUploadProps['showUploadList'],
+): NonNullable<UploadProps['showUploadList']> {
+  if (showUploadList === false) {
+    return false;
+  }
+  if (showUploadList && typeof showUploadList === 'object') {
+    return { showDownloadIcon: true, ...showUploadList };
+  }
+  return { showDownloadIcon: true };
+}
+
 export function FileUpload({
   value,
   defaultValue,
@@ -90,6 +102,7 @@ export function FileUpload({
   deleteOnRemove = false,
   children,
   onPreview,
+  onDownload,
   onRemove,
   ...uploadProps
 }: FileUploadProps) {
@@ -146,13 +159,17 @@ export function FileUpload({
   const handlePreview = useCallback<NonNullable<UploadProps['onPreview']>>(
     async (file) => {
       await onPreview?.(file);
-      const url = String(
-        file.thumbUrl || file.url || buildFilePreviewUrl(String(file.uid), resolvedApiPrefix),
-      );
+      const fileId = String(file.uid);
       if (listType === 'text') {
+        const url = String(
+          file.thumbUrl || buildFilePreviewUrl(fileId, resolvedApiPrefix),
+        );
         window.open(url, '_blank', 'noopener,noreferrer');
         return;
       }
+      const url = String(
+        file.thumbUrl || file.url || buildFilePreviewUrl(fileId, resolvedApiPrefix),
+      );
       setPreview({
         open: true,
         title: String(file.name ?? ''),
@@ -160,6 +177,16 @@ export function FileUpload({
       });
     },
     [listType, onPreview, resolvedApiPrefix],
+  );
+
+  const handleDownload = useCallback<NonNullable<UploadProps['onDownload']>>(
+    (file) => {
+      onDownload?.(file);
+      const fileId = String(file.uid);
+      const url = String(file.url || buildFileDownloadUrl(fileId, resolvedApiPrefix));
+      window.open(url, '_blank', 'noopener,noreferrer');
+    },
+    [onDownload, resolvedApiPrefix],
   );
 
   const handleRemove = useCallback<NonNullable<UploadProps['onRemove']>>(
@@ -258,15 +285,17 @@ export function FileUpload({
       </button>
     );
   const canAddFile = !resolvedMaxCount || fileList.length < resolvedMaxCount;
+  const resolvedShowUploadList = resolveShowUploadListConfig(showUploadList);
   const uploadControlProps: UploadProps = {
     ...uploadProps,
     disabled,
     fileList,
     listType,
     multiple,
-    showUploadList,
+    showUploadList: resolvedShowUploadList,
     customRequest: handleCustomRequest,
     onPreview: handlePreview,
+    onDownload: handleDownload,
     onRemove: handleRemove,
   };
   if (resolvedMaxCount !== undefined) {
