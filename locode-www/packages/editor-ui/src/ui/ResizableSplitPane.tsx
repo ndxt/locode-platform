@@ -6,6 +6,7 @@ export interface ResizableSplitPaneProps {
   left?: ReactNode;
   right?: ReactNode;
   defaultLeftWidth?: number;
+  defaultRightWidth?: number;
   minLeftWidth?: number;
   minRightWidth?: number;
   className?: string;
@@ -17,37 +18,42 @@ export function ResizableSplitPane({
   left,
   right,
   defaultLeftWidth,
+  defaultRightWidth,
   minLeftWidth = 400,
   minRightWidth = 500,
   className,
   resizerLabel = '调整左右区域宽度',
 }: ResizableSplitPaneProps) {
   const workspaceRef = useRef<HTMLDivElement | null>(null);
-  const [leftWidth, setLeftWidth] = useState(defaultLeftWidth ?? minLeftWidth);
+  const sizedPane = defaultRightWidth !== undefined ? 'right' : 'left';
+  const defaultPaneWidth = sizedPane === 'right' ? defaultRightWidth : defaultLeftWidth;
+  const minPaneWidth = sizedPane === 'right' ? minRightWidth : minLeftWidth;
+  const oppositeMinWidth = sizedPane === 'right' ? minLeftWidth : minRightWidth;
+  const [paneWidth, setPaneWidth] = useState(defaultPaneWidth ?? minPaneWidth);
   const [isResizing, setIsResizing] = useState(false);
   const panes = Children.toArray(children ?? [left, right]);
 
-  const clampLeftWidth = useCallback(
+  const clampPaneWidth = useCallback(
     (width: number) => {
       const workspaceWidth = workspaceRef.current?.getBoundingClientRect().width;
       const maxWidth = workspaceWidth
-        ? Math.max(minLeftWidth, workspaceWidth - minRightWidth - 12)
-        : (defaultLeftWidth ?? minLeftWidth) + 200;
-      return Math.round(Math.min(Math.max(width, minLeftWidth), maxWidth));
+        ? Math.max(minPaneWidth, workspaceWidth - oppositeMinWidth - 12)
+        : (defaultPaneWidth ?? minPaneWidth) + 200;
+      return Math.round(Math.min(Math.max(width, minPaneWidth), maxWidth));
     },
-    [defaultLeftWidth, minLeftWidth, minRightWidth],
+    [defaultPaneWidth, minPaneWidth, oppositeMinWidth],
   );
 
   useLayoutEffect(() => {
-    if (defaultLeftWidth !== undefined) {
+    if (defaultPaneWidth !== undefined) {
       return;
     }
     const workspaceWidth = workspaceRef.current?.getBoundingClientRect().width;
     if (!workspaceWidth) {
       return;
     }
-    setLeftWidth(clampLeftWidth((workspaceWidth - 12) / 2));
-  }, [clampLeftWidth, defaultLeftWidth]);
+    setPaneWidth(clampPaneWidth((workspaceWidth - 12) / 2));
+  }, [clampPaneWidth, defaultPaneWidth]);
 
   useEffect(() => {
     if (!isResizing) {
@@ -59,7 +65,11 @@ export function ResizableSplitPane({
       if (!workspaceRect) {
         return;
       }
-      setLeftWidth(clampLeftWidth(event.clientX - workspaceRect.left));
+      const nextWidth =
+        sizedPane === 'right'
+          ? workspaceRect.right - event.clientX
+          : event.clientX - workspaceRect.left;
+      setPaneWidth(clampPaneWidth(nextWidth));
     };
     const handleMouseUp = () => {
       setIsResizing(false);
@@ -78,7 +88,7 @@ export function ResizableSplitPane({
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [clampLeftWidth, isResizing]);
+  }, [clampPaneWidth, isResizing, sizedPane]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -86,22 +96,24 @@ export function ResizableSplitPane({
         return;
       }
       event.preventDefault();
-      setLeftWidth((previous) =>
-        clampLeftWidth(previous + (event.key === 'ArrowRight' ? 24 : -24)),
+      const delta = event.key === 'ArrowRight' ? 24 : -24;
+      setPaneWidth((previous) =>
+        clampPaneWidth(previous + (sizedPane === 'right' ? -delta : delta)),
       );
     },
-    [clampLeftWidth],
+    [clampPaneWidth, sizedPane],
   );
 
   return (
     <div
       ref={workspaceRef}
       className={`resizable-split-pane ${
-        isResizing ? 'resizable-split-pane--resizing' : ''
-      } ${className ?? ''}`}
+        sizedPane === 'right' ? 'resizable-split-pane--right-sized' : ''
+      } ${isResizing ? 'resizable-split-pane--resizing' : ''} ${className ?? ''}`}
       style={
         {
-          '--resizable-split-left-width': `${leftWidth}px`,
+          '--resizable-split-left-width': `${sizedPane === 'left' ? paneWidth : (defaultLeftWidth ?? minLeftWidth)}px`,
+          '--resizable-split-right-width': `${sizedPane === 'right' ? paneWidth : (defaultRightWidth ?? minRightWidth)}px`,
           '--resizable-split-left-min': `${minLeftWidth}px`,
           '--resizable-split-right-min': `${minRightWidth}px`,
         } as CSSProperties

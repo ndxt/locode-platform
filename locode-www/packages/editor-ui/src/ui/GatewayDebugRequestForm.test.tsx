@@ -332,4 +332,45 @@ describe('GatewayDebugRequestForm', () => {
     expect(request?.schema.properties?.id?.kind).toBe('number');
     expect(request?.schema.properties?.name?.kind).toBe('string');
   });
+
+  it('运行结果区域可以拖动调整宽度', () => {
+    useExecutionStore.setState({
+      debugTarget: createTarget({ fileId: 'api-resize', path: '/resize' }),
+      lastResult: {
+        status: 200,
+        data: { ok: true },
+        logs: [],
+        duration: 12,
+      },
+    });
+
+    render(<ExecutionOutput />);
+
+    const resizer = screen.getByRole('separator', { name: '调整运行结果宽度' });
+    const splitPane = resizer.parentElement as HTMLElement;
+    vi.spyOn(splitPane, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      right: 1000,
+      top: 0,
+      bottom: 320,
+      width: 1000,
+      height: 320,
+      toJSON: () => ({}),
+    });
+
+    expect(splitPane.style.getPropertyValue('--resizable-split-right-width')).toBe('430px');
+
+    fireEvent.mouseDown(resizer, { clientX: 570 });
+    fireEvent.mouseMove(window, { clientX: 500 });
+
+    expect(splitPane.style.getPropertyValue('--resizable-split-right-width')).toBe('500px');
+
+    fireEvent.mouseMove(window, { clientX: 900 });
+
+    expect(splitPane.style.getPropertyValue('--resizable-split-right-width')).toBe('320px');
+
+    fireEvent.mouseUp(window);
+  });
 });
