@@ -4,6 +4,7 @@ import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
 } from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
 
@@ -18,7 +19,8 @@ export function createLocodeArtifactRuntimeTools(
       async *execute(input, context) {
         if (
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
-          definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+          definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME ||
+          definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
         ) {
           const permission = yield* context.services.permissionChannel.request({
             requestId: `locode-${definition.name}-${Date.now()}`,
@@ -28,7 +30,9 @@ export function createLocodeArtifactRuntimeTools(
             message:
               definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
                 ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
-                : '执行 Locode Gateway API 进行运行时验证？',
+                : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+                  ? '执行 Locode Gateway API 进行运行时验证？'
+                  : '写入 Locode API 测试用例到接口草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -40,7 +44,10 @@ export function createLocodeArtifactRuntimeTools(
         }
         try {
           const result = await executeLocodeArtifactTool(service, definition.name, input);
-          if (definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
+          if (
+            definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
+            definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
+          ) {
             await options.refreshWorkspace?.();
           }
           return toolResult(JSON.stringify(result, null, 2), result);

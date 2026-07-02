@@ -44,6 +44,13 @@ import type {
   LocodeArtifactType,
   LocodeArtifactValidationIssue,
   LocodeArtifactValidationResult,
+  LocodeApiTestCaseContent,
+  LocodeApiTestCaseDraft,
+  LocodeApiTestCaseInput,
+  LocodeApiTestCasesSaveInput,
+  LocodeApiTestCasesSaveResult,
+  LocodeApiTestContextInput,
+  LocodeApiTestContextResult,
   LocodeCommitResult,
   LocodeFileOperation,
   LocodeFileOperationCommitResult,
@@ -541,6 +548,116 @@ export class LocodeArtifactService {
         }
       }),
     );
+  }
+
+  async readApiTestContext(input: LocodeApiTestContextInput): Promise<LocodeApiTestContextResult> {
+    const ref = await this.resolveArtifactRef({
+      ...input,
+      fileType: 'api',
+    });
+    if (ref.fileType !== 'api') {
+      throw new Error('API test context only supports api drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const document = backendDraftToGatewayDocument(draft, {
+      id: ref.fileId,
+      name: ref.name,
+    });
+    const api = describeGatewayApi(ref, document);
+    const nodes = getGatewayNodes(document).map((node) => summarizeGatewayNode(node));
+    const returnNode = getGatewayNodes(document).find(isGatewayReturnNode);
+    return {
+      ref,
+      api,
+      requestRoot: inferApiRequestRoot(api.method, api.requestBodyType),
+      nodes,
+      edges: getGatewayEdges(document),
+      requestParams: extractGatewayRequestParams(document),
+      ...(returnNode ? { returnNode: summarizeGatewayNode(returnNode) } : {}),
+      existingTests: normalizeExistingApiTestCases(document.tests, {
+        applicationId: this.applicationId,
+        ref,
+        api,
+      }),
+    };
+  }
+
+  async saveApiTestCases(
+    input: LocodeApiTestCasesSaveInput,
+  ): Promise<LocodeApiTestCasesSaveResult> {
+    const fileId = normalizeString(input.fileId);
+    if (!fileId) throw new Error('fileId is required.');
+    if (!Array.isArray(input.cases) || input.cases.length === 0) {
+      throw new Error('cases must contain at least one test case.');
+    }
+
+    const ref = await this.resolveArtifactRef({ fileId, fileType: 'api' });
+    if (ref.fileType !== 'api') {
+      throw new Error('API test cases can only be saved to api drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const document = backendDraftToGatewayDocument(draft, {
+      id: ref.fileId,
+      name: ref.name,
+    });
+    const api = describeGatewayApi(ref, document);
+    const existing = normalizeExistingApiTestCases(document.tests, {
+      applicationId: this.applicationId,
+      ref,
+      api,
+    });
+    const incoming = input.cases.map((testCase, index) =>
+      normalizeIncomingApiTestCase(testCase, index, {
+        applicationId: this.applicationId,
+        ref,
+        api,
+        requestRoot: inferApiRequestRoot(api.method, api.requestBodyType),
+      }),
+    );
+    const replaceAiGenerated = input.replaceAiGenerated !== false;
+    const retained = replaceAiGenerated
+      ? existing.filter((testCase) => testCase.source !== 'ai')
+      : existing;
+    const replacedCount = existing.length - retained.length;
+    const nextCases = replaceAiGenerated
+      ? [...retained, ...incoming]
+      : upsertApiTestCases(retained, incoming);
+
+    const application = await this.getApplicationInfo();
+    await this.writeArtifact(
+      {
+        input: {
+          fileType: 'api',
+          fileId: ref.fileId,
+          name: ref.name,
+          content: {
+            ...document,
+            tests: nextCases,
+          } as unknown as Record<string, unknown>,
+        },
+        fileId: ref.fileId,
+        name: ref.name,
+        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, 'api'),
+        path: ref.path,
+        operation: 'update',
+      },
+      application,
+    );
+
+    const stats = buildApiTestStats(nextCases);
+    await this.writeTestCenterStats(ref, stats);
+
+    return {
+      fileId: ref.fileId,
+      ...(ref.path ? { path: ref.path } : {}),
+      method: api.method,
+      routePath: api.path,
+      savedCount: incoming.length,
+      replacedCount,
+      total: nextCases.length,
+      stats,
+      cases: nextCases,
+    };
   }
 
   async listDatabaseResources(): Promise<LocodeDatabaseResourceListResult> {
@@ -1091,6 +1208,38 @@ export class LocodeArtifactService {
     });
   }
 
+  private async writeTestCenterStats(
+    ref: LocodeArtifactRef,
+    stats: LocodeApiTestCasesSaveResult['stats'],
+  ): Promise<void> {
+    const fileModuleId = getLocodeFileModuleId(this.applicationId);
+    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
+      (): Record<string, unknown> => ({}),
+    );
+    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
+    const previousStats = parseOptionalJsonObject(
+      parseOptionalJsonObject(locodeIde.testCenterStats)?.statsByTargetId,
+    );
+    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
+      method: 'PUT',
+      body: {
+        ...tableDesign,
+        locodeIde: {
+          ...locodeIde,
+          testCenterStats: {
+            ...(parseOptionalJsonObject(locodeIde.testCenterStats) ?? {}),
+            version: 1,
+            updatedAt: new Date().toISOString(),
+            statsByTargetId: {
+              ...previousStats,
+              [ref.fileId]: stats,
+            },
+          },
+        },
+      },
+    });
+  }
+
   private async writeMcpHeartbeat(input: {
     source?: string;
     lastToolName?: string;
@@ -1222,6 +1371,445 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
     mcpStatusUrl: normalizeString(env.LOCODE_MCP_STATUS_URL),
     mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE),
   });
+}
+
+type ApiDescriptor = LocodeApiTestContextResult['api'];
+type ApiHttpMethod = NonNullable<LocodeApiTestCaseContent['method']>;
+type ApiRequestRoot = LocodeApiTestContextResult['requestRoot'];
+type GatewayNodeRecord = Record<string, unknown>;
+
+const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const API_ASSERTION_OPERATORS = new Set([
+  'equals',
+  'notEquals',
+  'contains',
+  'exists',
+  'notExists',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'matches',
+  'typeOf',
+]);
+
+function describeGatewayApi(
+  ref: LocodeArtifactRef,
+  document: LocodeGatewayDocument,
+): ApiDescriptor {
+  const startNode = getGatewayNodes(document).find((node) => getGatewayNodeKind(node) === 'start');
+  const startConfig = getGatewayNodeConfig(startNode);
+  const meta = isRecord(document.meta) ? document.meta : {};
+  const taskType = firstString(meta, ['taskType']) ?? firstString(ref.raw, ['taskType']);
+  const requestBodyType =
+    firstString(meta, ['requestBodyType']) ?? firstString(ref.raw, ['requestBodyType']);
+  const configuredMethod = firstString(startConfig, ['httpMethod', 'method']);
+  const method = normalizeHttpMethod(configuredMethod) ?? methodFromTaskType(taskType);
+  const routePath =
+    firstString(startConfig, ['path', 'routeUrl', 'url']) ??
+    firstString(meta, ['routeUrl']) ??
+    ref.routeUrl ??
+    getGatewayRouteUrl(document);
+  return {
+    fileId: ref.fileId,
+    name: ref.name,
+    method,
+    path: normalizeRoutePath(routePath),
+    ...(taskType ? { taskType } : {}),
+    ...(requestBodyType ? { requestBodyType } : {}),
+  };
+}
+
+function methodFromTaskType(taskType: string | undefined): ApiHttpMethod {
+  const normalized = normalizeString(taskType)?.toUpperCase();
+  if (normalized === 'P') return 'POST';
+  if (normalized === 'U') return 'PUT';
+  if (normalized === 'D') return 'DELETE';
+  return 'GET';
+}
+
+function normalizeHttpMethod(value: unknown): ApiHttpMethod | undefined {
+  const normalized = normalizeString(value)?.toUpperCase();
+  return normalized && API_METHODS.has(normalized) ? (normalized as ApiHttpMethod) : undefined;
+}
+
+function normalizeRoutePath(value: string): string {
+  const trimmed = normalizeString(value) ?? '/';
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
+function inferApiRequestRoot(method: string, requestBodyType: string | undefined): ApiRequestRoot {
+  if (method.toUpperCase() === 'GET') return 'query';
+  if (normalizeString(requestBodyType)?.toLowerCase() === 'query') return 'query';
+  return 'body';
+}
+
+function getGatewayNodes(document: LocodeGatewayDocument): GatewayNodeRecord[] {
+  return Array.isArray(document.nodes) ? document.nodes.filter(isRecord) : [];
+}
+
+function getGatewayEdges(document: LocodeGatewayDocument): Array<Record<string, unknown>> {
+  return Array.isArray(document.edges)
+    ? document.edges.filter(isRecord).map((edge) => ({ ...edge }))
+    : [];
+}
+
+function getGatewayNodeKind(node: GatewayNodeRecord | undefined): string {
+  return firstString(node, ['kind', 'type']) ?? 'script';
+}
+
+function getGatewayNodeConfig(node: GatewayNodeRecord | undefined): Record<string, unknown> {
+  if (!node) return {};
+  if (isRecord(node.config)) return node.config;
+  if (isRecord(node.callParams)) return node.callParams;
+  if (isRecord(node.properties)) return node.properties;
+  return {};
+}
+
+function summarizeGatewayNode(
+  node: GatewayNodeRecord,
+): LocodeApiTestContextResult['nodes'][number] {
+  const config = getGatewayNodeConfig(node);
+  return {
+    id: firstString(node, ['id']) ?? '',
+    kind: getGatewayNodeKind(node),
+    ...(firstString(node, ['label', 'name'])
+      ? { label: firstString(node, ['label', 'name']) }
+      : {}),
+    config,
+    inputKeys: extractConfigKeys(config, ['params', 'query', 'body', 'where', 'input', 'filters']),
+    outputKeys: extractConfigKeys(config, ['fields', 'columns', 'output', 'returnData', 'data']),
+  };
+}
+
+function isGatewayReturnNode(node: GatewayNodeRecord): boolean {
+  const kind = getGatewayNodeKind(node);
+  return kind === 'end' || kind === 'results';
+}
+
+function extractGatewayRequestParams(document: LocodeGatewayDocument): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  if (isRecord(document.params)) {
+    Object.assign(result, document.params);
+  }
+  const startNode = getGatewayNodes(document).find((node) => getGatewayNodeKind(node) === 'start');
+  const config = getGatewayNodeConfig(startNode);
+  for (const key of ['params', 'query', 'body', 'requestParams', 'fields']) {
+    const value = config[key];
+    if (isRecord(value)) Object.assign(result, value);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (!isRecord(item)) continue;
+        const name = firstString(item, ['name', 'field', 'paramName', 'key']);
+        if (name) result[name] = item;
+      }
+    }
+  }
+  return result;
+}
+
+function extractConfigKeys(config: Record<string, unknown>, candidateKeys: string[]): string[] {
+  const keys = new Set<string>();
+  for (const key of candidateKeys) {
+    collectFieldKeys(config[key], keys);
+  }
+  return Array.from(keys).sort();
+}
+
+function collectFieldKeys(value: unknown, keys: Set<string>): void {
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectFieldKeys(item, keys));
+    return;
+  }
+  if (!isRecord(value)) return;
+  const fieldName = firstString(value, [
+    'name',
+    'field',
+    'fieldName',
+    'paramName',
+    'column',
+    'columnName',
+    'propertyName',
+    'key',
+  ]);
+  if (fieldName) keys.add(fieldName);
+  for (const [key, child] of Object.entries(value)) {
+    if (!fieldName && !isRecord(child) && !Array.isArray(child)) keys.add(key);
+    if (isRecord(child) || Array.isArray(child)) collectFieldKeys(child, keys);
+  }
+}
+
+function normalizeExistingApiTestCases(
+  value: unknown,
+  context: {
+    applicationId: string;
+    ref: LocodeArtifactRef;
+    api: ApiDescriptor;
+  },
+): LocodeApiTestCaseDraft[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((record, index) => {
+    const createdAt = firstString(record, ['createdAt']) ?? new Date().toISOString();
+    const updatedAt = firstString(record, ['updatedAt']) ?? createdAt;
+    const source = normalizeTestCaseSource(record.source);
+    const content = normalizeExistingApiContent(record.content ?? record.contentJson, context.api);
+    return {
+      caseId:
+        firstString(record, ['caseId']) ?? createApiTestCaseId(context.ref, `case-${index + 1}`),
+      applicationId: firstString(record, ['applicationId']) ?? context.applicationId,
+      targetFileId: firstString(record, ['targetFileId']) ?? context.ref.fileId,
+      targetFileType: 'api',
+      ...((firstString(record, ['targetPath']) ?? context.ref.path)
+        ? { targetPath: firstString(record, ['targetPath']) ?? context.ref.path }
+        : {}),
+      name: firstString(record, ['name']) ?? `用例 ${index + 1}`,
+      enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
+      source,
+      tags: normalizeTagList(record.tags ?? record.tagsJson),
+      content,
+      ...(record.lastRun !== undefined ? { lastRun: parseJsonValue(record.lastRun) } : {}),
+      ...(firstString(record, ['createdBy'])
+        ? { createdBy: firstString(record, ['createdBy']) }
+        : {}),
+      ...(firstString(record, ['updatedBy'])
+        ? { updatedBy: firstString(record, ['updatedBy']) }
+        : {}),
+      createdAt,
+      updatedAt,
+    };
+  });
+}
+
+function normalizeExistingApiContent(value: unknown, api: ApiDescriptor): LocodeApiTestCaseContent {
+  const parsed = parseJsonValue(value);
+  const record = isRecord(parsed) ? parsed : {};
+  const method = normalizeHttpMethod(record.method) ?? api.method;
+  const path = typeof record.path === 'string' ? normalizeRoutePath(record.path) : api.path;
+  return {
+    ...record,
+    kind: 'api',
+    executionMode:
+      record.executionMode === 'sandbox' || record.executionMode === 'remoteDebug'
+        ? record.executionMode
+        : 'remoteDebug',
+    method,
+    path,
+    assertions: normalizeAssertions(record.assertions),
+  } as LocodeApiTestCaseContent;
+}
+
+function normalizeIncomingApiTestCase(
+  input: LocodeApiTestCaseInput,
+  index: number,
+  context: {
+    applicationId: string;
+    ref: LocodeArtifactRef;
+    api: ApiDescriptor;
+    requestRoot: ApiRequestRoot;
+  },
+): LocodeApiTestCaseDraft {
+  const name = normalizeString(input.name);
+  if (!name) throw new Error(`测试用例 ${index + 1} 缺少 name。`);
+  if (!isRecord(input.content) || input.content.kind !== 'api') {
+    throw new Error(`测试用例 ${name} 的 content.kind 必须是 api。`);
+  }
+  const content = normalizeIncomingApiContent(
+    input.content,
+    context.api,
+    context.requestRoot,
+    name,
+  );
+  const timestamp = new Date().toISOString();
+  const tags = uniqueStrings([...(input.tags ?? []), 'ai', 'node-derived']);
+  return {
+    caseId: normalizeString(input.caseId) ?? createApiTestCaseId(context.ref, name, index),
+    applicationId: context.applicationId,
+    targetFileId: context.ref.fileId,
+    targetFileType: 'api',
+    ...(context.ref.path ? { targetPath: context.ref.path } : {}),
+    name,
+    enabled: typeof input.enabled === 'boolean' ? input.enabled : true,
+    source: 'ai',
+    tags,
+    content,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+function normalizeIncomingApiContent(
+  input: LocodeApiTestCaseContent,
+  api: ApiDescriptor,
+  requestRoot: ApiRequestRoot,
+  caseName: string,
+): LocodeApiTestCaseContent {
+  const apiMethod = normalizeHttpMethod(api.method) ?? 'GET';
+  const method = normalizeHttpMethod(input.method) ?? apiMethod;
+  if (method !== apiMethod) {
+    throw new Error(`测试用例 ${caseName} 的 method=${method} 与接口 ${api.method} 不一致。`);
+  }
+  const path = typeof input.path === 'string' ? normalizeRoutePath(input.path) : api.path;
+  if (path !== api.path) {
+    throw new Error(`测试用例 ${caseName} 的 path=${path} 与接口 ${api.path} 不一致。`);
+  }
+  if (method === 'GET' && input.body !== undefined) {
+    throw new Error(`测试用例 ${caseName} 是 GET 接口，参数应放在 query，不能放 body。`);
+  }
+  if (requestRoot === 'body' && method !== 'GET' && input.body === undefined && input.query) {
+    throw new Error(`测试用例 ${caseName} 是 ${method} 接口，主体参数应放在 body。`);
+  }
+  const assertions = ensureRequiredAssertions(
+    normalizeAssertions(input.assertions),
+    api,
+    input.expected,
+  );
+  return {
+    ...input,
+    kind: 'api',
+    executionMode:
+      input.executionMode === 'sandbox' || input.executionMode === 'remoteDebug'
+        ? input.executionMode
+        : 'remoteDebug',
+    method,
+    path,
+    expected: {
+      status: input.expected?.status ?? 200,
+      ...(input.expected?.response !== undefined ? { response: input.expected.response } : {}),
+      ...(input.expected?.template ? { template: input.expected.template } : {}),
+    },
+    assertions,
+  };
+}
+
+function normalizeAssertions(value: unknown): NonNullable<LocodeApiTestCaseContent['assertions']> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).flatMap((assertion) => {
+    const target = firstString(assertion, ['target']);
+    const operator = firstString(assertion, ['operator']);
+    if (!target || !operator || !API_ASSERTION_OPERATORS.has(operator)) return [];
+    return [
+      {
+        ...(firstString(assertion, ['id']) ? { id: firstString(assertion, ['id']) } : {}),
+        ...(firstString(assertion, ['name']) ? { name: firstString(assertion, ['name']) } : {}),
+        target,
+        operator: operator as NonNullable<
+          LocodeApiTestCaseContent['assertions']
+        >[number]['operator'],
+        ...(Object.prototype.hasOwnProperty.call(assertion, 'expected')
+          ? { expected: assertion.expected }
+          : {}),
+      },
+    ];
+  });
+}
+
+function ensureRequiredAssertions(
+  assertions: NonNullable<LocodeApiTestCaseContent['assertions']>,
+  api: ApiDescriptor,
+  expected: LocodeApiTestCaseContent['expected'],
+): NonNullable<LocodeApiTestCaseContent['assertions']> {
+  const next = [...assertions];
+  if (!next.some((assertion) => assertion.target === 'status')) {
+    next.unshift({
+      target: 'status',
+      operator: 'equals',
+      expected: expected?.status ?? 200,
+    });
+  }
+  if (!next.some((assertion) => assertion.target === '$.code')) {
+    next.push({ target: '$.code', operator: 'exists' });
+  }
+  if (isLikelyListApi(api) && !hasListShapeAssertions(next)) {
+    if (!next.some((assertion) => assertion.target === '$.data.list')) {
+      next.push({ target: '$.data.list', operator: 'typeOf', expected: 'array' });
+    }
+    if (!next.some((assertion) => assertion.target === '$.data.total')) {
+      next.push({ target: '$.data.total', operator: 'typeOf', expected: 'number' });
+    }
+  }
+  return next;
+}
+
+function hasListShapeAssertions(
+  assertions: NonNullable<LocodeApiTestCaseContent['assertions']>,
+): boolean {
+  return assertions.some((assertion) =>
+    /(\.list|\[\]|objList|records|pageDesc|totalRows|\btotal\b)/.test(assertion.target),
+  );
+}
+
+function isLikelyListApi(api: ApiDescriptor): boolean {
+  return /(^|\/)(list|query|search)(\/|$)/i.test(api.path) || /查询|列表/.test(api.name);
+}
+
+function upsertApiTestCases(
+  existing: LocodeApiTestCaseDraft[],
+  incoming: LocodeApiTestCaseDraft[],
+): LocodeApiTestCaseDraft[] {
+  const next = [...existing];
+  for (const testCase of incoming) {
+    const index = next.findIndex((item) => item.caseId === testCase.caseId);
+    if (index >= 0) next[index] = testCase;
+    else next.push(testCase);
+  }
+  return next;
+}
+
+function buildApiTestStats(cases: LocodeApiTestCaseDraft[]): LocodeApiTestCasesSaveResult['stats'] {
+  const stats: LocodeApiTestCasesSaveResult['stats'] = {
+    targetFileType: 'api',
+    total: 0,
+    enabled: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    notRun: 0,
+  };
+  for (const testCase of cases) {
+    stats.total += 1;
+    if (testCase.enabled) stats.enabled += 1;
+    const status = isRecord(testCase.lastRun)
+      ? firstString(testCase.lastRun, ['status'])
+      : undefined;
+    if (status === 'passed') stats.passed += 1;
+    else if (status === 'failed') stats.failed += 1;
+    else if (status === 'skipped') stats.skipped += 1;
+    else stats.notRun += 1;
+  }
+  return stats;
+}
+
+function normalizeTestCaseSource(value: unknown): LocodeApiTestCaseDraft['source'] {
+  return value === 'manual' || value === 'preset' || value === 'ai' ? value : 'manual';
+}
+
+function normalizeTagList(value: unknown): string[] {
+  const parsed = parseJsonValue(value);
+  return Array.isArray(parsed)
+    ? uniqueStrings(parsed.filter((item): item is string => typeof item === 'string'))
+    : [];
+}
+
+function uniqueStrings(values: string[]): string[] {
+  return Array.from(new Set(values.map((value) => value.trim()).filter((value) => Boolean(value))));
+}
+
+function parseJsonValue(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+function createApiTestCaseId(ref: LocodeArtifactRef, name: string, index = 0): string {
+  const slug =
+    normalizeString(name)
+      ?.toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `case-${index + 1}`;
+  return `ai-${ref.fileId}-${slug}`;
 }
 
 function normalizePositiveLimit(value: unknown, fallback: number): number {

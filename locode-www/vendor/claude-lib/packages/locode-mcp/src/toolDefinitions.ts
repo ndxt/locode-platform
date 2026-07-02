@@ -8,6 +8,9 @@ export const LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__delete_tab
 export const LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME = 'mcp__locode_db__seed_mock_data';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
+export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
+  'mcp__locode_test__read_api_test_context';
+export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
@@ -174,6 +177,49 @@ export const LOCODE_ARTIFACT_TOOLS = [
         fileType: { enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
         limit: { type: 'number' },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+    description:
+      'Read one Locode Gateway API draft for node-derived test-case generation, including method/path, request root, node summaries, return node, and existing embedded tests.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+    description:
+      'Save AI-generated API test cases into schemaProps.gatewayEditorDocument.tests for a Gateway API draft. By default replaces older source:ai cases and preserves manual/preset cases.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        replaceAiGenerated: { type: 'boolean' },
+        cases: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              caseId: { type: 'string' },
+              name: { type: 'string' },
+              enabled: { type: 'boolean' },
+              tags: { type: 'array', items: { type: 'string' } },
+              content: { type: 'object', additionalProperties: true },
+            },
+            required: ['name', 'content'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['fileId', 'cases'],
       additionalProperties: false,
     },
   },
