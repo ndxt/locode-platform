@@ -10,6 +10,15 @@ export interface RuntimeAgentKnowledgeDocument {
   type?: string;
 }
 
+export interface RuntimeAgentKnowledgeBase {
+  id: string;
+  applicationId?: string;
+  name: string;
+  documents: RuntimeAgentKnowledgeDocument[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface RuntimeAgentProfile {
   id: string;
   applicationId?: string;
@@ -35,6 +44,8 @@ export interface RuntimeAgentSession {
   applicationId?: string;
   modelProvider?: string;
   model?: string;
+  knowledgeBaseId?: string;
+  knowledgeFileIds?: string[];
   userId: string;
   title: string;
   createdAt: string;
@@ -85,10 +96,12 @@ export interface RuntimeAgentRouterOptions {
   ) => Promise<{ text: string; extracted: boolean; error?: string }>;
   streamModel: RuntimeAgentModelStreamer;
   modelOptions?: ModelOptionsResponse;
+  knowledgeBases?: RuntimeAgentKnowledgeBase[];
 }
 
 interface RuntimeAgentStore {
   profiles: Map<string, RuntimeAgentProfile>;
+  knowledgeBases: Map<string, RuntimeAgentKnowledgeBase>;
   sessions: Map<string, RuntimeAgentSession>;
   messages: Map<string, RuntimeAgentMessage[]>;
 }
@@ -111,9 +124,88 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         profile,
       ]),
     ),
+    knowledgeBases: new Map(
+      normalizeKnowledgeBases(options.knowledgeBases).map((knowledgeBase) => [
+        knowledgeBase.id,
+        knowledgeBase,
+      ]),
+    ),
     sessions: new Map(),
     messages: new Map(),
   };
+
+  router.get('/knowledge/bases/options', (context) => {
+    const applicationId = context.req.query('applicationId')?.trim();
+    const options = Array.from(store.knowledgeBases.values())
+      .filter((knowledgeBase) => isKnowledgeBaseVisibleForApplication(knowledgeBase, applicationId))
+      .map((knowledgeBase) => ({
+        value: knowledgeBase.id,
+        label: knowledgeBase.name,
+        ...(knowledgeBase.applicationId ? { groupLabel: knowledgeBase.applicationId } : {}),
+      }))
+      .sort((left, right) =>
+        `${left.groupLabel ?? ''}/${left.label}`.localeCompare(
+          `${right.groupLabel ?? ''}/${right.label}`,
+        ),
+      );
+    return context.json({ options });
+  });
+
+  router.post('/knowledge/bases', async (context) => {
+    const body = await readJsonBody<{
+      id?: string;
+      knowledgeBaseId?: string;
+      applicationId?: string;
+      name?: string;
+      documents?: RuntimeAgentKnowledgeDocument[];
+    }>(context);
+    const id = body.knowledgeBaseId?.trim() || body.id?.trim();
+    if (!id) {
+      return context.json({ error: 'knowledgeBaseId is required' }, 400);
+    }
+    const name = body.name?.trim() || id;
+    const timestamp = now();
+    const previous = store.knowledgeBases.get(id);
+    const knowledgeBase: RuntimeAgentKnowledgeBase = {
+      id,
+      ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
+      name,
+      documents: normalizeKnowledgeDocuments(body.documents ?? previous?.documents ?? []),
+      createdAt: previous?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+    };
+    store.knowledgeBases.set(id, knowledgeBase);
+    return context.json(toPublicKnowledgeBase(knowledgeBase));
+  });
+
+  router.get('/knowledge/bases/:knowledgeBaseId/status', (context) => {
+    const knowledgeBase = store.knowledgeBases.get(context.req.param('knowledgeBaseId'));
+    if (!knowledgeBase) {
+      return context.json({ error: 'Knowledge base not found.' }, 404);
+    }
+    return context.json(toPublicKnowledgeBase(knowledgeBase));
+  });
+
+  router.post('/knowledge/bases/:knowledgeBaseId/files', async (context) => {
+    const knowledgeBase = store.knowledgeBases.get(context.req.param('knowledgeBaseId'));
+    if (!knowledgeBase) {
+      return context.json({ error: 'Knowledge base not found.' }, 404);
+    }
+    const documentResult = await readKnowledgeDocument(context, options.extractAttachmentText);
+    if ('error' in documentResult) {
+      return context.json({ error: documentResult.error }, documentResult.status);
+    }
+    knowledgeBase.documents = upsertKnowledgeDocument(
+      knowledgeBase.documents,
+      documentResult.document,
+    );
+    knowledgeBase.updatedAt = now();
+    return context.json({
+      knowledgeBaseId: knowledgeBase.id,
+      document: toPublicKnowledgeDocument(documentResult.document),
+      documentCount: knowledgeBase.documents.length,
+    });
+  });
 
   router.get('/profiles/:profileId/public', (context) => {
     const profile = findProfileForRequest(store, context);
@@ -141,6 +233,8 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       applicationId?: string;
       modelProvider?: string;
       model?: string;
+      knowledgeBaseId?: string;
+      knowledgeFileIds?: string[];
     }>(context);
     const profileId = body.profileId?.trim() || DEFAULT_PROFILE_ID;
     const profile = getProfile(store, profileId, body.applicationId);
@@ -151,6 +245,10 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if ('error' in modelSelection) {
       return context.json({ error: modelSelection.error }, 400);
     }
+    const knowledgeSelection = resolveRuntimeKnowledgeSelection(body, store);
+    if ('error' in knowledgeSelection) {
+      return context.json({ error: knowledgeSelection.error }, 400);
+    }
 
     const timestamp = now();
     const session: RuntimeAgentSession = {
@@ -158,6 +256,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       profileId: profile.id,
       ...(body.applicationId ? { applicationId: body.applicationId } : {}),
       ...modelSelection.selection,
+      ...knowledgeSelection.selection,
       userId: readRuntimeUserId(context),
       title: profile.name,
       createdAt: timestamp,
@@ -234,7 +333,11 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     const encoder = new TextEncoder();
     const messages = store.messages.get(session.id) ?? [];
     const selectedAttachments = selectAttachments(session, body.attachmentIds);
-    const runtimeProfile = applySessionModelSelection(profile, session);
+    const runtimeProfile = applySessionKnowledgeSelection(
+      applySessionModelSelection(profile, session),
+      session,
+      store,
+    );
     const sources = searchKnowledge(runtimeProfile, message);
     const prompt = buildRuntimeAgentPrompt({
       profile: runtimeProfile,
@@ -361,6 +464,47 @@ function normalizeProfiles(
     : [defaultRuntimeAgentProfile(modelOptions)];
 }
 
+function normalizeKnowledgeBases(
+  knowledgeBases: RuntimeAgentKnowledgeBase[] | undefined,
+): RuntimeAgentKnowledgeBase[] {
+  return (knowledgeBases ?? [])
+    .map((knowledgeBase) => {
+      const id = knowledgeBase.id?.trim();
+      if (!id) return undefined;
+      return {
+        id,
+        ...(knowledgeBase.applicationId?.trim()
+          ? { applicationId: knowledgeBase.applicationId.trim() }
+          : {}),
+        name: knowledgeBase.name?.trim() || id,
+        documents: normalizeKnowledgeDocuments(knowledgeBase.documents),
+        ...(knowledgeBase.createdAt ? { createdAt: knowledgeBase.createdAt } : {}),
+        ...(knowledgeBase.updatedAt ? { updatedAt: knowledgeBase.updatedAt } : {}),
+      };
+    })
+    .filter((knowledgeBase): knowledgeBase is RuntimeAgentKnowledgeBase => Boolean(knowledgeBase));
+}
+
+function normalizeKnowledgeDocuments(
+  documents: RuntimeAgentKnowledgeDocument[] | undefined,
+): RuntimeAgentKnowledgeDocument[] {
+  const out: RuntimeAgentKnowledgeDocument[] = [];
+  const seen = new Set<string>();
+  for (const document of documents ?? []) {
+    const id = document.id?.trim();
+    const content = document.content?.trim();
+    if (!id || !content || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      title: document.title?.trim() || id,
+      content,
+      ...(document.type?.trim() ? { type: document.type.trim() } : {}),
+    });
+  }
+  return out;
+}
+
 function defaultRuntimeAgentProfile(
   modelOptions: ModelOptionsResponse | undefined,
 ): RuntimeAgentProfile {
@@ -450,6 +594,86 @@ async function readJsonBody<T extends Record<string, unknown>>(context: Context)
   }
 }
 
+async function readKnowledgeDocument(
+  context: Context,
+  extractAttachmentText: RuntimeAgentRouterOptions['extractAttachmentText'],
+): Promise<
+  { document: RuntimeAgentKnowledgeDocument } | { error: string; status: 400 | 413 | 500 }
+> {
+  const contentType = context.req.header('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    const body = await readJsonBody<{
+      id?: string;
+      fileId?: string;
+      title?: string;
+      name?: string;
+      content?: string;
+      text?: string;
+      type?: string;
+      mimeType?: string;
+    }>(context);
+    const id = body.fileId?.trim() || body.id?.trim();
+    if (!id) {
+      return { error: 'fileId is required', status: 400 };
+    }
+    const content = body.content?.trim() || body.text?.trim();
+    if (!content) {
+      return { error: 'content is required when registering a knowledge document', status: 400 };
+    }
+    return {
+      document: {
+        id,
+        title: body.title?.trim() || body.name?.trim() || id,
+        content,
+        ...(body.type?.trim()
+          ? { type: body.type.trim() }
+          : body.mimeType?.trim()
+            ? { type: body.mimeType.trim() }
+            : {}),
+      },
+    };
+  }
+
+  const fileId = context.req.query('fileId')?.trim() || context.req.query('id')?.trim();
+  const name = context.req.query('name')?.trim() || context.req.query('title')?.trim() || fileId;
+  if (!fileId) {
+    return { error: 'fileId is required', status: 400 };
+  }
+  if (!extractAttachmentText) {
+    return { error: 'No knowledge document extractor is configured.', status: 500 };
+  }
+  const mimeType = context.req.query('mimeType') || context.req.header('content-type') || undefined;
+  const bytes = Buffer.from(await context.req.arrayBuffer());
+  const extracted = await extractAttachmentText(bytes, name ?? fileId, mimeType);
+  if (!extracted.extracted || !extracted.text.trim()) {
+    return {
+      error: extracted.error || 'Knowledge document text extraction failed.',
+      status: 400,
+    };
+  }
+  return {
+    document: {
+      id: fileId,
+      title: name ?? fileId,
+      content: extracted.text.trim(),
+      ...(mimeType ? { type: mimeType } : {}),
+    },
+  };
+}
+
+function upsertKnowledgeDocument(
+  documents: RuntimeAgentKnowledgeDocument[],
+  document: RuntimeAgentKnowledgeDocument,
+): RuntimeAgentKnowledgeDocument[] {
+  const normalized = normalizeKnowledgeDocuments([document])[0];
+  if (!normalized) {
+    return documents;
+  }
+  const next = documents.filter((item) => item.id !== normalized.id);
+  next.push(normalized);
+  return next;
+}
+
 function toPublicProfile(profile: RuntimeAgentProfile) {
   return {
     id: profile.id,
@@ -462,12 +686,34 @@ function toPublicProfile(profile: RuntimeAgentProfile) {
   };
 }
 
+function toPublicKnowledgeBase(knowledgeBase: RuntimeAgentKnowledgeBase) {
+  return {
+    id: knowledgeBase.id,
+    name: knowledgeBase.name,
+    ...(knowledgeBase.applicationId ? { applicationId: knowledgeBase.applicationId } : {}),
+    documentCount: knowledgeBase.documents.length,
+    ...(knowledgeBase.createdAt ? { createdAt: knowledgeBase.createdAt } : {}),
+    ...(knowledgeBase.updatedAt ? { updatedAt: knowledgeBase.updatedAt } : {}),
+  };
+}
+
+function toPublicKnowledgeDocument(document: RuntimeAgentKnowledgeDocument) {
+  return {
+    id: document.id,
+    title: document.title,
+    ...(document.type ? { type: document.type } : {}),
+    contentLength: document.content.length,
+  };
+}
+
 function toPublicSession(session: RuntimeAgentSession) {
   return {
     sessionId: session.id,
     profileId: session.profileId,
     ...(session.modelProvider ? { modelProvider: session.modelProvider } : {}),
     ...(session.model ? { model: session.model } : {}),
+    ...(session.knowledgeBaseId ? { knowledgeBaseId: session.knowledgeBaseId } : {}),
+    ...(session.knowledgeFileIds?.length ? { knowledgeFileIds: session.knowledgeFileIds } : {}),
     title: session.title,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
@@ -500,6 +746,73 @@ function resolveRuntimeModelSelection(
   return { selection: { modelProvider, model } };
 }
 
+function resolveRuntimeKnowledgeSelection(
+  input: {
+    applicationId?: string | undefined;
+    knowledgeBaseId?: string | undefined;
+    knowledgeFileIds?: string[] | undefined;
+  },
+  store: RuntimeAgentStore,
+):
+  | { selection: Pick<RuntimeAgentSession, 'knowledgeBaseId' | 'knowledgeFileIds'> }
+  | { error: string } {
+  const knowledgeBaseId = input.knowledgeBaseId?.trim();
+  const knowledgeFileIds = normalizeKnowledgeFileIds(input.knowledgeFileIds);
+  if (!knowledgeBaseId && knowledgeFileIds.length === 0) {
+    return { selection: {} };
+  }
+
+  if (knowledgeBaseId) {
+    const knowledgeBase = store.knowledgeBases.get(knowledgeBaseId);
+    if (
+      !knowledgeBase ||
+      !isKnowledgeBaseVisibleForApplication(knowledgeBase, input.applicationId)
+    ) {
+      return { error: `Knowledge base "${knowledgeBaseId}" is not available.` };
+    }
+    const missingFileIds = knowledgeFileIds.filter(
+      (fileId) => !knowledgeBase.documents.some((document) => document.id === fileId),
+    );
+    if (missingFileIds.length > 0) {
+      return {
+        error: `Knowledge files are not available in knowledge base "${knowledgeBaseId}": ${missingFileIds.join(
+          ', ',
+        )}.`,
+      };
+    }
+    return {
+      selection: {
+        knowledgeBaseId,
+        ...(knowledgeFileIds.length > 0 ? { knowledgeFileIds } : {}),
+      },
+    };
+  }
+
+  const availableDocuments = collectVisibleKnowledgeBaseDocuments(store, input.applicationId);
+  const missingFileIds = knowledgeFileIds.filter(
+    (fileId) => !availableDocuments.some((document) => document.id === fileId),
+  );
+  if (missingFileIds.length > 0) {
+    return {
+      error: `Knowledge files are not available: ${missingFileIds.join(', ')}.`,
+    };
+  }
+  return {
+    selection: {
+      knowledgeFileIds,
+    },
+  };
+}
+
+function normalizeKnowledgeFileIds(value: string[] | undefined): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return Array.from(
+    new Set(value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)),
+  );
+}
+
 function applySessionModelSelection(
   profile: RuntimeAgentProfile,
   session: RuntimeAgentSession,
@@ -512,6 +825,78 @@ function applySessionModelSelection(
     ...(session.modelProvider ? { modelProvider: session.modelProvider } : {}),
     ...(session.model ? { model: session.model } : {}),
   };
+}
+
+function applySessionKnowledgeSelection(
+  profile: RuntimeAgentProfile,
+  session: RuntimeAgentSession,
+  store: RuntimeAgentStore,
+): RuntimeAgentProfile {
+  const sessionDocuments = collectSessionKnowledgeDocuments(session, store);
+  if (sessionDocuments.length === 0) {
+    return profile;
+  }
+  return {
+    ...profile,
+    knowledgeBaseRefs: uniqueKnowledgeDocuments([
+      ...profile.knowledgeBaseRefs,
+      ...sessionDocuments,
+    ]),
+  };
+}
+
+function collectSessionKnowledgeDocuments(
+  session: RuntimeAgentSession,
+  store: RuntimeAgentStore,
+): RuntimeAgentKnowledgeDocument[] {
+  const selectedFileIds = new Set(session.knowledgeFileIds ?? []);
+  if (session.knowledgeBaseId) {
+    const knowledgeBase = store.knowledgeBases.get(session.knowledgeBaseId);
+    if (!knowledgeBase) {
+      return [];
+    }
+    return selectedFileIds.size > 0
+      ? knowledgeBase.documents.filter((document) => selectedFileIds.has(document.id))
+      : knowledgeBase.documents;
+  }
+
+  if (selectedFileIds.size === 0) {
+    return [];
+  }
+  return collectVisibleKnowledgeBaseDocuments(store, session.applicationId).filter((document) =>
+    selectedFileIds.has(document.id),
+  );
+}
+
+function collectVisibleKnowledgeBaseDocuments(
+  store: RuntimeAgentStore,
+  applicationId: string | undefined,
+): RuntimeAgentKnowledgeDocument[] {
+  return uniqueKnowledgeDocuments(
+    Array.from(store.knowledgeBases.values())
+      .filter((knowledgeBase) => isKnowledgeBaseVisibleForApplication(knowledgeBase, applicationId))
+      .flatMap((knowledgeBase) => knowledgeBase.documents),
+  );
+}
+
+function uniqueKnowledgeDocuments(
+  documents: RuntimeAgentKnowledgeDocument[],
+): RuntimeAgentKnowledgeDocument[] {
+  const out: RuntimeAgentKnowledgeDocument[] = [];
+  const seen = new Set<string>();
+  for (const document of documents) {
+    if (seen.has(document.id)) continue;
+    seen.add(document.id);
+    out.push(document);
+  }
+  return out;
+}
+
+function isKnowledgeBaseVisibleForApplication(
+  knowledgeBase: RuntimeAgentKnowledgeBase,
+  applicationId: string | undefined,
+): boolean {
+  return !knowledgeBase.applicationId || knowledgeBase.applicationId === applicationId;
 }
 
 function selectAttachments(

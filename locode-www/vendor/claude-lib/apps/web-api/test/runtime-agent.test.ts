@@ -189,6 +189,151 @@ test('runtime agent validates selected session model against runtime model optio
   assert.match(payload.error ?? '', /not-supported/);
 });
 
+test('runtime agent registers knowledge bases and uses configured documents in sessions', async () => {
+  const seen: Array<{
+    knowledgeBaseId?: string;
+    knowledgeFileIds?: string[];
+    sourceIds: string[];
+  }> = [];
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'support-agent',
+        applicationId: 'demo-app',
+        name: '知识助手',
+        systemInstructionMarkdown: '只回答用户能访问的资料。',
+        knowledgeBaseRefs: [],
+        model: 'gpt-4o',
+        uploadPolicy: { enabled: true, maxFiles: 1, accept: '.txt' },
+        toolAllowlist: ['runtime_docs.search'],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    streamModel: async function* ({ prompt, session, sources }) {
+      assert.match(prompt, /年假请假需要提前一天提交申请/);
+      assert.doesNotMatch(prompt, /报销需要发票原件/);
+      seen.push({
+        knowledgeBaseId: session.knowledgeBaseId,
+        knowledgeFileIds: session.knowledgeFileIds,
+        sourceIds: sources.map((source) => source.id),
+      });
+      yield '请提前一天提交申请。';
+    },
+  });
+
+  const baseResponse = await app.request('/knowledge/bases', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      knowledgeBaseId: 'kb-hr',
+      applicationId: 'demo-app',
+      name: '人事制度',
+    }),
+  });
+  assert.equal(baseResponse.status, 200);
+
+  const leaveFileResponse = await app.request('/knowledge/bases/kb-hr/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fileId: 'leave-policy',
+      title: '请假制度',
+      content: '年假请假需要提前一天提交申请。',
+      type: 'txt',
+    }),
+  });
+  assert.equal(leaveFileResponse.status, 200);
+
+  const expenseFileResponse = await app.request('/knowledge/bases/kb-hr/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fileId: 'expense-policy',
+      title: '报销制度',
+      content: '报销需要发票原件。',
+      type: 'txt',
+    }),
+  });
+  assert.equal(expenseFileResponse.status, 200);
+
+  const optionsResponse = await app.request('/knowledge/bases/options?applicationId=demo-app');
+  assert.equal(optionsResponse.status, 200);
+  assert.deepEqual(await optionsResponse.json(), {
+    options: [{ value: 'kb-hr', label: '人事制度', groupLabel: 'demo-app' }],
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'support-agent',
+      applicationId: 'demo-app',
+      knowledgeBaseId: 'kb-hr',
+      knowledgeFileIds: ['leave-policy'],
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as {
+    sessionId: string;
+    knowledgeBaseId?: string;
+    knowledgeFileIds?: string[];
+  };
+  assert.equal(session.knowledgeBaseId, 'kb-hr');
+  assert.deepEqual(session.knowledgeFileIds, ['leave-policy']);
+
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '年假怎么请？' }),
+  });
+  assert.equal(streamResponse.status, 200);
+  const streamText = await streamResponse.text();
+  assert.match(streamText, /event: source\ndata: \{"id":"leave-policy","title":"请假制度"/);
+  assert.doesNotMatch(streamText, /expense-policy/);
+  assert.deepEqual(seen, [
+    {
+      knowledgeBaseId: 'kb-hr',
+      knowledgeFileIds: ['leave-policy'],
+      sourceIds: ['leave-policy'],
+    },
+  ]);
+});
+
+test('runtime agent rejects sessions with unavailable knowledge bases', async () => {
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'support-agent',
+        applicationId: 'demo-app',
+        name: '知识助手',
+        systemInstructionMarkdown: '',
+        knowledgeBaseRefs: [],
+        model: 'gpt-4o',
+        uploadPolicy: { enabled: true, maxFiles: 1, accept: '.txt' },
+        toolAllowlist: ['runtime_docs.search'],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    streamModel: async function* () {
+      yield 'never';
+    },
+  });
+
+  const response = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'support-agent',
+      applicationId: 'demo-app',
+      knowledgeBaseId: 'missing-kb',
+    }),
+  });
+
+  assert.equal(response.status, 400);
+  const payload = (await response.json()) as { error?: string };
+  assert.match(payload.error ?? '', /Knowledge base "missing-kb" is not available/);
+});
+
 test('runtime agent streams with selected session provider and model', async () => {
   const seen: Array<{
     modelProvider?: string;

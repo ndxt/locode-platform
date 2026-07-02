@@ -260,9 +260,10 @@ export const agentBubbleContract: ComponentContract = {
   description: '面向应用最终用户的 AI 聊天气泡，连接后端 Agent Profile。',
   setterGroups: [
     { key: 'basic', label: '基础', category: 'data', icon: 'Bot', defaultOpen: true, order: 10 },
-    { key: 'display', label: '展示', category: 'style', icon: 'PanelTop', order: 20 },
-    { key: 'upload', label: '上传', category: 'data', icon: 'Paperclip', order: 30 },
-    { key: 'advanced', label: '高级', category: 'advanced', icon: 'Settings', order: 40 },
+    { key: 'knowledge', label: '知识库', category: 'data', icon: 'BookOpen', order: 20 },
+    { key: 'display', label: '展示', category: 'style', icon: 'PanelTop', order: 30 },
+    { key: 'upload', label: '上传', category: 'data', icon: 'Paperclip', order: 40 },
+    { key: 'advanced', label: '高级', category: 'advanced', icon: 'Settings', order: 50 },
   ],
   props: defineContractProps({
     agentProfileId: {
@@ -282,6 +283,24 @@ export const agentBubbleContract: ComponentContract = {
       },
       setterGroup: 'basic',
       description: '当前组件使用的模型。为空时跟随后端 Agent Profile 或运行时默认模型。',
+    },
+    knowledgeBaseId: {
+      type: 'string',
+      allowExpression: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listKnowledgeBaseOptions',
+      },
+      setterGroup: 'knowledge',
+      description: '当前组件绑定的应用知识库。为空时只使用 Agent Profile 默认知识。',
+    },
+    knowledgeFileIds: {
+      type: 'array',
+      items: { type: 'string' },
+      allowExpression: true,
+      setter: 'stringList',
+      setterGroup: 'knowledge',
+      description: '可选的知识文档 fileId 白名单。为空时使用知识库内全部文档。',
     },
     title: {
       type: 'string',

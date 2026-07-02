@@ -31,6 +31,8 @@ exports[`contract-keys snapshot > AgentBubble keys snapshot 1`] = `
     "defaultOpen",
     "displayMode",
     "height",
+    "knowledgeBaseId",
+    "knowledgeFileIds",
     "maxFiles",
     "modelSelection",
     "placeholder",

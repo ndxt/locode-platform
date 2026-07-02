@@ -19,6 +19,7 @@ import {
   parseAgentRuntimeModelSelection,
   type AgentRuntimeSource,
   type AgentRuntimeStreamEvent,
+  type CreateAgentRuntimeSessionInput,
 } from './agent-runtime-client';
 import { useAgentRuntimeContext } from './agent-runtime-context';
 
@@ -30,6 +31,8 @@ export interface AgentBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   displayMode?: DisplayMode;
   title?: string;
   modelSelection?: string;
+  knowledgeBaseId?: string;
+  knowledgeFileIds?: string[];
   welcomeMessage?: string;
   placeholder?: string;
   defaultOpen?: boolean;
@@ -66,6 +69,8 @@ export function AgentBubble({
   displayMode = 'floating',
   title = 'AI 助手',
   modelSelection,
+  knowledgeBaseId,
+  knowledgeFileIds,
   welcomeMessage = '您好，请问有什么可以帮您？',
   placeholder = '输入问题，Shift + Enter 换行',
   defaultOpen = false,
@@ -107,11 +112,12 @@ export function AgentBubble({
       profileId: agentProfileId,
       ...(applicationId ? { applicationId } : {}),
       ...parseAgentRuntimeModelSelection(modelSelection),
+      ...buildKnowledgeSessionInput(knowledgeBaseId, knowledgeFileIds),
     });
     sessionIdRef.current = session.sessionId;
     setSessionId(session.sessionId);
     return session.sessionId;
-  }, [agentProfileId, applicationId, client, modelSelection]);
+  }, [agentProfileId, applicationId, client, knowledgeBaseId, knowledgeFileIds, modelSelection]);
 
   const handleFiles = useCallback(
     async (files: File[] | FileList | null | undefined) => {
@@ -446,6 +452,29 @@ function createMessage(role: ChatMessage['role'], content: string, loading = fal
     content,
     loading,
   };
+}
+
+function buildKnowledgeSessionInput(
+  knowledgeBaseId: string | undefined,
+  knowledgeFileIds: string[] | undefined,
+): Pick<CreateAgentRuntimeSessionInput, 'knowledgeBaseId' | 'knowledgeFileIds'> {
+  const normalizedKnowledgeBaseId = knowledgeBaseId?.trim();
+  const normalizedKnowledgeFileIds = normalizeKnowledgeFileIds(knowledgeFileIds);
+  return {
+    ...(normalizedKnowledgeBaseId ? { knowledgeBaseId: normalizedKnowledgeBaseId } : {}),
+    ...(normalizedKnowledgeFileIds.length > 0
+      ? { knowledgeFileIds: normalizedKnowledgeFileIds }
+      : {}),
+  };
+}
+
+function normalizeKnowledgeFileIds(value: string[] | undefined): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return Array.from(
+    new Set(value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)),
+  );
 }
 
 function applyStreamEvent(

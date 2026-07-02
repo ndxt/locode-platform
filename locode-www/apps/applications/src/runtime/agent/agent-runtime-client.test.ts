@@ -45,6 +45,8 @@ describe('agent runtime client', () => {
           applicationId: 'demo-app',
           modelProvider: 'openai',
           model: 'gpt-4o',
+          knowledgeBaseId: 'kb-hr',
+          knowledgeFileIds: ['leave-policy', 'expense-policy'],
         });
         return jsonResponse({ sessionId: 'session-1' });
       }
@@ -77,6 +79,8 @@ describe('agent runtime client', () => {
       applicationId: 'demo-app',
       modelProvider: 'openai',
       model: 'gpt-4o',
+      knowledgeBaseId: 'kb-hr',
+      knowledgeFileIds: ['leave-policy', 'expense-policy'],
     });
     const attachment = await client.uploadAttachment(
       session.sessionId,

@@ -25,11 +25,15 @@ export interface CreateAgentRuntimeSessionInput {
   applicationId?: string | undefined;
   modelProvider?: string | undefined;
   model?: string | undefined;
+  knowledgeBaseId?: string | undefined;
+  knowledgeFileIds?: string[] | undefined;
 }
 
 export interface AgentRuntimeSession {
   sessionId: string;
   profileId?: string;
+  knowledgeBaseId?: string;
+  knowledgeFileIds?: string[];
   title?: string;
 }
 
