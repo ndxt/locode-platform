@@ -1,6 +1,15 @@
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import * as antd from 'antd';
 import * as antdMobile from 'antd-mobile';
+import type { UploadFile, UploadProps } from 'antd';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
 import {
   mobileBuiltinContracts,
@@ -30,6 +39,7 @@ const pageResolver = antdResolver(antd);
 pageResolver.register('Container', Container);
 pageResolver.register('Icon', AntdSchemaIcon);
 pageResolver.register('AgentBubble', AgentBubblePreview);
+pageResolver.register('FileUpload', FileUploadPreview);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;
@@ -79,6 +89,107 @@ function AgentBubblePreview(props: {
         AI
       </antd.Button>
     </div>
+  );
+}
+
+interface FileUploadPreviewProps extends Omit<UploadProps, 'value' | 'onChange' | 'fileList'> {
+  value?: string | string[] | undefined;
+  defaultValue?: string | string[] | undefined;
+  onChange?: ((value: string | string[]) => void) | undefined;
+  buttonText?: ReactNode;
+}
+
+function toValueList(value: string | string[] | undefined): string[] {
+  if (!value) {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  const normalized = String(value).trim();
+  return normalized ? [normalized] : [];
+}
+
+function createPreviewUploadFile(fileId: string): UploadFile {
+  return {
+    uid: fileId,
+    name: fileId,
+    status: 'done',
+  };
+}
+
+function FileUploadPreview({
+  value,
+  defaultValue,
+  onChange,
+  buttonText = '上传',
+  multiple = false,
+  maxCount,
+  disabled = false,
+  children,
+  ...uploadProps
+}: FileUploadPreviewProps) {
+  const currentValue = value ?? defaultValue;
+  const resolvedMaxCount = maxCount ?? (multiple ? undefined : 1);
+  const valueKey = useMemo(() => toValueList(currentValue).join('\u0001'), [currentValue]);
+  const [fileList, setFileList] = useState<UploadFile[]>(() =>
+    toValueList(currentValue).map(createPreviewUploadFile),
+  );
+
+  useEffect(() => {
+    setFileList(toValueList(currentValue).map(createPreviewUploadFile));
+  }, [valueKey, currentValue]);
+
+  const emitValue = useCallback(
+    (nextList: UploadFile[]) => {
+      const ids = nextList.map((file) => String(file.uid)).filter(Boolean);
+      const shouldEmitArray = Array.isArray(currentValue) || multiple || resolvedMaxCount !== 1;
+      onChange?.(shouldEmitArray ? ids : (ids[0] ?? ''));
+    },
+    [currentValue, multiple, onChange, resolvedMaxCount],
+  );
+
+  const handleUploadChange = useCallback<NonNullable<UploadProps['onChange']>>(
+    ({ fileList: nextList }) => {
+      const normalizedList = nextList.map((file) => ({
+        ...file,
+        status: file.status ?? 'done',
+      }));
+      setFileList(normalizedList);
+      emitValue(normalizedList);
+    },
+    [emitValue],
+  );
+
+  const handleCustomRequest = useCallback<NonNullable<UploadProps['customRequest']>>(
+    ({ file, onSuccess }) => {
+      const payload = {
+        fileId:
+          typeof file === 'object' && file && 'name' in file
+            ? String((file as { name?: unknown }).name)
+            : String(file),
+      };
+      window.setTimeout(() => {
+        onSuccess?.(payload);
+      }, 0);
+    },
+    [],
+  );
+
+  const normalizedUploadProps: UploadProps = {
+    ...uploadProps,
+    customRequest: handleCustomRequest,
+    disabled,
+    fileList,
+    multiple,
+    onChange: handleUploadChange,
+    ...(resolvedMaxCount !== undefined ? { maxCount: resolvedMaxCount } : {}),
+  };
+
+  return (
+    <antd.Upload {...normalizedUploadProps}>
+      {children ?? <antd.Button disabled={disabled}>{buttonText}</antd.Button>}
+    </antd.Upload>
   );
 }
 
