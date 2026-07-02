@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "type": "module",
   "main": "./src/index.tsx",
-  "types": "./src/public.d.ts",
+  "types": "./src/public.ts",
   "exports": {
     ".": {
-      "types": "./src/public.d.ts",
+      "types": "./src/public.ts",
       "import": "./src/index.tsx"
     }
   },
