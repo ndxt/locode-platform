@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
 import type { PageSchema } from '@shenbi/schema';
+import { convertFigmaToPageSchema } from '@shenbi/figma-importer';
+import { sampleFigmaAdminPage } from '@shenbi/figma-importer/fixtures';
 import {
   IndexedDBFileSystemAdapter,
   type FileContent,
@@ -1121,6 +1123,23 @@ function PreviewShellAppContent({
     }),
     [messageApi],
   );
+  const handleImportFigmaSample = useCallback(() => {
+    if (workspaceState.notifyGenerationLock()) {
+      return;
+    }
+
+    const result = convertFigmaToPageSchema(sampleFigmaAdminPage, { surface: 'page' });
+    updateActiveSchema(() => result.schema);
+
+    const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
+    if (warningCount > 0) {
+      void messageApi.warning(
+        previewT('import.figmaSampleSuccessWithWarnings', { count: warningCount }),
+      );
+      return;
+    }
+    void messageApi.success(previewT('import.figmaSampleSuccess'));
+  }, [messageApi, previewT, updateActiveSchema, workspaceState]);
   const promptFileName = useCallback(
     async (defaultName: string) => {
       return await dialogPrompt(previewT('prompt.enterFileName'), defaultName);
@@ -1683,10 +1702,12 @@ function PreviewShellAppContent({
             onActiveScenarioChange={setActiveScenario}
             fileInputRef={fileInputRef}
             onImportJSONFile={workspaceState.handleImportJSONFile}
+            onImportFigmaSample={handleImportFigmaSample}
             onExportJSON={handleExportJSON}
             onDownloadMarkdown={handleDownloadMarkdown}
             showSaveAction={jsonTransferVisibility.save}
             showImportJSON={jsonTransferVisibility.importJSON}
+            showImportFigmaSample={jsonTransferVisibility.importJSON}
             showExportJSON={jsonTransferVisibility.exportJSON}
             showDownloadMarkdown={jsonTransferVisibility.downloadMarkdown}
             showHistoryActions={jsonTransferVisibility.history}
