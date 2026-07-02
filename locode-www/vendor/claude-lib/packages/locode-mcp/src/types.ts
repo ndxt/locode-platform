@@ -398,6 +398,141 @@ export interface LocodeGatewayRunResult {
   error?: unknown;
 }
 
+export type LocodeApiTestAssertionOperator =
+  | 'equals'
+  | 'notEquals'
+  | 'contains'
+  | 'exists'
+  | 'notExists'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'matches'
+  | 'typeOf';
+
+export interface LocodeApiTestAssertion {
+  id?: string;
+  name?: string;
+  target: string;
+  operator: LocodeApiTestAssertionOperator;
+  expected?: unknown;
+}
+
+export interface LocodeApiTestCaseContent {
+  kind: 'api';
+  executionMode?: 'sandbox' | 'remoteDebug';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path?: string;
+  query?: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  headers?: Record<string, unknown>;
+  body?: unknown;
+  requestSchema?: {
+    required?: string[];
+    fieldTypes?: Record<string, 'string' | 'number' | 'boolean' | 'object' | 'array'>;
+  };
+  expected?: {
+    status?: number;
+    response?: unknown;
+    template?: 'standardList' | 'standardMutation' | 'empty';
+  };
+  assertions?: LocodeApiTestAssertion[];
+  sandbox?: {
+    seedData?: Record<string, unknown>[];
+    idField?: string;
+    mockStatus?: number;
+    mockResponse?: unknown;
+  };
+}
+
+export interface LocodeApiTestCaseInput {
+  caseId?: string;
+  name: string;
+  enabled?: boolean;
+  tags?: string[];
+  content: LocodeApiTestCaseContent;
+}
+
+export interface LocodeApiTestCaseDraft {
+  caseId: string;
+  applicationId?: string;
+  targetFileId: string;
+  targetFileType: 'api';
+  targetPath?: string;
+  name: string;
+  enabled: boolean;
+  source: 'manual' | 'preset' | 'ai';
+  tags: string[];
+  content: LocodeApiTestCaseContent;
+  lastRun?: unknown;
+  createdBy?: string;
+  updatedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LocodeApiTestContextInput {
+  fileId?: string;
+  path?: string;
+}
+
+export interface LocodeApiTestContextResult {
+  ref: LocodeArtifactRef;
+  api: {
+    fileId: string;
+    name: string;
+    method: string;
+    path: string;
+    taskType?: string;
+    requestBodyType?: string;
+  };
+  requestRoot: 'query' | 'body';
+  nodes: Array<{
+    id: string;
+    kind: string;
+    label?: string;
+    config: Record<string, unknown>;
+    inputKeys: string[];
+    outputKeys: string[];
+  }>;
+  edges: Array<Record<string, unknown>>;
+  requestParams: Record<string, unknown>;
+  returnNode?: {
+    id: string;
+    kind: string;
+    label?: string;
+    config: Record<string, unknown>;
+  };
+  existingTests: LocodeApiTestCaseDraft[];
+}
+
+export interface LocodeApiTestCasesSaveInput {
+  fileId: string;
+  cases: LocodeApiTestCaseInput[];
+  replaceAiGenerated?: boolean;
+}
+
+export interface LocodeApiTestCasesSaveResult {
+  fileId: string;
+  path?: string;
+  method: string;
+  routePath: string;
+  savedCount: number;
+  replacedCount: number;
+  total: number;
+  stats: {
+    targetFileType: 'api';
+    total: number;
+    enabled: number;
+    passed: number;
+    failed: number;
+    skipped: number;
+    notRun: number;
+  };
+  cases: LocodeApiTestCaseDraft[];
+}
+
 export interface LocodeFlowListInstancesInput {
   [key: string]: unknown;
 }

@@ -139,6 +139,11 @@ declare module 'three' {
   const THREE: Record<string, any>;
 }
 
+declare module '@shenbi/react-page-sc-datav' {
+  export const ScDatavDemo1: any;
+  export const ScDatavDemo2: any;
+}
+
 declare type ReactPageLocode = {
   pageId?: string;
   appId?: string;

@@ -287,6 +287,34 @@ describe('api sandbox runner', () => {
     expect(result.snapshot).toEqual({ code: 0, data: { value: 'actual' } });
   });
 
+  it('wraps successful unwrapped remote responses for assertions', async () => {
+    const result = await runApiTestCase(
+      apiCase({
+        kind: 'api',
+        executionMode: 'remoteDebug',
+        method: 'GET',
+        assertions: [
+          { target: 'status', operator: 'equals', expected: 200 },
+          { target: '$.code', operator: 'equals', expected: 0 },
+          { target: '$.data.objList', operator: 'typeOf', expected: 'array' },
+          { target: '$.data.pageDesc.totalRows', operator: 'gte', expected: 1 },
+        ],
+      }),
+      {
+        remoteExecutor: {
+          executeFile: async () => ({
+            status: 200,
+            data: { objList: [{ id: 1 }], pageDesc: { totalRows: 1 } },
+            duration: 12,
+          }),
+        },
+      },
+    );
+
+    expect(result.status).toBe('passed');
+    expect(result.snapshot).toEqual({ objList: [{ id: 1 }], pageDesc: { totalRows: 1 } });
+  });
+
   it('fails on request schema and assertion errors', async () => {
     const result = await runApiTestCase(
       apiCase({
