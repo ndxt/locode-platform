@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import type { ModelOptionsResponse } from './modelOptions.js';
 
 export interface RuntimeAgentKnowledgeDocument {
   id: string;
@@ -15,6 +16,7 @@ export interface RuntimeAgentProfile {
   name: string;
   systemInstructionMarkdown: string;
   knowledgeBaseRefs: RuntimeAgentKnowledgeDocument[];
+  modelProvider?: string;
   model: string;
   uploadPolicy: {
     enabled: boolean;
@@ -31,6 +33,8 @@ export interface RuntimeAgentSession {
   id: string;
   profileId: string;
   applicationId?: string;
+  modelProvider?: string;
+  model?: string;
   userId: string;
   title: string;
   createdAt: string;
@@ -80,6 +84,7 @@ export interface RuntimeAgentRouterOptions {
     mimeType?: string,
   ) => Promise<{ text: string; extracted: boolean; error?: string }>;
   streamModel: RuntimeAgentModelStreamer;
+  modelOptions?: ModelOptionsResponse;
 }
 
 interface RuntimeAgentStore {
@@ -100,7 +105,12 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   const now = options.now ?? (() => new Date().toISOString());
   const idFactory = options.idFactory ?? createIncrementingIdFactory();
   const store: RuntimeAgentStore = {
-    profiles: new Map(normalizeProfiles(options.profiles).map((profile) => [profile.id, profile])),
+    profiles: new Map(
+      normalizeProfiles(options.profiles, options.modelOptions).map((profile) => [
+        profile.id,
+        profile,
+      ]),
+    ),
     sessions: new Map(),
     messages: new Map(),
   };
@@ -126,11 +136,20 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.post('/sessions', async (context) => {
-    const body = await readJsonBody<{ profileId?: string; applicationId?: string }>(context);
+    const body = await readJsonBody<{
+      profileId?: string;
+      applicationId?: string;
+      modelProvider?: string;
+      model?: string;
+    }>(context);
     const profileId = body.profileId?.trim() || DEFAULT_PROFILE_ID;
     const profile = getProfile(store, profileId, body.applicationId);
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
+    }
+    const modelSelection = resolveRuntimeModelSelection(body, options.modelOptions);
+    if ('error' in modelSelection) {
+      return context.json({ error: modelSelection.error }, 400);
     }
 
     const timestamp = now();
@@ -138,6 +157,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       id: idFactory('session'),
       profileId: profile.id,
       ...(body.applicationId ? { applicationId: body.applicationId } : {}),
+      ...modelSelection.selection,
       userId: readRuntimeUserId(context),
       title: profile.name,
       createdAt: timestamp,
@@ -214,9 +234,10 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     const encoder = new TextEncoder();
     const messages = store.messages.get(session.id) ?? [];
     const selectedAttachments = selectAttachments(session, body.attachmentIds);
-    const sources = searchKnowledge(profile, message);
+    const runtimeProfile = applySessionModelSelection(profile, session);
+    const sources = searchKnowledge(runtimeProfile, message);
     const prompt = buildRuntimeAgentPrompt({
-      profile,
+      profile: runtimeProfile,
       message,
       sources,
       attachments: selectedAttachments,
@@ -239,7 +260,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
           }
           const chunks = await options.streamModel({
             prompt,
-            profile: sanitizeRuntimeProfile(profile),
+            profile: sanitizeRuntimeProfile(runtimeProfile),
             session,
             messages,
             sources,
@@ -331,17 +352,27 @@ export function sanitizeRuntimeProfile(profile: RuntimeAgentProfile): RuntimeAge
   };
 }
 
-function normalizeProfiles(profiles: RuntimeAgentProfile[] | undefined): RuntimeAgentProfile[] {
-  return profiles?.length ? profiles.map(sanitizeRuntimeProfile) : [defaultRuntimeAgentProfile()];
+function normalizeProfiles(
+  profiles: RuntimeAgentProfile[] | undefined,
+  modelOptions: ModelOptionsResponse | undefined,
+): RuntimeAgentProfile[] {
+  return profiles?.length
+    ? profiles.map(sanitizeRuntimeProfile)
+    : [defaultRuntimeAgentProfile(modelOptions)];
 }
 
-function defaultRuntimeAgentProfile(): RuntimeAgentProfile {
+function defaultRuntimeAgentProfile(
+  modelOptions: ModelOptionsResponse | undefined,
+): RuntimeAgentProfile {
+  const modelProvider = modelOptions?.defaultProvider;
+  const model = modelOptions?.defaultModel || process.env.AGENT_RUNTIME_MODEL || process.env.MODEL;
   return {
     id: DEFAULT_PROFILE_ID,
     name: 'AI 助手',
     systemInstructionMarkdown: '你是面向应用最终用户的 AI 助手，请提供简洁、准确、可执行的回答。',
     knowledgeBaseRefs: [],
-    model: process.env.AGENT_RUNTIME_MODEL || process.env.MODEL || 'gpt-4.1-mini',
+    ...(modelProvider ? { modelProvider } : {}),
+    model: model || 'gpt-4.1-mini',
     uploadPolicy: {
       enabled: true,
       maxFiles: 5,
@@ -423,6 +454,7 @@ function toPublicProfile(profile: RuntimeAgentProfile) {
   return {
     id: profile.id,
     name: profile.name,
+    ...(profile.modelProvider ? { modelProvider: profile.modelProvider } : {}),
     model: profile.model,
     uploadPolicy: profile.uploadPolicy,
     sessionPolicy: profile.sessionPolicy,
@@ -434,10 +466,51 @@ function toPublicSession(session: RuntimeAgentSession) {
   return {
     sessionId: session.id,
     profileId: session.profileId,
+    ...(session.modelProvider ? { modelProvider: session.modelProvider } : {}),
+    ...(session.model ? { model: session.model } : {}),
     title: session.title,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     messageCount: session.messageCount,
+  };
+}
+
+function resolveRuntimeModelSelection(
+  input: { modelProvider?: string | undefined; model?: string | undefined },
+  modelOptions: ModelOptionsResponse | undefined,
+): { selection: Pick<RuntimeAgentSession, 'modelProvider' | 'model'> } | { error: string } {
+  const modelProvider = input.modelProvider?.trim();
+  const model = input.model?.trim();
+  if (!modelProvider && !model) {
+    return { selection: {} };
+  }
+  if (!modelProvider || !model) {
+    return { error: 'Both modelProvider and model are required when selecting a runtime model.' };
+  }
+  if (!modelOptions) {
+    return { selection: { modelProvider, model } };
+  }
+  const providerOption = modelOptions.providers.find((option) => option.provider === modelProvider);
+  if (!providerOption) {
+    return { error: `Model provider "${modelProvider}" is not available.` };
+  }
+  if (!providerOption.models.includes(model)) {
+    return { error: `Model "${model}" is not available for provider "${modelProvider}".` };
+  }
+  return { selection: { modelProvider, model } };
+}
+
+function applySessionModelSelection(
+  profile: RuntimeAgentProfile,
+  session: RuntimeAgentSession,
+): RuntimeAgentProfile {
+  if (!session.modelProvider && !session.model) {
+    return profile;
+  }
+  return {
+    ...profile,
+    ...(session.modelProvider ? { modelProvider: session.modelProvider } : {}),
+    ...(session.model ? { model: session.model } : {}),
   };
 }
 

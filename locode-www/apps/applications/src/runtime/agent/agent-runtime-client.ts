@@ -23,6 +23,8 @@ declare const process:
 export interface CreateAgentRuntimeSessionInput {
   profileId: string;
   applicationId?: string | undefined;
+  modelProvider?: string | undefined;
+  model?: string | undefined;
 }
 
 export interface AgentRuntimeSession {
@@ -143,6 +145,20 @@ export function resolveAgentRuntimeBasePath(): string {
   return resolveAgentApiPath(AGENT_RUNTIME_API_PATH);
 }
 
+export function parseAgentRuntimeModelSelection(
+  selection: string | undefined,
+): Pick<CreateAgentRuntimeSessionInput, 'modelProvider' | 'model'> | undefined {
+  const value = selection?.trim();
+  if (!value) return undefined;
+  const separatorIndex = value.indexOf('::');
+  if (separatorIndex <= 0 || separatorIndex >= value.length - 2) {
+    return undefined;
+  }
+  const modelProvider = decodeModelSelectionPart(value.slice(0, separatorIndex)).trim();
+  const model = decodeModelSelectionPart(value.slice(separatorIndex + 2)).trim();
+  return modelProvider && model ? { modelProvider, model } : undefined;
+}
+
 export function* parseAgentRuntimeSse(input: string): Generator<AgentRuntimeStreamEvent> {
   for (const frame of input.replace(/\r\n/g, '\n').split(/\n\n+/)) {
     const event = parseAgentRuntimeSseFrame(frame);
@@ -227,12 +243,32 @@ async function readJsonResponse<T>(response: Response): Promise<T> {
 
 async function readResponseError(response: Response): Promise<string> {
   try {
-    const payload = (await response.json()) as { error?: string };
-    if (payload.error) return payload.error;
+    const payload = await response.json();
+    const message = extractErrorMessage(payload);
+    if (message) return message;
   } catch {
     // fall through
   }
   return `${response.status} ${response.statusText}`.trim();
+}
+
+function extractErrorMessage(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  return extractErrorMessage(record.message) ?? extractErrorMessage(record.error);
+}
+
+function decodeModelSelectionPart(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function resolveAgentApiPath(path: string): string {

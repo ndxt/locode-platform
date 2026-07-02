@@ -9,6 +9,7 @@ import Tooltip from 'antd/es/tooltip';
 import Typography from 'antd/es/typography';
 import {
   createAgentRuntimeClient,
+  parseAgentRuntimeModelSelection,
   type AgentRuntimeSource,
   type AgentRuntimeStreamEvent,
 } from './agent-runtime-client';
@@ -21,6 +22,7 @@ export interface AgentBubbleProps {
   agentProfileId?: string;
   displayMode?: DisplayMode;
   title?: string;
+  modelSelection?: string;
   welcomeMessage?: string;
   placeholder?: string;
   defaultOpen?: boolean;
@@ -55,6 +57,7 @@ export function AgentBubble({
   agentProfileId,
   displayMode = 'floating',
   title = 'AI 助手',
+  modelSelection,
   welcomeMessage = '您好，请问有什么可以帮您？',
   placeholder = '输入问题，Shift + Enter 换行',
   defaultOpen = false,
@@ -92,11 +95,12 @@ export function AgentBubble({
     const session = await client.createSession({
       profileId: agentProfileId,
       ...(applicationId ? { applicationId } : {}),
+      ...parseAgentRuntimeModelSelection(modelSelection),
     });
     sessionIdRef.current = session.sessionId;
     setSessionId(session.sessionId);
     return session.sessionId;
-  }, [agentProfileId, applicationId, client]);
+  }, [agentProfileId, applicationId, client, modelSelection]);
 
   const handleFiles = useCallback(
     async (files: File[] | FileList | null | undefined) => {
