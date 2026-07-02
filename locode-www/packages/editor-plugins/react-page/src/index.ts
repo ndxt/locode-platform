@@ -20,8 +20,4 @@ export {
   type ReactPageExternalLoadOptions,
   type ReactPageExternalModuleMap as ReactPageLoadedExternalModuleMap,
 } from './react-page-external-deps';
-export {
-  createReactPageTemplate,
-  createScDatavReactPageTemplate,
-  type ScDatavReactPageDemoId,
-} from './react-page-template';
+export { createReactPageTemplate } from './react-page-template';

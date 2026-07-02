@@ -60,6 +60,58 @@ describe('ReactPageRuntimeView', () => {
     });
   });
 
+  it('provides assetUrl and apiPrefix in the locode runtime context', async () => {
+    render(
+      <ReactPageRuntimeView
+        source={`type ReactPageProps = {
+  React: typeof import('react');
+  antd: typeof import('antd');
+  icons: typeof import('lucide-react');
+  locode: {
+    apiPrefix?: string;
+    assetUrl: (fileId: string, mode?: 'preview' | 'download') => string;
+  };
+};
+
+export default function Page({ React, locode }: ReactPageProps) {
+  return (
+    <main>
+      <span>{locode.apiPrefix}</span>
+      <img alt="asset" src={locode.assetUrl('asset 1')} />
+      <a href={locode.assetUrl('asset 1', 'download')}>download</a>
+    </main>
+  );
+}`}
+        fileName="asset-url.page.tsx"
+      />,
+    );
+
+    expect(await screen.findByText('/apis/locode')).toBeTruthy();
+    expect(screen.getByAltText('asset').getAttribute('src')).toBe(
+      '/apis/locode/file/download/preview/asset%201',
+    );
+    expect(screen.getByText('download').getAttribute('href')).toBe(
+      '/apis/locode/file/download/file/asset%201',
+    );
+  });
+
+  it('renders top-level helper components that contain JSX', async () => {
+    render(
+      <ReactPageRuntimeView
+        source={`function Panel() {
+  return <section>Helper JSX rendered</section>;
+}
+
+export default function Page() {
+  return <Panel />;
+}`}
+        fileName="helper-jsx.page.tsx"
+      />,
+    );
+
+    expect(await screen.findByText('Helper JSX rendered')).toBeTruthy();
+  });
+
   it('shows an external dependency loading state', async () => {
     externalDepsMock.loadReactPageExternalModules.mockReturnValue(new Promise(() => undefined));
 

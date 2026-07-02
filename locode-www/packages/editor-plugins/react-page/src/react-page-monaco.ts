@@ -139,19 +139,26 @@ declare module 'three' {
   const THREE: Record<string, any>;
 }
 
-declare module '@shenbi/react-page-sc-datav' {
-  export const ScDatavDemo1: any;
-  export const ScDatavDemo2: any;
+declare module 'd3-geo' {
+  export const geoMercator: any;
+  export const geoPath: any;
+}
+
+declare module 'gsap' {
+  export const gsap: any;
+  export default gsap;
 }
 
 declare type ReactPageLocode = {
   pageId?: string;
   appId?: string;
+  apiPrefix?: string;
   config?: Record<string, unknown> & {
     baiduMapAk?: string;
   };
   externals?: Record<string, unknown>;
   loadExternal?: (specifier: 'baidu-map-gl' | string) => Promise<unknown>;
+  assetUrl?: (fileId: string, mode?: 'preview' | 'download') => string;
 };
 `;
 

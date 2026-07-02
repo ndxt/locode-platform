@@ -67,22 +67,38 @@ export default function Page() {
     });
   });
 
-  it('loads sc-datav as a local host module instead of a CDN import', async () => {
-    const importModule = vi.fn(async () => {
-      throw new Error('host modules must not call dynamic import');
-    });
+  it('loads d3-geo and gsap as allowed static ESM dependencies', async () => {
+    const importModule = vi.fn(async (url: string) =>
+      url.includes('d3-geo') ? { geoMercator: vi.fn() } : { gsap: { timeline: vi.fn() } },
+    );
 
-    const modules = await loadReactPageExternalModules(['@shenbi/react-page-sc-datav'], {
+    const modules = await loadReactPageExternalModules(['d3-geo', 'gsap'], {
       importModule,
       useCache: false,
     });
 
-    expect(importModule).not.toHaveBeenCalled();
-    expect(modules['@shenbi/react-page-sc-datav']).toMatchObject({
+    expect(importModule).toHaveBeenCalledWith('https://esm.sh/d3-geo@3.1.1');
+    expect(importModule).toHaveBeenCalledWith('https://esm.sh/gsap@3.13.0');
+    expect(modules['d3-geo']).toMatchObject({
       __esModule: true,
-      ScDatavDemo1: expect.any(Function),
-      ScDatavDemo2: expect.any(Function),
+      geoMercator: expect.any(Function),
     });
+    expect(modules.gsap).toMatchObject({
+      __esModule: true,
+      gsap: { timeline: expect.any(Function) },
+    });
+  });
+
+  it('rejects sc-datav host module imports so TSX pages must contain the page implementation', () => {
+    const issues = validateReactPageExternalImports(['@shenbi/react-page-sc-datav']);
+
+    expect(issues).toEqual([
+      {
+        specifier: '@shenbi/react-page-sc-datav',
+        message:
+          'React Page external dependency is not allowed: @shenbi/react-page-sc-datav.',
+      },
+    ]);
   });
 
   it('loads script-global dependencies through a script loader and returns the global value', async () => {

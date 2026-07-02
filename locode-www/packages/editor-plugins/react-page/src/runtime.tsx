@@ -40,6 +40,7 @@ export interface UseReactPageRuntimeOptions {
   fileName?: string | undefined;
   pageId?: string | undefined;
   appId?: string | undefined;
+  apiPrefix?: string | undefined;
 }
 
 export interface ReactPageRuntimeViewProps extends UseReactPageRuntimeOptions {
@@ -69,6 +70,34 @@ function createCompileBlockedResult(
   };
 }
 
+function normalizeApiPrefix(apiPrefix: string): string {
+  return apiPrefix.replace(/\/+$/, '');
+}
+
+function resolveDefaultApiPrefix(): string {
+  const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+  const configured = env?.VITE_LOCODE_API_PREFIX;
+  if (typeof configured === 'string' && configured.trim()) {
+    return normalizeApiPrefix(configured.trim());
+  }
+  return env?.PROD ? '/locode2/api' : '/apis/locode';
+}
+
+function buildReactPageAssetUrl(
+  apiPrefix: string,
+  fileId: string,
+  mode: 'preview' | 'download' = 'preview',
+): string {
+  const normalizedFileId = String(fileId ?? '').trim();
+  if (!normalizedFileId) {
+    return '';
+  }
+  const action = mode === 'download' ? 'file' : 'preview';
+  return `${normalizeApiPrefix(apiPrefix)}/file/download/${action}/${encodeURIComponent(
+    normalizedFileId,
+  )}`;
+}
+
 export function getReactPageRuntimeStatusLabel(state: ReactPageRuntimeState): string {
   if (state.externalStatus === 'loading') {
     return 'Loading';
@@ -88,6 +117,10 @@ export function useReactPageRuntime(
   options: UseReactPageRuntimeOptions = {},
 ): ReactPageRuntimeState {
   const { fileName, pageId, appId } = options;
+  const apiPrefix = useMemo(
+    () => normalizeApiPrefix(options.apiPrefix ?? resolveDefaultApiPrefix()),
+    [options.apiPrefix],
+  );
   const externalConfig = useMemo(() => readReactPageExternalConfig(), []);
   const staticImports = useMemo(() => collectReactPageExternalImports(source), [source]);
   const staticImportKey = staticImports.join('\u0000');
@@ -156,11 +189,13 @@ export function useReactPageRuntime(
     (): ReactPageLocodeContext => ({
       ...(pageId ? { pageId } : {}),
       ...(appId ? { appId } : {}),
+      apiPrefix,
       config: externalConfig,
       externals: runtimeExternals,
       loadExternal,
+      assetUrl: (fileId, mode) => buildReactPageAssetUrl(apiPrefix, fileId, mode),
     }),
-    [appId, externalConfig, loadExternal, pageId, runtimeExternals],
+    [apiPrefix, appId, externalConfig, loadExternal, pageId, runtimeExternals],
   );
 
   const compiled = useMemo((): ReactPageCompileResult => {
@@ -173,6 +208,7 @@ export function useReactPageRuntime(
     return compileReactPageSource(source, {
       fileName: fileName ?? 'react-page.page.tsx',
       modules: externalModules.modules,
+      globals: { React },
     });
   }, [externalModules, fileName, source]);
 
@@ -258,9 +294,10 @@ function ReactPageRuntimeViewWithHook({
   fileName,
   pageId,
   appId,
+  apiPrefix,
   className,
 }: ReactPageRuntimeViewProps) {
-  const state = useReactPageRuntime(source, { fileName, pageId, appId });
+  const state = useReactPageRuntime(source, { fileName, pageId, appId, apiPrefix });
   return <ReactPageRuntimeContent source={source} className={className} state={state} />;
 }
 

@@ -1,14 +1,12 @@
 import * as ts from 'typescript';
-import * as scDatav from '@shenbi/react-page-sc-datav';
 
-type ReactPageExternalDependencyKind = 'esm' | 'script-global' | 'host-module';
+type ReactPageExternalDependencyKind = 'esm' | 'script-global';
 
 export interface ReactPageExternalDependency {
   specifier: string;
   kind: ReactPageExternalDependencyKind;
   version: string;
   url: string | ((context: ReactPageExternalLoadContext) => string);
-  module?: unknown;
   globalName?: string | undefined;
   allowStaticImport?: boolean | undefined;
   missingConfigMessage?: string | undefined;
@@ -59,11 +57,17 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
     allowStaticImport: true,
   },
   {
-    specifier: '@shenbi/react-page-sc-datav',
-    kind: 'host-module',
-    version: '0.1.0',
-    url: 'host:@shenbi/react-page-sc-datav',
-    module: scDatav,
+    specifier: 'd3-geo',
+    kind: 'esm',
+    version: '3.1.1',
+    url: 'https://esm.sh/d3-geo@3.1.1',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'gsap',
+    kind: 'esm',
+    version: '3.13.0',
+    url: 'https://esm.sh/gsap@3.13.0',
     allowStaticImport: true,
   },
   {
@@ -178,9 +182,7 @@ export async function loadReactPageExternalDependency(
   const loadPromise =
     dependency.kind === 'esm'
       ? loadEsmDependency(url, options)
-      : dependency.kind === 'host-module'
-        ? Promise.resolve(normalizeEsmForCommonJsInterop(dependency.module))
-        : loadScriptGlobalDependency(dependency, options);
+      : loadScriptGlobalDependency(dependency, options);
   if (options.useCache !== false) {
     externalLoadCache.set(cacheKey, loadPromise);
   }
