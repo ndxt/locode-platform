@@ -197,6 +197,45 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
+  it('throws the expired-password error when currentUser reports password expiry after login', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/login')) {
+        return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+      }
+      if (url.includes('/sys/auth/currentUser')) {
+        return new Response(
+          JSON.stringify({
+            code: 101,
+            data: {
+              originMessage: '密码已过期，请重新设置密码！',
+            },
+            message: '密码已过期，请重新设置密码！',
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth(false);
+
+    await expect(
+      host.auth.login({
+        username: 'demo-user',
+        password: 'old-password',
+        checkCode: '1234',
+        mode: 'password',
+      }),
+    ).rejects.toThrow('密码已过期');
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/loginInfo')),
+    ).toBe(false);
+
+    await host.unmount();
+  });
+
   it('auto logs in after currentUser returns 401 and saves the refreshed accessToken', async () => {
     setLocodeCache({
       accessToken: 'token-old',

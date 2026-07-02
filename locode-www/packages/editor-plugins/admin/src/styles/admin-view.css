@@ -488,11 +488,6 @@
   display: flex;
 }
 
-.personal-settings-page__account-danger-text {
-  margin-bottom: 12px;
-  color: var(--danger);
-}
-
 .personal-settings-page__loading {
   min-height: 120px;
   display: flex;

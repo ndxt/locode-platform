@@ -13,7 +13,8 @@ import { LocodeLoginBackground } from '../../../preview/src/locode/LocodeLoginBa
 import { LocodeLoginDialog } from '../../../preview/src/locode/LocodeLoginDialog';
 import { LocodeRecoverDialog } from '../../../preview/src/locode/LocodeRecoverDialog';
 import { LocodeRegisterDialog } from '../../../preview/src/locode/LocodeRegisterDialog';
-import { useLocodeAuth } from './auth';
+import { LocodeSetPassDialog } from '../../../preview/src/locode/LocodeSetPassDialog';
+import { isPasswordExpiredError, useLocodeAuth } from './auth';
 import {
   createAndHydrateLocodeApplication,
   ensureLocodeInternalModules,
@@ -48,7 +49,7 @@ interface UseLocodePreviewHostOptions {
   notifyWarning: (message: string) => void;
 }
 
-type LocodeAuthDialogView = 'login' | 'register' | 'forgot';
+type LocodeAuthDialogView = 'login' | 'register' | 'forgot' | 'setPassword';
 const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
 const LOCODE_LAST_SELECTED_TOP_UNIT_KEY = 'locode.lastSelectedTopUnit';
 const LOCODE_MCP_CONNECTION_TTL_MS = 75_000;
@@ -415,6 +416,9 @@ export function useLocodePreviewHost({
   const auth = useLocodeAuth(context);
   const [authDialogView, setAuthDialogView] = useState<LocodeAuthDialogView>('login');
   const [prefilledLoginName, setPrefilledLoginName] = useState<string | undefined>(undefined);
+  const [expiredLoginPayload, setExpiredLoginPayload] = useState<
+    { username: string; password: string; reason?: string } | undefined
+  >(undefined);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [loginDialogSession, setLoginDialogSession] = useState(0);
   const [loginCaptchaRefreshToken, setLoginCaptchaRefreshToken] = useState(0);
@@ -459,6 +463,7 @@ export function useLocodePreviewHost({
     ) {
       setAuthDialogView('login');
       setPrefilledLoginName(undefined);
+      setExpiredLoginPayload(undefined);
       setLoginDialogSession((current) => current + 1);
     }
     previousAuthStatusRef.current = auth.state.status;
@@ -1274,6 +1279,23 @@ export function useLocodePreviewHost({
                 setAuthDialogView('login');
               }}
             />
+          ) : authDialogView === 'setPassword' && expiredLoginPayload ? (
+            <LocodeSetPassDialog
+              key={`${loginDialogSession}-set-password`}
+              open
+              initialUsername={expiredLoginPayload.username}
+              noticeMessage={expiredLoginPayload.reason}
+              onSuccess={(options) => {
+                setPrefilledLoginName(options?.loginName ?? expiredLoginPayload.username);
+                setExpiredLoginPayload(undefined);
+                setAuthDialogView('login');
+              }}
+              onReturnToLogin={(options) => {
+                setPrefilledLoginName(options?.loginName ?? expiredLoginPayload.username);
+                setExpiredLoginPayload(undefined);
+                setAuthDialogView('login');
+              }}
+            />
           ) : (
             <LocodeLoginDialog
               key={`${loginDialogSession}-login`}
@@ -1293,7 +1315,27 @@ export function useLocodePreviewHost({
               onSubmit={async (payload) => {
                 setLoginSubmitting(true);
                 try {
-                  const success = await auth.login(payload);
+                  let success = false;
+                  try {
+                    success = await auth.login(payload);
+                  } catch (error) {
+                    if (isPasswordExpiredError(error)) {
+                      notifyWarning(
+                        error instanceof Error && error.message
+                          ? error.message
+                          : '密码已过期，请重新设置密码',
+                      );
+                      setPrefilledLoginName(payload.username);
+                      setExpiredLoginPayload({
+                        username: payload.username,
+                        password: payload.password,
+                        ...(error instanceof Error && error.message ? { reason: error.message } : {}),
+                      });
+                      setAuthDialogView('setPassword');
+                      return;
+                    }
+                    throw error;
+                  }
                   if (!success) {
                     throw new Error('登录失败，请检查账号信息后重试');
                   }

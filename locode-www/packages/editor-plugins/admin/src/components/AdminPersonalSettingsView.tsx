@@ -1713,7 +1713,7 @@ export function AdminPersonalSettingsView({
         title="注销账号"
         open={blankOutAccountOpen}
         centered
-        width={400}
+        width={440}
         mask={{ closable: false }}
         forceRender
         destroyOnHidden
@@ -1723,9 +1723,10 @@ export function AdminPersonalSettingsView({
         onOk={() => void submitBlankOutAccount()}
         onCancel={() => setBlankOutAccountOpen(false)}
       >
-        <Form form={blankOutAccountForm} className="admin-modal-form" labelCol={{ span: 6 }}>
-          <div className="personal-settings-page__account-danger-text">
-            一旦注销账号成功，就无法挽回，请确认是否进行注销操作。
+        <Form form={blankOutAccountForm} className="admin-modal-form" labelCol={{ span: 5 }}>
+          <div className="admin-current-tenant-page__alert">
+            <AlertTriangle size={16} />
+            <span>一旦注销账号成功，就无法挽回，请确认是否进行注销操作。</span>
           </div>
           {!profile.phoneNumber && !profile.emailId ? (
             <div className="personal-settings-page__account-danger-text">
