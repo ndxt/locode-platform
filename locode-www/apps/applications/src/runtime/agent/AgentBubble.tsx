@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+} from 'react';
 import { MessageOutlined, CloseOutlined, PaperClipOutlined } from '@ant-design/icons';
 import { Attachments, Bubble, Conversations, Sender, Sources, XProvider } from '@ant-design/x';
 import type { AttachmentsProps, BubbleItemType } from '@ant-design/x';
@@ -18,7 +25,7 @@ import { useAgentRuntimeContext } from './agent-runtime-context';
 type DisplayMode = 'floating' | 'inline';
 type AgentBubblePosition = 'right-bottom' | 'right-top' | 'left-bottom' | 'left-top';
 
-export interface AgentBubbleProps {
+export interface AgentBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   agentProfileId?: string;
   displayMode?: DisplayMode;
   title?: string;
@@ -69,6 +76,9 @@ export function AgentBubble({
   accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
   showSources = true,
   showConversationList = true,
+  className,
+  style,
+  ...domProps
 }: AgentBubbleProps) {
   const { fetcher, basePath, applicationId } = useAgentRuntimeContext();
   const client = useMemo(
@@ -211,11 +221,15 @@ export function AgentBubble({
   );
 
   if (displayMode === 'inline') {
-    return panel;
+    return (
+      <div {...domProps} className={className} style={style}>
+        {panel}
+      </div>
+    );
   }
 
   return (
-    <>
+    <div {...domProps} className={className} style={style}>
       {open ? <div style={panelPositionStyle(position, width)}>{panel}</div> : null}
       <Tooltip title={title}>
         <Button
@@ -228,7 +242,7 @@ export function AgentBubble({
           style={bubbleButtonStyle(position)}
         />
       </Tooltip>
-    </>
+    </div>
   );
 }
 

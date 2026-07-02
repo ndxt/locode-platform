@@ -5,13 +5,16 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
+  type HTMLAttributes,
   type ReactNode,
 } from 'react';
 import * as antd from 'antd';
 import * as antdMobile from 'antd-mobile';
 import type { UploadFile, UploadProps } from 'antd';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
-import { Bubble, Sender, XProvider } from '@ant-design/x';
+import { PaperClipOutlined } from '@ant-design/icons';
+import { Attachments, Bubble, Conversations, Sender, XProvider } from '@ant-design/x';
 import type { BubbleItemType } from '@ant-design/x';
 import {
   mobileBuiltinContracts,
@@ -54,18 +57,36 @@ function isRecord(value: unknown): value is Record<string, any> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function AgentBubblePreview(props: {
+interface AgentBubblePreviewProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   title?: string;
   welcomeMessage?: string;
   displayMode?: 'floating' | 'inline';
   placeholder?: string;
+  defaultOpen?: boolean;
   width?: number;
   height?: number;
-}) {
-  const title = props.title ?? 'AI 助手';
-  const welcomeMessage = props.welcomeMessage ?? '您好，请问有什么可以帮您？';
-  const displayMode = props.displayMode ?? 'floating';
-  const placeholder = props.placeholder ?? '输入问题，Shift + Enter 换行';
+  allowUpload?: boolean;
+  maxFiles?: number;
+  accept?: string;
+  showConversationList?: boolean;
+}
+
+function AgentBubblePreview({
+  title = 'AI 助手',
+  welcomeMessage = '您好，请问有什么可以帮您？',
+  displayMode = 'floating',
+  placeholder = '输入问题，Shift + Enter 换行',
+  defaultOpen = false,
+  width = 420,
+  height = 620,
+  allowUpload = true,
+  maxFiles = 5,
+  accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
+  showConversationList = true,
+  className,
+  style,
+  ...domProps
+}: AgentBubblePreviewProps) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<BubbleItemType[]>(() =>
     welcomeMessage
@@ -94,63 +115,147 @@ function AgentBubblePreview(props: {
       },
     ]);
   }, []);
-  const content = (
+  const panelWidth = normalizePreviewSize(width, 420);
+  const panelHeight = normalizePreviewSize(height, 620);
+  const panel = (
     <XProvider>
       <antd.Card
-        size="small"
-        title={title}
+        data-agent-bubble-preview-panel
+        title={
+          <div style={agentPreviewHeaderStyle}>
+            <span>{title}</span>
+          </div>
+        }
         style={{
-          width: props.width ?? 360,
-          maxWidth: '100%',
-          height: Math.min(props.height ?? 360, 520),
-          display: 'flex',
-          flexDirection: 'column',
+          width: panelWidth,
+          maxWidth: 'calc(100vw - 32px)',
+          height: panelHeight,
+          maxHeight: 'calc(100vh - 32px)',
+          boxShadow: '0 18px 48px rgba(15, 23, 42, 0.18)',
         }}
         styles={{
           body: {
-            flex: 1,
-            minHeight: 0,
+            height: Math.max(360, panelHeight - 58),
             padding: 0,
             display: 'flex',
-            flexDirection: 'column',
             overflow: 'hidden',
           },
         }}
       >
-        <Bubble.List
-          autoScroll
-          items={messages}
-          role={{
-            user: { placement: 'end', variant: 'filled' },
-            ai: { placement: 'start', variant: 'outlined' },
-          }}
-          style={{ flex: 1, minHeight: 0, padding: 16 }}
-        />
-        <div style={{ borderTop: '1px solid rgba(5, 5, 5, 0.08)', padding: 12 }}>
-          <Sender
-            value={input}
-            placeholder={placeholder}
-            submitType="enter"
-            onChange={setInput}
-            onSubmit={handleSubmit}
+        {showConversationList ? (
+          <div style={agentPreviewConversationStyle}>
+            <Conversations
+              activeKey="preview"
+              items={[
+                {
+                  key: 'preview',
+                  label: title,
+                },
+              ]}
+            />
+          </div>
+        ) : null}
+        <div style={agentPreviewChatStyle}>
+          <Bubble.List
+            autoScroll
+            items={messages}
+            role={{
+              user: { placement: 'end', variant: 'filled' },
+              ai: { placement: 'start', variant: 'outlined' },
+            }}
+            style={{ flex: 1, minHeight: 0, padding: 16 }}
           />
+          <div style={agentPreviewComposerStyle}>
+            <Sender
+              value={input}
+              placeholder={placeholder}
+              submitType="enter"
+              onChange={setInput}
+              onSubmit={handleSubmit}
+              onPasteFile={() => undefined}
+              header={
+                allowUpload ? (
+                  <Attachments
+                    accept={accept}
+                    maxCount={maxFiles}
+                    items={[]}
+                    beforeUpload={() => false}
+                    placeholder={{
+                      icon: <PaperClipOutlined />,
+                      title: '上传文件',
+                      description: '支持文档、PDF 和文本文件',
+                    }}
+                  />
+                ) : (
+                  false
+                )
+              }
+            />
+          </div>
         </div>
       </antd.Card>
     </XProvider>
   );
 
   if (displayMode === 'inline') {
-    return content;
+    return (
+      <div {...domProps} className={className} style={style}>
+        {panel}
+      </div>
+    );
   }
 
   return (
-    <div style={{ position: 'relative', minHeight: 96 }}>
+    <div {...domProps} className={className} style={{ ...agentPreviewFloatingStyle, ...style }}>
+      {defaultOpen ? <div style={agentPreviewFloatingPanelStyle}>{panel}</div> : null}
       <antd.Button shape="circle" type="primary" aria-label="AI 助手预览">
         AI
       </antd.Button>
     </div>
   );
 }
+
+function normalizePreviewSize(value: number | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return fallback;
+  }
+  return value;
+}
+
+const agentPreviewHeaderStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+};
+
+const agentPreviewConversationStyle: CSSProperties = {
+  width: 132,
+  borderRight: '1px solid rgba(5, 5, 5, 0.08)',
+  padding: 8,
+  overflow: 'auto',
+};
+
+const agentPreviewChatStyle: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const agentPreviewComposerStyle: CSSProperties = {
+  borderTop: '1px solid rgba(5, 5, 5, 0.08)',
+  padding: 12,
+};
+
+const agentPreviewFloatingStyle: CSSProperties = {
+  position: 'relative',
+  minHeight: 96,
+};
+
+const agentPreviewFloatingPanelStyle: CSSProperties = {
+  marginBottom: 12,
+};
 
 interface FileUploadPreviewProps extends Omit<UploadProps, 'value' | 'onChange' | 'fileList'> {
   value?: string | string[] | undefined;
