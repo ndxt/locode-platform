@@ -12,7 +12,10 @@ export interface FigmaImportResult {
   diagnostics: FigmaImportDiagnostic[];
 }
 
+export type FigmaImportMode = 'editable' | 'pixel';
+
 export interface FigmaImportOptions {
+  mode?: FigmaImportMode | undefined;
   surface?: 'page' | 'mobile' | undefined;
 }
 
@@ -44,6 +47,8 @@ interface FigmaSolidPaint {
 interface FigmaTextStyle {
   fontSize?: number | undefined;
   fontWeight?: number | undefined;
+  lineHeightPercent?: number | undefined;
+  lineHeightPx?: number | undefined;
 }
 
 interface FigmaNode {
@@ -63,6 +68,7 @@ interface FigmaNode {
   fills?: FigmaSolidPaint[] | undefined;
   strokes?: FigmaSolidPaint[] | undefined;
   cornerRadius?: number | undefined;
+  opacity?: number | undefined;
   style?: FigmaTextStyle | undefined;
 }
 
@@ -146,7 +152,10 @@ export function convertFigmaToPageSchema(
       id: toSchemaId(root.id ?? pageName),
       name: pageName,
       surface: options.surface ?? 'page',
-      body: convertNode(root, context),
+      body:
+        options.mode === 'pixel'
+          ? convertPixelRoot(root, context)
+          : convertNode(root, context),
     },
     diagnostics: context.diagnostics,
   };
@@ -275,6 +284,204 @@ function convertNode(node: FigmaNode, context: ConversionContext): SchemaNode {
   });
 
   return buildContainer(node, context, []);
+}
+
+function convertPixelRoot(node: FigmaNode, context: ConversionContext): SchemaNode {
+  const rootRect = node.absoluteBoundingBox;
+  const rootStyle = buildPixelBaseStyle(node, undefined, {
+    isRoot: true,
+    nodeIndex: 0,
+    context,
+  });
+  const children = (node.children ?? [])
+    .filter(isVisibleNode)
+    .map((child, index) => convertPixelNode(child, context, rootRect, index));
+
+  return {
+    id: toSchemaId(node.id ?? node.name ?? 'canvas'),
+    component: 'Container',
+    props: { direction: 'column' },
+    style: rootStyle,
+    ...(children.length > 0 ? { children } : {}),
+  };
+}
+
+function convertPixelNode(
+  node: FigmaNode,
+  context: ConversionContext,
+  parentRect: FigmaRect | undefined,
+  nodeIndex: number,
+): SchemaNode {
+  const baseStyle = buildPixelBaseStyle(node, parentRect, { nodeIndex, context });
+
+  if (node.type === 'TEXT') {
+    return {
+      id: toSchemaId(node.id ?? node.name ?? node.characters ?? 'text'),
+      component: 'Typography.Text',
+      style: {
+        ...baseStyle,
+        ...buildPixelTextStyle(node),
+      },
+      children: node.characters ?? '',
+    };
+  }
+
+  if (isPixelContainerLike(node)) {
+    const children = (node.children ?? [])
+      .filter(isVisibleNode)
+      .map((child, index) => convertPixelNode(child, context, node.absoluteBoundingBox, index));
+    return {
+      id: toSchemaId(node.id ?? node.name ?? 'container'),
+      component: 'Container',
+      props: { direction: 'column' },
+      style: {
+        ...baseStyle,
+        ...(node.type === 'ELLIPSE' ? { borderRadius: '50%' } : {}),
+      },
+      ...(children.length > 0 ? { children } : {}),
+    };
+  }
+
+  context.diagnostics.push({
+    level: 'warning',
+    nodeId: node.id,
+    nodeName: node.name,
+    message: `Cannot pixel-render Figma node type "${node.type ?? 'UNKNOWN'}"; imported as placeholder.`,
+  });
+  return buildPixelPlaceholderNode(node, baseStyle);
+}
+
+function isPixelContainerLike(node: FigmaNode): boolean {
+  return (
+    isContainerLike(node) ||
+    node.type === 'RECTANGLE' ||
+    node.type === 'ELLIPSE' ||
+    node.type === 'TABLE'
+  );
+}
+
+function buildPixelPlaceholderNode(
+  node: FigmaNode,
+  style: Record<string, PropValue>,
+): SchemaNode {
+  const label = node.name || node.type || 'Unsupported Figma node';
+  return {
+    id: toSchemaId(node.id ?? node.name ?? 'unsupported'),
+    component: 'Container',
+    props: { direction: 'column' },
+    style: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'rgba(24, 144, 255, 0.06)',
+      border: style.border ?? '1px dashed rgba(24, 144, 255, 0.45)',
+      color: '#1677ff',
+      ...style,
+    },
+    children: [
+      {
+        id: `${toSchemaId(node.id ?? node.name ?? 'unsupported')}-label`,
+        component: 'Typography.Text',
+        props: { type: 'secondary' },
+        style: { fontSize: 12 },
+        children: label,
+      },
+    ],
+  };
+}
+
+function buildPixelBaseStyle(
+  node: FigmaNode,
+  parentRect: FigmaRect | undefined,
+  options: {
+    context: ConversionContext;
+    isRoot?: boolean | undefined;
+    nodeIndex: number;
+  },
+): Record<string, PropValue> {
+  const rect = node.absoluteBoundingBox;
+  const style: Record<string, PropValue> = {
+    position: options.isRoot ? 'relative' : 'absolute',
+  };
+
+  if (!options.isRoot) {
+    style.left = typeof rect?.x === 'number' ? rect.x - (parentRect?.x ?? 0) : 0;
+    style.top = typeof rect?.y === 'number' ? rect.y - (parentRect?.y ?? 0) : 0;
+    style.zIndex = options.nodeIndex + 1;
+    if (!rect) {
+      options.context.diagnostics.push({
+        level: 'info',
+        nodeId: node.id,
+        nodeName: node.name,
+        message: 'Figma node has no absoluteBoundingBox; positioned at 0,0.',
+      });
+    }
+  }
+
+  if (typeof rect?.width === 'number') {
+    style.width = rect.width;
+  }
+  if (typeof rect?.height === 'number') {
+    style.height = rect.height;
+  }
+  if (options.isRoot) {
+    style.overflow = 'hidden';
+  }
+  if (typeof node.opacity === 'number') {
+    style.opacity = node.opacity;
+  }
+
+  if (node.type === 'TEXT') {
+    const color = firstSolidColor(node.fills);
+    if (color) {
+      style.color = color;
+    }
+  } else {
+    const background = firstSolidColor(node.fills);
+    const borderColor = firstSolidColor(node.strokes);
+    if (background) {
+      style.background = background;
+    }
+    if (borderColor) {
+      style.border = `1px solid ${borderColor}`;
+    }
+    if (typeof node.cornerRadius === 'number') {
+      style.borderRadius = node.cornerRadius;
+    }
+  }
+
+  if (hasImagePaint(node.fills)) {
+    options.context.diagnostics.push({
+      level: 'warning',
+      nodeId: node.id,
+      nodeName: node.name,
+      message: 'Figma image fills require exported assets; imported without the image fill.',
+    });
+  }
+
+  return style;
+}
+
+function buildPixelTextStyle(node: FigmaNode): Record<string, PropValue> {
+  const style: Record<string, PropValue> = {};
+  if (typeof node.style?.fontSize === 'number') {
+    style.fontSize = node.style.fontSize;
+  }
+  if (typeof node.style?.fontWeight === 'number') {
+    style.fontWeight = node.style.fontWeight;
+  }
+  if (typeof node.style?.lineHeightPx === 'number') {
+    style.lineHeight = `${node.style.lineHeightPx}px`;
+  } else if (
+    typeof node.style?.fontSize === 'number' &&
+    typeof node.style?.lineHeightPercent === 'number'
+  ) {
+    style.lineHeight = `${Math.round((node.style.fontSize * node.style.lineHeightPercent) / 100)}px`;
+  }
+  return style;
+}
+
+function hasImagePaint(paints: FigmaSolidPaint[] | undefined): boolean {
+  return paints?.some((paint) => paint.type === 'IMAGE' && paint.visible !== false) ?? false;
 }
 
 function isVisibleNode(node: FigmaNode): boolean {

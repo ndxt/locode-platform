@@ -277,10 +277,17 @@ vi.mock('antd', async (importOriginal) => {
   const Space = (props: any) => createElement('div', null, props.children);
   const Row = (props: any) => createElement('div', null, props.children);
   const Col = (props: any) => createElement('div', null, props.children);
+  const typographyProps = (props: any) => ({
+    ...(props.className ? { className: props.className } : {}),
+    ...(props.style ? { style: props.style } : {}),
+    ...(props['data-shenbi-node-id']
+      ? { 'data-shenbi-node-id': props['data-shenbi-node-id'] }
+      : {}),
+  });
   const Typography = {
-    Title: (props: any) => createElement('h1', null, props.children),
-    Text: (props: any) => createElement('span', null, props.children),
-    Paragraph: (props: any) => createElement('p', null, props.children),
+    Title: (props: any) => createElement('h1', typographyProps(props), props.children),
+    Text: (props: any) => createElement('span', typographyProps(props), props.children),
+    Paragraph: (props: any) => createElement('p', typographyProps(props), props.children),
   };
 
   const Tag = (props: any) =>
@@ -877,11 +884,15 @@ describe('preview/App integration', () => {
     await renderAppAndWaitFirstPage();
 
     fireEvent.click(screen.getByRole('button', { name: /导入 Figma 示例|Import Figma Sample/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /像素级还原|Pixel-perfect/i }));
 
     await waitFor(() => {
       expect(screen.getByText('运营工作台')).toBeInTheDocument();
     });
     expect(screen.getByText('主数据管理')).toBeInTheDocument();
+    expect(screen.getAllByText('运营工作台').some((node) => node.style.position === 'absolute')).toBe(
+      true,
+    );
     expect(messageMock.success).toHaveBeenCalledWith('已导入 Figma 示例页面');
   });
 

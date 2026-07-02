@@ -12,6 +12,8 @@ const translations: Record<string, string> = {
   'toolbar.saving': '保存中...',
   'toolbar.importJSON': '导入 JSON 文件',
   'toolbar.importFigmaSample': '导入 Figma 示例',
+  'toolbar.importFigmaPixel': '像素级还原',
+  'toolbar.importFigmaEditable': '大概可编辑还原',
   'toolbar.exportJSON': '导出 JSON 文件',
   'toolbar.downloadMarkdown': '下载 Markdown 文件',
   'toolbar.undo': '撤销 (Ctrl+Z)',
@@ -105,13 +107,24 @@ describe('PreviewToolbar', () => {
     expect(screen.queryByRole('button', { name: '下载 Markdown 文件' })).not.toBeInTheDocument();
   });
 
-  it('runs the Figma sample import action when enabled', () => {
+  it('imports the Figma sample with pixel mode from the mode menu', () => {
     const onImportFigmaSample = vi.fn();
     renderToolbar({ onImportFigmaSample });
 
     const button = screen.getByRole('button', { name: '导入 Figma 示例' });
     fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitem', { name: '像素级还原' }));
 
-    expect(onImportFigmaSample).toHaveBeenCalledTimes(1);
+    expect(onImportFigmaSample).toHaveBeenCalledWith('pixel');
+  });
+
+  it('imports the Figma sample with editable mode from the mode menu', () => {
+    const onImportFigmaSample = vi.fn();
+    renderToolbar({ onImportFigmaSample });
+
+    fireEvent.click(screen.getByRole('button', { name: '导入 Figma 示例' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '大概可编辑还原' }));
+
+    expect(onImportFigmaSample).toHaveBeenCalledWith('editable');
   });
 });

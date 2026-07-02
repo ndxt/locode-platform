@@ -50,6 +50,8 @@
     "untitled": "Untitled Page",
     "importJSON": "Import JSON File",
     "importFigmaSample": "Import Figma Sample",
+    "importFigmaPixel": "Pixel-perfect restore",
+    "importFigmaEditable": "Approximate editable restore",
     "exportJSON": "Export JSON File",
     "downloadMarkdown": "Download Markdown File",
     "codexMcpSetup": "Locode MCP Setup",

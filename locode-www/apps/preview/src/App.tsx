@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
 import type { PageSchema } from '@shenbi/schema';
-import { convertFigmaToPageSchema } from '@shenbi/figma-importer';
+import { convertFigmaToPageSchema, type FigmaImportMode } from '@shenbi/figma-importer';
 import { sampleFigmaAdminPage } from '@shenbi/figma-importer/fixtures';
 import {
   IndexedDBFileSystemAdapter,
@@ -1123,12 +1123,12 @@ function PreviewShellAppContent({
     }),
     [messageApi],
   );
-  const handleImportFigmaSample = useCallback(() => {
+  const handleImportFigmaSample = useCallback((mode: FigmaImportMode = 'pixel') => {
     if (workspaceState.notifyGenerationLock()) {
       return;
     }
 
-    const result = convertFigmaToPageSchema(sampleFigmaAdminPage, { surface: 'page' });
+    const result = convertFigmaToPageSchema(sampleFigmaAdminPage, { surface: 'page', mode });
     updateActiveSchema(() => result.schema);
 
     const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;

@@ -91,6 +91,124 @@ describe('convertFigmaToPageSchema', () => {
     });
   });
 
+  it('maps frames to an absolute-positioned pixel layout when requested', () => {
+    const result = convertFigmaToPageSchema(
+      {
+        name: 'Pixel dashboard',
+        document: {
+          id: '4:1',
+          name: 'Dashboard canvas',
+          type: 'FRAME',
+          absoluteBoundingBox: { x: 100, y: 200, width: 800, height: 600 },
+          fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 }, opacity: 1 }],
+          children: [
+            {
+              id: '4:2',
+              name: 'Title',
+              type: 'TEXT',
+              characters: '运营工作台',
+              absoluteBoundingBox: { x: 124, y: 232, width: 180, height: 32 },
+              fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.12, b: 0.16 }, opacity: 1 }],
+              style: { fontSize: 24, fontWeight: 600, lineHeightPx: 32 },
+            },
+            {
+              id: '4:3',
+              name: 'Metric card',
+              type: 'FRAME',
+              absoluteBoundingBox: { x: 124, y: 300, width: 240, height: 96 },
+              fills: [{ type: 'SOLID', color: { r: 0.96, g: 0.97, b: 0.98 }, opacity: 1 }],
+              cornerRadius: 8,
+            },
+          ],
+        },
+      },
+      { mode: 'pixel' },
+    );
+
+    const root = Array.isArray(result.schema.body) ? result.schema.body[0] : result.schema.body;
+    expect(root).toMatchObject({
+      component: 'Container',
+      style: {
+        position: 'relative',
+        width: 800,
+        height: 600,
+        overflow: 'hidden',
+        background: '#ffffff',
+      },
+    });
+    expect(root?.children?.[0]).toMatchObject({
+      component: 'Typography.Text',
+      children: '运营工作台',
+      style: {
+        position: 'absolute',
+        left: 24,
+        top: 32,
+        width: 180,
+        height: 32,
+        fontSize: 24,
+        fontWeight: 600,
+        lineHeight: '32px',
+        color: '#1a1f29',
+        zIndex: 1,
+      },
+    });
+    expect(root?.children?.[1]).toMatchObject({
+      component: 'Container',
+      style: {
+        position: 'absolute',
+        left: 24,
+        top: 100,
+        width: 240,
+        height: 96,
+        background: '#f5f7fa',
+        borderRadius: 8,
+        zIndex: 2,
+      },
+    });
+  });
+
+  it('keeps unsupported pixel nodes visible and reports diagnostics', () => {
+    const result = convertFigmaToPageSchema(
+      {
+        document: {
+          id: '5:1',
+          name: 'Icon canvas',
+          type: 'FRAME',
+          absoluteBoundingBox: { x: 0, y: 0, width: 120, height: 80 },
+          children: [
+            {
+              id: '5:2',
+              name: 'Vector logo',
+              type: 'VECTOR',
+              absoluteBoundingBox: { x: 20, y: 16, width: 32, height: 32 },
+            },
+          ],
+        },
+      },
+      { mode: 'pixel' },
+    );
+
+    const root = Array.isArray(result.schema.body) ? result.schema.body[0] : result.schema.body;
+    expect(root?.children?.[0]).toMatchObject({
+      component: 'Container',
+      style: {
+        position: 'absolute',
+        left: 20,
+        top: 16,
+        width: 32,
+        height: 32,
+      },
+    });
+    expect(JSON.stringify(root?.children?.[0])).toContain('Vector logo');
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        nodeId: '5:2',
+        message: expect.stringContaining('Cannot pixel-render Figma node type'),
+      }),
+    ]);
+  });
+
   it('recognizes common admin component names and text content', () => {
     const result = convertFigmaToPageSchema({
       document: {

@@ -1,6 +1,7 @@
 import { Figma, FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
 import { TooltipButton } from '@shenbi/editor-ui';
-import type { ChangeEvent, RefObject } from 'react';
+import { useState, type ChangeEvent, type RefObject } from 'react';
+import type { FigmaImportMode } from '@shenbi/figma-importer';
 import type { AppMode, ScenarioKey } from '../preview-types';
 
 interface Option<T extends string> {
@@ -16,7 +17,7 @@ interface PreviewToolbarProps {
   onActiveScenarioChange: (scenario: ScenarioKey) => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
-  onImportFigmaSample?: (() => void) | undefined;
+  onImportFigmaSample?: ((mode: FigmaImportMode) => void) | undefined;
   onExportJSON: () => void;
   onDownloadMarkdown?: (() => void) | undefined;
   showSaveAction?: boolean | undefined;
@@ -62,6 +63,11 @@ export function PreviewToolbar({
   onRedo,
 }: PreviewToolbarProps) {
   const saveLabel = isSaving ? previewT('toolbar.saving') : previewT('toolbar.save');
+  const [figmaModeMenuOpen, setFigmaModeMenuOpen] = useState(false);
+  const handleImportFigmaSample = (mode: FigmaImportMode) => {
+    setFigmaModeMenuOpen(false);
+    onImportFigmaSample?.(mode);
+  };
 
   return (
     <div className="flex items-center gap-2">
@@ -123,13 +129,40 @@ export function PreviewToolbar({
             </>
           ) : null}
           {showImportFigmaSample && onImportFigmaSample ? (
-            <TooltipButton
-              label={previewT('toolbar.importFigmaSample')}
-              className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
-              onClick={onImportFigmaSample}
-            >
-              <Figma size={15} />
-            </TooltipButton>
+            <div className="relative">
+              <TooltipButton
+                label={previewT('toolbar.importFigmaSample')}
+                className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+                aria-haspopup="menu"
+                aria-expanded={figmaModeMenuOpen}
+                onClick={() => setFigmaModeMenuOpen((open) => !open)}
+              >
+                <Figma size={15} />
+              </TooltipButton>
+              {figmaModeMenuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-50 mt-1 min-w-36 rounded border border-border-ide bg-bg-panel py-1 shadow-lg"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full px-3 py-1.5 text-left text-xs text-text-primary transition-colors hover:bg-bg-activity-bar"
+                    onClick={() => handleImportFigmaSample('pixel')}
+                  >
+                    {previewT('toolbar.importFigmaPixel')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full px-3 py-1.5 text-left text-xs text-text-primary transition-colors hover:bg-bg-activity-bar"
+                    onClick={() => handleImportFigmaSample('editable')}
+                  >
+                    {previewT('toolbar.importFigmaEditable')}
+                  </button>
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           {showHistoryActions ? (
