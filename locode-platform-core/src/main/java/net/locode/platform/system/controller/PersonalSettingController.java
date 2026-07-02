@@ -95,8 +95,6 @@ public class PersonalSettingController extends BaseController {
     public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
-        //UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        //loginDto.setUserCode(currentUser.getUserCode());
         userInfoManager.changeUserPassword(loginDto, 1);
     }
 
