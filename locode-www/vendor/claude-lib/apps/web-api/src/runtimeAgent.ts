@@ -1,0 +1,503 @@
+import { Buffer } from 'node:buffer';
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+
+export interface RuntimeAgentKnowledgeDocument {
+  id: string;
+  title: string;
+  content: string;
+  type?: string;
+}
+
+export interface RuntimeAgentProfile {
+  id: string;
+  applicationId?: string;
+  name: string;
+  systemInstructionMarkdown: string;
+  knowledgeBaseRefs: RuntimeAgentKnowledgeDocument[];
+  model: string;
+  uploadPolicy: {
+    enabled: boolean;
+    maxFiles: number;
+    accept: string;
+  };
+  toolAllowlist: string[];
+  sessionPolicy: {
+    persistByUser: boolean;
+  };
+}
+
+export interface RuntimeAgentSession {
+  id: string;
+  profileId: string;
+  applicationId?: string;
+  userId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  attachments: RuntimeAgentAttachment[];
+}
+
+export interface RuntimeAgentAttachment {
+  id: string;
+  name: string;
+  mimeType?: string;
+  size: number;
+  text: string;
+  extracted: boolean;
+  error?: string;
+  createdAt: string;
+}
+
+interface RuntimeAgentMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+}
+
+export interface RuntimeAgentStreamInput {
+  prompt: string;
+  profile: RuntimeAgentProfile;
+  session: RuntimeAgentSession;
+  messages: RuntimeAgentMessage[];
+  sources: RuntimeAgentKnowledgeDocument[];
+  signal: AbortSignal;
+}
+
+export type RuntimeAgentModelStreamer = (
+  input: RuntimeAgentStreamInput,
+) => AsyncIterable<string> | Promise<AsyncIterable<string>>;
+
+export interface RuntimeAgentRouterOptions {
+  profiles?: RuntimeAgentProfile[];
+  now?: () => string;
+  idFactory?: (prefix: 'session' | 'attachment' | 'message') => string;
+  extractAttachmentText?: (
+    bytes: Buffer,
+    name: string,
+    mimeType?: string,
+  ) => Promise<{ text: string; extracted: boolean; error?: string }>;
+  streamModel: RuntimeAgentModelStreamer;
+}
+
+interface RuntimeAgentStore {
+  profiles: Map<string, RuntimeAgentProfile>;
+  sessions: Map<string, RuntimeAgentSession>;
+  messages: Map<string, RuntimeAgentMessage[]>;
+}
+
+const DEFAULT_PROFILE_ID = 'default';
+const SAFE_RUNTIME_TOOLS = new Set([
+  'runtime_docs.search',
+  'attachments.read',
+  'attachments.search',
+]);
+
+export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
+  const router = new Hono();
+  const now = options.now ?? (() => new Date().toISOString());
+  const idFactory = options.idFactory ?? createIncrementingIdFactory();
+  const store: RuntimeAgentStore = {
+    profiles: new Map(normalizeProfiles(options.profiles).map((profile) => [profile.id, profile])),
+    sessions: new Map(),
+    messages: new Map(),
+  };
+
+  router.get('/profiles/:profileId/public', (context) => {
+    const profile = findProfileForRequest(store, context);
+    if (!profile) {
+      return context.json({ error: 'Agent profile not found.' }, 404);
+    }
+    return context.json(toPublicProfile(profile));
+  });
+
+  router.get('/sessions', (context) => {
+    const profileId = context.req.query('profileId')?.trim();
+    const applicationId = context.req.query('applicationId')?.trim();
+    const userId = readRuntimeUserId(context);
+    const sessions = Array.from(store.sessions.values())
+      .filter((session) => session.userId === userId)
+      .filter((session) => !profileId || session.profileId === profileId)
+      .filter((session) => !applicationId || session.applicationId === applicationId)
+      .map(toPublicSession);
+    return context.json({ sessions });
+  });
+
+  router.post('/sessions', async (context) => {
+    const body = await readJsonBody<{ profileId?: string; applicationId?: string }>(context);
+    const profileId = body.profileId?.trim() || DEFAULT_PROFILE_ID;
+    const profile = getProfile(store, profileId, body.applicationId);
+    if (!profile) {
+      return context.json({ error: 'Agent profile not found.' }, 404);
+    }
+
+    const timestamp = now();
+    const session: RuntimeAgentSession = {
+      id: idFactory('session'),
+      profileId: profile.id,
+      ...(body.applicationId ? { applicationId: body.applicationId } : {}),
+      userId: readRuntimeUserId(context),
+      title: profile.name,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      messageCount: 0,
+      attachments: [],
+    };
+    store.sessions.set(session.id, session);
+    store.messages.set(session.id, []);
+    return context.json(toPublicSession(session));
+  });
+
+  router.post('/sessions/:sessionId/attachments', async (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) {
+      return context.json({ error: 'Agent session not found.' }, 404);
+    }
+    const profile = store.profiles.get(session.profileId);
+    if (!profile?.uploadPolicy.enabled) {
+      return context.json({ error: 'File upload is disabled for this agent.' }, 403);
+    }
+    if (session.attachments.length >= profile.uploadPolicy.maxFiles) {
+      return context.json({ error: 'Attachment limit exceeded.' }, 413);
+    }
+
+    const name = context.req.query('name')?.trim();
+    if (!name) {
+      return context.json({ error: 'name is required' }, 400);
+    }
+    const mimeType =
+      context.req.query('mimeType') || context.req.header('content-type') || undefined;
+    const bytes = Buffer.from(await context.req.arrayBuffer());
+    const extracted = options.extractAttachmentText
+      ? await options.extractAttachmentText(bytes, name, mimeType)
+      : { text: '', extracted: false, error: 'No attachment extractor is configured.' };
+
+    const attachment: RuntimeAgentAttachment = {
+      id: idFactory('attachment'),
+      name,
+      ...(mimeType ? { mimeType } : {}),
+      size: bytes.byteLength,
+      text: extracted.text,
+      extracted: extracted.extracted,
+      ...(extracted.error ? { error: extracted.error } : {}),
+      createdAt: now(),
+    };
+    session.attachments.push(attachment);
+    session.updatedAt = attachment.createdAt;
+    return context.json({
+      attachmentId: attachment.id,
+      name: attachment.name,
+      extracted: attachment.extracted,
+      ...(attachment.error ? { error: attachment.error } : {}),
+    });
+  });
+
+  router.post('/sessions/:sessionId/messages/stream', async (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) {
+      return context.json({ error: 'Agent session not found.' }, 404);
+    }
+    const profile = store.profiles.get(session.profileId);
+    if (!profile) {
+      return context.json({ error: 'Agent profile not found.' }, 404);
+    }
+
+    const body = await readJsonBody<{ message?: string; attachmentIds?: string[] }>(context);
+    const message = body.message?.trim();
+    if (!message) {
+      return context.json({ error: 'message is required' }, 400);
+    }
+
+    const abortController = new AbortController();
+    const encoder = new TextEncoder();
+    const messages = store.messages.get(session.id) ?? [];
+    const selectedAttachments = selectAttachments(session, body.attachmentIds);
+    const sources = searchKnowledge(profile, message);
+    const prompt = buildRuntimeAgentPrompt({
+      profile,
+      message,
+      sources,
+      attachments: selectedAttachments,
+    });
+    const userMessage: RuntimeAgentMessage = {
+      id: idFactory('message'),
+      role: 'user',
+      content: message,
+      createdAt: now(),
+    };
+    messages.push(userMessage);
+    store.messages.set(session.id, messages);
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let assistantText = '';
+        try {
+          for (const source of sources) {
+            controller.enqueue(encoder.encode(formatSse('source', toSourceEvent(source))));
+          }
+          const chunks = await options.streamModel({
+            prompt,
+            profile: sanitizeRuntimeProfile(profile),
+            session,
+            messages,
+            sources,
+            signal: abortController.signal,
+          });
+          for await (const chunk of chunks) {
+            assistantText += chunk;
+            controller.enqueue(encoder.encode(formatSse('message_delta', { text: chunk })));
+          }
+          const assistantMessage: RuntimeAgentMessage = {
+            id: idFactory('message'),
+            role: 'assistant',
+            content: assistantText,
+            createdAt: now(),
+          };
+          messages.push(assistantMessage);
+          session.messageCount = messages.length;
+          session.updatedAt = assistantMessage.createdAt;
+          controller.enqueue(
+            encoder.encode(formatSse('message_done', { messageId: assistantMessage.id })),
+          );
+        } catch (error) {
+          controller.enqueue(encoder.encode(formatSse('error', { error: errorToMessage(error) })));
+        } finally {
+          controller.close();
+        }
+      },
+      cancel() {
+        abortController.abort('client disconnected');
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+    });
+  });
+
+  return router;
+}
+
+export function buildRuntimeAgentPrompt(input: {
+  profile: RuntimeAgentProfile;
+  message: string;
+  sources: RuntimeAgentKnowledgeDocument[];
+  attachments: RuntimeAgentAttachment[];
+}): string {
+  const parts = [
+    input.profile.systemInstructionMarkdown || 'You are a helpful assistant for end users.',
+    '',
+    'Use only the provided knowledge and uploaded attachments when they are relevant.',
+    'Do not claim access to editor, filesystem, database, menu, gateway, or artifact mutation tools.',
+  ];
+
+  if (input.sources.length > 0) {
+    parts.push('', '<knowledge>');
+    for (const source of input.sources) {
+      parts.push(
+        `<document id="${escapeXml(source.id)}" title="${escapeXml(source.title)}">`,
+        truncate(source.content, 8000),
+        '</document>',
+      );
+    }
+    parts.push('</knowledge>');
+  }
+
+  if (input.attachments.length > 0) {
+    parts.push('', '<uploaded_attachments>');
+    for (const attachment of input.attachments) {
+      parts.push(
+        `<attachment id="${escapeXml(attachment.id)}" name="${escapeXml(attachment.name)}">`,
+        truncate(attachment.text, 8000),
+        '</attachment>',
+      );
+    }
+    parts.push('</uploaded_attachments>');
+  }
+
+  parts.push('', '<user_question>', input.message, '</user_question>');
+  return parts.join('\n');
+}
+
+export function sanitizeRuntimeProfile(profile: RuntimeAgentProfile): RuntimeAgentProfile {
+  return {
+    ...profile,
+    toolAllowlist: profile.toolAllowlist.filter((tool) => SAFE_RUNTIME_TOOLS.has(tool)),
+  };
+}
+
+function normalizeProfiles(profiles: RuntimeAgentProfile[] | undefined): RuntimeAgentProfile[] {
+  return profiles?.length ? profiles.map(sanitizeRuntimeProfile) : [defaultRuntimeAgentProfile()];
+}
+
+function defaultRuntimeAgentProfile(): RuntimeAgentProfile {
+  return {
+    id: DEFAULT_PROFILE_ID,
+    name: 'AI 助手',
+    systemInstructionMarkdown: '你是面向应用最终用户的 AI 助手，请提供简洁、准确、可执行的回答。',
+    knowledgeBaseRefs: [],
+    model: process.env.AGENT_RUNTIME_MODEL || process.env.MODEL || 'gpt-4.1-mini',
+    uploadPolicy: {
+      enabled: true,
+      maxFiles: 5,
+      accept: '.txt,.md,.json,.csv,.pdf,.doc,.docx',
+    },
+    toolAllowlist: ['runtime_docs.search', 'attachments.read', 'attachments.search'],
+    sessionPolicy: { persistByUser: true },
+  };
+}
+
+function createIncrementingIdFactory() {
+  const counters = new Map<string, number>();
+  return (prefix: 'session' | 'attachment' | 'message') => {
+    const next = (counters.get(prefix) ?? 0) + 1;
+    counters.set(prefix, next);
+    return `${prefix}_${next}`;
+  };
+}
+
+function findProfileForRequest(
+  store: RuntimeAgentStore,
+  context: Context,
+): RuntimeAgentProfile | undefined {
+  return getProfile(
+    store,
+    context.req.param('profileId') || DEFAULT_PROFILE_ID,
+    context.req.query('applicationId') || undefined,
+  );
+}
+
+function getProfile(
+  store: RuntimeAgentStore,
+  profileId: string,
+  applicationId: string | undefined,
+): RuntimeAgentProfile | undefined {
+  const profile = store.profiles.get(profileId);
+  if (!profile) {
+    return undefined;
+  }
+  if (profile.applicationId && applicationId && profile.applicationId !== applicationId) {
+    return undefined;
+  }
+  return profile;
+}
+
+function getOwnedSession(
+  store: RuntimeAgentStore,
+  context: Context,
+): RuntimeAgentSession | undefined {
+  const sessionId = context.req.param('sessionId');
+  if (!sessionId) {
+    return undefined;
+  }
+  const session = store.sessions.get(sessionId);
+  if (!session) {
+    return undefined;
+  }
+  return session.userId === readRuntimeUserId(context) ? session : undefined;
+}
+
+function readRuntimeUserId(context: Context): string {
+  return (
+    context.req.header('x-user-id') ||
+    context.req.header('x-user-code') ||
+    context.req.header('x-forwarded-user') ||
+    'anonymous'
+  );
+}
+
+async function readJsonBody<T extends Record<string, unknown>>(context: Context): Promise<T> {
+  try {
+    return (await context.req.json()) as T;
+  } catch {
+    return {} as T;
+  }
+}
+
+function toPublicProfile(profile: RuntimeAgentProfile) {
+  return {
+    id: profile.id,
+    name: profile.name,
+    model: profile.model,
+    uploadPolicy: profile.uploadPolicy,
+    sessionPolicy: profile.sessionPolicy,
+    knowledgeBaseCount: profile.knowledgeBaseRefs.length,
+  };
+}
+
+function toPublicSession(session: RuntimeAgentSession) {
+  return {
+    sessionId: session.id,
+    profileId: session.profileId,
+    title: session.title,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+    messageCount: session.messageCount,
+  };
+}
+
+function selectAttachments(
+  session: RuntimeAgentSession,
+  attachmentIds: string[] | undefined,
+): RuntimeAgentAttachment[] {
+  if (!attachmentIds?.length) {
+    return session.attachments.filter((attachment) => attachment.extracted);
+  }
+  const ids = new Set(attachmentIds);
+  return session.attachments.filter((attachment) => ids.has(attachment.id) && attachment.extracted);
+}
+
+function searchKnowledge(
+  profile: RuntimeAgentProfile,
+  query: string,
+): RuntimeAgentKnowledgeDocument[] {
+  const terms = Array.from(
+    new Set(
+      query
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter(Boolean),
+    ),
+  );
+  const scored = profile.knowledgeBaseRefs.map((document) => {
+    const text = `${document.title}\n${document.content}`.toLowerCase();
+    const score = terms.reduce((sum, term) => sum + (text.includes(term) ? 1 : 0), 0);
+    return { document, score };
+  });
+  const matched = scored.filter((item) => item.score > 0);
+  return (matched.length > 0 ? matched : scored).slice(0, 5).map((item) => item.document);
+}
+
+function toSourceEvent(source: RuntimeAgentKnowledgeDocument) {
+  return {
+    id: source.id,
+    title: source.title,
+    type: source.type ?? 'knowledge',
+    snippet: truncate(source.content.replace(/\s+/g, ' '), 180),
+  };
+}
+
+function formatSse(event: string, data: unknown): string {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+function truncate(value: string, maxChars: number): string {
+  return value.length > maxChars ? `${value.slice(0, maxChars)}\n[truncated]` : value;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function errorToMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

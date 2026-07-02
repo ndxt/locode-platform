@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRuntimeAgentRouter } from '../src/runtimeAgent.ts';
+
+test('runtime agent exposes profile metadata, sessions, attachments, and SSE message stream', async () => {
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'support-agent',
+        applicationId: 'demo-app',
+        name: '知识助手',
+        systemInstructionMarkdown: '只回答用户能访问的资料。',
+        knowledgeBaseRefs: [
+          {
+            id: 'handbook',
+            title: '报销制度',
+            content: '差旅报销需要提交发票和行程单。',
+          },
+        ],
+        model: 'test-model',
+        uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt,.md,.pdf,.doc,.docx' },
+        toolAllowlist: ['runtime_docs.search', 'attachments.read', 'attachments.search'],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    now: () => '2026-07-02T00:00:00.000Z',
+    idFactory: (prefix) => `${prefix}-1`,
+    extractAttachmentText: async () => ({
+      text: '上传文件说明：发票抬头必须与公司主体一致。',
+      extracted: true,
+    }),
+    streamModel: async function* ({ prompt }) {
+      assert.match(prompt, /差旅报销需要提交发票和行程单/);
+      assert.match(prompt, /上传文件说明：发票抬头必须与公司主体一致/);
+      yield '可以';
+      yield '报销。';
+    },
+  });
+
+  const profileResponse = await app.request(
+    '/profiles/support-agent/public?applicationId=demo-app',
+  );
+  assert.equal(profileResponse.status, 200);
+  const profile = (await profileResponse.json()) as { id?: string; toolAllowlist?: unknown };
+  assert.equal(profile.id, 'support-agent');
+  assert.equal(profile.toolAllowlist, undefined);
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': 'u-1' },
+    body: JSON.stringify({ profileId: 'support-agent', applicationId: 'demo-app' }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as { sessionId: string };
+  assert.equal(session.sessionId, 'session-1');
+
+  const uploadResponse = await app.request('/sessions/session-1/attachments?name=invoice.txt', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain', 'x-user-id': 'u-1' },
+    body: 'invoice',
+  });
+  assert.equal(uploadResponse.status, 200);
+  const upload = (await uploadResponse.json()) as { attachmentId: string; extracted: boolean };
+  assert.equal(upload.attachmentId, 'attachment-1');
+  assert.equal(upload.extracted, true);
+
+  const streamResponse = await app.request('/sessions/session-1/messages/stream', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': 'u-1' },
+    body: JSON.stringify({ message: '我可以报销差旅费吗？' }),
+  });
+  assert.equal(streamResponse.status, 200);
+  assert.equal(streamResponse.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+  const text = await streamResponse.text();
+
+  assert.match(text, /event: source\ndata: \{"id":"handbook"/);
+  assert.match(text, /event: message_delta\ndata: \{"text":"可以"\}/);
+  assert.match(text, /event: message_delta\ndata: \{"text":"报销。"\}/);
+  assert.match(text, /event: message_done/);
+});
+
+test('runtime agent rejects cross-application profile access and editor tools', async () => {
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'support-agent',
+        applicationId: 'demo-app',
+        name: '知识助手',
+        systemInstructionMarkdown: '',
+        knowledgeBaseRefs: [],
+        model: 'test-model',
+        uploadPolicy: { enabled: true, maxFiles: 1, accept: '.txt' },
+        toolAllowlist: ['Write', 'runtime_docs.search'],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    streamModel: async function* () {
+      yield 'never';
+    },
+  });
+
+  const profileResponse = await app.request(
+    '/profiles/support-agent/public?applicationId=other-app',
+  );
+  assert.equal(profileResponse.status, 404);
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ profileId: 'support-agent', applicationId: 'demo-app' }),
+  });
+  assert.equal(sessionResponse.status, 200);
+
+  const streamResponse = await app.request('/sessions/session_1/messages/stream', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: 'test' }),
+  });
+  assert.equal(streamResponse.status, 200);
+  const text = await streamResponse.text();
+  assert.doesNotMatch(text, /Write/);
+});

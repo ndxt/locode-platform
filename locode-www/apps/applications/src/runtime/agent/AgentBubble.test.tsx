@@ -1,0 +1,89 @@
+import '@testing-library/jest-dom/vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { BrowserRouter } from 'react-router-dom';
+import type { PageSchema } from '@shenbi/schema';
+import { describe, expect, it, vi } from 'vitest';
+import { RuntimePageView } from '../RuntimePageView';
+
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
+
+describe('AgentBubble runtime component', () => {
+  it('opens a floating chat and streams an assistant answer', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/agent/runtime/sessions')) {
+        return jsonResponse({ sessionId: 'session-1' });
+      }
+      if (url.endsWith('/api/agent/runtime/sessions/session-1/messages/stream')) {
+        return new Response(
+          [
+            'event: source',
+            'data: {"id":"doc-1","title":"报销制度"}',
+            '',
+            'event: message_delta',
+            'data: {"text":"需要提交发票"}',
+            '',
+            'event: message_done',
+            'data: {"messageId":"message-1"}',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const schema: PageSchema = {
+      id: 'agent-page',
+      body: [
+        {
+          component: 'AgentBubble',
+          props: {
+            agentProfileId: 'support-agent',
+            title: '业务助手',
+            defaultOpen: false,
+            allowUpload: false,
+          },
+        },
+      ],
+    };
+
+    render(
+      <BrowserRouter>
+        <RuntimePageView
+          schema={schema}
+          fetcher={fetcher}
+          gatewayExecutor={vi.fn()}
+          applicationId="demo-app"
+        />
+      </BrowserRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '打开 AI 助手' }));
+    expect((await screen.findAllByText('业务助手')).length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+      target: { value: '报销要求是什么？' },
+    });
+    fireEvent.keyDown(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+      key: 'Enter',
+      code: 'Enter',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('需要提交发票')).toBeInTheDocument();
+      expect(screen.getByText('报销制度')).toBeInTheDocument();
+    });
+  });
+});
+
+function jsonResponse(value: unknown): Response {
+  return new Response(JSON.stringify(value), {
+    headers: { 'content-type': 'application/json' },
+  });
+}

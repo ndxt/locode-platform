@@ -16,6 +16,7 @@ import {
 import { Container, createResolver, PageEmbed } from '@shenbi/engine';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 import { FileUpload } from './FileUpload';
+import { AgentBubble } from './agent/AgentBubble';
 
 export { AntdApp, ConfigProvider, Form, message, notification };
 
@@ -550,6 +551,7 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   'Form.List': Form.List,
   PageEmbed,
   FileUpload,
+  AgentBubble,
   Select: SafeSelect as ComponentType<any>,
   Table: SafeTable as ComponentType<any>,
   DatePicker: SafeDatePicker as ComponentType<any>,
