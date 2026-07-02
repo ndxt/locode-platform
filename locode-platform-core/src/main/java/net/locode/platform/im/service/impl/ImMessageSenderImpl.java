@@ -63,6 +63,14 @@ public class ImMessageSenderImpl implements ImMessageSender, MessageSender {
             sendOrPushUserMessage(message.getReceiver(), message);
             // 也发送给发送者（用于确认消息已发送）
             simpMessagingTemplate.convertAndSendToUser(message.getSender(), "/queue/messages", message);
+            // 发送确认回执到 /queue/receipts，前端根据 clientMsgId 清除 pending 状态
+            ImMessage receipt = new ImMessage();
+            receipt.setMsgType("R");
+            receipt.setMsgId(message.getMsgId());
+            receipt.setSender(message.getSender());
+            receipt.setReceiver(message.getReceiver());
+            receipt.setExtraParams(message.getExtraParams());
+            simpMessagingTemplate.convertAndSendToUser(message.getSender(), "/queue/receipts", receipt);
             logger.info("私聊消息发送成功: {} -> {}", message.getSender(), message.getReceiver());
         } catch (Exception e) {
             logger.error("处理私聊消息失败", e);
@@ -86,6 +94,14 @@ public class ImMessageSenderImpl implements ImMessageSender, MessageSender {
             }
             // 广播消息到群组
             // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, message);
+            // 发送确认回执到 /queue/receipts，前端根据 clientMsgId 清除 pending 状态
+            ImMessage receipt = new ImMessage();
+            receipt.setMsgType("R");
+            receipt.setMsgId(message.getMsgId());
+            receipt.setSender(message.getSender());
+            receipt.setGroupId(message.getGroupId());
+            receipt.setExtraParams(message.getExtraParams());
+            simpMessagingTemplate.convertAndSendToUser(message.getSender(), "/queue/receipts", receipt);
             logger.info("群聊消息发送成功: {} -> group {}", message.getSender(), message.getGroupId());
         } catch (Exception e) {
             logger.error("处理群聊消息失败", e);
