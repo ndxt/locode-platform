@@ -74,7 +74,7 @@ public final class McpToolBuilder {
         if (apiTag != null && !apiTag.isBlank()) {
             sb.append("标签：").append(apiTag).append("。");
         }
-        return sb.length() > 0 ? sb.toString() : apiRow.getString("optApiId");
+        return !sb.isEmpty() ? sb.toString() : apiRow.getString("optApiId");
     }
 
     /**
@@ -140,13 +140,6 @@ public final class McpToolBuilder {
      * paramType 映射：S→string, N→number, T→string(date-time)
      */
     private static String mapParamType(String paramType) {
-        if (paramType == null) {
-            return "string";
-        }
-        return switch (paramType) {
-            case "N" -> "number";
-            case "T" -> "string";
-            default -> "string";
-        };
+        return "N" .equals(paramType) ? "number":"string";
     }
 }

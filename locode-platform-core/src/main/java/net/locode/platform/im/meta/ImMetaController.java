@@ -12,7 +12,6 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.im.meta.dao.ImUserToolDao;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -80,11 +79,10 @@ public class ImMetaController extends BaseController {
     public Map<String, Object> getUserTool(@PathVariable String optApiId,
                                             @RequestParam(defaultValue = "full") String detail,
                                             HttpServletRequest request) {
-        JSONArray apis = imUserToolDao.getApiById(optApiId);
-        if (apis.isEmpty()) {
+        JSONObject apiRow = imUserToolDao.getApiById(optApiId);
+        if (apiRow == null) {
             return java.util.Collections.singletonMap("tool", null);
         }
-        JSONObject apiRow = (JSONObject) apis.get(0);
         // 简单返回单个 tool（summary 或 full）
         JSONObject tool = "summary".equalsIgnoreCase(detail)
             ? McpToolBuilder.buildSummary(apiRow) : McpToolBuilder.buildFull(apiRow);

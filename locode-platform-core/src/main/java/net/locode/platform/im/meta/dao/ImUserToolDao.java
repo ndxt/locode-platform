@@ -1,6 +1,7 @@
 package net.locode.platform.im.meta.dao;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.dde.dao.OptApiInfoDao;
@@ -92,21 +93,20 @@ public class ImUserToolDao {
     /**
      * 按 optApiId 查询单个 API 的完整信息（用于 detail=full）
      */
-    public JSONArray getApiById(String optApiId) {
+    public JSONObject getApiById(String optApiId) {
         if (StringUtils.isBlank(optApiId)) {
-            return new JSONArray();
+            return null;
         }
         String sql = "select api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, api.route_url, " +
             "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS " +
             "from F_OPT_API_INFO api " +
-            "where api.OPT_API_ID = :optApiId and api.is_deleted = 'F' ";
+            "where api.OPT_API_ID = ? and api.is_deleted = 'F' ";
         try {
-            JSONArray rows = DatabaseOptUtils.listObjectsByNamedSqlAsJson(optApiInfoDao,
-                sql, CollectionsOpt.createHashMap("optApiId", optApiId));
-            return rows == null ? new JSONArray() : rows;
+            return DatabaseOptUtils.getObjectBySqlAsJson(optApiInfoDao,
+                sql, new Object[] {optApiId});
         } catch (Exception e) {
             logger.warn("getApiById 查询失败: optApiId={}", optApiId);
-            return new JSONArray();
+            return null;
         }
     }
 }

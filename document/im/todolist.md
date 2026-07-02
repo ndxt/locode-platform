@@ -35,11 +35,21 @@
 核实代码后修正了两处根本性问题：
 
 1. **定位**：群聊场景是"群聊助手"（调用平台通用能力，问卷只是其一），不是"群聊问卷"。
-2. **架构**：agent 不在 Java 后端新写，而是复用平台已有的 Node agent 生态：
-   - Java 后端零 LLM 能力，新写 agent = 重复造轮子
-   - 已有 `@local/claude-code-agent-runtime`（服务端 runtime）、`web-api`（LLM 代理 `/api/agent/model/stream`）、`@shenbi/ai-agents`（含 `pageBuilderOrchestrator`，⚠️源码待确认）
-   - IM 前端是 React（`apps/im`），不是 Vue
+2. **架构（v3，已纠正）**：agent 运行在**前端浏览器**（apps/im，React），复用子系统B 模式：
+   - 用 `@local/claude-code-agent-core`（browser 入口）+ `createProxyModelAdapter` 在前端组装 agent runtime
+   - 大模型经 web-api 的 `/api/agent/model/stream`（密钥在服务端，同源+网关鉴权）
+   - 后端只做记录与存储（OneTimePage CRUD、`/im/meta/user-tools`、sendBotMessage），不跑 agent、不调 LLM
+   - 不复用 `createLocodeRuntimeHost`（绑定 editor VFS），用 core 底层 + 极简 stub workspace 组装
 
-   新三层架构：Java（消息通道+业务能力+MCP描述接口）/ Node agent 服务（落地 `apps/ai-api`）/ React 前端（渲染 genPage）。详见 [im-bot-design.md](./im-bot-design.md) 第三节。
+   详见 [im-bot-design.md](./im-bot-design.md) 第二节 2.0/2.3、第三节。
 
-   ⚠️ 不复用浏览器端子系统 B（`locode-bridge` 的 `createLocodeRuntimeHost`），它绑定 IndexedDB + 编辑器 VFS，不适合服务端 IM 场景。
+
+## 实现方式偏差（v2→v3 纠偏记录）
+
+机器人 agent 的实现方法要充分利用现有子系统B（[../mcp/01-architecture.md](../mcp/01-architecture.md)）：agent 在**前端**处理，IM 前端界面中用户点击机器人时，消息和页面生成等由前端处理，后端主要作为记录和存储。
+
+v2 曾设计"后端 WebSocket 检测机器人 → 转发到 Node agent 服务"，与子系统B 的"前端 agent"模式不一致。v3 已纠正：
+
+- ✅ `ImWebSocketController` 的机器人路由判断已回退（Phase R0）—— 机器人消息作为普通 ImMessage 入库
+- ✅ `im-bot-design.md` 架构章节已重写为"前端 agent + 后端记录存储"
+- ⏳ 待办：前端 agent runtime 组装（Phase R1~R3，详见 design.md 第七节）

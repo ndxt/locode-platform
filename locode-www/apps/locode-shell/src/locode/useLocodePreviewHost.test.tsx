@@ -53,8 +53,14 @@ vi.mock('../../../preview/src/locode/LocodeRecoverDialog', () => ({
   LocodeRecoverDialog: () => <div data-testid="forgot-dialog" />,
 }));
 
+vi.mock('../../../preview/src/locode/LocodeSetPassDialog', () => ({
+  LocodeSetPassDialog: () => <div data-testid="set-password-dialog" />,
+}));
+
 vi.mock('./auth', () => ({
   useLocodeAuth: () => mocks.auth,
+  isPasswordExpiredError: (error: unknown) =>
+    error instanceof Error && error.message.includes('密码已过期'),
 }));
 
 vi.mock('./application', () => ({
@@ -999,6 +1005,48 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect(forgotDialogOptions.content.props.onSendVerifyCode).toBe(mocks.auth.sendVerifyCode);
       expect(forgotDialogOptions.content.props.onSubmit).toBe(mocks.auth.resetPassword);
       expect(forgotDialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await host.unmount();
+  });
+
+  it('switches to the set-password dialog when login reports an expired password', async () => {
+    mocks.auth = createUnauthenticatedAuth();
+    mocks.auth.login.mockRejectedValue(new Error('密码已过期，请重新设置密码！'));
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.onSubmit).toBeTypeOf('function');
+    });
+
+    const loginDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await loginDialogOptions.content.props.onSubmit({
+        username: 'zhangsan',
+        password: 'Abc123!@#',
+        mode: 'password',
+      });
+    });
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.initialUsername).toBe('zhangsan');
+      expect(dialogOptions.content.props.noticeMessage).toContain('密码已过期');
+      expect(dialogOptions.content.props.onSuccess).toBeTypeOf('function');
+      expect(dialogOptions.content.props.onReturnToLogin).toBeTypeOf('function');
+    });
+
+    await act(async () => {
+      const setPasswordDialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      setPasswordDialogOptions.content.props.onReturnToLogin({ loginName: 'zhangsan' });
+    });
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.content.props.initialUsername).toBe('zhangsan');
+      expect(dialogOptions.content.props.onOpenForgotPassword).toBeTypeOf('function');
     });
 
     await host.unmount();

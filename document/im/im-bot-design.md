@@ -1,8 +1,8 @@
 # IM 智能助手（AI 机器人）开发方案
 
-> 修订时间：2026-07-01（v2，修正定位与架构）  
-> 关联文档：[im-bot-mcp-capability.md](./im-bot-mcp-capability.md)  
-> 基于：现有 IM 模块、平台 Node agent 生态、OneTimePage、PageSchema 生成能力
+> 修订时间：2026-07-02（v3，架构纠偏：Agent 前置到前端浏览器，复用子系统B 模式）  
+> 关联文档：[im-bot-mcp-capability.md](./im-bot-mcp-capability.md)、[../mcp/01-architecture.md](../mcp/01-architecture.md)  
+> 基于：现有 IM 模块、平台前端 agent runtime（`@local/claude-code-agent-*`）、OneTimePage、PageSchema 渲染引擎
 
 ---
 
@@ -23,51 +23,59 @@
 
 ## 二、现状分析
 
+### 2.0 架构定位（v3 纠偏）
+
+Agent **运行在前端浏览器内**，复用平台既有的子系统B 模式（见 [01-architecture.md](../mcp/01-architecture.md)）：
+
+- **Agent 在前端**（apps/im，React）：用户与机器人对话、意图理解、工具调用、PageSchema 生成，全部在浏览器内的 agent runtime 完成
+- **后端只做记录与存储**：Java 提供 OneTimePage CRUD、user-tools MCP 描述、机器人消息落库，**不承载 agent、不调 LLM**
+- **大模型调用**走既有 web-api 代理 `/api/agent/model/stream`（密钥留在服务端），鉴权沿用子系统B 的同源 + 网关模式
+
+> v2 曾设计"Node 独立 agent 服务 + 后端 WebSocket 转发"，与平台既有的"前端 agent"架构不一致，v3 已纠正。
+
 ### 2.1 已有基础（可直接复用）
 
 **IM 消息基础设施（完整，Java 后端）：**
 - `ImMessage` / `ImGroup` / `ImGroupMember` / `ImConversation` 等 PO 已完备
 - WebSocket（STOMP）推送链路：`ImWebSocketController` → `ImMessageSender` → `/user/{receiver}/queue/messages`
-- `ImMessageManager` 提供完整的发送/查询/未读统计接口
-- `contentType = "genPage"` 已在 `ImMessage.contentType` 的 `@Schema` 中预留枚举值——业务语义已定义，处理代码待实现
+- `ImMessageManager` 提供完整的发送/查询/未读统计接口，**已含 `sendBotMessage`/`sendBotGroupMessage`**（P1 落地）
+- `contentType = "genPage"` 已在 `ImMessage.contentType` 的 `@Schema` 中预留枚举值
 
-**一次性页面（表结构已建，Java 后端）：**
-- `OneTimePage` PO 完备，字段设计完整（`pageId`、`relMsgId`、`relEntityId`、`isAccept`、`pageContent`、`creator`...）
-- 与 `ImMessage.relMsgId` 的关联设计已明确
-- DAO / Service / Controller **均未实现**，需全部新建
+**一次性页面 + MCP 描述接口（P1 已落地，Java 后端）：**
+- `OneTimePage` PO + DAO + Manager + Controller（`/im/onetime/*`）完整
+- `GET /im/meta/user-tools`（用户权限内业务 API 的 MCP Tool 描述）+ `McpToolBuilder` + `ImUserToolDao`
+- `ImBotConstants`（BOT_USER_CODE=`__im_bot__`、CONTENT_TYPE_GEN_PAGE=`genPage`）
 
-**Node agent 生态（TS，关键复用资产）：**
-- `@local/claude-code-agent-runtime`（`vendor/claude-lib/packages/node`）——服务端 agent runtime，提供 `browser`/`node` 双入口，含模型 adapter、存储、MCP、记忆、附件等可注入能力
-- `vendor/claude-lib/apps/web-api`（Hono 服务）——已有 LLM 代理端点 `/api/agent/model/stream`，密钥/baseURL/上游厂商均在服务端配置
-- `@shenbi/ai-agents` ——agent 编排库，API 契约暴露了 `runAgent`、`pageBuilderOrchestrator`（页面构建编排器）、`chatOrchestrator`、工具注册、记忆、意图分类等能力（⚠️ 见 2.3 风险）
-- `apps/ai-api/` ——空骨架（仅 node_modules），依赖指向 Hono + ai-agents + 文档解析，是"Node agent 服务"的预留落地点
+**前端 agent runtime（TS，关键复用资产）：**
+- `@local/claude-code-agent-core`（`vendor/claude-lib/packages/core`，browser 入口）——agent 主循环，导出 `createClaudeCodeAgentRuntime`、`createModelAdapter`、`createToolPool`、`createMemoryStorageAdapter`、`createManualPermissionAdapter` 等，**可脱离 editor VFS 组装**
+- `@local/claude-code-agent-web`（`vendor/claude-lib/packages/web`）——`createProxyModelAdapter`（headers 可注入鉴权凭证）、IndexedDB workspace adapter 等浏览器适配器
+- `vendor/claude-lib/apps/web-api`（Hono 服务）——LLM 代理端点 `/api/agent/model/stream`，密钥/上游在服务端
+- `web-ui/chat`——整套现成聊天 UI（本方案按用户决策**不整套引入**，嵌入 apps/im 现有 UI）
 
-**IM 前端（React，非 Vue）：**
-- `apps/im/`（`@locode/im`）——独立 React 应用，React 19 + AntD 6 + zustand + STOMP，含 PC/移动两套 UI
-- `packages/editor-plugins/im/`——编辑器插件形态的 IM，同样 React
-- PageSchema 渲染引擎（`@shenbi/engine` 等）同属 React 生态，可嵌入 IM 消息气泡
+**IM 前端（React）：**
+- `apps/im/`（`@locode/im`）——React 19 + AntD 6 + zustand + STOMP，含 PC/移动两套 UI；`MessageBubble` 当前只渲染 `contentType==='text'`
+- PageSchema 渲染引擎 `@shenbi/engine` + `@shenbi/schema`（preview app 同款），可嵌入 IM 消息气泡渲染 genPage 表单
+
+> ⚠️ **不复用** `createLocodeRuntimeHost`（`locode-bridge`）：它强制依赖 `@shenbi/editor-core` 的 VirtualFileSystemAdapter（编辑器工程文件系统），IM 场景无工程文件概念。改用 core 底层单元 + 极简 stub workspace 组装。
 
 ### 2.2 缺口（需新建）
 
 | 缺口 | 归属层 | 说明 |
 |---|---|---|
-| `OneTimePage` 的 DAO/Service/Controller | Java 后端 | 一次性页面的存储、查询、确认接口 |
-| `genPage` 消息的后端处理逻辑 | Java 后端 | 发送 genPage 消息时同步创建 OneTimePage 记录 |
-| `GET /im/meta/user-tools` 接口 | Java 后端 | 用户权限内业务 API 的 MCP 描述（详见 [im-bot-mcp-capability.md](./im-bot-mcp-capability.md) 第三节） |
-| `GET /im/meta/capabilities` 接口 | Java 后端 | 平台通用能力列表的 MCP 描述（详见上文文档第二节） |
-| 机器人消息触发入口 | Java 后端 | WebSocket 收到发给机器人的消息时，转发给 Node agent 服务 |
-| IM agent 服务 | Node（落地 ai-api） | 消费 Java 的 MCP 描述、跑 runAgent/pageBuilderOrchestrator、回写消息 |
-| 前端 genPage 渲染 | React 前端（apps/im） | 收到 contentType=genPage 时渲染一次性表单 |
-| 通用能力（survey 等）实现 | Java 后端 | 平台预置能力的后端逻辑 |
+| 前端 agent runtime 组装 | React 前端（apps/im） | 用 core 底层 + stub workspace 组装，不依赖 editor VFS |
+| IM 专用工具集 | React 前端 | searchUserTools / getApiSchema / generateOneTimePage 等 RuntimeTool |
+| 聊天面板接入 agent | React 前端 | 对话方是机器人时，用户消息喂本地 agent 而非直发 STOMP |
+| genPage 消息渲染 | React 前端 | 收到 contentType=genPage 时用 @shenbi/engine 渲染表单 |
+| `GET /im/meta/capabilities` 接口 | Java 后端 | 平台通用能力列表的 MCP 描述（第二阶段/群聊助手） |
+| 通用能力（survey 等）实现 | Java 后端 | 平台预置能力的后端逻辑（第二阶段） |
+| agent 凭证签发（可选） | Java 后端 | 鉴权加固阶段：签发短期凭证供前端注入 model 代理请求头 |
 
-### 2.3 ⚠️ 关键风险：ai-agents 源码不在本仓库
 
-`@shenbi/ai-agents` 在本仓库**只有 `dist` 构建产物和 `.d.ts` 契约，没有 `package.json` 和 `src` 源码**，`pnpm-workspace.yaml` 也未声明它。其 API 契约暴露了完整能力（`pageBuilderOrchestrator` 等），但：
+### 2.3 风险与注意事项
 
-- 可能是 vendored 进来的产物或历史遗留
-- 无法直接修改或重新构建
-
-**落地前必须先确认：** 该包源码归属、能否纳入 workspace 重新构建。若不可用，则**参考其 orchestrator 的设计**在 Node agent 服务中自行实现页面构建编排器（核心逻辑：意图识别 → 调 user-tools 找接口 → 生成 PageSchema → 回写 genPage 消息），不阻塞整体方案。
+- **`@shenbi/ai-agents` 源码不在本仓库**：只有 `dist` 产物和 `.d.ts` 契约。本方案**不依赖它**（前端 agent 用 core 底层 + LLM 直接生成 PageSchema，经 system prompt 注入规范即可），仅作为未来可选的页面构建编排器参考。
+- **agent runtime 的 workspace 硬依赖**：`createClaudeCodeAgentRuntime` 会无条件调 `workspace.cwd()`。本方案不注册文件工具，提供极简 stub workspace（cwd 返回 `/`，其余方法抛"不支持"）即可绕开，不引入 editor VFS。
+- **web-api 无应用层鉴权**：`/api/agent/model/stream` 靠同源 + 网关代理（与子系统B 一致）。多用户/公网部署时需鉴权加固（Java 签发短期凭证 → 前端注入 model 代理请求头 → web-api 校验），作为可选的后续阶段。
 
 ---
 
@@ -77,85 +85,75 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│  React 前端（apps/im）                                            │
+│  React 前端（apps/im）—— Agent 在此运行                          │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │  IM Agent Runtime（core 底层组装）                          │ │
+│  │  - createClaudeCodeAgentRuntime（浏览器入口）               │ │
+│  │  - createProxyModelAdapter → /api/agent/model/stream        │ │
+│  │  - 极简 stub workspace（cwd=/，不依赖 editor VFS）          │ │
+│  │  - IM 专用工具集：searchUserTools/getApiSchema/             │ │
+│  │    generateOneTimePage（execute 内 fetch Java 接口）        │ │
+│  └────────────────────────────────────────────────────────────┘ │
 │  ┌──────────────┐  ┌──────────────────────────────────────────┐ │
 │  │  聊天窗口    │  │  genPage 消息渲染器                       │ │
-│  │  STOMP/WS    │  │  - 收到 contentType=genPage → 拉 PageSchema│ │
-│  │  (existing)  │  │  - 复用 @shenbi/engine 渲染交互表单       │ │
-│  │              │  │  - 提交 → 调接口（PageSchema 内已绑定）    │ │
+│  │  (existing)  │  │  - 收到 contentType=genPage → 拉 PageSchema│ │
+│  │  对话方=机器人│  │  - 复用 @shenbi/engine 渲染交互表单       │ │
+│  │  时走本地agent│  │  - 提交 → 调接口（PageSchema 内已绑定）    │ │
 │  └──────────────┘  └──────────────────────────────────────────┘ │
-└────────────────────────────┬─────────────────────────────────────┘
-                             │ WebSocket(STOMP)
-┌────────────────────────────┴─────────────────────────────────────┐
-│  Java 后端（IM 消息通道 + 业务能力，不跑 agent）                   │
-│  ┌────────────────────────────────────────────────────────────┐ │
-│  │  ImWebSocketController（扩展）                              │ │
-│  │  收到发给 __im_bot__ 的消息 → 异步 HTTP 调 Node agent 服务  │ │
-│  └────────────────────────────────────────────────────────────┘ │
-│  ┌────────────────────────────────────────────────────────────┐ │
-│  │  OneTimePage CRUD（新增）                                   │ │
-│  │  ImMessageManager.sendBotMessage（新增）                   │ │
-│  └────────────────────────────────────────────────────────────┘ │
-│  ┌────────────────────────────────────────────────────────────┐ │
-│  │  MCP 描述接口（新增，供 agent 消费）                        │ │
-│  │  GET /im/meta/user-tools    — 用户权限内业务 API            │ │
-│  │  GET /im/meta/capabilities  — 平台通用能力                  │ │
-│  └────────────────────────────────────────────────────────────┘ │
-└────────────────────────────┬─────────────────────────────────────┘
-                             │ HTTP
-┌────────────────────────────┴─────────────────────────────────────┐
-│  Node agent 服务（落地 apps/ai-api，复用 runtime + web-api）       │
-│  ┌────────────────────────────────────────────────────────────┐ │
-│  │  IM Bot Agent                                               │ │
-│  │  - 拉取工具：GET /im/meta/user-tools 或 /capabilities       │ │
-│  │  - runAgent（复用 @local/claude-code-agent-runtime）        │ │
-│  │  - pageBuilderOrchestrator（复用或参考 ai-agents 实现）     │ │
-│  │  - LLM 走 web-api 的 /api/agent/model/stream                │ │
-│  │  - 回写：调 Java 的 sendBotMessage + 创建 OneTimePage       │ │
-│  └────────────────────────────────────────────────────────────┘ │
-└──────────────────────────────────────────────────────────────────┘
+└─────────┬───────────────────────────────┬────────────────────────┘
+          │ HTTP (LLM 流式)               │ HTTP + WebSocket(STOMP)
+          ▼                               ▼
+┌──────────────────────┐    ┌──────────────────────────────────────┐
+│ web-api (Node:3100)  │    │ Java 后端（只做记录与存储，不跑agent） │
+│ /api/agent/model/    │    │ - OneTimePage CRUD (/im/onetime/*)    │
+│   stream             │    │ - GET /im/meta/user-tools (MCP描述)   │
+│ 密钥在服务端         │    │ - GET /im/meta/capabilities           │
+│ 鉴权=同源+网关       │    │ - ImMessageManager.sendBotMessage     │
+│                      │    │ - STOMP 推送 /user/{r}/queue/messages │
+└──────────────────────┘    └──────────────────────────────────────┘
 ```
 
-**职责划分原则：**
-- **Java 后端**：持有所有业务数据（IM 消息、OneTimePage、权限、API 元数据），负责消息通道和权限校验，**不调 LLM、不跑 agent**
-- **Node agent 服务**：纯粹的 AI 编排层，无状态，所有数据通过 Java 的 HTTP 接口获取和回写
-- **React 前端**：聊天 + 渲染一次性页面，提交时直接调 PageSchema 内绑定的业务接口（与普通低代码页面一致）
+**职责划分原则（v3）：**
+- **React 前端**：agent runtime（意图理解、工具调用、PageSchema 生成）+ 聊天 UI + genPage 渲染，全部在浏览器内完成。对话方是机器人时，用户消息喂给本地 agent，agent 产出结果再通过后端接口落库并 STOMP 回流
+- **Java 后端**：持有业务数据（IM 消息、OneTimePage、权限、API 元数据），提供只读的 MCP 描述接口和落库接口，**不调 LLM、不跑 agent、不做消息转发**
+- **web-api**：纯粹的大模型代理，密钥在服务端，前端经同源 + 网关访问
 
 ### 3.2 个人助理流程
 
 ```
 用户："我明天要请假"
-   ↓ WebSocket → /chat/send/__im_bot__
-Java ImWebSocketController：
-   ↓ 检测接收方是机器人 → HTTP 调 Node agent 服务（携带 userCode/topUnit/消息内容）
-Node agent 服务：
-   1. GET /im/meta/user-tools?keyword=请假&detail=summary（Java 返回权限内匹配 API 摘要）
+   ↓ apps/im 聊天面板检测：当前对话方 == __im_bot__
+   ↓ 用户消息喂给本地 IM Agent Runtime（不经 STOMP 转发到后端）
+前端 Agent 运行（LLM 工具调用循环，走 /api/agent/model/stream）：
+   1. [工具] searchUserTools("请假") → fetch GET /im/meta/user-tools?keyword=请假&detail=summary
+      → Java 返回当前用户权限内匹配的 API 摘要
    2. LLM 意图匹配 → 命中 oa_leave_apply
-   3. GET /im/meta/user-tools/oa_leave_apply?detail=full（取参数 schema）
-   4. pageBuilderOrchestrator：根据 schema + "明天/年假" 生成 PageSchema（预填 startDate、leaveType）
-   5. 回写 Java：创建 OneTimePage + sendBotMessage(contentType=genPage, content=pageId)
-   ↓ Java WebSocket 推送给用户
+   3. [工具] getApiSchema("oa_leave_apply") → fetch GET /im/meta/user-tools/{id}?detail=full
+      → 取参数 schema
+   4. LLM 依据 PageSchema 规范 + 已收集信息（"明天""年假"）生成 PageSchema（预填 startDate、leaveType）
+   5. [工具] generateOneTimePage(pageSchema) → fetch POST /im/onetime（创建记录）
+      + 触发 sendBotMessage（contentType=genPage, content=pageId）落库
+   ↓ agent 的流式回复渲染为机器人气泡；genPage 消息经 Java STOMP 推送给用户
 用户前端：渲染请假表单（startDate/leaveType 已预填），补充 reason 确认
    ↓ 提交直接调 PageSchema 绑定的 /oa/leave/apply（走现有业务接口 + 现有权限）
-Java：业务接口处理提交；可选回写 OneTimePage.isAccept=true
+   ↓ POST /im/onetime/{pageId}/accept 标记 OneTimePage.isAccept=true
 ```
 
-### 3.3 群聊助手流程
+### 3.3 群聊助手流程（第二阶段）
 
 ```
 群内用户 "@机器人 收集一下本周工作总结"
-   ↓ WebSocket → /chat/group/{groupId}
-Java：检测 @机器人 → HTTP 调 Node agent 服务（携带 groupId/消息内容）
-Node agent 服务：
-   1. GET /im/meta/capabilities?scope=group（Java 返回平台通用能力列表）
+   ↓ 前端检测 @机器人 → 本地 Agent（群聊模式，工具集含通用能力）
+前端 Agent 运行：
+   1. [工具] listCapabilities(scope=group) → fetch GET /im/meta/capabilities?scope=group
+      → Java 返回平台通用能力列表
    2. LLM 意图匹配 → 命中 survey 能力
-   3. pageBuilderOrchestrator：按 survey.inputSchema 生成问卷 PageSchema
-   4. 回写 Java：调 survey 能力端点 /im/capabilities/survey/create
-      → Java 创建 OneTimePage（relEntityId=发起人 userCode）+ 批量发给群成员 genPage 消息
+   3. LLM 按 survey.inputSchema 生成问卷 PageSchema
+   4. [工具] 调 survey 执行入口 → fetch POST /im/capabilities/survey/execute
+      → Java 创建 OneTimePage（relEntityId=发起人 userCode）+ 批量发群成员 genPage 消息
    ↓
 群成员各自填写确认（提交走 PageSchema 绑定的问卷回收接口，由后台 DDE 能力处理）
-   ↓
-Java 问卷能力：由发起人确认 OneTimePage.isAccept（标记问卷任务完成）；多人填写明细由 DDE 业务接口自行记录
+   ↓ 发起人确认 OneTimePage.isAccept（标记问卷任务完成）；多人填写明细由 DDE 业务接口自行记录
 ```
 
 ---
@@ -174,27 +172,42 @@ Java 问卷能力：由发起人确认 OneTimePage.isAccept（标记问卷任务
 
 > 注：`relEntityId` 统一为**发起人 userCode**（个人助理=用户本人；群助手=群内发起人）。群场景多人填写明细由后台 DDE 业务接口记录，不经 OneTimePage.accept；OneTimePage.isAccept 由发起人标记任务完成。无需"按 groupId 统计提交数"的接口。
 
-### 4.2 Java 后端 — MCP 描述接口
+### 4.2 Java 后端 — MCP 描述接口（✅ 一阶段已落地）
 
 详见 [im-bot-mcp-capability.md](./im-bot-mcp-capability.md)：
-- `GET /im/meta/user-tools`（第三节）——用户权限内业务 API 的 MCP Tool 描述，独立 `ImUserToolDao` 关联查询，支持 applicationId/moduleId/apiTag/keyword 过滤 + summary/full 两级详略度
-- `GET /im/meta/capabilities`（第二节）——平台通用能力的 MCP Tool 描述
+- `GET /im/meta/user-tools`（第三节）——用户权限内业务 API 的 MCP Tool 描述，独立 `ImUserToolDao` 关联查询，支持 applicationId/moduleId/apiTag/keyword 过滤 + summary/full 两级详略度。**供前端 agent 的 searchUserTools/getApiSchema 工具消费**
+- `GET /im/meta/capabilities`（第二节）——平台通用能力的 MCP Tool 描述（第二阶段）
 
-### 4.3 Java 后端 — 机器人消息触发入口
+### 4.3 Java 后端 — 机器人消息落库
 
-扩展 `ImWebSocketController`：检测接收方是机器人（`__im_bot__`）或群内 @机器人 时，异步 HTTP 调用 Node agent 服务，不走原有消息持久化路径。`ImMessageManager` 新增 `sendBotMessage` 供 Node 服务回写。
+> v3 变更：**不再做消息转发/agent 触发**。机器人消息就是普通 `ImMessage`，正常入库。
 
-### 4.4 Node agent 服务 — IM Bot Agent（落地 apps/ai-api）
+- `ImWebSocketController` 回归普通消息处理（P1 加的机器人路由判断已在 R0 阶段回退）
+- `ImMessageManager.sendBotMessage`/`sendBotGroupMessage`（✅ P1 已落地）供前端 agent 生成结果后回写机器人消息（保证多端/历史一致）
 
-复用 `@local/claude-code-agent-runtime` 的 `runAgent` + web-api 的 LLM 代理。核心编排器：
-- 若 `@shenbi/ai-agents` 可用 → 直接用 `pageBuilderOrchestrator`
-- 若不可用（见 2.3 风险）→ 参考 `.d.ts` 契约自行实现：意图识别 → 调 user-tools → 生成 PageSchema → 回写 genPage
+### 4.4 React 前端 — IM Agent Runtime（apps/im，核心）
 
-### 4.5 React 前端 — genPage 消息渲染（apps/im）
+> v3 新增：agent 在前端运行，是本方案的主要工作量。
 
-对 `contentType = "genPage"` 的消息：拉取 OneTimePage 的 PageSchema → 复用 `@shenbi/engine` 渲染交互表单 → 提交调 PageSchema 内绑定的业务接口。
+- **依赖**：`@local/claude-code-agent-core`（browser 入口）、`@local/claude-code-agent-web`、`@shenbi/engine`、`@shenbi/schema`
+- **runtime 组装**（`src/agent/`）：
+  - model = `createProxyModelAdapter({ endpoint: '/api/agent/model/stream' })`
+  - storage = `createMemoryStorageAdapter`（IM 消息已由 Java 落库，会话无需前端持久化）
+  - permission = `createManualPermissionAdapter`（IM 工具多为只读/生成，默认放行）
+  - workspace = 极简 stub（cwd 返回 `/`，不依赖 editor VFS）
+  - toolRegistry = 只返回 IM 工具（不含文件工具）
+- **IM 工具集**（`src/agent/tools/`，每个是 RuntimeTool，execute 内 fetch Java 接口）：
+  - `searchUserTools` → `GET /im/meta/user-tools?detail=summary&keyword=`
+  - `getApiSchema` → `GET /im/meta/user-tools/{id}?detail=full`
+  - `generateOneTimePage` → `POST /im/onetime` + 触发 sendBotMessage
+- **system prompt**：注入 PageSchema 生成规范（复用 locode-api skill 素材）
 
-### 4.6 平台通用能力（survey 等，Java 后端）
+### 4.5 React 前端 — 聊天面板接入 agent + genPage 渲染（apps/im）
+
+- `ChatPanel`：对话方是 `__im_bot__` 时，用户消息喂本地 agent 而非直发 STOMP；agent 流式输出渲染为机器人气泡，工具调用/思考过程简化展示
+- `MessageBubble`：增加 `contentType === 'genPage'` 分支 → 用 `@shenbi/engine` 渲染 OneTimePage.pageContent 为交互表单；提交调 PageSchema 内绑定的业务接口 + `POST /im/onetime/{pageId}/accept`
+
+### 4.6 平台通用能力（survey 等，Java 后端，第二阶段）
 
 `PlatformCapability` 数据模型 + 管理界面 + 预置 `survey` 能力实现（生成 OneTimePage + 群发 + 汇总通知）。详见 [im-bot-mcp-capability.md](./im-bot-mcp-capability.md) 第二节。
 
@@ -247,26 +260,27 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 
 ### 新增后端接口（Java）
 
+| HTTP | 路径 | 说明 | 阶段 |
+|------|------|------|------|
+| `GET` | `/im/onetime/{pageId}` | 获取一次性页面内容 | ✅ 一阶段 |
+| `POST` | `/im/onetime/{pageId}/accept` | 提交人确认一次性页面（标记 isAccept） | ✅ 一阶段 |
+| `GET` | `/im/onetime/list` | 当前用户发起的一次性页面列表 | ✅ 一阶段 |
+| `GET` | `/im/meta/user-tools` | 用户权限内业务 API 的 MCP 描述 | ✅ 一阶段 |
+| `GET` | `/im/meta/user-tools/{optApiId}` | 单个 API 的完整 MCP 描述 | ✅ 一阶段 |
+| `GET` | `/im/meta/user-tools/applications` | 用户可访问应用目录 | ✅ 一阶段 |
+| `GET` | `/im/meta/capabilities` | 平台通用能力的 MCP 描述 | 二阶段 |
+| `POST` | `/im/capabilities/{capabilityId}/execute` | 通用能力执行入口（如 survey） | 二阶段 |
+| `GET` | `/im/bot/agent-token` | 签发短期凭证（鉴权加固，可选） | 可选后续 |
+
+### 前端 → 大模型代理（经网关）
+
 | HTTP | 路径 | 说明 |
 |------|------|------|
-| `GET` | `/im/onetime/{pageId}` | 获取一次性页面内容 |
-| `POST` | `/im/onetime/{pageId}/accept` | 提交人确认一次性页面（标记 isAccept） |
-| `GET` | `/im/onetime/list` | 当前用户发起的一次性页面列表 |
-| `GET` | `/im/meta/user-tools` | 用户权限内业务 API 的 MCP 描述（一阶段） |
-| `GET` | `/im/meta/user-tools/{optApiId}` | 单个 API 的完整 MCP 描述（一阶段） |
-| `GET` | `/im/meta/user-tools/applications` | 用户可访问应用目录（一阶段） |
-| `GET` | `/im/meta/capabilities` | 平台通用能力的 MCP 描述（二阶段） |
-| `POST` | `/im/capabilities/{capabilityId}/execute` | 通用能力执行入口（二阶段，如 survey） |
+| `POST` | `/api/agent/model/stream` | 前端 agent 经此调 LLM（web-api 承接，密钥在服务端，同源+网关鉴权，同子系统B） |
 
-### Node agent 服务内部接口
+### 对现有接口的处理
 
-| HTTP | 路径 | 说明 |
-|------|------|------|
-| `POST` | `/api/im-bot/run` | Java 收到机器人消息后调用，触发 agent 编排 |
-
-### 对现有接口的扩展
-
-`ImWebSocketController.handleChatMessage` / `handleGroupMessage` 增加机器人路由判断（见 4.3）。
+`ImWebSocketController.handleChatMessage` / `handleGroupMessage` **不做机器人路由判断**（v3：agent 在前端，后端不触发）。机器人消息作为普通 `ImMessage` 入库。
 
 ---
 
@@ -276,40 +290,54 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 
 ### 【第一阶段】个人助理
 
-#### Phase 1：Java 基础设施（预计 2~3 周）
+#### Phase 1：Java 基础设施（✅ 已完成）
 
-- [ ] `OneTimePageDao` / `OneTimePageManager` / `OneTimePageController`
-- [ ] 建表 SQL（5.1 节）
-- [ ] `ImMessageManager.sendBotMessage` + 机器人账号预置
-- [ ] `GET /im/meta/user-tools` 及过滤参数、`ImUserToolDao`、`McpToolBuilder`（详见 capability.md 第三节）
-- [ ] `ImWebSocketController` 机器人消息路由（先打日志，agent 服务未就绪前不真正触发）
+- [x] `OneTimePageDao` / `OneTimePageManager` / `OneTimePageController`
+- [x] `ImMessageManager.sendBotMessage` / `sendBotGroupMessage` + `ImBotConstants`
+- [x] `GET /im/meta/user-tools` 及过滤参数、`ImUserToolDao`、`McpToolBuilder`
 
-#### Phase 2：Node agent 服务（预计 2~3 周）
+#### Phase R0：回退后端机器人路由（✅ 已完成）
 
-- [ ] **前置：确认 `@shenbi/ai-agents` 源码归属**（见 2.3），决定复用还是自研编排器
-- [ ] 在 `apps/ai-api` 落地 IM Bot Agent 服务（Hono），复用 `@local/claude-code-agent-runtime`
-- [ ] LLM 接入复用 `web-api` 的 `/api/agent/model/stream`（确认其鉴权）
-- [ ] 工具：调 Java 的 `/im/meta/user-tools`（两阶段 summary/full）+ 回写 sendBotMessage/OneTimePage
-- [ ] pageBuilderOrchestrator：生成预填 PageSchema
+- [x] `ImWebSocketController` 删除机器人消息判断（agent 在前端，后端不触发）
 
-#### Phase 3：前端 + 联调（预计 2 周）
+#### Phase R1：前端 agent runtime 骨架
 
-- [ ] `apps/im` 增加 genPage 消息渲染（复用 `@shenbi/engine`）
-- [ ] 联调：用户发消息 → agent 找接口 → 生成预填表单 → 用户确认 → 业务接口调用
+- [ ] `apps/im` 加依赖（`@local/claude-code-agent-core`/`web`、`@shenbi/engine`/`schema`）+ vite `/api/agent` 代理
+- [ ] `src/agent/` 组装 runtime（proxyModel + memoryStorage + manualPermission + stub workspace）
+- [ ] 跑通"发消息 → agent 纯文本流式回复"（先不接工具）
+
+#### Phase R2：IM 工具集 + 页面生成
+
+- [ ] `searchUserTools` / `getApiSchema` / `generateOneTimePage` 工具
+- [ ] system prompt 注入 PageSchema 生成规范
+- [ ] 跑通"我要请假 → 查接口 → 生成 OneTimePage → 发 genPage 消息"
+
+#### Phase R3：genPage 渲染 + 提交闭环
+
+- [ ] `MessageBubble` genPage 分支（`@shenbi/engine` 渲染）
+- [ ] 表单提交 → 业务接口 → `POST /im/onetime/{pageId}/accept`
 - [ ] `extProps` 结构扩充（description/required/enumValues），覆盖联调示例接口
 
 **第一阶段验收：** 用户私聊说"我明天要请假"，助理通过 `/im/meta/user-tools` 找到请假接口、生成预填表单、确认后成功提交。
 
 ### 【第二阶段】群聊助手
 
-#### Phase 4：通用能力 + 群聊（预计 1~2 周）
+#### Phase 4：通用能力 + 群聊
 
 - [ ] `PlatformCapability` 数据模型 + 管理界面（capability.md 第二节）
 - [ ] `GET /im/meta/capabilities` + `POST /im/capabilities/{id}/execute`
 - [ ] 预置 `survey` 能力实现（生成 OneTimePage + 群发 + 汇总通知）
-- [ ] 群聊 @机器人 路由 + agent 群聊模式
+- [ ] 前端 agent 群聊模式（工具集含通用能力）+ @机器人 检测
 
 **第二阶段验收：** 管理员可界面新增通用能力（无需改代码）被机器人识别；survey 走完"发起→填写→汇总→通知管理员"全流程。
+
+### 可选后续
+
+#### Phase R4：鉴权加固
+
+- [ ] `GET /im/bot/agent-token`（Java 签发短期凭证）
+- [ ] web-api 加校验中间件（需确认 vendored 维护策略）
+- [ ] 前端 `createProxyModelAdapter` headers 注入凭证
 
 ---
 
@@ -317,11 +345,11 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 
 | 风险点 | 说明 | 缓解措施 |
 |---|---|---|
-| **ai-agents 源码缺失** | `@shenbi/ai-agents` 无 src/package.json，仅 dist 契约 | Phase 2 前确认归属；不可用则参考 .d.ts 自研编排器 |
-| **web-api 鉴权** | `/api/agent/model/stream` 是否带鉴权未核实 | 复用前确认访问控制，避免被 IM 后端调用链旁路 |
-| **LLM 网络访问** | Node 服务需访问 Anthropic/OpenAI，内网需代理 | 配置代理；或本地大模型（Ollama） |
-| **PageSchema 嵌入渲染** | `@shenbi/engine` 能否嵌入 IM 气泡 | Phase 3 先验证可行性 |
-| **机器人响应延迟** | agent 工具循环 5~15 秒 | 立即回"思考中..."占位消息 |
+| **workspace 硬依赖** | runtime 无条件调 `workspace.cwd()` | 极简 stub workspace 绕开，不引 editor VFS；不注册文件工具 |
+| **web-api 无应用层鉴权** | `/api/agent/model/stream` 靠同源+网关 | 第一阶段沿用子系统B 模式；多用户/公网时做 Phase R4 加固 |
+| **LLM 网络访问** | web-api 需访问 Anthropic/OpenAI，内网需代理 | 配置代理；或本地大模型（Ollama） |
+| **PageSchema 嵌入渲染** | `@shenbi/engine` 能否嵌入 IM 气泡 | R3 先验证可行性 |
+| **机器人响应延迟** | agent 工具循环 5~15 秒 | 立即回"思考中..."占位气泡 |
 | **接口权限** | agent 可能越权 | `/im/meta/user-tools` 严格按 `F_ROLE_POWER` 过滤；提交时业务接口二次鉴权 |
 
 ---
@@ -332,14 +360,14 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 
 | 能力 | 复用对象 | 用途 |
 |---|---|---|
-| Agent runtime | `@local/claude-code-agent-runtime`（packages/node） | 服务端 agent 主循环 |
-| 页面构建编排 | `@shenbi/ai-agents` 的 `pageBuilderOrchestrator` | 生成预填 PageSchema（或参考自研） |
+| Agent runtime | `@local/claude-code-agent-core`（browser 入口） | 前端 agent 主循环，脱离 editor VFS 组装 |
+| 浏览器模型适配器 | `@local/claude-code-agent-web` 的 `createProxyModelAdapter` | 前端 → web-api LLM 代理，headers 可注入鉴权 |
 | LLM 代理 | `web-api` 的 `/api/agent/model/stream` | 大模型调用，密钥在服务端 |
 | PageSchema 渲染 | `@shenbi/engine` | 前端渲染一次性表单 |
-| IM 消息通道 | `ImWebSocketController` / `ImMessageManager` | 消息收发 |
-| 业务 API 描述 | `OptApiInfo`（optDesc/extProps） | 生成 MCP Tool 描述 |
+| IM 消息通道 | `ImWebSocketController` / `ImMessageManager` | 消息收发（含 sendBotMessage） |
+| 业务 API 描述 | `OptApiInfo`（optDesc/extProps） | 生成 MCP Tool 描述（`/im/meta/user-tools`） |
 
-**不复用浏览器端子系统 B**（`locode-bridge` 的 `createLocodeRuntimeHost`）：它绑定 IndexedDB 存储 + 编辑器 VFS，适合"在编辑器里操作工程"，不适合服务端 IM 场景。
+> **不复用** `createLocodeRuntimeHost`（`locode-bridge`）：它绑定 IndexedDB + editor VFS，适合编辑器场景，不适合服务端/IM 场景。IM agent 直接用 core 底层组装。
 
 ---
 
@@ -348,10 +376,11 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 | 文件 | 用途 |
 |---|---|
 | [im-bot-mcp-capability.md](./im-bot-mcp-capability.md) | MCP 能力描述接口设计（user-tools + capabilities） |
-| `document/mcp/01-architecture.md` | 子系统 B（应用内 Agent Runtime）架构参考 |
-| `locode-www/vendor/claude-lib/packages/node` | 服务端 agent runtime |
-| `locode-www/vendor/claude-lib/apps/web-api` | LLM 代理服务 |
-| `locode-www/packages/ai-agents/dist` | agent 编排库契约（⚠️ 源码待确认） |
-| `locode-www/apps/im` | IM React 前端 |
+| [../mcp/01-architecture.md](../mcp/01-architecture.md) | 子系统 B（应用内 Agent Runtime）架构参考 |
+| `locode-www/vendor/claude-lib/packages/core` | 前端 agent runtime（browser 入口，IM agent 组装基础） |
+| `locode-www/vendor/claude-lib/packages/web` | `createProxyModelAdapter` 等浏览器适配器 |
+| `locode-www/vendor/claude-lib/apps/web-api` | LLM 代理服务（`/api/agent/model/stream`） |
+| `locode-www/apps/im` | IM React 前端（agent 落地处） |
+| `locode-www/packages/schema`（`@shenbi/engine`/`schema`） | PageSchema 渲染引擎 |
 | `locode-platform-core/.../im/po/ImMessage.java` | IM 消息结构（contentType=genPage） |
 | `locode-platform-core/.../page/po/OneTimePage.java` | 一次性页面 PO |

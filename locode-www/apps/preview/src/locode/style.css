@@ -123,8 +123,7 @@
 }
 
 .locode-login-dialog__alert.ant-alert {
-  margin-bottom: 20px;
-  border-radius: 8px;
+  margin-bottom: 10px;
 }
 
 .locode-login-error-message {

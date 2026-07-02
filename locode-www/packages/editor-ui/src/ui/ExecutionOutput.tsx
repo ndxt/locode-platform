@@ -8,6 +8,7 @@ import {
   GatewayDebugRequestToolbar,
   useGatewayDebugRequestController,
 } from './GatewayDebugRequestForm';
+import { ResizableSplitPane } from './ResizableSplitPane';
 
 export function ExecutionOutput() {
   const {
@@ -75,15 +76,21 @@ export function ExecutionOutput() {
         />
       </div>
 
-      <div className="flex-1 flex overflow-hidden">
-        <div className="flex-1 flex flex-col border-r border-border-ide overflow-hidden">
+      <ResizableSplitPane
+        defaultRightWidth={430}
+        minLeftWidth={480}
+        minRightWidth={320}
+        resizerLabel="调整运行结果宽度"
+        className="gateway-debug-output-split overflow-hidden"
+      >
+        <div className="min-w-0 flex flex-col overflow-hidden">
           <GatewayDebugRequestFields controller={debugRequestController} />
         </div>
 
         <div
           role="region"
           aria-label="运行结果"
-          className="w-[430px] flex flex-col overflow-hidden bg-bg-panel"
+          className="min-w-0 flex flex-col overflow-hidden bg-bg-panel"
         >
           <div className="flex min-h-[40px] shrink-0 items-center gap-2 border-b border-border-ide bg-bg-activity-bar px-3 py-1.5">
             <div className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-secondary">
@@ -156,7 +163,7 @@ export function ExecutionOutput() {
             )}
           </div>
         </div>
-      </div>
+      </ResizableSplitPane>
     </div>
   );
 }
