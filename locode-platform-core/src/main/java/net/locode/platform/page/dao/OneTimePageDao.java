@@ -20,17 +20,6 @@ import java.util.Map;
 @Repository("oneTimePageDao")
 public class OneTimePageDao extends BaseDaoImpl<OneTimePage, String> {
 
-    @Override
-    public Map<String, String> getFilterField() {
-        Map<String, String> filterField = new HashMap<>(super.getFilterField());
-        filterField.put("relEntityId", "REL_ENTITY_ID = :relEntityId");
-        filterField.put("relMsgId", "REL_MSG_ID = :relMsgId");
-        filterField.put("isAccept", "IS_ACCEPT = :isAccept");
-        filterField.put("creator", "CREATOR = :creator");
-        filterField.put("topUnit", "top_unit = :topUnit");
-        return filterField;
-    }
-
     /**
      * 按发起人查询其一次性页面列表（我发起的）
      */
@@ -44,8 +33,8 @@ public class OneTimePageDao extends BaseDaoImpl<OneTimePage, String> {
      * 标记一次性页面为已确认（提交人确认）
      */
     @Transactional
-    public int markAccepted(String pageId) {
+    public void markAccepted(String pageId) {
         String sql = "UPDATE F_ONE_TIME_PAGE SET IS_ACCEPT = 'T' WHERE PAGE_ID = ?";
-        return DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{pageId});
+        DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{pageId});
     }
 }
