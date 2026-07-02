@@ -22,6 +22,7 @@ export interface ReactPageDiagnostic {
   message: string;
   line?: number | undefined;
   column?: number | undefined;
+  fileName?: string | undefined;
 }
 
 export type ReactPageCompileResult =
@@ -49,6 +50,12 @@ export interface ReactPageHostGlobals {
   React?: unknown;
 }
 
+export interface ReactPageProjectSource {
+  entryFileName?: string | undefined;
+  source: string;
+  modules?: Record<string, string> | undefined;
+}
+
 function normalizeTsxFileName(fileName: string | undefined): string {
   const trimmed = fileName?.trim();
   const resolved = trimmed && trimmed.length > 0 ? trimmed : 'react-page.page.tsx';
@@ -61,6 +68,51 @@ function normalizeTsxFileName(fileName: string | undefined): string {
   return `${resolved}.tsx`;
 }
 
+function normalizeProjectPath(path: string, baseDir = ''): string {
+  const raw = path.replace(/\\/g, '/').trim();
+  const segments = [
+    ...baseDir.split('/').filter(Boolean),
+    ...raw.split('/').filter(Boolean),
+  ];
+  const normalized: string[] = [];
+  for (const segment of segments) {
+    if (segment === '.') continue;
+    if (segment === '..') {
+      normalized.pop();
+      continue;
+    }
+    normalized.push(segment);
+  }
+  return normalized.join('/');
+}
+
+function dirname(path: string): string {
+  const normalized = normalizeProjectPath(path);
+  const index = normalized.lastIndexOf('/');
+  return index >= 0 ? normalized.slice(0, index) : '';
+}
+
+function isRelativeModuleSpecifier(specifier: string): boolean {
+  return specifier.startsWith('./') || specifier.startsWith('../');
+}
+
+function moduleResolutionCandidates(path: string): string[] {
+  if (/\.[cm]?[jt]sx?$/i.test(path)) {
+    return [path];
+  }
+  return [
+    path,
+    `${path}.tsx`,
+    `${path}.ts`,
+    `${path}.jsx`,
+    `${path}.js`,
+    `${path}/index.tsx`,
+    `${path}/index.ts`,
+    `${path}/index.jsx`,
+    `${path}/index.js`,
+  ];
+}
+
 function formatDiagnostic(diagnostic: ts.Diagnostic): ReactPageDiagnostic {
   const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
   if (!diagnostic.file || diagnostic.start === undefined) {
@@ -71,6 +123,7 @@ function formatDiagnostic(diagnostic: ts.Diagnostic): ReactPageDiagnostic {
     message,
     line: position.line + 1,
     column: position.character + 1,
+    fileName: diagnostic.file.fileName,
   };
 }
 
@@ -84,46 +137,12 @@ function readDefaultExport(moduleExports: unknown): unknown {
   return (moduleExports as { default?: unknown }).default;
 }
 
-function executeCompiledModule(
-  js: string,
-  modules: ReactPageExternalModuleMap = {},
-  globals: ReactPageHostGlobals = {},
-): unknown {
-  const module: CommonJsModule = { exports: {} };
-  const exports = module.exports as Record<string, unknown>;
-  const requireModule: ModuleRequire = (specifier) => {
-    if (Object.prototype.hasOwnProperty.call(modules, specifier)) {
-      return modules[specifier];
-    }
-    throw new Error(`React Page external dependency is not loaded: ${specifier}.`);
-  };
-  const runner = new Function(
-    'module',
-    'exports',
-    'require',
-    'React',
-    `${js}\n//# sourceURL=locode-react-page-poc.js`,
-  ) as (
-    module: CommonJsModule,
-    exports: Record<string, unknown>,
-    require: ModuleRequire,
-    React: unknown,
-  ) => void;
-
-  runner(module, exports, requireModule, globals.React);
-  return readDefaultExport(module.exports);
-}
-
-export function compileReactPageSource(
+function transpileReactPageModule(
   source: string,
-  options?: {
-    fileName?: string | undefined;
-    modules?: ReactPageExternalModuleMap | undefined;
-    globals?: ReactPageHostGlobals | undefined;
-  },
-): ReactPageCompileResult {
+  fileName: string,
+): { js: string; diagnostics: ReactPageDiagnostic[]; hasError: boolean } {
   const compiled = ts.transpileModule(source, {
-    fileName: normalizeTsxFileName(options?.fileName),
+    fileName: normalizeTsxFileName(fileName),
     reportDiagnostics: true,
     compilerOptions: {
       target: ts.ScriptTarget.ES2020,
@@ -139,19 +158,102 @@ export function compileReactPageSource(
   const hasError = (compiled.diagnostics ?? []).some(
     (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
   );
+  return { js: compiled.outputText, diagnostics, hasError };
+}
+
+function executeCompiledEntry(
+  entryFileName: string,
+  compiledModules: Map<string, string>,
+  modules: ReactPageExternalModuleMap = {},
+  globals: ReactPageHostGlobals = {},
+): unknown {
+  const moduleCache = new Map<string, CommonJsModule>();
+  const runModule = (moduleFileName: string): unknown => {
+    const normalizedModuleFileName = normalizeProjectPath(moduleFileName);
+    const cached = moduleCache.get(normalizedModuleFileName);
+    if (cached) {
+      return cached.exports;
+    }
+    const js = compiledModules.get(normalizedModuleFileName);
+    if (js === undefined) {
+      throw new Error(`Cannot resolve React Page module: ${normalizedModuleFileName}.`);
+    }
+    const module: CommonJsModule = { exports: {} };
+    moduleCache.set(normalizedModuleFileName, module);
+    const exports = module.exports as Record<string, unknown>;
+    const requireModule: ModuleRequire = (specifier) => {
+      if (isRelativeModuleSpecifier(specifier)) {
+        const requestedPath = normalizeProjectPath(specifier, dirname(normalizedModuleFileName));
+        for (const candidate of moduleResolutionCandidates(requestedPath)) {
+          if (compiledModules.has(candidate)) {
+            return runModule(candidate);
+          }
+        }
+        throw new Error(`Cannot resolve React Page module: ${specifier}.`);
+      }
+      if (Object.prototype.hasOwnProperty.call(modules, specifier)) {
+        return modules[specifier];
+      }
+      throw new Error(`React Page external dependency is not loaded: ${specifier}.`);
+    };
+    const runner = new Function(
+      'module',
+      'exports',
+      'require',
+      'React',
+      `${js}\n//# sourceURL=locode-react-page/${normalizedModuleFileName}`,
+    ) as (
+      module: CommonJsModule,
+      exports: Record<string, unknown>,
+      require: ModuleRequire,
+      React: unknown,
+    ) => void;
+
+    runner(module, exports, requireModule, globals.React);
+    return module.exports;
+  };
+
+  return readDefaultExport(runModule(entryFileName));
+}
+
+export function compileReactPageProject(
+  project: ReactPageProjectSource,
+  options?: {
+    fileName?: string | undefined;
+    modules?: ReactPageExternalModuleMap | undefined;
+    globals?: ReactPageHostGlobals | undefined;
+  },
+): ReactPageCompileResult {
+  const entryFileName = normalizeProjectPath(
+    project.entryFileName ?? options?.fileName ?? 'react-page.page.tsx',
+  );
+  const sources = new Map<string, string>([[entryFileName, project.source]]);
+  for (const [moduleFileName, moduleSource] of Object.entries(project.modules ?? {})) {
+    sources.set(normalizeProjectPath(moduleFileName), moduleSource);
+  }
+  const compiledModules = new Map<string, string>();
+  const diagnostics: ReactPageDiagnostic[] = [];
+  let hasError = false;
+  for (const [fileName, source] of sources) {
+    const compiled = transpileReactPageModule(source, fileName);
+    compiledModules.set(fileName, compiled.js);
+    diagnostics.push(...compiled.diagnostics);
+    hasError ||= compiled.hasError;
+  }
 
   if (hasError) {
     return {
       ok: false,
       error: diagnostics[0]?.message ?? 'TSX compile failed',
-      js: compiled.outputText,
+      js: compiledModules.get(entryFileName),
       diagnostics,
     };
   }
 
   try {
-    const defaultExport = executeCompiledModule(
-      compiled.outputText,
+    const defaultExport = executeCompiledEntry(
+      entryFileName,
+      compiledModules,
       options?.modules,
       options?.globals,
     );
@@ -159,22 +261,40 @@ export function compileReactPageSource(
       return {
         ok: false,
         error: 'React Page source must export a default React component.',
-        js: compiled.outputText,
+        js: compiledModules.get(entryFileName),
         diagnostics,
       };
     }
     return {
       ok: true,
       component: defaultExport as ComponentType<ReactPageRuntimeProps>,
-      js: compiled.outputText,
+      js: compiledModules.get(entryFileName) ?? '',
       diagnostics,
     };
   } catch (error) {
     return {
       ok: false,
       error: error instanceof Error ? error.message : 'React Page module execution failed.',
-      js: compiled.outputText,
+      js: compiledModules.get(entryFileName),
       diagnostics,
     };
   }
+}
+
+export function compileReactPageSource(
+  source: string,
+  options?: {
+    fileName?: string | undefined;
+    modules?: ReactPageExternalModuleMap | undefined;
+    globals?: ReactPageHostGlobals | undefined;
+  },
+): ReactPageCompileResult {
+  return compileReactPageProject(
+    {
+      entryFileName: options?.fileName ?? 'react-page.page.tsx',
+      source,
+      modules: {},
+    },
+    options,
+  );
 }

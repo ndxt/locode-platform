@@ -239,7 +239,14 @@ function findNodeAncestors(
 type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
-const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md', 'react-page']);
+const PROJECT_ZIP_FILE_TYPES = new Set<FileType>([
+  'page',
+  'mobile',
+  'api',
+  'md',
+  'react-page',
+  'react-page-module',
+]);
 
 function formatMessageTemplate(template: string, values: Record<string, string | number>): string {
   return Object.entries(values).reduce(
@@ -1010,7 +1017,7 @@ export function useWorkspaceHost({
       createFile: async (
         name: string,
         fileType: string,
-        content: Record<string, unknown>,
+        content: Record<string, unknown> | string,
         parentId?: string,
         options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
       ) => {
@@ -1034,9 +1041,9 @@ export function useWorkspaceHost({
         return node.id;
       },
       readFile: async (fileId: string) => {
-        return (await vfs.readFile(activeProjectId, fileId)) as Record<string, unknown>;
+        return (await vfs.readFile(activeProjectId, fileId)) as Record<string, unknown> | string;
       },
-      writeFile: async (fileId: string, content: Record<string, unknown>) => {
+      writeFile: async (fileId: string, content: Record<string, unknown> | string) => {
         await vfs.writeFile(activeProjectId, fileId, content);
         await fileEditor.commands.execute('tab.reloadFromVfs', {
           fileId,

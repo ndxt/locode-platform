@@ -983,6 +983,7 @@ export function App() {
     ].join(':');
     const shellStyle = getRuntimePageShellStyle(loadState.page);
     const reactPageSource = loadState.pageDetail?.reactPageSource;
+    const reactPageProject = loadState.pageDetail?.reactPageProject;
 
     return (
       <main
@@ -999,7 +1000,9 @@ export function App() {
         {reactPageSource !== undefined ? (
           <ReactPageRuntimeView
             key={loadedRuntimeRouteIdentity ?? routeIdentity}
-            source={reactPageSource}
+            source={reactPageProject?.source ?? reactPageSource}
+            entryFileName={reactPageProject?.entryFileName}
+            modules={reactPageProject?.modules}
             fileName={`${loadState.page?.name ?? loadState.pageId ?? 'react-page'}.page.tsx`}
             pageId={loadState.pageId ?? loadState.page?.id}
             appId={directPageRoute ? undefined : runtimeShellApplicationId}

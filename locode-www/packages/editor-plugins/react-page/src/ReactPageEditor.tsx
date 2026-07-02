@@ -36,6 +36,14 @@ function resolveSource(content: CanvasRendererRenderContext['content'], fileName
     : createReactPageTemplate(fileName || 'React Page PoC');
 }
 
+interface ReactPageModuleTreeNode {
+  id: string;
+  type: 'file' | 'directory';
+  fileType?: string | undefined;
+  path: string;
+  children?: ReactPageModuleTreeNode[] | undefined;
+}
+
 const MIN_PREVIEW_WIDTH = 200;
 const MAX_PREVIEW_WIDTH = 3840;
 const MIN_PREVIEW_HEIGHT = 200;
@@ -48,6 +56,41 @@ const REACT_PAGE_DEVICE_PRESETS = DEVICE_PRESETS.map((device) =>
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+function flattenReactPageModuleTree(nodes: ReactPageModuleTreeNode[]): ReactPageModuleTreeNode[] {
+  return nodes.flatMap((node) => [
+    node,
+    ...(node.children ? flattenReactPageModuleTree(node.children) : []),
+  ]);
+}
+
+function normalizeReactPageEditorPath(path: string | undefined): string {
+  const normalized = (path ?? '').replace(/\\/g, '/');
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+}
+
+function dirnameReactPageEditorPath(path: string | undefined): string {
+  const normalized = normalizeReactPageEditorPath(path);
+  const index = normalized.lastIndexOf('/');
+  return index > 0 ? normalized.slice(0, index) : '';
+}
+
+function basenameReactPageEditorPath(path: string | undefined, fallback: string): string {
+  const normalized = normalizeReactPageEditorPath(path);
+  const value = normalized.split('/').filter(Boolean).pop();
+  return value || fallback;
+}
+
+function relativeReactPageModulePath(pageDir: string, modulePath: string): string | undefined {
+  const normalizedModulePath = normalizeReactPageEditorPath(modulePath);
+  if (pageDir && !normalizedModulePath.startsWith(`${pageDir}/`)) {
+    return undefined;
+  }
+  const relativePath = pageDir
+    ? normalizedModulePath.slice(pageDir.length + 1)
+    : normalizedModulePath.replace(/^\/+/, '');
+  return relativePath ? `./${relativePath}` : undefined;
 }
 
 export function resolveReactPageClickTarget(target: EventTarget | null): Element | null {
@@ -390,6 +433,7 @@ function ReactPageCanvasStage({
 export function ReactPageEditor({
   file,
   content,
+  filesystem,
   surface,
   document,
   canvasHost,
@@ -401,6 +445,7 @@ export function ReactPageEditor({
   );
   const externalSource = useMemo(() => resolveSource(content, file.name), [content, file.name]);
   const [source, setSource] = useState(externalSource);
+  const [projectModules, setProjectModules] = useState<Record<string, string>>({});
   const previousFileKeyRef = useRef(fileKey);
   const lastExternalSourceRef = useRef(externalSource);
   const previewSource = useMemo(
@@ -409,6 +454,8 @@ export function ReactPageEditor({
   );
   const runtimeState = useReactPageRuntime(previewSource, {
     fileName: file.name ?? 'react-page.page.tsx',
+    entryFileName: basenameReactPageEditorPath(file.path, `${file.name ?? 'react-page'}.page.tsx`),
+    modules: projectModules,
     ...(file.id ? { pageId: file.id } : {}),
   });
   const reactPageState = useReactPageFileState(fileKey);
@@ -432,6 +479,44 @@ export function ReactPageEditor({
       setSource(externalSource);
     }
   }, [externalSource, fileKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadModules = async () => {
+      if (!filesystem?.listTree || !filesystem.readFile || !file.path) {
+        setProjectModules({});
+        return;
+      }
+      const pageDir = dirnameReactPageEditorPath(file.path);
+      const tree = await filesystem.listTree();
+      const files = flattenReactPageModuleTree(tree as ReactPageModuleTreeNode[]);
+      const nextModules: Record<string, string> = {};
+      for (const node of files) {
+        if (node.type !== 'file' || node.fileType !== 'react-page-module') {
+          continue;
+        }
+        const modulePath = relativeReactPageModulePath(pageDir, node.path);
+        if (!modulePath) {
+          continue;
+        }
+        const content = await filesystem.readFile(node.id);
+        if (typeof content === 'string') {
+          nextModules[modulePath] = content;
+        }
+      }
+      if (!cancelled) {
+        setProjectModules(nextModules);
+      }
+    };
+    void loadModules().catch(() => {
+      if (!cancelled) {
+        setProjectModules({});
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [file.path, filesystem]);
 
   useEffect(() => {
     document?.reportUndoRedoState({ canUndo: false, canRedo: false });

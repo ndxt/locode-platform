@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compileReactPageSource } from './react-page-compiler';
+import { compileReactPageProject, compileReactPageSource } from './react-page-compiler';
 import { createReactPageTemplate } from './react-page-template';
 
 describe('compileReactPageSource', () => {
@@ -100,6 +100,47 @@ export default function Page() {
     if (!result.ok) {
       expect(result.error).toContain('not loaded');
       expect(result.error).toContain('dayjs');
+    }
+  });
+
+  it('resolves relative TSX modules from a React Page project graph', () => {
+    const result = compileReactPageProject({
+      entryFileName: 'index.page.tsx',
+      source: `
+import { label } from './components/label';
+
+export default function Page() {
+  return label;
+}
+`,
+      modules: {
+        './components/label.tsx': `export const label = '模块运行';`,
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.component({} as never)).toBe('模块运行');
+    }
+  });
+
+  it('returns a displayable error when a relative module is missing', () => {
+    const result = compileReactPageProject({
+      entryFileName: 'index.page.tsx',
+      source: `
+import { label } from './components/missing';
+
+export default function Page() {
+  return label;
+}
+`,
+      modules: {},
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain('Cannot resolve React Page module');
+      expect(result.error).toContain('./components/missing');
     }
   });
 });

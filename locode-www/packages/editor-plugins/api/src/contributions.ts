@@ -1,6 +1,6 @@
 import type React from 'react';
 import type { ComponentContract, ContextValueSchema, PageSchema, SchemaNode } from '@shenbi/schema';
-import type { PluginContext } from './context';
+import type { PluginContext, PluginFileSystemService } from './context';
 
 export interface OrderedContribution {
   id: string;
@@ -406,6 +406,7 @@ export interface CanvasRendererDocumentContext {
 export interface CanvasRendererRenderContext {
   file: FileContributionContext;
   content?: object | string | undefined;
+  filesystem?: PluginFileSystemService | undefined;
   surface: CanvasRendererSurfaceContext;
   environment: PluginEnvironmentContext;
   canvasHost: CanvasRendererHostContext;

@@ -112,6 +112,26 @@ export default function Page() {
     expect(await screen.findByText('Helper JSX rendered')).toBeTruthy();
   });
 
+  it('renders JSX imported from relative React Page modules', async () => {
+    render(
+      <ReactPageRuntimeView
+        source={`import { Panel } from './components/Panel';
+
+export default function Page() {
+  return <Panel />;
+}`}
+        fileName="multi-file.page.tsx"
+        modules={{
+          './components/Panel.tsx': `export function Panel() {
+  return <section>模块 JSX 已渲染</section>;
+}`,
+        }}
+      />,
+    );
+
+    expect(await screen.findByText('模块 JSX 已渲染')).toBeTruthy();
+  });
+
   it('shows an external dependency loading state', async () => {
     externalDepsMock.loadReactPageExternalModules.mockReturnValue(new Promise(() => undefined));
 

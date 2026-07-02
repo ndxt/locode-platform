@@ -24,6 +24,7 @@ function getFileTabIcon(fileType?: FileType) {
     case 'page':
       return FileCode;
     case 'react-page':
+    case 'react-page-module':
       return Braces;
     case 'mobile':
       return Smartphone;

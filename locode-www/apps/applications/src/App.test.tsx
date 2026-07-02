@@ -126,11 +126,15 @@ vi.mock('./runtime/RuntimePageView', async () => {
 vi.mock('@shenbi/editor-plugin-react-page/runtime', () => ({
   ReactPageRuntimeView: (props: {
     source: string;
+    modules?: Record<string, string> | undefined;
+    entryFileName?: string | undefined;
     pageId?: string | undefined;
     appId?: string | undefined;
   }) => (
     <div
       data-app-id={props.appId ?? ''}
+      data-entry-file-name={props.entryFileName ?? ''}
+      data-modules={JSON.stringify(props.modules ?? {})}
       data-page-id={props.pageId ?? ''}
       data-testid="react-page-runtime"
     >
@@ -340,6 +344,49 @@ describe('applications App', () => {
     expect(runtime).toHaveAttribute('data-app-id', 'app-from-page');
     expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument();
     expect(await screen.findByText('应用一')).toBeInTheDocument();
+  });
+
+  it('passes react-page project modules to the TSX runtime view', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/react-page-2');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'react-page-2',
+      pageName: '多文件代码页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      reactPageSource: "import { title } from './title'; export default function Page() { return title; }",
+      reactPageProject: {
+        entryFileName: 'index.page.tsx',
+        source: "import { title } from './title'; export default function Page() { return title; }",
+        modules: {
+          './title.tsx': "export const title = '模块页面';",
+        },
+      },
+      schema: {
+        id: 'react-page-2',
+        name: '多文件代码页',
+        body: [],
+        config: {
+          type: 'react-page',
+          version: 2,
+        },
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const runtime = await screen.findByTestId('react-page-runtime');
+    expect(runtime).toHaveAttribute('data-entry-file-name', 'index.page.tsx');
+    expect(runtime).toHaveAttribute(
+      'data-modules',
+      JSON.stringify({ './title.tsx': "export const title = '模块页面';" }),
+    );
   });
 
   it('keeps fixed-width runtime pages scrollable inside the application shell', async () => {

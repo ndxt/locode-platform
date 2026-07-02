@@ -14,7 +14,8 @@ export type FileType =
   | 'dict'
   | 'menu'
   | 'md'
-  | 'react-page';
+  | 'react-page'
+  | 'react-page-module';
 
 export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   page: '.page.json',
@@ -26,6 +27,7 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   menu: '.menu.json',
   md: '.md',
   'react-page': '.page.tsx',
+  'react-page-module': '.tsx',
 };
 
 export const PAGE_SCHEMA_FILE_TYPES = new Set<FileType>(['page', 'mobile']);

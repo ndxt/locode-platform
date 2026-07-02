@@ -91,7 +91,8 @@ export function createFlowHostAdapter(
     fileId,
     fileName,
     loadDocument: async () => {
-      return await filesystem.readFile(fileId);
+      const document = await filesystem.readFile(fileId);
+      return typeof document === 'string' ? undefined : document;
     },
     saveDocument: async (document) => {
       await filesystem.writeFile(fileId, document as unknown as Record<string, unknown>);
