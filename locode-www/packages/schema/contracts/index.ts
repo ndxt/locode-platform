@@ -168,7 +168,13 @@ import {
 } from './page/feedback';
 
 // ================== Other ==================
-import { affixContract, appContract, configProviderContract, backTopContract } from './page/other';
+import {
+  affixContract,
+  appContract,
+  configProviderContract,
+  backTopContract,
+  agentBubbleContract,
+} from './page/other';
 
 // ================== Charts ==================
 import {
@@ -309,6 +315,7 @@ export const builtinContracts: ComponentContract[] = [
   appContract,
   configProviderContract,
   backTopContract,
+  agentBubbleContract,
 
   // Charts
   chartLineContract,

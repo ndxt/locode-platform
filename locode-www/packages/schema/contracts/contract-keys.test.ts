@@ -115,6 +115,36 @@ describe('contract-keys snapshot', () => {
     });
   });
 
+  it('AgentBubble contract exposes profile-only agent settings', () => {
+    const agentBubble = builtinContractMap.AgentBubble;
+    const props = contractPropsToRecord(agentBubble.props);
+
+    expect(agentBubble.runtimeType).toBe('locode.AgentBubble');
+    expect(agentBubble.category).toBe('other');
+    expect(agentBubble.children?.type).toBe('none');
+    expect(agentBubble.setterGroups?.map((group) => group.key)).toEqual([
+      'basic',
+      'display',
+      'upload',
+      'advanced',
+    ]);
+    expect(props.agentProfileId).toMatchObject({
+      type: 'string',
+      required: true,
+      setterGroup: 'basic',
+    });
+    expect(props.displayMode).toMatchObject({
+      enum: ['floating', 'inline'],
+      default: 'floating',
+      setterGroup: 'display',
+    });
+    expect(props.allowUpload).toMatchObject({ default: true, setterGroup: 'upload' });
+    expect(props.maxFiles).toMatchObject({ default: 5, setterGroup: 'upload' });
+    expect(props.systemPrompt).toBeUndefined();
+    expect(props.mcpServers).toBeUndefined();
+    expect(props.toolAllowlist).toBeUndefined();
+  });
+
   it('Table contract exposes setter groups for the grouped setter panel', () => {
     const table = builtinContractMap.Table;
     const props = contractPropsToRecord(table.props);

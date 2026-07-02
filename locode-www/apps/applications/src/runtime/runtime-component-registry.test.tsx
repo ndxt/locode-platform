@@ -63,6 +63,24 @@ describe('runtime component registry', () => {
     expect(resolver.has('Row')).toBe(true);
     expect(resolver.has('Icon')).toBe(true);
     expect(resolver.has('FileUpload')).toBe(true);
+    expect(resolver.has('AgentBubble')).toBe(true);
+  });
+
+  it('registers AgentBubble when a runtime page uses it', () => {
+    const resolver = createRuntimeResolver({
+      id: 'agent-page',
+      body: [
+        {
+          component: 'AgentBubble',
+          props: {
+            agentProfileId: 'support-agent',
+          },
+        },
+      ],
+    });
+
+    expect(resolver.has('AgentBubble')).toBe(true);
+    expect(resolver.resolve('AgentBubble')).toBeTypeOf('function');
   });
 
   it('registers compound date picker and chart components used by schema', () => {
