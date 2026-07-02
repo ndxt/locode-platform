@@ -273,6 +273,16 @@ export const agentBubbleContract: ComponentContract = {
       setterGroup: 'basic',
       description: '后端 Agent Profile 标识。Prompt、知识库、MCP 与工具权限均由后端 Profile 管理。',
     },
+    modelSelection: {
+      type: 'string',
+      allowExpression: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listRuntimeModelOptions',
+      },
+      setterGroup: 'basic',
+      description: '当前组件使用的模型。为空时跟随后端 Agent Profile 或运行时默认模型。',
+    },
     title: {
       type: 'string',
       default: 'AI 助手',

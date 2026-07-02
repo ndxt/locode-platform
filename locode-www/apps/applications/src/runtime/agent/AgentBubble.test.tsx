@@ -15,9 +15,15 @@ globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
 
 describe('AgentBubble runtime component', () => {
   it('opens a floating chat and streams an assistant answer', async () => {
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/api/agent/runtime/sessions')) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          profileId: 'support-agent',
+          applicationId: 'demo-app',
+          modelProvider: 'openai',
+          model: 'gpt-4o',
+        });
         return jsonResponse({ sessionId: 'session-1' });
       }
       if (url.endsWith('/api/agent/runtime/sessions/session-1/messages/stream')) {
@@ -48,6 +54,7 @@ describe('AgentBubble runtime component', () => {
             title: '业务助手',
             defaultOpen: false,
             allowUpload: false,
+            modelSelection: 'openai::gpt-4o',
           },
         },
       ],

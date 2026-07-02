@@ -133,6 +133,14 @@ describe('contract-keys snapshot', () => {
       required: true,
       setterGroup: 'basic',
     });
+    expect(props.modelSelection).toMatchObject({
+      type: 'string',
+      setterGroup: 'basic',
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listRuntimeModelOptions',
+      },
+    });
     expect(props.displayMode).toMatchObject({
       enum: ['floating', 'inline'],
       default: 'floating',

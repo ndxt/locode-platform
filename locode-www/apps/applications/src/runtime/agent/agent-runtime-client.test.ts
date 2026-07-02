@@ -40,6 +40,12 @@ describe('agent runtime client', () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/sessions')) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          profileId: 'support-agent',
+          applicationId: 'demo-app',
+          modelProvider: 'openai',
+          model: 'gpt-4o',
+        });
         return jsonResponse({ sessionId: 'session-1' });
       }
       if (url.endsWith('/sessions/session-1/attachments?name=invoice.txt&mimeType=text%2Fplain')) {
@@ -69,6 +75,8 @@ describe('agent runtime client', () => {
     const session = await client.createSession({
       profileId: 'support-agent',
       applicationId: 'demo-app',
+      modelProvider: 'openai',
+      model: 'gpt-4o',
     });
     const attachment = await client.uploadAttachment(
       session.sessionId,
@@ -107,6 +115,31 @@ describe('agent runtime client', () => {
     window.history.pushState({}, '', '/locode/shenbi/applications/');
 
     expect(resolveAgentRuntimeBasePath()).toBe('/locode/shenbi/api/agent/runtime');
+  });
+
+  it('uses nested JSON error messages from failed runtime requests', async () => {
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: '模型 gpt-4.1-mini 不可用，请重新选择模型',
+            },
+          }),
+          {
+            status: 400,
+            statusText: 'Bad Request',
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+    ) as unknown as typeof fetch;
+    const client = createAgentRuntimeClient({ fetcher });
+
+    await expect(
+      client.createSession({
+        profileId: 'support-agent',
+      }),
+    ).rejects.toThrow('模型 gpt-4.1-mini 不可用，请重新选择模型');
   });
 });
 
