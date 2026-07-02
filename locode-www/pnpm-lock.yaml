@@ -479,6 +479,9 @@ importers:
       '@shenbi/expression-tools':
         specifier: workspace:*
         version: link:../../packages/expression-tools
+      '@shenbi/figma-importer':
+        specifier: workspace:*
+        version: link:../../packages/figma-importer
       '@shenbi/formula-tools':
         specifier: workspace:*
         version: link:../../packages/formula-tools
@@ -1586,6 +1589,22 @@ importers:
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
+
+  packages/figma-importer:
+    dependencies:
+      '@shenbi/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.0
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.9(@types/node@22.20.0)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.0)(jiti@2.7.0)(less@4.6.7)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
 
   packages/formula-tools:
     dependencies:

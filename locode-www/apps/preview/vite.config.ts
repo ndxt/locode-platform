@@ -163,6 +163,14 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../packages/expression-tools/src/index.ts',
       ),
+      '@shenbi/figma-importer/fixtures': path.resolve(
+        __dirname,
+        '../../packages/figma-importer/src/fixtures/index.ts',
+      ),
+      '@shenbi/figma-importer': path.resolve(
+        __dirname,
+        '../../packages/figma-importer/src/index.ts',
+      ),
       '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
       '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
