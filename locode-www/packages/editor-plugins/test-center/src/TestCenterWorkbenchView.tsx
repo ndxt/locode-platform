@@ -374,10 +374,26 @@ function isBodyInputMethod(method: ApiTestCaseContent['method'] | undefined): bo
 }
 
 function buildApiInputJson(content: ApiTestCaseContent): unknown {
+  if (content.steps?.length || content.cleanupSteps?.length) {
+    return {
+      steps: content.steps ?? [],
+      cleanupSteps: content.cleanupSteps ?? [],
+    };
+  }
   return isBodyInputMethod(content.method) ? (content.body ?? {}) : (content.query ?? {});
 }
 
 function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTestCaseContent {
+  if (content.steps?.length || content.cleanupSteps?.length) {
+    if (!isRecord(input)) {
+      throw new Error('生命周期输入 JSON 必须是对象');
+    }
+    return {
+      ...content,
+      steps: Array.isArray(input.steps) ? input.steps : [],
+      cleanupSteps: Array.isArray(input.cleanupSteps) ? input.cleanupSteps : [],
+    };
+  }
   if (isBodyInputMethod(content.method)) {
     return {
       ...content,

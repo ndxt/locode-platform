@@ -2088,11 +2088,11 @@ test('Locode API test tools read node context and save AI test cases', async () 
   assert.equal(Array.isArray(newAiCase?.tags) && newAiCase.tags.includes('node-derived'), true);
   const assertions = (newAiCase?.content as { assertions?: Array<{ target?: string }> }).assertions;
   assert.equal(
-    assertions?.some((assertion) => assertion.target === '$.data.list'),
+    assertions?.some((assertion) => assertion.target === '$.data.objList'),
     true,
   );
   assert.equal(
-    assertions?.some((assertion) => assertion.target === '$.data.total'),
+    assertions?.some((assertion) => assertion.target === '$.data.pageDesc.totalRows'),
     true,
   );
 
@@ -2120,6 +2120,172 @@ test('Locode API test tools read node context and save AI test cases', async () 
         ],
       }),
     /path=\/wrong\/list/,
+  );
+});
+
+test('Locode API test tools save safe mutation lifecycle cases and reject raw writes', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const saveApiDoc = {
+    ...apiDoc,
+    id: 'save-api',
+    name: '采购批次保存',
+    meta: { taskType: 'P', routeUrl: '/oil/purchase-batch/save', requestBodyType: 'obj' },
+    nodes: [
+      {
+        id: 'node_start',
+        kind: 'start',
+        label: '开始',
+        config: { httpMethod: 'POST', path: '/oil/purchase-batch/save' },
+      },
+      ...apiDoc.nodes.slice(1),
+    ],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '模块一' }],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: { locodeIde: { fileTree: emptyFileTree(), testCenterStats: {} } },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/mod1')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/mod1')) {
+      return jsonResponse({
+        code: 0,
+        data: [
+          {
+            optApiId: 'save-api',
+            optName: '采购批次保存',
+            routeUrl: '/oil/purchase-batch/save',
+          },
+        ],
+      });
+    }
+    if (parsed.pathname.endsWith('/flow/define/module/mod1/map')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/save-api')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'save-api',
+          optName: '采购批次保存',
+          routeUrl: '/oil/purchase-batch/save',
+          taskType: 'P',
+          requestBodyType: 'obj',
+          schemaProps: { gatewayEditorDocument: saveApiDoc },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const saved = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+    {
+      fileId: 'save-api',
+      cases: [
+        {
+          name: '采购批次写入生命周期',
+          enabled: true,
+          tags: ['ai', 'node-derived'],
+          content: {
+            kind: 'api',
+            executionMode: 'remoteDebug',
+            method: 'POST',
+            path: '/oil/purchase-batch/save',
+            steps: [
+              {
+                id: 'create',
+                name: '创建采购批次',
+                fileId: 'save-api',
+                method: 'POST',
+                path: '/oil/purchase-batch/save',
+                body: { batchCode: 'AI_TEST_BATCH_001' },
+                capture: { createdId: '$.data.id' },
+                assertions: [{ target: '$.data.id', operator: 'exists' }],
+              },
+              {
+                id: 'update',
+                name: '修改采购批次',
+                fileId: 'save-api',
+                method: 'POST',
+                path: '/oil/purchase-batch/save',
+                body: { id: '{{createdId}}', batchCode: 'AI_TEST_BATCH_001' },
+                assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+              },
+            ],
+            cleanupSteps: [
+              {
+                id: 'cleanup',
+                name: '删除采购批次',
+                fileId: 'delete-api',
+                method: 'DELETE',
+                path: '/oil/purchase-batch/delete',
+                query: { id: '{{createdId}}' },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['saveApiTestCases']>>;
+
+  assert.equal(saved.savedCount, 1);
+  const savedCase = saved.cases.find((item) => item.name === '采购批次写入生命周期');
+  assert.equal(savedCase?.tags.includes('mutation'), true);
+  const content = savedCase?.content as { steps?: unknown[]; cleanupSteps?: unknown[] };
+  assert.equal(content.steps?.length, 2);
+  assert.equal(content.cleanupSteps?.length, 1);
+
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME, {
+        fileId: 'save-api',
+        cases: [
+          {
+            name: '危险裸写成功用例',
+            enabled: true,
+            content: {
+              kind: 'api',
+              executionMode: 'remoteDebug',
+              method: 'POST',
+              path: '/oil/purchase-batch/save',
+              body: { batchCode: 'BATCH-NORMAL-001' },
+              assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+            },
+          },
+        ],
+      }),
+    /生命周期步骤/,
   );
 });
 

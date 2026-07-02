@@ -444,6 +444,26 @@ export interface LocodeApiTestCaseContent {
     mockStatus?: number;
     mockResponse?: unknown;
   };
+  steps?: LocodeApiTestStep[];
+  cleanupSteps?: LocodeApiTestStep[];
+}
+
+export interface LocodeApiTestStep {
+  id?: string;
+  name?: string;
+  fileId?: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path?: string;
+  query?: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  headers?: Record<string, unknown>;
+  body?: unknown;
+  requestSchema?: {
+    required?: string[];
+    fieldTypes?: Record<string, 'string' | 'number' | 'boolean' | 'object' | 'array'>;
+  };
+  assertions?: LocodeApiTestAssertion[];
+  capture?: Record<string, string>;
 }
 
 export interface LocodeApiTestCaseInput {

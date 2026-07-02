@@ -1376,6 +1376,7 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
 type ApiDescriptor = LocodeApiTestContextResult['api'];
 type ApiHttpMethod = NonNullable<LocodeApiTestCaseContent['method']>;
 type ApiRequestRoot = LocodeApiTestContextResult['requestRoot'];
+type ApiTestStep = NonNullable<LocodeApiTestCaseContent['steps']>[number];
 type GatewayNodeRecord = Record<string, unknown>;
 
 const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -1619,8 +1620,15 @@ function normalizeIncomingApiTestCase(
     context.requestRoot,
     name,
   );
+  const enabled = typeof input.enabled === 'boolean' ? input.enabled : true;
+  validateMutationTestCaseSafety(name, content, enabled);
   const timestamp = new Date().toISOString();
-  const tags = uniqueStrings([...(input.tags ?? []), 'ai', 'node-derived']);
+  const tags = uniqueStrings([
+    ...(input.tags ?? []),
+    'ai',
+    'node-derived',
+    ...(hasMutationSteps(content) || isMutatingMethod(content.method) ? ['mutation'] : []),
+  ]);
   return {
     caseId: normalizeString(input.caseId) ?? createApiTestCaseId(context.ref, name, index),
     applicationId: context.applicationId,
@@ -1628,7 +1636,7 @@ function normalizeIncomingApiTestCase(
     targetFileType: 'api',
     ...(context.ref.path ? { targetPath: context.ref.path } : {}),
     name,
-    enabled: typeof input.enabled === 'boolean' ? input.enabled : true,
+    enabled,
     source: 'ai',
     tags,
     content,
@@ -1658,6 +1666,8 @@ function normalizeIncomingApiContent(
   if (requestRoot === 'body' && method !== 'GET' && input.body === undefined && input.query) {
     throw new Error(`测试用例 ${caseName} 是 ${method} 接口，主体参数应放在 body。`);
   }
+  const steps = normalizeApiTestSteps(input.steps, caseName, 'steps');
+  const cleanupSteps = normalizeApiTestSteps(input.cleanupSteps, caseName, 'cleanupSteps');
   const assertions = ensureRequiredAssertions(
     normalizeAssertions(input.assertions),
     api,
@@ -1678,7 +1688,84 @@ function normalizeIncomingApiContent(
       ...(input.expected?.template ? { template: input.expected.template } : {}),
     },
     assertions,
+    ...(steps.length > 0 ? { steps } : {}),
+    ...(cleanupSteps.length > 0 ? { cleanupSteps } : {}),
   };
+}
+
+function normalizeApiTestSteps(
+  value: unknown,
+  caseName: string,
+  fieldName: 'steps' | 'cleanupSteps',
+): ApiTestStep[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((step, index): ApiTestStep => {
+    const method = normalizeHttpMethod(step.method);
+    if (!method) {
+      throw new Error(`测试用例 ${caseName} 的 ${fieldName}[${index}] 缺少有效 method。`);
+    }
+    const path = normalizeString(step.path);
+    if (!path) {
+      throw new Error(`测试用例 ${caseName} 的 ${fieldName}[${index}] 缺少 path。`);
+    }
+    if (method === 'GET' && Object.prototype.hasOwnProperty.call(step, 'body')) {
+      throw new Error(`测试用例 ${caseName} 的 ${fieldName}[${index}] 是 GET，不能放 body。`);
+    }
+    return {
+      ...(firstString(step, ['id']) ? { id: firstString(step, ['id']) } : {}),
+      ...(firstString(step, ['name']) ? { name: firstString(step, ['name']) } : {}),
+      ...(firstString(step, ['fileId']) ? { fileId: firstString(step, ['fileId']) } : {}),
+      method,
+      path: normalizeRoutePath(path),
+      ...(isRecord(step.query) ? { query: step.query } : {}),
+      ...(isRecord(step.params) ? { params: step.params } : {}),
+      ...(isRecord(step.headers) ? { headers: step.headers } : {}),
+      ...(Object.prototype.hasOwnProperty.call(step, 'body') ? { body: step.body } : {}),
+      ...(isRecord(step.requestSchema)
+        ? { requestSchema: normalizeRequestSchema(step.requestSchema) }
+        : {}),
+      assertions: ensureStepRequiredAssertions(normalizeAssertions(step.assertions)),
+      ...(isRecord(step.capture) ? { capture: normalizeCaptureMap(step.capture) } : {}),
+    };
+  });
+}
+
+function normalizeRequestSchema(
+  value: Record<string, unknown>,
+): NonNullable<ApiTestStep['requestSchema']> {
+  const required = Array.isArray(value.required)
+    ? value.required.filter(
+        (item): item is string => typeof item === 'string' && item.trim() !== '',
+      )
+    : undefined;
+  const fieldTypes: Record<string, 'string' | 'number' | 'boolean' | 'object' | 'array'> = {};
+  if (isRecord(value.fieldTypes)) {
+    for (const [key, type] of Object.entries(value.fieldTypes)) {
+      if (
+        type === 'string' ||
+        type === 'number' ||
+        type === 'boolean' ||
+        type === 'object' ||
+        type === 'array'
+      ) {
+        fieldTypes[key] = type;
+      }
+    }
+  }
+  return {
+    ...(required && required.length > 0 ? { required } : {}),
+    ...(Object.keys(fieldTypes).length > 0 ? { fieldTypes } : {}),
+  };
+}
+
+function normalizeCaptureMap(value: Record<string, unknown>): Record<string, string> {
+  const capture: Record<string, string> = {};
+  for (const [key, path] of Object.entries(value)) {
+    if (typeof path === 'string' && key.trim() && path.trim()) {
+      capture[key] = path;
+    }
+  }
+  return capture;
 }
 
 function normalizeAssertions(value: unknown): NonNullable<LocodeApiTestCaseContent['assertions']> {
@@ -1720,14 +1807,83 @@ function ensureRequiredAssertions(
     next.push({ target: '$.code', operator: 'exists' });
   }
   if (isLikelyListApi(api) && !hasListShapeAssertions(next)) {
-    if (!next.some((assertion) => assertion.target === '$.data.list')) {
-      next.push({ target: '$.data.list', operator: 'typeOf', expected: 'array' });
+    if (!next.some((assertion) => assertion.target === '$.data.objList')) {
+      next.push({ target: '$.data.objList', operator: 'typeOf', expected: 'array' });
     }
-    if (!next.some((assertion) => assertion.target === '$.data.total')) {
-      next.push({ target: '$.data.total', operator: 'typeOf', expected: 'number' });
+    if (!next.some((assertion) => assertion.target === '$.data.pageDesc.totalRows')) {
+      next.push({ target: '$.data.pageDesc.totalRows', operator: 'typeOf', expected: 'number' });
     }
   }
   return next;
+}
+
+function ensureStepRequiredAssertions(
+  assertions: NonNullable<LocodeApiTestCaseContent['assertions']>,
+): NonNullable<LocodeApiTestCaseContent['assertions']> {
+  const next = [...assertions];
+  if (!next.some((assertion) => assertion.target === 'status')) {
+    next.unshift({ target: 'status', operator: 'equals', expected: 200 });
+  }
+  if (!next.some((assertion) => assertion.target === '$.code')) {
+    next.push({ target: '$.code', operator: 'exists' });
+  }
+  return next;
+}
+
+function validateMutationTestCaseSafety(
+  caseName: string,
+  content: LocodeApiTestCaseContent,
+  enabled: boolean,
+): void {
+  if (!enabled) return;
+  if (hasMutationSteps(content)) {
+    if (!content.cleanupSteps || content.cleanupSteps.length === 0) {
+      throw new Error(`测试用例 ${caseName} 包含写操作，必须提供 cleanupSteps。`);
+    }
+    if (!containsAiTestMarker(content.steps)) {
+      throw new Error(`测试用例 ${caseName} 的写操作必须使用 AI_TEST 测试数据前缀。`);
+    }
+    return;
+  }
+  if (isUnsafeSingleMutationCase(content)) {
+    throw new Error(`测试用例 ${caseName} 是写操作成功用例，必须改为带清理的生命周期步骤。`);
+  }
+}
+
+function hasMutationSteps(content: LocodeApiTestCaseContent): boolean {
+  return (content.steps ?? []).some((step) => isMutatingMethod(step.method));
+}
+
+function isUnsafeSingleMutationCase(content: LocodeApiTestCaseContent): boolean {
+  if (!isMutatingMethod(content.method)) return false;
+  if (content.executionMode === 'sandbox') return false;
+  return !isExpectedErrorCase(content);
+}
+
+function isMutatingMethod(method: unknown): boolean {
+  return method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+}
+
+function isExpectedErrorCase(content: LocodeApiTestCaseContent): boolean {
+  if (typeof content.expected?.status === 'number' && content.expected.status >= 400) return true;
+  return (content.assertions ?? []).some((assertion) => {
+    if (assertion.target === 'status') {
+      if (assertion.operator === 'equals') return assertion.expected !== 200;
+      if (assertion.operator === 'notEquals') return assertion.expected === 200;
+    }
+    if (assertion.target === '$.code') {
+      if (assertion.operator === 'equals') return assertion.expected !== 0;
+      if (assertion.operator === 'notEquals') return assertion.expected === 0;
+    }
+    return false;
+  });
+}
+
+function containsAiTestMarker(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('AI_TEST');
+  if (Array.isArray(value)) return value.some((item) => containsAiTestMarker(item));
+  if (!isRecord(value)) return false;
+  return Object.values(value).some((item) => containsAiTestMarker(item));
 }
 
 function hasListShapeAssertions(

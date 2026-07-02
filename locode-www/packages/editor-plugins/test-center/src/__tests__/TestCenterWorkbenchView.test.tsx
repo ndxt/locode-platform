@@ -558,6 +558,84 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(content.expected?.response).toEqual({ code: 0, data: { name: '旧值' } });
   });
 
+  it('saves lifecycle input JSON back to steps and cleanupSteps', async () => {
+    const target: TestTargetFile = {
+      id: 'api-lifecycle',
+      name: '生命周期接口',
+      fileType: 'api',
+      path: '/api/lifecycle.api.json',
+    };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'remoteDebug',
+      method: 'POST',
+      path: '/api/save',
+      steps: [
+        {
+          id: 'create',
+          name: '创建',
+          method: 'POST',
+          path: '/api/save',
+          body: { code: 'AI_TEST_001' },
+        },
+      ],
+      cleanupSteps: [
+        {
+          id: 'cleanup',
+          name: '清理',
+          method: 'DELETE',
+          path: '/api/delete',
+          query: { id: '{{createdId}}' },
+        },
+      ],
+      expected: { status: 200, response: { code: 0 } },
+      assertions: [],
+    });
+
+    const container = await renderWorkbench({ target, testCase });
+    const inputEditor = container.querySelectorAll('textarea')[0]!;
+    expect(inputEditor.value).toContain('cleanupSteps');
+    await act(async () => {
+      changeTextareaValue(
+        inputEditor,
+        JSON.stringify(
+          {
+            steps: [
+              {
+                id: 'create',
+                method: 'POST',
+                path: '/api/save',
+                body: { code: 'AI_TEST_002' },
+              },
+            ],
+            cleanupSteps: [
+              {
+                id: 'cleanup',
+                method: 'DELETE',
+                path: '/api/delete',
+                query: { id: '{{createdId}}' },
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+      );
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="保存用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    const saved = container.writeFile.mock.calls.at(-1)?.[1] as { tests?: TestCaseDraft[] };
+    const content = saved.tests?.[0]?.content as ApiTestCaseContent;
+    expect(content.steps?.[0]?.body).toEqual({ code: 'AI_TEST_002' });
+    expect(content.cleanupSteps?.[0]?.query).toEqual({ id: '{{createdId}}' });
+    expect(content.expected?.response).toEqual({ code: 0 });
+  });
+
   it('keeps the page preview path outside the API output comparison', async () => {
     const target: TestTargetFile = {
       id: 'page-1',

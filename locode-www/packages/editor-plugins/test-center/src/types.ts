@@ -66,6 +66,21 @@ export interface ApiSandboxDataset {
   mockResponse?: unknown | undefined;
 }
 
+export interface ApiTestStep {
+  id?: string | undefined;
+  name?: string | undefined;
+  fileId?: string | undefined;
+  method?: ApiHttpMethod | undefined;
+  path?: string | undefined;
+  query?: Record<string, unknown> | undefined;
+  params?: Record<string, unknown> | undefined;
+  headers?: Record<string, unknown> | undefined;
+  body?: unknown | undefined;
+  requestSchema?: ApiRequestSchema | undefined;
+  assertions?: TestAssertion[] | undefined;
+  capture?: Record<string, string> | undefined;
+}
+
 export interface ApiTestCaseContent {
   kind: 'api';
   executionMode?: ApiExecutionMode | undefined;
@@ -79,6 +94,8 @@ export interface ApiTestCaseContent {
   expected?: ApiExpectedResponse | undefined;
   assertions?: TestAssertion[] | undefined;
   sandbox?: ApiSandboxDataset | undefined;
+  steps?: ApiTestStep[] | undefined;
+  cleanupSteps?: ApiTestStep[] | undefined;
 }
 
 export type PageStepType =
