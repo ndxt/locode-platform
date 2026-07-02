@@ -1,6 +1,110 @@
 import { describe, expect, it } from 'vitest';
-import { convertFigmaToPageSchema } from './index';
+import {
+  collectFigmaAssetTargets,
+  convertFigmaToPageSchema,
+  parseFigmaImportPackage,
+  parseFigmaUrl,
+} from './index';
 import { sampleFigmaAdminPage } from './fixtures';
+
+const FIGMA_IMPORT_ZIP_BASE64 =
+  'UEsDBBQAAAAIAHyv4lxFXULeqAAAAAcBAAARAAAAZmlnbWEtaW1wb3J0Lmpzb259zbEKgzAQBuBXkZsdNDiUbCp2ailI6VI6pElIQjURE21F8u6NbdGty3H/8XPfDJq0HDDk1nIXdYQ+iOAQAzN0aLl2gGdQLBQSnIbzr10SPRIbspu6Je/r/FiFSO7WNIPjhRk0U1oU5rU8CCOJYfrMp2JOAk6TsEuuhAzELvExUKka1nMN+LqSaCMPRpho5NSZfnMvVXk+1X/h9CunaKVRtsko8/7m/RtQSwMEFAAAAAgAfK/iXExbkOdtAAAAgQAAABQAAABhc3NldHMvbWFuaWZlc3QuanNvbiWLzQrCMBCE32WuBluDp7yBd28iEsiSLJq0uKFaSt+9m/Y0883Pgom+wkOBuxh4EaoC91jw5hLgUIZAMLvcGvfOKo6+JoVj3vUve5Ypap45030eSTvOPlKn8emfP1r9OLSPvRok4phq8+tz3QBQSwMEFAAAAAgAfK/iXNu0iQZAAAAARQAAAA4AAABhc3NldHMvMF8yLnN2Z7MpLktXqMjNySu2VcooKSmw0tcvLy/XKzfWyy9K1zcyMDDQB6pQUijPTCnJsFUyMlFSyEjNTM8oAbPtbECydgBQSwECFAAUAAAACAB8r+JcRV1C3qgAAAAHAQAAEQAAAAAAAAAAAAAAAAAAAAAAZmlnbWEtaW1wb3J0Lmpzb25QSwECFAAUAAAACAB8r+JcTFuQ520AAACBAAAAFAAAAAAAAAAAAAAAAADXAAAAYXNzZXRzL21hbmlmZXN0Lmpzb25QSwECFAAUAAAACAB8r+Jc27SJBkAAAABFAAAADgAAAAAAAAAAAAAAAAB2AQAAYXNzZXRzLzBfMi5zdmdQSwUGAAAAAAMAAwC9AAAA4gEAAAAA';
+
+function decodeBase64Zip(value: string): Uint8Array {
+  return Uint8Array.from(Buffer.from(value, 'base64'));
+}
+
+describe('parseFigmaUrl', () => {
+  it('extracts file keys from Figma design links', () => {
+    expect(parseFigmaUrl('https://www.figma.com/design/abcDEF123456/My-Design')).toEqual({
+      fileKey: 'abcDEF123456',
+    });
+    expect(parseFigmaUrl('https://www.figma.com/file/xyz789/File-Name')).toEqual({
+      fileKey: 'xyz789',
+    });
+  });
+
+  it('normalizes node ids from Figma URLs', () => {
+    expect(
+      parseFigmaUrl('https://www.figma.com/design/abcDEF123456/My-Design?node-id=12-34&m=dev'),
+    ).toEqual({
+      fileKey: 'abcDEF123456',
+      nodeId: '12:34',
+    });
+    expect(
+      parseFigmaUrl('https://figma.com/design/abcDEF123456/My-Design?node-id=12%3A34'),
+    ).toEqual({
+      fileKey: 'abcDEF123456',
+      nodeId: '12:34',
+    });
+  });
+
+  it('rejects non-Figma links and links without a file key', () => {
+    expect(() => parseFigmaUrl('https://example.com/design/abcDEF123456')).toThrowError(/Figma/i);
+    expect(() => parseFigmaUrl('not a url')).toThrowError(/Figma/i);
+    expect(() => parseFigmaUrl('https://www.figma.com/files/team/123')).toThrowError(/Figma/i);
+  });
+});
+
+describe('collectFigmaAssetTargets', () => {
+  it('collects vector nodes and image fills for pixel imports', () => {
+    const result = collectFigmaAssetTargets(
+      {
+        id: '1:1',
+        name: 'Root',
+        type: 'FRAME',
+        children: [
+          {
+            id: '1:2',
+            name: 'Logo',
+            type: 'VECTOR',
+            fills: [{ type: 'SOLID' }],
+          },
+          {
+            id: '1:3',
+            name: 'Photo',
+            type: 'RECTANGLE',
+            fills: [{ type: 'IMAGE', imageRef: 'image-ref-1' }],
+          },
+          {
+            id: '1:4',
+            name: 'Hidden icon',
+            type: 'VECTOR',
+            visible: false,
+          },
+          {
+            id: '1:5',
+            name: 'Text',
+            type: 'TEXT',
+            fills: [{ type: 'IMAGE', imageRef: 'image-ref-1' }],
+          },
+        ],
+      },
+      'pixel',
+    );
+
+    expect(result).toEqual({
+      nodeIds: ['1:2'],
+      imageRefs: ['image-ref-1'],
+    });
+  });
+
+  it('does not collect rendered node assets for editable imports', () => {
+    expect(
+      collectFigmaAssetTargets(
+        {
+          id: '1:1',
+          type: 'FRAME',
+          children: [{ id: '1:2', type: 'VECTOR' }],
+        },
+        'editable',
+      ),
+    ).toEqual({
+      nodeIds: [],
+      imageRefs: [],
+    });
+  });
+});
 
 describe('convertFigmaToPageSchema', () => {
   it('maps vertical auto-layout frames to editable Container nodes', () => {
@@ -209,6 +313,60 @@ describe('convertFigmaToPageSchema', () => {
     ]);
   });
 
+  it('renders complex pixel nodes as Image when an exported node asset is available', () => {
+    const result = convertFigmaToPageSchema(
+      {
+        document: {
+          id: '6:1',
+          name: 'Icon canvas',
+          type: 'FRAME',
+          absoluteBoundingBox: { x: 0, y: 0, width: 120, height: 80 },
+          children: [
+            {
+              id: '6:2',
+              name: 'Vector logo',
+              type: 'VECTOR',
+              absoluteBoundingBox: { x: 20, y: 16, width: 32, height: 32 },
+            },
+          ],
+        },
+      },
+      {
+        mode: 'pixel',
+        assets: {
+          byNodeId: {
+            '6:2': {
+              src: '/assets/figma/vector-logo.svg',
+              mimeType: 'image/svg+xml',
+              width: 32,
+              height: 32,
+            },
+          },
+        },
+      },
+    );
+
+    const root = Array.isArray(result.schema.body) ? result.schema.body[0] : result.schema.body;
+    expect(root?.children?.[0]).toMatchObject({
+      component: 'Image',
+      props: {
+        src: '/assets/figma/vector-logo.svg',
+        preview: false,
+        width: 32,
+        height: 32,
+      },
+      style: {
+        position: 'absolute',
+        left: 20,
+        top: 16,
+        width: 32,
+        height: 32,
+        objectFit: 'contain',
+      },
+    });
+    expect(result.diagnostics).toEqual([]);
+  });
+
   it('recognizes common admin component names and text content', () => {
     const result = convertFigmaToPageSchema({
       document: {
@@ -330,5 +488,27 @@ describe('convertFigmaToPageSchema', () => {
     expect(content.some((node) => node.component === 'Typography.Title')).toBe(true);
     expect(JSON.stringify(result.schema)).toContain('"component":"Table"');
     expect(JSON.stringify(result.schema)).toContain('"component":"Statistic"');
+  });
+
+  it('parses a Figma import zip package with document JSON and exported assets', () => {
+    const parsed = parseFigmaImportPackage(decodeBase64Zip(FIGMA_IMPORT_ZIP_BASE64), {
+      assetUrlResolver: (asset) => `/uploaded/${asset.path}`,
+    });
+
+    expect(parsed.figma).toMatchObject({
+      name: 'Asset package',
+      document: {
+        id: '0:1',
+        type: 'FRAME',
+      },
+    });
+    expect(parsed.assets.byNodeId?.['0:2']).toMatchObject({
+      src: '/uploaded/assets/0_2.svg',
+      path: 'assets/0_2.svg',
+      mimeType: 'image/svg+xml',
+      width: 24,
+      height: 24,
+    });
+    expect(parsed.files['assets/0_2.svg']).toBeInstanceOf(Uint8Array);
   });
 });

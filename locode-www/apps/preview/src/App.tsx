@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
 import type { PageSchema } from '@shenbi/schema';
-import { convertFigmaToPageSchema, type FigmaImportMode } from '@shenbi/figma-importer';
+import {
+  convertFigmaToPageSchema,
+  parseFigmaImportPackage,
+  type FigmaAssetManifest,
+  type FigmaImportAsset,
+  type FigmaImportMode,
+} from '@shenbi/figma-importer';
 import { sampleFigmaAdminPage } from '@shenbi/figma-importer/fixtures';
 import {
   IndexedDBFileSystemAdapter,
@@ -64,6 +70,7 @@ import type { RuntimeProjectListItem } from './project-catalog';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
+import { fetchFigmaUrlImportSource } from './figma-url-import';
 import { CodexMcpSetupDialog } from './locode/CodexMcpSetupDialog';
 import {
   canSchemaNodeAcceptCanvasChildren,
@@ -231,6 +238,7 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
 
 const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode2/documents/';
 const DEFAULT_APPLICATIONS_PUBLIC_BASE = '/locode2/applications/';
+const FIGMA_TOKEN_STORAGE_KEY = 'shenbi:preview:figma-token';
 
 function resolveDocumentsUrl(): string {
   const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
@@ -239,6 +247,40 @@ function resolveDocumentsUrl(): string {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function pickRecordString(value: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const item = value[key];
+    if (typeof item === 'string' && item.trim()) {
+      return item.trim();
+    }
+  }
+  return undefined;
+}
+
+async function readBrowserFileBytes(file: File): Promise<Uint8Array> {
+  if (typeof file.arrayBuffer === 'function') {
+    return new Uint8Array(await file.arrayBuffer());
+  }
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(reader.result));
+        return;
+      }
+      reject(new Error('FileReader did not return an ArrayBuffer'));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
 }
 
 function normalizePublicBase(value: string | undefined, fallback: string): string {
@@ -482,7 +524,22 @@ function PreviewShellAppContent({
     context?: LocodeDatabaseCommandContext | undefined;
   }>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const figmaFileInputRef = useRef<HTMLInputElement>(null);
+  const figmaObjectUrlsRef = useRef<string[]>([]);
+  const [figmaImportDialogOpen, setFigmaImportDialogOpen] = useState(false);
+  const [figmaImportUrl, setFigmaImportUrl] = useState('');
+  const [figmaImportToken, setFigmaImportToken] = useState('');
+  const [figmaRememberToken, setFigmaRememberToken] = useState(false);
+  const [figmaImportMode, setFigmaImportMode] = useState<FigmaImportMode>('pixel');
+  const [figmaImporting, setFigmaImporting] = useState(false);
   const { confirm: dialogConfirm, prompt: dialogPrompt, DialogPortal } = useDialog();
+
+  useEffect(() => {
+    return () => {
+      figmaObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      figmaObjectUrlsRef.current = [];
+    };
+  }, []);
 
   // Listen for Clone button event from WelcomeScreen
   useEffect(() => {
@@ -1123,23 +1180,26 @@ function PreviewShellAppContent({
     }),
     [messageApi],
   );
-  const handleImportFigmaSample = useCallback((mode: FigmaImportMode = 'pixel') => {
-    if (workspaceState.notifyGenerationLock()) {
-      return;
-    }
+  const handleImportFigmaSample = useCallback(
+    (mode: FigmaImportMode = 'pixel') => {
+      if (workspaceState.notifyGenerationLock()) {
+        return;
+      }
 
-    const result = convertFigmaToPageSchema(sampleFigmaAdminPage, { surface: 'page', mode });
-    updateActiveSchema(() => result.schema);
+      const result = convertFigmaToPageSchema(sampleFigmaAdminPage, { surface: 'page', mode });
+      updateActiveSchema(() => result.schema);
 
-    const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
-    if (warningCount > 0) {
-      void messageApi.warning(
-        previewT('import.figmaSampleSuccessWithWarnings', { count: warningCount }),
-      );
-      return;
-    }
-    void messageApi.success(previewT('import.figmaSampleSuccess'));
-  }, [messageApi, previewT, updateActiveSchema, workspaceState]);
+      const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
+      if (warningCount > 0) {
+        void messageApi.warning(
+          previewT('import.figmaSampleSuccessWithWarnings', { count: warningCount }),
+        );
+        return;
+      }
+      void messageApi.success(previewT('import.figmaSampleSuccess'));
+    },
+    [messageApi, previewT, updateActiveSchema, workspaceState],
+  );
   const promptFileName = useCallback(
     async (defaultName: string) => {
       return await dialogPrompt(previewT('prompt.enterFileName'), defaultName);
@@ -1360,6 +1420,233 @@ function PreviewShellAppContent({
       setFormulaDialogHostCommandExecutor(undefined);
     };
   }, [executeAppCommand]);
+
+  const handleOpenFigmaImportDialog = useCallback(() => {
+    try {
+      const savedToken =
+        typeof localStorage !== 'undefined' ? localStorage.getItem(FIGMA_TOKEN_STORAGE_KEY) : null;
+      if (savedToken) {
+        setFigmaImportToken((current) => current || savedToken);
+        setFigmaRememberToken(true);
+      }
+    } catch {
+      // localStorage can be unavailable in restricted browser contexts.
+    }
+    setFigmaImportDialogOpen(true);
+  }, []);
+
+  const clearFigmaObjectUrls = useCallback(() => {
+    figmaObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    figmaObjectUrlsRef.current = [];
+  }, []);
+
+  const createLocalFigmaAssetUrl = useCallback((asset: FigmaImportAsset): string | undefined => {
+    if (!asset.bytes || typeof URL.createObjectURL !== 'function') {
+      return undefined;
+    }
+    const blob = new Blob([bytesToArrayBuffer(asset.bytes)], {
+      type: asset.mimeType || 'application/octet-stream',
+    });
+    const url = URL.createObjectURL(blob);
+    figmaObjectUrlsRef.current.push(url);
+    return url;
+  }, []);
+
+  const uploadFigmaAsset = useCallback(
+    async (asset: FigmaImportAsset): Promise<string | undefined> => {
+      if (!asset.bytes || typeof File === 'undefined') {
+        return undefined;
+      }
+      const fileName =
+        asset.path?.split('/').filter(Boolean).pop() ??
+        `${asset.nodeId ?? asset.imageRef ?? 'figma-asset'}.bin`;
+      const file = new File([bytesToArrayBuffer(asset.bytes)], fileName, {
+        type: asset.mimeType || 'application/octet-stream',
+      });
+      try {
+        const uploaded = await executeAppCommand(LOCODE_PROJECT_FILE_COMMAND_IDS.upload, {
+          file,
+          fileName,
+          folderPath: 'figma-import',
+          ...(locodeHostApplicationId || runtimeProjectId
+            ? {
+                applicationId: locodeHostApplicationId || runtimeProjectId,
+                libraryId: locodeHostApplicationId || runtimeProjectId,
+              }
+            : {}),
+          ...(titleBarTopUnit ? { topUnit: titleBarTopUnit } : {}),
+        });
+        if (!isPlainRecord(uploaded)) {
+          return undefined;
+        }
+        const directUrl = pickRecordString(uploaded, ['previewUrl', 'fileUrl', 'url']);
+        if (directUrl) {
+          return directUrl;
+        }
+        const fileId = pickRecordString(uploaded, ['fileId', 'id']);
+        if (!fileId) {
+          return undefined;
+        }
+        const previewUrl = await executeAppCommand(LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl, {
+          id: fileId,
+          fileId,
+        });
+        return typeof previewUrl === 'string' && previewUrl.trim() ? previewUrl.trim() : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    [executeAppCommand, locodeHostApplicationId, runtimeProjectId, titleBarTopUnit],
+  );
+
+  const resolveFigmaAssetRecord = useCallback(
+    async (
+      record: Record<string, FigmaImportAsset> | undefined,
+    ): Promise<Record<string, FigmaImportAsset> | undefined> => {
+      if (!record) {
+        return undefined;
+      }
+      const entries = await Promise.all(
+        Object.entries(record).map(async ([key, asset]) => {
+          const src =
+            asset.src ?? (await uploadFigmaAsset(asset)) ?? createLocalFigmaAssetUrl(asset);
+          return [key, src ? { ...asset, src } : asset] as const;
+        }),
+      );
+      return Object.fromEntries(entries);
+    },
+    [createLocalFigmaAssetUrl, uploadFigmaAsset],
+  );
+
+  const resolveFigmaAssets = useCallback(
+    async (assets: FigmaAssetManifest): Promise<FigmaAssetManifest> => ({
+      byNodeId: await resolveFigmaAssetRecord(assets.byNodeId),
+      byImageRef: await resolveFigmaAssetRecord(assets.byImageRef),
+    }),
+    [resolveFigmaAssetRecord],
+  );
+
+  const handleImportFigmaUrl = useCallback(async () => {
+    const url = figmaImportUrl.trim();
+    const token = figmaImportToken.trim();
+    if (workspaceState.notifyGenerationLock()) {
+      return;
+    }
+    if (!url) {
+      void messageApi.error(previewT('import.figmaUrlRequired'));
+      return;
+    }
+    if (!token) {
+      void messageApi.error(previewT('import.figmaTokenRequired'));
+      return;
+    }
+
+    setFigmaImporting(true);
+    try {
+      clearFigmaObjectUrls();
+      try {
+        if (typeof localStorage !== 'undefined') {
+          if (figmaRememberToken) {
+            localStorage.setItem(FIGMA_TOKEN_STORAGE_KEY, token);
+          } else {
+            localStorage.removeItem(FIGMA_TOKEN_STORAGE_KEY);
+          }
+        }
+      } catch {
+        // Token persistence is optional; import should continue if storage is blocked.
+      }
+
+      const source = await fetchFigmaUrlImportSource({
+        url,
+        token,
+        mode: figmaImportMode,
+      });
+      const assets = await resolveFigmaAssets(source.assets);
+      const result = convertFigmaToPageSchema(source.figma, {
+        surface: 'page',
+        mode: figmaImportMode,
+        assets,
+        assetUrlResolver: createLocalFigmaAssetUrl,
+      });
+      updateActiveSchema(() => result.schema);
+
+      const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
+      if (warningCount > 0) {
+        void messageApi.warning(
+          previewT('import.figmaPackageSuccessWithWarnings', { count: warningCount }),
+        );
+      } else {
+        void messageApi.success(previewT('import.figmaPackageSuccess'));
+      }
+      setFigmaImportDialogOpen(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void messageApi.error(previewT('import.figmaPackageFailed', { message }));
+    } finally {
+      setFigmaImporting(false);
+    }
+  }, [
+    clearFigmaObjectUrls,
+    createLocalFigmaAssetUrl,
+    figmaImportMode,
+    figmaImportToken,
+    figmaImportUrl,
+    figmaRememberToken,
+    messageApi,
+    previewT,
+    resolveFigmaAssets,
+    updateActiveSchema,
+    workspaceState,
+  ]);
+
+  const handleImportFigmaFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>, mode: FigmaImportMode = 'pixel') => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file || workspaceState.notifyGenerationLock()) {
+        return;
+      }
+
+      try {
+        clearFigmaObjectUrls();
+        const isJson = file.name.toLowerCase().endsWith('.json');
+        const bytes = await readBrowserFileBytes(file);
+        const parsed = isJson
+          ? { figma: JSON.parse(new TextDecoder().decode(bytes)) as unknown, assets: {} }
+          : parseFigmaImportPackage(bytes);
+        const assets = await resolveFigmaAssets(parsed.assets);
+        const result = convertFigmaToPageSchema(parsed.figma, {
+          surface: 'page',
+          mode,
+          assets,
+          assetUrlResolver: createLocalFigmaAssetUrl,
+        });
+        updateActiveSchema(() => result.schema);
+
+        const warningCount = result.diagnostics.filter((item) => item.level === 'warning').length;
+        if (warningCount > 0) {
+          void messageApi.warning(
+            previewT('import.figmaPackageSuccessWithWarnings', { count: warningCount }),
+          );
+          return;
+        }
+        void messageApi.success(previewT('import.figmaPackageSuccess'));
+        setFigmaImportDialogOpen(false);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        void messageApi.error(previewT('import.figmaPackageFailed', { message }));
+      }
+    },
+    [
+      clearFigmaObjectUrls,
+      createLocalFigmaAssetUrl,
+      messageApi,
+      previewT,
+      resolveFigmaAssets,
+      updateActiveSchema,
+      workspaceState,
+    ],
+  );
 
   const pluginContext = usePluginContext({
     schema: activeSchema,
@@ -1702,6 +1989,9 @@ function PreviewShellAppContent({
             onActiveScenarioChange={setActiveScenario}
             fileInputRef={fileInputRef}
             onImportJSONFile={workspaceState.handleImportJSONFile}
+            figmaFileInputRef={figmaFileInputRef}
+            onImportFigmaFile={handleImportFigmaFile}
+            onOpenFigmaImport={handleOpenFigmaImportDialog}
             onImportFigmaSample={handleImportFigmaSample}
             onExportJSON={handleExportJSON}
             onDownloadMarkdown={handleDownloadMarkdown}
@@ -1761,6 +2051,67 @@ function PreviewShellAppContent({
           />
         )}
       </AppShell>
+
+      <antd.Modal
+        open={figmaImportDialogOpen}
+        title={previewT('import.figmaDialogTitle')}
+        onCancel={() => setFigmaImportDialogOpen(false)}
+        footer={
+          <>
+            <antd.Button onClick={() => figmaFileInputRef.current?.click()}>
+              {previewT('import.figmaImportPackage')}
+            </antd.Button>
+            <antd.Button onClick={() => setFigmaImportDialogOpen(false)}>
+              {previewT('import.figmaCancel')}
+            </antd.Button>
+            <antd.Button type="primary" loading={figmaImporting} onClick={handleImportFigmaUrl}>
+              {previewT('import.figmaImport')}
+            </antd.Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block text-xs text-text-secondary">
+            <span className="mb-1 block">{previewT('import.figmaUrlLabel')}</span>
+            <input
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-text-primary outline-none focus:border-blue-500"
+              placeholder={previewT('import.figmaUrlPlaceholder')}
+              value={figmaImportUrl}
+              onChange={(event) => setFigmaImportUrl(event.target.value)}
+            />
+          </label>
+          <label className="block text-xs text-text-secondary">
+            <span className="mb-1 block">{previewT('import.figmaTokenLabel')}</span>
+            <input
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-text-primary outline-none focus:border-blue-500"
+              type="password"
+              placeholder={previewT('import.figmaTokenPlaceholder')}
+              value={figmaImportToken}
+              onChange={(event) => setFigmaImportToken(event.target.value)}
+            />
+          </label>
+          <label className="block text-xs text-text-secondary">
+            <span className="mb-1 block">{previewT('import.figmaModeLabel')}</span>
+            <select
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-text-primary outline-none focus:border-blue-500"
+              aria-label={previewT('import.figmaModeLabel')}
+              value={figmaImportMode}
+              onChange={(event) => setFigmaImportMode(event.target.value as FigmaImportMode)}
+            >
+              <option value="pixel">{previewT('toolbar.importFigmaPixel')}</option>
+              <option value="editable">{previewT('toolbar.importFigmaEditable')}</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-text-secondary">
+            <input
+              type="checkbox"
+              checked={figmaRememberToken}
+              onChange={(event) => setFigmaRememberToken(event.target.checked)}
+            />
+            <span>{previewT('import.figmaRememberToken')}</span>
+          </label>
+        </div>
+      </antd.Modal>
 
       <CodexMcpSetupDialog
         open={showCodexMcpSetupDialog}

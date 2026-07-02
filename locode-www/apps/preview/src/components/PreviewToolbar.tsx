@@ -17,6 +17,11 @@ interface PreviewToolbarProps {
   onActiveScenarioChange: (scenario: ScenarioKey) => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
+  figmaFileInputRef?: RefObject<HTMLInputElement | null> | undefined;
+  onImportFigmaFile?:
+    | ((event: ChangeEvent<HTMLInputElement>, mode: FigmaImportMode) => void | Promise<void>)
+    | undefined;
+  onOpenFigmaImport?: (() => void) | undefined;
   onImportFigmaSample?: ((mode: FigmaImportMode) => void) | undefined;
   onExportJSON: () => void;
   onDownloadMarkdown?: (() => void) | undefined;
@@ -44,6 +49,9 @@ export function PreviewToolbar({
   onActiveScenarioChange,
   fileInputRef,
   onImportJSONFile,
+  figmaFileInputRef,
+  onImportFigmaFile,
+  onOpenFigmaImport,
   onImportFigmaSample,
   onExportJSON,
   onDownloadMarkdown,
@@ -64,8 +72,23 @@ export function PreviewToolbar({
 }: PreviewToolbarProps) {
   const saveLabel = isSaving ? previewT('toolbar.saving') : previewT('toolbar.save');
   const [figmaModeMenuOpen, setFigmaModeMenuOpen] = useState(false);
-  const handleImportFigmaSample = (mode: FigmaImportMode) => {
+  const [figmaImportMode, setFigmaImportMode] = useState<FigmaImportMode>('pixel');
+  const canImportFigmaPackage = Boolean(figmaFileInputRef && onImportFigmaFile);
+  const canImportFigma = Boolean(onOpenFigmaImport || onImportFigmaSample || canImportFigmaPackage);
+  const handleOpenFigmaImport = () => {
+    if (onOpenFigmaImport) {
+      onOpenFigmaImport();
+      return;
+    }
+    setFigmaModeMenuOpen((open) => !open);
+  };
+  const handleImportFigma = (mode: FigmaImportMode) => {
     setFigmaModeMenuOpen(false);
+    if (canImportFigmaPackage) {
+      setFigmaImportMode(mode);
+      figmaFileInputRef?.current?.click();
+      return;
+    }
     onImportFigmaSample?.(mode);
   };
 
@@ -103,6 +126,16 @@ export function PreviewToolbar({
               onChange={onImportJSONFile}
             />
           ) : null}
+          {showImportFigmaSample && canImportFigmaPackage ? (
+            <input
+              ref={figmaFileInputRef}
+              type="file"
+              accept=".figma-import.zip,.zip,.json"
+              className="hidden"
+              style={{ display: 'none' }}
+              onChange={(event) => onImportFigmaFile?.(event, figmaImportMode)}
+            />
+          ) : null}
           {showSaveAction ? (
             <TooltipButton
               label={previewT('toolbar.save')}
@@ -128,14 +161,14 @@ export function PreviewToolbar({
               </TooltipButton>
             </>
           ) : null}
-          {showImportFigmaSample && onImportFigmaSample ? (
+          {showImportFigmaSample && canImportFigma ? (
             <div className="relative">
               <TooltipButton
                 label={previewT('toolbar.importFigmaSample')}
                 className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
                 aria-haspopup="menu"
                 aria-expanded={figmaModeMenuOpen}
-                onClick={() => setFigmaModeMenuOpen((open) => !open)}
+                onClick={handleOpenFigmaImport}
               >
                 <Figma size={15} />
               </TooltipButton>
@@ -148,7 +181,7 @@ export function PreviewToolbar({
                     type="button"
                     role="menuitem"
                     className="block w-full px-3 py-1.5 text-left text-xs text-text-primary transition-colors hover:bg-bg-activity-bar"
-                    onClick={() => handleImportFigmaSample('pixel')}
+                    onClick={() => handleImportFigma('pixel')}
                   >
                     {previewT('toolbar.importFigmaPixel')}
                   </button>
@@ -156,7 +189,7 @@ export function PreviewToolbar({
                     type="button"
                     role="menuitem"
                     className="block w-full px-3 py-1.5 text-left text-xs text-text-primary transition-colors hover:bg-bg-activity-bar"
-                    onClick={() => handleImportFigmaSample('editable')}
+                    onClick={() => handleImportFigma('editable')}
                   >
                     {previewT('toolbar.importFigmaEditable')}
                   </button>

@@ -1,3 +1,4 @@
+import { strFromU8, unzipSync } from 'fflate';
 import type { PageSchema, PropValue, SchemaNode } from '@shenbi/schema';
 
 export interface FigmaImportDiagnostic {
@@ -14,9 +15,48 @@ export interface FigmaImportResult {
 
 export type FigmaImportMode = 'editable' | 'pixel';
 
+export interface FigmaUrlReference {
+  fileKey: string;
+  nodeId?: string | undefined;
+}
+
+export interface FigmaAssetTargets {
+  nodeIds: string[];
+  imageRefs: string[];
+}
+
+export interface FigmaImportAsset {
+  kind?: 'node' | 'imageFill' | string | undefined;
+  nodeId?: string | undefined;
+  imageRef?: string | undefined;
+  path?: string | undefined;
+  src?: string | undefined;
+  mimeType?: string | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+  bytes?: Uint8Array | undefined;
+}
+
+export interface FigmaAssetManifest {
+  byNodeId?: Record<string, FigmaImportAsset> | undefined;
+  byImageRef?: Record<string, FigmaImportAsset> | undefined;
+}
+
+export interface FigmaImportPackage {
+  figma: unknown;
+  assets: FigmaAssetManifest;
+  files: Record<string, Uint8Array>;
+}
+
+export interface FigmaImportPackageOptions {
+  assetUrlResolver?: ((asset: FigmaImportAsset) => string | undefined) | undefined;
+}
+
 export interface FigmaImportOptions {
   mode?: FigmaImportMode | undefined;
   surface?: 'page' | 'mobile' | undefined;
+  assets?: FigmaAssetManifest | undefined;
+  assetUrlResolver?: ((asset: FigmaImportAsset) => string | undefined) | undefined;
 }
 
 export class FigmaImportValidationError extends Error {
@@ -37,6 +77,7 @@ interface FigmaSolidPaint {
   type?: string | undefined;
   visible?: boolean | undefined;
   opacity?: number | undefined;
+  imageRef?: string | undefined;
   color?: {
     r?: number | undefined;
     g?: number | undefined;
@@ -80,7 +121,13 @@ interface FigmaFileLike {
 
 interface ConversionContext {
   diagnostics: FigmaImportDiagnostic[];
+  assets?: FigmaAssetManifest | undefined;
+  assetUrlResolver?: ((asset: FigmaImportAsset) => string | undefined) | undefined;
 }
+
+const FIGMA_IMPORT_JSON_PATH = 'figma-import.json';
+const FIGMA_ASSET_MANIFEST_PATH = 'assets/manifest.json';
+const FIGMA_HOST_NAMES = new Set(['figma.com', 'www.figma.com']);
 
 const FIGMA_NODE_TYPES = new Set([
   'BOOLEAN_OPERATION',
@@ -112,11 +159,77 @@ const FIGMA_NODE_TYPES = new Set([
   'WIDGET',
 ]);
 
+const PIXEL_ASSET_NODE_TYPES = new Set(['BOOLEAN_OPERATION', 'LINE', 'POLYGON', 'STAR', 'VECTOR']);
+
+export function parseFigmaUrl(input: string): FigmaUrlReference {
+  const value = input.trim();
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new FigmaImportValidationError('Input is not a valid Figma file or node link.');
+  }
+
+  const host = url.hostname.toLowerCase();
+  const segments = url.pathname.split('/').filter(Boolean);
+  const fileType = segments[0];
+  const fileKey = segments[1];
+  if (!FIGMA_HOST_NAMES.has(host) || (fileType !== 'design' && fileType !== 'file') || !fileKey) {
+    throw new FigmaImportValidationError('Input is not a valid Figma file or node link.');
+  }
+
+  const rawNodeId = url.searchParams.get('node-id')?.trim();
+  const nodeId = rawNodeId ? rawNodeId.replace(/-/g, ':') : undefined;
+  return {
+    fileKey,
+    ...(nodeId ? { nodeId } : {}),
+  };
+}
+
+export function collectFigmaAssetTargets(
+  input: unknown,
+  mode: FigmaImportMode = 'pixel',
+): FigmaAssetTargets {
+  const nodeIds = new Set<string>();
+  const imageRefs = new Set<string>();
+  if (mode !== 'pixel') {
+    return { nodeIds: [], imageRefs: [] };
+  }
+
+  const root = resolveImportRoot(input);
+  if (!root) {
+    return { nodeIds: [], imageRefs: [] };
+  }
+
+  visitFigmaNode(root, (node) => {
+    if (!isVisibleNode(node)) {
+      return;
+    }
+    if (node.id && node.type && PIXEL_ASSET_NODE_TYPES.has(node.type)) {
+      nodeIds.add(node.id);
+    }
+    for (const fill of node.fills ?? []) {
+      if (fill.visible !== false && fill.type === 'IMAGE' && fill.imageRef) {
+        imageRefs.add(fill.imageRef);
+      }
+    }
+  });
+
+  return {
+    nodeIds: Array.from(nodeIds),
+    imageRefs: Array.from(imageRefs),
+  };
+}
+
 export function convertFigmaToPageSchema(
   input: unknown,
   options: FigmaImportOptions = {},
 ): FigmaImportResult {
-  const context: ConversionContext = { diagnostics: [] };
+  const context: ConversionContext = {
+    diagnostics: [],
+    assets: options.assets,
+    assetUrlResolver: options.assetUrlResolver,
+  };
   const hasFigmaEnvelope = isFigmaFileLike(input);
   const root = resolveImportRoot(input);
   const fileName = hasFigmaEnvelope ? input.name : undefined;
@@ -152,13 +265,115 @@ export function convertFigmaToPageSchema(
       id: toSchemaId(root.id ?? pageName),
       name: pageName,
       surface: options.surface ?? 'page',
-      body:
-        options.mode === 'pixel'
-          ? convertPixelRoot(root, context)
-          : convertNode(root, context),
+      body: options.mode === 'pixel' ? convertPixelRoot(root, context) : convertNode(root, context),
     },
     diagnostics: context.diagnostics,
   };
+}
+
+export function parseFigmaImportPackage(
+  bytes: Uint8Array,
+  options: FigmaImportPackageOptions = {},
+): FigmaImportPackage {
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes);
+  } catch {
+    throw new FigmaImportValidationError('Figma import package could not be read as a zip file.');
+  }
+
+  const figmaBytes = files[FIGMA_IMPORT_JSON_PATH];
+  if (!figmaBytes) {
+    throw new FigmaImportValidationError(
+      `Figma import package is missing ${FIGMA_IMPORT_JSON_PATH}.`,
+    );
+  }
+
+  const figma = parseJsonFile(FIGMA_IMPORT_JSON_PATH, figmaBytes);
+  const assets = parseAssetManifest(files, options);
+  return { figma, assets, files };
+}
+
+function parseJsonFile(path: string, bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(strFromU8(bytes)) as unknown;
+  } catch {
+    throw new FigmaImportValidationError(`Figma import package contains invalid JSON: ${path}.`);
+  }
+}
+
+function parseAssetManifest(
+  files: Record<string, Uint8Array>,
+  options: FigmaImportPackageOptions,
+): FigmaAssetManifest {
+  const manifestBytes = files[FIGMA_ASSET_MANIFEST_PATH];
+  const byNodeId: Record<string, FigmaImportAsset> = {};
+  const byImageRef: Record<string, FigmaImportAsset> = {};
+  if (!manifestBytes) {
+    return { byNodeId, byImageRef };
+  }
+
+  const manifest = parseJsonFile(FIGMA_ASSET_MANIFEST_PATH, manifestBytes);
+  const rawAssets = isRecord(manifest) && Array.isArray(manifest.assets) ? manifest.assets : [];
+  for (const rawAsset of rawAssets) {
+    const asset = normalizeImportAsset(rawAsset, files, options.assetUrlResolver);
+    if (!asset) {
+      continue;
+    }
+    if (asset.nodeId) {
+      byNodeId[asset.nodeId] = asset;
+    }
+    if (asset.imageRef) {
+      byImageRef[asset.imageRef] = asset;
+    }
+  }
+
+  return { byNodeId, byImageRef };
+}
+
+function normalizeImportAsset(
+  rawAsset: unknown,
+  files: Record<string, Uint8Array>,
+  assetUrlResolver: ((asset: FigmaImportAsset) => string | undefined) | undefined,
+): FigmaImportAsset | undefined {
+  if (!isRecord(rawAsset)) {
+    return undefined;
+  }
+
+  const path = typeof rawAsset.path === 'string' ? normalizePackagePath(rawAsset.path) : undefined;
+  const asset: FigmaImportAsset = {
+    ...(typeof rawAsset.kind === 'string' ? { kind: rawAsset.kind } : {}),
+    ...(typeof rawAsset.nodeId === 'string' ? { nodeId: rawAsset.nodeId } : {}),
+    ...(typeof rawAsset.imageRef === 'string' ? { imageRef: rawAsset.imageRef } : {}),
+    ...(path ? { path } : {}),
+    ...(typeof rawAsset.mimeType === 'string' ? { mimeType: rawAsset.mimeType } : {}),
+    ...(typeof rawAsset.width === 'number' ? { width: rawAsset.width } : {}),
+    ...(typeof rawAsset.height === 'number' ? { height: rawAsset.height } : {}),
+  };
+  const rawSrc = typeof rawAsset.src === 'string' && rawAsset.src.trim() ? rawAsset.src.trim() : '';
+  const resolvedSrc = rawSrc || assetUrlResolver?.(asset);
+  const assetBytes = path ? files[path] : undefined;
+  if (!asset.nodeId && !asset.imageRef) {
+    return undefined;
+  }
+  return {
+    ...asset,
+    ...(resolvedSrc ? { src: resolvedSrc } : {}),
+    ...(assetBytes ? { bytes: assetBytes } : {}),
+  };
+}
+
+function normalizePackagePath(path: string): string | undefined {
+  const normalized = path.replace(/\\/g, '/').replace(/^\/+/, '');
+  const parts = normalized.split('/');
+  if (
+    !normalized ||
+    /^[a-zA-Z]:\//.test(normalized) ||
+    parts.some((part) => !part || part === '.' || part === '..')
+  ) {
+    return undefined;
+  }
+  return parts.join('/');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -180,8 +395,7 @@ function resolveImportRoot(input: unknown): FigmaNode | undefined {
 
   if (isRecord(input.nodes)) {
     const firstNode = Object.values(input.nodes).find(
-      (entry): entry is { document: FigmaNode } =>
-        isRecord(entry) && isRecord(entry.document),
+      (entry): entry is { document: FigmaNode } => isRecord(entry) && isRecord(entry.document),
     )?.document;
     if (firstNode) {
       return unwrapDocumentRoot(firstNode);
@@ -313,6 +527,10 @@ function convertPixelNode(
   nodeIndex: number,
 ): SchemaNode {
   const baseStyle = buildPixelBaseStyle(node, parentRect, { nodeIndex, context });
+  const pixelAsset = resolvePixelAsset(node, context);
+  if (pixelAsset && node.type !== 'TEXT') {
+    return buildPixelImageNode(node, baseStyle, pixelAsset, context);
+  }
 
   if (node.type === 'TEXT') {
     return {
@@ -351,6 +569,42 @@ function convertPixelNode(
   return buildPixelPlaceholderNode(node, baseStyle);
 }
 
+function buildPixelImageNode(
+  node: FigmaNode,
+  style: Record<string, PropValue>,
+  asset: FigmaImportAsset,
+  context: ConversionContext,
+): SchemaNode {
+  const src = resolveAssetUrl(asset, context) ?? '';
+  const props: Record<string, PropValue> = {
+    src,
+    preview: false,
+  };
+  if (typeof style.width === 'number' || typeof style.width === 'string') {
+    props.width = style.width;
+  } else if (typeof asset.width === 'number') {
+    props.width = asset.width;
+  }
+  if (typeof style.height === 'number' || typeof style.height === 'string') {
+    props.height = style.height;
+  } else if (typeof asset.height === 'number') {
+    props.height = asset.height;
+  }
+  if (node.name) {
+    props.alt = node.name;
+  }
+
+  return {
+    id: toSchemaId(node.id ?? node.name ?? 'asset'),
+    component: 'Image',
+    props,
+    style: {
+      ...style,
+      objectFit: 'contain',
+    },
+  };
+}
+
 function isPixelContainerLike(node: FigmaNode): boolean {
   return (
     isContainerLike(node) ||
@@ -360,10 +614,7 @@ function isPixelContainerLike(node: FigmaNode): boolean {
   );
 }
 
-function buildPixelPlaceholderNode(
-  node: FigmaNode,
-  style: Record<string, PropValue>,
-): SchemaNode {
+function buildPixelPlaceholderNode(node: FigmaNode, style: Record<string, PropValue>): SchemaNode {
   const label = node.name || node.type || 'Unsupported Figma node';
   return {
     id: toSchemaId(node.id ?? node.name ?? 'unsupported'),
@@ -449,7 +700,7 @@ function buildPixelBaseStyle(
     }
   }
 
-  if (hasImagePaint(node.fills)) {
+  if (hasImagePaint(node.fills) && !resolveImageFillAsset(node, options.context)) {
     options.context.diagnostics.push({
       level: 'warning',
       nodeId: node.id,
@@ -482,6 +733,44 @@ function buildPixelTextStyle(node: FigmaNode): Record<string, PropValue> {
 
 function hasImagePaint(paints: FigmaSolidPaint[] | undefined): boolean {
   return paints?.some((paint) => paint.type === 'IMAGE' && paint.visible !== false) ?? false;
+}
+
+function firstImageRef(paints: FigmaSolidPaint[] | undefined): string | undefined {
+  return paints?.find((paint) => paint.type === 'IMAGE' && paint.visible !== false)?.imageRef;
+}
+
+function resolvePixelAsset(
+  node: FigmaNode,
+  context: ConversionContext,
+): FigmaImportAsset | undefined {
+  const nodeAsset = node.id ? context.assets?.byNodeId?.[node.id] : undefined;
+  if (nodeAsset && resolveAssetUrl(nodeAsset, context)) {
+    return nodeAsset;
+  }
+  return resolveImageFillAsset(node, context);
+}
+
+function resolveImageFillAsset(
+  node: FigmaNode,
+  context: ConversionContext,
+): FigmaImportAsset | undefined {
+  const imageRef = firstImageRef(node.fills);
+  if (!imageRef) {
+    return undefined;
+  }
+  const asset = context.assets?.byImageRef?.[imageRef];
+  return asset && resolveAssetUrl(asset, context) ? asset : undefined;
+}
+
+function resolveAssetUrl(asset: FigmaImportAsset, context: ConversionContext): string | undefined {
+  return asset.src ?? context.assetUrlResolver?.(asset);
+}
+
+function visitFigmaNode(node: FigmaNode, visitor: (node: FigmaNode) => void): void {
+  visitor(node);
+  for (const child of node.children ?? []) {
+    visitFigmaNode(child, visitor);
+  }
 }
 
 function isVisibleNode(node: FigmaNode): boolean {
