@@ -810,42 +810,23 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
   const startCreateUser = useCallback(() => {
     setEditingUserKey(NEW_USER_KEY);
     setUserDraft(createUserDraft());
-    userForm.setFieldsValue({
-      loginName: '',
-      userName: '',
-      unitCode: '',
-      userStation: '',
-      userRank: '',
-      postRank: '',
-      relType: '',
-      phoneNumber: '',
-      emailId: '',
-      jobNumber: '',
-      userOrder: undefined,
-      userTag: '',
-      userStatus: true,
-    });
-  }, [userForm]);
+  }, []);
 
   const startEditUser = useCallback(
     (row: AdminSystemUserRow) => {
       setEditingUserKey(row.key);
       setUserDraft(cloneUserForEdit(row));
-      userForm.setFieldsValue(buildUserValues(row));
     },
-    [userForm],
+    [],
   );
 
   const cancelUserEdit = useCallback(() => {
     setEditingUserKey('');
     setUserDraft(null);
-    userForm.resetFields();
-    if (selectedUser) {
-      userForm.setFieldsValue(buildUserValues(selectedUser));
-      return;
+    if (!selectedUser) {
+      void loadList(activeLeft, filters, pagination, true);
     }
-    void loadList(activeLeft, filters, pagination, true);
-  }, [activeLeft, filters, loadList, pagination, selectedUser, userForm]);
+  }, [activeLeft, filters, loadList, pagination, selectedUser]);
 
   const saveUser = useCallback(
     async (baseUser: AdminSystemUserRow | null) => {
@@ -939,8 +920,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     setAuditModalOpen(false);
     setAuditUser(null);
     setAuditSaving(false);
-    auditForm.resetFields();
-  }, [auditForm]);
+  }, []);
 
   const saveAudit = useCallback(async () => {
     if (!auditUser) return;
@@ -1786,7 +1766,6 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     setPasswordModalOpen(false);
     setPasswordUser(null);
     closeAuditModal();
-    userForm.resetFields();
     void loadList(activeLeft, filters, nextPagination, true, true);
   }, [
     activeLeft,
@@ -1795,10 +1774,12 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
     loadList,
     pageModule.hostNamespace,
     pageModule.viewId,
-    userForm,
   ]);
 
   useEffect(() => {
+    if (!activeUser) {
+      return;
+    }
     if (userDraft?.isNew) {
       userForm.setFieldsValue({
         loginName: '',
@@ -1822,7 +1803,7 @@ export function AdminSystemUserView({ pageModule, pluginContext }: AdminSystemUs
       return;
     }
     userForm.resetFields();
-  }, [selectedUser, userDraft, userForm]);
+  }, [activeUser, selectedUser, userDraft, userForm]);
 
   const relationExtra = showUserRelations ? (
     <div className="admin-menu-tools">
