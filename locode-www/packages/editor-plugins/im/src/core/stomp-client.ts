@@ -108,6 +108,10 @@ export class StompClient {
     this.client = new Client({
       webSocketFactory: () => new SockJS(endpoint, undefined, { transports: SOCKJS_TRANSPORTS }),
       connectHeaders: buildConnectHeaders(token),
+      debug: (msg) => {
+        // eslint-disable-next-line no-console
+        console.debug('[IM STOMP]', msg);
+      },
       heartbeatIncoming: 15000,
       heartbeatOutgoing: 15000,
       reconnectDelay: 3000,
@@ -210,8 +214,12 @@ export class StompClient {
 
   private publish(destination: string, body: Record<string, unknown>): boolean {
     if (!this.client?.connected) {
+      // eslint-disable-next-line no-console
+      console.warn('[IM STOMP] publish failed: client not connected, destination=', destination);
       return false;
     }
+    // eslint-disable-next-line no-console
+    console.log('[IM STOMP] publishing to', destination, body);
     this.client.publish({ destination, body: JSON.stringify(body) });
     return true;
   }
