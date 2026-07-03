@@ -148,6 +148,16 @@ export interface RuntimeAgentToolSuccessEvent {
   message?: string;
 }
 
+export interface RuntimeAgentToolResultEvent {
+  type: 'tool_result';
+  toolId: string;
+  success: boolean;
+  input?: unknown;
+  result?: unknown;
+  message?: string;
+  readOnly?: boolean;
+}
+
 export interface RuntimeAgentToolConfirmationEvent {
   type: 'tool_confirmation';
   toolId: string;
@@ -158,6 +168,7 @@ export interface RuntimeAgentToolConfirmationEvent {
 export type RuntimeAgentModelStreamChunk =
   | string
   | RuntimeAgentToolSuccessEvent
+  | RuntimeAgentToolResultEvent
   | RuntimeAgentToolConfirmationEvent;
 
 export type RuntimeAgentModelStreamer = (
@@ -826,8 +837,26 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
               continue;
             }
             if (isRuntimeAgentToolSuccessEvent(chunk)) {
+              const tool = tools.find((item) => item.id === chunk.toolId);
+              if (tool?.readOnly) {
+                controller.enqueue(
+                  encoder.encode(
+                    formatSse(
+                      'tool_result',
+                      toToolResultEvent({ ...chunk, type: 'tool_result', readOnly: true }),
+                    ),
+                  ),
+                );
+              } else {
+                controller.enqueue(
+                  encoder.encode(formatSse('tool_success', toToolSuccessEvent(chunk))),
+                );
+              }
+              continue;
+            }
+            if (isRuntimeAgentToolResultEvent(chunk)) {
               controller.enqueue(
-                encoder.encode(formatSse('tool_success', toToolSuccessEvent(chunk))),
+                encoder.encode(formatSse('tool_result', toToolResultEvent(chunk))),
               );
               continue;
             }
@@ -882,6 +911,16 @@ function isRuntimeAgentToolSuccessEvent(value: unknown): value is RuntimeAgentTo
   );
 }
 
+function isRuntimeAgentToolResultEvent(value: unknown): value is RuntimeAgentToolResultEvent {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (value as { type?: unknown }).type === 'tool_result' &&
+    typeof (value as { toolId?: unknown }).toolId === 'string'
+  );
+}
+
 function isRuntimeAgentToolConfirmationEvent(
   value: unknown,
 ): value is RuntimeAgentToolConfirmationEvent {
@@ -902,6 +941,17 @@ function toToolSuccessEvent(event: RuntimeAgentToolSuccessEvent): Record<string,
     ...(event.input !== undefined ? { input: event.input } : {}),
     ...(event.result !== undefined ? { result: event.result } : {}),
     ...(event.message ? { message: event.message } : {}),
+  };
+}
+
+function toToolResultEvent(event: RuntimeAgentToolResultEvent): Record<string, unknown> {
+  return {
+    toolId: event.toolId,
+    success: event.success,
+    ...(event.input !== undefined ? { input: event.input } : {}),
+    ...(event.result !== undefined ? { result: event.result } : {}),
+    ...(event.message ? { message: event.message } : {}),
+    ...(event.readOnly ? { readOnly: true } : {}),
   };
 }
 

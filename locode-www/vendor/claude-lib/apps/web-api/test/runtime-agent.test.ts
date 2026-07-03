@@ -401,6 +401,64 @@ test('runtime agent streams tool success events from model tools', async () => {
   assert.match(body, /event: message_delta/);
 });
 
+test('runtime agent streams read-only model tool results without tool_success events', async () => {
+  const app = createRuntimeAgentRouter({
+    toolSets: [
+      {
+        id: 'leave-ai-tools',
+        applicationId: 'demo-app',
+        name: '请假 AI 工具',
+        tools: [
+          {
+            id: 'todo_list',
+            label: '查询待审批',
+            description: '查询当前用户待审批事项。',
+            gatewayFileId: 'api-todo-list',
+            method: 'GET',
+            readOnly: true,
+          },
+        ],
+      },
+    ],
+    streamModel: async function* () {
+      yield {
+        type: 'tool_success',
+        toolId: 'todo_list',
+        success: true,
+        result: [{ applyId: 'LV-001', status: '待审批' }],
+        message: '待审批查询完成。',
+      };
+      yield '您当前有 1 个待审批。';
+    },
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'default',
+      applicationId: 'demo-app',
+      toolSetId: 'leave-ai-tools',
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as { sessionId: string };
+
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '有几个待审批' }),
+  });
+
+  assert.equal(streamResponse.status, 200);
+  const body = await streamResponse.text();
+  assert.doesNotMatch(body, /event: tool_success/);
+  assert.match(body, /event: tool_result/);
+  assert.match(body, /"toolId":"todo_list"/);
+  assert.match(body, /"readOnly":true/);
+  assert.match(body, /event: message_delta/);
+});
+
 test('runtime agent persists tool set admin state', async () => {
   const persistedStates: unknown[] = [];
   const app = createRuntimeAgentRouter({

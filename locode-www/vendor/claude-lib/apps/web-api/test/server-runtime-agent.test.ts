@@ -403,6 +403,97 @@ test('server executes Locode Gateway tools requested by runtime agent model turn
   assert.equal(requests.length, 2);
 });
 
+test('server emits tool_result instead of tool_success for read-only runtime tools', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length === 1) {
+        assert.equal(request.tools.length, 1);
+        assert.equal(request.tools[0]?.name, 'todo_list');
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'tool-1',
+          name: 'todo_list',
+        };
+        yield { type: 'tool_use_delta', index: 0, toolUseId: 'tool-1', inputDelta: '{}' };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+
+      const toolResult = request.messages.find((message) => message.role === 'tool');
+      assert.equal(toolResult?.toolCallId, 'tool-1');
+      assert.match(toolResult?.content ?? '', /LV-001/);
+      yield { type: 'text_delta', text: '当前有 1 个待审批。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  const chunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      {
+        prompt: '有几个待审批',
+        profile: {
+          id: 'default',
+          applicationId: 'demo-app',
+          name: 'AI 助手',
+          systemInstructionMarkdown: '',
+          knowledgeBaseRefs: [],
+          model: 'test-model',
+          uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
+          toolAllowlist: [],
+          sessionPolicy: { persistByUser: true },
+        },
+        session: {
+          id: 'session-1',
+          profileId: 'default',
+          applicationId: 'demo-app',
+          toolSetId: 'oa-tools',
+          userId: 'u-1',
+          title: 'AI 助手',
+          createdAt: '2026-07-02T00:00:00.000Z',
+          updatedAt: '2026-07-02T00:00:00.000Z',
+          messageCount: 0,
+          attachments: [],
+        },
+        messages: [],
+        sources: [],
+        tools: [
+          {
+            id: 'todo_list',
+            label: '查询待审批',
+            description: '查询当前用户待审批事项。',
+            gatewayFileId: 'api-todo-list',
+            method: 'GET',
+            readOnly: true,
+          },
+        ],
+        signal: new AbortController().signal,
+      },
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async ({ tool }) => {
+        assert.equal(tool.id, 'todo_list');
+        return [{ applyId: 'LV-001', applicant: '张凯', status: '待审批' }];
+      },
+    ),
+  );
+
+  assert.deepEqual(chunks, [
+    {
+      type: 'tool_result',
+      toolId: 'todo_list',
+      success: true,
+      input: {},
+      result: [{ applyId: 'LV-001', applicant: '张凯', status: '待审批' }],
+      readOnly: true,
+    },
+    '当前有 1 个待审批。',
+  ]);
+  assert.equal(requests.length, 2);
+});
+
 test('server pauses confirmation-required runtime tools and executes them after user confirms', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   const adapter: ModelAdapter = {

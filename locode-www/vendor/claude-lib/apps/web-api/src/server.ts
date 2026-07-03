@@ -32,6 +32,8 @@ import {
   type RuntimeAgentPersistedState,
   type RuntimeAgentSession,
   type RuntimeAgentStreamInput,
+  type RuntimeAgentToolResultEvent,
+  type RuntimeAgentToolSuccessEvent,
 } from './runtimeAgent.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
@@ -1102,14 +1104,7 @@ export async function* streamRuntimeAgentModelWithAdapter(
     delete input.session.pendingToolCall;
     const result = await executeTool({ tool, input: pendingTool.input, session: input.session });
     if (isSuccessfulToolResult(result)) {
-      yield {
-        type: 'tool_success',
-        toolId: tool.id,
-        success: true,
-        input: pendingTool.input,
-        result,
-        ...toolResultMessage(result),
-      };
+      yield toRuntimeToolStreamChunk(tool, pendingTool.input, result);
     }
     yield toolResultText(result, `${tool.label}已执行。`);
     return;
@@ -1190,14 +1185,7 @@ export async function* streamRuntimeAgentModelWithAdapter(
       }
       const result = await executeTool({ tool, input: toolCall.input, session: input.session });
       if (isSuccessfulToolResult(result)) {
-        yield {
-          type: 'tool_success',
-          toolId: tool.id,
-          success: true,
-          input: toolCall.input,
-          result,
-          ...toolResultMessage(result),
-        };
+        yield toRuntimeToolStreamChunk(tool, toolCall.input, result);
       }
       messages.push({
         id: `tool_${toolCall.id}`,
@@ -1210,6 +1198,33 @@ export async function* streamRuntimeAgentModelWithAdapter(
   }
 
   throw new Error(`Runtime agent exceeded max tool turns (${MAX_RUNTIME_TOOL_TURNS}).`);
+}
+
+function toRuntimeToolStreamChunk(
+  tool: RuntimeAgentGatewayTool,
+  input: unknown,
+  result: unknown,
+): RuntimeAgentToolSuccessEvent | RuntimeAgentToolResultEvent {
+  const message = toolResultMessage(result);
+  if (tool.readOnly) {
+    return {
+      type: 'tool_result',
+      toolId: tool.id,
+      success: true,
+      input,
+      result,
+      readOnly: true,
+      ...message,
+    };
+  }
+  return {
+    type: 'tool_success',
+    toolId: tool.id,
+    success: true,
+    input,
+    result,
+    ...message,
+  };
 }
 
 function buildRuntimeModelMessages(
