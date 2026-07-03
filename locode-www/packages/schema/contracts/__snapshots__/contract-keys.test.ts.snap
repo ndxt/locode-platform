@@ -23,7 +23,9 @@ exports[`contract-keys snapshot > AgentBubble keys snapshot 1`] = `
   "category": "other",
   "childrenType": "none",
   "componentType": "AgentBubble",
-  "eventKeys": [],
+  "eventKeys": [
+    "onToolSuccess",
+  ],
   "propKeys": [
     "accept",
     "agentProfileId",
