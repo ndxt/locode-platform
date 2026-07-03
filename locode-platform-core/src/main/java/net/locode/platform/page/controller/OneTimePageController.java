@@ -69,8 +69,9 @@ public class OneTimePageController extends BaseController {
     @CertificateFilter
     public PageQueryResult<OneTimePage> listMyOneTimePages(PageDesc pageDesc, HttpServletRequest request) {
         String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
-        Map<String, Object> params = getQueryParams(request);>
-        List<OneTimePage> list = oneTimePageManager.listMyOneTimePages(currentUser);
+        Map<String, Object> params = BaseController.collectRequestParameters(request);
+        params.put("creator", currentUser);
+        List<OneTimePage> list = oneTimePageManager.listMyOneTimePages(params, pageDesc);
         return PageQueryResult.createResult(list, pageDesc);
     }
 }

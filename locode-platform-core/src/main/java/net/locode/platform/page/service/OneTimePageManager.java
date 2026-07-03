@@ -1,8 +1,10 @@
 package net.locode.platform.page.service;
 
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.page.po.OneTimePage;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 一次性页面（生成式页面）管理服务
@@ -37,10 +39,11 @@ public interface OneTimePageManager {
 
     /**
      * 查询当前用户生成的页面列表（按 creator == currentUser）
-     * @param currentUser 当前登录用户 userCode
+     * @param params 过滤条件
+     * @param pageDesc 分页参数
      * @return 页面列表
      */
-    List<OneTimePage> listMyOneTimePages(String currentUser);
+    List<OneTimePage> listMyOneTimePages(Map<String, Object> params, PageDesc pageDesc);
 
     /**
      * 标记一次性页面为已确认（校验 creator == currentUser）

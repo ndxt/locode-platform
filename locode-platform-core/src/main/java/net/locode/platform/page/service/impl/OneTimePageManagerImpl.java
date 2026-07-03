@@ -3,6 +3,7 @@ package net.locode.platform.page.service.impl;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.page.dao.OneTimePageDao;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service("oneTimePageManager")
 @Transactional
@@ -64,8 +66,8 @@ public class OneTimePageManagerImpl implements OneTimePageManager {
 
     @Override
     @Transactional(readOnly = true)
-    public List<OneTimePage> listMyOneTimePages(String currentUser) {
-        return oneTimePageDao.listByCreator(currentUser);
+    public List<OneTimePage> listMyOneTimePages(Map<String, Object> params, PageDesc pageDesc) {
+        return oneTimePageDao.listObjectsByProperties(params, pageDesc);
     }
 
     @Override
