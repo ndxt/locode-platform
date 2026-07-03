@@ -219,6 +219,7 @@ describe('TestCenterWorkbenchView result panel', () => {
       expected: { status: 200, response },
       assertions: [
         { target: 'status', operator: 'equals', expected: 200 },
+        { target: '$.data', operator: 'exists' },
         { target: '$.data.list', operator: 'typeOf', expected: 'array' },
       ],
     });
@@ -235,6 +236,14 @@ describe('TestCenterWorkbenchView result panel', () => {
           passed: true,
           expected: 200,
           actual: 200,
+        },
+        {
+          name: '$.data',
+          target: '$.data',
+          operator: 'exists',
+          passed: true,
+          expected: undefined,
+          actual: response.data,
         },
         {
           name: '$.data.list',
@@ -258,7 +267,7 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(text).not.toContain('执行耗时');
     expect(headerSummary?.textContent).toContain('通过');
     expect(headerSummary?.textContent).toContain('100%');
-    expect(headerSummary?.textContent).toContain('2 断言');
+    expect(headerSummary?.textContent).toContain('3 断言');
     expect(headerSummary?.textContent).toContain('12 ms');
     expect(headerSummary?.textContent).toContain('18 ms');
     expect(headerSummary?.textContent).toContain('2026-06-26');
@@ -266,6 +275,9 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(text).toContain('输入参数（JSON）');
     expect(text).toContain('实际输出 Actual');
     expect(text).toContain('字段路径');
+    expect(text).toContain('实际');
+    expect(text).toContain('断言结果');
+    expect(text).toContain('运行日志');
     expect(text).toContain('$.data.list');
     expect(text).not.toContain('预期结果 Expected');
     expect(text).not.toContain('预期结果 vs 实际结果');
@@ -274,13 +286,62 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(container.querySelector('.test-center-io-compare')).toBeNull();
     expect(container.querySelector('button[aria-label="展开输入参数和执行结果"]')).toBeNull();
     expect(container.querySelector('button[aria-label="展开预期和实际结果"]')).toBeNull();
-    expect(text).toContain('断言明细 / 运行日志');
+    expect(text).toContain('断言明细');
+    expect(container.querySelector('.test-center-inline-json')?.textContent).toContain('"total": 0');
+    const runLogTable = container.querySelector<HTMLElement>('.test-center-run-log-table');
+    expect(runLogTable?.textContent).toContain('时间');
+    expect(runLogTable?.textContent).toContain('级别');
+    expect(runLogTable?.textContent).toContain('日志内容');
+    expect(runLogTable?.textContent).toContain('18:00:00');
     const textareas = Array.from(container.querySelectorAll('textarea'));
     expect(textareas[0]?.value).toContain('"pageNo": 1');
     expect(textareas[0]?.value).not.toContain('"method"');
     expect(textareas[0]?.value).not.toContain('"path"');
     expect(textareas[0]?.value).not.toContain('"executionMode"');
     expect(textareas.some((item) => item.value.includes('"code": 0'))).toBe(true);
+  });
+
+  it('shows dynamic and static check type badges in the case list', async () => {
+    const target: TestTargetFile = {
+      id: 'api-kind-badge',
+      name: '采购批次详情',
+      fileType: 'api',
+      path: '/api/detail.api.json',
+    };
+    const dynamicCase: TestCaseDraft = {
+      ...createCase(target, {
+        kind: 'api',
+        executionMode: 'remoteDebug',
+        method: 'GET',
+        path: '/oil/purchase-batch/detail',
+        query: { id: 900000050004 },
+        assertions: [{ target: '$.data', operator: 'exists' }],
+      }),
+      name: '存在主键详情',
+      source: 'ai',
+      tags: ['ai'],
+    };
+    const staticCase: TestCaseDraft = {
+      ...dynamicCase,
+      caseId: 'case-api-kind-badge-static',
+      name: '静态结构检查',
+      content: {
+        kind: 'api-static',
+        validatorVersion: 1,
+        checks: ['graph'],
+      },
+    };
+
+    const container = await renderWorkbench({
+      target,
+      testCase: dynamicCase,
+      testCases: [dynamicCase, staticCase],
+    });
+    const badges = Array.from(container.querySelectorAll<HTMLElement>('.test-center-case-type-badge'));
+
+    expect(badges.map((item) => item.textContent)).toEqual(['动态检查', '静态检查']);
+    expect(badges[0]?.classList.contains('is-dynamic')).toBe(true);
+    expect(badges[1]?.classList.contains('is-static')).toBe(true);
   });
 
   it('shows configured assertions before the case is executed', async () => {

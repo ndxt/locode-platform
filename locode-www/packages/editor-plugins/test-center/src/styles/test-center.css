@@ -205,6 +205,45 @@
   cursor: pointer;
 }
 
+.test-center-case-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 2px;
+}
+
+.test-center-case-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.test-center-case-type-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 20px;
+  border-radius: 5px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.test-center-case-type-badge.is-dynamic {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.test-center-case-type-badge.is-static {
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  color: #ea580c;
+}
+
 .test-center-case-delete {
   position: absolute;
   top: 7px;
@@ -464,7 +503,8 @@
   margin-left: auto;
   border: 1px solid #dbe3ef;
   border-radius: 999px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
   padding: 0 12px;
   color: #475569;
   font-size: 12px;
@@ -540,6 +580,7 @@
   border: 1px solid #dbe3ef;
   border-radius: 8px;
   background: #fff;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
   overflow: hidden;
 }
 
@@ -609,13 +650,15 @@
 .test-center-assertion-table {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
   overflow: auto;
 }
 
 .test-center-assertion-table-head,
 .test-center-assertion-table-row,
-.test-center-run-logs div {
+.test-center-run-log-head,
+.test-center-run-log-row {
   display: grid;
   align-items: center;
   gap: 8px;
@@ -624,18 +667,27 @@
 .test-center-assertion-table-head,
 .test-center-assertion-table-row {
   grid-template-columns:
-    minmax(90px, 1.2fr) minmax(68px, 0.8fr) minmax(72px, 1fr) minmax(72px, 1fr)
-    64px;
+    minmax(110px, 1.1fr) minmax(84px, 0.75fr) minmax(90px, 1fr) minmax(120px, 1.7fr)
+    88px;
 }
 
 .test-center-assertion-table-head {
+  min-height: 34px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  padding: 0 12px;
   color: #64748b;
   font-size: 12px;
+  font-weight: 600;
 }
 
 .test-center-assertion-table-row {
   border-bottom: 1px solid #f1f5f9;
-  padding: 6px 0;
+  padding: 8px 12px;
+}
+
+.test-center-assertion-table-row:last-child {
+  border-bottom: 0;
 }
 
 .test-center-assertion-table-row > span {
@@ -664,18 +716,84 @@
   font-size: 12px;
 }
 
-.test-center-run-logs {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border-top: 1px solid #f1f5f9;
-  padding-top: 8px;
+.test-center-inline-json {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid #dbe3ef;
+  border-radius: 7px;
+  background: #fbfdff;
+  padding: 8px 10px;
+  color: #475569;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
 }
 
-.test-center-run-logs div {
-  grid-template-columns: 52px minmax(0, 1fr);
+.test-center-run-log-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.test-center-run-log-title {
+  min-height: 34px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+  padding: 8px 12px;
+  font-weight: 600;
+}
+
+.test-center-run-log-table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.test-center-run-log-head,
+.test-center-run-log-row {
+  grid-template-columns: 84px 70px minmax(0, 1fr);
+  padding: 7px 12px;
   color: #475569;
   font-size: 12px;
+}
+
+.test-center-run-log-head {
+  border-bottom: 1px solid #f1f5f9;
+  background: #f8fafc;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.test-center-run-log-row {
+  border-bottom: 1px solid #f8fafc;
+}
+
+.test-center-log-level {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 20px;
+  align-items: center;
+  border-radius: 5px;
+  background: #eff6ff;
+  padding: 0 6px;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.test-center-log-level.is-warning {
+  background: #fff7ed;
+  color: #ea580c;
+}
+
+.test-center-log-level.is-error {
+  background: #fef2f2;
+  color: #dc2626;
 }
 
 .test-center-assertion-card {
