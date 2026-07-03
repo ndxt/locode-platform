@@ -19,7 +19,7 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
-import net.locode.platform.system.utils.LoginInfoUtil;
+import net.locode.platform.system.utils.LoginUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -127,7 +127,7 @@ public class SessionDataOperation implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found2", new Object[]{userId}, dataOptContext.getLocale()));
         }
         if(request != null) {
-            LoginInfo loginInfo = LoginInfoUtil.createLoginInfo(request, userInfo,
+            LoginInfo loginInfo = LoginUtil.createLoginInfo(request, userInfo,
                     "API", false, dataOptContext.fetchTopUnit(), dataOptContext.getOptApiInfo().getApplicationId());
             loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP); // 第三方登录
             loginInfo.setAuthLevel(1);

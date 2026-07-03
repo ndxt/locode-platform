@@ -27,7 +27,7 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
-import net.locode.platform.system.utils.LoginInfoUtil;
+import net.locode.platform.system.utils.LoginUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -120,7 +120,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
         // 记录登录信息
         UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
                 userBindInfoDao.getBindInfoByID(userInfo.getUserCode(), loginUser.getLoginSource());
-        LoginInfo loginInfo = LoginInfoUtil.createLoginInfo(request, userInfo,
+        LoginInfo loginInfo = LoginUtil.createLoginInfo(request, userInfo,
                 StringUtils.isBlank(loginUser.getLoginSource())?
                         ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE :loginUser.getLoginSource(),
                 loginUser.getAutoLogin(),

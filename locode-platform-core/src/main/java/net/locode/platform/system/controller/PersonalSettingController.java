@@ -28,6 +28,7 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.*;
+import net.locode.platform.system.utils.LoginUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -93,6 +94,7 @@ public class PersonalSettingController extends BaseController {
     @WrapUpResponseBody
     @RecordOperationLog(content = "修改密码", module = "user", method = "changePassword", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
+        LoginUtil.verifyCheckCode(request, loginDto.getCheckCode());
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
         userInfoManager.changeUserPassword(loginDto, 1);

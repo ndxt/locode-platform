@@ -15,7 +15,7 @@ import net.locode.platform.system.dao.*;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.EnterpriseUserManager;
-import net.locode.platform.system.utils.LoginInfoUtil;
+import net.locode.platform.system.utils.LoginUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -405,7 +405,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             }
             userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         }
-        LoginInfo logInfo = LoginInfoUtil.createLoginInfo(request, userInfo,
+        LoginInfo logInfo = LoginUtil.createLoginInfo(request, userInfo,
                 loginInfo.getLoginSource(), loginInfo.getAutoLogin(), topUnit, loginInfo.getApplicationId());
         logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE); // 企业认证
         logInfo.setAuthLevel(1);
