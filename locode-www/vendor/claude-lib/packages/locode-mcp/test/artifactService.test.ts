@@ -3,12 +3,18 @@ import assert from 'node:assert/strict';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
+  LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+  LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+  LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+  LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
@@ -96,6 +102,12 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('mcp__locode_db__update_table_rows'), true);
   assert.equal(toolNames.includes('mcp__locode_db__delete_table_rows'), true);
   assert.equal(toolNames.includes('mcp__locode_db__seed_mock_data'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__create_draft_table'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__save_draft_table_columns'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__preview_publish_table_sql'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__publish_table'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__sync_metadata'), true);
+  assert.equal(toolNames.includes('mcp__locode_db__save_metadata_relation'), true);
   assert.equal(toolNames.includes('mcp__locode_file__search'), true);
   assert.equal(toolNames.includes('mcp__locode_artifact__diff'), true);
   assert.equal(toolNames.includes('mcp__locode_gateway__run'), true);
@@ -461,6 +473,257 @@ test('Locode database data tools preview, write, and seed metadata-backed table 
     certNo: 'ORD0003',
     ownerId: 'owner-2',
     status: 'draft',
+  });
+});
+
+test('Locode database structure tools require confirmation before mutating table metadata', async () => {
+  const requests: Array<{
+    method: string;
+    pathname: string;
+    search: string;
+    body?: unknown;
+  }> = [];
+  let storedDraft: Record<string, unknown> = {
+    tableId: 'draft-users',
+    tableName: 'users',
+    tableLabelName: '用户表',
+    tableComment: '用户资料',
+    publishStatus: 'N',
+    metadataJson: {
+      indexes: [{ indexName: 'idx_users_code' }],
+      columns: [],
+    },
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: { objList: [{ serviceId: 'db1', serviceName: '业务库', asDefault: 'T' }] },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/service')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/res/table/list/db1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [
+            {
+              tableId: 'draft-users',
+              tableName: 'users',
+              tableLabelName: '用户表',
+              publishStatus: 'N',
+            },
+          ],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/table/draft-users') && method === 'GET') {
+      return jsonResponse({ code: 0, data: storedDraft });
+    }
+    if (parsed.pathname.endsWith('/res/table') && method === 'POST') {
+      storedDraft = {
+        ...(body as Record<string, unknown>),
+        tableId: 'draft-users',
+        publishStatus: 'N',
+      };
+      return jsonResponse({ code: 0, data: storedDraft });
+    }
+    if (parsed.pathname.endsWith('/res/table') && method === 'PUT') {
+      storedDraft = body as Record<string, unknown>;
+      return jsonResponse({ code: 0, data: storedDraft });
+    }
+    if (parsed.pathname.endsWith('/res/table/publish/sql/draft-users')) {
+      return jsonResponse({ code: 0, data: ['alter table users add user_name varchar(64);'] });
+    }
+    if (parsed.pathname.endsWith('/res/table/publish/draft-users') && method === 'POST') {
+      return jsonResponse({ code: 0, data: { success: true } });
+    }
+    if (parsed.pathname.endsWith('/res/meta/syncTables') && method === 'POST') {
+      return jsonResponse({
+        code: 0,
+        data: {
+          databaseId: 'db1',
+          tables: [{ tableName: 'users', metadataTableId: 'meta-users' }],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/tables/db1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          objList: [
+            { tableId: 'meta-owner', tableName: 'CERT_OWNER', tableLabelName: '证书持有人' },
+            { tableId: 'meta-apply', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+          ],
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/res/meta/relation') && method === 'POST') {
+      return jsonResponse({
+        code: 0,
+        data: {
+          relationId: 'rel-owner-apply',
+          ...(body as Record<string, unknown>),
+        },
+      });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const columns = [
+    {
+      columnName: 'id',
+      fieldLabelName: 'ID',
+      fieldType: 'long',
+      maxLength: 18,
+      primaryKey: true,
+      mandatory: true,
+      index: 1,
+    },
+  ];
+
+  const createPreview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+    { tableName: 'users', tableLabelName: '用户表', columns },
+  )) as Awaited<ReturnType<LocodeArtifactService['createDatabaseDraftTable']>>;
+  assert.equal(createPreview.requiresConfirmation, true);
+  assert.equal(createPreview.confirmed, false);
+  assert.equal(
+    requests.some(
+      (request) => request.method === 'POST' && request.pathname.endsWith('/res/table'),
+    ),
+    false,
+  );
+
+  const created = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+    {
+      tableName: 'users',
+      tableLabelName: '用户表',
+      tableComment: '用户资料',
+      columns,
+      confirmWrite: true,
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['createDatabaseDraftTable']>>;
+  assert.equal(created.confirmed, true);
+  assert.equal(created.tableId, 'draft-users');
+  const createRequest = requests.find(
+    (request) => request.method === 'POST' && request.pathname.endsWith('/res/table'),
+  );
+  assert.deepEqual(createRequest?.body, {
+    serviceId: 'db1',
+    tableName: 'users',
+    tableLabelName: '用户表',
+    tableComment: '用户资料',
+    tableType: 'T',
+    metadataJson: { columns },
+  });
+  storedDraft = {
+    ...storedDraft,
+    metadataJson: {
+      indexes: [{ indexName: 'idx_users_code' }],
+      columns,
+    },
+  };
+
+  await executeLocodeArtifactTool(service, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME, {
+    tableName: 'users',
+    columns: [{ ...columns[0], columnName: 'user_code', fieldLabelName: '用户编码' }],
+    confirmWrite: true,
+  });
+  const updateRequest = requests.find(
+    (request) => request.method === 'PUT' && request.pathname.endsWith('/res/table'),
+  );
+  assert.deepEqual((updateRequest?.body as { metadataJson?: unknown }).metadataJson, {
+    indexes: [{ indexName: 'idx_users_code' }],
+    columns: [{ ...columns[0], columnName: 'user_code', fieldLabelName: '用户编码' }],
+  });
+
+  const sqlPreview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+    { tableName: 'users' },
+  )) as Awaited<ReturnType<LocodeArtifactService['previewDatabasePublishTableSql']>>;
+  assert.equal(sqlPreview.sql, 'alter table users add user_name varchar(64);');
+
+  const publishPreview = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+    { tableName: 'users' },
+  )) as Awaited<ReturnType<LocodeArtifactService['publishDatabaseTable']>>;
+  assert.equal(publishPreview.requiresConfirmation, true);
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'POST' && request.pathname.endsWith('/res/table/publish/draft-users'),
+    ),
+    false,
+  );
+
+  await executeLocodeArtifactTool(service, LOCODE_DB_PUBLISH_TABLE_TOOL_NAME, {
+    tableId: 'draft-users',
+    confirmPublish: true,
+  });
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'POST' && request.pathname.endsWith('/res/table/publish/draft-users'),
+    ),
+    true,
+  );
+
+  const syncPreview = (await executeLocodeArtifactTool(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
+    tableNames: [' users ', 'users'],
+  })) as Awaited<ReturnType<LocodeArtifactService['syncDatabaseMetadata']>>;
+  assert.equal(syncPreview.requiresConfirmation, true);
+
+  await executeLocodeArtifactTool(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
+    tableNames: [' users ', 'users'],
+    confirmWrite: true,
+  });
+  const syncRequest = requests.find(
+    (request) => request.method === 'POST' && request.pathname.endsWith('/res/meta/syncTables'),
+  );
+  assert.deepEqual(syncRequest?.body, { databaseId: 'db1', tableNames: ['users'] });
+
+  await executeLocodeArtifactTool(service, LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME, {
+    relationName: 'fk_owner_apply',
+    parentTableName: 'cert_owner',
+    childTableName: 'cert_apply',
+    referenceColumns: [{ parentColumn: 'OWNER_ID', childColumn: 'OWNER_ID' }],
+    relationComment: '持有人申请',
+    confirmWrite: true,
+  });
+  const relationRequest = requests.find(
+    (request) => request.method === 'POST' && request.pathname.endsWith('/res/meta/relation'),
+  );
+  assert.deepEqual(relationRequest?.body, {
+    parentTableId: 'meta-owner',
+    childTableId: 'meta-apply',
+    relationName: 'fk_owner_apply',
+    relationDetail: { OWNER_ID: 'OWNER_ID' },
+    relationComment: '持有人申请',
   });
 });
 

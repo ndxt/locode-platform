@@ -81,7 +81,17 @@ import type {
   LocodeArtifactDiffInput,
   LocodeArtifactDiffResult,
   LocodeDatabaseDeleteTableRowsInput,
+  LocodeDatabaseDraftTableColumnsSaveInput,
+  LocodeDatabaseDraftTableCreateInput,
+  LocodeDatabaseDraftTableMutationResult,
   LocodeDatabaseInsertTableRowsInput,
+  LocodeDatabaseMetadataRelationSaveInput,
+  LocodeDatabaseMetadataRelationSaveResult,
+  LocodeDatabaseMetadataSyncInput,
+  LocodeDatabaseMetadataSyncResult,
+  LocodeDatabasePublishSqlPreviewResult,
+  LocodeDatabasePublishTableInput,
+  LocodeDatabasePublishTableResult,
   LocodeDatabaseReadContextInput,
   LocodeDatabaseReadContextResult,
   LocodeDatabaseReadTableDataInput,
@@ -265,7 +275,7 @@ export class LocodeArtifactService {
         api: getLocodeFileModuleId(this.applicationId),
         flow: getLocodeFlowModuleId(this.applicationId),
       },
-      skills: ['locode', 'locode-page', 'locode-api', 'locode-flow'],
+      skills: ['locode', 'locode-db', 'locode-page', 'locode-api', 'locode-flow'],
     };
   }
 
@@ -893,6 +903,42 @@ export class LocodeArtifactService {
     input: LocodeDatabaseSeedMockDataInput,
   ): Promise<LocodeDatabaseWriteResult> {
     return await this.databaseService.seedMockData(input);
+  }
+
+  async createDatabaseDraftTable(
+    input: LocodeDatabaseDraftTableCreateInput,
+  ): Promise<LocodeDatabaseDraftTableMutationResult> {
+    return await this.databaseService.createDraftTable(input);
+  }
+
+  async saveDatabaseDraftTableColumns(
+    input: LocodeDatabaseDraftTableColumnsSaveInput,
+  ): Promise<LocodeDatabaseDraftTableMutationResult> {
+    return await this.databaseService.saveDraftTableColumns(input);
+  }
+
+  async previewDatabasePublishTableSql(
+    input: LocodeDatabasePublishTableInput,
+  ): Promise<LocodeDatabasePublishSqlPreviewResult> {
+    return await this.databaseService.previewPublishTableSql(input);
+  }
+
+  async publishDatabaseTable(
+    input: LocodeDatabasePublishTableInput,
+  ): Promise<LocodeDatabasePublishTableResult> {
+    return await this.databaseService.publishTable(input);
+  }
+
+  async syncDatabaseMetadata(
+    input: LocodeDatabaseMetadataSyncInput,
+  ): Promise<LocodeDatabaseMetadataSyncResult> {
+    return await this.databaseService.syncMetadata(input);
+  }
+
+  async saveDatabaseMetadataRelation(
+    input: LocodeDatabaseMetadataRelationSaveInput,
+  ): Promise<LocodeDatabaseMetadataRelationSaveResult> {
+    return await this.databaseService.saveMetadataRelation(input);
   }
 
   async runGateway(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {

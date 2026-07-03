@@ -2,7 +2,18 @@ import { type LocodeBackendClient } from './client.js';
 import type {
   LocodeApplicationInfo,
   LocodeDatabaseDeleteTableRowsInput,
+  LocodeDatabaseDraftColumnInput,
+  LocodeDatabaseDraftTableColumnsSaveInput,
+  LocodeDatabaseDraftTableCreateInput,
+  LocodeDatabaseDraftTableMutationResult,
   LocodeDatabaseInsertTableRowsInput,
+  LocodeDatabaseMetadataRelationSaveInput,
+  LocodeDatabaseMetadataRelationSaveResult,
+  LocodeDatabaseMetadataSyncInput,
+  LocodeDatabaseMetadataSyncResult,
+  LocodeDatabasePublishSqlPreviewResult,
+  LocodeDatabasePublishTableInput,
+  LocodeDatabasePublishTableResult,
   LocodeDatabaseRelationContext,
   LocodeDatabaseReadContextInput,
   LocodeDatabaseReadContextResult,
@@ -260,6 +271,267 @@ export class LocodeDatabaseService {
     );
   }
 
+  async createDraftTable(
+    input: LocodeDatabaseDraftTableCreateInput,
+  ): Promise<LocodeDatabaseDraftTableMutationResult> {
+    const resource = await this.resolveResource(input.resourceId);
+    const tableName = requireNonEmptyString(input.tableName, 'tableName');
+    const tableLabelName = requireNonEmptyString(input.tableLabelName, 'tableLabelName');
+    const columns = normalizeDraftColumns(input.columns);
+    const body: Record<string, unknown> = {
+      serviceId: resource.serviceId,
+      tableName,
+      tableLabelName,
+      tableComment: normalizeString(input.tableComment) ?? '',
+      tableType: 'T',
+      metadataJson: { columns },
+    };
+    if (input.confirmWrite !== true) {
+      return createDraftMutationResult({
+        operation: 'create_draft_table',
+        confirmed: false,
+        resourceId: resource.serviceId,
+        tableName,
+        tableLabelName,
+        endpoint: '/res/table',
+        method: 'POST',
+        payload: body,
+      });
+    }
+
+    const payload = await this.options.client.request<unknown>('/res/table', {
+      method: 'POST',
+      body,
+    });
+    const draftTable = isRecord(payload) ? { ...payload } : {};
+    const tableId = firstString(draftTable, ['tableId', 'id']);
+    return createDraftMutationResult({
+      operation: 'create_draft_table',
+      confirmed: true,
+      resourceId: resource.serviceId,
+      tableId,
+      tableName: firstString(draftTable, ['tableName', 'name']) ?? tableName,
+      tableLabelName: firstString(draftTable, ['tableLabelName']) ?? tableLabelName,
+      endpoint: '/res/table',
+      method: 'POST',
+      payload: body,
+      draftTable: {
+        ...draftTable,
+        ...(input.position ? { position: { ...input.position } } : {}),
+      },
+    });
+  }
+
+  async saveDraftTableColumns(
+    input: LocodeDatabaseDraftTableColumnsSaveInput,
+  ): Promise<LocodeDatabaseDraftTableMutationResult> {
+    const resource = await this.resolveResource(input.resourceId);
+    const draftTable = await this.resolveDraftTable(resource.serviceId, input);
+    const columns = normalizeDraftColumns(input.columns);
+    const currentPayload = await this.options.client.request<unknown>(
+      `/res/table/${encodeURIComponent(draftTable.tableId)}`,
+    );
+    if (!isRecord(currentPayload)) {
+      throw new Error('表结构草稿读取失败。');
+    }
+    const metadataJson = isRecord(currentPayload.metadataJson)
+      ? { ...currentPayload.metadataJson }
+      : {};
+    metadataJson.columns = columns;
+    const body = {
+      ...currentPayload,
+      tableId: draftTable.tableId,
+      metadataJson,
+    };
+    if (input.confirmWrite !== true) {
+      return createDraftMutationResult({
+        operation: 'save_draft_table_columns',
+        confirmed: false,
+        resourceId: resource.serviceId,
+        tableId: draftTable.tableId,
+        tableName:
+          firstString(currentPayload, ['tableName', 'name']) ??
+          draftTable.tableName ??
+          draftTable.tableId,
+        tableLabelName: firstString(currentPayload, ['tableLabelName']),
+        endpoint: '/res/table',
+        method: 'PUT',
+        payload: body,
+      });
+    }
+
+    await this.options.client.request('/res/table', { method: 'PUT', body });
+    const nextPayload = await this.options.client.request<unknown>(
+      `/res/table/${encodeURIComponent(draftTable.tableId)}`,
+    );
+    const nextDraft = isRecord(nextPayload) ? { ...nextPayload } : body;
+    return createDraftMutationResult({
+      operation: 'save_draft_table_columns',
+      confirmed: true,
+      resourceId: resource.serviceId,
+      tableId: draftTable.tableId,
+      tableName:
+        firstString(nextDraft, ['tableName', 'name']) ?? draftTable.tableName ?? draftTable.tableId,
+      tableLabelName: firstString(nextDraft, ['tableLabelName']),
+      endpoint: '/res/table',
+      method: 'PUT',
+      payload: body,
+      draftTable: nextDraft,
+    });
+  }
+
+  async previewPublishTableSql(
+    input: LocodeDatabasePublishTableInput,
+  ): Promise<LocodeDatabasePublishSqlPreviewResult> {
+    const resource = await this.resolveResource(input.resourceId);
+    const draftTable = await this.resolveDraftTable(resource.serviceId, input);
+    const endpoint = `/res/table/publish/sql/${encodeURIComponent(draftTable.tableId)}`;
+    const payload = await this.options.client.request<unknown>(endpoint);
+    const sqlList = normalizeSqlList(payload);
+    return {
+      operation: 'preview_publish_table_sql',
+      resourceId: resource.serviceId,
+      tableId: draftTable.tableId,
+      ...(draftTable.tableName ? { tableName: draftTable.tableName } : {}),
+      endpoint,
+      method: 'GET',
+      sql: sqlList.join('\n\n'),
+      sqlList,
+    };
+  }
+
+  async publishTable(
+    input: LocodeDatabasePublishTableInput,
+  ): Promise<LocodeDatabasePublishTableResult> {
+    const preview = await this.previewPublishTableSql(input);
+    const endpoint = `/res/table/publish/${encodeURIComponent(preview.tableId)}`;
+    if (input.confirmPublish !== true) {
+      return {
+        operation: 'publish_table',
+        confirmed: false,
+        requiresConfirmation: true,
+        resourceId: preview.resourceId,
+        tableId: preview.tableId,
+        ...(preview.tableName ? { tableName: preview.tableName } : {}),
+        endpoint,
+        method: 'POST',
+        sql: preview.sql,
+        sqlList: preview.sqlList,
+        issues: ['发布预览：传 confirmPublish:true 后才会发布真实物理表。'],
+      };
+    }
+    const publishResult = await this.options.client.request<unknown>(endpoint, {
+      method: 'POST',
+      body: { tableId: preview.tableId },
+    });
+    return {
+      operation: 'publish_table',
+      confirmed: true,
+      requiresConfirmation: false,
+      resourceId: preview.resourceId,
+      tableId: preview.tableId,
+      ...(preview.tableName ? { tableName: preview.tableName } : {}),
+      endpoint,
+      method: 'POST',
+      sql: preview.sql,
+      sqlList: preview.sqlList,
+      publishResult,
+      issues: [],
+    };
+  }
+
+  async syncMetadata(
+    input: LocodeDatabaseMetadataSyncInput,
+  ): Promise<LocodeDatabaseMetadataSyncResult> {
+    const resource = await this.resolveResource(input.resourceId);
+    const tableNames = normalizeTableNames(input.tableNames);
+    if (tableNames.length === 0) {
+      throw new Error('tableNames is required.');
+    }
+    const payload = { databaseId: resource.serviceId, tableNames };
+    if (input.confirmWrite !== true) {
+      return {
+        operation: 'sync_metadata',
+        confirmed: false,
+        requiresConfirmation: true,
+        resourceId: resource.serviceId,
+        endpoint: '/res/meta/syncTables',
+        method: 'POST',
+        payload,
+        issues: ['写入预览：传 confirmWrite:true 后才会同步真实元数据。'],
+      };
+    }
+    const result = await this.options.client.request<unknown>('/res/meta/syncTables', {
+      method: 'POST',
+      body: payload,
+    });
+    return {
+      operation: 'sync_metadata',
+      confirmed: true,
+      requiresConfirmation: false,
+      resourceId: resource.serviceId,
+      endpoint: '/res/meta/syncTables',
+      method: 'POST',
+      payload,
+      result,
+      issues: [],
+    };
+  }
+
+  async saveMetadataRelation(
+    input: LocodeDatabaseMetadataRelationSaveInput,
+  ): Promise<LocodeDatabaseMetadataRelationSaveResult> {
+    const resource = await this.resolveResource(input.resourceId);
+    const relationName = requireNonEmptyString(input.relationName, 'relationName');
+    const relationDetail = normalizeReferenceColumns(input.referenceColumns);
+    const tables = await this.readMetadataTables(resource.serviceId);
+    const parentTableId = resolveMetadataTableId(
+      tables,
+      input.parentTableId,
+      input.parentTableName,
+    );
+    const childTableId = resolveMetadataTableId(tables, input.childTableId, input.childTableName);
+    const relationId = normalizeString(input.relationId);
+    const payload = {
+      ...(relationId ? { relationId } : {}),
+      parentTableId,
+      childTableId,
+      relationName,
+      relationDetail,
+      ...(normalizeString(input.relationComment)
+        ? { relationComment: normalizeString(input.relationComment) }
+        : {}),
+    };
+    const method = relationId ? 'PUT' : 'POST';
+    if (input.confirmWrite !== true) {
+      return {
+        operation: 'save_metadata_relation',
+        confirmed: false,
+        requiresConfirmation: true,
+        resourceId: resource.serviceId,
+        endpoint: '/res/meta/relation',
+        method,
+        payload,
+        issues: ['写入预览：传 confirmWrite:true 后才会保存元数据关联关系。'],
+      };
+    }
+    const result = await this.options.client.request<unknown>('/res/meta/relation', {
+      method,
+      body: payload,
+    });
+    return {
+      operation: 'save_metadata_relation',
+      confirmed: true,
+      requiresConfirmation: false,
+      resourceId: resource.serviceId,
+      endpoint: '/res/meta/relation',
+      method,
+      payload,
+      result,
+      issues: [],
+    };
+  }
+
   private async resolveDatabaseTable(
     input: LocodeDatabaseTableSelector,
   ): Promise<ResolvedDatabaseTable> {
@@ -276,6 +548,34 @@ export class LocodeDatabaseService {
     }
     const tableContext = await this.readMetadataTableContext(table);
     return createResolvedDatabaseTable(resource, table, tableContext.columns);
+  }
+
+  private async resolveDraftTable(
+    resourceId: string,
+    input: LocodeDatabaseTableSelector,
+  ): Promise<LocodeDatabaseDraftTableOption> {
+    const tableId = normalizeString(input.tableId);
+    const tableName = normalizeString(input.tableName ?? input.tableKey);
+    if (tableId) {
+      return {
+        tableId,
+        ...(tableName ? { tableName } : {}),
+      };
+    }
+    if (!tableName) {
+      throw new Error('tableId/tableName/tableKey is required.');
+    }
+    const tables = await this.readDraftTables(resourceId);
+    const normalizedName = normalizeTableName(tableName);
+    const table = tables.find(
+      (item) =>
+        normalizeTableName(item.tableName) === normalizedName ||
+        normalizeTableName(item.tableLabelName) === normalizedName,
+    );
+    if (!table) {
+      throw new Error(`未从表结构草稿列表中匹配到 ${tableName}。`);
+    }
+    return table;
   }
 
   private async resolveResource(
@@ -316,6 +616,13 @@ export class LocodeDatabaseService {
       query: { pageNo: 1, pageSize: 500 },
     });
     return extractList<unknown>(payload).flatMap(normalizeMetadataTable);
+  }
+
+  private async readDraftTables(resourceId: string): Promise<LocodeDatabaseDraftTableOption[]> {
+    const payload = await this.options.client.request<unknown>(`/res/table/list/${resourceId}`, {
+      query: { pageNo: 1, pageSize: 500 },
+    });
+    return extractList<unknown>(payload).flatMap(normalizeDraftTable);
   }
 
   private async readMetadataRelations(tables: LocodeDatabaseTableOption[]): Promise<{
@@ -398,6 +705,14 @@ interface ResolvedDatabaseTable {
   table: LocodeDatabaseTableOption;
   columns: ResolvedColumn[];
   columnByAlias: Map<string, ResolvedColumn>;
+}
+
+interface LocodeDatabaseDraftTableOption {
+  tableId: string;
+  tableName?: string;
+  tableLabelName?: string;
+  publishStatus?: string;
+  raw?: Record<string, unknown>;
 }
 
 interface SeedTableGroup {
@@ -673,6 +988,142 @@ function normalizeResource(value: unknown): LocodeDatabaseResourceSummary[] {
       raw: { ...value },
     },
   ];
+}
+
+function requireNonEmptyString(value: unknown, fieldName: string): string {
+  const normalized = normalizeString(value);
+  if (!normalized) {
+    throw new Error(`${fieldName} is required.`);
+  }
+  return normalized;
+}
+
+function normalizeDraftColumns(value: unknown): LocodeDatabaseDraftColumnInput[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error('columns is required.');
+  }
+  return value.map((column, index) => {
+    if (!isRecord(column)) {
+      throw new Error(`columns[${index}] must be an object.`);
+    }
+    return { ...column };
+  });
+}
+
+function normalizeDraftTable(value: unknown): LocodeDatabaseDraftTableOption[] {
+  if (!isRecord(value)) return [];
+  const tableId = firstString(value, ['tableId', 'id']);
+  if (!tableId) return [];
+  return [
+    {
+      tableId,
+      ...(firstString(value, ['tableName', 'name'])
+        ? { tableName: firstString(value, ['tableName', 'name']) }
+        : {}),
+      ...(firstString(value, ['tableLabelName'])
+        ? { tableLabelName: firstString(value, ['tableLabelName']) }
+        : {}),
+      ...(firstString(value, ['publishStatus'])
+        ? { publishStatus: firstString(value, ['publishStatus']) }
+        : {}),
+      raw: { ...value },
+    },
+  ];
+}
+
+function createDraftMutationResult(input: {
+  operation: LocodeDatabaseDraftTableMutationResult['operation'];
+  confirmed: boolean;
+  resourceId: string;
+  tableId?: string;
+  tableName: string;
+  tableLabelName?: string;
+  endpoint: string;
+  method: 'POST' | 'PUT';
+  payload: Record<string, unknown>;
+  draftTable?: Record<string, unknown>;
+}): LocodeDatabaseDraftTableMutationResult {
+  return {
+    operation: input.operation,
+    confirmed: input.confirmed,
+    requiresConfirmation: !input.confirmed,
+    resourceId: input.resourceId,
+    ...(input.tableId ? { tableId: input.tableId } : {}),
+    tableName: input.tableName,
+    ...(input.tableLabelName ? { tableLabelName: input.tableLabelName } : {}),
+    endpoint: input.endpoint,
+    method: input.method,
+    payload: input.payload,
+    ...(input.draftTable ? { draftTable: input.draftTable } : {}),
+    issues: input.confirmed ? [] : ['写入预览：传 confirmWrite:true 后才会写入表结构草稿。'],
+  };
+}
+
+function normalizeSqlList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .map((item) => item.trim());
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return [value.trim()];
+  }
+  return [];
+}
+
+function normalizeTableNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    const tableName = normalizeString(item);
+    const key = normalizeTableName(tableName);
+    if (!tableName || !key || seen.has(key)) continue;
+    seen.add(key);
+    names.push(tableName);
+  }
+  return names;
+}
+
+function normalizeReferenceColumns(value: unknown): Record<string, string> {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error('referenceColumns is required.');
+  }
+  const detail: Record<string, string> = {};
+  for (const [index, item] of value.entries()) {
+    if (!isRecord(item)) {
+      throw new Error(`referenceColumns[${index}] must be an object.`);
+    }
+    const parentColumn = normalizeString(item.parentColumn);
+    const childColumn = normalizeString(item.childColumn);
+    if (!parentColumn || !childColumn) {
+      throw new Error(`referenceColumns[${index}] must include parentColumn and childColumn.`);
+    }
+    detail[parentColumn] = childColumn;
+  }
+  return detail;
+}
+
+function resolveMetadataTableId(
+  tables: LocodeDatabaseTableOption[],
+  tableId: unknown,
+  tableName: unknown,
+): string {
+  const normalizedTableId = normalizeString(tableId);
+  if (normalizedTableId) return normalizedTableId;
+  const normalizedName = normalizeTableName(tableName);
+  if (!normalizedName) {
+    throw new Error('parent/child tableId or tableName is required.');
+  }
+  const table = tables.find(
+    (item) =>
+      normalizeTableName(item.tableName) === normalizedName ||
+      normalizeTableName(item.tableLabelName) === normalizedName,
+  );
+  if (!table) {
+    throw new Error(`未从元数据表列表中匹配到 ${String(tableName)}。`);
+  }
+  return table.tableId;
 }
 
 function normalizeMetadataTable(value: unknown): LocodeDatabaseTableOption[] {
