@@ -5,20 +5,31 @@ description: Use when Codex is creating Locode React Page TSX drafts for .page.t
 
 # Locode React Page
 
-Use this skill to generate single-file Locode React Page TSX source. Default Locode page generation
-still uses `locode-page` JSON; use this skill only for explicit TSX/code-page requests or after
-stating why JSON PageSchema is impractical for the requested UI.
+Use this skill to generate Locode React Page TSX source. Default Locode page generation still uses
+`locode-page` JSON; use this skill only for explicit TSX/code-page requests or after stating why
+JSON PageSchema is impractical for the requested UI.
 
 ## Output Contract
 
 - File type: `react-page`.
 - File suffix: `.page.tsx`.
-- Output artifact content is TSX `source`, not JSON `content`.
+- Output artifact content is TSX `source`, not JSON `content`; complex pages may also include a
+  React Page project `modules` map.
 - The source must export a default React component.
 - The component receives host dependencies as props; do not add real imports from `react`, `antd`,
   or `lucide-react`.
-- Keep the source single-file. Do not use relative imports, nested modules, CSS files, or unbundled
-  npm dependencies.
+- Prefer a single `.page.tsx` file for ordinary forms, lists, dashboards, and API tests.
+- For complex TSX pages, use local project modules instead of hiding large code in one file:
+  - Main file remains `.page.tsx` and imports modules with relative paths such as
+    `import Demo from "./demo"` or `import MapStage from "./map/index"`.
+  - Provide module files in the same React Page project as `react-page-module` entries. The runtime
+    stores them in `config.modules`, and the editor shows them under `<page name>.modules`.
+  - Module keys should be normalized relative paths with extensions, for example
+    `./demo.tsx`, `./assets.ts`, `./map/index.tsx`, `./map/shaderMaterial.ts`.
+  - Modules are not independent backend pages and should not get menus, page ids, or separate
+    publishing. Saving any module repackages the owning React Page project.
+  - Relative imports may only reference these local modules. Do not import files from platform
+    source packages, repo paths, arbitrary URLs, CSS files, or unbundled npm dependencies.
 - External dependencies are opt-in and platform-controlled:
   - Static imports are allowed only for whitelisted CDN ESM packages such as `dayjs`, `echarts`,
     `three`, `d3-geo`, and `gsap`.
@@ -119,6 +130,9 @@ export default function Page({ React, antd, icons, locode }: ReactPageProps) {
 - For sc-datav-style demo reproduction, write the page implementation directly in the TSX source.
   Upload upstream images/GeoJSON/textures into Locode files first and keep their file ids in an
   `ASSETS` constant. Use `locode.assetUrl(ASSETS.someTexture)` when loading images or JSON.
+  For large reproductions, split the copied implementation into visible local modules such as
+  `./demo.tsx`, `./assets.ts`, `./map/base.tsx`, and `./map/flyLine.tsx`; do not collapse the whole
+  upstream project into a hidden draft blob.
 - Do not import `@shenbi/react-page-sc-datav` or any other platform-local demo module from a
   generated page.
 - For Baidu Map GL, read the AK from `locode.config?.baiduMapAk` or rely on
@@ -129,8 +143,31 @@ export default function Page({ React, antd, icons, locode }: ReactPageProps) {
 - Include simple in-component demo state only when no API/data source is provided.
 - When an API/data source is provided, load it with `locode.gateway`, for example:
   `await locode.gateway('f7a17a323784', { method: 'GET', query: { pageNo: 1, pageSize: 20 } })`.
+- For ordinary backend Gateway APIs, prefer `locode.gateway(apiId, request)`; it builds
+  `/dde/run/{apiId}`, API prefix, auth headers, and query/body serialization. Use
+  `locode.request(path, options)` only for non-Gateway system or file endpoints.
 - If the requested feature needs Locode metadata, APIs, menus, or workflow files, use the normal
   Locode skills for those artifacts and keep this skill responsible only for the TSX page source.
+
+## Multi-File Project Shape
+
+Use this shape when generating a React Page project with local modules:
+
+```json
+{
+  "fileType": "react-page",
+  "source": "import Demo from './demo';\nexport default function Page(props) { return <Demo {...props} />; }",
+  "entry": "index.page.tsx",
+  "modules": {
+    "./demo.tsx": "export default function Demo({ React, antd, locode }) { return <main />; }",
+    "./assets.ts": "export const ASSETS = { map: 'file-id' };"
+  }
+}
+```
+
+In the editor this appears as the main `.page.tsx` plus a sibling `<page name>.modules` folder.
+When writing or updating module files through MCP or backend APIs, keep module source in
+`config.modules`; when editing visible module files, save the owning main React Page draft.
 
 ## Live MCP Mode
 
@@ -140,6 +177,8 @@ When Locode MCP artifact tools are available:
 2. Use `mcp__locode_artifact__validate` / `stage` with:
    - `fileType: "react-page"`
    - `source: "<tsx source>"`
+   - optional `entry: "index.page.tsx"` and `modules: { "./demo.tsx": "<tsx>", ... }` when the
+     page uses local relative imports.
    - `codePageUseCase: "explicit-user-confirmed"` when the user asked for TSX/code.
    - `codePageUseCase: "json-impractical"` when choosing TSX because JSON cannot express the UI.
 3. Do not include JSON `content` for a `react-page` artifact.
