@@ -323,7 +323,24 @@ function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
 function createStatefulBaseVfs(initialNodes: FSNodeMetadata[] = []) {
   const nodes = new Map(initialNodes.map((node) => [node.id, { ...node }]));
   const contents = new Map<string, FileContent>();
-  const buildPath = (node: FSNodeMetadata) => `/${node.name}`;
+  const extensionByFileType: Partial<Record<FileType, string>> = {
+    page: '.page.json',
+    mobile: '.mobile.json',
+    api: '.api.json',
+    flow: '.flow.json',
+    db: '.db.json',
+    dict: '.dict.json',
+    menu: '.menu.json',
+    md: '.md',
+    'react-page': '.page.tsx',
+    'react-page-module': '.tsx',
+  };
+  const buildPath = (node: FSNodeMetadata) => {
+    const parentPath = node.parentId ? (nodes.get(node.parentId)?.path ?? '') : '';
+    const extension =
+      node.type === 'file' && node.fileType ? (extensionByFileType[node.fileType] ?? '') : '';
+    return `${parentPath}/${node.name}${extension}`;
+  };
   const vfs: VirtualFileSystemAdapter = {
     initialize: vi.fn(async () => undefined),
     listTree: vi.fn(async () => Array.from(nodes.values()).map((node) => ({ ...node }))),
@@ -346,10 +363,11 @@ function createStatefulBaseVfs(initialNodes: FSNodeMetadata[] = []) {
           type: 'file',
           fileType,
           parentId,
-          path: `/${name}`,
+          path: '',
           createdAt: 1,
           updatedAt: 1,
         };
+        node.path = buildPath(node);
         nodes.set(id, node);
         contents.set(id, content);
         return { ...node };
@@ -385,10 +403,11 @@ function createStatefulBaseVfs(initialNodes: FSNodeMetadata[] = []) {
           name,
           type: 'directory',
           parentId,
-          path: `/${name}`,
+          path: '',
           createdAt: 1,
           updatedAt: 1,
         };
+        node.path = buildPath(node);
         nodes.set(id, node);
         return { ...node };
       },
@@ -3465,6 +3484,185 @@ export default function Page() {
               source,
               modules: {
                 './components/Panel.tsx': moduleSource,
+              },
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('hydrates remote react-page modules into visible owned module files', async () => {
+    const source = `import Demo2 from './demo';
+export default function Page() {
+  return <Demo2 />;
+}`;
+    const moduleSource = `export default function Demo2() {
+  return <section>Demo2</section>;
+}`;
+    const assetSource = `export const ASSETS = {};`;
+    const fileTree = {
+      version: 1,
+      applicationId: 'app-1',
+      updatedAt: '2026-07-01T00:00:00.000Z',
+      nodes: [
+        {
+          id: 'react-page-demo2',
+          type: 'file',
+          fileType: 'react-page',
+          name: 'sc-datav Demo2 源码复制',
+          parentId: null,
+          remoteId: 'react-page-demo2',
+          remoteModuleId: 'app-1_files',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      tombstones: [],
+    };
+    const { vfs, nodes, contents } = createStatefulBaseVfs();
+    const request = vi.fn(async (path: string) => {
+      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        return { locodeIde: { fileTree } };
+      }
+      if (path === '/page/info/draft/module/app-1_files') {
+        return { objList: [] };
+      }
+      if (path === '/dde/info/draft/module/app-1_files') {
+        return { objList: [] };
+      }
+      if (path === '/flow/define/module/app-1_flow/map') {
+        return { objList: [] };
+      }
+      if (path === '/page/info/draft/react-page-demo2') {
+        return {
+          pageId: 'react-page-demo2',
+          pageName: 'sc-datav Demo2 源码复制',
+          pageDefinition: {
+            config: {
+              type: 'react-page',
+              version: 2,
+              entry: 'sc-datav Demo2 源码复制.page.tsx',
+              source,
+              modules: {
+                './demo.tsx': moduleSource,
+                './assets.ts': assetSource,
+              },
+            },
+          },
+          lastUpdateTime: '2026-07-01T00:00:00.000Z',
+        };
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await adapter.listTree('app-1');
+
+    expect(contents.get('react-page-demo2')).toBe(source);
+    expect(nodes.get('react-page-module-dir:react-page-demo2:root')).toEqual(
+      expect.objectContaining({
+        type: 'directory',
+        name: 'sc-datav Demo2 源码复制.modules',
+        parentId: null,
+      }),
+    );
+    expect(contents.get('react-page-module:react-page-demo2:.%2Fdemo.tsx')).toBe(moduleSource);
+    expect(contents.get('react-page-module:react-page-demo2:.%2Fassets.ts')).toBe(assetSource);
+    expect(nodes.get('react-page-module:react-page-demo2:.%2Fdemo.tsx')).toEqual(
+      expect.objectContaining({
+        type: 'file',
+        fileType: 'react-page-module',
+        name: 'demo',
+        parentId: 'react-page-module-dir:react-page-demo2:root',
+      }),
+    );
+  });
+
+  it('syncs the owning react-page draft when an owned module file is saved', async () => {
+    const pageNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'react-page-demo2',
+      type: 'file',
+      fileType: 'react-page',
+      name: 'sc-datav Demo2 源码复制',
+      path: '/React Page 示例/sc-datav Demo2 源码复制.page.tsx',
+    };
+    const moduleRoot: FSNodeMetadata = {
+      id: 'react-page-module-dir:react-page-demo2:root',
+      name: 'sc-datav Demo2 源码复制.modules',
+      type: 'directory',
+      parentId: null,
+      path: '/React Page 示例/sc-datav Demo2 源码复制.modules',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const moduleNode: FSNodeMetadata = {
+      ...createNode(),
+      id: 'react-page-module:react-page-demo2:.%2Fdemo.tsx',
+      name: 'demo',
+      type: 'file',
+      fileType: 'react-page-module',
+      parentId: moduleRoot.id,
+      path: '/React Page 示例/sc-datav Demo2 源码复制.modules/demo.tsx',
+    };
+    const source = `import Demo2 from './demo';
+export default function Page() {
+  return <Demo2 />;
+}`;
+    const nextModuleSource = `export default function Demo2() {
+  return <section>新版 Demo2</section>;
+}`;
+    const { vfs, contents } = createStatefulBaseVfs([pageNode, moduleRoot, moduleNode]);
+    contents.set(pageNode.id, source);
+    contents.set(moduleNode.id, `export default function Demo2() { return null; }`);
+    loadLocodeDraftLinkMock.mockImplementation(async (_projectId, fileId) => {
+      if (fileId === pageNode.id) {
+        return {
+          projectId: 'app-1',
+          fileId: pageNode.id,
+          fileType: 'react-page',
+          remoteId: pageNode.id,
+          syncStatus: 'synced',
+          lastSyncedDigest: 'old',
+          lastPublishedDigest: 'old',
+        };
+      }
+      return undefined;
+    });
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path === '/page/info/draft') {
+          return { pageId: pageNode.id };
+        }
+        return {};
+      }),
+    };
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', moduleNode.id, nextModuleSource);
+
+    expect(client.request).toHaveBeenCalledWith(
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          pageId: pageNode.id,
+          pageDefinition: expect.objectContaining({
+            config: expect.objectContaining({
+              type: 'react-page',
+              version: 2,
+              source,
+              modules: {
+                './demo.tsx': nextModuleSource,
               },
             }),
           }),
