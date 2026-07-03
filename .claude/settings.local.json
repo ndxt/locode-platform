@@ -87,7 +87,10 @@
       "Bash(git -C /Users/codefan/projects/centit/locode commit -m DDE引擎增加节点重试retry，优化执行时序与异常语义 -m 'OptNode加retryCount/retryInterval/retryBackoff；BizOptFlowImpl加runOptWithRetry包装\\(识别IOException及ObjectException.cause，指数退避+jitter\\)；BizModel __last_error加注释明确无错返回RESULT_OK\\(RESULT_OK/HTTP_OK均视为无错\\)；BizOptFlowImpl completeOptNode从runOpt前移至setStepResponse后\\(语义清晰功能等价\\)；前端gatewayCommonNodeProps加retry通用属性；新增engine-optimization-plan.md；RunOptApiImpl fastjson2 API更新' -m 'Co-Authored-By: Claude Opus 4.8 \\(1M context\\) <noreply@anthropic.com>')",
       "Bash(find / -path /proc -prune -o -type f -name \"ValueGenerator.java\" -print)",
       "Bash(find / -path /proc -prune -o -type f -name \"GeneratorType.java\" -print)",
-      "Bash(find / -path /proc -prune -o -type f -name \"UuidOpt.java\" -print)"
+      "Bash(find / -path /proc -prune -o -type f -name \"UuidOpt.java\" -print)",
+      "Bash(git rev-list *)",
+      "Bash(git stash *)",
+      "Bash(git check-ignore *)"
     ],
     "deny": [],
     "ask": []
