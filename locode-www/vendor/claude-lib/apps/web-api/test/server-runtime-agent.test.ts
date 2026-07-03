@@ -138,6 +138,44 @@ test('server lists Locode Gateway APIs from application file module', async () =
   );
 });
 
+test('server defaults Locode API base to localhost for runtime integration', async () => {
+  const previousLocodeApiBaseUrl = process.env.LOCODE_API_BASE_URL;
+  const previousAgentLocodeApiBaseUrl = process.env.AGENT_LOCODE_API_BASE_URL;
+  delete process.env.LOCODE_API_BASE_URL;
+  delete process.env.AGENT_LOCODE_API_BASE_URL;
+
+  try {
+    const calls: string[] = [];
+    const fetcher = async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return new Response(JSON.stringify({ data: [] }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+
+    const apis = await listLocodeGatewayApis(
+      { applicationId: 'demo-app' },
+      { fetcher: fetcher as typeof fetch },
+    );
+
+    assert.deepEqual(apis, []);
+    assert.deepEqual(calls, [
+      'http://localhost:8888/apis/locode/dde/info/draft/module/demo-app_files',
+    ]);
+  } finally {
+    if (previousLocodeApiBaseUrl === undefined) {
+      delete process.env.LOCODE_API_BASE_URL;
+    } else {
+      process.env.LOCODE_API_BASE_URL = previousLocodeApiBaseUrl;
+    }
+    if (previousAgentLocodeApiBaseUrl === undefined) {
+      delete process.env.AGENT_LOCODE_API_BASE_URL;
+    } else {
+      process.env.AGENT_LOCODE_API_BASE_URL = previousAgentLocodeApiBaseUrl;
+    }
+  }
+});
+
 test('server executes Locode Gateway tools requested by runtime agent model turns', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   const adapter: ModelAdapter = {
