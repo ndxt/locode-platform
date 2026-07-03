@@ -164,13 +164,27 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
     [orderedTargetIds, stats],
   );
 
+  const runnableTargetEnabledCounts = React.useMemo(
+    () =>
+      runnableTargetIds.reduce<Record<string, number>>((acc, targetId) => {
+        acc[targetId] = stats[targetId]?.enabled ?? 0;
+        return acc;
+      }, {}),
+    [runnableTargetIds, stats],
+  );
+
   const globalStats = React.useMemo(
     () => aggregateStats(stats, orderedTargetIds),
     [orderedTargetIds, stats],
   );
 
   const globalRun = state.globalRun;
-  const globalRunTitle = `总数 ${globalStats.total}，启用 ${globalStats.enabled}，通过 ${globalStats.passed}，失败 ${globalStats.failed}，跳过 ${globalStats.skipped}，未执行 ${globalStats.notRun}`;
+  const shouldShowRunSnapshot = globalRun.status !== 'idle';
+  const displayedPassed = shouldShowRunSnapshot ? globalRun.passed : globalStats.passed;
+  const displayedEnabled = shouldShowRunSnapshot ? globalRun.total : globalStats.enabled;
+  const globalRunTitle = shouldShowRunSnapshot
+    ? `本次执行：总数 ${globalRun.total}，完成 ${globalRun.completed}，通过 ${globalRun.passed}，失败 ${globalRun.failed}，跳过 ${globalRun.skipped}`
+    : `总数 ${globalStats.total}，启用 ${globalStats.enabled}，通过 ${globalStats.passed}，失败 ${globalStats.failed}，跳过 ${globalStats.skipped}，未执行 ${globalStats.notRun}`;
   const currentTarget = globalRun.currentTargetId
     ? state.targets.find((item) => item.id === globalRun.currentTargetId)
     : undefined;
@@ -184,8 +198,12 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   const startGlobalRun = React.useCallback(() => {
     if (runnableTargetIds.length === 0 || globalStats.enabled === 0) return;
     openedGlobalTargetRef.current = undefined;
-    store.startGlobalRun({ targetIds: runnableTargetIds, total: globalStats.enabled });
-  }, [globalStats.enabled, runnableTargetIds, store]);
+    store.startGlobalRun({
+      targetIds: runnableTargetIds,
+      total: globalStats.enabled,
+      targetEnabledCounts: runnableTargetEnabledCounts,
+    });
+  }, [globalStats.enabled, runnableTargetEnabledCounts, runnableTargetIds, store]);
 
   const toggleGlobalRun = React.useCallback(() => {
     if (globalRun.status === 'running') {
@@ -213,9 +231,11 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   const toolbarExtra = (
     <div className="test-center-global-runbar" title={globalRunTitle}>
       <span className="test-center-global-runbar__stats">
-        {globalStats.passed}/{globalStats.enabled}
+        {displayedPassed}/{displayedEnabled}
       </span>
-      {globalRun.status === 'running' || globalRun.status === 'paused' ? (
+      {globalRun.status === 'running' ||
+      globalRun.status === 'paused' ||
+      globalRun.status === 'completed' ? (
         <span className="test-center-global-runbar__progress">
           {globalRun.completed}/{globalRun.total}
           {currentTarget ? ` · ${currentTarget.name}` : ''}

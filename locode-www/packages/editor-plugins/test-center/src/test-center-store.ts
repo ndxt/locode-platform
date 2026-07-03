@@ -15,6 +15,8 @@ export interface TestCenterGlobalRunState {
   status: TestCenterGlobalRunStatus;
   runId: number;
   targetIds: string[];
+  targetEnabledCounts: Record<string, number>;
+  syncedTargetIds: string[];
   currentTargetIndex: number;
   currentTargetId?: string | undefined;
   currentCaseId?: string | undefined;
@@ -53,10 +55,15 @@ export interface TestCenterStore {
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
   setResult(caseId: string, result: TestRunResult): void;
-  startGlobalRun(input: { targetIds: string[]; total: number }): void;
+  startGlobalRun(input: {
+    targetIds: string[];
+    total: number;
+    targetEnabledCounts?: Record<string, number>;
+  }): void;
   pauseGlobalRun(): void;
   resumeGlobalRun(): void;
   setGlobalRunCurrentCase(targetFileId: string, caseId: string | undefined): void;
+  syncGlobalRunTargetTotal(targetFileId: string, enabledCount: number): void;
   completeGlobalRunCase(caseId: string, status: TestRunStatus | 'failed'): void;
   completeGlobalRunTarget(targetFileId: string): void;
   finishGlobalRun(): void;
@@ -69,6 +76,8 @@ function createInitialGlobalRunState(runId = 0): TestCenterGlobalRunState {
     status: 'idle',
     runId,
     targetIds: [],
+    targetEnabledCounts: {},
+    syncedTargetIds: [],
     currentTargetIndex: -1,
     total: 0,
     completed: 0,
@@ -214,11 +223,17 @@ export function createTestCenterStore(): TestCenterStore {
     startGlobalRun(input) {
       const targetIds = Array.from(new Set(input.targetIds)).filter(Boolean);
       const total = Math.max(0, input.total);
+      const targetEnabledCounts = targetIds.reduce<Record<string, number>>((acc, targetId) => {
+        const count = input.targetEnabledCounts?.[targetId];
+        acc[targetId] = typeof count === 'number' && Number.isFinite(count) && count >= 0 ? count : 0;
+        return acc;
+      }, {});
       patch({
         globalRun: {
           ...createInitialGlobalRunState(state.globalRun.runId + 1),
           status: targetIds.length > 0 && total > 0 ? 'running' : 'completed',
           targetIds,
+          targetEnabledCounts,
           currentTargetIndex: targetIds.length > 0 && total > 0 ? 0 : -1,
           currentTargetId: targetIds.length > 0 && total > 0 ? targetIds[0] : undefined,
           total,
@@ -237,6 +252,30 @@ export function createTestCenterStore(): TestCenterStore {
       if (state.globalRun.currentTargetId !== targetFileId) return;
       if (state.globalRun.currentCaseId === caseId) return;
       patch({ globalRun: { ...state.globalRun, currentCaseId: caseId } });
+    },
+    syncGlobalRunTargetTotal(targetFileId, enabledCount) {
+      if (!targetFileId || !state.globalRun.targetIds.includes(targetFileId)) return;
+      if (state.globalRun.syncedTargetIds.includes(targetFileId)) return;
+      const normalizedCount =
+        typeof enabledCount === 'number' && Number.isFinite(enabledCount) && enabledCount >= 0
+          ? Math.floor(enabledCount)
+          : 0;
+      const previousCount = state.globalRun.targetEnabledCounts[targetFileId] ?? 0;
+      const nextTotal = Math.max(
+        state.globalRun.completed,
+        state.globalRun.total - previousCount + normalizedCount,
+      );
+      patch({
+        globalRun: {
+          ...state.globalRun,
+          total: nextTotal,
+          targetEnabledCounts: {
+            ...state.globalRun.targetEnabledCounts,
+            [targetFileId]: normalizedCount,
+          },
+          syncedTargetIds: [...state.globalRun.syncedTargetIds, targetFileId],
+        },
+      });
     },
     completeGlobalRunCase(caseId, status) {
       if (!caseId || state.globalRun.completedCaseIds.includes(caseId)) return;
