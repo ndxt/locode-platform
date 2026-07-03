@@ -5,6 +5,8 @@ import type {
   LocodeArtifactInput,
   LocodeFileOperation,
   LocodeMenuOperation,
+  LocodePageTestCaseContent,
+  LocodePageTestCaseInput,
 } from './types.js';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
@@ -34,8 +36,11 @@ import {
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MENU_VALIDATE_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
 
@@ -146,6 +151,33 @@ export async function executeLocodeArtifactTool(
     return await service.saveApiTestCases({
       fileId: parsed.fileId.trim(),
       cases: readApiTestCases(parsed.cases),
+      ...(typeof parsed.replaceAiGenerated === 'boolean'
+        ? { replaceAiGenerated: parsed.replaceAiGenerated }
+        : {}),
+    });
+  }
+  if (name === LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readPageTestContext({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.validatePageStatic({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
+      throw new Error('fileId is required.');
+    }
+    return await service.savePageTestCases({
+      fileId: parsed.fileId.trim(),
+      cases: readPageTestCases(parsed.cases),
       ...(typeof parsed.replaceAiGenerated === 'boolean'
         ? { replaceAiGenerated: parsed.replaceAiGenerated }
         : {}),
@@ -299,6 +331,30 @@ function readApiTestCases(value: unknown): LocodeApiTestCaseInput[] {
         ? { tags: item.tags.filter((tag): tag is string => typeof tag === 'string') }
         : {}),
       content: item.content as unknown as LocodeApiTestCaseContent,
+    };
+  });
+}
+
+function readPageTestCases(value: unknown): LocodePageTestCaseInput[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((item) => {
+    if (typeof item.name !== 'string' || !item.name.trim()) {
+      throw new Error('每个页面测试用例都必须提供 name。');
+    }
+    if (
+      !isRecord(item.content) ||
+      (item.content.kind !== 'page' && item.content.kind !== 'page-static')
+    ) {
+      throw new Error(`页面测试用例 ${item.name} 的 content.kind 必须是 page 或 page-static。`);
+    }
+    return {
+      ...(typeof item.caseId === 'string' ? { caseId: item.caseId } : {}),
+      name: item.name.trim(),
+      ...(typeof item.enabled === 'boolean' ? { enabled: item.enabled } : {}),
+      ...(Array.isArray(item.tags)
+        ? { tags: item.tags.filter((tag): tag is string => typeof tag === 'string') }
+        : {}),
+      content: item.content as unknown as LocodePageTestCaseContent,
     };
   });
 }

@@ -27,6 +27,7 @@ import { runApiTestCase } from './api-runner';
 import { runApiStaticTestCase } from './api-static-runner';
 import { buildCaseStats } from './file-tree';
 import { runPageTestCase } from './page-runner';
+import { runPageStaticTestCase } from './page-static-runner';
 import {
   loadEmbeddedTestCases,
   saveTestCaseStatsForTarget,
@@ -46,7 +47,11 @@ import type {
   ApiStaticTestCaseContent,
   TestAssertion,
 } from './types';
-import { isApiStaticTestCaseContent, isApiTestCaseContent } from './types';
+import {
+  isApiStaticTestCaseContent,
+  isApiTestCaseContent,
+  isPageStaticTestCaseContent,
+} from './types';
 
 interface TestCenterWorkbenchViewProps {
   context: PluginContext;
@@ -870,9 +875,13 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             ? await runApiStaticTestCase(testCase, {
                 loadApiDocument: async (fileId) => storage.filesystem?.readFile?.(fileId),
               })
-            : await runPageTestCase(testCase, {
-                root: previewRef.current ?? undefined,
-              });
+            : isPageStaticTestCaseContent(testCase.content)
+              ? await runPageStaticTestCase(testCase, {
+                  loadPageDocument: async (fileId) => storage.filesystem?.readFile?.(fileId),
+                })
+              : await runPageTestCase(testCase, {
+                  root: previewRef.current ?? undefined,
+                });
         store.setResult(testCase.caseId, result);
         const localUpdated = updateCaseLocally(testCase, { lastRun: result });
         const currentCases = store.getState().casesByTarget[target.id] ?? cases;

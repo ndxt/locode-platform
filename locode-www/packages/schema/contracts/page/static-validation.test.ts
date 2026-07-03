@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest';
+import { validatePageStaticDocument } from './static-validation';
+import type { PageSchema } from '../../types';
+
+const validListPage: PageSchema = {
+  id: 'page-list',
+  name: '采购批次列表',
+  body: [
+    {
+      id: 'search-form',
+      component: 'Form',
+      props: { layout: 'inline' },
+      children: [
+        {
+          id: 'batch-code-item',
+          component: 'Form.Item',
+          props: { name: 'batchCode', label: '批次号' },
+          children: [{ id: 'batch-code-input', component: 'Input' }],
+        },
+        {
+          id: 'search-button',
+          component: 'Button',
+          props: {
+            icon: { component: 'Icon', props: { name: 'SearchOutlined' } },
+          },
+          children: '查询',
+        },
+      ],
+      events: {
+        onFinish: [
+          {
+            type: 'callMethod',
+            methodName: 'query',
+            args: [{ __type__: 'variable', value: 'event' }],
+          },
+        ],
+      },
+    },
+    {
+      id: 'batch-table',
+      component: 'Table',
+      props: {
+        rowKey: 'id',
+        dataSource: '{{ state.rows }}',
+        pagination:
+          '{{ ({ current: state.pagination.pageNo, pageSize: state.pagination.pageSize, total: state.pagination.totalRows }) }}',
+      },
+      columns: [
+        { title: '批次号', dataIndex: 'batchCode', sorter: true },
+        {
+          title: '操作',
+          key: 'actions',
+          width: 160,
+          fixed: 'right',
+          render: {
+            id: 'detail-button',
+            component: 'Button',
+            children: '详情',
+          },
+        },
+      ],
+      events: {
+        onChange: [
+          {
+            type: 'callMethod',
+            methodName: 'query',
+            args: [
+              {
+                __type__: 'expression',
+                value:
+                  '({ pageNo: event[0]?.current, pageSize: event[0]?.pageSize, sortField: event[2]?.field, sortOrder: event[2]?.order })',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  methods: {
+    query: {
+      params: ['filters'],
+      body: [
+        {
+          type: 'callGateway',
+          gatewayFileId: 'api-list',
+          method: 'POST',
+          data: { __type__: 'variable', value: 'filters' },
+        },
+      ],
+    },
+  },
+};
+
+describe('validatePageStaticDocument', () => {
+  it('passes a standard list page with named form fields, table event mapping and gateway call', () => {
+    const result = validatePageStaticDocument(validListPage);
+
+    expect(result.ok).toBe(true);
+    expect(result.issues).toHaveLength(0);
+  });
+
+  it('reports duplicate node ids and missing page body', () => {
+    const result = validatePageStaticDocument({
+      id: 'bad-page',
+      name: '坏页面',
+      body: [],
+      dialogs: [
+        { id: 'dup', component: 'Modal' },
+        { id: 'dup', component: 'Drawer' },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining(['page-body-empty', 'node-id-duplicate']),
+    );
+  });
+
+  it('reports value controls inside Form.Item without props.name', () => {
+    const result = validatePageStaticDocument({
+      ...validListPage,
+      body: [
+        {
+          id: 'form',
+          component: 'Form',
+          children: [
+            {
+              id: 'missing-name',
+              component: 'Form.Item',
+              props: { label: '仓库' },
+              children: [{ id: 'warehouse-input', component: 'Select' }],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.ruleId)).toContain('form-item-name-missing');
+  });
+
+  it('reports unsafe gateway calls and legacy table expressions', () => {
+    const result = validatePageStaticDocument({
+      ...validListPage,
+      body: [
+        {
+          id: 'table',
+          component: 'Table',
+          props: {
+            pagination: '{{ state.pagination }}',
+          },
+          columns: [
+            { title: '名称', dataIndex: 'name', render: '{{ value }}' },
+            { title: '操作', key: 'actions' },
+          ],
+        },
+      ],
+      methods: {
+        query: {
+          body: [
+            {
+              type: 'callGateway',
+              data: { keyword: 'abc' },
+            },
+          ],
+        },
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining([
+        'gateway-file-id-missing',
+        'gateway-data-method-missing',
+        'table-pagination-state-direct',
+        'table-column-render-string',
+        'table-action-column-render-missing',
+      ]),
+    );
+  });
+
+  it('reports deprecated Ant Design props and visible expression text in descriptions', () => {
+    const result = validatePageStaticDocument({
+      ...validListPage,
+      body: [
+        {
+          id: 'drawer',
+          component: 'Drawer',
+          props: { width: 560, destroyOnClose: true },
+        },
+        {
+          id: 'detail',
+          component: 'Descriptions',
+          children: [
+            {
+              id: 'status',
+              component: 'Descriptions.Item',
+              props: { label: '状态' },
+              children: '{{ state.detail.statusText }}',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining([
+        'drawer-width-deprecated',
+        'destroy-on-close-deprecated',
+        'descriptions-item-expression-children',
+      ]),
+    );
+  });
+});

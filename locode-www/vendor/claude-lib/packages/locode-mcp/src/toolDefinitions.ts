@@ -12,6 +12,10 @@ export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
   'mcp__locode_test__read_api_test_context';
 export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
 export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
+export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
+  'mcp__locode_test__read_page_test_context';
+export const LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME = 'mcp__locode_test__validate_page_static';
+export const LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_page_test_cases';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
@@ -211,6 +215,62 @@ export const LOCODE_ARTIFACT_TOOLS = [
     name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
     description:
       'Save AI-generated API test cases into schemaProps.gatewayEditorDocument.tests for a Gateway API draft. By default replaces older source:ai cases and preserves manual/preset cases.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        replaceAiGenerated: { type: 'boolean' },
+        cases: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              caseId: { type: 'string' },
+              name: { type: 'string' },
+              enabled: { type: 'boolean' },
+              tags: { type: 'array', items: { type: 'string' } },
+              content: { type: 'object', additionalProperties: true },
+            },
+            required: ['name', 'content'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['fileId', 'cases'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
+    description:
+      'Read one Locode PageSchema draft for schema-derived page test-case generation, including components, forms, tables, dialogs, gateway calls, and existing embedded tests.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
+    description:
+      'Validate one Locode PageSchema draft statically as a test case source, checking schema shape, component contracts, event placement, forms, tables, dialogs, gateway calls, and AntD compatibility without running backend requests.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
+    description:
+      'Save AI-generated page static and behavior test cases into dataStructure.tests for a PageSchema draft. By default replaces older source:ai cases of the same content kinds and preserves manual/preset cases.',
     inputSchema: {
       type: 'object',
       properties: {

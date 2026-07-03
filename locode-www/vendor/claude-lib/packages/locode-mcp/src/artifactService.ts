@@ -1,4 +1,9 @@
-import { validateGatewayApiStaticDocument, type PageSchema } from '@shenbi/schema';
+import {
+  validateGatewayApiStaticDocument,
+  validatePageStaticDocument,
+  type PageSchema,
+  type SchemaNode,
+} from '@shenbi/schema';
 import {
   LocodeBackendClient,
   resolveLocodeFetch,
@@ -51,6 +56,15 @@ import type {
   LocodeApiTestCasesSaveResult,
   LocodeApiTestContextInput,
   LocodeApiTestContextResult,
+  LocodePageStaticCheckCategory,
+  LocodePageStaticValidationResult,
+  LocodePageTestCaseContent,
+  LocodePageTestCaseDraft,
+  LocodePageTestCaseInput,
+  LocodePageTestCasesSaveInput,
+  LocodePageTestCasesSaveResult,
+  LocodePageTestContextInput,
+  LocodePageTestContextResult,
   LocodeApiStaticCheckCategory,
   LocodeApiStaticValidationResult,
   LocodeCommitResult,
@@ -702,6 +716,139 @@ export class LocodeArtifactService {
     };
   }
 
+  async readPageTestContext(
+    input: LocodePageTestContextInput,
+  ): Promise<LocodePageTestContextResult> {
+    const ref = await this.resolveArtifactRef({
+      ...input,
+      fileType: 'page',
+    });
+    if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
+      throw new Error('Page test context only supports page/mobile drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
+    return {
+      ref,
+      page: describePage(ref, document),
+      components: summarizePageComponents(document),
+      buttons: summarizePageButtons(document),
+      forms: summarizePageForms(document),
+      tables: summarizePageTables(document),
+      dialogs: summarizePageDialogs(document),
+      gatewayCalls: summarizePageGatewayCalls(document),
+      existingTests: normalizeExistingPageTestCases(document.tests, {
+        applicationId: this.applicationId,
+        ref,
+      }),
+    };
+  }
+
+  async validatePageStatic(
+    input: LocodePageTestContextInput,
+  ): Promise<LocodePageStaticValidationResult> {
+    const ref = await this.resolveArtifactRef({
+      ...input,
+      fileType: 'page',
+    });
+    if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
+      throw new Error('Page static validation only supports page/mobile drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
+    const validation = validatePageStaticDocument(document);
+    return {
+      ref,
+      page: describePage(ref, document),
+      ok: validation.ok,
+      checkedCategories: validation.checkedCategories as LocodePageStaticCheckCategory[],
+      issues: validation.issues.map((issue) => ({
+        ruleId: issue.ruleId,
+        category: issue.category as LocodePageStaticCheckCategory,
+        severity: issue.severity,
+        message: issue.message,
+        ...(issue.target ? { target: issue.target } : {}),
+        ...(issue.nodeId ? { nodeId: issue.nodeId } : {}),
+        ...(issue.expected !== undefined ? { expected: issue.expected } : {}),
+        ...(issue.actual !== undefined ? { actual: issue.actual } : {}),
+      })),
+    };
+  }
+
+  async savePageTestCases(
+    input: LocodePageTestCasesSaveInput,
+  ): Promise<LocodePageTestCasesSaveResult> {
+    const fileId = normalizeString(input.fileId);
+    if (!fileId) throw new Error('fileId is required.');
+    if (!Array.isArray(input.cases) || input.cases.length === 0) {
+      throw new Error('cases must contain at least one test case.');
+    }
+
+    const ref = await this.resolveArtifactRef({ fileId, fileType: 'page' });
+    if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
+      throw new Error('Page test cases can only be saved to page/mobile drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const rawDraft = isRecord(draft) ? draft : {};
+    const document = mergeLocodePageDraftToSchema(rawDraft);
+    const existing = normalizeExistingPageTestCases(document.tests, {
+      applicationId: this.applicationId,
+      ref,
+    });
+    const incoming = input.cases.map((testCase, index) =>
+      normalizeIncomingPageTestCase(testCase, index, {
+        applicationId: this.applicationId,
+        ref,
+      }),
+    );
+    const replaceAiGenerated = input.replaceAiGenerated !== false;
+    const incomingKinds = new Set(incoming.map((testCase) => getPageCaseContentKind(testCase)));
+    const retained = replaceAiGenerated
+      ? existing.filter(
+          (testCase) =>
+            testCase.source !== 'ai' || !incomingKinds.has(getPageCaseContentKind(testCase)),
+        )
+      : existing;
+    const replacedCount = existing.length - retained.length;
+    const nextCases = replaceAiGenerated
+      ? [...retained, ...incoming]
+      : upsertPageTestCases(retained, incoming);
+
+    const application = await this.getApplicationInfo();
+    await this.writeArtifact(
+      {
+        input: {
+          fileType: ref.fileType,
+          fileId: ref.fileId,
+          name: ref.name,
+          content: {
+            ...document,
+            tests: nextCases,
+          } as unknown as Record<string, unknown>,
+        },
+        fileId: ref.fileId,
+        name: ref.name,
+        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, ref.fileType),
+        path: ref.path,
+        operation: 'update',
+      },
+      application,
+    );
+
+    const stats = buildPageTestStats(ref, nextCases);
+    await this.writeTestCenterStats(ref, stats);
+
+    return {
+      fileId: ref.fileId,
+      ...(ref.path ? { path: ref.path } : {}),
+      savedCount: incoming.length,
+      replacedCount,
+      total: nextCases.length,
+      stats,
+      cases: nextCases,
+    };
+  }
+
   async listDatabaseResources(): Promise<LocodeDatabaseResourceListResult> {
     return await this.databaseService.listResources();
   }
@@ -849,7 +996,14 @@ export class LocodeArtifactService {
       if (path && artifact.path === path) return true;
       return false;
     });
-    if (matched && (!input.fileType || matched.fileType === input.fileType)) return matched;
+    if (
+      matched &&
+      (!input.fileType ||
+        matched.fileType === input.fileType ||
+        (input.fileType === 'page' && matched.fileType === 'mobile'))
+    ) {
+      return matched;
+    }
     if (!fileId) throw new Error('fileId or path is required to read a Locode artifact.');
     const fileType = input.fileType;
     if (!fileType) throw new Error(`fileType is required when fileId ${fileId} is not in context.`);
@@ -1252,7 +1406,7 @@ export class LocodeArtifactService {
 
   private async writeTestCenterStats(
     ref: LocodeArtifactRef,
-    stats: LocodeApiTestCasesSaveResult['stats'],
+    stats: LocodeApiTestCasesSaveResult['stats'] | LocodePageTestCasesSaveResult['stats'],
   ): Promise<void> {
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
     const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
@@ -1421,6 +1575,9 @@ type ApiHttpMethod = NonNullable<ApiRuntimeTestCaseContent['method']>;
 type ApiRequestRoot = LocodeApiTestContextResult['requestRoot'];
 type ApiTestStep = NonNullable<ApiRuntimeTestCaseContent['steps']>[number];
 type ApiTestAssertions = NonNullable<ApiRuntimeTestCaseContent['assertions']>;
+type PageDescriptor = LocodePageTestContextResult['page'];
+type PageRuntimeTestCaseContent = Extract<LocodePageTestCaseContent, { kind: 'page' }>;
+type PageTestStep = NonNullable<PageRuntimeTestCaseContent['steps']>[number];
 type GatewayNodeRecord = Record<string, unknown>;
 
 const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -1437,6 +1594,256 @@ const API_ASSERTION_OPERATORS = new Set([
   'matches',
   'typeOf',
 ]);
+
+const PAGE_STATIC_CHECK_CATEGORIES: LocodePageStaticCheckCategory[] = [
+  'schema',
+  'components',
+  'events',
+  'forms',
+  'tables',
+  'dialogs',
+  'gateway',
+  'antd',
+];
+
+const PAGE_STEP_TYPES = new Set([
+  'click',
+  'fill',
+  'select',
+  'check',
+  'submitForm',
+  'confirmPopconfirm',
+  'waitFor',
+  'assertVisible',
+  'assertText',
+  'assertRequest',
+  'assertGatewayPayload',
+  'assertState',
+  'assertModalOpen',
+  'assertDrawerOpen',
+  'assertDialogClosed',
+  'assertFormError',
+  'assertTablePage',
+  'assertTableSort',
+]);
+
+function describePage(ref: LocodeArtifactRef, document: PageSchema): PageDescriptor {
+  return {
+    fileId: ref.fileId,
+    name: ref.name,
+    ...(document.surface ? { surface: document.surface } : {}),
+    ...(ref.routeUrl ? { routeUrl: ref.routeUrl } : {}),
+  };
+}
+
+function walkPageNodes(document: PageSchema): SchemaNode[] {
+  const result: SchemaNode[] = [];
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    if (!isSchemaNode(value)) return;
+    result.push(value);
+    walk(value.children);
+    Object.values(value.slots ?? {}).forEach(walk);
+    (value.columns ?? []).forEach((column) => {
+      walk(column.render);
+      walk(column.editRender);
+    });
+  };
+  walk(document.body);
+  walk(document.dialogs);
+  Object.values(document.templates ?? {}).forEach(walk);
+  return result;
+}
+
+function isSchemaNode(value: unknown): value is SchemaNode {
+  return isRecord(value) && typeof value.component === 'string';
+}
+
+function nodeText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined;
+  return undefined;
+}
+
+function summarizePageComponents(document: PageSchema): LocodePageTestContextResult['components'] {
+  return walkPageNodes(document).map((node) => ({
+    ...(node.id ? { id: node.id } : {}),
+    component: node.component,
+    ...(nodeText(node.children) ? { label: nodeText(node.children) } : {}),
+    propsKeys: Object.keys(node.props ?? {}).sort(),
+    eventNames: Object.keys(node.events ?? {}).sort(),
+  }));
+}
+
+function summarizePageButtons(document: PageSchema): LocodePageTestContextResult['buttons'] {
+  const tableColumnNodeIds = collectTableColumnNodeIds(document);
+  return walkPageNodes(document)
+    .filter((node) => node.component === 'Button')
+    .map((node) => ({
+      ...(node.id ? { id: node.id } : {}),
+      ...(nodeText(node.children) ? { label: nodeText(node.children) } : {}),
+      eventNames: Object.keys(node.events ?? {}).sort(),
+      ...(node.id && tableColumnNodeIds.has(node.id) ? { inTableColumn: true } : {}),
+    }));
+}
+
+function collectTableColumnNodeIds(document: PageSchema): Set<string> {
+  const ids = new Set<string>();
+  const collect = (value: unknown) => {
+    if (Array.isArray(value)) {
+      value.forEach(collect);
+      return;
+    }
+    if (!isSchemaNode(value)) return;
+    if (value.id) ids.add(value.id);
+    collect(value.children);
+    Object.values(value.slots ?? {}).forEach(collect);
+  };
+  for (const table of walkPageNodes(document).filter((node) => node.component === 'Table')) {
+    (table.columns ?? []).forEach((column) => {
+      collect(column.render);
+      collect(column.editRender);
+    });
+  }
+  return ids;
+}
+
+function summarizePageForms(document: PageSchema): LocodePageTestContextResult['forms'] {
+  const nodes = walkPageNodes(document);
+  const forms = nodes.filter((node) => node.component === 'Form');
+  return forms.map((form) => ({
+    ...(form.id ? { id: form.id } : {}),
+    fields: collectFormFields(form).map((field) => ({
+      name: field.name,
+      ...(field.component ? { component: field.component } : {}),
+      ...(field.label ? { label: field.label } : {}),
+      ...(field.required !== undefined ? { required: field.required } : {}),
+    })),
+  }));
+}
+
+function collectFormFields(root: SchemaNode): Array<{
+  name: string;
+  component?: string;
+  label?: string;
+  required?: boolean;
+}> {
+  const fields: Array<{ name: string; component?: string; label?: string; required?: boolean }> =
+    [];
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    if (!isSchemaNode(value)) return;
+    if (value.component === 'Form.Item' && typeof value.props?.name === 'string') {
+      const child = Array.isArray(value.children)
+        ? value.children.find(isSchemaNode)
+        : isSchemaNode(value.children)
+          ? value.children
+          : undefined;
+      fields.push({
+        name: value.props.name,
+        ...(child?.component ? { component: child.component } : {}),
+        ...(typeof value.props?.label === 'string' ? { label: value.props.label } : {}),
+        ...(typeof value.props?.required === 'boolean' ? { required: value.props.required } : {}),
+      });
+    }
+    walk(value.children);
+    Object.values(value.slots ?? {}).forEach(walk);
+  };
+  walk(root);
+  return fields;
+}
+
+function summarizePageTables(document: PageSchema): LocodePageTestContextResult['tables'] {
+  return walkPageNodes(document)
+    .filter((node) => node.component === 'Table')
+    .map((table) => ({
+      ...(table.id ? { id: table.id } : {}),
+      ...(typeof table.props?.rowKey === 'string' ? { rowKey: table.props.rowKey } : {}),
+      columns: (table.columns ?? []).map((column) => ({
+        ...(typeof column.title === 'string' ? { title: column.title } : {}),
+        ...(typeof column.dataIndex === 'string' ? { dataIndex: column.dataIndex } : {}),
+        ...(typeof column.sorter === 'boolean' ? { sorter: column.sorter } : {}),
+      })),
+    }));
+}
+
+function summarizePageDialogs(document: PageSchema): LocodePageTestContextResult['dialogs'] {
+  return walkPageNodes(document)
+    .filter((node) => node.component === 'Modal' || node.component === 'Drawer')
+    .map((node) => ({
+      ...(node.id ? { id: node.id } : {}),
+      component: node.component as 'Modal' | 'Drawer',
+    }));
+}
+
+function summarizePageGatewayCalls(
+  document: PageSchema,
+): LocodePageTestContextResult['gatewayCalls'] {
+  const calls: LocodePageTestContextResult['gatewayCalls'] = [];
+  for (const [path, actions] of collectPageActionChains(document)) {
+    walkPageActionChain(actions, path, (action, actionPath) => {
+      if (action.type !== 'callGateway') return;
+      calls.push({
+        path: actionPath,
+        ...(typeof action.gatewayFileId === 'string'
+          ? { gatewayFileId: action.gatewayFileId }
+          : {}),
+        ...(typeof action.method === 'string' ? { method: action.method } : {}),
+        hasData: Object.prototype.hasOwnProperty.call(action, 'data'),
+        hasParams: Object.prototype.hasOwnProperty.call(action, 'params'),
+      });
+    });
+  }
+  return calls;
+}
+
+function collectPageActionChains(document: PageSchema): Array<[string, unknown[]]> {
+  const chains: Array<[string, unknown[]]> = [];
+  const add = (path: string, value: unknown) => {
+    if (Array.isArray(value)) chains.push([path, value]);
+  };
+  if (isRecord(document.methods)) {
+    for (const [name, method] of Object.entries(document.methods)) {
+      if (isRecord(method)) add(`methods.${name}.body`, method.body);
+    }
+  }
+  if (isRecord(document.lifecycle)) {
+    for (const [name, actions] of Object.entries(document.lifecycle))
+      add(`lifecycle.${name}`, actions);
+  }
+  if (Array.isArray(document.watchers)) {
+    document.watchers.forEach((watcher, index) => {
+      if (isRecord(watcher)) add(`watchers[${index}].handler`, watcher.handler);
+    });
+  }
+  for (const node of walkPageNodes(document)) {
+    for (const [eventName, actions] of Object.entries(node.events ?? {})) {
+      add(`node.${node.id ?? node.component}.events.${eventName}`, actions);
+    }
+  }
+  return chains;
+}
+
+function walkPageActionChain(
+  actions: unknown[],
+  path: string,
+  visit: (action: Record<string, unknown>, path: string) => void,
+): void {
+  actions.forEach((action, index) => {
+    if (!isRecord(action)) return;
+    const actionPath = `${path}[${index}]`;
+    visit(action, actionPath);
+    for (const key of ['then', 'else', 'body', 'actions', 'onSuccess', 'onError', 'finally']) {
+      if (Array.isArray(action[key]))
+        walkPageActionChain(action[key] as unknown[], `${actionPath}.${key}`, visit);
+    }
+  });
+}
 
 function describeGatewayApi(
   ref: LocodeArtifactRef,
@@ -1582,6 +1989,186 @@ function collectFieldKeys(value: unknown, keys: Set<string>): void {
     if (!fieldName && !isRecord(child) && !Array.isArray(child)) keys.add(key);
     if (isRecord(child) || Array.isArray(child)) collectFieldKeys(child, keys);
   }
+}
+
+function normalizeExistingPageTestCases(
+  value: unknown,
+  context: {
+    applicationId: string;
+    ref: LocodeArtifactRef;
+  },
+): LocodePageTestCaseDraft[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((record, index) => {
+    const createdAt = firstString(record, ['createdAt']) ?? new Date().toISOString();
+    const updatedAt = firstString(record, ['updatedAt']) ?? createdAt;
+    const source = normalizeTestCaseSource(record.source) as LocodePageTestCaseDraft['source'];
+    const content = normalizeExistingPageContent(record.content ?? record.contentJson);
+    return {
+      caseId:
+        firstString(record, ['caseId']) ?? createPageTestCaseId(context.ref, `case-${index + 1}`),
+      applicationId: firstString(record, ['applicationId']) ?? context.applicationId,
+      targetFileId: firstString(record, ['targetFileId']) ?? context.ref.fileId,
+      targetFileType: context.ref.fileType === 'mobile' ? 'mobile' : 'page',
+      ...((firstString(record, ['targetPath']) ?? context.ref.path)
+        ? { targetPath: firstString(record, ['targetPath']) ?? context.ref.path }
+        : {}),
+      name: firstString(record, ['name']) ?? `用例 ${index + 1}`,
+      enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
+      source,
+      tags: normalizeTagList(record.tags ?? record.tagsJson),
+      content,
+      ...(record.lastRun !== undefined ? { lastRun: parseJsonValue(record.lastRun) } : {}),
+      ...(firstString(record, ['createdBy'])
+        ? { createdBy: firstString(record, ['createdBy']) }
+        : {}),
+      ...(firstString(record, ['updatedBy'])
+        ? { updatedBy: firstString(record, ['updatedBy']) }
+        : {}),
+      createdAt,
+      updatedAt,
+    };
+  });
+}
+
+function normalizeExistingPageContent(value: unknown): LocodePageTestCaseContent {
+  const parsed = parseJsonValue(value);
+  const record = isRecord(parsed) ? parsed : {};
+  if (record.kind === 'page-static') return normalizeStaticPageContent(record);
+  return normalizeRuntimePageContent(record);
+}
+
+function getPageCaseContentKind(
+  testCase: LocodePageTestCaseDraft,
+): LocodePageTestCaseContent['kind'] {
+  return testCase.content.kind === 'page-static' ? 'page-static' : 'page';
+}
+
+function normalizeIncomingPageTestCase(
+  input: LocodePageTestCaseInput,
+  index: number,
+  context: {
+    applicationId: string;
+    ref: LocodeArtifactRef;
+  },
+): LocodePageTestCaseDraft {
+  const name = normalizeString(input.name);
+  if (!name) throw new Error(`页面测试用例 ${index + 1} 缺少 name。`);
+  if (
+    !isRecord(input.content) ||
+    (input.content.kind !== 'page' && input.content.kind !== 'page-static')
+  ) {
+    throw new Error(`页面测试用例 ${name} 的 content.kind 必须是 page 或 page-static。`);
+  }
+  const content =
+    input.content.kind === 'page-static'
+      ? normalizeStaticPageContent(input.content)
+      : normalizeRuntimePageContent(input.content);
+  const timestamp = new Date().toISOString();
+  const tags = uniqueStrings([
+    ...(input.tags ?? []),
+    'ai',
+    'node-derived',
+    ...(content.kind === 'page-static' ? ['static', 'page-schema'] : ['page-behavior']),
+  ]);
+  return {
+    caseId: normalizeString(input.caseId) ?? createPageTestCaseId(context.ref, name, index),
+    applicationId: context.applicationId,
+    targetFileId: context.ref.fileId,
+    targetFileType: context.ref.fileType === 'mobile' ? 'mobile' : 'page',
+    ...(context.ref.path ? { targetPath: context.ref.path } : {}),
+    name,
+    enabled: typeof input.enabled === 'boolean' ? input.enabled : true,
+    source: 'ai',
+    tags,
+    content,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+function normalizeRuntimePageContent(input: unknown): LocodePageTestCaseContent {
+  const record = isRecord(input) ? input : {};
+  const steps = normalizePageSteps(record.steps);
+  const assertions = normalizeAssertions(record.assertions);
+  const schemaSnapshot = isRecord(record.schemaSnapshot) ? record.schemaSnapshot : undefined;
+  return {
+    kind: 'page',
+    ...(isRecord(record.mockParams) ? { mockParams: record.mockParams } : {}),
+    ...(Array.isArray(record.mockApiRoutes)
+      ? { mockApiRoutes: normalizePageMockRoutes(record.mockApiRoutes) }
+      : {}),
+    ...(steps.length ? { steps } : { steps: [] }),
+    ...(assertions.length ? { assertions } : {}),
+    ...(schemaSnapshot ? { schemaSnapshot } : {}),
+  };
+}
+
+function normalizeStaticPageContent(input: unknown): LocodePageTestCaseContent {
+  const record = isRecord(input) ? input : {};
+  const checks = Array.isArray(record.checks)
+    ? record.checks.filter((item): item is LocodePageStaticCheckCategory =>
+        PAGE_STATIC_CHECK_CATEGORIES.includes(item as LocodePageStaticCheckCategory),
+      )
+    : [];
+  return {
+    kind: 'page-static',
+    validatorVersion: 1,
+    checks:
+      checks.length > 0
+        ? (uniqueStrings(checks) as LocodePageStaticCheckCategory[])
+        : PAGE_STATIC_CHECK_CATEGORIES,
+  };
+}
+
+function normalizePageSteps(value: unknown): PageTestStep[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).flatMap((step) => {
+    if (typeof step.type !== 'string' || !PAGE_STEP_TYPES.has(step.type)) return [];
+    return [
+      {
+        ...(firstString(step, ['id']) ? { id: firstString(step, ['id']) } : {}),
+        ...(firstString(step, ['name']) ? { name: firstString(step, ['name']) } : {}),
+        type: step.type as PageTestStep['type'],
+        ...(isRecord(step.locator) ? { locator: normalizePageStepLocator(step.locator) } : {}),
+        ...(Object.prototype.hasOwnProperty.call(step, 'value') ? { value: step.value } : {}),
+        ...(Object.prototype.hasOwnProperty.call(step, 'expected')
+          ? { expected: step.expected }
+          : {}),
+        ...(typeof step.timeoutMs === 'number' ? { timeoutMs: step.timeoutMs } : {}),
+      },
+    ];
+  });
+}
+
+function normalizePageStepLocator(
+  value: Record<string, unknown>,
+): NonNullable<PageTestStep['locator']> {
+  return {
+    ...(typeof value.nodeId === 'string' ? { nodeId: value.nodeId } : {}),
+    ...(typeof value.component === 'string' ? { component: value.component } : {}),
+    ...(typeof value.role === 'string' ? { role: value.role } : {}),
+    ...(typeof value.text === 'string' ? { text: value.text } : {}),
+    ...(typeof value.css === 'string' ? { css: value.css } : {}),
+  };
+}
+
+function normalizePageMockRoutes(
+  value: unknown[],
+): NonNullable<PageRuntimeTestCaseContent['mockApiRoutes']> {
+  return value.filter(isRecord).flatMap((route) => {
+    const path = firstString(route, ['path']);
+    if (!path) return [];
+    return [
+      {
+        ...(firstString(route, ['id']) ? { id: firstString(route, ['id']) } : {}),
+        ...(normalizeHttpMethod(route.method) ? { method: normalizeHttpMethod(route.method) } : {}),
+        path,
+        response: route.response,
+        ...(typeof route.delayMs === 'number' ? { delayMs: route.delayMs } : {}),
+      },
+    ];
+  });
 }
 
 function normalizeExistingApiTestCases(
@@ -1987,9 +2574,49 @@ function upsertApiTestCases(
   return next;
 }
 
+function upsertPageTestCases(
+  existing: LocodePageTestCaseDraft[],
+  incoming: LocodePageTestCaseDraft[],
+): LocodePageTestCaseDraft[] {
+  const next = [...existing];
+  for (const testCase of incoming) {
+    const index = next.findIndex((item) => item.caseId === testCase.caseId);
+    if (index >= 0) next[index] = testCase;
+    else next.push(testCase);
+  }
+  return next;
+}
+
 function buildApiTestStats(cases: LocodeApiTestCaseDraft[]): LocodeApiTestCasesSaveResult['stats'] {
   const stats: LocodeApiTestCasesSaveResult['stats'] = {
     targetFileType: 'api',
+    total: 0,
+    enabled: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    notRun: 0,
+  };
+  for (const testCase of cases) {
+    stats.total += 1;
+    if (testCase.enabled) stats.enabled += 1;
+    const status = isRecord(testCase.lastRun)
+      ? firstString(testCase.lastRun, ['status'])
+      : undefined;
+    if (status === 'passed') stats.passed += 1;
+    else if (status === 'failed') stats.failed += 1;
+    else if (status === 'skipped') stats.skipped += 1;
+    else stats.notRun += 1;
+  }
+  return stats;
+}
+
+function buildPageTestStats(
+  ref: LocodeArtifactRef,
+  cases: LocodePageTestCaseDraft[],
+): LocodePageTestCasesSaveResult['stats'] {
+  const stats: LocodePageTestCasesSaveResult['stats'] = {
+    targetFileType: ref.fileType === 'mobile' ? 'mobile' : 'page',
     total: 0,
     enabled: 0,
     passed: 0,
@@ -2036,6 +2663,15 @@ function parseJsonValue(value: unknown): unknown {
 }
 
 function createApiTestCaseId(ref: LocodeArtifactRef, name: string, index = 0): string {
+  const slug =
+    normalizeString(name)
+      ?.toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `case-${index + 1}`;
+  return `ai-${ref.fileId}-${slug}`;
+}
+
+function createPageTestCaseId(ref: LocodeArtifactRef, name: string, index = 0): string {
   const slug =
     normalizeString(name)
       ?.toLowerCase()
