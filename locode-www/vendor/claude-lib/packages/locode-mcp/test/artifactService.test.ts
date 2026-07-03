@@ -2435,6 +2435,161 @@ test('Locode API test tools save static cases without replacing dynamic AI cases
   assert.equal(staticCase?.tags.includes('gateway-graph'), true);
 });
 
+test('Locode API test tools drop disabled AI cases and clear stale static invalid lastRun', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const staleStaticCase = {
+    caseId: 'stale-static-case',
+    applicationId: 'app1',
+    targetFileId: 'api1',
+    targetFileType: 'api',
+    name: '静态结构检查',
+    enabled: true,
+    source: 'ai',
+    tags: ['ai', 'node-derived', 'static'],
+    content: {
+      kind: 'api-static',
+      validatorVersion: 1,
+      checks: ['graph'],
+    },
+    lastRun: {
+      status: 'failed',
+      duration: 0,
+      logs: [
+        { level: 'error', message: '当前用例不是页面用例', timestamp: '2026-07-03T01:00:00.000Z' },
+      ],
+      requestLogs: [],
+      assertionResults: [],
+      error: 'invalid-case',
+    },
+  };
+  const disabledMissingPkCase = {
+    caseId: 'missing-pk-case',
+    applicationId: 'app1',
+    targetFileId: 'api1',
+    targetFileType: 'api',
+    name: '缺少主键（本地请求校验）',
+    enabled: false,
+    source: 'ai',
+    tags: ['ai', 'node-derived'],
+    content: {
+      kind: 'api',
+      executionMode: 'remoteDebug',
+      method: 'GET',
+      path: '/test/detail',
+      assertions: [{ target: 'status', operator: 'equals', expected: 200 }],
+    },
+  };
+  const apiWithTests = {
+    ...apiDoc,
+    id: 'api1',
+    name: '接口一',
+    meta: { method: 'GET', path: '/test/list' },
+    tests: [staleStaticCase, disabledMissingPkCase],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: { locodeIde: { fileTree: emptyFileTree(), testCenterStats: {} } },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api1',
+          optName: '接口一',
+          routeUrl: '/test/list',
+          taskType: 'G',
+          requestBodyType: 'obj',
+          schemaProps: { gatewayEditorDocument: apiWithTests },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const saved = await service.saveApiTestCases({
+    fileId: 'api1',
+    cases: [
+      {
+        name: '存在主键详情',
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
+          query: { id: 1 },
+          assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+        },
+      },
+      {
+        name: '不存在主键',
+        enabled: false,
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
+          query: { id: 999999 },
+          assertions: [{ target: '$.code', operator: 'notEquals', expected: 0 }],
+        },
+      },
+      {
+        name: '静态结构检查',
+        content: {
+          kind: 'api-static',
+          validatorVersion: 1,
+          checks: ['graph'],
+        },
+      },
+    ],
+  });
+
+  assert.equal(saved.savedCount, 2);
+  assert.equal(
+    saved.cases.some((testCase) => testCase.name.includes('缺少主键')),
+    false,
+  );
+  assert.equal(
+    saved.cases.some((testCase) => testCase.name.includes('不存在主键')),
+    false,
+  );
+  const staticCase = saved.cases.find((testCase) => testCase.name === '静态结构检查');
+  assert.equal(Boolean(staticCase?.lastRun), false);
+  const statsWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  const stats = (
+    statsWrite?.body as {
+      locodeIde?: { testCenterStats?: { statsByTargetId?: Record<string, unknown> } };
+    }
+  ).locodeIde?.testCenterStats?.statsByTargetId?.api1 as { total?: number; enabled?: number };
+  assert.equal(stats.total, 2);
+  assert.equal(stats.enabled, 2);
+});
+
 test('Locode page test tools read context, validate static checks, and save page tests', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const manualCase = {

@@ -70,6 +70,35 @@ function normalizeRunStatus(value: unknown): TestRunResult['status'] | undefined
   return value === 'passed' || value === 'failed' || value === 'skipped' ? value : undefined;
 }
 
+function containsText(value: unknown, text: string): boolean {
+  if (typeof value === 'string') {
+    return value.includes(text);
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => containsText(item, text));
+  }
+  if (!isRecord(value)) {
+    return false;
+  }
+  return Object.values(value).some((item) => containsText(item, text));
+}
+
+function isWrongRunnerInvalidLastRun(
+  content: TestCaseDraft['content'],
+  lastRun: TestRunResult | undefined,
+): boolean {
+  if (!lastRun || lastRun.error !== 'invalid-case') {
+    return false;
+  }
+  if (content.kind === 'api-static') {
+    return containsText(lastRun, '当前用例不是页面用例');
+  }
+  if (content.kind === 'page-static') {
+    return containsText(lastRun, '当前用例不是接口用例');
+  }
+  return false;
+}
+
 function normalizeStatsFileType(value: unknown): TestTargetFileType | undefined {
   return value === 'page' || value === 'mobile' || value === 'api' ? value : undefined;
 }
@@ -224,6 +253,7 @@ export function normalizeTestCaseDraft(
     record.lastRun ?? record.lastRunJson,
     fallback.lastRun,
   );
+  const normalizedLastRun = isWrongRunnerInvalidLastRun(content, lastRun) ? undefined : lastRun;
 
   return {
     caseId:
@@ -253,7 +283,7 @@ export function normalizeTestCaseDraft(
     source: normalizeSource(record.source, fallback.source ?? 'manual'),
     tags: normalizeTags(record.tags ?? record.tagsJson ?? fallback.tags),
     content,
-    lastRun,
+    lastRun: normalizedLastRun,
     createdBy: typeof record.createdBy === 'string' ? record.createdBy : undefined,
     updatedBy: typeof record.updatedBy === 'string' ? record.updatedBy : undefined,
     createdAt,

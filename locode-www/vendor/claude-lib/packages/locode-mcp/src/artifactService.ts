@@ -658,14 +658,20 @@ export class LocodeArtifactService {
       ref,
       api,
     });
-    const incoming = input.cases.map((testCase, index) =>
-      normalizeIncomingApiTestCase(testCase, index, {
-        applicationId: this.applicationId,
-        ref,
-        api,
-        requestRoot: inferApiRequestRoot(api.method, api.requestBodyType),
-      }),
-    );
+    const incoming = input.cases
+      .map((testCase, index) =>
+        normalizeIncomingApiTestCase(testCase, index, {
+          applicationId: this.applicationId,
+          ref,
+          api,
+          requestRoot: inferApiRequestRoot(api.method, api.requestBodyType),
+        }),
+      )
+      .map(sanitizeApiTestCaseLastRun)
+      .filter((testCase) => !isLowValueGeneratedApiTestCase(testCase));
+    if (incoming.length === 0) {
+      throw new Error('cases must contain at least one enabled executable or static test case.');
+    }
     const replaceAiGenerated = input.replaceAiGenerated !== false;
     const incomingKinds = new Set(incoming.map((testCase) => getApiCaseContentKind(testCase)));
     const retained = replaceAiGenerated
@@ -2180,36 +2186,72 @@ function normalizeExistingApiTestCases(
   },
 ): LocodeApiTestCaseDraft[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(isRecord).map((record, index) => {
-    const createdAt = firstString(record, ['createdAt']) ?? new Date().toISOString();
-    const updatedAt = firstString(record, ['updatedAt']) ?? createdAt;
-    const source = normalizeTestCaseSource(record.source);
-    const content = normalizeExistingApiContent(record.content ?? record.contentJson, context.api);
-    return {
-      caseId:
-        firstString(record, ['caseId']) ?? createApiTestCaseId(context.ref, `case-${index + 1}`),
-      applicationId: firstString(record, ['applicationId']) ?? context.applicationId,
-      targetFileId: firstString(record, ['targetFileId']) ?? context.ref.fileId,
-      targetFileType: 'api',
-      ...((firstString(record, ['targetPath']) ?? context.ref.path)
-        ? { targetPath: firstString(record, ['targetPath']) ?? context.ref.path }
-        : {}),
-      name: firstString(record, ['name']) ?? `用例 ${index + 1}`,
-      enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
-      source,
-      tags: normalizeTagList(record.tags ?? record.tagsJson),
-      content,
-      ...(record.lastRun !== undefined ? { lastRun: parseJsonValue(record.lastRun) } : {}),
-      ...(firstString(record, ['createdBy'])
-        ? { createdBy: firstString(record, ['createdBy']) }
-        : {}),
-      ...(firstString(record, ['updatedBy'])
-        ? { updatedBy: firstString(record, ['updatedBy']) }
-        : {}),
-      createdAt,
-      updatedAt,
-    };
-  });
+  return value
+    .filter(isRecord)
+    .map((record, index) => {
+      const createdAt = firstString(record, ['createdAt']) ?? new Date().toISOString();
+      const updatedAt = firstString(record, ['updatedAt']) ?? createdAt;
+      const source = normalizeTestCaseSource(record.source);
+      const content = normalizeExistingApiContent(
+        record.content ?? record.contentJson,
+        context.api,
+      );
+      const draft: LocodeApiTestCaseDraft = {
+        caseId:
+          firstString(record, ['caseId']) ?? createApiTestCaseId(context.ref, `case-${index + 1}`),
+        applicationId: firstString(record, ['applicationId']) ?? context.applicationId,
+        targetFileId: firstString(record, ['targetFileId']) ?? context.ref.fileId,
+        targetFileType: 'api',
+        ...((firstString(record, ['targetPath']) ?? context.ref.path)
+          ? { targetPath: firstString(record, ['targetPath']) ?? context.ref.path }
+          : {}),
+        name: firstString(record, ['name']) ?? `用例 ${index + 1}`,
+        enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
+        source,
+        tags: normalizeTagList(record.tags ?? record.tagsJson),
+        content,
+        ...(record.lastRun !== undefined ? { lastRun: parseJsonValue(record.lastRun) } : {}),
+        ...(firstString(record, ['createdBy'])
+          ? { createdBy: firstString(record, ['createdBy']) }
+          : {}),
+        ...(firstString(record, ['updatedBy'])
+          ? { updatedBy: firstString(record, ['updatedBy']) }
+          : {}),
+        createdAt,
+        updatedAt,
+      };
+      return draft;
+    })
+    .map(sanitizeApiTestCaseLastRun)
+    .filter((testCase) => !isLowValueGeneratedApiTestCase(testCase));
+}
+
+function sanitizeApiTestCaseLastRun(testCase: LocodeApiTestCaseDraft): LocodeApiTestCaseDraft {
+  if (testCase.content.kind !== 'api-static' || !isWrongRunnerInvalidLastRun(testCase.lastRun)) {
+    return testCase;
+  }
+  const sanitized = { ...testCase };
+  delete sanitized.lastRun;
+  return sanitized;
+}
+
+function isLowValueGeneratedApiTestCase(testCase: LocodeApiTestCaseDraft): boolean {
+  if (testCase.source !== 'ai') return false;
+  if (!testCase.enabled) return true;
+  return /缺少主键|不存在主键|删除成功禁用示例/.test(testCase.name);
+}
+
+function isWrongRunnerInvalidLastRun(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (firstString(value, ['error']) !== 'invalid-case') return false;
+  return containsText(value, '当前用例不是页面用例') || containsText(value, '当前用例不是接口用例');
+}
+
+function containsText(value: unknown, text: string): boolean {
+  if (typeof value === 'string') return value.includes(text);
+  if (Array.isArray(value)) return value.some((item) => containsText(item, text));
+  if (!isRecord(value)) return false;
+  return Object.values(value).some((item) => containsText(item, text));
 }
 
 function normalizeExistingApiContent(value: unknown, api: ApiDescriptor): LocodeApiTestCaseContent {
