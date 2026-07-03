@@ -116,4 +116,35 @@ describe('test center store', () => {
       skipped: 1,
     });
   });
+
+  it('reconciles global batch totals with cases loaded from each target', () => {
+    const store = createTestCenterStore();
+
+    store.startGlobalRun({
+      targetIds: ['api-1', 'api-2'],
+      total: 5,
+      targetEnabledCounts: { 'api-1': 3, 'api-2': 2 },
+    });
+
+    store.syncGlobalRunTargetTotal('api-1', 1);
+
+    expect(store.getState().globalRun).toMatchObject({
+      total: 3,
+      targetEnabledCounts: { 'api-1': 1, 'api-2': 2 },
+    });
+
+    store.syncGlobalRunTargetTotal('api-1', 4);
+
+    expect(store.getState().globalRun.total).toBe(3);
+
+    store.completeGlobalRunCase('api-1:case-1', 'passed');
+    store.completeGlobalRunTarget('api-1');
+    store.syncGlobalRunTargetTotal('api-2', 0);
+
+    expect(store.getState().globalRun).toMatchObject({
+      total: 1,
+      completed: 1,
+      targetEnabledCounts: { 'api-1': 1, 'api-2': 0 },
+    });
+  });
 });

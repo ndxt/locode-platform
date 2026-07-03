@@ -162,4 +162,35 @@ describe('TestCenterPanel global run toolbar', () => {
     });
     expect(store.getState().globalRun.status).toBe('running');
   });
+
+  it('shows reconciled completed run totals instead of stale indexed totals', async () => {
+    const targets: TestTargetFile[] = [
+      { id: 'api-1', name: '接口一', fileType: 'api', path: '/接口一.api.json' },
+    ];
+    const { container, store } = await renderPanel(targets, {
+      'api-1': stats({ total: 3, enabled: 3, passed: 1, notRun: 2 }),
+    });
+
+    await act(async () => {
+      store.startGlobalRun({
+        targetIds: ['api-1'],
+        total: 3,
+        targetEnabledCounts: { 'api-1': 3 },
+      });
+      store.syncGlobalRunTargetTotal('api-1', 2);
+      store.completeGlobalRunCase('api-1:case-1', 'passed');
+      store.completeGlobalRunCase('api-1:case-2', 'passed');
+      store.completeGlobalRunTarget('api-1');
+      await Promise.resolve();
+    });
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'completed',
+      total: 2,
+      completed: 2,
+      passed: 2,
+    });
+    expect(container.textContent).toContain('2/2');
+    expect(container.textContent).not.toContain('1/3');
+  });
 });

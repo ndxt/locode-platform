@@ -950,6 +950,16 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const globalRunCompletedCount = state.globalRun.completedCaseIds.length;
 
   React.useEffect(() => {
+    if (!target || caseLoadState !== 'loaded') return;
+    if (globalRunStatus !== 'running' && globalRunStatus !== 'paused') return;
+    if (!store.getState().globalRun.targetIds.includes(target.id)) return;
+    store.syncGlobalRunTargetTotal(
+      target.id,
+      latestCasesRef.current.filter((item) => item.enabled).length,
+    );
+  }, [caseLoadState, cases, globalRunId, globalRunStatus, store, target]);
+
+  React.useEffect(() => {
     if (!target || caseLoadState !== 'loaded') return undefined;
     if (globalRunStatus !== 'running' || globalRunCurrentTargetId !== target.id) {
       return undefined;

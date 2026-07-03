@@ -821,6 +821,47 @@ describe('TestCenterWorkbenchView result panel', () => {
     });
   });
 
+  it('reconciles stale global total estimates when target cases are loaded', async () => {
+    const target: TestTargetFile = {
+      id: 'api-global-stale-total',
+      name: '统计偏旧接口',
+      fileType: 'api',
+      path: '/api/global-stale-total.api.json',
+    };
+    const dynamicCase = createCase(target, { kind: 'api', path: '/api/global-stale-total' });
+    const staticCase: TestCaseDraft = {
+      ...createCase(target, { kind: 'api-static', checks: ['graph'] }),
+      caseId: 'case-static-stale-total',
+      name: '静态结构检查',
+    };
+    executeTestCaseMock.mockResolvedValue(createRunResult('passed'));
+
+    const container = await renderWorkbench({
+      target,
+      testCase: dynamicCase,
+      testCases: [dynamicCase, staticCase],
+    });
+    const store = container.store;
+
+    await act(async () => {
+      store.startGlobalRun({
+        targetIds: [target.id],
+        total: 5,
+        targetEnabledCounts: { [target.id]: 5 },
+      });
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
+
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(2);
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'completed',
+      total: 2,
+      completed: 2,
+      passed: 2,
+    });
+  });
+
   it('pauses a global batch run after the current case finishes and resumes later', async () => {
     const target: TestTargetFile = {
       id: 'api-global-pause',
