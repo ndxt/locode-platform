@@ -923,6 +923,60 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(store.getState().globalRun.status).toBe('completed');
   });
 
+  it('stops a global batch run after the current case finishes without starting the next case', async () => {
+    const target: TestTargetFile = {
+      id: 'api-global-stop',
+      name: '停止接口',
+      fileType: 'api',
+      path: '/api/global-stop.api.json',
+    };
+    const first = createCase(target, { kind: 'api', path: '/api/global-stop' });
+    const second: TestCaseDraft = {
+      ...createCase(target, { kind: 'api', path: '/api/global-stop/second' }),
+      caseId: 'case-stop-second',
+      name: '停止后不执行',
+    };
+    let resolveFirst: ((value: TestRunResult) => void) | undefined;
+    executeTestCaseMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<TestRunResult>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(createRunResult('passed'));
+
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      testCases: [first, second],
+    });
+    const store = container.store;
+
+    await act(async () => {
+      store.startGlobalRun({ targetIds: [target.id], total: 2 });
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects(2);
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      store.stopGlobalRun();
+      resolveFirst?.(createRunResult('passed'));
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
+
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(1);
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'stopped',
+      completed: 1,
+      passed: 1,
+      currentTargetId: undefined,
+      currentCaseId: undefined,
+    });
+  });
+
   it('deletes a test case directly from the case list', async () => {
     const target: TestTargetFile = {
       id: 'api-delete',

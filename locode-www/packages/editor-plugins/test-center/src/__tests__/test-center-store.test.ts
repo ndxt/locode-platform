@@ -117,6 +117,51 @@ describe('test center store', () => {
     });
   });
 
+  it('stops a running global batch after the current case is recorded', () => {
+    const store = createTestCenterStore();
+
+    store.startGlobalRun({ targetIds: ['api-1', 'api-2'], total: 2 });
+    store.setGlobalRunCurrentCase('api-1', 'case-1');
+    store.stopGlobalRun();
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'stopping',
+      currentTargetId: 'api-1',
+      currentCaseId: 'case-1',
+      completed: 0,
+    });
+
+    store.completeGlobalRunCase('api-1:case-1', 'passed');
+    store.finishGlobalRun('stopped');
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'stopped',
+      currentTargetId: undefined,
+      currentCaseId: undefined,
+      currentTargetIndex: -1,
+      completed: 1,
+      passed: 1,
+      total: 2,
+    });
+  });
+
+  it('stops a paused global batch immediately', () => {
+    const store = createTestCenterStore();
+
+    store.startGlobalRun({ targetIds: ['api-1', 'api-2'], total: 2 });
+    store.pauseGlobalRun();
+    store.stopGlobalRun();
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'stopped',
+      currentTargetId: undefined,
+      currentCaseId: undefined,
+      currentTargetIndex: -1,
+      completed: 0,
+      total: 2,
+    });
+  });
+
   it('reconciles global batch totals with cases loaded from each target', () => {
     const store = createTestCenterStore();
 

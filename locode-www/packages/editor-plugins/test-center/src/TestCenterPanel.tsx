@@ -3,6 +3,7 @@ import { FileExplorer } from '@shenbi/editor-plugin-files';
 import type { FSTreeNode, FileType } from '@shenbi/editor-core';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
+import { LoaderCircle, Pause, Play, Square } from 'lucide-react';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
 import { loadTestCaseStatsIndex } from './storage';
 import type { TestCenterStore } from './test-center-store';
@@ -45,16 +46,28 @@ export function resolveTestCenterNodeStats(
   return statsByTarget[node.id] ?? EMPTY_CASE_STATS;
 }
 
-function CaseCountMeta({ stats }: { stats: TestCaseStats }) {
+function CaseCountMeta({
+  stats,
+  isRunning,
+}: {
+  stats: TestCaseStats;
+  isRunning?: boolean | undefined;
+}) {
   return (
     <span
       title={`通过 ${stats.passed}，失败 ${stats.failed}，跳过 ${stats.skipped}，未执行 ${stats.notRun}，启用 ${stats.enabled}，总数 ${stats.total}`}
-      style={{
-        color: 'var(--text-secondary)',
-        fontSize: 11,
-        opacity: 0.72,
-      }}
+      className={`test-center-case-count-meta${isRunning ? ' is-running' : ''}`}
     >
+      {isRunning ? (
+        <>
+          <LoaderCircle
+            size={12}
+            className="test-center-case-count-meta__spinner"
+            aria-hidden="true"
+          />
+          <span className="test-center-case-count-meta__running-text">正在执行</span>
+        </>
+      ) : null}
       {stats.passed}/{stats.total}
     </span>
   );
@@ -82,6 +95,16 @@ function aggregateStats(statsByTarget: Record<string, TestCaseStats>, targetIds:
     },
     { ...EMPTY_CASE_STATS },
   );
+}
+
+function collectRunnableTargetIdsFromSelection(
+  orderedTargetIds: string[],
+  selectedTargetId: string | undefined,
+  statsByTarget: Record<string, TestCaseStats>,
+) {
+  const selectedIndex = selectedTargetId ? orderedTargetIds.indexOf(selectedTargetId) : -1;
+  const candidates = selectedIndex >= 0 ? orderedTargetIds.slice(selectedIndex) : orderedTargetIds;
+  return candidates.filter((targetId) => (statsByTarget[targetId]?.enabled ?? 0) > 0);
 }
 
 export function buildTestCenterOpenViewPayload(
@@ -160,8 +183,8 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   }, [state.targetTree, state.targets]);
 
   const runnableTargetIds = React.useMemo(
-    () => orderedTargetIds.filter((targetId) => (stats[targetId]?.enabled ?? 0) > 0),
-    [orderedTargetIds, stats],
+    () => collectRunnableTargetIdsFromSelection(orderedTargetIds, state.selectedTargetId, stats),
+    [orderedTargetIds, state.selectedTargetId, stats],
   );
 
   const runnableTargetEnabledCounts = React.useMemo(
@@ -196,26 +219,34 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
       : undefined;
 
   const startGlobalRun = React.useCallback(() => {
-    if (runnableTargetIds.length === 0 || globalStats.enabled === 0) return;
+    const runTotal = runnableTargetIds.reduce(
+      (sum, targetId) => sum + (stats[targetId]?.enabled ?? 0),
+      0,
+    );
+    if (runnableTargetIds.length === 0 || runTotal === 0) return;
     openedGlobalTargetRef.current = undefined;
     store.startGlobalRun({
       targetIds: runnableTargetIds,
-      total: globalStats.enabled,
+      total: runTotal,
       targetEnabledCounts: runnableTargetEnabledCounts,
     });
-  }, [globalStats.enabled, runnableTargetEnabledCounts, runnableTargetIds, store]);
+  }, [runnableTargetEnabledCounts, runnableTargetIds, stats, store]);
 
-  const toggleGlobalRun = React.useCallback(() => {
-    if (globalRun.status === 'running') {
-      store.pauseGlobalRun();
-      return;
-    }
+  const handlePrimaryGlobalRun = React.useCallback(() => {
     if (globalRun.status === 'paused') {
       store.resumeGlobalRun();
       return;
     }
     startGlobalRun();
   }, [globalRun.status, startGlobalRun, store]);
+
+  const pauseGlobalRun = React.useCallback(() => {
+    store.pauseGlobalRun();
+  }, [store]);
+
+  const stopGlobalRun = React.useCallback(() => {
+    store.stopGlobalRun();
+  }, [store]);
 
   React.useEffect(() => {
     if (globalRun.status !== 'running' || !globalRun.currentTargetId) return;
@@ -225,8 +256,9 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
     void openWorkbench(globalRun.currentTargetId);
   }, [globalRun.currentTargetId, globalRun.runId, globalRun.status, openWorkbench]);
 
-  const globalRunLabel =
-    globalRun.status === 'running' ? '暂停' : globalRun.status === 'paused' ? '继续' : '全部执行';
+  const isGlobalRunRunning = globalRun.status === 'running' || globalRun.status === 'stopping';
+  const isGlobalRunPaused = globalRun.status === 'paused';
+  const canStartGlobalRun = runnableTargetIds.length > 0 && !state.loadingTargets;
 
   const toolbarExtra = (
     <div className="test-center-global-runbar" title={globalRunTitle}>
@@ -234,7 +266,9 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
         {displayedPassed}/{displayedEnabled}
       </span>
       {globalRun.status === 'running' ||
+      globalRun.status === 'stopping' ||
       globalRun.status === 'paused' ||
+      globalRun.status === 'stopped' ||
       globalRun.status === 'completed' ? (
         <span className="test-center-global-runbar__progress">
           {globalRun.completed}/{globalRun.total}
@@ -242,23 +276,65 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
           {currentCase ? ` · ${currentCase.name}` : ''}
         </span>
       ) : null}
-      <button
-        type="button"
-        className="test-center-global-runbar__button"
-        disabled={globalStats.enabled === 0 || state.loadingTargets}
-        onClick={toggleGlobalRun}
-      >
-        {globalRunLabel}
-      </button>
+      {isGlobalRunRunning ? (
+        <>
+          <button
+            type="button"
+            className="test-center-global-runbar__icon-button"
+            title="暂停"
+            aria-label="暂停总体执行"
+            disabled={globalRun.status === 'stopping'}
+            onClick={pauseGlobalRun}
+          >
+            <Pause size={14} />
+          </button>
+          <button
+            type="button"
+            className="test-center-global-runbar__icon-button is-stop"
+            title="停止"
+            aria-label="停止总体执行"
+            onClick={stopGlobalRun}
+          >
+            <Square size={13} />
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="test-center-global-runbar__icon-button"
+            title={isGlobalRunPaused ? '继续' : '全部执行'}
+            aria-label={isGlobalRunPaused ? '继续总体执行' : '全部执行测试用例'}
+            disabled={!isGlobalRunPaused && !canStartGlobalRun}
+            onClick={handlePrimaryGlobalRun}
+          >
+            <Play size={14} />
+          </button>
+          {isGlobalRunPaused ? (
+            <button
+              type="button"
+              className="test-center-global-runbar__icon-button is-stop"
+              title="停止"
+              aria-label="停止总体执行"
+              onClick={stopGlobalRun}
+            >
+              <Square size={13} />
+            </button>
+          ) : null}
+        </>
+      )}
     </div>
   );
 
   const renderNodeMeta = React.useCallback(
     (node: FSTreeNode) => {
       const targetStats = resolveTestCenterNodeStats(node, stats);
-      return targetStats ? <CaseCountMeta stats={targetStats} /> : null;
+      const isRunning =
+        node.id === globalRun.currentTargetId &&
+        (globalRun.status === 'running' || globalRun.status === 'stopping');
+      return targetStats ? <CaseCountMeta stats={targetStats} isRunning={isRunning} /> : null;
     },
-    [stats],
+    [globalRun.currentTargetId, globalRun.status, stats],
   );
 
   return (

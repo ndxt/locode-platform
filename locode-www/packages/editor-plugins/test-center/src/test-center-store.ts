@@ -9,7 +9,13 @@ import type {
 } from './types';
 
 export type TestCaseLoadState = 'idle' | 'loading' | 'loaded' | 'failed';
-export type TestCenterGlobalRunStatus = 'idle' | 'running' | 'paused' | 'completed';
+export type TestCenterGlobalRunStatus =
+  | 'idle'
+  | 'running'
+  | 'paused'
+  | 'stopping'
+  | 'stopped'
+  | 'completed';
 
 export interface TestCenterGlobalRunState {
   status: TestCenterGlobalRunStatus;
@@ -62,11 +68,12 @@ export interface TestCenterStore {
   }): void;
   pauseGlobalRun(): void;
   resumeGlobalRun(): void;
+  stopGlobalRun(): void;
   setGlobalRunCurrentCase(targetFileId: string, caseId: string | undefined): void;
   syncGlobalRunTargetTotal(targetFileId: string, enabledCount: number): void;
   completeGlobalRunCase(caseId: string, status: TestRunStatus | 'failed'): void;
   completeGlobalRunTarget(targetFileId: string): void;
-  finishGlobalRun(): void;
+  finishGlobalRun(status?: Extract<TestCenterGlobalRunStatus, 'completed' | 'stopped'>): void;
   setLoading(patch: Partial<Pick<TestCenterState, 'loadingTargets'>>): void;
   setError(error: string | undefined): void;
 }
@@ -225,7 +232,8 @@ export function createTestCenterStore(): TestCenterStore {
       const total = Math.max(0, input.total);
       const targetEnabledCounts = targetIds.reduce<Record<string, number>>((acc, targetId) => {
         const count = input.targetEnabledCounts?.[targetId];
-        acc[targetId] = typeof count === 'number' && Number.isFinite(count) && count >= 0 ? count : 0;
+        acc[targetId] =
+          typeof count === 'number' && Number.isFinite(count) && count >= 0 ? count : 0;
         return acc;
       }, {});
       patch({
@@ -247,6 +255,28 @@ export function createTestCenterStore(): TestCenterStore {
     resumeGlobalRun() {
       if (state.globalRun.status !== 'paused') return;
       patch({ globalRun: { ...state.globalRun, status: 'running' } });
+    },
+    stopGlobalRun() {
+      if (state.globalRun.status === 'running' && state.globalRun.currentCaseId) {
+        patch({ globalRun: { ...state.globalRun, status: 'stopping' } });
+        return;
+      }
+      if (
+        state.globalRun.status !== 'running' &&
+        state.globalRun.status !== 'paused' &&
+        state.globalRun.status !== 'stopping'
+      ) {
+        return;
+      }
+      patch({
+        globalRun: {
+          ...state.globalRun,
+          status: 'stopped',
+          currentTargetIndex: -1,
+          currentTargetId: undefined,
+          currentCaseId: undefined,
+        },
+      });
     },
     setGlobalRunCurrentCase(targetFileId, caseId) {
       if (state.globalRun.currentTargetId !== targetFileId) return;
@@ -294,6 +324,18 @@ export function createTestCenterStore(): TestCenterStore {
     },
     completeGlobalRunTarget(targetFileId) {
       if (state.globalRun.currentTargetId !== targetFileId) return;
+      if (state.globalRun.status === 'stopping') {
+        patch({
+          globalRun: {
+            ...state.globalRun,
+            status: 'stopped',
+            currentTargetIndex: -1,
+            currentTargetId: undefined,
+            currentCaseId: undefined,
+          },
+        });
+        return;
+      }
       const nextIndex = state.globalRun.currentTargetIndex + 1;
       const nextTargetId = state.globalRun.targetIds[nextIndex];
       patch({
@@ -306,11 +348,11 @@ export function createTestCenterStore(): TestCenterStore {
         },
       });
     },
-    finishGlobalRun() {
+    finishGlobalRun(status = 'completed') {
       patch({
         globalRun: {
           ...state.globalRun,
-          status: 'completed',
+          status,
           currentTargetIndex: -1,
           currentTargetId: undefined,
           currentCaseId: undefined,
