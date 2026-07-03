@@ -176,6 +176,100 @@ test('server defaults Locode API base to localhost for runtime integration', asy
   }
 });
 
+test('server forwards runtime conversation history to model turns', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      yield { type: 'text_delta', text: 'ok' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  const chunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      {
+        prompt: '<user_question>\n今天\n</user_question>',
+        profile: {
+          id: 'default',
+          applicationId: 'demo-app',
+          name: 'AI 助手',
+          systemInstructionMarkdown: '',
+          knowledgeBaseRefs: [],
+          model: 'test-model',
+          uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
+          toolAllowlist: [],
+          sessionPolicy: { persistByUser: true },
+        },
+        session: {
+          id: 'session-1',
+          profileId: 'default',
+          applicationId: 'demo-app',
+          toolSetId: 'oa-tools',
+          userId: 'u-1',
+          title: 'AI 助手',
+          createdAt: '2026-07-02T00:00:00.000Z',
+          updatedAt: '2026-07-02T00:00:00.000Z',
+          messageCount: 4,
+          attachments: [],
+        },
+        messages: [
+          {
+            id: 'message-1',
+            role: 'user',
+            content: '我今天要请假',
+            createdAt: '2026-07-03T02:00:00.000Z',
+          },
+          {
+            id: 'message-2',
+            role: 'assistant',
+            content: '请补充请假类型、原因和天数。',
+            createdAt: '2026-07-03T02:00:01.000Z',
+          },
+          {
+            id: 'message-3',
+            role: 'user',
+            content: '事假 2天 出去玩',
+            createdAt: '2026-07-03T02:01:00.000Z',
+          },
+          {
+            id: 'message-4',
+            role: 'assistant',
+            content: '还需要确认开始日期和结束日期。',
+            createdAt: '2026-07-03T02:01:01.000Z',
+          },
+          {
+            id: 'message-5',
+            role: 'user',
+            content: '今天',
+            createdAt: '2026-07-03T02:02:00.000Z',
+          },
+        ],
+        sources: [],
+        tools: [],
+        signal: new AbortController().signal,
+      },
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+    ),
+  );
+
+  assert.deepEqual(chunks, ['ok']);
+  assert.deepEqual(
+    requests[0]?.messages.map((message) => ({
+      role: message.role,
+      content: message.content,
+    })),
+    [
+      { role: 'user', content: '我今天要请假' },
+      { role: 'assistant', content: '请补充请假类型、原因和天数。' },
+      { role: 'user', content: '事假 2天 出去玩' },
+      { role: 'assistant', content: '还需要确认开始日期和结束日期。' },
+      { role: 'user', content: '<user_question>\n今天\n</user_question>' },
+    ],
+  );
+});
+
 test('server executes Locode Gateway tools requested by runtime agent model turns', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   const adapter: ModelAdapter = {

@@ -802,13 +802,7 @@ export async function* streamRuntimeAgentModelWithAdapter(
   executeTool?: RuntimeAgentToolExecutor,
 ): AsyncIterable<RuntimeAgentModelStreamChunk> {
   const toolBindings = buildRuntimeToolBindings(input.tools);
-  const messages: RuntimeMessage[] = [
-    {
-      id: 'runtime_agent_user',
-      role: 'user',
-      content: input.prompt,
-    },
-  ];
+  const messages = buildRuntimeModelMessages(input.messages, input.prompt);
 
   for (let turn = 0; turn < MAX_RUNTIME_TOOL_TURNS; turn += 1) {
     let assistantText = '';
@@ -887,6 +881,28 @@ export async function* streamRuntimeAgentModelWithAdapter(
   }
 
   throw new Error(`Runtime agent exceeded max tool turns (${MAX_RUNTIME_TOOL_TURNS}).`);
+}
+
+function buildRuntimeModelMessages(
+  history: RuntimeAgentStreamInput['messages'],
+  prompt: string,
+): RuntimeMessage[] {
+  const historyWithoutCurrentUser =
+    history.at(-1)?.role === 'user' ? history.slice(0, -1) : history;
+  return [
+    ...historyWithoutCurrentUser
+      .filter((message) => message.content.trim())
+      .map((message) => ({
+        id: message.id,
+        role: message.role,
+        content: message.content,
+      })),
+    {
+      id: 'runtime_agent_user',
+      role: 'user',
+      content: prompt,
+    },
+  ];
 }
 
 function toolResultMessage(result: unknown): { message?: string } {
