@@ -14,20 +14,49 @@ const loadTestCaseStatsIndexMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@shenbi/editor-plugin-files', async () => {
   const ReactModule = await import('react');
+  type MockTreeNode = {
+    id: string;
+    type: string;
+    name: string;
+    children?: MockTreeNode[] | undefined;
+  };
+  function renderNodes(
+    nodes: MockTreeNode[],
+    renderNodeMeta?: ((node: MockTreeNode) => React.ReactNode) | undefined,
+  ): React.ReactNode {
+    return ReactModule.createElement(
+      'div',
+      { 'data-testid': 'mock-tree' },
+      nodes.map((node) =>
+        ReactModule.createElement(
+          'div',
+          { key: node.id, 'data-testid': `tree-node-${node.id}` },
+          ReactModule.createElement('span', {}, node.name),
+          renderNodeMeta?.(node),
+          node.children?.length ? renderNodes(node.children, renderNodeMeta) : null,
+        ),
+      ),
+    );
+  }
   return {
     FileExplorer: ({
+      tree,
       toolbarExtra,
       onOpenFile,
       activeFileId,
+      renderNodeMeta,
     }: {
+      tree?: MockTreeNode[] | undefined;
       toolbarExtra?: React.ReactNode;
       onOpenFile: (fileId: string) => void;
       activeFileId?: string | undefined;
+      renderNodeMeta?: ((node: MockTreeNode) => React.ReactNode) | undefined;
     }) =>
       ReactModule.createElement(
         'div',
         {},
         ReactModule.createElement('div', { 'data-testid': 'toolbar-extra' }, toolbarExtra),
+        renderNodes(tree ?? [], renderNodeMeta),
         ReactModule.createElement(
           'button',
           { type: 'button', onClick: () => onOpenFile(activeFileId ?? 'api-1') },
@@ -129,8 +158,10 @@ describe('TestCenterPanel global run toolbar', () => {
     });
 
     expect(container.textContent).toContain('1/2');
-    const button = container.querySelector<HTMLButtonElement>('.test-center-global-runbar__button');
-    expect(button?.textContent).toBe('全部执行');
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="全部执行测试用例"]',
+    );
+    expect(button).toBeTruthy();
 
     await act(async () => {
       button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -147,20 +178,96 @@ describe('TestCenterPanel global run toolbar', () => {
       'workbench.openView',
       expect.objectContaining({ instanceId: 'api-1' }),
     );
-    expect(container.textContent).toContain('暂停');
+    expect(container.querySelector('button[aria-label="暂停总体执行"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="停止总体执行"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="tree-node-api-1"]')?.textContent).toContain(
+      '正在执行',
+    );
 
     await act(async () => {
-      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="暂停总体执行"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
     expect(store.getState().globalRun.status).toBe('paused');
-    expect(container.textContent).toContain('继续');
+    expect(container.querySelector('button[aria-label="继续总体执行"]')).not.toBeNull();
 
     await act(async () => {
-      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="继续总体执行"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
     expect(store.getState().globalRun.status).toBe('running');
+  });
+
+  it('starts global run from the selected target and only continues downward', async () => {
+    const targets: TestTargetFile[] = [
+      { id: 'api-1', name: '接口一', fileType: 'api', path: '/接口一.api.json' },
+      { id: 'api-2', name: '接口二', fileType: 'api', path: '/接口二.api.json' },
+      { id: 'api-3', name: '接口三', fileType: 'api', path: '/接口三.api.json' },
+      { id: 'api-4', name: '接口四', fileType: 'api', path: '/接口四.api.json' },
+    ];
+    const { container, store } = await renderPanel(targets, {
+      'api-1': stats({ total: 2, enabled: 2, notRun: 2 }),
+      'api-2': stats({ total: 1, enabled: 1, notRun: 1 }),
+      'api-3': stats({ total: 1, enabled: 0 }),
+      'api-4': stats({ total: 3, enabled: 3, notRun: 3 }),
+    });
+
+    await act(async () => {
+      store.selectTarget('api-2');
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="全部执行测试用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'running',
+      targetIds: ['api-2', 'api-4'],
+      currentTargetId: 'api-2',
+      total: 4,
+    });
+  });
+
+  it('stops a paused global run from the toolbar', async () => {
+    const targets: TestTargetFile[] = [
+      { id: 'api-1', name: '接口一', fileType: 'api', path: '/接口一.api.json' },
+    ];
+    const { container, store } = await renderPanel(targets, {
+      'api-1': stats({ total: 2, enabled: 2, notRun: 2 }),
+    });
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="全部执行测试用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="暂停总体执行"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="停止总体执行"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'stopped',
+      currentTargetId: undefined,
+      total: 2,
+    });
+    expect(container.querySelector('button[aria-label="全部执行测试用例"]')).not.toBeNull();
   });
 
   it('shows reconciled completed run totals instead of stale indexed totals', async () => {
@@ -190,7 +297,8 @@ describe('TestCenterPanel global run toolbar', () => {
       completed: 2,
       passed: 2,
     });
-    expect(container.textContent).toContain('2/2');
-    expect(container.textContent).not.toContain('1/3');
+    const toolbar = container.querySelector('[data-testid="toolbar-extra"]');
+    expect(toolbar?.textContent).toContain('2/2');
+    expect(toolbar?.textContent).not.toContain('1/3');
   });
 });

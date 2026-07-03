@@ -951,7 +951,13 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   React.useEffect(() => {
     if (!target || caseLoadState !== 'loaded') return;
-    if (globalRunStatus !== 'running' && globalRunStatus !== 'paused') return;
+    if (
+      globalRunStatus !== 'running' &&
+      globalRunStatus !== 'paused' &&
+      globalRunStatus !== 'stopping'
+    ) {
+      return;
+    }
     if (!store.getState().globalRun.targetIds.includes(target.id)) return;
     store.syncGlobalRunTargetTotal(
       target.id,
@@ -991,10 +997,15 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         if (
           afterCase.runId === globalRunId &&
           afterCase.currentTargetId === targetId &&
-          (afterCase.status === 'running' || afterCase.status === 'paused')
+          (afterCase.status === 'running' ||
+            afterCase.status === 'paused' ||
+            afterCase.status === 'stopping')
         ) {
           globalRunCaseRef.current = undefined;
           store.completeGlobalRunCase(`${targetId}:${nextCase.caseId}`, result?.status ?? 'failed');
+          if (afterCase.status === 'stopping') {
+            store.finishGlobalRun('stopped');
+          }
         }
       } finally {
         if (globalRunCaseRef.current === runKey) {
