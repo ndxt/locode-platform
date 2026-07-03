@@ -17,6 +17,9 @@ import { normalizeLocodePageDefinition } from './page-schema-normalize';
 import { extractReactPageSourceFromDraft } from './react-page-draft';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+const AGENT_API_PREFIX = '/api/agent';
+const DEPLOYED_LOCODE_PREFIX = '/locode2';
+const DEPLOYED_AGENT_PREFIX = '/locode2/agents';
 
 interface LocodePageDraft {
   pageId?: string;
@@ -99,10 +102,32 @@ function resolveLocodeRuntimePath(path: string, apiPrefix = resolveLocodeApiPref
   if (/^https?:\/\//.test(path)) {
     return path;
   }
+  const agentRuntimePath = resolveAgentRuntimePath(path);
+  if (agentRuntimePath) {
+    return agentRuntimePath;
+  }
   if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
     return path;
   }
   return `${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function resolveAgentRuntimePath(path: string): string | undefined {
+  if (path !== AGENT_API_PREFIX && !path.startsWith(`${AGENT_API_PREFIX}/`)) {
+    return undefined;
+  }
+  if (isDeployedLocodePath()) {
+    return `${DEPLOYED_AGENT_PREFIX}${path.slice(AGENT_API_PREFIX.length)}`;
+  }
+  return path;
+}
+
+function isDeployedLocodePath(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const pathname = window.location?.pathname ?? '';
+  return pathname === DEPLOYED_LOCODE_PREFIX || pathname.startsWith(`${DEPLOYED_LOCODE_PREFIX}/`);
 }
 
 function resolveFetchUrl(input: RequestInfo | URL): string | URL {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createLocodeAuthorizedFetch,
   createLocodeGatewayDownloader,
   createLocodeGatewayExecutor,
   mergeLocodePageDraftToSchema,
@@ -15,6 +16,23 @@ function createClient(request: unknown): RuntimeClient {
 }
 
 describe('locode runtime page loader', () => {
+  it('keeps agent runtime fetch actions out of the locode backend proxy', async () => {
+    const baseFetch = vi.fn().mockResolvedValue(new Response('{}')) as unknown as typeof fetch;
+    const runtimeFetch = createLocodeAuthorizedFetch(baseFetch);
+
+    await runtimeFetch('/api/agent/runtime/knowledge/bases', {
+      method: 'POST',
+      body: JSON.stringify({ knowledgeBaseId: 'kb-1' }),
+    });
+
+    expect(baseFetch).toHaveBeenCalledWith(
+      '/api/agent/runtime/knowledge/bases',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    );
+  });
+
   it('merges object pageDefinition with dataStructure', () => {
     const schema = mergeLocodePageDraftToSchema({
       pageId: 'page-1',
