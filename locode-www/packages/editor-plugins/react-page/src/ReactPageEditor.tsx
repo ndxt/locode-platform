@@ -38,6 +38,7 @@ function resolveSource(content: CanvasRendererRenderContext['content'], fileName
 
 interface ReactPageModuleTreeNode {
   id: string;
+  name?: string | undefined;
   type: 'file' | 'directory';
   fileType?: string | undefined;
   path: string;
@@ -87,6 +88,10 @@ function basenameReactPageEditorPath(path: string | undefined, fallback: string)
 function reactPageModuleRootName(filePath: string | undefined, fallbackName: string): string {
   const baseName = basenameReactPageEditorPath(filePath, fallbackName).replace(/\.page\.tsx$/i, '');
   return `${baseName}${REACT_PAGE_MODULE_ROOT_SUFFIX}`;
+}
+
+function reactPageModuleRootDirId(pageId: string | undefined): string | undefined {
+  return pageId ? `react-page-module-dir:${pageId}:root` : undefined;
 }
 
 function relativeReactPageModulePath(pageDir: string, modulePath: string): string | undefined {
@@ -146,22 +151,56 @@ function relativeOwnedReactPageModulePath(
   pagePath: string | undefined,
   pageName: string | undefined,
   moduleNode: ReactPageModuleTreeNode,
+  sidecarRootPaths: Set<string>,
 ): string | undefined {
   const moduleKey = reactPageModuleKeyFromFileId(pageId, moduleNode.id);
   if (moduleKey) {
     return moduleKey;
+  }
+  const normalizedModulePath = normalizeReactPageEditorPath(moduleNode.path);
+  for (const rootPath of sidecarRootPaths) {
+    if (normalizedModulePath.startsWith(`${rootPath}/`)) {
+      const relativePath = normalizedModulePath.slice(rootPath.length + 1);
+      return relativePath ? `./${relativePath}` : undefined;
+    }
   }
   const pageDir = dirnameReactPageEditorPath(pagePath);
   const sidecarRootPath = `${pageDir}/${reactPageModuleRootName(
     pagePath,
     `${pageName ?? 'react-page'}.page.tsx`,
   )}`;
-  const normalizedModulePath = normalizeReactPageEditorPath(moduleNode.path);
   if (normalizedModulePath.startsWith(`${sidecarRootPath}/`)) {
     const relativePath = normalizedModulePath.slice(sidecarRootPath.length + 1);
     return relativePath ? `./${relativePath}` : undefined;
   }
   return relativeReactPageModulePath(pageDir, moduleNode.path);
+}
+
+function collectReactPageSidecarRootPaths(
+  pageId: string | undefined,
+  pagePath: string | undefined,
+  pageName: string | undefined,
+  nodes: ReactPageModuleTreeNode[],
+): Set<string> {
+  const rootPaths = new Set<string>();
+  const expectedRootId = reactPageModuleRootDirId(pageId);
+  const expectedRootName = reactPageModuleRootName(
+    pagePath,
+    `${pageName ?? 'react-page'}.page.tsx`,
+  );
+  for (const node of nodes) {
+    if (node.type !== 'directory') {
+      continue;
+    }
+    if (expectedRootId && node.id === expectedRootId) {
+      rootPaths.add(normalizeReactPageEditorPath(node.path));
+      continue;
+    }
+    if (node.name === expectedRootName) {
+      rootPaths.add(normalizeReactPageEditorPath(node.path));
+    }
+  }
+  return rootPaths;
 }
 
 export function resolveReactPageClickTarget(target: EventTarget | null): Element | null {
@@ -554,12 +593,18 @@ export function ReactPageEditor({
   useEffect(() => {
     let cancelled = false;
     const loadModules = async () => {
-      if (!filesystem?.listTree || !filesystem.readFile || !file.path) {
+      if (!filesystem?.listTree || !filesystem.readFile) {
         setProjectModules({});
         return;
       }
       const tree = await filesystem.listTree();
       const files = flattenReactPageModuleTree(tree as ReactPageModuleTreeNode[]);
+      const sidecarRootPaths = collectReactPageSidecarRootPaths(
+        file.id,
+        file.path,
+        file.name,
+        files,
+      );
       const nextModules: Record<string, string> = {};
       for (const node of files) {
         if (node.type !== 'file' || node.fileType !== 'react-page-module') {
@@ -570,6 +615,7 @@ export function ReactPageEditor({
           file.path,
           file.name,
           node,
+          sidecarRootPaths,
         );
         if (!modulePath) {
           continue;

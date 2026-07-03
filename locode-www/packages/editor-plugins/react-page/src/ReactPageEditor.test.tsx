@@ -210,6 +210,61 @@ export default function Page() {
     });
   });
 
+  it('collects sidecar module files when the active file path is unavailable', async () => {
+    const source = `import Demo from './demo';
+
+export default function Page() {
+  return <Demo />;
+}`;
+    const moduleSource = `export default function Demo() {
+  return <strong>路径缺失模块</strong>;
+}`;
+
+    render(
+      <ReactPageEditor
+        file={{
+          id: 'page-1',
+          name: 'Demo',
+          type: 'react-page',
+        }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: {},
+        }}
+        filesystem={{
+          listTree: vi.fn(async () => [
+            {
+              id: 'react-page-module-dir:page-1:root',
+              name: 'Demo.modules',
+              type: 'directory',
+              path: '/React Page 示例/Demo.modules',
+            },
+            {
+              id: 'module-demo-random-id',
+              name: 'demo',
+              type: 'file',
+              fileType: 'react-page-module',
+              path: '/React Page 示例/Demo.modules/demo.tsx',
+            },
+          ]),
+          readFile: vi.fn(async (fileId: string) =>
+            fileId === 'module-demo-random-id' ? moduleSource : source,
+          ),
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('路径缺失模块')).toBeTruthy();
+    });
+  });
+
   it('selects an instrumented JSX element from the canvas and opens the props inspector', async () => {
     const requestInspectorTab = vi.fn();
     const source = createReactPageTemplate('Demo');
