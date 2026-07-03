@@ -74,6 +74,11 @@ interface AssertionDisplayRow {
   status: AssertionDisplayStatus;
 }
 
+interface TestCaseTypeMeta {
+  label: '动态检查' | '静态检查';
+  className: 'is-dynamic' | 'is-static';
+}
+
 interface LayoutResizeState {
   kind: LayoutResizeKind;
   pointerId: number;
@@ -324,6 +329,10 @@ function formatDisplayValue(value: unknown): string {
   }
 }
 
+function isStructuredDisplayValue(value: unknown): boolean {
+  return Boolean(value) && typeof value === 'object';
+}
+
 function formatJson(value: unknown): string {
   if (value === undefined) return '';
   try {
@@ -331,6 +340,14 @@ function formatJson(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+function formatLogTime(timestamp: string | undefined): string {
+  if (!timestamp) return '-';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return timestamp;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 function getLatestRequestLog(result: TestRunResult | undefined) {
@@ -388,6 +405,21 @@ function assertionStatusText(status: AssertionDisplayStatus): string {
   if (status === 'passed') return '通过';
   if (status === 'failed') return '失败';
   return '未执行';
+}
+
+function getCaseTypeMeta(content: TestCaseContent): TestCaseTypeMeta {
+  if (content.kind === 'api-static' || content.kind === 'page-static') {
+    return { label: '静态检查', className: 'is-static' };
+  }
+  return { label: '动态检查', className: 'is-dynamic' };
+}
+
+function renderAssertionValue(value: unknown): React.ReactNode {
+  if (value === undefined) return '-';
+  if (isStructuredDisplayValue(value)) {
+    return <pre className="test-center-inline-json">{formatJson(value)}</pre>;
+  }
+  return formatDisplayValue(value);
 }
 
 function isBodyInputMethod(method: ApiTestCaseContent['method'] | undefined): boolean {
@@ -954,6 +986,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         <div className="test-center-case-list">
           {cases.map((testCase) => {
             const result = state.resultsByCaseId[testCase.caseId] ?? testCase.lastRun;
+            const caseTypeMeta = getCaseTypeMeta(testCase.content);
             return (
               <div
                 key={testCase.caseId}
@@ -964,7 +997,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   className="test-center-case-main"
                   onClick={() => store.setActiveCase(testCase.targetFileId, testCase.caseId)}
                 >
-                  <span className="test-center-case-name">{testCase.name}</span>
+                  <span className="test-center-case-heading">
+                    <span className="test-center-case-name">{testCase.name}</span>
+                    <span className={`test-center-case-type-badge ${caseTypeMeta.className}`}>
+                      {caseTypeMeta.label}
+                    </span>
+                  </span>
                   <span className="test-center-case-meta">
                     {testCase.source}
                     <span className={resultClass(result)}>{statusText(result)}</span>
@@ -1199,7 +1237,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   />
                   <section className="test-center-card test-center-card-wide test-center-assertion-card is-open">
                     <div className="test-center-card-title">
-                      <span>断言明细 / 运行日志</span>
+                      <span>断言明细</span>
                     </div>
                     <div className="test-center-assertion-content">
                       <div className="test-center-assertion-table" aria-label="断言结果列表">
@@ -1208,7 +1246,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                           <span>规则</span>
                           <span>预期</span>
                           <span>实际</span>
-                          <span>状态</span>
+                          <span>断言结果</span>
                         </div>
                         {assertionRows.map((item, index) => (
                           <div
@@ -1224,10 +1262,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                             <span title={item.target ?? item.name}>{item.target ?? item.name}</span>
                             <span>{assertionOperatorText(item.operator)}</span>
                             <span title={formatDisplayValue(item.expected)}>
-                              {formatDisplayValue(item.expected)}
+                              {renderAssertionValue(item.expected)}
                             </span>
                             <span title={formatDisplayValue(item.actual)}>
-                              {item.status === 'pending' ? '-' : formatDisplayValue(item.actual)}
+                              {item.status === 'pending' ? '-' : renderAssertionValue(item.actual)}
                             </span>
                             <strong title={item.message}>
                               {item.status === 'passed' ? (
@@ -1248,17 +1286,32 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                           <div className="test-center-empty">暂无断言明细</div>
                         ) : null}
                       </div>
-                      {activeResult?.logs.length ? (
-                        <div className="test-center-run-logs">
-                          <div className="test-center-muted">运行日志</div>
-                          {activeResult.logs.map((item, index) => (
-                            <div key={`${item.timestamp}-${index}`}>
-                              <span>{item.level}</span>
-                              <span>{item.message}</span>
-                            </div>
-                          ))}
+                      <div className="test-center-run-log-card">
+                        <div className="test-center-run-log-title">运行日志</div>
+                        <div className="test-center-run-log-table" aria-label="运行日志列表">
+                          <div className="test-center-run-log-head">
+                            <span>时间</span>
+                            <span>级别</span>
+                            <span>日志内容</span>
+                          </div>
+                          {activeResult?.logs.length ? (
+                            activeResult.logs.map((item, index) => (
+                              <div
+                                key={`${item.timestamp}-${index}`}
+                                className="test-center-run-log-row"
+                              >
+                                <span>{formatLogTime(item.timestamp)}</span>
+                                <span className={`test-center-log-level is-${item.level}`}>
+                                  {item.level}
+                                </span>
+                                <span>{item.message}</span>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="test-center-empty">暂无运行日志</div>
+                          )}
                         </div>
-                      ) : null}
+                      </div>
                     </div>
                   </section>
                 </>
