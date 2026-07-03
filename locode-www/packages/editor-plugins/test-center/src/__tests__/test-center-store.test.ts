@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestCenterStore } from '../test-center-store';
-import type { TestCaseDraft, TestTargetFile } from '../types';
+import type { TestCaseDraft, TestRunResult, TestTargetFile } from '../types';
 
 function target(id: string, name: string): TestTargetFile {
   return {
@@ -22,6 +22,16 @@ function draft(caseId: string, targetFileId: string): TestCaseDraft {
     source: 'manual',
     tags: [],
     content: targetFileId.startsWith('api') ? { kind: 'api' } : { kind: 'page' },
+  };
+}
+
+function result(status: TestRunResult['status']): TestRunResult {
+  return {
+    status,
+    duration: 1,
+    logs: [],
+    requestLogs: [],
+    assertionResults: [],
   };
 }
 
@@ -59,6 +69,30 @@ describe('test center store', () => {
     expect(store.getState().caseLoadStateByTarget).toMatchObject({
       'api-1': 'loaded',
       'api-2': 'failed',
+    });
+  });
+
+  it('clears in-memory and persisted run results for a target file', () => {
+    const store = createTestCenterStore();
+    const apiCase = { ...draft('api-case-1', 'api-1'), lastRun: result('passed') };
+    const anotherApiCase = { ...draft('api-case-2', 'api-1'), lastRun: result('failed') };
+    const pageCase = { ...draft('page-case-1', 'page-1'), lastRun: result('passed') };
+
+    store.setCases('api-1', [apiCase, anotherApiCase]);
+    store.setCases('page-1', [pageCase]);
+    store.setResult('api-case-1', result('passed'));
+    store.setResult('page-case-1', result('passed'));
+
+    const cleared = store.clearTargetRunResults('api-1');
+
+    expect(cleared.map((item) => item.lastRun)).toEqual([undefined, undefined]);
+    expect(store.getState().casesByTarget['api-1']?.map((item) => item.lastRun)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(store.getState().casesByTarget['page-1']?.[0]?.lastRun?.status).toBe('passed');
+    expect(store.getState().resultsByCaseId).toEqual({
+      'page-case-1': expect.objectContaining({ status: 'passed' }),
     });
   });
 

@@ -562,6 +562,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [busy, setBusy] = React.useState(false);
   const [fileBatchRunning, setFileBatchRunning] = React.useState(false);
   const [fileBatchCaseId, setFileBatchCaseId] = React.useState<string | undefined>();
+  const [globalRunPrepareVersion, setGlobalRunPrepareVersion] = React.useState(0);
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
 
   const previewRef = React.useRef<HTMLDivElement | null>(null);
@@ -570,6 +571,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const ioRowRef = React.useRef<HTMLDivElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
   const globalRunCaseRef = React.useRef<string | undefined>(undefined);
+  const globalRunClearedTargetRef = React.useRef<string | undefined>(undefined);
+  const globalRunPreparingTargetRef = React.useRef<string | undefined>(undefined);
   const latestCasesRef = React.useRef<TestCaseDraft[]>([]);
   const runOneRef = React.useRef<
     ((testCase: TestCaseDraft) => Promise<TestRunResult | undefined>) | undefined
@@ -832,6 +835,13 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     [context, store, target],
   );
 
+  const clearCurrentTargetRunResults = React.useCallback(async () => {
+    if (!target) return [];
+    const clearedCases = store.clearTargetRunResults(target.id);
+    if (clearedCases.length === 0) return [];
+    return persistCases(clearedCases);
+  }, [persistCases, store, target]);
+
   const saveActiveCase = React.useCallback(async () => {
     if (!target || !activeCase) return;
     let content: TestCaseContent;
@@ -930,22 +940,23 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   const runEnabled = React.useCallback(async () => {
     if (fileBatchRunning) return;
-    const enabledCases = latestCasesRef.current.filter((item) => item.enabled);
-    if (enabledCases.length === 0) return;
-
     setFileBatchRunning(true);
     setWorkbenchError(undefined);
     try {
+      const clearedCases = await clearCurrentTargetRunResults();
+      const enabledCases = clearedCases.filter((item) => item.enabled);
       for (const testCase of enabledCases) {
         store.setActiveCase(testCase.targetFileId, testCase.caseId);
         setFileBatchCaseId(testCase.caseId);
         await runOne(testCase);
       }
+    } catch (error) {
+      setWorkbenchError(`执行或清理结果失败：${formatError(error)}`);
     } finally {
       setFileBatchCaseId(undefined);
       setFileBatchRunning(false);
     }
-  }, [fileBatchRunning, runOne, store]);
+  }, [clearCurrentTargetRunResults, fileBatchRunning, runOne, store]);
 
   React.useEffect(() => {
     runOneRef.current = runOne;
@@ -987,6 +998,36 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       return undefined;
     }
     const targetId = target.id;
+    const targetRunKey = `${globalRunId}:${targetId}`;
+    if (globalRunClearedTargetRef.current !== targetRunKey) {
+      if (globalRunPreparingTargetRef.current === targetRunKey) return undefined;
+      globalRunPreparingTargetRef.current = targetRunKey;
+      void (async () => {
+        try {
+          await clearCurrentTargetRunResults();
+          const latest = store.getState().globalRun;
+          if (
+            latest.runId === globalRunId &&
+            latest.currentTargetId === targetId &&
+            latest.status === 'running'
+          ) {
+            globalRunClearedTargetRef.current = targetRunKey;
+            setGlobalRunPrepareVersion((version) => version + 1);
+          }
+        } catch (error) {
+          setWorkbenchError(`清理旧结果失败：${formatError(error)}`);
+          const latest = store.getState().globalRun;
+          if (latest.runId === globalRunId && latest.currentTargetId === targetId) {
+            store.finishGlobalRun('stopped');
+          }
+        } finally {
+          if (globalRunPreparingTargetRef.current === targetRunKey) {
+            globalRunPreparingTargetRef.current = undefined;
+          }
+        }
+      })();
+      return undefined;
+    }
     const enabledCases = latestCasesRef.current.filter((item) => item.enabled);
     const latest = store.getState().globalRun;
     const completed = new Set(latest.completedCaseIds);
@@ -1032,9 +1073,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     return undefined;
   }, [
     caseLoadState,
+    clearCurrentTargetRunResults,
     globalRunCompletedCount,
     globalRunCurrentTargetId,
     globalRunId,
+    globalRunPrepareVersion,
     globalRunStatus,
     store,
     target,

@@ -816,6 +816,70 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(container.store.getState().activeCaseIdByTarget[target.id]).toBe(second.caseId);
   });
 
+  it('clears old target results before current-file batch execution starts', async () => {
+    const target: TestTargetFile = {
+      id: 'api-local-clear',
+      name: '清理旧结果接口',
+      fileType: 'api',
+      path: '/api/local-clear.api.json',
+    };
+    const first = {
+      ...createCase(target, { kind: 'api', path: '/api/local-clear' }),
+      lastRun: createRunResult('passed'),
+    };
+    const disabled: TestCaseDraft = {
+      ...createCase(target, { kind: 'api', path: '/api/local-clear/disabled' }),
+      caseId: 'case-local-clear-disabled',
+      name: '禁用但有旧结果',
+      enabled: false,
+      lastRun: createRunResult('passed'),
+    };
+    let resolveRun: ((value: TestRunResult) => void) | undefined;
+    executeTestCaseMock.mockImplementationOnce(
+      () =>
+        new Promise<TestRunResult>((resolve) => {
+          resolveRun = resolve;
+        }),
+    );
+
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      testCases: [first, disabled],
+      result: createRunResult('passed'),
+    });
+    const runButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="批量执行启用用例"]',
+    );
+
+    await act(async () => {
+      runButton?.click();
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects(2);
+
+    const state = container.store.getState();
+    expect(state.resultsByCaseId[first.caseId]).toBeUndefined();
+    expect(state.casesByTarget[target.id]?.map((item) => item.lastRun)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(container.writeFile).toHaveBeenCalledWith(
+      target.id,
+      expect.objectContaining({
+        tests: expect.arrayContaining([
+          expect.not.objectContaining({ lastRun: expect.anything() }),
+        ]),
+      }),
+    );
+
+    await act(async () => {
+      resolveRun?.(createRunResult('passed'));
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
+  });
+
   it('runs global batch cases in enabled order and skips disabled cases', async () => {
     const target: TestTargetFile = {
       id: 'api-global',
@@ -864,6 +928,49 @@ describe('TestCenterWorkbenchView result panel', () => {
       failed: 1,
       skipped: 0,
     });
+  });
+
+  it('clears old target results before a global batch starts that target', async () => {
+    const target: TestTargetFile = {
+      id: 'api-global-clear',
+      name: '全局清理接口',
+      fileType: 'api',
+      path: '/api/global-clear.api.json',
+    };
+    const first = {
+      ...createCase(target, { kind: 'api', path: '/api/global-clear' }),
+      lastRun: createRunResult('passed'),
+    };
+    let resolveRun: ((value: TestRunResult) => void) | undefined;
+    executeTestCaseMock.mockImplementationOnce(
+      () =>
+        new Promise<TestRunResult>((resolve) => {
+          resolveRun = resolve;
+        }),
+    );
+
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      testCases: [first],
+      result: createRunResult('passed'),
+    });
+    const store = container.store;
+
+    await act(async () => {
+      store.startGlobalRun({ targetIds: [target.id], total: 1 });
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects(2);
+
+    expect(store.getState().resultsByCaseId[first.caseId]).toBeUndefined();
+    expect(store.getState().casesByTarget[target.id]?.[0]?.lastRun).toBeUndefined();
+
+    await act(async () => {
+      resolveRun?.(createRunResult('passed'));
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
   });
 
   it('reconciles stale global total estimates when target cases are loaded', async () => {

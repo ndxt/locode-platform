@@ -61,6 +61,7 @@ export interface TestCenterStore {
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
   setResult(caseId: string, result: TestRunResult): void;
+  clearTargetRunResults(targetFileId: string): TestCaseDraft[];
   startGlobalRun(input: {
     targetIds: string[];
     total: number;
@@ -226,6 +227,25 @@ export function createTestCenterStore(): TestCenterStore {
       patch({
         resultsByCaseId: { ...state.resultsByCaseId, [caseId]: result },
       });
+    },
+    clearTargetRunResults(targetFileId) {
+      const current = state.casesByTarget[targetFileId] ?? [];
+      const clearedCaseIds = new Set(current.map((testCase) => testCase.caseId));
+      const clearedCases = current.map((testCase) => {
+        if (testCase.lastRun === undefined) return testCase;
+        const next = { ...testCase };
+        delete next.lastRun;
+        return next;
+      });
+      const nextResults = { ...state.resultsByCaseId };
+      for (const caseId of clearedCaseIds) {
+        delete nextResults[caseId];
+      }
+      patch({
+        casesByTarget: { ...state.casesByTarget, [targetFileId]: clearedCases },
+        resultsByCaseId: nextResults,
+      });
+      return clearedCases;
     },
     startGlobalRun(input) {
       const targetIds = Array.from(new Set(input.targetIds)).filter(Boolean);

@@ -312,6 +312,45 @@ describe('TestCenterPanel global run toolbar', () => {
     expect(container.querySelector('button[aria-label="全部执行测试用例"]')).not.toBeNull();
   });
 
+  it('starts a new global run after the previous global run completed', async () => {
+    const targets: TestTargetFile[] = [
+      { id: 'api-1', name: '接口一', fileType: 'api', path: '/接口一.api.json' },
+    ];
+    const { container, store } = await renderPanel(targets, {
+      'api-1': stats({ total: 2, enabled: 2, passed: 2 }),
+    });
+
+    await act(async () => {
+      store.startGlobalRun({
+        targetIds: ['api-1'],
+        total: 2,
+        targetEnabledCounts: { 'api-1': 2 },
+      });
+      store.completeGlobalRunCase('api-1:case-1', 'passed');
+      store.completeGlobalRunCase('api-1:case-2', 'passed');
+      store.completeGlobalRunTarget('api-1');
+      await Promise.resolve();
+    });
+    const completedRunId = store.getState().globalRun.runId;
+    const playButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="全部执行测试用例"]',
+    );
+    expect(playButton).toBeTruthy();
+    expect(playButton?.disabled).toBe(false);
+
+    await act(async () => {
+      playButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'running',
+      currentTargetId: 'api-1',
+      total: 2,
+    });
+    expect(store.getState().globalRun.runId).toBe(completedRunId + 1);
+  });
+
   it('shows reconciled completed run totals instead of stale indexed totals', async () => {
     const targets: TestTargetFile[] = [
       { id: 'api-1', name: '接口一', fileType: 'api', path: '/接口一.api.json' },
