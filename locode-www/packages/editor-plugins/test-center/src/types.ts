@@ -1,4 +1,8 @@
-import type { PageSchema } from '@shenbi/schema';
+import type {
+  GatewayApiStaticCheckCategory,
+  PageSchema,
+  PageStaticCheckCategory,
+} from '@shenbi/schema';
 
 export type TestTargetFileType = 'page' | 'mobile' | 'api';
 export type TestCaseSource = 'manual' | 'preset' | 'ai';
@@ -98,18 +102,34 @@ export interface ApiTestCaseContent {
   cleanupSteps?: ApiTestStep[] | undefined;
 }
 
+export interface ApiStaticTestCaseContent {
+  kind: 'api-static';
+  validatorVersion?: 1 | undefined;
+  checks?: GatewayApiStaticCheckCategory[] | undefined;
+}
+
+export interface PageStaticTestCaseContent {
+  kind: 'page-static';
+  validatorVersion?: 1 | undefined;
+  checks?: PageStaticCheckCategory[] | undefined;
+}
+
 export type PageStepType =
   | 'click'
   | 'fill'
   | 'select'
   | 'check'
+  | 'submitForm'
+  | 'confirmPopconfirm'
   | 'waitFor'
   | 'assertVisible'
   | 'assertText'
   | 'assertRequest'
+  | 'assertGatewayPayload'
   | 'assertState'
   | 'assertModalOpen'
   | 'assertDrawerOpen'
+  | 'assertDialogClosed'
   | 'assertFormError'
   | 'assertTablePage'
   | 'assertTableSort';
@@ -149,7 +169,11 @@ export interface PageTestCaseContent {
   schemaSnapshot?: PageSchema | undefined;
 }
 
-export type TestCaseContent = ApiTestCaseContent | PageTestCaseContent;
+export type TestCaseContent =
+  | ApiTestCaseContent
+  | ApiStaticTestCaseContent
+  | PageTestCaseContent
+  | PageStaticTestCaseContent;
 
 export interface TestRunLogEntry {
   level: 'info' | 'warning' | 'error';
@@ -241,6 +265,18 @@ export function isApiTestCaseContent(content: TestCaseContent): content is ApiTe
   return content.kind === 'api';
 }
 
+export function isApiStaticTestCaseContent(
+  content: TestCaseContent,
+): content is ApiStaticTestCaseContent {
+  return content.kind === 'api-static';
+}
+
 export function isPageTestCaseContent(content: TestCaseContent): content is PageTestCaseContent {
   return content.kind === 'page';
+}
+
+export function isPageStaticTestCaseContent(
+  content: TestCaseContent,
+): content is PageStaticTestCaseContent {
+  return content.kind === 'page-static';
 }

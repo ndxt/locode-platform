@@ -75,6 +75,42 @@ describe('embedded test case storage', () => {
     expect(draft.lastRun?.status).toBe('passed');
   });
 
+  it('drops stale invalid static lastRun created by the wrong runner', () => {
+    const draft = normalizeTestCaseDraft(
+      {
+        caseId: 'static-case',
+        targetFileId: 'api-1',
+        targetFileType: 'api',
+        name: '静态结构检查',
+        enabled: true,
+        source: 'ai',
+        tags: ['ai', 'static'],
+        content: {
+          kind: 'api-static',
+          validatorVersion: 1,
+          checks: ['graph'],
+        },
+        lastRun: {
+          status: 'failed',
+          duration: 0,
+          logs: [
+            {
+              level: 'error',
+              message: '当前用例不是页面用例',
+              timestamp: '2026-07-03T01:00:00.000Z',
+            },
+          ],
+          requestLogs: [],
+          assertionResults: [],
+          error: 'invalid-case',
+        },
+      },
+      input,
+    );
+
+    expect(draft.lastRun).toBeUndefined();
+  });
+
   it('creates embedded drafts with stable preset ids and metadata', () => {
     const draft = createEmbeddedTestCaseDraft({
       ...input,

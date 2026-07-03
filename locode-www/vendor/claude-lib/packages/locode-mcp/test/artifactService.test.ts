@@ -20,7 +20,11 @@ import {
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
   LocodeArtifactService,
   LocodeBackendClient,
   executeLocodeArtifactTool,
@@ -104,6 +108,10 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('mcp__locode_menu__commit'), true);
   assert.equal(toolNames.includes('mcp__locode_test__read_api_test_context'), true);
   assert.equal(toolNames.includes('mcp__locode_test__save_api_test_cases'), true);
+  assert.equal(toolNames.includes('mcp__locode_test__validate_api_static'), true);
+  assert.equal(toolNames.includes('mcp__locode_test__read_page_test_context'), true);
+  assert.equal(toolNames.includes('mcp__locode_test__save_page_test_cases'), true);
+  assert.equal(toolNames.includes('mcp__locode_test__validate_page_static'), true);
   assert.equal(toolNames.includes('mcp__locode_file_tree__list'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__validate'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__stage'), true);
@@ -2287,6 +2295,540 @@ test('Locode API test tools save safe mutation lifecycle cases and reject raw wr
       }),
     /生命周期步骤/,
   );
+});
+
+test('Locode API test tools save static cases without replacing dynamic AI cases', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const existingDynamicAiCase = {
+    caseId: 'dynamic-ai-case',
+    applicationId: 'app1',
+    targetFileId: 'api1',
+    targetFileType: 'api',
+    name: '动态 AI 查询',
+    enabled: true,
+    source: 'ai',
+    tags: ['ai', 'node-derived'],
+    content: {
+      kind: 'api',
+      executionMode: 'remoteDebug',
+      method: 'GET',
+      path: '/test/list',
+      assertions: [{ target: 'status', operator: 'equals', expected: 200 }],
+    },
+  };
+  const existingStaticAiCase = {
+    ...existingDynamicAiCase,
+    caseId: 'old-static-case',
+    name: '旧静态检查',
+    tags: ['ai', 'node-derived', 'static'],
+    content: {
+      kind: 'api-static',
+      validatorVersion: 1,
+      checks: ['graph'],
+    },
+  };
+  const apiWithTests = {
+    ...apiDoc,
+    id: 'api1',
+    name: '接口一',
+    tests: [existingDynamicAiCase, existingStaticAiCase],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '模块一' }],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: { locodeIde: { fileTree: emptyFileTree(), testCenterStats: {} } },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/mod1')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/mod1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ optApiId: 'api1', optName: '接口一', routeUrl: '/test/list' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/flow/define/module/mod1/map')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api1',
+          optName: '接口一',
+          routeUrl: '/test/list',
+          taskType: 'G',
+          requestBodyType: 'obj',
+          schemaProps: { gatewayEditorDocument: apiWithTests },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const validation = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+    { fileId: 'api1' },
+  )) as Awaited<ReturnType<LocodeArtifactService['validateApiStatic']>>;
+  assert.equal(validation.ok, true);
+
+  const saved = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+    {
+      fileId: 'api1',
+      cases: [
+        {
+          name: '静态结构检查',
+          content: {
+            kind: 'api-static',
+            validatorVersion: 1,
+            checks: ['graph', 'ports', 'control-flow', 'node-config', 'expressions'],
+          },
+        },
+      ],
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['saveApiTestCases']>>;
+
+  assert.equal(saved.savedCount, 1);
+  assert.equal(saved.replacedCount, 1);
+  assert.equal(saved.total, 2);
+  assert.equal(
+    saved.cases.some((testCase) => testCase.caseId === 'dynamic-ai-case'),
+    true,
+  );
+  assert.equal(
+    saved.cases.some((testCase) => testCase.caseId === 'old-static-case'),
+    false,
+  );
+  const staticCase = saved.cases.find((testCase) => testCase.content.kind === 'api-static');
+  assert.equal(staticCase?.tags.includes('static'), true);
+  assert.equal(staticCase?.tags.includes('gateway-graph'), true);
+});
+
+test('Locode API test tools drop disabled AI cases and clear stale static invalid lastRun', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const staleStaticCase = {
+    caseId: 'stale-static-case',
+    applicationId: 'app1',
+    targetFileId: 'api1',
+    targetFileType: 'api',
+    name: '静态结构检查',
+    enabled: true,
+    source: 'ai',
+    tags: ['ai', 'node-derived', 'static'],
+    content: {
+      kind: 'api-static',
+      validatorVersion: 1,
+      checks: ['graph'],
+    },
+    lastRun: {
+      status: 'failed',
+      duration: 0,
+      logs: [
+        { level: 'error', message: '当前用例不是页面用例', timestamp: '2026-07-03T01:00:00.000Z' },
+      ],
+      requestLogs: [],
+      assertionResults: [],
+      error: 'invalid-case',
+    },
+  };
+  const disabledMissingPkCase = {
+    caseId: 'missing-pk-case',
+    applicationId: 'app1',
+    targetFileId: 'api1',
+    targetFileType: 'api',
+    name: '缺少主键（本地请求校验）',
+    enabled: false,
+    source: 'ai',
+    tags: ['ai', 'node-derived'],
+    content: {
+      kind: 'api',
+      executionMode: 'remoteDebug',
+      method: 'GET',
+      path: '/test/detail',
+      assertions: [{ target: 'status', operator: 'equals', expected: 200 }],
+    },
+  };
+  const apiWithTests = {
+    ...apiDoc,
+    id: 'api1',
+    name: '接口一',
+    meta: { method: 'GET', path: '/test/list' },
+    tests: [staleStaticCase, disabledMissingPkCase],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: { locodeIde: { fileTree: emptyFileTree(), testCenterStats: {} } },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api1',
+          optName: '接口一',
+          routeUrl: '/test/list',
+          taskType: 'G',
+          requestBodyType: 'obj',
+          schemaProps: { gatewayEditorDocument: apiWithTests },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const saved = await service.saveApiTestCases({
+    fileId: 'api1',
+    cases: [
+      {
+        name: '存在主键详情',
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
+          query: { id: 1 },
+          assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+        },
+      },
+      {
+        name: '不存在主键',
+        enabled: false,
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
+          query: { id: 999999 },
+          assertions: [{ target: '$.code', operator: 'notEquals', expected: 0 }],
+        },
+      },
+      {
+        name: '静态结构检查',
+        content: {
+          kind: 'api-static',
+          validatorVersion: 1,
+          checks: ['graph'],
+        },
+      },
+    ],
+  });
+
+  assert.equal(saved.savedCount, 2);
+  assert.equal(
+    saved.cases.some((testCase) => testCase.name.includes('缺少主键')),
+    false,
+  );
+  assert.equal(
+    saved.cases.some((testCase) => testCase.name.includes('不存在主键')),
+    false,
+  );
+  const staticCase = saved.cases.find((testCase) => testCase.name === '静态结构检查');
+  assert.equal(Boolean(staticCase?.lastRun), false);
+  const statsWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  const stats = (
+    statsWrite?.body as {
+      locodeIde?: { testCenterStats?: { statsByTargetId?: Record<string, unknown> } };
+    }
+  ).locodeIde?.testCenterStats?.statsByTargetId?.api1 as { total?: number; enabled?: number };
+  assert.equal(stats.total, 2);
+  assert.equal(stats.enabled, 2);
+});
+
+test('Locode page test tools read context, validate static checks, and save page tests', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const manualCase = {
+    caseId: 'manual-page-case',
+    applicationId: 'app1',
+    targetFileId: 'page1',
+    targetFileType: 'page',
+    name: '手工页面用例',
+    enabled: true,
+    source: 'manual',
+    tags: ['manual'],
+    content: {
+      kind: 'page',
+      steps: [{ type: 'assertVisible', locator: { nodeId: 'root' } }],
+    },
+  };
+  const oldAiCase = {
+    ...manualCase,
+    caseId: 'old-ai-page-case',
+    name: '旧 AI 页面用例',
+    source: 'ai',
+    tags: ['ai', 'node-derived'],
+  };
+  const pageWithTests = {
+    id: 'page1',
+    name: '采购批次列表',
+    body: [
+      {
+        id: 'form',
+        component: 'Form',
+        children: [
+          {
+            id: 'batch-item',
+            component: 'Form.Item',
+            props: { name: 'batchCode', label: '批次号', required: true },
+            children: [{ id: 'batch-input', component: 'Input' }],
+          },
+          {
+            id: 'search-button',
+            component: 'Button',
+            children: '查询',
+            events: { onClick: [{ type: 'callMethod', name: 'query' }] },
+          },
+        ],
+      },
+      {
+        id: 'table',
+        component: 'Table',
+        props: { rowKey: 'id' },
+        columns: [{ title: '批次号', dataIndex: 'batchCode', sorter: true }],
+      },
+    ],
+    methods: {
+      query: {
+        body: [
+          {
+            type: 'callGateway',
+            gatewayFileId: 'api-list',
+            method: 'POST',
+            data: { batchCode: 'BATCH-HYD' },
+          },
+        ],
+      },
+    },
+    tests: [manualCase, oldAiCase],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (parsed.pathname.endsWith('/app/module/list/app1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '模块一' }],
+      });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: { locodeIde: { fileTree: emptyFileTree(), testCenterStats: {} } },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/module/mod1')) {
+      return jsonResponse({
+        code: 0,
+        data: [{ pageId: 'page1', pageName: '采购批次列表' }],
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/module/mod1')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/flow/define/module/mod1/map')) {
+      return jsonResponse({ code: 0, data: [] });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft/page1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          pageId: 'page1',
+          pageName: '采购批次列表',
+          pageDefinition: JSON.stringify({
+            body: pageWithTests.body,
+          }),
+          dataStructure: JSON.stringify({
+            methods: pageWithTests.methods,
+            tests: pageWithTests.tests,
+          }),
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/page/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const context = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
+    { fileId: 'page1' },
+  )) as Awaited<ReturnType<LocodeArtifactService['readPageTestContext']>>;
+  assert.equal(context.page.fileId, 'page1');
+  assert.equal(
+    context.components.some((component) => component.component === 'Table'),
+    true,
+  );
+  assert.equal(
+    context.buttons.some((button) => button.id === 'search-button' && button.label === '查询'),
+    true,
+  );
+  assert.equal(context.forms[0]?.fields[0]?.required, true);
+  assert.equal(
+    context.gatewayCalls.some((call) => call.gatewayFileId === 'api-list'),
+    true,
+  );
+  assert.equal(context.existingTests.length, 2);
+
+  const validation = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
+    { fileId: 'page1' },
+  )) as Awaited<ReturnType<LocodeArtifactService['validatePageStatic']>>;
+  assert.equal(validation.ok, true);
+
+  const saved = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
+    {
+      fileId: 'page1',
+      cases: [
+        {
+          name: '静态结构检查',
+          content: {
+            kind: 'page-static',
+            validatorVersion: 1,
+            checks: ['schema', 'forms', 'gateway'],
+          },
+        },
+        {
+          name: '查询条件提交到列表接口',
+          content: {
+            kind: 'page',
+            steps: [
+              { type: 'fill', locator: { nodeId: 'batch-input' }, value: 'BATCH-HYD' },
+              { type: 'click', locator: { nodeId: 'search-button' } },
+              {
+                type: 'assertGatewayPayload',
+                expected: { gatewayFileId: 'api-list', payload: { batchCode: 'BATCH-HYD' } },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['savePageTestCases']>>;
+
+  assert.equal(saved.savedCount, 2);
+  assert.equal(saved.replacedCount, 1);
+  assert.equal(saved.total, 3);
+  assert.equal(
+    saved.cases.some((testCase) => testCase.caseId === 'manual-page-case'),
+    true,
+  );
+  assert.equal(
+    saved.cases.some((testCase) => testCase.caseId === 'old-ai-page-case'),
+    false,
+  );
+
+  const pageWrite = requests.find(
+    (request) => request.method === 'PUT' && request.pathname.endsWith('/page/info/draft'),
+  );
+  const rawDataStructure = (pageWrite?.body as { dataStructure?: unknown }).dataStructure;
+  const writtenDataStructure = (
+    typeof rawDataStructure === 'string'
+      ? JSON.parse(rawDataStructure)
+      : isRecord(rawDataStructure)
+        ? rawDataStructure
+        : {}
+  ) as { tests?: Array<Record<string, unknown>> };
+  assert.equal(writtenDataStructure.tests?.length, 3);
+  assert.equal(
+    writtenDataStructure.tests?.some((testCase) => testCase.content?.['kind'] === 'page-static'),
+    true,
+  );
+  assert.equal(
+    writtenDataStructure.tests?.some(
+      (testCase) =>
+        testCase.content?.['kind'] === 'page' &&
+        isRecord(testCase.content) &&
+        Object.prototype.hasOwnProperty.call(testCase.content, 'schemaSnapshot'),
+    ),
+    false,
+  );
+
+  const statsWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  const stats = (
+    statsWrite?.body as {
+      locodeIde?: { testCenterStats?: { statsByTargetId?: Record<string, unknown> } };
+    }
+  ).locodeIde?.testCenterStats?.statsByTargetId?.page1 as { total?: number; enabled?: number };
+  assert.equal(stats.total, 3);
+  assert.equal(stats.enabled, 3);
 });
 
 test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', async () => {

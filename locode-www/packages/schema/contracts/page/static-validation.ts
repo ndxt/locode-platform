@@ -1,0 +1,509 @@
+import type { ActionChain, SchemaNode } from '../../types';
+
+export type PageStaticCheckCategory =
+  | 'schema'
+  | 'components'
+  | 'events'
+  | 'forms'
+  | 'tables'
+  | 'dialogs'
+  | 'gateway'
+  | 'antd';
+
+export type PageStaticIssueSeverity = 'error' | 'warning';
+
+export interface PageStaticIssue {
+  ruleId: string;
+  category: PageStaticCheckCategory;
+  severity: PageStaticIssueSeverity;
+  message: string;
+  target?: string | undefined;
+  nodeId?: string | undefined;
+  expected?: unknown | undefined;
+  actual?: unknown | undefined;
+}
+
+export interface PageStaticValidationResult {
+  ok: boolean;
+  checkedCategories: PageStaticCheckCategory[];
+  issues: PageStaticIssue[];
+}
+
+export interface PageStaticValidationOptions {
+  checks?: PageStaticCheckCategory[] | undefined;
+}
+
+export interface PageStaticNodeRef {
+  node: SchemaNode;
+  path: string;
+}
+
+export const pageStaticCheckCategories: PageStaticCheckCategory[] = [
+  'schema',
+  'components',
+  'events',
+  'forms',
+  'tables',
+  'dialogs',
+  'gateway',
+  'antd',
+];
+
+const VALUE_COMPONENTS = new Set([
+  'Input',
+  'Input.TextArea',
+  'InputNumber',
+  'Select',
+  'AutoComplete',
+  'Cascader',
+  'Checkbox',
+  'Checkbox.Group',
+  'ColorPicker',
+  'DatePicker',
+  'DatePicker.RangePicker',
+  'TimePicker',
+  'Radio',
+  'Radio.Group',
+  'Switch',
+  'Slider',
+  'TreeSelect',
+  'FileUpload',
+  'Upload',
+  'Upload.Dragger',
+]);
+
+const GATEWAY_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function asNodeArray(value: unknown): SchemaNode[] {
+  if (Array.isArray(value)) {
+    return value.filter(isSchemaNode);
+  }
+  return isSchemaNode(value) ? [value] : [];
+}
+
+function isSchemaNode(value: unknown): value is SchemaNode {
+  return isRecord(value) && typeof value.component === 'string' && value.component.length > 0;
+}
+
+function addIssue(
+  issues: PageStaticIssue[],
+  issue: Omit<PageStaticIssue, 'severity'> & { severity?: PageStaticIssueSeverity | undefined },
+): void {
+  const { severity, ...rest } = issue;
+  issues.push({ ...rest, severity: severity ?? 'error' });
+}
+
+function selectedChecks(checks?: PageStaticCheckCategory[]): Set<PageStaticCheckCategory> {
+  return new Set(
+    (checks?.length ? checks : pageStaticCheckCategories).filter((item) =>
+      pageStaticCheckCategories.includes(item),
+    ),
+  );
+}
+
+function hasCheck(selected: Set<PageStaticCheckCategory>, check: PageStaticCheckCategory): boolean {
+  return selected.has(check);
+}
+
+export function collectPageStaticNodes(document: unknown): PageStaticNodeRef[] {
+  const nodes: PageStaticNodeRef[] = [];
+  const walk = (value: unknown, path: string) => {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${path}[${index}]`));
+      return;
+    }
+    if (!isSchemaNode(value)) return;
+    const node = value;
+    nodes.push({ node, path });
+    walk(node.children, `${path}.children`);
+    if (isRecord(node.slots)) {
+      for (const [slotName, slotValue] of Object.entries(node.slots)) {
+        walk(slotValue, `${path}.slots.${slotName}`);
+      }
+    }
+    if (Array.isArray(node.columns)) {
+      node.columns.forEach((column, index) => {
+        walk(column.render, `${path}.columns[${index}].render`);
+        walk(column.editRender, `${path}.columns[${index}].editRender`);
+      });
+    }
+    if (isRecord(node.errorBoundary)) {
+      walk(node.errorBoundary.fallback, `${path}.errorBoundary.fallback`);
+    }
+  };
+  if (isRecord(document)) {
+    walk(document.body, 'body');
+    walk(document.dialogs, 'dialogs');
+    if (isRecord(document.templates)) {
+      for (const [name, template] of Object.entries(document.templates)) {
+        walk(template, `templates.${name}`);
+      }
+    }
+  }
+  return nodes;
+}
+
+function validateSchema(
+  issues: PageStaticIssue[],
+  document: Record<string, unknown>,
+  nodes: PageStaticNodeRef[],
+): void {
+  if (typeof document.id !== 'string' || !document.id.trim()) {
+    addIssue(issues, {
+      ruleId: 'page-id-missing',
+      category: 'schema',
+      message: '页面缺少 id',
+      target: 'id',
+    });
+  }
+  if (typeof document.name !== 'string' || !document.name.trim()) {
+    addIssue(issues, {
+      ruleId: 'page-name-missing',
+      category: 'schema',
+      message: '页面缺少 name',
+      target: 'name',
+    });
+  }
+  if (asNodeArray(document.body).length === 0) {
+    addIssue(issues, {
+      ruleId: 'page-body-empty',
+      category: 'schema',
+      message: '页面 body 不能为空',
+      target: 'body',
+    });
+  }
+
+  const idToPath = new Map<string, string>();
+  for (const { node, path } of nodes) {
+    if (!node.id) continue;
+    const previous = idToPath.get(node.id);
+    if (previous) {
+      addIssue(issues, {
+        ruleId: 'node-id-duplicate',
+        category: 'schema',
+        message: `页面节点 id 重复：${node.id}`,
+        target: path,
+        nodeId: node.id,
+        expected: previous,
+        actual: path,
+      });
+    } else {
+      idToPath.set(node.id, path);
+    }
+  }
+}
+
+function validateComponents(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
+  for (const { node, path } of nodes) {
+    if (node.component === 'TextArea') {
+      addIssue(issues, {
+        ruleId: 'component-textarea-standalone',
+        category: 'components',
+        message: '桌面页面应使用 Input.TextArea，不使用 standalone TextArea',
+        target: `${path}.component`,
+        nodeId: node.id,
+        expected: 'Input.TextArea',
+        actual: node.component,
+      });
+    }
+    if (node.component === 'PageEmbed') {
+      addIssue(issues, {
+        ruleId: 'component-page-embed-unsupported',
+        category: 'components',
+        message: '页面嵌入应使用 Model，不使用 PageEmbed',
+        target: `${path}.component`,
+        nodeId: node.id,
+        expected: 'Model',
+        actual: node.component,
+      });
+    }
+  }
+}
+
+function validateEvents(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
+  for (const { node, path } of nodes) {
+    for (const key of Object.keys(node.props ?? {})) {
+      if (/^on[A-Z]/.test(key)) {
+        addIssue(issues, {
+          ruleId: 'event-in-props',
+          category: 'events',
+          message: `事件 ${key} 应写在 events 中，不能写在 props 中`,
+          target: `${path}.props.${key}`,
+          nodeId: node.id,
+        });
+      }
+    }
+  }
+}
+
+function hasValueChild(node: SchemaNode): boolean {
+  return asNodeArray(node.children).some((child) => VALUE_COMPONENTS.has(child.component));
+}
+
+function validateForms(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
+  for (const { node, path } of nodes) {
+    if (node.component === 'Form.Item' && hasValueChild(node) && !node.props?.name) {
+      addIssue(issues, {
+        ruleId: 'form-item-name-missing',
+        category: 'forms',
+        message: '包含输入控件的 Form.Item 必须配置 props.name',
+        target: `${path}.props.name`,
+        nodeId: node.id,
+        expected: '字段名',
+        actual: node.props?.name,
+      });
+    }
+  }
+}
+
+function validateTables(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
+  for (const { node, path } of nodes) {
+    if (node.component !== 'Table') continue;
+    if (
+      typeof node.props?.pagination === 'string' &&
+      node.props.pagination.includes('state.pagination')
+    ) {
+      const pagination = node.props.pagination;
+      if (!pagination.includes('current') || !pagination.includes('pageSize')) {
+        addIssue(issues, {
+          ruleId: 'table-pagination-state-direct',
+          category: 'tables',
+          message:
+            'Table.pagination 不能直接绑定 state.pagination，应显式映射 current/pageSize/total',
+          target: `${path}.props.pagination`,
+          nodeId: node.id,
+          expected: 'current/pageSize/total 显式映射',
+          actual: pagination,
+        });
+      }
+    }
+    (node.columns ?? []).forEach((column, index) => {
+      if (typeof column.render === 'string' || typeof column.editRender === 'string') {
+        addIssue(issues, {
+          ruleId: 'table-column-render-string',
+          category: 'tables',
+          message: 'Table 列 render/editRender 必须是 SchemaNode，不能是字符串表达式',
+          target: `${path}.columns[${index}]`,
+          nodeId: node.id,
+          expected: 'SchemaNode',
+          actual: typeof column.render === 'string' ? column.render : column.editRender,
+        });
+      }
+      const title = String(column.title ?? column.key ?? column.dataIndex ?? '');
+      if (title.includes('操作') && !column.render) {
+        addIssue(issues, {
+          ruleId: 'table-action-column-render-missing',
+          category: 'tables',
+          message: '操作列必须配置 render 节点',
+          target: `${path}.columns[${index}].render`,
+          nodeId: node.id,
+        });
+      }
+    });
+  }
+}
+
+function validateDialogs(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
+  for (const { node, path } of nodes) {
+    if (node.component === 'Drawer' && Object.hasOwn(node.props ?? {}, 'width')) {
+      addIssue(issues, {
+        ruleId: 'drawer-width-deprecated',
+        category: 'dialogs',
+        severity: 'warning',
+        message: 'Drawer 建议使用 size 响应式宽度，不再直接使用 width',
+        target: `${path}.props.width`,
+        nodeId: node.id,
+        actual: node.props?.width,
+      });
+    }
+    if (
+      (node.component === 'Drawer' || node.component === 'Modal') &&
+      Object.hasOwn(node.props ?? {}, 'destroyOnClose')
+    ) {
+      addIssue(issues, {
+        ruleId: 'destroy-on-close-deprecated',
+        category: 'dialogs',
+        severity: 'warning',
+        message: 'AntD 新版本应使用 destroyOnHidden 替代 destroyOnClose',
+        target: `${path}.props.destroyOnClose`,
+        nodeId: node.id,
+        expected: 'destroyOnHidden',
+        actual: node.props?.destroyOnClose,
+      });
+    }
+  }
+}
+
+function collectActionChains(document: Record<string, unknown>): Array<{
+  path: string;
+  actions: ActionChain;
+}> {
+  const chains: Array<{ path: string; actions: ActionChain }> = [];
+  const add = (path: string, value: unknown) => {
+    if (Array.isArray(value)) chains.push({ path, actions: value as ActionChain });
+  };
+  if (isRecord(document.methods)) {
+    for (const [name, method] of Object.entries(document.methods)) {
+      if (isRecord(method)) add(`methods.${name}.body`, method.body);
+    }
+  }
+  if (isRecord(document.lifecycle)) {
+    for (const [name, actions] of Object.entries(document.lifecycle)) {
+      add(`lifecycle.${name}`, actions);
+    }
+  }
+  if (Array.isArray(document.watchers)) {
+    document.watchers.forEach((watcher, index) => {
+      if (isRecord(watcher)) add(`watchers[${index}].handler`, watcher.handler);
+    });
+  }
+  for (const { node, path } of collectPageStaticNodes(document)) {
+    if (!isRecord(node.events)) continue;
+    for (const [eventName, actions] of Object.entries(node.events)) {
+      add(`${path}.events.${eventName}`, actions);
+    }
+  }
+  return chains;
+}
+
+function walkActions(
+  actions: ActionChain,
+  path: string,
+  visit: (action: Record<string, unknown>, path: string) => void,
+): void {
+  actions.forEach((action, index) => {
+    if (!isRecord(action)) return;
+    const actionPath = `${path}[${index}]`;
+    visit(action, actionPath);
+    for (const childKey of ['then', 'else', 'body', 'actions', 'onSuccess', 'onError', 'finally']) {
+      if (Array.isArray(action[childKey])) {
+        walkActions(action[childKey] as ActionChain, `${actionPath}.${childKey}`, visit);
+      }
+    }
+  });
+}
+
+function validateGateway(issues: PageStaticIssue[], document: Record<string, unknown>): void {
+  for (const { path, actions } of collectActionChains(document)) {
+    walkActions(actions, path, (action, actionPath) => {
+      if (action.type !== 'callGateway') return;
+      const gatewayFileId = action.gatewayFileId;
+      if (typeof gatewayFileId !== 'string' || !gatewayFileId.trim()) {
+        addIssue(issues, {
+          ruleId: 'gateway-file-id-missing',
+          category: 'gateway',
+          message: 'callGateway 必须配置 gatewayFileId',
+          target: `${actionPath}.gatewayFileId`,
+          actual: gatewayFileId,
+        });
+      }
+      const hasData = action.data !== undefined;
+      const method = typeof action.method === 'string' ? action.method.toUpperCase() : undefined;
+      if (hasData && !method) {
+        addIssue(issues, {
+          ruleId: 'gateway-data-method-missing',
+          category: 'gateway',
+          message: '带 data 的 callGateway 必须显式配置 POST/PUT/PATCH method',
+          target: `${actionPath}.method`,
+          expected: Array.from(GATEWAY_WRITE_METHODS),
+          actual: action.method,
+        });
+      } else if (hasData && method && !GATEWAY_WRITE_METHODS.has(method)) {
+        addIssue(issues, {
+          ruleId: 'gateway-data-method-invalid',
+          category: 'gateway',
+          message: '带 data 的 callGateway 不应使用 GET/DELETE',
+          target: `${actionPath}.method`,
+          expected: Array.from(GATEWAY_WRITE_METHODS),
+          actual: action.method,
+        });
+      }
+    });
+  }
+}
+
+function validateAntd(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
+  for (const { node, path } of nodes) {
+    if (node.component === 'Button' && typeof node.props?.icon === 'string') {
+      addIssue(issues, {
+        ruleId: 'button-icon-string',
+        category: 'antd',
+        message: 'Button.props.icon 应为 Icon SchemaNode，不能写字符串',
+        target: `${path}.props.icon`,
+        nodeId: node.id,
+        expected: 'Icon SchemaNode',
+        actual: node.props.icon,
+      });
+    }
+    if (node.component === 'Select' && Array.isArray(node.props?.options)) {
+      node.props.options.forEach((option, index) => {
+        if (!isRecord(option)) return;
+        if (isRecord(option.value) && node.props?.labelInValue !== true) {
+          addIssue(issues, {
+            ruleId: 'select-option-value-object',
+            category: 'antd',
+            message: 'Select option value 默认应为原始类型，除非启用 labelInValue',
+            target: `${path}.props.options[${index}].value`,
+            nodeId: node.id,
+          });
+        }
+      });
+    }
+    if (
+      node.component === 'Descriptions.Item' &&
+      typeof node.children === 'string' &&
+      node.children.includes('{{')
+    ) {
+      addIssue(issues, {
+        ruleId: 'descriptions-item-expression-children',
+        category: 'antd',
+        message:
+          'Descriptions.Item 应通过 props.name + Descriptions.dataSource 绑定，不要在 children 中裸写表达式',
+        target: `${path}.children`,
+        nodeId: node.id,
+        expected: 'props.name',
+        actual: node.children,
+      });
+    }
+  }
+}
+
+export function validatePageStaticDocument(
+  document: unknown,
+  options: PageStaticValidationOptions = {},
+): PageStaticValidationResult {
+  const selected = selectedChecks(options.checks);
+  const checkedCategories = Array.from(selected);
+  const issues: PageStaticIssue[] = [];
+
+  if (!isRecord(document)) {
+    addIssue(issues, {
+      ruleId: 'document-invalid',
+      category: 'schema',
+      message: 'PageSchema 必须是对象',
+      target: 'document',
+      actual: document,
+    });
+    return { ok: false, checkedCategories, issues };
+  }
+
+  const nodes = collectPageStaticNodes(document);
+  if (hasCheck(selected, 'schema')) validateSchema(issues, document, nodes);
+  if (hasCheck(selected, 'components')) validateComponents(issues, nodes);
+  if (hasCheck(selected, 'events')) validateEvents(issues, nodes);
+  if (hasCheck(selected, 'forms')) validateForms(issues, nodes);
+  if (hasCheck(selected, 'tables')) validateTables(issues, nodes);
+  if (hasCheck(selected, 'dialogs')) validateDialogs(issues, nodes);
+  if (hasCheck(selected, 'gateway')) validateGateway(issues, document);
+  if (hasCheck(selected, 'antd')) validateAntd(issues, nodes);
+
+  return {
+    ok: !issues.some((issue) => issue.severity === 'error'),
+    checkedCategories,
+    issues,
+  };
+}

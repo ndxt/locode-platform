@@ -8,6 +8,10 @@ import {
 import { MonacoContent } from '@shenbi/monaco-tools';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import {
+  gatewayApiStaticCheckCategories,
+  type GatewayApiStaticCheckCategory,
+} from '../../../schema/contracts/gateway/static-validation';
+import {
   CheckCircle2,
   Copy,
   Maximize2,
@@ -20,8 +24,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { runApiTestCase } from './api-runner';
+import { runApiStaticTestCase } from './api-static-runner';
 import { buildCaseStats } from './file-tree';
 import { runPageTestCase } from './page-runner';
+import { runPageStaticTestCase } from './page-static-runner';
 import {
   loadEmbeddedTestCases,
   saveTestCaseStatsForTarget,
@@ -38,9 +44,14 @@ import type {
   TestRunResult,
   TestTargetFile,
   ApiTestCaseContent,
+  ApiStaticTestCaseContent,
   TestAssertion,
 } from './types';
-import { isApiTestCaseContent } from './types';
+import {
+  isApiStaticTestCaseContent,
+  isApiTestCaseContent,
+  isPageStaticTestCaseContent,
+} from './types';
 
 interface TestCenterWorkbenchViewProps {
   context: PluginContext;
@@ -88,6 +99,13 @@ const IO_PANE_MIN_WIDTH = 280;
 const ASSERTION_HEIGHT_MIN = 160;
 const LAYOUT_FALLBACK_WIDTH = 1200;
 const LAYOUT_FALLBACK_HEIGHT = 760;
+const STATIC_CHECK_LABELS: Record<GatewayApiStaticCheckCategory, string> = {
+  graph: '图结构',
+  ports: '端口连线',
+  'control-flow': '控制流',
+  'node-config': '节点配置',
+  expressions: '表达式引用',
+};
 
 function clampNumber(value: number, min: number, max: number): number {
   if (max < min) return min;
@@ -261,6 +279,9 @@ function executionModeText(testCase: TestCaseDraft | undefined): string {
       ? '执行模式：真实 Debug'
       : '执行模式：Sandbox 本地模拟';
   }
+  if (testCase.content.kind === 'api-static') {
+    return '执行模式：静态结构检查';
+  }
   return '执行模式：页面 DOM 预览';
 }
 
@@ -383,6 +404,23 @@ function buildApiInputJson(content: ApiTestCaseContent): unknown {
   return isBodyInputMethod(content.method) ? (content.body ?? {}) : (content.query ?? {});
 }
 
+function buildStaticInputJson(content: ApiStaticTestCaseContent): unknown {
+  return {
+    validatorVersion: content.validatorVersion ?? 1,
+    checks: content.checks?.length ? content.checks : gatewayApiStaticCheckCategories,
+  };
+}
+
+function buildStaticAssertions(content: ApiStaticTestCaseContent): TestAssertion[] {
+  const checks = content.checks?.length ? content.checks : gatewayApiStaticCheckCategories;
+  return checks.map((check) => ({
+    target: check,
+    name: STATIC_CHECK_LABELS[check],
+    operator: 'equals',
+    expected: '无错误',
+  }));
+}
+
 function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTestCaseContent {
   if (content.steps?.length || content.cleanupSteps?.length) {
     if (!isRecord(input)) {
@@ -407,6 +445,31 @@ function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTest
     ...content,
     query: input,
   };
+}
+
+function applyStaticInputJson(
+  content: ApiStaticTestCaseContent,
+  input: unknown,
+): ApiStaticTestCaseContent {
+  if (!isRecord(input)) {
+    throw new Error('静态检查输入 JSON 必须是对象');
+  }
+  const checks = Array.isArray(input.checks)
+    ? input.checks.filter((item): item is GatewayApiStaticCheckCategory =>
+        gatewayApiStaticCheckCategories.includes(item),
+      )
+    : content.checks;
+  return {
+    ...content,
+    validatorVersion: 1,
+    ...(checks?.length ? { checks } : {}),
+  };
+}
+
+function isApiLikeTestCaseContent(
+  content: TestCaseContent,
+): content is ApiTestCaseContent | ApiStaticTestCaseContent {
+  return isApiTestCaseContent(content) || isApiStaticTestCaseContent(content);
 }
 
 function parseJsonText(text: string, label: string): unknown {
@@ -455,7 +518,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const activeResult = activeCase
     ? (state.resultsByCaseId[activeCase.caseId] ?? activeCase.lastRun)
     : undefined;
-  const activeIsApiCase = activeCase ? isApiTestCaseContent(activeCase.content) : false;
+  const activeIsApiCase = activeCase ? isApiLikeTestCaseContent(activeCase.content) : false;
   const [name, setName] = React.useState('');
   const [enabled, setEnabled] = React.useState(true);
   const [tags, setTags] = React.useState('');
@@ -477,7 +540,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const apiAssertions =
     activeCase && isApiTestCaseContent(activeCase.content)
       ? activeCase.content.assertions
-      : undefined;
+      : activeCase && isApiStaticTestCaseContent(activeCase.content)
+        ? buildStaticAssertions(activeCase.content)
+        : undefined;
   const actualResponse = getActualResponse(activeResult);
   const latestRequestLog = getLatestRequestLog(activeResult);
   const assertionRows = React.useMemo(
@@ -501,14 +566,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         : '';
   const expandedJsonReadOnly = expandedJsonPanel === 'actual';
 
-  const setJsonPanelValue = React.useCallback(
-    (panel: JsonPanelId, value: string) => {
-      if (panel === 'input') {
-        setApiInputJsonText(value);
-      }
-    },
-    [],
-  );
+  const setJsonPanelValue = React.useCallback((panel: JsonPanelId, value: string) => {
+    if (panel === 'input') {
+      setApiInputJsonText(value);
+    }
+  }, []);
 
   const formatJsonPanel = React.useCallback(
     (panel: JsonPanelId, value: string) => {
@@ -707,6 +769,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     setExpandedJsonPanel(undefined);
     if (isApiTestCaseContent(activeCase.content)) {
       setApiInputJsonText(formatJson(buildApiInputJson(activeCase.content)));
+    } else if (isApiStaticTestCaseContent(activeCase.content)) {
+      setApiInputJsonText(formatJson(buildStaticInputJson(activeCase.content)));
     } else {
       setApiInputJsonText('');
     }
@@ -734,6 +798,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       if (isApiTestCaseContent(activeCase.content)) {
         const input = parseJsonText(apiInputJsonText, '输入') as unknown;
         content = applyApiInputJson(activeCase.content, input);
+      } else if (isApiStaticTestCaseContent(activeCase.content)) {
+        const input = parseJsonText(apiInputJsonText, '输入') as unknown;
+        content = applyStaticInputJson(activeCase.content, input);
       } else {
         content = JSON.parse(jsonText) as TestCaseDraft['content'];
       }
@@ -776,18 +843,21 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     target,
   ]);
 
-  const removeCase = React.useCallback(async (caseId: string | undefined) => {
-    if (!target || !caseId) return;
-    setBusy(true);
-    try {
-      await persistCases(cases.filter((item) => item.caseId !== caseId));
-      setWorkbenchError(undefined);
-    } catch (error) {
-      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
-    } finally {
-      setBusy(false);
-    }
-  }, [cases, persistCases, target]);
+  const removeCase = React.useCallback(
+    async (caseId: string | undefined) => {
+      if (!target || !caseId) return;
+      setBusy(true);
+      try {
+        await persistCases(cases.filter((item) => item.caseId !== caseId));
+        setWorkbenchError(undefined);
+      } catch (error) {
+        setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [cases, persistCases, target],
+  );
 
   const runOne = React.useCallback(
     async (testCase: TestCaseDraft) => {
@@ -801,9 +871,17 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 ? { executeFile: storage.filesystem.executeFile }
                 : undefined,
             })
-          : await runPageTestCase(testCase, {
-              root: previewRef.current ?? undefined,
-            });
+          : isApiStaticTestCaseContent(testCase.content)
+            ? await runApiStaticTestCase(testCase, {
+                loadApiDocument: async (fileId) => storage.filesystem?.readFile?.(fileId),
+              })
+            : isPageStaticTestCaseContent(testCase.content)
+              ? await runPageStaticTestCase(testCase, {
+                  loadPageDocument: async (fileId) => storage.filesystem?.readFile?.(fileId),
+                })
+              : await runPageTestCase(testCase, {
+                  root: previewRef.current ?? undefined,
+                });
         store.setResult(testCase.caseId, result);
         const localUpdated = updateCaseLocally(testCase, { lastRun: result });
         const currentCases = store.getState().casesByTarget[target.id] ?? cases;

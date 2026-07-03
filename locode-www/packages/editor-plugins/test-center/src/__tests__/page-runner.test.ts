@@ -73,4 +73,75 @@ describe('page step runner', () => {
     expect(result.status).toBe('passed');
     expect(result.assertionResults).toHaveLength(5);
   });
+
+  it('asserts gateway payloads from intercepted page requests', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = `<button data-shenbi-node-id="search">查询</button>`;
+
+    const result = await runPageTestCase(
+      pageCase({
+        kind: 'page',
+        steps: [
+          {
+            type: 'assertGatewayPayload',
+            expected: {
+              gatewayFileId: 'api-list',
+              method: 'POST',
+              payload: { batchCode: 'BATCH-HYD', pageNo: 1 },
+            },
+          },
+        ],
+      }),
+      {
+        root,
+        requestLogs: [
+          {
+            method: 'POST',
+            path: '/oil/purchase-batch/list',
+            request: {
+              gatewayFileId: 'api-list',
+              data: { batchCode: 'BATCH-HYD', pageNo: 1, pageSize: 10 },
+            },
+            status: 200,
+          },
+        ],
+      },
+    );
+
+    expect(result.status).toBe('passed');
+  });
+
+  it('can submit forms, confirm popconfirm and assert dialogs close', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <form data-shenbi-node-id="form"><button type="submit">保存</button></form>
+      <div class="ant-popconfirm"><button class="ant-btn-primary">确定</button></div>
+      <div class="ant-modal" role="dialog" hidden>弹框</div>
+    `;
+    let submitted = false;
+    let confirmed = false;
+    root.querySelector('form')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submitted = true;
+    });
+    root.querySelector('.ant-popconfirm .ant-btn-primary')?.addEventListener('click', () => {
+      confirmed = true;
+    });
+
+    const result = await runPageTestCase(
+      pageCase({
+        kind: 'page',
+        steps: [
+          { type: 'submitForm', locator: { nodeId: 'form' } },
+          { type: 'confirmPopconfirm' },
+          { type: 'assertDialogClosed' },
+        ],
+      }),
+      { root },
+    );
+
+    expect(result.status).toBe('passed');
+    expect(submitted).toBe(true);
+    expect(confirmed).toBe(true);
+  });
 });
