@@ -22,6 +22,7 @@ import { mcpStatusHub, type McpStatusInput } from './mcpStatusHub.js';
 import {
   buildRuntimeAgentSystemPrompt,
   createRuntimeAgentRouter,
+  type RuntimeAgentGatewayApiSummary,
   type RuntimeAgentGatewayTool,
   type RuntimeAgentKnowledgeDocument,
   type RuntimeAgentKnowledgeFileResolverInput,
@@ -306,6 +307,7 @@ app.route(
   createRuntimeAgentRouter({
     extractAttachmentText,
     resolveKnowledgeFileDocuments: resolveLocodeKnowledgeFileDocuments,
+    listLocodeGatewayApis,
     streamModel: streamRuntimeAgentModel,
     modelOptions: agentRuntimeModelOptions,
     persistedState: loadRuntimeAgentState(),
@@ -370,6 +372,51 @@ export async function resolveLocodeKnowledgeFileDocuments(
   }
 
   return documents;
+}
+
+interface LocodeGatewayApiListOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+}
+
+export async function listLocodeGatewayApis(
+  input: {
+    applicationId?: string | undefined;
+    requestHeaders?: Headers | undefined;
+  },
+  options: LocodeGatewayApiListOptions = {},
+): Promise<RuntimeAgentGatewayApiSummary[]> {
+  const applicationId = input.applicationId?.trim();
+  if (!applicationId) {
+    return [];
+  }
+
+  const fetcher = options.fetcher ?? fetch;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+  headers.set('Accept', 'application/json');
+  const moduleId = `${applicationId}_files`;
+  const response = await fetcher(
+    buildLocodeApiUrl(baseUrl, `/dde/info/draft/module/${encodeURIComponent(moduleId)}`),
+    { headers },
+  );
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      `读取 Gateway API 列表失败 (${moduleId}): HTTP ${response.status}${text ? ` ${text}` : ''}`,
+    );
+  }
+
+  return extractLocodeGatewayApiRows(await readResponseJson(response))
+    .map(normalizeLocodeGatewayApiSummary)
+    .filter((api): api is RuntimeAgentGatewayApiSummary => Boolean(api))
+    .sort((left, right) =>
+      `${left.routeUrl ?? ''}/${left.name}/${left.fileId}`.localeCompare(
+        `${right.routeUrl ?? ''}/${right.name}/${right.fileId}`,
+      ),
+    );
 }
 
 interface LocodeGatewayToolExecutorOptions {
@@ -514,6 +561,59 @@ function unwrapLocodePayload(payload: unknown): Record<string, unknown> {
     if (isRecord(value)) return value;
   }
   return payload;
+}
+
+function extractLocodeGatewayApiRows(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload;
+  if (!isRecord(payload)) return [];
+  for (const key of ['data', 'obj', 'result', 'objList', 'items', 'rows', 'list', 'records']) {
+    const value = payload[key];
+    if (Array.isArray(value)) return value;
+    if (isRecord(value)) {
+      const nested = extractLocodeGatewayApiRows(value);
+      if (nested.length > 0) return nested;
+    }
+  }
+  return [];
+}
+
+function normalizeLocodeGatewayApiSummary(
+  value: unknown,
+): RuntimeAgentGatewayApiSummary | undefined {
+  if (!isRecord(value)) return undefined;
+  const fileId = pickString(value, ['optApiId', 'apiId', 'fileId', 'id']);
+  const name = pickString(value, ['optName', 'apiName', 'name', 'fileName']);
+  if (!fileId || !name) return undefined;
+
+  const routeUrl = pickString(value, ['routeUrl', 'apiUrl', 'url']);
+  const method = normalizeLocodeGatewayMethod(
+    pickString(value, ['method', 'httpMethod', 'requestMethod', 'taskType']),
+  );
+  const path = pickString(value, ['path', 'filePath', 'fullPath']);
+  return {
+    fileId,
+    name,
+    ...(path ? { path } : {}),
+    ...(routeUrl ? { routeUrl } : {}),
+    ...(method ? { method } : {}),
+  };
+}
+
+function normalizeLocodeGatewayMethod(value: string | undefined): string | undefined {
+  const normalized = value?.trim().toUpperCase();
+  if (!normalized) return undefined;
+  const aliases: Record<string, string> = {
+    G: 'GET',
+    GET: 'GET',
+    P: 'POST',
+    POST: 'POST',
+    U: 'PUT',
+    PUT: 'PUT',
+    PATCH: 'PATCH',
+    D: 'DELETE',
+    DELETE: 'DELETE',
+  };
+  return aliases[normalized];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

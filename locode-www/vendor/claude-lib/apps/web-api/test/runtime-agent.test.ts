@@ -330,6 +330,97 @@ test('runtime agent persists tool set admin state', async () => {
   });
 });
 
+test('runtime agent lists and deletes application-owned tool sets', async () => {
+  const persistedStates: unknown[] = [];
+  const app = createRuntimeAgentRouter({
+    toolSets: [
+      {
+        id: 'global-tools',
+        name: '共享工具',
+        tools: [],
+      },
+      {
+        id: 'oa-tools',
+        applicationId: 'demo-app',
+        name: '请假报销工具',
+        tools: [
+          {
+            id: 'leave_apply',
+            label: '提交请假申请',
+            description: '为当前用户提交请假申请。',
+            gatewayFileId: 'api-leave-apply',
+            method: 'POST',
+          },
+        ],
+      },
+      {
+        id: 'other-tools',
+        applicationId: 'other-app',
+        name: '其他应用工具',
+        tools: [],
+      },
+    ],
+    onPersistState: async (state) => {
+      persistedStates.push(JSON.parse(JSON.stringify(state)));
+    },
+    streamModel: async function* () {
+      yield 'ok';
+    },
+  });
+
+  const listResponse = await app.request('/tool-sets?applicationId=demo-app');
+  assert.equal(listResponse.status, 200);
+  assert.deepEqual(await listResponse.json(), {
+    toolSets: [
+      {
+        id: 'global-tools',
+        name: '共享工具',
+        toolCount: 0,
+      },
+      {
+        id: 'oa-tools',
+        applicationId: 'demo-app',
+        name: '请假报销工具',
+        toolCount: 1,
+      },
+    ],
+  });
+
+  const globalDeleteResponse = await app.request('/tool-sets/global-tools?applicationId=demo-app', {
+    method: 'DELETE',
+  });
+  assert.equal(globalDeleteResponse.status, 403);
+  const globalDeletePayload = (await globalDeleteResponse.json()) as { error?: string };
+  assert.match(globalDeletePayload.error ?? '', /application-owned/);
+
+  const deleteResponse = await app.request('/tool-sets/oa-tools?applicationId=demo-app', {
+    method: 'DELETE',
+  });
+  assert.equal(deleteResponse.status, 200);
+  assert.deepEqual(await deleteResponse.json(), { ok: true, id: 'oa-tools' });
+
+  const detailResponse = await app.request('/tool-sets/oa-tools?applicationId=demo-app');
+  assert.equal(detailResponse.status, 404);
+
+  const replay = createRuntimeAgentRouter({
+    persistedState: persistedStates.at(-1),
+    streamModel: async function* () {
+      yield 'ok';
+    },
+  });
+  const replayResponse = await replay.request('/tool-sets?applicationId=demo-app');
+  assert.equal(replayResponse.status, 200);
+  assert.deepEqual(await replayResponse.json(), {
+    toolSets: [
+      {
+        id: 'global-tools',
+        name: '共享工具',
+        toolCount: 0,
+      },
+    ],
+  });
+});
+
 test('runtime agent registers knowledge bases and uses configured documents in sessions', async () => {
   const seen: Array<{
     knowledgeBaseId?: string;

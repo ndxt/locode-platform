@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/node';
 import {
   executeLocodeGatewayTool,
+  listLocodeGatewayApis,
   resolveLocodeKnowledgeFileDocuments,
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
@@ -71,6 +72,70 @@ test('server resolves Locode uploaded file ids into runtime knowledge documents'
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     },
   ]);
+});
+
+test('server lists Locode Gateway APIs from application file module', async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), init });
+    return new Response(
+      JSON.stringify({
+        data: [
+          {
+            optApiId: '70f928d1aa34',
+            optName: '请假申请',
+            routeUrl: '/oa/leave/apply',
+            taskType: 'P',
+          },
+          {
+            optApiId: '1fb2dc9392a3',
+            optName: '待办查询',
+            routeUrl: '/oa/todo/list',
+            taskType: 'G',
+          },
+          {
+            pageId: 'page-1',
+            pageName: '普通页面',
+          },
+        ],
+      }),
+      { headers: { 'content-type': 'application/json' } },
+    );
+  };
+
+  const apis = await listLocodeGatewayApis(
+    {
+      applicationId: 'demo-app',
+      requestHeaders: new Headers({ authorization: 'Bearer t' }),
+    },
+    {
+      fetcher: fetcher as typeof fetch,
+      locodeApiBaseUrl: 'https://locode.example/api',
+    },
+  );
+
+  assert.deepEqual(apis, [
+    {
+      fileId: '70f928d1aa34',
+      name: '请假申请',
+      routeUrl: '/oa/leave/apply',
+      method: 'POST',
+    },
+    {
+      fileId: '1fb2dc9392a3',
+      name: '待办查询',
+      routeUrl: '/oa/todo/list',
+      method: 'GET',
+    },
+  ]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.url, 'https://locode.example/api/dde/info/draft/module/demo-app_files');
+  assert.equal(
+    calls[0]?.init?.headers instanceof Headers
+      ? calls[0].init.headers.get('authorization')
+      : undefined,
+    'Bearer t',
+  );
 });
 
 test('server executes Locode Gateway tools requested by runtime agent model turns', async () => {

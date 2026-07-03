@@ -39,6 +39,14 @@ export interface RuntimeAgentToolSet {
   updatedAt?: string;
 }
 
+export interface RuntimeAgentGatewayApiSummary {
+  fileId: string;
+  name: string;
+  path?: string;
+  routeUrl?: string;
+  method?: string;
+}
+
 export interface RuntimeAgentProfile {
   id: string;
   applicationId?: string;
@@ -140,6 +148,10 @@ export interface RuntimeAgentRouterOptions {
   modelOptions?: ModelOptionsResponse;
   knowledgeBases?: RuntimeAgentKnowledgeBase[];
   toolSets?: RuntimeAgentToolSet[];
+  listLocodeGatewayApis?: (input: {
+    applicationId?: string | undefined;
+    requestHeaders?: Headers | undefined;
+  }) => Promise<RuntimeAgentGatewayApiSummary[]>;
   persistedState?: RuntimeAgentPersistedState;
   onPersistState?: (state: RuntimeAgentPersistedState) => void | Promise<void>;
 }
@@ -186,20 +198,39 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     messages: new Map(),
   };
 
+  router.get('/locode/gateway-apis', async (context) => {
+    const applicationId = context.req.query('applicationId')?.trim();
+    if (!applicationId) {
+      return context.json({ error: 'applicationId is required.' }, 400);
+    }
+    if (!options.listLocodeGatewayApis) {
+      return context.json({ apis: [] });
+    }
+    try {
+      const apis = await options.listLocodeGatewayApis({
+        applicationId,
+        requestHeaders: context.req.raw.headers,
+      });
+      return context.json({ apis });
+    } catch (error) {
+      return context.json({ error: errorToMessage(error) }, 500);
+    }
+  });
+
+  router.get('/tool-sets', (context) => {
+    const applicationId = context.req.query('applicationId')?.trim();
+    return context.json({
+      toolSets: listVisibleToolSets(store, applicationId).map(toPublicToolSet),
+    });
+  });
+
   router.get('/tool-sets/options', (context) => {
     const applicationId = context.req.query('applicationId')?.trim();
-    const toolSetOptions = Array.from(store.toolSets.values())
-      .filter((toolSet) => isToolSetVisibleForApplication(toolSet, applicationId))
-      .map((toolSet) => ({
-        value: toolSet.id,
-        label: toolSet.name,
-        ...(toolSet.applicationId ? { groupLabel: toolSet.applicationId } : {}),
-      }))
-      .sort((left, right) =>
-        `${left.groupLabel ?? ''}/${left.label}`.localeCompare(
-          `${right.groupLabel ?? ''}/${right.label}`,
-        ),
-      );
+    const toolSetOptions = listVisibleToolSets(store, applicationId).map((toolSet) => ({
+      value: toolSet.id,
+      label: toolSet.name,
+      ...(toolSet.applicationId ? { groupLabel: toolSet.applicationId } : {}),
+    }));
     return context.json({ options: toolSetOptions });
   });
 
@@ -234,6 +265,23 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     store.toolSets.set(toolSet.id, toolSet);
     await persistRuntimeAgentState(store, options);
     return context.json(toPublicToolSet(toolSet));
+  });
+
+  router.delete('/tool-sets/:toolSetId', async (context) => {
+    const applicationId = context.req.query('applicationId')?.trim();
+    const toolSet = getVisibleToolSetForRequest(store, context);
+    if (!toolSet) {
+      return context.json({ error: 'Tool set not found.' }, 404);
+    }
+    if (applicationId && toolSet.applicationId !== applicationId) {
+      return context.json(
+        { error: 'Only application-owned tool sets can be deleted from this application.' },
+        403,
+      );
+    }
+    store.toolSets.delete(toolSet.id);
+    await persistRuntimeAgentState(store, options);
+    return context.json({ ok: true, id: toolSet.id });
   });
 
   router.get('/knowledge/bases/options', (context) => {
@@ -1400,6 +1448,19 @@ function isToolSetVisibleForApplication(
   applicationId: string | undefined,
 ): boolean {
   return !toolSet.applicationId || toolSet.applicationId === applicationId;
+}
+
+function listVisibleToolSets(
+  store: RuntimeAgentStore,
+  applicationId: string | undefined,
+): RuntimeAgentToolSet[] {
+  return Array.from(store.toolSets.values())
+    .filter((toolSet) => isToolSetVisibleForApplication(toolSet, applicationId))
+    .sort((left, right) => toolSetSortKey(left).localeCompare(toolSetSortKey(right)));
+}
+
+function toolSetSortKey(toolSet: RuntimeAgentToolSet): string {
+  return `${toolSet.applicationId ?? ''}/${toolSet.name}/${toolSet.id}`;
 }
 
 function selectAttachments(
