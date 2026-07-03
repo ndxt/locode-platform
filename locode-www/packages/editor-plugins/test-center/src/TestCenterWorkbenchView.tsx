@@ -566,7 +566,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
   const ioRowRef = React.useRef<HTMLDivElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
-  const globalRunTargetRef = React.useRef<string | undefined>(undefined);
+  const globalRunCaseRef = React.useRef<string | undefined>(undefined);
   const latestCasesRef = React.useRef<TestCaseDraft[]>([]);
   const runOneRef = React.useRef<
     ((testCase: TestCaseDraft) => Promise<TestRunResult | undefined>) | undefined
@@ -947,72 +947,55 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const globalRunStatus = state.globalRun.status;
   const globalRunId = state.globalRun.runId;
   const globalRunCurrentTargetId = state.globalRun.currentTargetId;
+  const globalRunCompletedCount = state.globalRun.completedCaseIds.length;
 
   React.useEffect(() => {
     if (!target || caseLoadState !== 'loaded') return undefined;
     if (globalRunStatus !== 'running' || globalRunCurrentTargetId !== target.id) {
       return undefined;
     }
-    const runKey = `${globalRunId}:${target.id}`;
-    if (globalRunTargetRef.current === runKey) return undefined;
-
-    let disposed = false;
-    globalRunTargetRef.current = runKey;
     const targetId = target.id;
     const enabledCases = latestCasesRef.current.filter((item) => item.enabled);
+    const latest = store.getState().globalRun;
+    const completed = new Set(latest.completedCaseIds);
+    const nextCase = enabledCases.find((item) => {
+      const key = `${targetId}:${item.caseId}`;
+      return !completed.has(key) && !completed.has(item.caseId);
+    });
 
+    if (!nextCase) {
+      store.completeGlobalRunTarget(targetId);
+      return undefined;
+    }
+
+    const runKey = `${globalRunId}:${targetId}:${nextCase.caseId}`;
+    if (globalRunCaseRef.current === runKey) return undefined;
+
+    globalRunCaseRef.current = runKey;
     void (async () => {
       try {
-        for (const testCase of enabledCases) {
-          if (disposed) return;
-          const latest = store.getState().globalRun;
-          if (
-            latest.runId !== globalRunId ||
-            latest.status !== 'running' ||
-            latest.currentTargetId !== targetId
-          ) {
-            return;
-          }
-          if (latest.completedCaseIds.includes(testCase.caseId)) continue;
-          store.setActiveCase(targetId, testCase.caseId);
-          store.setGlobalRunCurrentCase(targetId, testCase.caseId);
-          const result = await runOneRef.current?.(testCase);
-          store.completeGlobalRunCase(testCase.caseId, result?.status ?? 'failed');
-          const afterCase = store.getState().globalRun;
-          if (
-            afterCase.runId !== globalRunId ||
-            afterCase.status !== 'running' ||
-            afterCase.currentTargetId !== targetId
-          ) {
-            return;
-          }
-        }
-
-        if (disposed) return;
-        const latest = store.getState().globalRun;
-        const targetCaseIds = new Set(enabledCases.map((item) => item.caseId));
-        const completed = new Set(latest.completedCaseIds);
-        const targetFinished = [...targetCaseIds].every((caseId) => completed.has(caseId));
+        store.setActiveCase(targetId, nextCase.caseId);
+        store.setGlobalRunCurrentCase(targetId, nextCase.caseId);
+        const result = await runOneRef.current?.(nextCase);
+        const afterCase = store.getState().globalRun;
         if (
-          latest.runId === globalRunId &&
-          latest.status === 'running' &&
-          latest.currentTargetId === targetId &&
-          targetFinished
+          afterCase.runId === globalRunId &&
+          afterCase.currentTargetId === targetId &&
+          (afterCase.status === 'running' || afterCase.status === 'paused')
         ) {
-          store.completeGlobalRunTarget(targetId);
+          globalRunCaseRef.current = undefined;
+          store.completeGlobalRunCase(`${targetId}:${nextCase.caseId}`, result?.status ?? 'failed');
         }
       } finally {
-        if (globalRunTargetRef.current === runKey) {
-          globalRunTargetRef.current = undefined;
+        if (globalRunCaseRef.current === runKey) {
+          globalRunCaseRef.current = undefined;
         }
       }
     })();
-
-    return () => {
-      disposed = true;
-    };
+    return undefined;
   }, [
     caseLoadState,
+    globalRunCompletedCount,
     globalRunCurrentTargetId,
     globalRunId,
     globalRunStatus,
