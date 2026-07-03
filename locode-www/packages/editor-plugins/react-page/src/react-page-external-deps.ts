@@ -74,6 +74,36 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
     allowStaticImport: true,
   },
   {
+    specifier: 'echarts/core',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'echarts/charts',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'echarts/components',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'echarts/features',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
+    specifier: 'echarts/renderers',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
     specifier: 'three',
     kind: 'host',
     version: 'host',
@@ -110,6 +140,12 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
     allowStaticImport: true,
   },
   {
+    specifier: 'zustand/middleware',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
     specifier: 'baidu-map-gl',
     kind: 'script-global',
     version: '1.0',
@@ -135,6 +171,10 @@ const dependencyRegistry = new Map(
 
 const externalLoadCache = new Map<string, Promise<unknown>>();
 
+function isRelativeReactPageImport(specifier: string): boolean {
+  return specifier.startsWith('./') || specifier.startsWith('../');
+}
+
 export function getReactPageExternalDependency(
   specifier: string,
 ): ReactPageExternalDependency | undefined {
@@ -157,7 +197,10 @@ export function collectReactPageExternalImports(source: string): string[] {
       statement.moduleSpecifier &&
       ts.isStringLiteral(statement.moduleSpecifier)
     ) {
-      specifiers.add(statement.moduleSpecifier.text);
+      const specifier = statement.moduleSpecifier.text;
+      if (!isRelativeReactPageImport(specifier)) {
+        specifiers.add(specifier);
+      }
     }
   }
 

@@ -4099,6 +4099,9 @@ export function AppShell({
                     {activeCanvasRenderer.render({
                       file: canvasRendererFile,
                       ...(canvasRendererContent ? { content: canvasRendererContent } : {}),
+                      ...(resolvedPluginContext.filesystem
+                        ? { filesystem: resolvedPluginContext.filesystem }
+                        : {}),
                       surface: canvasRendererSurface,
                       environment: canvasRendererEnvironment,
                       canvasHost,

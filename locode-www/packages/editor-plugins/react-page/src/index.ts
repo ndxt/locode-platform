@@ -1,10 +1,12 @@
 export { createReactPagePlugin } from './plugin';
 export {
+  compileReactPageProject,
   compileReactPageSource,
   type ReactPageCompileResult,
   type ReactPageDiagnostic,
   type ReactPageExternalModuleMap,
   type ReactPageLocodeContext,
+  type ReactPageProjectSource,
   type ReactPageRuntimeProps,
 } from './react-page-compiler';
 export {

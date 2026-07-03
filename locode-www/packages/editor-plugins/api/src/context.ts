@@ -143,12 +143,12 @@ export interface PluginFileSystemService {
   createFile(
     name: string,
     fileType: string,
-    content: Record<string, unknown>,
+    content: Record<string, unknown> | string,
     parentId?: string,
     options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
   ): Promise<string>;
-  readFile(fileId: string): Promise<Record<string, unknown>>;
-  writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
+  readFile(fileId: string): Promise<Record<string, unknown> | string>;
+  writeFile(fileId: string, content: Record<string, unknown> | string): Promise<void>;
   deleteFile(
     fileId: string,
     options?: { suppressFileTreeRefresh?: boolean | undefined },

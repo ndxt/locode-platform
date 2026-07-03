@@ -145,7 +145,7 @@ function validatePageSchema(schema: unknown): asserts schema is PageSchema {
 }
 
 function validateFileContent(fileType: FileType, content: unknown): asserts content is FileContent {
-  if (fileType === 'md' || fileType === 'react-page') {
+  if (fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') {
     if (typeof content !== 'string') {
       throw new Error(`${fileType} file content must be a string`);
     }
@@ -1255,12 +1255,15 @@ function registerVFSCommands(
         typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
       const content =
         isRecord(args.content) ||
-        ((fileType === 'md' || fileType === 'react-page') && typeof args.content === 'string')
+        ((fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') &&
+          typeof args.content === 'string')
           ? args.content
           : fileType === 'md'
             ? createDefaultMarkdownContent(args.name)
             : fileType === 'react-page'
               ? createDefaultReactPageContent(args.name)
+              : fileType === 'react-page-module'
+                ? 'export {};\n'
               : fileType === 'api'
                 ? createDefaultApiContent(args.name)
                 : fileType === 'flow'

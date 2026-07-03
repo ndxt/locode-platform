@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as antd from 'antd';
 import * as Icons from 'lucide-react';
 import {
-  compileReactPageSource,
+  compileReactPageProject,
   type ReactPageCompileResult,
   type ReactPageLocodeContext,
 } from './react-page-compiler';
@@ -44,6 +44,8 @@ export interface ReactPageRuntimeState {
 
 export interface UseReactPageRuntimeOptions {
   fileName?: string | undefined;
+  entryFileName?: string | undefined;
+  modules?: Record<string, string> | undefined;
   pageId?: string | undefined;
   appId?: string | undefined;
   apiPrefix?: string | undefined;
@@ -104,6 +106,29 @@ function buildReactPageAssetUrl(
   )}`;
 }
 
+function serializeReactPageModules(modules: Record<string, string> | undefined): string {
+  if (!modules) {
+    return '';
+  }
+  return Object.keys(modules)
+    .sort()
+    .map((key) => `${key}\u0001${modules[key]}`)
+    .join('\u0002');
+}
+
+function collectReactPageProjectExternalImports(
+  source: string,
+  modules: Record<string, string> | undefined,
+): string[] {
+  const imports = new Set<string>(collectReactPageExternalImports(source));
+  for (const moduleSource of Object.values(modules ?? {})) {
+    for (const specifier of collectReactPageExternalImports(moduleSource)) {
+      imports.add(specifier);
+    }
+  }
+  return [...imports].sort();
+}
+
 export function getReactPageRuntimeStatusLabel(state: ReactPageRuntimeState): string {
   if (state.externalStatus === 'loading') {
     return 'Loading';
@@ -122,13 +147,17 @@ export function useReactPageRuntime(
   source: string,
   options: UseReactPageRuntimeOptions = {},
 ): ReactPageRuntimeState {
-  const { fileName, pageId, appId } = options;
+  const { fileName, entryFileName, modules, pageId, appId } = options;
   const apiPrefix = useMemo(
     () => normalizeApiPrefix(options.apiPrefix ?? resolveDefaultApiPrefix()),
     [options.apiPrefix],
   );
   const externalConfig = useMemo(() => readReactPageExternalConfig(), []);
-  const staticImports = useMemo(() => collectReactPageExternalImports(source), [source]);
+  const moduleKey = useMemo(() => serializeReactPageModules(modules), [modules]);
+  const staticImports = useMemo(
+    () => collectReactPageProjectExternalImports(source, modules),
+    [moduleKey, modules, source],
+  );
   const staticImportKey = staticImports.join('\u0000');
   const [externalModules, setExternalModules] = useState<ReactPageExternalModulesState>({
     status: 'ready',
@@ -220,8 +249,14 @@ export function useReactPageRuntime(
       Object.prototype.hasOwnProperty.call(externalModules.modules, specifier),
     );
   const compileKey = useMemo(
-    () => [fileName ?? 'react-page.page.tsx', source, staticImportKey].join('\u0000'),
-    [fileName, source, staticImportKey],
+    () =>
+      [
+        entryFileName ?? fileName ?? 'react-page.page.tsx',
+        source,
+        moduleKey,
+        staticImportKey,
+      ].join('\u0000'),
+    [entryFileName, fileName, moduleKey, source, staticImportKey],
   );
 
   useEffect(() => {
@@ -229,18 +264,33 @@ export function useReactPageRuntime(
       return;
     }
     let cancelled = false;
-    const result = compileReactPageSource(source, {
-      fileName: fileName ?? 'react-page.page.tsx',
-      modules: externalModules.modules,
-      globals: { React },
-    });
+    const result = compileReactPageProject(
+      {
+        entryFileName: entryFileName ?? fileName ?? 'react-page.page.tsx',
+        source,
+        modules,
+      },
+      {
+        fileName: fileName ?? 'react-page.page.tsx',
+        modules: externalModules.modules,
+        globals: { React },
+      },
+    );
     if (!cancelled) {
       setCompiledState({ key: compileKey, result });
     }
     return () => {
       cancelled = true;
     };
-  }, [compileKey, externalModules.modules, externalModulesReady, fileName, source]);
+  }, [
+    compileKey,
+    entryFileName,
+    externalModules.modules,
+    externalModulesReady,
+    fileName,
+    modules,
+    source,
+  ]);
 
   const compiled = useMemo((): ReactPageCompileResult => {
     if (externalModules.status === 'error') {
@@ -291,10 +341,12 @@ export class ReactPageErrorBoundary extends React.Component<
 
 function ReactPageRuntimeContent({
   source,
+  resetKey,
   className,
   state,
 }: {
   source: string;
+  resetKey?: string | undefined;
   className?: string | undefined;
   state: ReactPageRuntimeState;
 }) {
@@ -302,7 +354,7 @@ function ReactPageRuntimeContent({
     const PreviewComponent = state.compiled.component;
     return (
       <div className={className}>
-        <ReactPageErrorBoundary resetKey={source}>
+        <ReactPageErrorBoundary resetKey={resetKey ?? source}>
           <PreviewComponent React={React} antd={antd} icons={Icons} locode={state.locode} />
         </ReactPageErrorBoundary>
       </div>
@@ -333,14 +385,34 @@ function ReactPageRuntimeContent({
 
 function ReactPageRuntimeViewWithHook({
   source,
+  modules,
+  entryFileName,
   fileName,
   pageId,
   appId,
   apiPrefix,
   className,
 }: ReactPageRuntimeViewProps) {
-  const state = useReactPageRuntime(source, { fileName, pageId, appId, apiPrefix });
-  return <ReactPageRuntimeContent source={source} className={className} state={state} />;
+  const state = useReactPageRuntime(source, {
+    fileName,
+    entryFileName,
+    modules,
+    pageId,
+    appId,
+    apiPrefix,
+  });
+  const resetKey = useMemo(
+    () => [source, serializeReactPageModules(modules)].join('\u0000'),
+    [modules, source],
+  );
+  return (
+    <ReactPageRuntimeContent
+      source={source}
+      resetKey={resetKey}
+      className={className}
+      state={state}
+    />
+  );
 }
 
 export function ReactPageRuntimeView(props: ReactPageRuntimeViewProps) {
@@ -348,6 +420,7 @@ export function ReactPageRuntimeView(props: ReactPageRuntimeViewProps) {
     return (
       <ReactPageRuntimeContent
         source={props.source}
+        resetKey={[props.source, serializeReactPageModules(props.modules)].join('\u0000')}
         className={props.className}
         state={props.runtimeState}
       />

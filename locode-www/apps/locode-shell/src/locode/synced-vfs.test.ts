@@ -3380,6 +3380,7 @@ describe('LocodeSyncedVfsAdapter', () => {
             config: {
               type: 'react-page',
               version: 1,
+              entry: '报销代码页.page.tsx',
               source,
             },
           }),
@@ -3394,8 +3395,80 @@ describe('LocodeSyncedVfsAdapter', () => {
         fileId: 'react-page-json-id',
         fileType: 'react-page',
         remoteId: 'react-page-json-id',
-        lastSyncedDigest: createDraftDigest(node, source),
-        lastPublishedDigest: createDraftDigest(node, source),
+        lastSyncedDigest: createDraftDigest(node, {
+          source,
+          entry: '报销代码页.page.tsx',
+          modules: {},
+        }),
+        lastPublishedDigest: createDraftDigest(node, {
+          source,
+          entry: '报销代码页.page.tsx',
+          modules: {},
+        }),
+      }),
+    );
+  });
+
+  it('packages sibling react-page modules into the remote react-page draft', async () => {
+    const pageNode = {
+      ...createNode(),
+      id: 'react-page-project',
+      fileType: 'react-page' as const,
+      name: '源码复刻',
+      path: '/react-pages/源码复刻.page.tsx',
+    };
+    const moduleNode = {
+      ...createNode(),
+      id: 'react-page-project-panel',
+      fileType: 'react-page-module' as const,
+      name: 'Panel',
+      path: '/react-pages/components/Panel.tsx',
+    };
+    const source = `import { Panel } from './components/Panel';
+export default function Page() {
+  return <Panel />;
+}`;
+    const moduleSource = `export function Panel() {
+  return <section>模块</section>;
+}`;
+    const baseVfs = createBaseVfs(pageNode);
+    vi.mocked(baseVfs.listTree).mockResolvedValue([pageNode, moduleNode]);
+    vi.mocked(baseVfs.readFile).mockImplementation(async (_projectId, fileId) => {
+      if (fileId === moduleNode.id) {
+        return moduleSource;
+      }
+      return source;
+    });
+    const client = {
+      request: vi.fn(async () => ({ pageId: pageNode.id })),
+    };
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.createFile('app-1', null, '源码复刻', 'react-page', source, {
+      id: pageNode.id,
+    });
+
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/page/info/draft',
+      expect.objectContaining({
+        body: expect.objectContaining({
+          pageDefinition: expect.objectContaining({
+            config: expect.objectContaining({
+              type: 'react-page',
+              version: 2,
+              entry: '源码复刻.page.tsx',
+              source,
+              modules: {
+                './components/Panel.tsx': moduleSource,
+              },
+            }),
+          }),
+        }),
       }),
     );
   });

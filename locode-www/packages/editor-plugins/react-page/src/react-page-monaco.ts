@@ -156,9 +156,14 @@ declare module '@react-three/fiber' {
 }
 
 declare module '@react-three/drei' {
+  export const Center: any;
   export const ContactShadows: any;
   export const Html: any;
+  export const Instance: any;
+  export const Instances: any;
+  export const MeshReflectorMaterial: any;
   export const OrbitControls: any;
+  export const Trail: any;
 }
 
 declare module 'autofit.js' {

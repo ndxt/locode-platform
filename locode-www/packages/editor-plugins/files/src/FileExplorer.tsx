@@ -275,6 +275,13 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
     iconColor: 'text-cyan-400',
   },
   {
+    fileType: 'react-page-module',
+    labelZh: 'React 模块',
+    labelEn: 'React Module',
+    icon: Braces,
+    iconColor: 'text-cyan-300',
+  },
+  {
     fileType: 'mobile',
     labelZh: '手机',
     labelEn: 'Mobile',
@@ -313,18 +320,19 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'react-page', 'mobile', 'api', 'md'].includes(option.fileType),
+  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
   'react-page': 2,
-  mobile: 3,
-  api: 4,
-  flow: 5,
-  db: 6,
-  dict: 7,
-  md: 8,
+  'react-page-module': 3,
+  mobile: 4,
+  api: 5,
+  flow: 6,
+  db: 7,
+  dict: 8,
+  md: 9,
 };
 
 function getFileIcon(fileType?: FileType): React.ElementType {
@@ -332,6 +340,7 @@ function getFileIcon(fileType?: FileType): React.ElementType {
     case 'page':
       return FileCode;
     case 'react-page':
+    case 'react-page-module':
       return Braces;
     case 'mobile':
       return Smartphone;
@@ -357,6 +366,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
       return '#519aba';
     case 'react-page':
       return '#22d3ee';
+    case 'react-page-module':
+      return '#67e8f9';
     case 'mobile':
       return '#818cf8';
     case 'api':
@@ -381,6 +392,8 @@ function getFileTypeColor(fileType: FileType): string {
       return '#519aba';
     case 'react-page':
       return '#22d3ee';
+    case 'react-page-module':
+      return '#67e8f9';
     case 'mobile':
       return '#818cf8';
     case 'api':

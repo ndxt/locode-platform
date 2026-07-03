@@ -198,6 +198,12 @@ interface LoadedSharedFileContent {
   remoteUpdatedAt?: number | undefined;
 }
 
+interface ReactPageProjectFiles {
+  source: string;
+  entry: string;
+  modules: Record<string, string>;
+}
+
 interface SharedFileTreeModuleState {
   manifest: SharedFileTreeManifest;
   exists: boolean;
@@ -219,6 +225,7 @@ const RECYCLE_PAGE_SIZE = 500;
 const SHARED_FILE_TREE_HYDRATE_TTL_MS = 1000;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
 const SYNCED_VFS_DEBUG_STORAGE_KEY = 'locode.debug.syncedVfs';
+const REACT_PAGE_MODULE_FILE_TYPE = 'react-page-module';
 
 let syncedVfsAdapterDebugSeq = 0;
 let syncedVfsFileModuleReadSeq = 0;
@@ -308,6 +315,28 @@ function normalizeNodePath(path: string | undefined): string {
   }
   const normalizedPath = path.replace(/\\/g, '/');
   return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+}
+
+function nodeDirectoryPath(path: string | undefined): string {
+  const normalizedPath = normalizeNodePath(path);
+  const index = normalizedPath.lastIndexOf('/');
+  return index > 0 ? normalizedPath.slice(0, index) : '';
+}
+
+function nodeBaseName(path: string | undefined, fallback: string): string {
+  const normalizedPath = normalizeNodePath(path);
+  return normalizedPath.split('/').filter(Boolean).pop() ?? fallback;
+}
+
+function relativeReactPageModulePath(pageDirectory: string, modulePath: string): string | undefined {
+  const normalizedModulePath = normalizeNodePath(modulePath);
+  if (pageDirectory && !normalizedModulePath.startsWith(`${pageDirectory}/`)) {
+    return undefined;
+  }
+  const relativePath = pageDirectory
+    ? normalizedModulePath.slice(pageDirectory.length + 1)
+    : normalizedModulePath.replace(/^\/+/, '');
+  return relativePath ? `./${relativePath}` : undefined;
 }
 
 function isAgentRuntimePath(path: string | undefined): boolean {
@@ -1531,7 +1560,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     const existingLink = await loadLocodeDraftLink(projectId, fileId);
-    const nextDigest = getDraftDigest(node, content);
+    const reactPageProject =
+      node.fileType === REACT_PAGE_FILE_TYPE
+        ? await this.collectReactPageProjectFiles(projectId, node, content)
+        : undefined;
+    const nextDigest =
+      reactPageProject !== undefined
+        ? getDraftDigest(node, reactPageProject as unknown as FileContent)
+        : getDraftDigest(node, content);
     if (
       existingLink?.syncStatus === 'synced' &&
       existingLink.lastSyncedDigest === nextDigest &&
@@ -1541,7 +1577,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     await this.ensureFileModule();
     if (node.fileType === REACT_PAGE_FILE_TYPE) {
-      await this.syncReactPageDraft(projectId, node, content, existingLink);
+      await this.syncReactPageDraft(projectId, node, content, existingLink, reactPageProject);
       await this.syncSharedFileTreeFromLocal(
         projectId,
         [],
@@ -3574,16 +3610,48 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.client.request(`/dde/info/publish/${optApiId}`, { method: 'POST' });
   }
 
+  private async collectReactPageProjectFiles(
+    projectId: string,
+    node: FSNodeMetadata,
+    content: FileContent,
+  ): Promise<ReactPageProjectFiles> {
+    const source = typeof content === 'string' ? content : '';
+    const entry = nodeBaseName(node.path, `${node.name}.page.tsx`);
+    const pageDirectory = nodeDirectoryPath(node.path);
+    const modules: Record<string, string> = {};
+    const tree = await this.baseVfs.listTree(projectId);
+    const moduleNodes = tree
+      .filter(
+        (candidate) =>
+          candidate.type === 'file' && candidate.fileType === REACT_PAGE_MODULE_FILE_TYPE,
+      )
+      .sort((left, right) => left.path.localeCompare(right.path));
+    for (const moduleNode of moduleNodes) {
+      const modulePath = relativeReactPageModulePath(pageDirectory, moduleNode.path);
+      if (!modulePath) {
+        continue;
+      }
+      const moduleContent = await this.baseVfs.readFile(projectId, moduleNode.id);
+      if (typeof moduleContent === 'string') {
+        modules[modulePath] = moduleContent;
+      }
+    }
+    return { source, entry, modules };
+  }
+
   private async syncReactPageDraft(
     projectId: string,
     node: FSNodeMetadata,
     content: FileContent,
     existingLink: LocodeDraftLink | undefined,
+    projectFiles?: ReactPageProjectFiles | undefined,
   ): Promise<void> {
     const now = new Date().toISOString();
     const remoteId = existingLink?.remoteId ?? node.id;
-    const source = typeof content === 'string' ? content : '';
-    const nextDigest = getDraftDigest(node, source);
+    const project =
+      projectFiles ?? (await this.collectReactPageProjectFiles(projectId, node, content));
+    const source = project.source;
+    const nextDigest = getDraftDigest(node, project as unknown as FileContent);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
     const body: PageDraftPayload = {
@@ -3592,7 +3660,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       applicationId: this.options.applicationId,
       moduleId: getLocodeFileModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
-      pageDefinition: buildReactPageDraftPageDefinition(source),
+      pageDefinition: buildReactPageDraftPageDefinition(source, {
+        entry: project.entry,
+        modules: project.modules,
+      }),
       dataStructure: {},
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,

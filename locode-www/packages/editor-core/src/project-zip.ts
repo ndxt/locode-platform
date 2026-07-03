@@ -5,11 +5,19 @@ import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
 export const PROJECT_EXPORT_MANIFEST_PATH = '.locode-project-export.json';
 
 const PROJECT_EXPORT_VERSION = 1;
-const EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md', 'react-page']);
+const EXPORT_FILE_TYPES = new Set<FileType>([
+  'page',
+  'mobile',
+  'api',
+  'md',
+  'react-page',
+  'react-page-module',
+]);
 const IMPORT_EXTENSIONS: Array<[string, FileType]> = [
   [FILE_TYPE_EXTENSIONS.mobile, 'mobile'],
   [FILE_TYPE_EXTENSIONS.page, 'page'],
   [FILE_TYPE_EXTENSIONS['react-page'], 'react-page'],
+  [FILE_TYPE_EXTENSIONS['react-page-module'], 'react-page-module'],
   [FILE_TYPE_EXTENSIONS.api, 'api'],
   [FILE_TYPE_EXTENSIONS.md, 'md'],
 ];
@@ -138,7 +146,8 @@ function readManifest(files: Record<string, Uint8Array>): ProjectExportManifest 
             record.fileType !== 'mobile' &&
             record.fileType !== 'api' &&
             record.fileType !== 'md' &&
-            record.fileType !== 'react-page')
+            record.fileType !== 'react-page' &&
+            record.fileType !== 'react-page-module')
         ) {
           return undefined;
         }
@@ -157,14 +166,14 @@ function readZipEntryContent(
   fileType: FileType,
   bytes: Uint8Array,
 ): Record<string, unknown> | string {
-  if (fileType === 'md' || fileType === 'react-page') {
+  if (fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') {
     return strFromU8(bytes);
   }
   return safeJsonParse(path, bytes);
 }
 
 function writeZipEntryContent(fileType: FileType, content: unknown): Uint8Array {
-  if (fileType === 'md' || fileType === 'react-page') {
+  if (fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') {
     return strToU8(typeof content === 'string' ? content : '');
   }
   return strToU8(JSON.stringify(content, null, 2));

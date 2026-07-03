@@ -273,6 +273,57 @@ describe('locode runtime page loader', () => {
     });
   });
 
+  it('extracts react-page project modules from runtime page definitions', async () => {
+    const request = vi.fn().mockResolvedValue({
+      pageId: 'react-page-project-detail',
+      pageName: 'React 多文件页面',
+      applicationId: 'app-1',
+      pageDefinition: {
+        body: {
+          id: 'root',
+          component: 'Container',
+          children: [],
+        },
+        config: {
+          type: 'react-page',
+          version: 2,
+          entry: 'index.page.tsx',
+          source: `import { Panel } from './Panel';
+export default function Page() {
+  return <Panel />;
+}`,
+          modules: {
+            './Panel.tsx': `export function Panel() {
+  return <section>模块</section>;
+}`,
+          },
+        },
+      },
+    });
+
+    const detail = await loadLocodeRuntimePageDetail(
+      'react-page-project-detail',
+      createClient(request),
+    );
+
+    expect(detail.reactPageProject).toEqual({
+      entryFileName: 'index.page.tsx',
+      source: `import { Panel } from './Panel';
+export default function Page() {
+  return <Panel />;
+}`,
+      modules: {
+        './Panel.tsx': `export function Panel() {
+  return <section>模块</section>;
+}`,
+      },
+    });
+    expect(detail.reactPageSource).toBe(`import { Panel } from './Panel';
+export default function Page() {
+  return <Panel />;
+}`);
+  });
+
   it('preserves mobile page surface metadata from runtime page detail', async () => {
     const request = vi.fn().mockResolvedValue({
       page: {
