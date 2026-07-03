@@ -30,6 +30,15 @@ public class OneTimePageDao extends BaseDaoImpl<OneTimePage, String> {
     }
 
     /**
+     * 按 creator 查询其生成的一次性页面列表（我生成的）
+     */
+    public List<OneTimePage> listByCreator(String creator) {
+        Map<String, Object> filterMap = new HashMap<>();
+        filterMap.put("creator", creator);
+        return super.listObjectsByProperties(filterMap);
+    }
+
+    /**
      * 标记一次性页面为已确认（提交人确认）
      */
     @Transactional

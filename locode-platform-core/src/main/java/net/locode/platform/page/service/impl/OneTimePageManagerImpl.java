@@ -1,8 +1,8 @@
 package net.locode.platform.page.service.impl;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.page.dao.OneTimePageDao;
@@ -23,13 +23,22 @@ public class OneTimePageManagerImpl implements OneTimePageManager {
     private OneTimePageDao oneTimePageDao;
 
     @Override
-    public OneTimePage createOneTimePage(OneTimePage page) {
+    public OneTimePage createOneTimePage(OneTimePage page, String currentUser) {
+        if (StringUtils.isBlank(currentUser)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.onetime_page_owner_required"));
+        }
         if (StringUtils.isBlank(page.getPageId())) {
             page.setPageId(UuidOpt.getUuidAsString22());
         }
-        if (StringUtils.isBlank(page.getRelEntityId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                I18nSupport.getMessage("error.611.onetime_page_owner_required"));
+        // creator 强制取自当前登录用户，忽略前端传入值
+        page.setCreator(currentUser);
+        if(StringUtils.isBlank(page.getPageType())){
+            page.setPageType("P");
+        }
+        // relEntityId（发起人）若为空则默认取 currentUser
+        if ("P".equals(page.getPageType()) && StringUtils.isBlank(page.getRelEntityId())) {
+            page.setRelEntityId(currentUser);
         }
         if (page.getIsAccept() == null) {
             page.setIsAccept(false);
@@ -43,26 +52,37 @@ public class OneTimePageManagerImpl implements OneTimePageManager {
 
     @Override
     @Transactional(readOnly = true)
-    public OneTimePage getOneTimePage(String pageId) {
+    public OneTimePage getOneTimePage(String pageId, String currentUser) {
         OneTimePage page = oneTimePageDao.getObjectById(pageId);
         if (page == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                 I18nSupport.getMessage("error.604.onetime_page_not_found", pageId));
         }
+        assertCreator(page, currentUser);
         return page;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<OneTimePage> listByRelEntityId(String relEntityId) {
-        return oneTimePageDao.listByRelEntityId(relEntityId);
+    public List<OneTimePage> listMyOneTimePages(String currentUser) {
+        return oneTimePageDao.listByCreator(currentUser);
     }
 
     @Override
-    public OneTimePage acceptOneTimePage(String pageId) {
-        OneTimePage page = getOneTimePage(pageId);
+    public OneTimePage acceptOneTimePage(String pageId, String currentUser) {
+        OneTimePage page = getOneTimePage(pageId, currentUser);
         oneTimePageDao.markAccepted(pageId);
         page.setIsAccept(true);
         return page;
+    }
+
+    /**
+     * 校验当前用户是否为页面生成者
+     */
+    private void assertCreator(OneTimePage page, String currentUser) {
+        if (StringUtils.isBlank(currentUser) || !currentUser.equals(page.getCreator())) {
+            throw new ObjectException(ResponseData.ERROR_UNAUTHORIZED,
+                I18nSupport.getMessage("error.403.onetime_page_not_owner"));
+        }
     }
 }

@@ -35,6 +35,10 @@ public class OneTimePage {
     @Schema(title = "是否接受")
     private Boolean isAccept;
 
+    @Column(name = "PAGE_TYPE")
+    @Schema(title = "页面类别", description = "P 个人助理 G 群聊助手")
+    private String pageType;
+
     @Column(name = "page_name")
     @Schema(title = "页面名称")
     private String pageName;
