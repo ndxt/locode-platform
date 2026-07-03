@@ -152,6 +152,18 @@ test('runtime agent default profile follows configured runtime model options', a
   const profile = (await profileResponse.json()) as { model?: string; modelProvider?: string };
   assert.equal(profile.model, 'gpt-4o');
   assert.equal(profile.modelProvider, 'openai');
+
+  const instructionsResponse = await app.request('/profiles/default/instructions');
+  assert.equal(instructionsResponse.status, 200);
+  const instructions = (await instructionsResponse.json()) as {
+    systemInstructionMarkdown?: string;
+  };
+  assert.match(
+    instructions.systemInstructionMarkdown ?? '',
+    /只能根据当前 Agent 绑定的知识库文档回答/,
+  );
+  assert.match(instructions.systemInstructionMarkdown ?? '', /当前知识库没有相关依据，我不知道/);
+  assert.match(instructions.systemInstructionMarkdown ?? '', /不要猜测、不要编造/);
 });
 
 test('runtime agent validates selected session model against runtime model options', async () => {
@@ -588,6 +600,28 @@ test('runtime agent manages knowledge documents and profile instructions for adm
       },
     ],
   });
+
+  const detailResponse = await app.request(
+    '/knowledge/bases/kb-admin/documents/warehouse-doc?applicationId=demo-app',
+  );
+  assert.equal(detailResponse.status, 200);
+  assert.deepEqual(await detailResponse.json(), {
+    id: 'warehouse-doc',
+    title: '仓储制度',
+    type: 'text/plain',
+    content: '油料入库需要双人复核。',
+    contentLength: 11,
+  });
+
+  const missingDetailResponse = await app.request(
+    '/knowledge/bases/kb-admin/documents/missing-doc?applicationId=demo-app',
+  );
+  assert.equal(missingDetailResponse.status, 404);
+
+  const crossApplicationDetailResponse = await app.request(
+    '/knowledge/bases/kb-admin/documents/warehouse-doc?applicationId=other-app',
+  );
+  assert.equal(crossApplicationDetailResponse.status, 404);
 
   const instructionsResponse = await app.request(
     '/profiles/support-agent/instructions?applicationId=demo-app',
