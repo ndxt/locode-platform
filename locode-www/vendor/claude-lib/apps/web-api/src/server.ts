@@ -518,7 +518,7 @@ function resolveLocodeApiBaseUrlFromEnv(): string {
   return (
     optionalEnv('LOCODE_API_BASE_URL') ??
     optionalEnv('AGENT_LOCODE_API_BASE_URL') ??
-    'http://127.0.0.1:8888/apis/locode'
+    'http://localhost:8888/apis/locode'
   );
 }
 
@@ -734,7 +734,7 @@ async function generateAgentSessionTitleResponse(context: Context) {
 }
 
 async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIterable<string> {
-  const config = resolveModelConfig(input.profile.modelProvider, input.profile.model);
+  const config = resolveRuntimeAgentModelConfig(input.profile.modelProvider, input.profile.model);
   const adapter = createModelAdapter(config);
   yield* streamRuntimeAgentModelWithAdapter(input, adapter, config, (toolInput) =>
     executeLocodeGatewayTool({
@@ -745,6 +745,33 @@ async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIt
 }
 
 type RuntimeModelConfig = ReturnType<typeof resolveModelConfig>;
+
+function resolveRuntimeAgentModelConfig(
+  providerArg: string | undefined,
+  modelArg: string | undefined,
+): RuntimeModelConfig {
+  const config = resolveModelConfig(providerArg, modelArg);
+  return {
+    ...config,
+    webSearch: resolveRuntimeAgentWebSearchConfig(),
+  };
+}
+
+function resolveRuntimeAgentWebSearchConfig(): RuntimeModelConfig['webSearch'] {
+  const modeValue = optionalEnv('AGENT_RUNTIME_WEB_SEARCH');
+  if (!modeValue || isOffValue(modeValue)) return undefined;
+  const mode = parseWebSearchMode(modeValue);
+  const forcedSearch = optionalBooleanEnv('AGENT_RUNTIME_WEB_SEARCH_FORCE');
+  const searchOptions =
+    parseJsonObjectEnv('AGENT_RUNTIME_WEB_SEARCH_OPTIONS') ??
+    parseJsonObjectEnv('MODEL_WEB_SEARCH_OPTIONS');
+  return {
+    enabled: true,
+    ...(mode ? { mode } : {}),
+    ...(forcedSearch !== undefined ? { forcedSearch } : {}),
+    ...(searchOptions ? { searchOptions } : {}),
+  };
+}
 
 type RuntimeToolCallAccumulator = {
   index: number;
