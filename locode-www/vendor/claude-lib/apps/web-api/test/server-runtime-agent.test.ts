@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/node';
 import {
   executeLocodeGatewayTool,
+  extractRuntimeAttachmentText,
   listLocodeGatewayApis,
   resolveLocodeKnowledgeFileDocuments,
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
+import type { RuntimeAgentGatewayTool } from '../src/runtimeAgent.ts';
 
 test('server resolves Locode uploaded file ids into runtime knowledge documents', async () => {
   const calls: string[] = [];
@@ -72,6 +74,33 @@ test('server resolves Locode uploaded file ids into runtime knowledge documents'
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     },
   ]);
+});
+
+test('server extracts invoice image attachments as structured text', async () => {
+  const result = await extractRuntimeAttachmentText(Buffer.from('image bytes'), 'invoice.png', {
+    mimeType: 'image/png',
+    baseExtractor: async () => {
+      throw new Error('base extractor should not read invoice images');
+    },
+    recognizeInvoiceImage: async ({ bytes, name, mimeType }) => {
+      assert.equal(bytes.toString(), 'image bytes');
+      assert.equal(name, 'invoice.png');
+      assert.equal(mimeType, 'image/png');
+      return {
+        invoiceNo: 'INV-001',
+        amount: 1260.5,
+        taxAmount: 72.4,
+        invoiceDate: '2026-07-03',
+        sellerName: '南京服务商',
+        buyerName: '江苏南大先腾信息产业股份有限公司',
+      };
+    },
+  });
+
+  assert.equal(result.extracted, true);
+  assert.match(result.text, /发票识别结果/);
+  assert.match(result.text, /"invoiceNo": "INV-001"/);
+  assert.match(result.text, /"taxAmount": 72.4/);
 });
 
 test('server lists Locode Gateway APIs from application file module', async () => {
@@ -366,11 +395,176 @@ test('server executes Locode Gateway tools requested by runtime agent model turn
       type: 'tool_success',
       toolId: 'leave_apply',
       success: true,
+      input: { leaveType: '年假', days: 1 },
       result: { applyId: 'L-001', status: '待审批' },
     },
     '请假申请已提交。',
   ]);
   assert.equal(requests.length, 2);
+});
+
+test('server pauses confirmation-required runtime tools and executes them after user confirms', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'tool-1',
+        name: 'leave_apply',
+      };
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'tool-1',
+        inputDelta:
+          '{"type":"事假","startTime":"2026-07-03 09:00","endTime":"2026-07-04 18:00","days":2,"reason":"出去玩"}',
+      };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+  const session = {
+    id: 'session-1',
+    profileId: 'default',
+    applicationId: 'demo-app',
+    toolSetId: 'oa-tools',
+    userId: 'u-1',
+    title: 'AI 助手',
+    createdAt: '2026-07-02T00:00:00.000Z',
+    updatedAt: '2026-07-02T00:00:00.000Z',
+    messageCount: 0,
+    attachments: [],
+  };
+  const tool: RuntimeAgentGatewayTool = {
+    id: 'leave_apply',
+    label: '提交请假申请',
+    description: '为当前用户提交请假申请。',
+    gatewayFileId: 'api-leave-apply',
+    method: 'POST',
+    confirmationRequired: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string' },
+        startTime: { type: 'string' },
+        endTime: { type: 'string' },
+        days: { type: 'number' },
+        reason: { type: 'string' },
+      },
+      required: ['type', 'startTime', 'endTime', 'days', 'reason'],
+      additionalProperties: false,
+    },
+  };
+  const executedInputs: unknown[] = [];
+
+  const firstChunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      {
+        prompt: '提交',
+        profile: {
+          id: 'default',
+          applicationId: 'demo-app',
+          name: 'AI 助手',
+          systemInstructionMarkdown: '',
+          knowledgeBaseRefs: [],
+          model: 'test-model',
+          uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
+          toolAllowlist: [],
+          sessionPolicy: { persistByUser: true },
+        },
+        session,
+        messages: [],
+        sources: [],
+        tools: [tool],
+        signal: new AbortController().signal,
+      },
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async ({ input }) => {
+        executedInputs.push(input);
+        return { applyId: 'L-001', status: '待审批' };
+      },
+    ),
+  );
+
+  assert.equal(executedInputs.length, 0);
+  assert.equal(requests.length, 1);
+  assert.equal(session.pendingToolCall?.toolId, 'leave_apply');
+  assert.deepEqual(firstChunks, [
+    {
+      type: 'tool_confirmation',
+      toolId: 'leave_apply',
+      message:
+        '请确认是否执行「提交请假申请」。\n\n```json\n{\n  "type": "事假",\n  "startTime": "2026-07-03 09:00",\n  "endTime": "2026-07-04 18:00",\n  "days": 2,\n  "reason": "出去玩"\n}\n```\n\n确认执行请回复“确认提交”，需要调整请回复“取消”或直接说明修改内容。',
+      input: {
+        type: '事假',
+        startTime: '2026-07-03 09:00',
+        endTime: '2026-07-04 18:00',
+        days: 2,
+        reason: '出去玩',
+      },
+    },
+  ]);
+
+  const confirmChunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      {
+        prompt: '确认提交',
+        profile: {
+          id: 'default',
+          applicationId: 'demo-app',
+          name: 'AI 助手',
+          systemInstructionMarkdown: '',
+          knowledgeBaseRefs: [],
+          model: 'test-model',
+          uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
+          toolAllowlist: [],
+          sessionPolicy: { persistByUser: true },
+        },
+        session,
+        messages: [],
+        sources: [],
+        tools: [tool],
+        signal: new AbortController().signal,
+      },
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async ({ tool: executedTool, input }) => {
+        assert.equal(executedTool.id, 'leave_apply');
+        executedInputs.push(input);
+        return { applyId: 'L-001', status: '待审批', message: '请假申请已提交。' };
+      },
+    ),
+  );
+
+  assert.deepEqual(executedInputs, [
+    {
+      type: '事假',
+      startTime: '2026-07-03 09:00',
+      endTime: '2026-07-04 18:00',
+      days: 2,
+      reason: '出去玩',
+    },
+  ]);
+  assert.equal(session.pendingToolCall, undefined);
+  assert.deepEqual(confirmChunks, [
+    {
+      type: 'tool_success',
+      toolId: 'leave_apply',
+      success: true,
+      input: {
+        type: '事假',
+        startTime: '2026-07-03 09:00',
+        endTime: '2026-07-04 18:00',
+        days: 2,
+        reason: '出去玩',
+      },
+      result: { applyId: 'L-001', status: '待审批', message: '请假申请已提交。' },
+      message: '请假申请已提交。',
+    },
+    '请假申请已提交。',
+  ]);
 });
 
 test('server does not stream tool_success when a runtime tool reports failure', async () => {
@@ -479,7 +673,7 @@ test('server forwards runtime agent tool calls to Locode Gateway', async () => {
         gatewayFileId: 'api-leave-apply',
         method: 'POST',
       },
-      input: { leaveType: '年假', days: 1 },
+      input: { type: '事假', startTime: '2026-07-03 09:00', endTime: '2026-07-04 18:00', days: 2 },
       requestHeaders: new Headers({ authorization: 'Bearer t' }),
     },
     {
@@ -498,7 +692,14 @@ test('server forwards runtime agent tool calls to Locode Gateway', async () => {
       : undefined,
     'Bearer t',
   );
-  assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { leaveType: '年假', days: 1 });
+  assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), {
+    type: '事假',
+    startTime: '2026-07-03 09:00',
+    endTime: '2026-07-04 18:00',
+    days: 2,
+    leaveType: '2',
+    leaveHours: 16,
+  });
 });
 
 async function collect<T>(input: AsyncIterable<T>): Promise<T[]> {

@@ -403,6 +403,22 @@ export const agentBubbleContract: ComponentContract = {
       setterGroup: 'upload',
       description: '允许上传的文件类型。',
     },
+    uploadTitle: {
+      type: 'string',
+      default: '上传文件',
+      allowExpression: true,
+      setter: 'text',
+      setterGroup: 'upload',
+      description: '上传区域标题。',
+    },
+    uploadDescription: {
+      type: 'string',
+      default: '支持文档、PDF 和文本文件',
+      allowExpression: true,
+      setter: 'text',
+      setterGroup: 'upload',
+      description: '上传区域说明。',
+    },
     showSources: {
       type: 'boolean',
       default: true,

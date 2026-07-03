@@ -237,7 +237,7 @@ describe('AgentBubble runtime component', () => {
         return new Response(
           [
             'event: tool_success',
-            'data: {"toolId":"leave_apply","success":true,"result":{"applyId":"L-001"},"message":"已提交"}',
+            'data: {"toolId":"leave_apply","success":true,"input":{"type":"事假"},"result":{"applyId":"L-001"},"message":"已提交"}',
             '',
             'event: message_delta',
             'data: {"text":"请假申请已提交。"}',
@@ -270,7 +270,7 @@ describe('AgentBubble runtime component', () => {
                 {
                   type: 'setState',
                   key: 'refreshedTool',
-                  value: '{{event.toolId}}',
+                  value: '{{event.input.type}}',
                 },
               ],
             },
@@ -309,8 +309,74 @@ describe('AgentBubble runtime component', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('leave_apply')).toBeInTheDocument();
+      expect(screen.getByText('事假')).toBeInTheDocument();
       expect(screen.getByText('请假申请已提交。')).toBeInTheDocument();
+    });
+  });
+
+  it('renders custom attachment copy and uploads accepted invoice images', async () => {
+    const uploadedBodies: unknown[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/agent/runtime/sessions')) {
+        return jsonResponse({ sessionId: 'session-1' });
+      }
+      if (
+        url.endsWith(
+          '/api/agent/runtime/sessions/session-1/attachments?name=invoice.png&mimeType=image%2Fpng',
+        )
+      ) {
+        uploadedBodies.push(init?.body);
+        return jsonResponse({
+          attachmentId: 'attachment-1',
+          name: 'invoice.png',
+          extracted: true,
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const schema: PageSchema = {
+      id: 'agent-page',
+      body: [
+        {
+          component: 'AgentBubble',
+          props: {
+            agentProfileId: 'support-agent',
+            title: '报销助手',
+            displayMode: 'inline',
+            accept: '.jpg,.jpeg,.png,.webp',
+            allowUpload: true,
+            maxFiles: 10,
+            showConversationList: false,
+            uploadTitle: '上传发票图片',
+            uploadDescription: '支持 JPG、PNG、WEBP，可多张',
+          },
+        },
+      ],
+    };
+
+    render(
+      <BrowserRouter>
+        <RuntimePageView
+          schema={schema}
+          fetcher={fetcher}
+          agentRuntimeFetcher={fetcher}
+          gatewayExecutor={vi.fn()}
+          applicationId="demo-app"
+        />
+      </BrowserRouter>,
+    );
+
+    expect((await screen.findAllByText('上传发票图片')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('支持 JPG、PNG、WEBP，可多张').length).toBeGreaterThan(0);
+
+    const file = new File(['fake png'], 'invoice.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(input).toBeTruthy();
+    fireEvent.change(input!, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(uploadedBodies).toHaveLength(1);
     });
   });
 });

@@ -12,6 +12,7 @@ import {
   createModelAdapter,
   createNodeWorkspaceAdapter,
   extractAttachmentText,
+  isAttachmentImageMime,
   type ModelAdapter,
   type RuntimeMessage,
   type ThinkingRuntimeOptions,
@@ -27,6 +28,7 @@ import {
   type RuntimeAgentKnowledgeDocument,
   type RuntimeAgentKnowledgeFileResolverInput,
   type RuntimeAgentModelStreamChunk,
+  type RuntimeAgentPendingToolCall,
   type RuntimeAgentPersistedState,
   type RuntimeAgentSession,
   type RuntimeAgentStreamInput,
@@ -306,7 +308,8 @@ app.post('/api/agent/mcp/status', async (context) => {
 app.route(
   '/api/agent/runtime',
   createRuntimeAgentRouter({
-    extractAttachmentText,
+    extractAttachmentText: (bytes, name, mimeType) =>
+      extractRuntimeAttachmentText(bytes, name, { mimeType }),
     resolveKnowledgeFileDocuments: resolveLocodeKnowledgeFileDocuments,
     listLocodeGatewayApis,
     streamModel: streamRuntimeAgentModel,
@@ -315,6 +318,132 @@ app.route(
     onPersistState: persistRuntimeAgentState,
   }),
 );
+
+export interface InvoiceImageRecognitionInput {
+  bytes: Buffer;
+  name: string;
+  mimeType?: string | undefined;
+}
+
+export type InvoiceImageRecognitionResult = Record<string, unknown>;
+
+export interface RuntimeAttachmentTextOptions {
+  mimeType?: string | undefined;
+  baseExtractor?: typeof extractAttachmentText;
+  recognizeInvoiceImage?: (
+    input: InvoiceImageRecognitionInput,
+  ) => Promise<InvoiceImageRecognitionResult>;
+}
+
+export async function extractRuntimeAttachmentText(
+  bytes: Buffer,
+  name: string,
+  options: RuntimeAttachmentTextOptions = {},
+): Promise<{ text: string; extracted: boolean; error?: string }> {
+  const mimeType = options.mimeType;
+  const baseExtractor = options.baseExtractor ?? extractAttachmentText;
+  if (isRuntimeInvoiceImage(name, mimeType)) {
+    const recognizer = options.recognizeInvoiceImage ?? recognizeInvoiceImageWithRuntimeModel;
+    try {
+      const invoice = await recognizer({ bytes, name, mimeType });
+      return {
+        text: formatInvoiceRecognitionText(name, invoice),
+        extracted: true,
+      };
+    } catch (error) {
+      return {
+        text: '',
+        extracted: false,
+        error: `发票图片识别失败：${errorToMessage(error)}`,
+      };
+    }
+  }
+  return baseExtractor(bytes, name, mimeType);
+}
+
+function isRuntimeInvoiceImage(name: string, mimeType: string | undefined): boolean {
+  if (isAttachmentImageMime(mimeType)) return true;
+  return /\.(png|jpe?g|webp)$/i.test(name);
+}
+
+function formatInvoiceRecognitionText(
+  name: string,
+  invoice: InvoiceImageRecognitionResult,
+): string {
+  return [`发票识别结果（${name}）：`, '```json', JSON.stringify(invoice, null, 2), '```'].join(
+    '\n',
+  );
+}
+
+async function recognizeInvoiceImageWithRuntimeModel({
+  bytes,
+  name,
+  mimeType,
+}: InvoiceImageRecognitionInput): Promise<InvoiceImageRecognitionResult> {
+  const config = resolveModelConfig(
+    optionalEnv('AGENT_RUNTIME_VISION_PROVIDER') ?? optionalEnv('AGENT_RUNTIME_INVOICE_PROVIDER'),
+    optionalEnv('AGENT_RUNTIME_VISION_MODEL') ?? optionalEnv('AGENT_RUNTIME_INVOICE_MODEL'),
+  );
+  const adapter = createModelAdapter(config);
+  let text = '';
+  const prompt =
+    '请识别这张发票图片，返回严格 JSON 对象，不要输出解释文字。字段：' +
+    'invoiceNo, amount, taxAmount, invoiceDate, sellerName, buyerName。' +
+    '金额和税额使用数字，无法识别的字段用空字符串或 0。';
+  for await (const event of adapter.stream({
+    model: config.model,
+    system: '你是发票图片结构化识别助手，只输出 JSON。',
+    messages: [
+      {
+        id: 'invoice-image',
+        role: 'user',
+        content: `${prompt}\n文件名：${name}`,
+        contentBlocks: [
+          { type: 'text', text: `${prompt}\n文件名：${name}` },
+          {
+            type: 'image',
+            mimeType: mimeType ?? 'image/png',
+            data: bytes.toString('base64'),
+          },
+        ],
+      },
+    ],
+    tools: [],
+    thinking: { mode: 'none', enabled: false, type: 'disabled' },
+    metadata: {
+      querySource: 'runtime_invoice_image_recognition',
+      provider: config.provider,
+    },
+  })) {
+    if (event.type === 'text_delta') {
+      text += event.text;
+    }
+    if (event.type === 'error') {
+      throw event.error instanceof Error ? event.error : new Error(String(event.error));
+    }
+  }
+  return parseInvoiceJson(text);
+}
+
+function parseInvoiceJson(text: string): InvoiceImageRecognitionResult {
+  const trimmed = text.trim();
+  const candidates = [
+    trimmed,
+    trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)?.[1]?.trim(),
+    trimmed.match(/\{[\s\S]*\}/)?.[0],
+  ].filter((value): value is string => Boolean(value));
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as InvoiceImageRecognitionResult;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  throw new Error('模型未返回可解析的发票 JSON。');
+}
 
 interface LocodeKnowledgeResolverOptions {
   fetcher?: typeof fetch;
@@ -451,7 +580,7 @@ export async function executeLocodeGatewayTool(
     }
   } else {
     headers.set('content-type', 'application/json');
-    init.body = JSON.stringify(normalizeGatewayToolBody(input.input));
+    init.body = JSON.stringify(normalizeGatewayToolBody(input.tool, input.input));
   }
 
   const response = await fetcher(url, init);
@@ -478,8 +607,115 @@ function buildGatewayToolQuery(input: unknown): string {
   return query.toString();
 }
 
-function normalizeGatewayToolBody(input: unknown): unknown {
-  return isRecord(input) ? input : { input };
+function normalizeGatewayToolBody(tool: RuntimeAgentGatewayTool, input: unknown): unknown {
+  const body = isRecord(input) ? { ...input } : { input };
+  if (tool.id === 'leave_apply') {
+    normalizeLeaveApplyBody(body);
+  } else if (tool.id === 'leave_approve') {
+    normalizeApprovalBody(body);
+  } else if (tool.id === 'expense_apply') {
+    normalizeExpenseApplyBody(body);
+  } else if (tool.id === 'expense_approve') {
+    normalizeApprovalBody(body);
+  } else if (tool.id === 'invoice_save') {
+    normalizeInvoiceSaveBody(body);
+  }
+  return body;
+}
+
+function normalizeLeaveApplyBody(body: Record<string, unknown>): void {
+  if (body.leaveType === undefined && typeof body.type === 'string') {
+    body.leaveType = mapLeaveType(body.type);
+  }
+  if (body.leaveHours === undefined && body.days !== undefined) {
+    const days = Number(body.days);
+    if (Number.isFinite(days)) {
+      body.leaveHours = days * 8;
+    }
+  }
+}
+
+function normalizeExpenseApplyBody(body: Record<string, unknown>): void {
+  if (body.expenseType === undefined && typeof body.type === 'string') {
+    body.expenseType = mapExpenseType(body.type);
+  }
+  if (body.totalAmount === undefined && body.amount !== undefined) {
+    body.totalAmount = body.amount;
+  }
+  if (body.description === undefined && body.reason !== undefined) {
+    body.description = body.reason;
+  }
+  if (body.expenseTitle === undefined) {
+    body.expenseTitle =
+      body.reason ??
+      body.invoiceTitle ??
+      (typeof body.type === 'string' && body.type.trim()
+        ? `${body.type.trim()}报销`
+        : 'AI 报销申请');
+  }
+}
+
+function normalizeApprovalBody(body: Record<string, unknown>): void {
+  if (body.id === undefined) {
+    body.id = body.applyId ?? body.expenseId ?? body.requestId;
+  }
+  if (body.approvalStatus === undefined) {
+    body.approvalStatus = mapApprovalStatus(body.status ?? body.action ?? body.result);
+  }
+  if (body.approveComment === undefined && body.comment !== undefined) {
+    body.approveComment = body.comment;
+  }
+}
+
+function normalizeInvoiceSaveBody(body: Record<string, unknown>): void {
+  if (body.totalAmount === undefined && body.amount !== undefined) {
+    body.totalAmount = body.amount;
+  }
+  if (
+    body.amountWithoutTax === undefined &&
+    body.amount !== undefined &&
+    body.taxAmount !== undefined
+  ) {
+    const amount = Number(body.amount);
+    const taxAmount = Number(body.taxAmount);
+    if (Number.isFinite(amount) && Number.isFinite(taxAmount)) {
+      body.amountWithoutTax = amount - taxAmount;
+    }
+  }
+  if (body.ocrJson === undefined) {
+    body.ocrJson = body.invoiceItems ?? body;
+  }
+}
+
+function mapLeaveType(value: string): string {
+  const normalized = value.trim();
+  if (normalized.includes('年')) return '1';
+  if (normalized.includes('事')) return '2';
+  if (normalized.includes('病')) return '3';
+  if (normalized.includes('调')) return '4';
+  if (/^[1-5]$/.test(normalized)) return normalized;
+  return '5';
+}
+
+function mapExpenseType(value: string): string {
+  const normalized = value.trim();
+  if (normalized.includes('差旅')) return '1';
+  if (normalized.includes('办公')) return '2';
+  if (normalized.includes('招待')) return '3';
+  if (normalized.includes('交通')) return '4';
+  if (/^[1-5]$/.test(normalized)) return normalized;
+  return '5';
+}
+
+function mapApprovalStatus(value: unknown): string {
+  const normalized = typeof value === 'string' ? value.trim() : String(value ?? '').trim();
+  if (normalized.includes('驳回') || normalized.toLowerCase() === 'reject' || normalized === '2') {
+    return '2';
+  }
+  if (normalized.includes('撤回') || normalized === '3') {
+    return '3';
+  }
+  return '1';
 }
 
 function unwrapLocodeResponsePayload(payload: unknown): unknown {
@@ -795,6 +1031,51 @@ type RuntimeToolCall = {
   input: unknown;
 };
 
+type RuntimePendingToolDecision = 'confirm' | 'cancel' | 'continue';
+
+function resolvePendingRuntimeToolDecision(
+  pendingToolCall: RuntimeAgentPendingToolCall | undefined,
+  prompt: string,
+): RuntimePendingToolDecision {
+  if (!pendingToolCall) return 'continue';
+  const message = extractRuntimeUserQuestion(prompt).trim();
+  if (!message) return 'continue';
+  if (/^(确认|确认提交|提交|执行|是|好的|可以|同意|确定)$/i.test(message)) {
+    return 'confirm';
+  }
+  if (/^(取消|不提交|先不提交|不要提交|放弃|撤销)$/i.test(message) || message.includes('取消')) {
+    return 'cancel';
+  }
+  return 'continue';
+}
+
+function extractRuntimeUserQuestion(prompt: string): string {
+  const match = prompt.match(/<user_question>\s*([\s\S]*?)\s*<\/user_question>/);
+  return match?.[1] ?? prompt;
+}
+
+function findRuntimeToolById(
+  tools: RuntimeAgentGatewayTool[],
+  toolId: string,
+): RuntimeAgentGatewayTool | undefined {
+  return tools.find((tool) => tool.id === toolId);
+}
+
+function formatRuntimeToolConfirmationMessage(
+  tool: RuntimeAgentGatewayTool,
+  input: unknown,
+): string {
+  return [
+    `请确认是否执行「${tool.label}」。`,
+    '',
+    '```json',
+    JSON.stringify(input ?? {}, null, 2),
+    '```',
+    '',
+    '确认执行请回复“确认提交”，需要调整请回复“取消”或直接说明修改内容。',
+  ].join('\n');
+}
+
 export async function* streamRuntimeAgentModelWithAdapter(
   input: RuntimeAgentStreamInput,
   adapter: ModelAdapter,
@@ -803,6 +1084,42 @@ export async function* streamRuntimeAgentModelWithAdapter(
 ): AsyncIterable<RuntimeAgentModelStreamChunk> {
   const toolBindings = buildRuntimeToolBindings(input.tools);
   const messages = buildRuntimeModelMessages(input.messages, input.prompt);
+  const pendingDecision = resolvePendingRuntimeToolDecision(
+    input.session.pendingToolCall,
+    input.prompt,
+  );
+  if (pendingDecision === 'confirm') {
+    if (!executeTool) {
+      throw new Error('Runtime agent tool execution is not configured.');
+    }
+    const pendingTool = input.session.pendingToolCall;
+    const tool = pendingTool ? findRuntimeToolById(input.tools, pendingTool.toolId) : undefined;
+    if (!pendingTool || !tool) {
+      delete input.session.pendingToolCall;
+      yield '待确认的工具已失效，请重新发起操作。';
+      return;
+    }
+    delete input.session.pendingToolCall;
+    const result = await executeTool({ tool, input: pendingTool.input, session: input.session });
+    if (isSuccessfulToolResult(result)) {
+      yield {
+        type: 'tool_success',
+        toolId: tool.id,
+        success: true,
+        input: pendingTool.input,
+        result,
+        ...toolResultMessage(result),
+      };
+    }
+    yield toolResultText(result, `${tool.label}已执行。`);
+    return;
+  }
+  if (pendingDecision === 'cancel') {
+    const label = input.session.pendingToolCall?.toolLabel ?? '当前操作';
+    delete input.session.pendingToolCall;
+    yield `已取消${label}。`;
+    return;
+  }
 
   for (let turn = 0; turn < MAX_RUNTIME_TOOL_TURNS; turn += 1) {
     let assistantText = '';
@@ -855,17 +1172,29 @@ export async function* streamRuntimeAgentModelWithAdapter(
     for (const toolCall of toolCalls) {
       const tool = toolBindings.byName.get(toolCall.name);
       if (!tool) continue;
-      const result = tool.confirmationRequired
-        ? {
-            requiresConfirmation: true,
-            message: `Tool "${tool.label}" requires explicit confirmation before execution.`,
-          }
-        : await executeTool({ tool, input: toolCall.input, session: input.session });
-      if (!tool.confirmationRequired && isSuccessfulToolResult(result)) {
+      if (tool.confirmationRequired) {
+        input.session.pendingToolCall = {
+          id: toolCall.id,
+          toolId: tool.id,
+          toolLabel: tool.label,
+          input: toolCall.input,
+          createdAt: new Date().toISOString(),
+        };
+        yield {
+          type: 'tool_confirmation',
+          toolId: tool.id,
+          message: formatRuntimeToolConfirmationMessage(tool, toolCall.input),
+          input: toolCall.input,
+        };
+        return;
+      }
+      const result = await executeTool({ tool, input: toolCall.input, session: input.session });
+      if (isSuccessfulToolResult(result)) {
         yield {
           type: 'tool_success',
           toolId: tool.id,
           success: true,
+          input: toolCall.input,
           result,
           ...toolResultMessage(result),
         };
@@ -911,6 +1240,15 @@ function toolResultMessage(result: unknown): { message?: string } {
   }
   const message = (result as Record<string, unknown>).message;
   return typeof message === 'string' && message.trim() ? { message: message.trim() } : {};
+}
+
+function toolResultText(result: unknown, fallback: string): string {
+  const message = toolResultMessage(result).message;
+  if (message) return message;
+  if (!isSuccessfulToolResult(result)) {
+    return `执行失败：${JSON.stringify(result)}`;
+  }
+  return fallback;
 }
 
 function isSuccessfulToolResult(result: unknown): boolean {

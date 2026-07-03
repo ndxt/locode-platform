@@ -68,6 +68,8 @@ interface AgentBubblePreviewProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   allowUpload?: boolean;
   maxFiles?: number;
   accept?: string;
+  uploadTitle?: string;
+  uploadDescription?: string;
   showConversationList?: boolean;
 }
 
@@ -82,6 +84,8 @@ function AgentBubblePreview({
   allowUpload = true,
   maxFiles = 5,
   accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
+  uploadTitle = '上传文件',
+  uploadDescription = '支持文档、PDF 和文本文件',
   showConversationList = true,
   className,
   style,
@@ -182,8 +186,8 @@ function AgentBubblePreview({
                     beforeUpload={() => false}
                     placeholder={{
                       icon: <PaperClipOutlined />,
-                      title: '上传文件',
-                      description: '支持文档、PDF 和文本文件',
+                      title: uploadTitle,
+                      description: uploadDescription,
                     }}
                   />
                 ) : (

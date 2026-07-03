@@ -61,6 +61,7 @@ export interface AgentRuntimeSource {
 export interface AgentRuntimeToolSuccess {
   toolId: string;
   success: true;
+  input?: unknown;
   result?: unknown;
   message?: string;
 }
@@ -69,6 +70,7 @@ export type AgentRuntimeStreamEvent =
   | { type: 'source'; source: AgentRuntimeSource }
   | { type: 'message_delta'; text: string }
   | { type: 'message_done'; messageId?: string }
+  | { type: 'tool_confirmation'; toolId: string; message: string; input?: unknown }
   | ({ type: 'tool_success' } & AgentRuntimeToolSuccess)
   | { type: 'error'; error: string };
 
@@ -227,8 +229,21 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
       type: 'tool_success',
       toolId: data.toolId,
       success: true,
+      ...(data.input !== undefined ? { input: data.input } : {}),
       ...(data.result !== undefined ? { result: data.result } : {}),
       ...(typeof data.message === 'string' ? { message: data.message } : {}),
+    };
+  }
+  if (
+    eventName === 'tool_confirmation' &&
+    typeof data.toolId === 'string' &&
+    typeof data.message === 'string'
+  ) {
+    return {
+      type: 'tool_confirmation',
+      toolId: data.toolId,
+      message: data.message,
+      ...(data.input !== undefined ? { input: data.input } : {}),
     };
   }
   if (eventName === 'error') {

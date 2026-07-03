@@ -44,6 +44,8 @@ export interface AgentBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   allowUpload?: boolean;
   maxFiles?: number;
   accept?: string;
+  uploadTitle?: string;
+  uploadDescription?: string;
   showSources?: boolean;
   showConversationList?: boolean;
   onToolSuccess?: (event: AgentBubbleToolSuccessEvent) => void | Promise<void>;
@@ -88,6 +90,8 @@ export function AgentBubble({
   allowUpload = true,
   maxFiles = 5,
   accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
+  uploadTitle = '上传文件',
+  uploadDescription = '支持文档、PDF 和文本文件',
   showSources = true,
   showConversationList = true,
   onToolSuccess,
@@ -207,6 +211,7 @@ export function AgentBubble({
             await onToolSuccess?.({
               toolId: event.toolId,
               success: true,
+              ...(event.input !== undefined ? { input: event.input } : {}),
               ...(event.result !== undefined ? { result: event.result } : {}),
               ...(event.message ? { message: event.message } : {}),
               sessionId: activeSessionId,
@@ -250,6 +255,8 @@ export function AgentBubble({
       showConversationList={showConversationList}
       showSources={showSources}
       title={title}
+      uploadDescription={uploadDescription}
+      uploadTitle={uploadTitle}
       width={width}
     />
   );
@@ -299,6 +306,8 @@ function AgentChatPanel({
   showConversationList,
   showSources,
   title,
+  uploadDescription,
+  uploadTitle,
   width,
 }: {
   accept: string;
@@ -319,6 +328,8 @@ function AgentChatPanel({
   showConversationList: boolean;
   showSources: boolean;
   title: string;
+  uploadDescription: string;
+  uploadTitle: string;
   width: number;
 }) {
   const attachmentItems = useMemo<NonNullable<AttachmentsProps['items']>>(
@@ -455,8 +466,8 @@ function AgentChatPanel({
                     }}
                     placeholder={{
                       icon: <PaperClipOutlined />,
-                      title: '上传文件',
-                      description: '支持文档、PDF 和文本文件',
+                      title: uploadTitle,
+                      description: uploadDescription,
                     }}
                   />
                 ) : (
@@ -540,6 +551,14 @@ function applyStreamEvent(
       }
       if (event.type === 'error') {
         return { ...item, content: event.error, loading: false, streaming: false };
+      }
+      if (event.type === 'tool_confirmation') {
+        return {
+          ...item,
+          content: item.content ? `${item.content}\n\n${event.message}` : event.message,
+          loading: false,
+          streaming: false,
+        };
       }
       return item;
     }),

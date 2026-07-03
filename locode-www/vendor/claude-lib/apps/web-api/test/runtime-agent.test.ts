@@ -261,7 +261,11 @@ test('runtime agent exposes tool set options and isolates session tools by appli
     }),
   });
   assert.equal(sessionResponse.status, 200);
-  const session = (await sessionResponse.json()) as { sessionId: string; toolSetId?: string };
+  const session = (await sessionResponse.json()) as {
+    sessionId: string;
+    profileId?: string;
+    toolSetId?: string;
+  };
   assert.equal(session.toolSetId, 'oa-tools');
 
   const invalidResponse = await app.request('/sessions', {
@@ -285,6 +289,60 @@ test('runtime agent exposes tool set options and isolates session tools by appli
   assert.equal(streamResponse.status, 200);
   await streamResponse.text();
   assert.deepEqual(seenToolSetIds, ['oa-tools']);
+});
+
+test('runtime agent provides built-in leave and expense tool sets', async () => {
+  const app = createRuntimeAgentRouter({
+    streamModel: async function* ({ session, tools }) {
+      assert.equal(session.toolSetId, 'leave-ai-tools');
+      assert.ok(tools.some((tool) => tool.id === 'leave_apply'));
+      yield 'ok';
+    },
+  });
+
+  const optionsResponse = await app.request('/tool-sets/options?applicationId=Pl15669g');
+  assert.equal(optionsResponse.status, 200);
+  const optionsPayload = (await optionsResponse.json()) as {
+    options: Array<{ value: string; label: string }>;
+  };
+  assert.ok(optionsPayload.options.some((option) => option.value === 'leave-ai-tools'));
+  assert.ok(optionsPayload.options.some((option) => option.value === 'expense-ai-tools'));
+
+  const expenseProfileResponse = await app.request(
+    '/profiles/expense-ai-agent/public?applicationId=Pl15669g',
+  );
+  assert.equal(expenseProfileResponse.status, 200);
+  const expenseProfile = (await expenseProfileResponse.json()) as {
+    uploadPolicy?: { maxFiles?: number; accept?: string };
+  };
+  assert.equal(expenseProfile.uploadPolicy?.maxFiles, 10);
+  assert.equal(expenseProfile.uploadPolicy?.accept, '.jpg,.jpeg,.png,.webp');
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'leave-ai-agent',
+      applicationId: 'Pl15669g',
+      toolSetId: 'leave-ai-tools',
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as {
+    sessionId: string;
+    profileId?: string;
+    toolSetId?: string;
+  };
+  assert.equal(session.profileId, 'leave-ai-agent');
+  assert.equal(session.toolSetId, 'leave-ai-tools');
+
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '今天我要请假' }),
+  });
+  assert.equal(streamResponse.status, 200);
+  assert.match(await streamResponse.text(), /ok/);
 });
 
 test('runtime agent streams tool success events from model tools', async () => {
