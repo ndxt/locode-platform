@@ -1,11 +1,8 @@
 package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -24,6 +21,7 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.TenantUserDirectory;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.EnterpriseUserManager;
+import net.locode.platform.system.utils.LoginUtil;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,18 +117,7 @@ public class LdapUserController extends BaseController {
     @RequestMapping(value = "/login", method = RequestMethod.POST)
     @WrapUpResponseBody
     public JSONObject enterpriseLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        boolean ajaxCheckResult = BooleanBaseOpt.castObjectToBoolean(
-                request.getSession().getAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT), false);
-        if(! ajaxCheckResult) {
-            String sessionCheckCode = StringBaseOpt.castObjectToString(
-                    request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
-            request.getSession().removeAttribute(CaptchaImageUtil.SESSIONCHECKCODE);
-            if (!CaptchaImageUtil.checkcodeMatch(sessionCheckCode, loginInfo.getCheckCode())) {
-                throw new ObjectException(701, getI18nMessage("error.701.invalid_check_code", request));
-            }
-        } else {
-            request.getSession().setAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT, false);
-        }
+        LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
         // 记录日志 - 登录
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));

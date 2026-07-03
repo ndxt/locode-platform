@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useLocodeAuth, type LocodeAuthState } from './auth';
+import { invokeLoginHostAction, useLocodeAuth, type LocodeAuthState } from './auth';
 import { getAccessToken, getLocodeCache, setLocodeCache } from './client';
 
 let latestAuth:
@@ -468,6 +468,35 @@ describe('useLocodeAuth', () => {
     });
 
     await host.unmount();
+  });
+
+  it('submits changePassword payloads with checkCode when provided', async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      await invokeLoginHostAction('changePassword', {
+        username: 'test',
+        password: 'OldPass@123',
+        newPassword: 'NewPass@123',
+        checkCode: 'TPFZ',
+      });
+    });
+
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [
+      RequestInfo | URL,
+      RequestInit,
+    ];
+    const body = JSON.parse(String(firstInit.body ?? '{}'));
+    expect(String(firstUrl)).toContain('/sys/person/changePassword');
+    expect(body).toMatchObject({
+      username: 'test',
+      password: 'OldPass@123',
+      newPassword: 'NewPass@123',
+      checkCode: 'TPFZ',
+    });
   });
 
   it('deduplicates concurrent captcha requests', async () => {

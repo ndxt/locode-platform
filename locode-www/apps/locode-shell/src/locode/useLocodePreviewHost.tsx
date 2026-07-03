@@ -1285,6 +1285,7 @@ export function useLocodePreviewHost({
               open
               initialUsername={expiredLoginPayload.username}
               noticeMessage={expiredLoginPayload.reason}
+              onRefreshCaptcha={auth.loadCaptcha}
               onSuccess={(options) => {
                 setPrefilledLoginName(options?.loginName ?? expiredLoginPayload.username);
                 setExpiredLoginPayload(undefined);

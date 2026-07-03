@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Form, Input, message } from 'antd';
 import {
+  LocodeCaptchaPreview,
   LocodeAuthDialogShell,
   buildFieldLabel,
 } from './locode-auth-dialog-shared';
@@ -10,6 +11,7 @@ export interface LocodeSetPassDialogProps {
   open: boolean;
   initialUsername: string;
   noticeMessage?: string | undefined;
+  onRefreshCaptcha: () => Promise<string>;
   onSuccess: (options?: { loginName?: string }) => void;
   onReturnToLogin: (options?: { loginName?: string }) => void;
 }
@@ -32,12 +34,35 @@ export function LocodeSetPassDialog({
   open,
   initialUsername,
   noticeMessage,
+  onRefreshCaptcha,
   onSuccess,
   onReturnToLogin,
 }: LocodeSetPassDialogProps) {
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  const [captchaUrl, setCaptchaUrl] = useState<string>();
+  const [captchaLoading, setCaptchaLoading] = useState(false);
+
+  const refreshCaptcha = useMemo(
+    () => async () => {
+      setCaptchaLoading(true);
+      try {
+        const nextCaptchaUrl = await onRefreshCaptcha();
+        setCaptchaUrl(nextCaptchaUrl);
+      } finally {
+        setCaptchaLoading(false);
+      }
+    },
+    [onRefreshCaptcha],
+  );
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    void refreshCaptcha();
+  }, [open, refreshCaptcha]);
 
   const handleSubmit = async () => {
     setSubmitError(undefined);
@@ -48,6 +73,7 @@ export function LocodeSetPassDialog({
         username: initialUsername,
         password: String(values.password ?? ''),
         newPassword: String(values.newPassword ?? ''),
+        checkCode: String(values.checkCode ?? ''),
       });
       if (!result.ok) {
         throw new Error(result.reason ?? '修改失败，请重试');
@@ -59,6 +85,7 @@ export function LocodeSetPassDialog({
       if (error?.errorFields) {
         return;
       }
+      void refreshCaptcha();
       setSubmitError(
         error instanceof Error && error.message ? error.message : '修改失败，请重试',
       );
@@ -131,6 +158,25 @@ export function LocodeSetPassDialog({
             placeholder="请再次输入新密码"
             autoComplete="new-password"
             className="locode-login-input"
+          />
+        </Form.Item>
+
+        <Form.Item
+          label={buildFieldLabel('验证码')}
+          name="checkCode"
+          rules={[{ required: true, message: '请输入验证码' }]}
+        >
+          <Input
+            placeholder="请输入验证码"
+            autoComplete="off"
+            className="locode-login-input"
+            suffix={
+              <LocodeCaptchaPreview
+                loading={captchaLoading}
+                captchaUrl={captchaUrl}
+                onRefresh={refreshCaptcha}
+              />
+            }
           />
         </Form.Item>
 

@@ -21,7 +21,7 @@ import net.locode.platform.system.po.ThirdAuthState;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.ThirdAuthManager;
-import net.locode.platform.system.utils.LoginInfoUtil;
+import net.locode.platform.system.utils.LoginUtil;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -709,7 +709,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 创建登录信息
-        LoginInfo loginInfo = LoginInfoUtil.createLoginInfo(httpRequest, userInfo,
+        LoginInfo loginInfo = LoginUtil.createLoginInfo(httpRequest, userInfo,
                 thirdUser.getPlatform(), false, topUnit, applicationId);
         loginInfo.setLoginType("T"); // 第三方登录
         loginInfo.setAuthLevel(1);

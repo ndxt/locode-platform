@@ -77,6 +77,7 @@ export interface LocodeLoginHostChangePasswordPayload {
   username: string;
   password: string;
   newPassword: string;
+  checkCode?: string;
 }
 
 export interface LocodeLoginHostInvokeResult {
