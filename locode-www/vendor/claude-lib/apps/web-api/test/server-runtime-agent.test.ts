@@ -267,7 +267,103 @@ test('server executes Locode Gateway tools requested by runtime agent model turn
     ),
   );
 
-  assert.deepEqual(chunks, ['请假申请已提交。']);
+  assert.deepEqual(chunks, [
+    {
+      type: 'tool_success',
+      toolId: 'leave_apply',
+      success: true,
+      result: { applyId: 'L-001', status: '待审批' },
+    },
+    '请假申请已提交。',
+  ]);
+  assert.equal(requests.length, 2);
+});
+
+test('server does not stream tool_success when a runtime tool reports failure', async () => {
+  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      requests.push(request);
+      if (requests.length === 1) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'tool-1',
+          name: 'leave_apply',
+        };
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'tool-1',
+          inputDelta: '{"leaveType":"年假","days":1}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+        return;
+      }
+
+      const toolResult = request.messages.find((message) => message.role === 'tool');
+      assert.match(toolResult?.content ?? '', /"success":false/);
+      yield { type: 'text_delta', text: '请假申请提交失败。' };
+      yield { type: 'message_stop', stopReason: 'end_turn' };
+    },
+  };
+
+  const chunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      {
+        prompt: '帮我请一天年假',
+        profile: {
+          id: 'default',
+          applicationId: 'demo-app',
+          name: 'AI 助手',
+          systemInstructionMarkdown: '',
+          knowledgeBaseRefs: [],
+          model: 'test-model',
+          uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
+          toolAllowlist: [],
+          sessionPolicy: { persistByUser: true },
+        },
+        session: {
+          id: 'session-1',
+          profileId: 'default',
+          applicationId: 'demo-app',
+          toolSetId: 'oa-tools',
+          userId: 'u-1',
+          title: 'AI 助手',
+          createdAt: '2026-07-02T00:00:00.000Z',
+          updatedAt: '2026-07-02T00:00:00.000Z',
+          messageCount: 0,
+          attachments: [],
+        },
+        messages: [],
+        sources: [],
+        tools: [
+          {
+            id: 'leave_apply',
+            label: '提交请假申请',
+            description: '为当前用户提交请假申请。',
+            gatewayFileId: 'api-leave-apply',
+            method: 'POST',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                leaveType: { type: 'string' },
+                days: { type: 'number' },
+              },
+              required: ['leaveType', 'days'],
+              additionalProperties: false,
+            },
+          },
+        ],
+        signal: new AbortController().signal,
+      },
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async () => ({ success: false, message: '余额不足' }),
+    ),
+  );
+
+  assert.deepEqual(chunks, ['请假申请提交失败。']);
   assert.equal(requests.length, 2);
 });
 

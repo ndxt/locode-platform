@@ -26,6 +26,7 @@ import {
   type RuntimeAgentGatewayTool,
   type RuntimeAgentKnowledgeDocument,
   type RuntimeAgentKnowledgeFileResolverInput,
+  type RuntimeAgentModelStreamChunk,
   type RuntimeAgentPersistedState,
   type RuntimeAgentSession,
   type RuntimeAgentStreamInput,
@@ -733,7 +734,9 @@ async function generateAgentSessionTitleResponse(context: Context) {
   }
 }
 
-async function* streamRuntimeAgentModel(input: RuntimeAgentStreamInput): AsyncIterable<string> {
+async function* streamRuntimeAgentModel(
+  input: RuntimeAgentStreamInput,
+): AsyncIterable<RuntimeAgentModelStreamChunk> {
   const config = resolveRuntimeAgentModelConfig(input.profile.modelProvider, input.profile.model);
   const adapter = createModelAdapter(config);
   yield* streamRuntimeAgentModelWithAdapter(input, adapter, config, (toolInput) =>
@@ -797,7 +800,7 @@ export async function* streamRuntimeAgentModelWithAdapter(
   adapter: ModelAdapter,
   config: RuntimeModelConfig,
   executeTool?: RuntimeAgentToolExecutor,
-): AsyncIterable<string> {
+): AsyncIterable<RuntimeAgentModelStreamChunk> {
   const toolBindings = buildRuntimeToolBindings(input.tools);
   const messages: RuntimeMessage[] = [
     {
@@ -864,6 +867,15 @@ export async function* streamRuntimeAgentModelWithAdapter(
             message: `Tool "${tool.label}" requires explicit confirmation before execution.`,
           }
         : await executeTool({ tool, input: toolCall.input, session: input.session });
+      if (!tool.confirmationRequired && isSuccessfulToolResult(result)) {
+        yield {
+          type: 'tool_success',
+          toolId: tool.id,
+          success: true,
+          result,
+          ...toolResultMessage(result),
+        };
+      }
       messages.push({
         id: `tool_${toolCall.id}`,
         role: 'tool',
@@ -875,6 +887,22 @@ export async function* streamRuntimeAgentModelWithAdapter(
   }
 
   throw new Error(`Runtime agent exceeded max tool turns (${MAX_RUNTIME_TOOL_TURNS}).`);
+}
+
+function toolResultMessage(result: unknown): { message?: string } {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return {};
+  }
+  const message = (result as Record<string, unknown>).message;
+  return typeof message === 'string' && message.trim() ? { message: message.trim() } : {};
+}
+
+function isSuccessfulToolResult(result: unknown): boolean {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return true;
+  }
+  const record = result as Record<string, unknown>;
+  return record.success !== false && record.ok !== false;
 }
 
 function buildRuntimeToolBindings(tools: RuntimeAgentGatewayTool[]): {

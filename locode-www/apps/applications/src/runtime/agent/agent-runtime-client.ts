@@ -58,10 +58,18 @@ export interface AgentRuntimeSource {
   type?: string;
 }
 
+export interface AgentRuntimeToolSuccess {
+  toolId: string;
+  success: true;
+  result?: unknown;
+  message?: string;
+}
+
 export type AgentRuntimeStreamEvent =
   | { type: 'source'; source: AgentRuntimeSource }
   | { type: 'message_delta'; text: string }
   | { type: 'message_done'; messageId?: string }
+  | ({ type: 'tool_success' } & AgentRuntimeToolSuccess)
   | { type: 'error'; error: string };
 
 export interface AgentRuntimeClient {
@@ -214,6 +222,15 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
       ...(typeof data.messageId === 'string' ? { messageId: data.messageId } : {}),
     };
   }
+  if (eventName === 'tool_success' && typeof data.toolId === 'string') {
+    return {
+      type: 'tool_success',
+      toolId: data.toolId,
+      success: true,
+      ...(data.result !== undefined ? { result: data.result } : {}),
+      ...(typeof data.message === 'string' ? { message: data.message } : {}),
+    };
+  }
   if (eventName === 'error') {
     return { type: 'error', error: typeof data.error === 'string' ? data.error : '请求失败' };
   }
@@ -229,11 +246,11 @@ function extractCompleteSseFrames(input: string): { frames: string[]; rest: stri
   };
 }
 
-function parseJsonRecord(value: string): Record<string, string> {
+function parseJsonRecord(value: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(value);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, string>)
+      ? (parsed as Record<string, unknown>)
       : {};
   } catch {
     return {};

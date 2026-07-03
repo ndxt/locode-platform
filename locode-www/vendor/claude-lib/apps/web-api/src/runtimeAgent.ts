@@ -125,9 +125,21 @@ export interface RuntimeAgentStreamInput {
   signal: AbortSignal;
 }
 
+export interface RuntimeAgentToolSuccessEvent {
+  type: 'tool_success';
+  toolId: string;
+  success: true;
+  result?: unknown;
+  message?: string;
+}
+
+export type RuntimeAgentModelStreamChunk = string | RuntimeAgentToolSuccessEvent;
+
 export type RuntimeAgentModelStreamer = (
   input: RuntimeAgentStreamInput,
-) => AsyncIterable<string> | Promise<AsyncIterable<string>>;
+) =>
+  | AsyncIterable<RuntimeAgentModelStreamChunk>
+  | Promise<AsyncIterable<RuntimeAgentModelStreamChunk>>;
 
 export interface RuntimeAgentRouterOptions {
   profiles?: RuntimeAgentProfile[];
@@ -696,8 +708,16 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
             signal: abortController.signal,
           });
           for await (const chunk of chunks) {
-            assistantText += chunk;
-            controller.enqueue(encoder.encode(formatSse('message_delta', { text: chunk })));
+            if (typeof chunk === 'string') {
+              assistantText += chunk;
+              controller.enqueue(encoder.encode(formatSse('message_delta', { text: chunk })));
+              continue;
+            }
+            if (isRuntimeAgentToolSuccessEvent(chunk)) {
+              controller.enqueue(
+                encoder.encode(formatSse('tool_success', toToolSuccessEvent(chunk))),
+              );
+            }
           }
           const assistantMessage: RuntimeAgentMessage = {
             id: idFactory('message'),
@@ -731,6 +751,25 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   return router;
+}
+
+function isRuntimeAgentToolSuccessEvent(value: unknown): value is RuntimeAgentToolSuccessEvent {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (value as { type?: unknown }).type === 'tool_success' &&
+    typeof (value as { toolId?: unknown }).toolId === 'string'
+  );
+}
+
+function toToolSuccessEvent(event: RuntimeAgentToolSuccessEvent): Record<string, unknown> {
+  return {
+    toolId: event.toolId,
+    success: true,
+    ...(event.result !== undefined ? { result: event.result } : {}),
+    ...(event.message ? { message: event.message } : {}),
+  };
 }
 
 export function buildRuntimeAgentPrompt(input: {

@@ -420,7 +420,18 @@ export const agentBubbleContract: ComponentContract = {
       description: '是否展示历史会话列表。',
     },
   }),
-  events: {},
+  events: {
+    onToolSuccess: {
+      description: '业务工具调用成功后触发，可用于刷新列表或提示用户。',
+      params: [
+        { name: 'toolId', type: 'string' },
+        { name: 'success', type: 'boolean' },
+        { name: 'result', type: 'object' },
+        { name: 'message', type: 'string' },
+        { name: 'sessionId', type: 'string' },
+      ],
+    },
+  },
   slots: {},
   children: {
     type: 'none',
