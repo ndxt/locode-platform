@@ -10,6 +10,7 @@ describe('agent runtime client', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     window.history.pushState({}, '', '/');
+    localStorage.clear();
   });
 
   it('parses runtime SSE events from the agent API', () => {
@@ -113,6 +114,37 @@ describe('agent runtime client', () => {
       { type: 'message_delta', text: '需要发票' },
       { type: 'message_done', messageId: 'message-1' },
     ]);
+  });
+
+  it('registers Locode uploaded files as runtime attachments', async () => {
+    localStorage.setItem('locode2_store', JSON.stringify({ accessToken: 'token-1' }));
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/sessions/session-1/attachments')) {
+        expect(init?.method).toBe('POST');
+        expect(JSON.parse(String(init?.body))).toEqual({ fileId: 'locode-file-1' });
+        const headers = new Headers(init?.headers);
+        expect(headers.get('content-type')).toBe('application/json');
+        expect(headers.get('x-auth-token')).toBe('token-1');
+        return jsonResponse({
+          attachmentId: 'attachment-1',
+          fileId: 'locode-file-1',
+          name: 'invoice.png',
+          extracted: true,
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const client = createAgentRuntimeClient({ fetcher });
+
+    await expect(
+      client.attachLocodeFile('session-1', { fileId: 'locode-file-1' }),
+    ).resolves.toEqual({
+      attachmentId: 'attachment-1',
+      fileId: 'locode-file-1',
+      name: 'invoice.png',
+      extracted: true,
+    });
   });
 
   it('resolves the local agent runtime API path by default', () => {

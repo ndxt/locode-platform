@@ -6,6 +6,7 @@ import {
   extractRuntimeAttachmentText,
   listLocodeGatewayApis,
   resolveLocodeKnowledgeFileDocuments,
+  resolveLocodeRuntimeAttachmentFile,
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
 import type { RuntimeAgentGatewayTool } from '../src/runtimeAgent.ts';
@@ -74,6 +75,68 @@ test('server resolves Locode uploaded file ids into runtime knowledge documents'
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     },
   ]);
+});
+
+test('server resolves Locode uploaded file ids into runtime attachments', async () => {
+  const calls: string[] = [];
+  const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(url);
+    assert.equal(
+      init?.headers instanceof Headers ? init.headers.get('x-auth-token') : undefined,
+      'token-1',
+    );
+
+    if (url === 'https://locode.example/api/file/info/file/invoice-1') {
+      return new Response(
+        JSON.stringify({
+          data: {
+            fileId: 'invoice-1',
+            fileName: '发票.png',
+            mimeType: 'image/png',
+          },
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (url === 'https://locode.example/api/file/download/file/invoice-1') {
+      return new Response(Buffer.from('image bytes'), {
+        headers: { 'content-type': 'image/png' },
+      });
+    }
+    return new Response('missing', { status: 404 });
+  };
+
+  const attachment = await resolveLocodeRuntimeAttachmentFile(
+    {
+      applicationId: 'demo-app',
+      fileId: 'invoice-1',
+      requestHeaders: new Headers({ 'x-auth-token': 'token-1' }),
+    },
+    {
+      fetcher: fetcher as typeof fetch,
+      locodeApiBaseUrl: 'https://locode.example/api',
+      extractAttachmentText: async (bytes, name, options) => {
+        assert.equal(bytes.toString(), 'image bytes');
+        assert.equal(name, '发票.png');
+        assert.equal(options.mimeType, 'image/png');
+        return { text: '发票识别结果：金额 100。', extracted: true };
+      },
+    },
+  );
+
+  assert.deepEqual(calls, [
+    'https://locode.example/api/file/info/file/invoice-1',
+    'https://locode.example/api/file/download/file/invoice-1',
+  ]);
+  assert.deepEqual(attachment, {
+    fileId: 'invoice-1',
+    name: '发票.png',
+    mimeType: 'image/png',
+    size: 11,
+    text: '发票识别结果：金额 100。',
+    extracted: true,
+  });
 });
 
 test('server extracts invoice image attachments as structured text', async () => {

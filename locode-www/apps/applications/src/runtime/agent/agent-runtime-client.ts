@@ -1,3 +1,5 @@
+import { getAccessToken } from '../../../../locode-shell/src/locode/client';
+
 export interface AgentRuntimeClientOptions {
   fetcher?: typeof fetch;
   basePath?: string;
@@ -41,9 +43,14 @@ export interface AgentRuntimeSession {
 
 export interface AgentRuntimeAttachment {
   attachmentId: string;
+  fileId?: string;
   name?: string;
   extracted?: boolean;
   error?: string;
+}
+
+export interface AttachLocodeFileInput {
+  fileId: string;
 }
 
 export interface StreamAgentRuntimeMessageInput {
@@ -77,6 +84,10 @@ export type AgentRuntimeStreamEvent =
 export interface AgentRuntimeClient {
   createSession(input: CreateAgentRuntimeSessionInput): Promise<AgentRuntimeSession>;
   uploadAttachment(sessionId: string, file: File): Promise<AgentRuntimeAttachment>;
+  attachLocodeFile(
+    sessionId: string,
+    input: AttachLocodeFileInput,
+  ): Promise<AgentRuntimeAttachment>;
   streamMessage(
     sessionId: string,
     input: StreamAgentRuntimeMessageInput,
@@ -110,6 +121,24 @@ export function createAgentRuntimeClient(
           method: 'POST',
           ...(file.type ? { headers: { 'content-type': file.type } } : {}),
           body: file,
+        },
+      );
+      return readJsonResponse<AgentRuntimeAttachment>(response);
+    },
+
+    async attachLocodeFile(sessionId, input) {
+      const headers = new Headers({ 'content-type': 'application/json' });
+      const token = getAccessToken();
+      if (token) {
+        headers.set('x-auth-token', token);
+      }
+      const response = await fetcher(
+        `${basePath}/sessions/${encodeURIComponent(sessionId)}/attachments`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify(input),
         },
       );
       return readJsonResponse<AgentRuntimeAttachment>(response);

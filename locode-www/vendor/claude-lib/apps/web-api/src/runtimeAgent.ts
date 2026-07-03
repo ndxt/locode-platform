@@ -107,6 +107,7 @@ export interface RuntimeAgentKnowledgeFileResolverInput {
 
 export interface RuntimeAgentAttachment {
   id: string;
+  fileId?: string;
   name: string;
   mimeType?: string;
   size: number;
@@ -192,6 +193,19 @@ export interface RuntimeAgentRouterOptions {
     fileIds: string[];
     requestHeaders?: Headers | undefined;
   }) => Promise<RuntimeAgentKnowledgeDocument[]>;
+  resolveAttachmentFile?: (input: {
+    fileId: string;
+    applicationId?: string | undefined;
+    requestHeaders?: Headers | undefined;
+  }) => Promise<{
+    fileId: string;
+    name: string;
+    mimeType?: string | undefined;
+    size: number;
+    text: string;
+    extracted: boolean;
+    error?: string | undefined;
+  }>;
   streamModel: RuntimeAgentModelStreamer;
   modelOptions?: ModelOptionsResponse;
   knowledgeBases?: RuntimeAgentKnowledgeBase[];
@@ -734,31 +748,20 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       return context.json({ error: 'Attachment limit exceeded.' }, 413);
     }
 
-    const name = context.req.query('name')?.trim();
-    if (!name) {
-      return context.json({ error: 'name is required' }, 400);
+    let attachment: RuntimeAgentAttachment;
+    try {
+      const contentType = context.req.header('content-type') ?? '';
+      attachment = contentType.includes('application/json')
+        ? await createRuntimeAttachmentFromLocodeFile(context, session, options, idFactory, now)
+        : await createRuntimeAttachmentFromUploadBody(context, options, idFactory, now);
+    } catch (error) {
+      return context.json({ error: errorToMessage(error) }, 400);
     }
-    const mimeType =
-      context.req.query('mimeType') || context.req.header('content-type') || undefined;
-    const bytes = Buffer.from(await context.req.arrayBuffer());
-    const extracted = options.extractAttachmentText
-      ? await options.extractAttachmentText(bytes, name, mimeType)
-      : { text: '', extracted: false, error: 'No attachment extractor is configured.' };
-
-    const attachment: RuntimeAgentAttachment = {
-      id: idFactory('attachment'),
-      name,
-      ...(mimeType ? { mimeType } : {}),
-      size: bytes.byteLength,
-      text: extracted.text,
-      extracted: extracted.extracted,
-      ...(extracted.error ? { error: extracted.error } : {}),
-      createdAt: now(),
-    };
     session.attachments.push(attachment);
     session.updatedAt = attachment.createdAt;
     return context.json({
       attachmentId: attachment.id,
+      ...(attachment.fileId ? { fileId: attachment.fileId } : {}),
       name: attachment.name,
       extracted: attachment.extracted,
       ...(attachment.error ? { error: attachment.error } : {}),
@@ -909,6 +912,68 @@ function isRuntimeAgentToolSuccessEvent(value: unknown): value is RuntimeAgentTo
     (value as { type?: unknown }).type === 'tool_success' &&
     typeof (value as { toolId?: unknown }).toolId === 'string'
   );
+}
+
+async function createRuntimeAttachmentFromUploadBody(
+  context: Context,
+  options: RuntimeAgentRouterOptions,
+  idFactory: NonNullable<RuntimeAgentRouterOptions['idFactory']>,
+  now: NonNullable<RuntimeAgentRouterOptions['now']>,
+): Promise<RuntimeAgentAttachment> {
+  const name = context.req.query('name')?.trim();
+  if (!name) {
+    throw new Error('name is required');
+  }
+  const mimeType = context.req.query('mimeType') || context.req.header('content-type') || undefined;
+  const bytes = Buffer.from(await context.req.arrayBuffer());
+  const extracted = options.extractAttachmentText
+    ? await options.extractAttachmentText(bytes, name, mimeType)
+    : { text: '', extracted: false, error: 'No attachment extractor is configured.' };
+
+  return {
+    id: idFactory('attachment'),
+    name,
+    ...(mimeType ? { mimeType } : {}),
+    size: bytes.byteLength,
+    text: extracted.text,
+    extracted: extracted.extracted,
+    ...(extracted.error ? { error: extracted.error } : {}),
+    createdAt: now(),
+  };
+}
+
+async function createRuntimeAttachmentFromLocodeFile(
+  context: Context,
+  session: RuntimeAgentSession,
+  options: RuntimeAgentRouterOptions,
+  idFactory: NonNullable<RuntimeAgentRouterOptions['idFactory']>,
+  now: NonNullable<RuntimeAgentRouterOptions['now']>,
+): Promise<RuntimeAgentAttachment> {
+  const body = await readJsonBody<{ fileId?: string }>(context);
+  const fileId = body.fileId?.trim();
+  if (!fileId) {
+    throw new Error('fileId is required');
+  }
+  if (!options.resolveAttachmentFile) {
+    throw new Error('Locode file attachment resolver is not configured.');
+  }
+  const resolved = await options.resolveAttachmentFile({
+    fileId,
+    ...(session.applicationId ? { applicationId: session.applicationId } : {}),
+    requestHeaders: context.req.raw.headers,
+  });
+
+  return {
+    id: idFactory('attachment'),
+    fileId: resolved.fileId,
+    name: resolved.name,
+    ...(resolved.mimeType ? { mimeType: resolved.mimeType } : {}),
+    size: resolved.size,
+    text: resolved.text,
+    extracted: resolved.extracted,
+    ...(resolved.error ? { error: resolved.error } : {}),
+    createdAt: now(),
+  };
 }
 
 function isRuntimeAgentToolResultEvent(value: unknown): value is RuntimeAgentToolResultEvent {

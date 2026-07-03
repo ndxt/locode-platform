@@ -313,6 +313,7 @@ app.route(
     extractAttachmentText: (bytes, name, mimeType) =>
       extractRuntimeAttachmentText(bytes, name, { mimeType }),
     resolveKnowledgeFileDocuments: resolveLocodeKnowledgeFileDocuments,
+    resolveAttachmentFile: resolveLocodeRuntimeAttachmentFile,
     listLocodeGatewayApis,
     streamModel: streamRuntimeAgentModel,
     modelOptions: agentRuntimeModelOptions,
@@ -504,6 +505,75 @@ export async function resolveLocodeKnowledgeFileDocuments(
   }
 
   return documents;
+}
+
+interface LocodeRuntimeAttachmentFileResolverOptions {
+  fetcher?: typeof fetch;
+  locodeApiBaseUrl?: string | undefined;
+  extractAttachmentText?: typeof extractRuntimeAttachmentText;
+}
+
+export async function resolveLocodeRuntimeAttachmentFile(
+  input: {
+    fileId: string;
+    applicationId?: string | undefined;
+    requestHeaders?: Headers | undefined;
+  },
+  options: LocodeRuntimeAttachmentFileResolverOptions = {},
+): Promise<{
+  fileId: string;
+  name: string;
+  mimeType?: string | undefined;
+  size: number;
+  text: string;
+  extracted: boolean;
+  error?: string | undefined;
+}> {
+  const normalizedFileId = input.fileId.trim();
+  if (!normalizedFileId) {
+    throw new Error('fileId is required');
+  }
+
+  const fetcher = options.fetcher ?? fetch;
+  const extractor = options.extractAttachmentText ?? extractRuntimeAttachmentText;
+  const baseUrl = normalizeLocodeApiBaseUrl(
+    options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
+  );
+  const headers = buildForwardedLocodeHeaders(input.requestHeaders);
+
+  const infoUrl = buildLocodeApiUrl(
+    baseUrl,
+    `/file/info/file/${encodeURIComponent(normalizedFileId)}`,
+  );
+  const infoResponse = await fetcher(infoUrl, { headers });
+  if (!infoResponse.ok) {
+    throw new Error(`读取文件信息失败 (${normalizedFileId}): HTTP ${infoResponse.status}`);
+  }
+  const info = unwrapLocodePayload(await readResponseJson(infoResponse));
+  const title = pickLocodeFileTitle(info) ?? normalizedFileId;
+  const infoMimeType = pickLocodeFileMimeType(info);
+
+  const downloadUrl = buildLocodeApiUrl(
+    baseUrl,
+    `/file/download/file/${encodeURIComponent(normalizedFileId)}`,
+  );
+  const downloadResponse = await fetcher(downloadUrl, { headers });
+  if (!downloadResponse.ok) {
+    throw new Error(`下载文件失败 (${title}): HTTP ${downloadResponse.status}`);
+  }
+  const bytes = Buffer.from(await downloadResponse.arrayBuffer());
+  const mimeType = infoMimeType || downloadResponse.headers.get('content-type') || undefined;
+  const extracted = await extractor(bytes, title, { mimeType });
+
+  return {
+    fileId: normalizedFileId,
+    name: title,
+    ...(mimeType ? { mimeType } : {}),
+    size: bytes.byteLength,
+    text: extracted.text,
+    extracted: extracted.extracted,
+    ...(extracted.error ? { error: extracted.error } : {}),
+  };
 }
 
 interface LocodeGatewayApiListOptions {

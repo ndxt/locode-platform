@@ -15,6 +15,9 @@ globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 describe('AgentBubble runtime component', () => {
@@ -316,19 +319,35 @@ describe('AgentBubble runtime component', () => {
 
   it('renders custom attachment copy and uploads accepted invoice images', async () => {
     const uploadedBodies: unknown[] = [];
+    const locodeUploadBodies: unknown[] = [];
+    const locodeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/apis/locode/file/upload/whole?')) {
+        expect(url).toContain('applicationId=demo-app');
+        expect(url).toContain('libraryId=demo-app');
+        expect(url).toContain('folderPath=agent-runtime');
+        locodeUploadBodies.push(init?.body);
+        return jsonResponse({
+          code: 0,
+          data: {
+            fileId: 'locode-file-1',
+            fileName: 'invoice.png',
+          },
+        });
+      }
+      throw new Error(`Unexpected locode request: ${url}`);
+    }) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', locodeFetch);
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/api/agent/runtime/sessions')) {
         return jsonResponse({ sessionId: 'session-1' });
       }
-      if (
-        url.endsWith(
-          '/api/agent/runtime/sessions/session-1/attachments?name=invoice.png&mimeType=image%2Fpng',
-        )
-      ) {
-        uploadedBodies.push(init?.body);
+      if (url.endsWith('/api/agent/runtime/sessions/session-1/attachments')) {
+        uploadedBodies.push(JSON.parse(String(init?.body)));
         return jsonResponse({
           attachmentId: 'attachment-1',
+          fileId: 'locode-file-1',
           name: 'invoice.png',
           extracted: true,
         });
@@ -376,8 +395,10 @@ describe('AgentBubble runtime component', () => {
     fireEvent.change(input!, { target: { files: [file] } });
 
     await waitFor(() => {
+      expect(locodeUploadBodies).toHaveLength(1);
       expect(uploadedBodies).toHaveLength(1);
     });
+    expect(uploadedBodies[0]).toEqual({ fileId: 'locode-file-1' });
   });
 });
 

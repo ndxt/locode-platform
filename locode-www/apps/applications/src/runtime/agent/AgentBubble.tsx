@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,8 @@ import {
   type CreateAgentRuntimeSessionInput,
 } from './agent-runtime-client';
 import { useAgentRuntimeContext } from './agent-runtime-context';
+import { buildFileDownloadUrl, buildFilePreviewUrl, uploadLocodeFile } from '../file-upload-api';
+import { FileUploadRuntimeContext } from '../file-upload-context';
 
 type DisplayMode = 'floating' | 'inline';
 type AgentBubblePosition = 'right-bottom' | 'right-top' | 'left-bottom' | 'left-top';
@@ -66,9 +69,12 @@ interface ChatMessage {
 
 interface UploadedAttachment {
   id: string;
+  fileId?: string;
   name: string;
   status: 'uploading' | 'done' | 'error';
   error?: string;
+  url?: string;
+  thumbUrl?: string;
 }
 
 let localMessageCounter = 0;
@@ -100,6 +106,7 @@ export function AgentBubble({
   ...domProps
 }: AgentBubbleProps) {
   const { fetcher, basePath, applicationId } = useAgentRuntimeContext();
+  const fileUploadContext = useContext(FileUploadRuntimeContext);
   const client = useMemo(
     () => createAgentRuntimeClient({ fetcher, ...(basePath ? { basePath } : {}) }),
     [basePath, fetcher],
@@ -158,14 +165,30 @@ export function AgentBubble({
           { id: localId, name: file.name, status: 'uploading' },
         ]);
         try {
-          const uploaded = await client.uploadAttachment(activeSessionId, file);
+          const locodeFile = await uploadLocodeFile(file, {
+            apiPrefix: fileUploadContext.apiPrefix,
+            applicationId: fileUploadContext.applicationId ?? applicationId,
+            topUnit: fileUploadContext.topUnit,
+            folderPath: 'agent-runtime',
+            uploadMode: 'whole',
+          });
+          if (!locodeFile.fileId) {
+            throw new Error('Locode 上传接口未返回 fileId');
+          }
+          const uploaded = await client.attachLocodeFile(activeSessionId, {
+            fileId: locodeFile.fileId,
+          });
+          const fileId = uploaded.fileId ?? locodeFile.fileId;
           setAttachments((items) =>
             items.map((item) =>
               item.id === localId
                 ? ({
                     id: uploaded.attachmentId,
+                    fileId,
                     name: uploaded.name ?? file.name,
                     status: uploaded.extracted ? 'done' : 'error',
+                    url: buildFileDownloadUrl(fileId, fileUploadContext.apiPrefix),
+                    thumbUrl: buildFilePreviewUrl(fileId, fileUploadContext.apiPrefix),
                     ...(uploaded.error ? { error: uploaded.error } : {}),
                   } satisfies UploadedAttachment)
                 : item,
@@ -182,7 +205,17 @@ export function AgentBubble({
         }
       }
     },
-    [allowUpload, attachments.length, client, ensureSession, maxFiles],
+    [
+      allowUpload,
+      applicationId,
+      attachments.length,
+      client,
+      ensureSession,
+      fileUploadContext.apiPrefix,
+      fileUploadContext.applicationId,
+      fileUploadContext.topUnit,
+      maxFiles,
+    ],
   );
 
   const handleSubmit = useCallback(
@@ -339,6 +372,8 @@ function AgentChatPanel({
         name: attachment.name,
         status: attachment.status === 'error' ? 'error' : attachment.status,
         description: attachment.error,
+        ...(attachment.url ? { url: attachment.url } : {}),
+        ...(attachment.thumbUrl ? { thumbUrl: attachment.thumbUrl } : {}),
       })),
     [attachments],
   );

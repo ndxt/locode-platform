@@ -138,6 +138,74 @@ test('runtime agent rejects cross-application profile access and editor tools', 
   assert.doesNotMatch(text, /Write/);
 });
 
+test('runtime agent registers Locode file ids as session attachments', async () => {
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'expense-agent',
+        applicationId: 'demo-app',
+        name: '报销助手',
+        systemInstructionMarkdown: '',
+        knowledgeBaseRefs: [],
+        model: 'test-model',
+        uploadPolicy: { enabled: true, maxFiles: 3, accept: '.png' },
+        toolAllowlist: [],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    idFactory: (prefix) => `${prefix}-1`,
+    resolveAttachmentFile: async ({ fileId, applicationId, requestHeaders }) => {
+      assert.equal(fileId, 'locode-file-1');
+      assert.equal(applicationId, 'demo-app');
+      assert.equal(requestHeaders?.get('x-auth-token'), 'token-1');
+      return {
+        fileId,
+        name: 'invoice.png',
+        mimeType: 'image/png',
+        size: 9,
+        text: '发票识别结果：金额 100，税额 6，发票号 INV-001。',
+        extracted: true,
+      };
+    },
+    streamModel: async function* ({ prompt }) {
+      assert.match(prompt, /发票识别结果：金额 100/);
+      yield '已识别发票。';
+    },
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': 'u-1' },
+    body: JSON.stringify({ profileId: 'expense-agent', applicationId: 'demo-app' }),
+  });
+  assert.equal(sessionResponse.status, 200);
+
+  const uploadResponse = await app.request('/sessions/session-1/attachments', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-user-id': 'u-1',
+      'x-auth-token': 'token-1',
+    },
+    body: JSON.stringify({ fileId: 'locode-file-1' }),
+  });
+  assert.equal(uploadResponse.status, 200);
+  assert.deepEqual(await uploadResponse.json(), {
+    attachmentId: 'attachment-1',
+    fileId: 'locode-file-1',
+    name: 'invoice.png',
+    extracted: true,
+  });
+
+  const streamResponse = await app.request('/sessions/session-1/messages/stream', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': 'u-1' },
+    body: JSON.stringify({ message: '识别发票', attachmentIds: ['attachment-1'] }),
+  });
+  assert.equal(streamResponse.status, 200);
+  assert.match(await streamResponse.text(), /已识别发票/);
+});
+
 test('runtime agent default profile follows configured runtime model options', async () => {
   const app = createRuntimeAgentRouter({
     modelOptions: testModelOptions,
