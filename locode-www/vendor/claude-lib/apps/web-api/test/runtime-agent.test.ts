@@ -287,6 +287,62 @@ test('runtime agent exposes tool set options and isolates session tools by appli
   assert.deepEqual(seenToolSetIds, ['oa-tools']);
 });
 
+test('runtime agent streams tool success events from model tools', async () => {
+  const app = createRuntimeAgentRouter({
+    toolSets: [
+      {
+        id: 'leave-ai-tools',
+        applicationId: 'demo-app',
+        name: '请假 AI 工具',
+        tools: [
+          {
+            id: 'leave_apply',
+            label: '提交请假申请',
+            description: '为当前用户提交请假申请。',
+            gatewayFileId: 'api-leave-apply',
+            method: 'POST',
+          },
+        ],
+      },
+    ],
+    streamModel: async function* () {
+      yield {
+        type: 'tool_success',
+        toolId: 'leave_apply',
+        success: true,
+        result: { applyId: 'L-001', status: '待审批' },
+        message: '请假申请已提交。',
+      };
+      yield '请假申请已提交。';
+    },
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      profileId: 'default',
+      applicationId: 'demo-app',
+      toolSetId: 'leave-ai-tools',
+    }),
+  });
+  assert.equal(sessionResponse.status, 200);
+  const session = (await sessionResponse.json()) as { sessionId: string };
+
+  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: '帮我申请明天年假' }),
+  });
+
+  assert.equal(streamResponse.status, 200);
+  const body = await streamResponse.text();
+  assert.match(body, /event: tool_success/);
+  assert.match(body, /"toolId":"leave_apply"/);
+  assert.match(body, /"applyId":"L-001"/);
+  assert.match(body, /event: message_delta/);
+});
+
 test('runtime agent persists tool set admin state', async () => {
   const persistedStates: unknown[] = [];
   const app = createRuntimeAgentRouter({

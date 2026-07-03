@@ -22,6 +22,9 @@ describe('agent runtime client', () => {
           'event: message_delta',
           'data: {"text":"可以"}',
           '',
+          'event: tool_success',
+          'data: {"toolId":"leave_apply","success":true,"result":{"applyId":"L-001"},"message":"已提交"}',
+          '',
           'event: message_done',
           'data: {"messageId":"message-1"}',
           '',
@@ -32,6 +35,13 @@ describe('agent runtime client', () => {
     expect(events).toEqual<AgentRuntimeStreamEvent[]>([
       { type: 'source', source: { id: 'doc-1', title: '报销制度' } },
       { type: 'message_delta', text: '可以' },
+      {
+        type: 'tool_success',
+        toolId: 'leave_apply',
+        success: true,
+        result: { applyId: 'L-001' },
+        message: '已提交',
+      },
       { type: 'message_done', messageId: 'message-1' },
     ]);
   });

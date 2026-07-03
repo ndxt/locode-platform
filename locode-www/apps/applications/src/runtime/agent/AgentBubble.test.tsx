@@ -226,6 +226,93 @@ describe('AgentBubble runtime component', () => {
       expect(screen.getByText('第二段')).toBeInTheDocument();
     });
   });
+
+  it('runs onToolSuccess actions when a runtime tool succeeds', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/agent/runtime/sessions')) {
+        return jsonResponse({ sessionId: 'session-1' });
+      }
+      if (url.endsWith('/api/agent/runtime/sessions/session-1/messages/stream')) {
+        return new Response(
+          [
+            'event: tool_success',
+            'data: {"toolId":"leave_apply","success":true,"result":{"applyId":"L-001"},"message":"已提交"}',
+            '',
+            'event: message_delta',
+            'data: {"text":"请假申请已提交。"}',
+            '',
+            'event: message_done',
+            'data: {"messageId":"message-1"}',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const schema: PageSchema = {
+      id: 'agent-page',
+      state: {
+        refreshedTool: { default: '未刷新' },
+      },
+      body: {
+        component: 'Container',
+        children: [
+          {
+            component: 'Typography.Text',
+            children: '{{state.refreshedTool}}',
+          },
+          {
+            component: 'AgentBubble',
+            events: {
+              onToolSuccess: [
+                {
+                  type: 'setState',
+                  key: 'refreshedTool',
+                  value: '{{event.toolId}}',
+                },
+              ],
+            },
+            props: {
+              agentProfileId: 'support-agent',
+              title: '请假助手',
+              displayMode: 'inline',
+              allowUpload: false,
+              showConversationList: false,
+              toolSetId: 'leave-ai-tools',
+            },
+          },
+        ],
+      },
+    };
+
+    render(
+      <BrowserRouter>
+        <RuntimePageView
+          schema={schema}
+          fetcher={fetcher}
+          agentRuntimeFetcher={fetcher}
+          gatewayExecutor={vi.fn()}
+          applicationId="demo-app"
+        />
+      </BrowserRouter>,
+    );
+
+    expect(await screen.findByText('未刷新')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+      target: { value: '帮我申请明天年假' },
+    });
+    fireEvent.keyDown(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+      key: 'Enter',
+      code: 'Enter',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('leave_apply')).toBeInTheDocument();
+      expect(screen.getByText('请假申请已提交。')).toBeInTheDocument();
+    });
+  });
 });
 
 function jsonResponse(value: unknown): Response {

@@ -19,6 +19,7 @@ import {
   parseAgentRuntimeModelSelection,
   type AgentRuntimeSource,
   type AgentRuntimeStreamEvent,
+  type AgentRuntimeToolSuccess,
   type CreateAgentRuntimeSessionInput,
 } from './agent-runtime-client';
 import { useAgentRuntimeContext } from './agent-runtime-context';
@@ -45,6 +46,11 @@ export interface AgentBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   accept?: string;
   showSources?: boolean;
   showConversationList?: boolean;
+  onToolSuccess?: (event: AgentBubbleToolSuccessEvent) => void | Promise<void>;
+}
+
+export interface AgentBubbleToolSuccessEvent extends AgentRuntimeToolSuccess {
+  sessionId: string;
 }
 
 interface ChatMessage {
@@ -84,6 +90,7 @@ export function AgentBubble({
   accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
   showSources = true,
   showConversationList = true,
+  onToolSuccess,
   className,
   style,
   ...domProps
@@ -196,6 +203,15 @@ export function AgentBubble({
           message,
           ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         })) {
+          if (event.type === 'tool_success') {
+            await onToolSuccess?.({
+              toolId: event.toolId,
+              success: true,
+              ...(event.result !== undefined ? { result: event.result } : {}),
+              ...(event.message ? { message: event.message } : {}),
+              sessionId: activeSessionId,
+            });
+          }
           applyStreamEvent(assistantMessage.id, event, setMessages);
         }
       } catch (error) {
@@ -209,7 +225,7 @@ export function AgentBubble({
         setRequesting(false);
       }
     },
-    [attachments, client, ensureSession, requesting],
+    [attachments, client, ensureSession, onToolSuccess, requesting],
   );
 
   const panel = (
