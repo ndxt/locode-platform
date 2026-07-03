@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
   type ComponentType,
   type CSSProperties,
@@ -25,13 +26,22 @@ import {
   Skeleton,
   Typography,
   message,
+  theme as antdTheme,
+  type ThemeConfig,
 } from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
 import { useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
 import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
+import { ApplicationSettingsDrawer } from './ApplicationSettingsDrawer';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import {
+  readApplicationLayoutSettings,
+  writeApplicationLayoutSettings,
+  normalizeApplicationLayoutSettings,
+  type ApplicationLayoutSettings,
+} from './application-layout-settings';
 import { buildRuntimePagePath } from '../runtime/runtime-router';
 import './admin.css';
 
@@ -41,26 +51,75 @@ const DEFAULT_SIDER_WIDTH = 220;
 const MIN_SIDER_WIDTH = 200;
 const MAX_SIDER_WIDTH = 360;
 
-const adminTheme = {
-  token: {
-    colorPrimary: '#2563eb',
-  },
-  components: {
-    Menu: {
-      itemHeight: 36,
-      itemBorderRadius: 6,
-      itemMarginBlock: 3,
-      itemMarginInline: 4,
-      darkItemBg: '#0f172a',
-      darkSubMenuItemBg: '#0b1220',
-      darkItemHoverBg: '#1e293b',
-      darkItemSelectedBg: '#2563eb',
-      darkItemColor: 'rgba(226, 232, 240, 0.78)',
-      darkItemHoverColor: '#fff',
-      darkItemSelectedColor: '#fff',
+type MenuTheme = 'dark' | 'light';
+type AdminLayoutStyle = CSSProperties & { '--applications-primary-color': string };
+
+function createAdminTheme(settings: ApplicationLayoutSettings): ThemeConfig {
+  const darkShell = settings.pageStyle === 'dark';
+  return {
+    algorithm: darkShell ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    token: {
+      colorPrimary: settings.primaryColor,
     },
-  },
-};
+    components: {
+      Menu: {
+        itemHeight: 36,
+        itemBorderRadius: 6,
+        itemMarginBlock: 3,
+        itemMarginInline: 4,
+        darkItemBg: '#0f172a',
+        darkSubMenuItemBg: '#0b1220',
+        darkItemHoverBg: '#1e293b',
+        darkItemSelectedBg: settings.primaryColor,
+        darkItemColor: 'rgba(226, 232, 240, 0.78)',
+        darkItemHoverColor: '#fff',
+        darkItemSelectedColor: '#fff',
+      },
+    },
+  };
+}
+
+function getAdminLayoutClassName(settings: ApplicationLayoutSettings): string {
+  return [
+    'admin-layout',
+    `admin-layout-style-${settings.pageStyle}`,
+    `admin-layout-nav-${settings.navigationMode}`,
+    `admin-layout-content-${settings.contentWidth}`,
+    settings.fixedHeader ? 'admin-layout-fixed-header' : '',
+    settings.navigationMode === 'side' && settings.fixedSidebar ? 'admin-layout-fixed-sider' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function getAdminLayoutStyle(settings: ApplicationLayoutSettings): AdminLayoutStyle {
+  return {
+    '--applications-primary-color': settings.primaryColor,
+  };
+}
+
+function getSideMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
+  return settings.pageStyle === 'light' ? 'light' : 'dark';
+}
+
+function getTopMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
+  return settings.pageStyle === 'light' ? 'light' : 'dark';
+}
+
+function useApplicationLayoutSettings(): [
+  ApplicationLayoutSettings,
+  (settings: ApplicationLayoutSettings) => void,
+] {
+  const [settings, setSettings] = useState(readApplicationLayoutSettings);
+
+  const updateSettings = useCallback((nextSettings: ApplicationLayoutSettings) => {
+    const normalizedSettings = normalizeApplicationLayoutSettings(nextSettings);
+    setSettings(normalizedSettings);
+    writeApplicationLayoutSettings(normalizedSettings);
+  }, []);
+
+  return [settings, updateSettings];
+}
 
 interface AdminLayoutProps {
   user: LocodeSessionUser;
@@ -71,6 +130,8 @@ interface AdminHeaderProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
   title?: string | undefined;
+  navigation?: ReactNode | undefined;
+  primaryColor?: string | undefined;
 }
 
 interface ApplicationRuntimeLayoutProps {
@@ -85,6 +146,7 @@ interface ApplicationRuntimeLayoutProps {
 
 interface ResizableAdminSiderProps {
   collapsed: boolean;
+  menuTheme: MenuTheme;
   logoFileId?: string | undefined;
   onCollapse: (collapsed: boolean) => void;
   onResizeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
@@ -322,6 +384,7 @@ function SiderBrand({
 
 function ResizableAdminSider({
   collapsed,
+  menuTheme,
   logoFileId,
   onCollapse,
   onResizeKeyDown,
@@ -337,7 +400,7 @@ function ResizableAdminSider({
       collapsed={collapsed}
       collapsedWidth={64}
       onCollapse={onCollapse}
-      theme="dark"
+      theme={menuTheme}
       width={width}
     >
       <SiderBrand title={title} collapsed={collapsed} logoFileId={logoFileId} />
@@ -386,11 +449,28 @@ function findOpenKeysByPageId(modules: ModuleInfo[], pageId: string | undefined)
   return openKeys;
 }
 
+function renderMenuSkeleton() {
+  return (
+    <div className="admin-menu-skeleton">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <Skeleton.Button active block key={i} size="medium" style={{ borderRadius: 6 }} />
+      ))}
+    </div>
+  );
+}
+
 export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
+  const [settings, setSettings] = useApplicationLayoutSettings();
+  const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
+  const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
+  const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
+  const sideMenuTheme = getSideMenuTheme(settings);
+  const topMenuTheme = getTopMenuTheme(settings);
+  const isTopNavigation = settings.navigationMode === 'top';
 
   useEffect(() => {
     let cancelled = false;
@@ -453,35 +533,49 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   });
 
   return (
-    <ConfigProvider locale={zhCN} theme={adminTheme}>
-      <Layout className="admin-layout">
-        <ResizableAdminSider
-          collapsed={collapsed}
-          onCollapse={setCollapsed}
-          onResizeKeyDown={handleResizeKeyDown}
-          onResizeStart={handleResizeStart}
-          title="乐扣低代码平台"
-          width={siderWidth}
-        >
-          {menuLoading ? (
-            <div className="admin-menu-skeleton">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton.Button active block key={i} size="medium" style={{ borderRadius: 6 }} />
-              ))}
-            </div>
-          ) : (
-            <Menu
-              className="admin-sider-menu"
-              inlineIndent={16}
-              items={menuItems}
-              mode="inline"
-              theme="dark"
-            />
-          )}
-        </ResizableAdminSider>
+    <ConfigProvider locale={zhCN} theme={themeConfig}>
+      <Layout className={layoutClassName} style={layoutStyle}>
+        {!isTopNavigation ? (
+          <ResizableAdminSider
+            collapsed={collapsed}
+            menuTheme={sideMenuTheme}
+            onCollapse={setCollapsed}
+            onResizeKeyDown={handleResizeKeyDown}
+            onResizeStart={handleResizeStart}
+            title="乐扣低代码平台"
+            width={siderWidth}
+          >
+            {menuLoading ? (
+              renderMenuSkeleton()
+            ) : (
+              <Menu
+                className="admin-sider-menu"
+                inlineIndent={16}
+                items={menuItems}
+                mode="inline"
+                theme={sideMenuTheme}
+              />
+            )}
+          </ResizableAdminSider>
+        ) : null}
 
         <Layout className="admin-body">
-          <AdminHeader user={user} onLogout={onLogout} />
+          <AdminHeader
+            navigation={
+              isTopNavigation && !menuLoading ? (
+                <Menu
+                  className="admin-top-menu"
+                  items={menuItems}
+                  mode="horizontal"
+                  theme={topMenuTheme}
+                />
+              ) : null
+            }
+            primaryColor={settings.primaryColor}
+            title={isTopNavigation ? '乐扣低代码平台' : undefined}
+            user={user}
+            onLogout={onLogout}
+          />
           <Content className="admin-content">
             <div className="admin-welcome">
               <Typography.Title className="admin-welcome-title" level={2}>
@@ -493,12 +587,19 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
             </div>
           </Content>
         </Layout>
+        <ApplicationSettingsDrawer settings={settings} onChange={setSettings} />
       </Layout>
     </ConfigProvider>
   );
 }
 
-export function AdminHeader({ user, onLogout, title }: AdminHeaderProps) {
+export function AdminHeader({
+  user,
+  onLogout,
+  title,
+  navigation,
+  primaryColor = '#2563eb',
+}: AdminHeaderProps) {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
 
@@ -535,6 +636,7 @@ export function AdminHeader({ user, onLogout, title }: AdminHeaderProps) {
       <Header className="admin-header">
         <div className="admin-header-left">
           {title ? <span className="admin-header-title">{title}</span> : null}
+          {navigation ? <div className="admin-header-navigation">{navigation}</div> : null}
         </div>
 
         <div className="admin-header-right">
@@ -543,7 +645,7 @@ export function AdminHeader({ user, onLogout, title }: AdminHeaderProps) {
               {user.avatarUrl ? (
                 <Avatar size={30} src={user.avatarUrl} />
               ) : (
-                <Avatar icon={<UserOutlined />} size={30} style={{ background: '#2563eb' }} />
+                <Avatar icon={<UserOutlined />} size={30} style={{ background: primaryColor }} />
               )}
               <span className="admin-user-name">{user.displayName}</span>
               <DownOutlined style={{ fontSize: 11, color: '#9ca3af' }} />
@@ -572,6 +674,13 @@ export function ApplicationRuntimeLayout({
   const [modules, setModules] = useState<ModuleInfo[]>([]);
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
+  const [settings, setSettings] = useApplicationLayoutSettings();
+  const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
+  const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
+  const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
+  const sideMenuTheme = getSideMenuTheme(settings);
+  const topMenuTheme = getTopMenuTheme(settings);
+  const isTopNavigation = settings.navigationMode === 'top';
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -614,54 +723,76 @@ export function ApplicationRuntimeLayout({
     setOpenKeys(findOpenKeysByPageId(modules, currentPageId));
   }, [currentPageId, modules]);
 
+  const handleRuntimeMenuClick = useCallback(
+    (key: string) => {
+      const pageId = key.startsWith('page-') ? key.slice(5) : '';
+      if (pageId && pageId !== currentPageId) {
+        navigate({
+          pathname: buildRuntimePagePath(applicationId, pageId),
+          search: '',
+          hash: '',
+        });
+      }
+    },
+    [applicationId, currentPageId, navigate],
+  );
+
   return (
-    <ConfigProvider locale={zhCN} theme={adminTheme}>
-      <Layout className="admin-layout">
-        <ResizableAdminSider
-          collapsed={collapsed}
-          logoFileId={logoFileId}
-          onCollapse={setCollapsed}
-          onResizeKeyDown={handleResizeKeyDown}
-          onResizeStart={handleResizeStart}
-          title={applicationName ?? '乐扣低代码平台'}
-          width={siderWidth}
-        >
-          {menuLoading ? (
-            <div className="admin-menu-skeleton">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton.Button active block key={i} size="medium" style={{ borderRadius: 6 }} />
-              ))}
-            </div>
-          ) : (
-            <Menu
-              className="admin-sider-menu"
-              inlineIndent={16}
-              items={menuItems}
-              mode="inline"
-              openKeys={collapsed ? [] : openKeys}
-              selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
-              theme="dark"
-              onClick={({ key }) => {
-                const pageId = String(key).startsWith('page-') ? String(key).slice(5) : '';
-                if (pageId && pageId !== currentPageId) {
-                  navigate({
-                    pathname: buildRuntimePagePath(applicationId, pageId),
-                    search: '',
-                    hash: '',
-                  });
-                }
-              }}
-              onOpenChange={(keys) => setOpenKeys(keys.map(String))}
-            />
-          )}
-        </ResizableAdminSider>
+    <ConfigProvider locale={zhCN} theme={themeConfig}>
+      <Layout className={layoutClassName} style={layoutStyle}>
+        {!isTopNavigation ? (
+          <ResizableAdminSider
+            collapsed={collapsed}
+            logoFileId={logoFileId}
+            menuTheme={sideMenuTheme}
+            onCollapse={setCollapsed}
+            onResizeKeyDown={handleResizeKeyDown}
+            onResizeStart={handleResizeStart}
+            title={applicationName ?? '乐扣低代码平台'}
+            width={siderWidth}
+          >
+            {menuLoading ? (
+              renderMenuSkeleton()
+            ) : (
+              <Menu
+                className="admin-sider-menu"
+                inlineIndent={16}
+                items={menuItems}
+                mode="inline"
+                openKeys={collapsed ? [] : openKeys}
+                selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
+                theme={sideMenuTheme}
+                onClick={({ key }) => handleRuntimeMenuClick(String(key))}
+                onOpenChange={(keys) => setOpenKeys(keys.map(String))}
+              />
+            )}
+          </ResizableAdminSider>
+        ) : null}
 
         <Layout className="admin-body">
-          <AdminHeader user={user} onLogout={onLogout} />
+          <AdminHeader
+            navigation={
+              isTopNavigation && !menuLoading ? (
+                <Menu
+                  className="admin-top-menu"
+                  items={menuItems}
+                  mode="horizontal"
+                  selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
+                  theme={topMenuTheme}
+                  onClick={({ key }) => handleRuntimeMenuClick(String(key))}
+                />
+              ) : null
+            }
+            primaryColor={settings.primaryColor}
+            title={isTopNavigation ? (applicationName ?? '乐扣低代码平台') : undefined}
+            user={user}
+            onLogout={onLogout}
+          />
           <Content className="admin-content application-runtime-content">
             <div className="application-runtime-card">{children}</div>
           </Content>
         </Layout>
+        <ApplicationSettingsDrawer settings={settings} onChange={setSettings} />
       </Layout>
     </ConfigProvider>
   );
