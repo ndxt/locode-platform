@@ -1,0 +1,181 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        font:
+          12px/1.5 Inter,
+          sans-serif;
+        color: var(--figma-color-text);
+        background: var(--figma-color-bg);
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0 0 10px;
+        color: var(--figma-color-text-secondary);
+      }
+
+      button {
+        height: 32px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 6px;
+        color: var(--figma-color-text-onbrand);
+        background: var(--figma-color-bg-brand);
+        cursor: pointer;
+      }
+
+      .status {
+        margin-top: 12px;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Locode Figma Export</h1>
+    <p id="summary">Preparing export package...</p>
+    <button id="close" type="button">Close</button>
+    <div id="status" class="status"></div>
+
+    <script>
+      const summary = document.getElementById('summary');
+      const status = document.getElementById('status');
+      document.getElementById('close').addEventListener('click', () => {
+        parent.postMessage({ pluginMessage: { type: 'done' } }, '*');
+      });
+
+      window.onmessage = (event) => {
+        const message = event.data.pluginMessage;
+        if (!message) {
+          return;
+        }
+        if (message.type === 'error') {
+          summary.textContent = 'Export failed.';
+          status.textContent = message.message || 'Unknown error';
+          return;
+        }
+        if (message.type === 'export-package') {
+          downloadPackage(message);
+        }
+      };
+
+      function downloadPackage(message) {
+        const files = new Map();
+        files.set('figma-import.json', utf8(JSON.stringify(message.figma, null, 2)));
+        files.set(
+          'assets/manifest.json',
+          utf8(JSON.stringify({ version: 1, assets: message.assets || [] }, null, 2)),
+        );
+        for (const [path, bytes] of Object.entries(message.files || {})) {
+          files.set(path, new Uint8Array(bytes));
+        }
+
+        const zip = createZip(files);
+        const blob = new Blob([zip], { type: 'application/zip' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = message.fileName || 'figma-import.figma-import.zip';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+
+        summary.textContent = 'Export package downloaded.';
+        status.textContent = link.download;
+      }
+
+      function utf8(value) {
+        return new TextEncoder().encode(value);
+      }
+
+      function createZip(files) {
+        const chunks = [];
+        const central = [];
+        let offset = 0;
+
+        for (const [name, data] of files.entries()) {
+          const nameBytes = utf8(name);
+          const crc = crc32(data);
+          const local = new Uint8Array(30 + nameBytes.length);
+          const view = new DataView(local.buffer);
+          view.setUint32(0, 0x04034b50, true);
+          view.setUint16(4, 20, true);
+          view.setUint16(6, 0, true);
+          view.setUint16(8, 0, true);
+          view.setUint32(14, crc, true);
+          view.setUint32(18, data.length, true);
+          view.setUint32(22, data.length, true);
+          view.setUint16(26, nameBytes.length, true);
+          local.set(nameBytes, 30);
+          chunks.push(local, data);
+
+          const directory = new Uint8Array(46 + nameBytes.length);
+          const directoryView = new DataView(directory.buffer);
+          directoryView.setUint32(0, 0x02014b50, true);
+          directoryView.setUint16(4, 20, true);
+          directoryView.setUint16(6, 20, true);
+          directoryView.setUint16(8, 0, true);
+          directoryView.setUint16(10, 0, true);
+          directoryView.setUint32(16, crc, true);
+          directoryView.setUint32(20, data.length, true);
+          directoryView.setUint32(24, data.length, true);
+          directoryView.setUint16(28, nameBytes.length, true);
+          directoryView.setUint32(42, offset, true);
+          directory.set(nameBytes, 46);
+          central.push(directory);
+
+          offset += local.length + data.length;
+        }
+
+        const centralOffset = offset;
+        const centralSize = central.reduce((sum, chunk) => sum + chunk.length, 0);
+        const end = new Uint8Array(22);
+        const endView = new DataView(end.buffer);
+        endView.setUint32(0, 0x06054b50, true);
+        endView.setUint16(8, files.size, true);
+        endView.setUint16(10, files.size, true);
+        endView.setUint32(12, centralSize, true);
+        endView.setUint32(16, centralOffset, true);
+
+        return concat([...chunks, ...central, end]);
+      }
+
+      const crcTable = new Uint32Array(256).map((_, index) => {
+        let value = index;
+        for (let bit = 0; bit < 8; bit += 1) {
+          value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+        }
+        return value >>> 0;
+      });
+
+      function crc32(data) {
+        let crc = 0xffffffff;
+        for (const byte of data) {
+          crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      function concat(parts) {
+        const total = parts.reduce((sum, part) => sum + part.length, 0);
+        const output = new Uint8Array(total);
+        let offset = 0;
+        for (const part of parts) {
+          output.set(part, offset);
+          offset += part.length;
+        }
+        return output;
+      }
+    </script>
+  </body>
+</html>
