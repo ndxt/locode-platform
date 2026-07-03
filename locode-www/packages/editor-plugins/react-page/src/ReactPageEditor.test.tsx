@@ -154,6 +154,62 @@ describe('ReactPageEditor', () => {
     expect(onOpenRuntimePage).toHaveBeenCalledTimes(1);
   });
 
+  it('collects owned sidecar module files for the runtime preview', async () => {
+    const source = `import Demo from './demo';
+
+export default function Page() {
+  return <Demo />;
+}`;
+    const moduleSource = `export default function Demo() {
+  return <strong>来自模块</strong>;
+}`;
+
+    render(
+      <ReactPageEditor
+        file={{
+          id: 'page-1',
+          name: 'Demo',
+          type: 'react-page',
+          path: '/React Page 示例/Demo.page.tsx',
+        }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{
+          selection: {},
+          editing: {},
+          overlay: {},
+          interaction: {},
+        }}
+        filesystem={{
+          listTree: vi.fn(async () => [
+            {
+              id: 'react-page-module-dir:page-1:root',
+              name: 'Demo.modules',
+              type: 'directory',
+              path: '/React Page 示例/Demo.modules',
+            },
+            {
+              id: 'react-page-module:page-1:.%2Fdemo.tsx',
+              name: 'demo',
+              type: 'file',
+              fileType: 'react-page-module',
+              path: '/React Page 示例/Demo.modules/demo.tsx',
+            },
+          ]),
+          readFile: vi.fn(async (fileId: string) =>
+            fileId === 'react-page-module:page-1:.%2Fdemo.tsx' ? moduleSource : source,
+          ),
+        }}
+        document={createDocumentContext()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('来自模块')).toBeTruthy();
+    });
+  });
+
   it('selects an instrumented JSX element from the canvas and opens the props inspector', async () => {
     const requestInspectorTab = vi.fn();
     const source = createReactPageTemplate('Demo');

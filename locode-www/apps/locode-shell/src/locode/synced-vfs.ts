@@ -56,6 +56,7 @@ import { isLocodeDatabaseSnapshotFileName } from './database-draft-bindings';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
 import {
   buildReactPageDraftPageDefinition,
+  extractReactPageProjectFromDraft,
   extractReactPageSourceFromDraft,
   isReactPageDraft,
   REACT_PAGE_FILE_TYPE,
@@ -196,6 +197,7 @@ interface LoadedSharedFileContent {
   content: FileContent;
   lastUpdateTime?: string | undefined;
   remoteUpdatedAt?: number | undefined;
+  reactPageProject?: ReactPageProjectFiles | undefined;
 }
 
 interface ReactPageProjectFiles {
@@ -226,6 +228,9 @@ const SHARED_FILE_TREE_HYDRATE_TTL_MS = 1000;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
 const SYNCED_VFS_DEBUG_STORAGE_KEY = 'locode.debug.syncedVfs';
 const REACT_PAGE_MODULE_FILE_TYPE = 'react-page-module';
+const REACT_PAGE_MODULE_ROOT_SUFFIX = '.modules';
+const REACT_PAGE_MODULE_DIR_ID_PREFIX = 'react-page-module-dir';
+const REACT_PAGE_MODULE_FILE_ID_PREFIX = 'react-page-module';
 
 let syncedVfsAdapterDebugSeq = 0;
 let syncedVfsFileModuleReadSeq = 0;
@@ -337,6 +342,115 @@ function relativeReactPageModulePath(pageDirectory: string, modulePath: string):
     ? normalizedModulePath.slice(pageDirectory.length + 1)
     : normalizedModulePath.replace(/^\/+/, '');
   return relativePath ? `./${relativePath}` : undefined;
+}
+
+function normalizeReactPageProjectModuleKey(value: string): string | undefined {
+  const raw = value.replace(/\\/g, '/').trim();
+  if (!raw) {
+    return undefined;
+  }
+  const segments: string[] = [];
+  for (const segment of raw.split('/')) {
+    if (!segment || segment === '.') {
+      continue;
+    }
+    if (segment === '..') {
+      return undefined;
+    }
+    segments.push(segment);
+  }
+  if (segments.length === 0) {
+    return undefined;
+  }
+  return `./${segments.join('/')}`;
+}
+
+function reactPageModuleKeyToDisplaySegments(moduleKey: string): string[] | undefined {
+  const normalizedKey = normalizeReactPageProjectModuleKey(moduleKey);
+  if (!normalizedKey) {
+    return undefined;
+  }
+  const segments = normalizedKey.replace(/^\.\//, '').split('/').filter(Boolean);
+  const last = segments[segments.length - 1];
+  if (!last) {
+    return undefined;
+  }
+  segments[segments.length - 1] = last.replace(/\.[cm]?[jt]sx?$/i, '');
+  return segments.every(Boolean) ? segments : undefined;
+}
+
+function encodeReactPageModuleIdSegment(value: string): string {
+  return encodeURIComponent(value);
+}
+
+function decodeReactPageModuleIdSegment(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function reactPageModuleRootDirName(pageNode: FSNodeMetadata): string {
+  const baseName = nodeBaseName(pageNode.path, pageNode.name).replace(/\.page\.tsx$/i, '');
+  return `${baseName}${REACT_PAGE_MODULE_ROOT_SUFFIX}`;
+}
+
+function reactPageModuleRootPath(pageNode: FSNodeMetadata): string {
+  const pageDirectory = nodeDirectoryPath(pageNode.path);
+  return `${pageDirectory}/${reactPageModuleRootDirName(pageNode)}`;
+}
+
+function reactPageModuleRootDirId(pageId: string): string {
+  return `${REACT_PAGE_MODULE_DIR_ID_PREFIX}:${pageId}:root`;
+}
+
+function reactPageModuleDirId(pageId: string, relativeDirPath: string): string {
+  return `${REACT_PAGE_MODULE_DIR_ID_PREFIX}:${pageId}:${encodeReactPageModuleIdSegment(
+    relativeDirPath,
+  )}`;
+}
+
+function reactPageModuleFileId(pageId: string, moduleKey: string): string {
+  return `${REACT_PAGE_MODULE_FILE_ID_PREFIX}:${pageId}:${encodeReactPageModuleIdSegment(
+    moduleKey,
+  )}`;
+}
+
+function reactPageModuleKeyFromFileId(pageId: string, fileId: string): string | undefined {
+  const prefix = `${REACT_PAGE_MODULE_FILE_ID_PREFIX}:${pageId}:`;
+  if (!fileId.startsWith(prefix)) {
+    return undefined;
+  }
+  const decoded = decodeReactPageModuleIdSegment(fileId.slice(prefix.length));
+  return decoded ? normalizeReactPageProjectModuleKey(decoded) : undefined;
+}
+
+function reactPageOwnerIdFromModuleFileId(fileId: string): string | undefined {
+  const prefix = `${REACT_PAGE_MODULE_FILE_ID_PREFIX}:`;
+  if (!fileId.startsWith(prefix)) {
+    return undefined;
+  }
+  const rest = fileId.slice(prefix.length);
+  const separatorIndex = rest.indexOf(':');
+  return separatorIndex > 0 ? rest.slice(0, separatorIndex) : undefined;
+}
+
+function relativeOwnedReactPageModulePath(
+  pageNode: FSNodeMetadata,
+  moduleNode: FSNodeMetadata,
+): string | undefined {
+  const moduleKey = reactPageModuleKeyFromFileId(pageNode.id, moduleNode.id);
+  if (moduleKey) {
+    return moduleKey;
+  }
+  const sidecarRootPath = reactPageModuleRootPath(pageNode);
+  const normalizedModulePath = normalizeNodePath(moduleNode.path);
+  if (normalizedModulePath.startsWith(`${sidecarRootPath}/`)) {
+    const relativePath = normalizedModulePath.slice(sidecarRootPath.length + 1);
+    return relativePath ? `./${relativePath}` : undefined;
+  }
+  return relativeReactPageModulePath(nodeDirectoryPath(pageNode.path), moduleNode.path);
 }
 
 function isAgentRuntimePath(path: string | undefined): boolean {
@@ -1547,6 +1661,26 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     await this.baseVfs.writeFile(projectId, fileId, content);
     if (isAgentRuntimeNode(node)) {
+      return;
+    }
+    if (node?.type === 'file' && node.fileType === REACT_PAGE_MODULE_FILE_TYPE) {
+      const owner = await this.findReactPageOwnerForModule(projectId, node);
+      if (!owner) {
+        return;
+      }
+      const ownerContent = await this.baseVfs.readFile(projectId, owner.id);
+      const ownerLink = await loadLocodeDraftLink(projectId, owner.id);
+      const projectFiles = await this.collectReactPageProjectFiles(projectId, owner, ownerContent);
+      const nextDigest = getDraftDigest(owner, projectFiles as unknown as FileContent);
+      if (
+        ownerLink?.syncStatus === 'synced' &&
+        ownerLink.lastSyncedDigest === nextDigest &&
+        ownerLink.lastPublishedDigest === nextDigest
+      ) {
+        return;
+      }
+      await this.ensureFileModule();
+      await this.syncReactPageDraft(projectId, owner, ownerContent, ownerLink, projectFiles);
       return;
     }
     if (
@@ -3142,6 +3276,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           manifestChanged = true;
         }
         localById.set(created.id, created);
+        if (loaded.reactPageProject) {
+          const moduleHydration = await this.ensureReactPageProjectModules(
+            projectId,
+            created,
+            loaded.reactPageProject,
+            localById,
+          );
+          if (moduleHydration.changed) {
+            localChanged = true;
+            for (const hydratedId of moduleHydration.hydratedFileIds) {
+              hydratedFileIds.add(hydratedId);
+            }
+          }
+        }
         hydratedFileIds.add(created.id);
         localChanged = true;
         continue;
@@ -3233,6 +3381,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             nextManifest = loadedRemoteUpdatedManifest.manifest;
             manifestChanged = true;
           }
+          if (loaded.reactPageProject) {
+            const moduleHydration = await this.ensureReactPageProjectModules(
+              projectId,
+              current,
+              loaded.reactPageProject,
+              localById,
+            );
+            if (moduleHydration.changed) {
+              localChanged = true;
+              for (const hydratedId of moduleHydration.hydratedFileIds) {
+                hydratedFileIds.add(hydratedId);
+              }
+            }
+          }
           continue;
         }
         skippedFileIds.add(fileNode.id);
@@ -3243,6 +3405,36 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           fileType: fileNode.fileType,
           name: fileNode.name,
         });
+      }
+      if (
+        !shouldHydrateContent &&
+        current.fileType === REACT_PAGE_FILE_TYPE &&
+        !this.hasReactPageProjectModuleNodes(localById, current.id)
+      ) {
+        const loaded = await this.loadSharedFileContent(fileNode, remote).catch((error) => {
+          this.debug('shared-tree:react-page-modules-load:error', {
+            projectId,
+            fileId: fileNode.id,
+            remoteId: fileNode.remoteId,
+            fileType: fileNode.fileType,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          return undefined;
+        });
+        if (loaded?.reactPageProject) {
+          const moduleHydration = await this.ensureReactPageProjectModules(
+            projectId,
+            current,
+            loaded.reactPageProject,
+            localById,
+          );
+          if (moduleHydration.changed) {
+            localChanged = true;
+            for (const hydratedId of moduleHydration.hydratedFileIds) {
+              hydratedFileIds.add(hydratedId);
+            }
+          }
+        }
       }
       if (
         existingLink?.remoteId !== fileNode.remoteId ||
@@ -3443,7 +3635,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (node.fileType === REACT_PAGE_FILE_TYPE) {
       const draft = await this.client.request<unknown>(`/page/info/draft/${node.remoteId}`);
       const raw = isRecord(draft) ? draft : (remote?.raw ?? {});
-      const source = extractReactPageSourceFromDraft(raw);
+      const projectDraft = extractReactPageProjectFromDraft(raw);
+      const project = projectDraft
+        ? {
+            source: projectDraft.source,
+            entry: projectDraft.entryFileName,
+            modules: projectDraft.modules,
+          }
+        : undefined;
+      const source = project?.source ?? extractReactPageSourceFromDraft(raw);
       const remoteVersion = extractDraftRemoteVersion(
         raw,
         getSharedFileRemoteVersion(node, remote),
@@ -3451,6 +3651,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return {
         fileType: REACT_PAGE_FILE_TYPE,
         content: source ?? '',
+        ...(project ? { reactPageProject: project } : {}),
         ...(remoteVersion.lastUpdateTime ? { lastUpdateTime: remoteVersion.lastUpdateTime } : {}),
         ...(remoteVersion.remoteUpdatedAt !== undefined
           ? { remoteUpdatedAt: remoteVersion.remoteUpdatedAt }
@@ -3617,7 +3818,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<ReactPageProjectFiles> {
     const source = typeof content === 'string' ? content : '';
     const entry = nodeBaseName(node.path, `${node.name}.page.tsx`);
-    const pageDirectory = nodeDirectoryPath(node.path);
     const modules: Record<string, string> = {};
     const tree = await this.baseVfs.listTree(projectId);
     const moduleNodes = tree
@@ -3627,7 +3827,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       )
       .sort((left, right) => left.path.localeCompare(right.path));
     for (const moduleNode of moduleNodes) {
-      const modulePath = relativeReactPageModulePath(pageDirectory, moduleNode.path);
+      const modulePath = relativeOwnedReactPageModulePath(node, moduleNode);
       if (!modulePath) {
         continue;
       }
@@ -3637,6 +3837,169 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
     }
     return { source, entry, modules };
+  }
+
+  private async findReactPageOwnerForModule(
+    projectId: string,
+    moduleNode: FSNodeMetadata,
+  ): Promise<FSNodeMetadata | undefined> {
+    const ownerId = reactPageOwnerIdFromModuleFileId(moduleNode.id);
+    if (ownerId) {
+      const owner = await this.baseVfs.getNode(projectId, ownerId);
+      if (owner?.type === 'file' && owner.fileType === REACT_PAGE_FILE_TYPE) {
+        return owner;
+      }
+    }
+
+    const moduleDirectory = nodeDirectoryPath(moduleNode.path);
+    const tree = await this.baseVfs.listTree(projectId);
+    const nodeById = new Map(tree.map((node) => [node.id, node]));
+    let cursor = moduleNode.parentId;
+    while (cursor) {
+      const directory = nodeById.get(cursor);
+      if (!directory || directory.type !== 'directory') {
+        break;
+      }
+      if (directory.name.endsWith(REACT_PAGE_MODULE_ROOT_SUFFIX)) {
+        const pageBaseName = directory.name.slice(0, -REACT_PAGE_MODULE_ROOT_SUFFIX.length);
+        const owner = tree.find(
+          (candidate) =>
+            candidate.type === 'file' &&
+            candidate.fileType === REACT_PAGE_FILE_TYPE &&
+            candidate.parentId === directory.parentId &&
+            nodeBaseName(candidate.path, candidate.name).replace(/\.page\.tsx$/i, '') ===
+              pageBaseName,
+        );
+        if (owner) {
+          return owner;
+        }
+      }
+      cursor = directory.parentId;
+    }
+    return tree.find(
+      (candidate) =>
+        candidate.type === 'file' &&
+        candidate.fileType === REACT_PAGE_FILE_TYPE &&
+        nodeDirectoryPath(candidate.path) === moduleDirectory,
+    );
+  }
+
+  private async ensureReactPageProjectModules(
+    projectId: string,
+    pageNode: FSNodeMetadata,
+    project: ReactPageProjectFiles,
+    localById?: Map<string, FSNodeMetadata> | undefined,
+  ): Promise<{ changed: boolean; hydratedFileIds: string[] }> {
+    const hydratedFileIds: string[] = [];
+    const moduleEntries = Object.entries(project.modules)
+      .map(([rawKey, source]) => {
+        const key = normalizeReactPageProjectModuleKey(rawKey);
+        const segments = key ? reactPageModuleKeyToDisplaySegments(key) : undefined;
+        return key && segments ? { key, segments, source } : undefined;
+      })
+      .filter(
+        (entry): entry is { key: string; segments: string[]; source: string } =>
+          entry !== undefined,
+      );
+    if (moduleEntries.length === 0) {
+      return { changed: false, hydratedFileIds };
+    }
+
+    let changed = false;
+    const nodesById =
+      localById ?? new Map((await this.baseVfs.listTree(projectId)).map((node) => [node.id, node]));
+    const rootId = reactPageModuleRootDirId(pageNode.id);
+    let root = nodesById.get(rootId);
+    if (!root) {
+      root = await this.baseVfs.createDirectory(
+        projectId,
+        pageNode.parentId,
+        reactPageModuleRootDirName(pageNode),
+        { id: rootId },
+      );
+      nodesById.set(root.id, root);
+      changed = true;
+    }
+    if (root.type !== 'directory') {
+      return { changed, hydratedFileIds };
+    }
+
+    for (const entry of moduleEntries) {
+      let parent: FSNodeMetadata | undefined = root;
+      const directorySegments = entry.segments.slice(0, -1);
+      const fileName = entry.segments[entry.segments.length - 1];
+      if (!fileName) {
+        continue;
+      }
+      const accumulated: string[] = [];
+      for (const directoryName of directorySegments) {
+        accumulated.push(directoryName);
+        const dirId = reactPageModuleDirId(pageNode.id, accumulated.join('/'));
+        let directory = nodesById.get(dirId);
+        if (!directory) {
+          directory = await this.baseVfs.createDirectory(projectId, parent.id, directoryName, {
+            id: dirId,
+          });
+          nodesById.set(directory.id, directory);
+          changed = true;
+        }
+        if (directory.type !== 'directory') {
+          directory = undefined;
+          break;
+        }
+        parent = directory;
+      }
+      if (!parent) {
+        continue;
+      }
+
+      const fileId = reactPageModuleFileId(pageNode.id, entry.key);
+      const existing = nodesById.get(fileId);
+      if (!existing) {
+        const created = await this.baseVfs.createFile(
+          projectId,
+          parent.id,
+          fileName,
+          REACT_PAGE_MODULE_FILE_TYPE,
+          entry.source,
+          { id: fileId },
+        );
+        nodesById.set(created.id, created);
+        hydratedFileIds.push(created.id);
+        changed = true;
+        continue;
+      }
+      if (existing.type !== 'file' || existing.fileType !== REACT_PAGE_MODULE_FILE_TYPE) {
+        continue;
+      }
+      const currentContent = await this.baseVfs
+        .readFile(projectId, existing.id)
+        .catch(() => undefined);
+      if (currentContent !== entry.source) {
+        await this.baseVfs.writeFile(projectId, existing.id, entry.source);
+        hydratedFileIds.push(existing.id);
+        changed = true;
+      }
+    }
+
+    return { changed, hydratedFileIds };
+  }
+
+  private hasReactPageProjectModuleNodes(
+    localById: Map<string, FSNodeMetadata>,
+    pageId: string,
+  ): boolean {
+    const prefix = `${REACT_PAGE_MODULE_FILE_ID_PREFIX}:${pageId}:`;
+    for (const node of localById.values()) {
+      if (
+        node.type === 'file' &&
+        node.fileType === REACT_PAGE_MODULE_FILE_TYPE &&
+        node.id.startsWith(prefix)
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private async syncReactPageDraft(

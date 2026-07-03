@@ -50,6 +50,8 @@ const MIN_PREVIEW_HEIGHT = 200;
 const MAX_PREVIEW_HEIGHT = 4320;
 const DEFAULT_PREVIEW_DEVICE_ID = 'desktop';
 const DEFAULT_REACT_PAGE_PREVIEW_HEIGHT = 1080;
+const REACT_PAGE_MODULE_FILE_ID_PREFIX = 'react-page-module';
+const REACT_PAGE_MODULE_ROOT_SUFFIX = '.modules';
 const REACT_PAGE_DEVICE_PRESETS = DEVICE_PRESETS.map((device) =>
   device.id === DEFAULT_PREVIEW_DEVICE_ID ? { ...device, width: 1920 } : device,
 );
@@ -82,6 +84,11 @@ function basenameReactPageEditorPath(path: string | undefined, fallback: string)
   return value || fallback;
 }
 
+function reactPageModuleRootName(filePath: string | undefined, fallbackName: string): string {
+  const baseName = basenameReactPageEditorPath(filePath, fallbackName).replace(/\.page\.tsx$/i, '');
+  return `${baseName}${REACT_PAGE_MODULE_ROOT_SUFFIX}`;
+}
+
 function relativeReactPageModulePath(pageDir: string, modulePath: string): string | undefined {
   const normalizedModulePath = normalizeReactPageEditorPath(modulePath);
   if (pageDir && !normalizedModulePath.startsWith(`${pageDir}/`)) {
@@ -91,6 +98,70 @@ function relativeReactPageModulePath(pageDir: string, modulePath: string): strin
     ? normalizedModulePath.slice(pageDir.length + 1)
     : normalizedModulePath.replace(/^\/+/, '');
   return relativePath ? `./${relativePath}` : undefined;
+}
+
+function normalizeReactPageProjectModuleKey(value: string): string | undefined {
+  const raw = value.replace(/\\/g, '/').trim();
+  if (!raw) {
+    return undefined;
+  }
+  const segments: string[] = [];
+  for (const segment of raw.split('/')) {
+    if (!segment || segment === '.') {
+      continue;
+    }
+    if (segment === '..') {
+      return undefined;
+    }
+    segments.push(segment);
+  }
+  return segments.length > 0 ? `./${segments.join('/')}` : undefined;
+}
+
+function decodeReactPageModuleIdSegment(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function reactPageModuleKeyFromFileId(
+  pageId: string | undefined,
+  fileId: string,
+): string | undefined {
+  if (!pageId) {
+    return undefined;
+  }
+  const prefix = `${REACT_PAGE_MODULE_FILE_ID_PREFIX}:${pageId}:`;
+  if (!fileId.startsWith(prefix)) {
+    return undefined;
+  }
+  const decoded = decodeReactPageModuleIdSegment(fileId.slice(prefix.length));
+  return decoded ? normalizeReactPageProjectModuleKey(decoded) : undefined;
+}
+
+function relativeOwnedReactPageModulePath(
+  pageId: string | undefined,
+  pagePath: string | undefined,
+  pageName: string | undefined,
+  moduleNode: ReactPageModuleTreeNode,
+): string | undefined {
+  const moduleKey = reactPageModuleKeyFromFileId(pageId, moduleNode.id);
+  if (moduleKey) {
+    return moduleKey;
+  }
+  const pageDir = dirnameReactPageEditorPath(pagePath);
+  const sidecarRootPath = `${pageDir}/${reactPageModuleRootName(
+    pagePath,
+    `${pageName ?? 'react-page'}.page.tsx`,
+  )}`;
+  const normalizedModulePath = normalizeReactPageEditorPath(moduleNode.path);
+  if (normalizedModulePath.startsWith(`${sidecarRootPath}/`)) {
+    const relativePath = normalizedModulePath.slice(sidecarRootPath.length + 1);
+    return relativePath ? `./${relativePath}` : undefined;
+  }
+  return relativeReactPageModulePath(pageDir, moduleNode.path);
 }
 
 export function resolveReactPageClickTarget(target: EventTarget | null): Element | null {
@@ -487,7 +558,6 @@ export function ReactPageEditor({
         setProjectModules({});
         return;
       }
-      const pageDir = dirnameReactPageEditorPath(file.path);
       const tree = await filesystem.listTree();
       const files = flattenReactPageModuleTree(tree as ReactPageModuleTreeNode[]);
       const nextModules: Record<string, string> = {};
@@ -495,7 +565,12 @@ export function ReactPageEditor({
         if (node.type !== 'file' || node.fileType !== 'react-page-module') {
           continue;
         }
-        const modulePath = relativeReactPageModulePath(pageDir, node.path);
+        const modulePath = relativeOwnedReactPageModulePath(
+          file.id,
+          file.path,
+          file.name,
+          node,
+        );
         if (!modulePath) {
           continue;
         }
@@ -516,7 +591,7 @@ export function ReactPageEditor({
     return () => {
       cancelled = true;
     };
-  }, [file.path, filesystem]);
+  }, [file.id, file.path, filesystem]);
 
   useEffect(() => {
     document?.reportUndoRedoState({ canUndo: false, canRedo: false });
