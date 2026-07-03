@@ -23,16 +23,13 @@ import {
   Wand2,
   XCircle,
 } from 'lucide-react';
-import { runApiTestCase } from './api-runner';
-import { runApiStaticTestCase } from './api-static-runner';
 import { buildCaseStats } from './file-tree';
-import { runPageTestCase } from './page-runner';
-import { runPageStaticTestCase } from './page-static-runner';
 import {
   loadEmbeddedTestCases,
   saveTestCaseStatsForTarget,
   saveEmbeddedTestCases,
 } from './storage';
+import { executeTestCase } from './test-case-executor';
 import type { TestCenterStore } from './test-center-store';
 import { useTestCenterState } from './test-center-store';
 import type {
@@ -50,7 +47,6 @@ import type {
 import {
   isApiStaticTestCaseContent,
   isApiTestCaseContent,
-  isPageStaticTestCaseContent,
 } from './types';
 
 interface TestCenterWorkbenchViewProps {
@@ -564,11 +560,21 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [schema, setSchema] = React.useState<PageSchema | undefined>();
   const [busy, setBusy] = React.useState(false);
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
+
   const previewRef = React.useRef<HTMLDivElement | null>(null);
   const workbenchRef = React.useRef<HTMLDivElement | null>(null);
   const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
   const ioRowRef = React.useRef<HTMLDivElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
+  const globalRunTargetRef = React.useRef<string | undefined>(undefined);
+  const latestCasesRef = React.useRef<TestCaseDraft[]>([]);
+  const runOneRef = React.useRef<
+    ((testCase: TestCaseDraft) => Promise<TestRunResult | undefined>) | undefined
+  >(undefined);
+
+  React.useEffect(() => {
+    latestCasesRef.current = cases;
+  }, [cases]);
   const apiAssertions =
     activeCase && isApiTestCaseContent(activeCase.content)
       ? activeCase.content.assertions
@@ -893,27 +899,14 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   const runOne = React.useCallback(
     async (testCase: TestCaseDraft) => {
-      if (!target) return;
+      if (!target) return undefined;
       setBusy(true);
       try {
-        const storage = getPluginStorageAccess(context);
-        const result = isApiTestCaseContent(testCase.content)
-          ? await runApiTestCase(testCase, {
-              remoteExecutor: storage.filesystem?.executeFile
-                ? { executeFile: storage.filesystem.executeFile }
-                : undefined,
-            })
-          : isApiStaticTestCaseContent(testCase.content)
-            ? await runApiStaticTestCase(testCase, {
-                loadApiDocument: async (fileId) => storage.filesystem?.readFile?.(fileId),
-              })
-            : isPageStaticTestCaseContent(testCase.content)
-              ? await runPageStaticTestCase(testCase, {
-                  loadPageDocument: async (fileId) => storage.filesystem?.readFile?.(fileId),
-                })
-              : await runPageTestCase(testCase, {
-                  root: previewRef.current ?? undefined,
-                });
+        const result = await executeTestCase({
+          context,
+          testCase,
+          previewRoot: previewRef.current ?? undefined,
+        });
         store.setResult(testCase.caseId, result);
         const localUpdated = updateCaseLocally(testCase, { lastRun: result });
         const currentCases = store.getState().casesByTarget[target.id] ?? cases;
@@ -921,8 +914,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           currentCases.map((item) => (item.caseId === testCase.caseId ? localUpdated : item)),
         );
         setWorkbenchError(undefined);
+        return result;
       } catch (error) {
         setWorkbenchError(`执行或保存结果失败：${formatError(error)}`);
+        return undefined;
       } finally {
         setBusy(false);
       }
@@ -936,6 +931,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     }
   }, [cases, runOne]);
 
+  React.useEffect(() => {
+    runOneRef.current = runOne;
+  }, [runOne]);
+
   const stats = React.useMemo(
     () =>
       target
@@ -945,6 +944,81 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   );
   const caseLoadState = target ? (state.caseLoadStateByTarget[target.id] ?? 'idle') : 'idle';
   const isLoadingCases = caseLoadState === 'loading';
+  const globalRunStatus = state.globalRun.status;
+  const globalRunId = state.globalRun.runId;
+  const globalRunCurrentTargetId = state.globalRun.currentTargetId;
+
+  React.useEffect(() => {
+    if (!target || caseLoadState !== 'loaded') return undefined;
+    if (globalRunStatus !== 'running' || globalRunCurrentTargetId !== target.id) {
+      return undefined;
+    }
+    const runKey = `${globalRunId}:${target.id}`;
+    if (globalRunTargetRef.current === runKey) return undefined;
+
+    let disposed = false;
+    globalRunTargetRef.current = runKey;
+    const targetId = target.id;
+    const enabledCases = latestCasesRef.current.filter((item) => item.enabled);
+
+    void (async () => {
+      try {
+        for (const testCase of enabledCases) {
+          if (disposed) return;
+          const latest = store.getState().globalRun;
+          if (
+            latest.runId !== globalRunId ||
+            latest.status !== 'running' ||
+            latest.currentTargetId !== targetId
+          ) {
+            return;
+          }
+          if (latest.completedCaseIds.includes(testCase.caseId)) continue;
+          store.setActiveCase(targetId, testCase.caseId);
+          store.setGlobalRunCurrentCase(targetId, testCase.caseId);
+          const result = await runOneRef.current?.(testCase);
+          store.completeGlobalRunCase(testCase.caseId, result?.status ?? 'failed');
+          const afterCase = store.getState().globalRun;
+          if (
+            afterCase.runId !== globalRunId ||
+            afterCase.status !== 'running' ||
+            afterCase.currentTargetId !== targetId
+          ) {
+            return;
+          }
+        }
+
+        if (disposed) return;
+        const latest = store.getState().globalRun;
+        const targetCaseIds = new Set(enabledCases.map((item) => item.caseId));
+        const completed = new Set(latest.completedCaseIds);
+        const targetFinished = [...targetCaseIds].every((caseId) => completed.has(caseId));
+        if (
+          latest.runId === globalRunId &&
+          latest.status === 'running' &&
+          latest.currentTargetId === targetId &&
+          targetFinished
+        ) {
+          store.completeGlobalRunTarget(targetId);
+        }
+      } finally {
+        if (globalRunTargetRef.current === runKey) {
+          globalRunTargetRef.current = undefined;
+        }
+      }
+    })();
+
+    return () => {
+      disposed = true;
+    };
+  }, [
+    caseLoadState,
+    globalRunCurrentTargetId,
+    globalRunId,
+    globalRunStatus,
+    store,
+    target,
+  ]);
 
   if (!target) {
     return <div className="test-center-workbench-empty">请先在左侧选择页面或接口文件</div>;

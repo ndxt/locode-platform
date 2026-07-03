@@ -54,6 +54,7 @@ export interface FileExplorerProps {
   visibleFileTypes?: readonly FileType[] | undefined;
   emptyText?: string | undefined;
   renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
+  toolbarExtra?: React.ReactNode;
   fileOpenTrigger?: FileExplorerOpenTrigger | undefined;
   recycleBin?: FileExplorerRecycleBinProps | undefined;
   dirtyFileIds?: Set<string> | undefined;
@@ -1970,6 +1971,7 @@ export function FileExplorer({
   visibleFileTypes,
   emptyText,
   renderNodeMeta,
+  toolbarExtra,
   fileOpenTrigger = 'singleClick',
   recycleBin,
   dirtyFileIds,
@@ -3321,6 +3323,9 @@ export function FileExplorer({
             title={t('toolbar.collapseAll')}
             onClick={collapseAll}
           />
+          {toolbarExtra ? (
+            <span className="ml-auto flex min-w-0 items-center">{toolbarExtra}</span>
+          ) : null}
         </span>
       </div>
 

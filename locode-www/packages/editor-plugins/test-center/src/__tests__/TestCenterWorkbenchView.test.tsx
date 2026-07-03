@@ -15,6 +15,12 @@ import type {
   TestTargetFile,
 } from '../types';
 
+const executeTestCaseMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../test-case-executor', () => ({
+  executeTestCase: executeTestCaseMock,
+}));
+
 vi.mock('@shenbi/monaco-tools', async () => {
   const ReactModule = await import('react');
   type MockMonacoProps = {
@@ -76,6 +82,7 @@ vi.mock('antd', async () => {
 const roots: Root[] = [];
 
 afterEach(() => {
+  executeTestCaseMock.mockReset();
   act(() => {
     for (const root of roots.splice(0)) root.unmount();
   });
@@ -198,7 +205,25 @@ async function renderWorkbench(options: {
   await act(async () => {
     await Promise.resolve();
   });
-  return Object.assign(container, { writeFile });
+  return Object.assign(container, { writeFile, store });
+}
+
+function createRunResult(status: TestRunResult['status']): TestRunResult {
+  return {
+    status,
+    duration: 8,
+    logs: [],
+    requestLogs: [],
+    assertionResults: [],
+  };
+}
+
+async function flushWorkbenchEffects(count = 8) {
+  for (let index = 0; index < count; index += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
 }
 
 describe('TestCenterWorkbenchView result panel', () => {
@@ -744,6 +769,117 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(container.querySelector('button[aria-label="重新生成预置用例"]')).toBeNull();
     expect(container.querySelector('button[aria-label="刷新用例"]')).toBeNull();
     expect(container.querySelector('button[aria-label="批量执行启用用例"]')).not.toBeNull();
+  });
+
+  it('runs global batch cases in enabled order and skips disabled cases', async () => {
+    const target: TestTargetFile = {
+      id: 'api-global',
+      name: '批量接口',
+      fileType: 'api',
+      path: '/api/global.api.json',
+    };
+    const first = createCase(target, { kind: 'api', path: '/api/global' });
+    const second: TestCaseDraft = {
+      ...createCase(target, { kind: 'api', path: '/api/global/second' }),
+      caseId: 'case-second',
+      name: '第二个用例',
+    };
+    const disabled: TestCaseDraft = {
+      ...createCase(target, { kind: 'api', path: '/api/global/disabled' }),
+      caseId: 'case-disabled',
+      name: '禁用用例',
+      enabled: false,
+    };
+    executeTestCaseMock.mockImplementation(async ({ testCase }: { testCase: TestCaseDraft }) =>
+      createRunResult(testCase.caseId === 'case-second' ? 'failed' : 'passed'),
+    );
+
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      testCases: [first, second, disabled],
+    });
+    const store = container.store;
+
+    await act(async () => {
+      store.startGlobalRun({ targetIds: [target.id], total: 2 });
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
+
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(2);
+    expect(executeTestCaseMock.mock.calls.map((call) => call[0].testCase.caseId)).toEqual([
+      first.caseId,
+      second.caseId,
+    ]);
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'completed',
+      completed: 2,
+      passed: 1,
+      failed: 1,
+      skipped: 0,
+    });
+  });
+
+  it('pauses a global batch run after the current case finishes and resumes later', async () => {
+    const target: TestTargetFile = {
+      id: 'api-global-pause',
+      name: '暂停接口',
+      fileType: 'api',
+      path: '/api/global-pause.api.json',
+    };
+    const first = createCase(target, { kind: 'api', path: '/api/global-pause' });
+    const second: TestCaseDraft = {
+      ...createCase(target, { kind: 'api', path: '/api/global-pause/second' }),
+      caseId: 'case-pause-second',
+      name: '暂停后继续',
+    };
+    let resolveFirst: ((value: TestRunResult) => void) | undefined;
+    executeTestCaseMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<TestRunResult>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(createRunResult('passed'));
+
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      testCases: [first, second],
+    });
+    const store = container.store;
+
+    await act(async () => {
+      store.startGlobalRun({ targetIds: [target.id], total: 2 });
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects(2);
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      store.pauseGlobalRun();
+      resolveFirst?.(createRunResult('passed'));
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'paused',
+      completed: 1,
+      passed: 1,
+    });
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      store.resumeGlobalRun();
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
+
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(2);
+    expect(store.getState().globalRun.status).toBe('completed');
   });
 
   it('deletes a test case directly from the case list', async () => {

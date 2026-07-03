@@ -61,4 +61,59 @@ describe('test center store', () => {
       'api-2': 'failed',
     });
   });
+
+  it('tracks global batch run lifecycle and progress', () => {
+    const store = createTestCenterStore();
+
+    store.startGlobalRun({ targetIds: ['api-1', 'api-2'], total: 3 });
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'running',
+      targetIds: ['api-1', 'api-2'],
+      currentTargetId: 'api-1',
+      currentTargetIndex: 0,
+      total: 3,
+      completed: 0,
+    });
+
+    store.setGlobalRunCurrentCase('api-1', 'case-1');
+    store.completeGlobalRunCase('case-1', 'passed');
+    store.completeGlobalRunCase('case-1', 'passed');
+
+    expect(store.getState().globalRun).toMatchObject({
+      currentCaseId: 'case-1',
+      completed: 1,
+      passed: 1,
+      failed: 0,
+      skipped: 0,
+    });
+
+    store.pauseGlobalRun();
+    expect(store.getState().globalRun.status).toBe('paused');
+
+    store.resumeGlobalRun();
+    expect(store.getState().globalRun.status).toBe('running');
+
+    store.completeGlobalRunTarget('api-1');
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'running',
+      currentTargetId: 'api-2',
+      currentTargetIndex: 1,
+      currentCaseId: undefined,
+    });
+
+    store.completeGlobalRunCase('case-2', 'failed');
+    store.completeGlobalRunCase('case-3', 'skipped');
+    store.completeGlobalRunTarget('api-2');
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'completed',
+      currentTargetId: undefined,
+      currentCaseId: undefined,
+      completed: 3,
+      passed: 1,
+      failed: 1,
+      skipped: 1,
+    });
+  });
 });
