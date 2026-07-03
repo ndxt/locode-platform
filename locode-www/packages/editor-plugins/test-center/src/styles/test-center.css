@@ -13,6 +13,48 @@
   background: #f8fafc;
 }
 
+.test-center-global-runbar {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 180px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.test-center-global-runbar__stats {
+  flex: 0 0 auto;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.test-center-global-runbar__progress {
+  min-width: 0;
+  overflow: hidden;
+  color: #64748b;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.test-center-global-runbar__button {
+  flex: 0 0 auto;
+  height: 24px;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 22px;
+  padding: 0 7px;
+}
+
+.test-center-global-runbar__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .test-center-panel-header,
 .test-center-section-header,
 .test-center-editor-toolbar,

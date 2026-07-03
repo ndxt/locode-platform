@@ -60,6 +60,30 @@ function CaseCountMeta({ stats }: { stats: TestCaseStats }) {
   );
 }
 
+function collectTargetIdsInTreeOrder(nodes: FSTreeNode[], result: string[] = []) {
+  for (const node of nodes) {
+    if (isTestTargetFileNode(node)) result.push(node.id);
+    if (node.children?.length) collectTargetIdsInTreeOrder(node.children, result);
+  }
+  return result;
+}
+
+function aggregateStats(statsByTarget: Record<string, TestCaseStats>, targetIds: string[]) {
+  return targetIds.reduce<TestCaseStats>(
+    (acc, targetId) => {
+      const stats = statsByTarget[targetId] ?? EMPTY_CASE_STATS;
+      acc.total += stats.total;
+      acc.enabled += stats.enabled;
+      acc.passed += stats.passed;
+      acc.failed += stats.failed;
+      acc.skipped += stats.skipped;
+      acc.notRun += stats.notRun;
+      return acc;
+    },
+    { ...EMPTY_CASE_STATS },
+  );
+}
+
 export function buildTestCenterOpenViewPayload(
   target: TestTargetFile | undefined,
   targetId: string,
@@ -83,6 +107,7 @@ export function buildTestCenterOpenViewPayload(
 export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   const pluginContext = context.environment.pluginContext;
   const state = useTestCenterState(store);
+  const openedGlobalTargetRef = React.useRef<string | undefined>(undefined);
 
   const refresh = React.useCallback(async () => {
     if (!pluginContext) return;
@@ -128,6 +153,86 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
     [pluginContext, store],
   );
 
+  const orderedTargetIds = React.useMemo(() => {
+    const treeIds = collectTargetIdsInTreeOrder(state.targetTree);
+    if (treeIds.length > 0) return treeIds;
+    return state.targets.map((target) => target.id);
+  }, [state.targetTree, state.targets]);
+
+  const runnableTargetIds = React.useMemo(
+    () => orderedTargetIds.filter((targetId) => (stats[targetId]?.enabled ?? 0) > 0),
+    [orderedTargetIds, stats],
+  );
+
+  const globalStats = React.useMemo(
+    () => aggregateStats(stats, orderedTargetIds),
+    [orderedTargetIds, stats],
+  );
+
+  const globalRun = state.globalRun;
+  const globalRunTitle = `总数 ${globalStats.total}，启用 ${globalStats.enabled}，通过 ${globalStats.passed}，失败 ${globalStats.failed}，跳过 ${globalStats.skipped}，未执行 ${globalStats.notRun}`;
+  const currentTarget = globalRun.currentTargetId
+    ? state.targets.find((item) => item.id === globalRun.currentTargetId)
+    : undefined;
+  const currentCase =
+    globalRun.currentTargetId && globalRun.currentCaseId
+      ? state.casesByTarget[globalRun.currentTargetId]?.find(
+          (item) => item.caseId === globalRun.currentCaseId,
+        )
+      : undefined;
+
+  const startGlobalRun = React.useCallback(() => {
+    if (runnableTargetIds.length === 0 || globalStats.enabled === 0) return;
+    openedGlobalTargetRef.current = undefined;
+    store.startGlobalRun({ targetIds: runnableTargetIds, total: globalStats.enabled });
+  }, [globalStats.enabled, runnableTargetIds, store]);
+
+  const toggleGlobalRun = React.useCallback(() => {
+    if (globalRun.status === 'running') {
+      store.pauseGlobalRun();
+      return;
+    }
+    if (globalRun.status === 'paused') {
+      store.resumeGlobalRun();
+      return;
+    }
+    startGlobalRun();
+  }, [globalRun.status, startGlobalRun, store]);
+
+  React.useEffect(() => {
+    if (globalRun.status !== 'running' || !globalRun.currentTargetId) return;
+    const openKey = `${globalRun.runId}:${globalRun.currentTargetId}`;
+    if (openedGlobalTargetRef.current === openKey) return;
+    openedGlobalTargetRef.current = openKey;
+    void openWorkbench(globalRun.currentTargetId);
+  }, [globalRun.currentTargetId, globalRun.runId, globalRun.status, openWorkbench]);
+
+  const globalRunLabel =
+    globalRun.status === 'running' ? '暂停' : globalRun.status === 'paused' ? '继续' : '全部执行';
+
+  const toolbarExtra = (
+    <div className="test-center-global-runbar" title={globalRunTitle}>
+      <span className="test-center-global-runbar__stats">
+        {globalStats.passed}/{globalStats.enabled}
+      </span>
+      {globalRun.status === 'running' || globalRun.status === 'paused' ? (
+        <span className="test-center-global-runbar__progress">
+          {globalRun.completed}/{globalRun.total}
+          {currentTarget ? ` · ${currentTarget.name}` : ''}
+          {currentCase ? ` · ${currentCase.name}` : ''}
+        </span>
+      ) : null}
+      <button
+        type="button"
+        className="test-center-global-runbar__button"
+        disabled={globalStats.enabled === 0 || state.loadingTargets}
+        onClick={toggleGlobalRun}
+      >
+        {globalRunLabel}
+      </button>
+    </div>
+  );
+
   const renderNodeMeta = React.useCallback(
     (node: FSTreeNode) => {
       const targetStats = resolveTestCenterNodeStats(node, stats);
@@ -144,6 +249,7 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
       visibleFileTypes={TEST_CENTER_FILE_TYPES}
       emptyText={state.loadingTargets ? '正在读取 VFS 文件...' : '没有可测试的页面或接口文件'}
       renderNodeMeta={renderNodeMeta}
+      toolbarExtra={toolbarExtra}
       fileOpenTrigger="singleClick"
       onSelectFile={(fileId) => store.selectTarget(fileId)}
       onOpenFile={(fileId) => void openWorkbench(fileId)}

@@ -1,8 +1,30 @@
 import { useSyncExternalStore } from 'react';
 import type { FSTreeNode } from '@shenbi/editor-core';
-import type { TestCaseDraft, TestCaseStats, TestRunResult, TestTargetFile } from './types';
+import type {
+  TestCaseDraft,
+  TestCaseStats,
+  TestRunResult,
+  TestRunStatus,
+  TestTargetFile,
+} from './types';
 
 export type TestCaseLoadState = 'idle' | 'loading' | 'loaded' | 'failed';
+export type TestCenterGlobalRunStatus = 'idle' | 'running' | 'paused' | 'completed';
+
+export interface TestCenterGlobalRunState {
+  status: TestCenterGlobalRunStatus;
+  runId: number;
+  targetIds: string[];
+  currentTargetIndex: number;
+  currentTargetId?: string | undefined;
+  currentCaseId?: string | undefined;
+  total: number;
+  completed: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  completedCaseIds: string[];
+}
 
 export interface TestCenterState {
   targets: TestTargetFile[];
@@ -13,6 +35,7 @@ export interface TestCenterState {
   caseStatsByTarget: Record<string, TestCaseStats>;
   casesByTarget: Record<string, TestCaseDraft[]>;
   resultsByCaseId: Record<string, TestRunResult>;
+  globalRun: TestCenterGlobalRunState;
   loadingTargets: boolean;
   error?: string | undefined;
 }
@@ -30,8 +53,30 @@ export interface TestCenterStore {
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
   setResult(caseId: string, result: TestRunResult): void;
+  startGlobalRun(input: { targetIds: string[]; total: number }): void;
+  pauseGlobalRun(): void;
+  resumeGlobalRun(): void;
+  setGlobalRunCurrentCase(targetFileId: string, caseId: string | undefined): void;
+  completeGlobalRunCase(caseId: string, status: TestRunStatus | 'failed'): void;
+  completeGlobalRunTarget(targetFileId: string): void;
+  finishGlobalRun(): void;
   setLoading(patch: Partial<Pick<TestCenterState, 'loadingTargets'>>): void;
   setError(error: string | undefined): void;
+}
+
+function createInitialGlobalRunState(runId = 0): TestCenterGlobalRunState {
+  return {
+    status: 'idle',
+    runId,
+    targetIds: [],
+    currentTargetIndex: -1,
+    total: 0,
+    completed: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    completedCaseIds: [],
+  };
 }
 
 function createInitialState(): TestCenterState {
@@ -43,6 +88,7 @@ function createInitialState(): TestCenterState {
     caseStatsByTarget: {},
     casesByTarget: {},
     resultsByCaseId: {},
+    globalRun: createInitialGlobalRunState(),
     loadingTargets: false,
   };
 }
@@ -163,6 +209,73 @@ export function createTestCenterStore(): TestCenterStore {
     setResult(caseId, result) {
       patch({
         resultsByCaseId: { ...state.resultsByCaseId, [caseId]: result },
+      });
+    },
+    startGlobalRun(input) {
+      const targetIds = Array.from(new Set(input.targetIds)).filter(Boolean);
+      const total = Math.max(0, input.total);
+      patch({
+        globalRun: {
+          ...createInitialGlobalRunState(state.globalRun.runId + 1),
+          status: targetIds.length > 0 && total > 0 ? 'running' : 'completed',
+          targetIds,
+          currentTargetIndex: targetIds.length > 0 && total > 0 ? 0 : -1,
+          currentTargetId: targetIds.length > 0 && total > 0 ? targetIds[0] : undefined,
+          total,
+        },
+      });
+    },
+    pauseGlobalRun() {
+      if (state.globalRun.status !== 'running') return;
+      patch({ globalRun: { ...state.globalRun, status: 'paused' } });
+    },
+    resumeGlobalRun() {
+      if (state.globalRun.status !== 'paused') return;
+      patch({ globalRun: { ...state.globalRun, status: 'running' } });
+    },
+    setGlobalRunCurrentCase(targetFileId, caseId) {
+      if (state.globalRun.currentTargetId !== targetFileId) return;
+      if (state.globalRun.currentCaseId === caseId) return;
+      patch({ globalRun: { ...state.globalRun, currentCaseId: caseId } });
+    },
+    completeGlobalRunCase(caseId, status) {
+      if (!caseId || state.globalRun.completedCaseIds.includes(caseId)) return;
+      const statusKey =
+        status === 'skipped' ? 'skipped' : status === 'passed' ? 'passed' : 'failed';
+      patch({
+        globalRun: {
+          ...state.globalRun,
+          completed: Math.min(state.globalRun.total, state.globalRun.completed + 1),
+          passed: state.globalRun.passed + (statusKey === 'passed' ? 1 : 0),
+          failed: state.globalRun.failed + (statusKey === 'failed' ? 1 : 0),
+          skipped: state.globalRun.skipped + (statusKey === 'skipped' ? 1 : 0),
+          completedCaseIds: [...state.globalRun.completedCaseIds, caseId],
+        },
+      });
+    },
+    completeGlobalRunTarget(targetFileId) {
+      if (state.globalRun.currentTargetId !== targetFileId) return;
+      const nextIndex = state.globalRun.currentTargetIndex + 1;
+      const nextTargetId = state.globalRun.targetIds[nextIndex];
+      patch({
+        globalRun: {
+          ...state.globalRun,
+          status: nextTargetId ? state.globalRun.status : 'completed',
+          currentTargetIndex: nextTargetId ? nextIndex : -1,
+          currentTargetId: nextTargetId,
+          currentCaseId: undefined,
+        },
+      });
+    },
+    finishGlobalRun() {
+      patch({
+        globalRun: {
+          ...state.globalRun,
+          status: 'completed',
+          currentTargetIndex: -1,
+          currentTargetId: undefined,
+          currentCaseId: undefined,
+        },
       });
     },
     setLoading(loadingPatch) {
