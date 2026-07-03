@@ -47,13 +47,54 @@ describe('application layout settings', () => {
     });
   });
 
+  it('migrates legacy menu background values to the refreshed presets', () => {
+    window.localStorage.setItem(
+      APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
+        menuBackground: '#020617',
+      }),
+    );
+
+    expect(readApplicationLayoutSettings()).toEqual({
+      ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
+      menuBackground: '#0f172a',
+    });
+
+    window.localStorage.setItem(
+      APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
+        menuBackground: '#1e1b4b',
+      }),
+    );
+
+    expect(readApplicationLayoutSettings()).toEqual({
+      ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
+      menuBackground: '#312e81',
+    });
+
+    window.localStorage.setItem(
+      APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
+        menuBackground: '#172554',
+      }),
+    );
+
+    expect(readApplicationLayoutSettings()).toEqual({
+      ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
+      menuBackground: '#0f172a',
+    });
+  });
+
   it('persists updated settings', () => {
     const nextSettings: typeof DEFAULT_APPLICATION_LAYOUT_SETTINGS = {
       ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
       pageStyle: 'dark',
       primaryColor: '#13c2c2',
       navigationMode: 'top',
-      menuBackground: '#0f766e',
+      menuBackground: '#7f1d1d',
       contentWidth: 'fixed',
       fixedHeader: false,
       fixedSidebar: false,
@@ -67,7 +108,7 @@ describe('application layout settings', () => {
       pageStyle: 'dark',
       primaryColor: '#13c2c2',
       navigationMode: 'top',
-      menuBackground: '#0f766e',
+      menuBackground: '#7f1d1d',
       contentWidth: 'fixed',
       fixedHeader: false,
       fixedSidebar: false,

@@ -406,6 +406,11 @@
   padding: 0;
 }
 
+.application-settings-menu-background-option {
+  width: 30px;
+  height: 30px;
+}
+
 .application-settings-color-option-light,
 .application-settings-color-option-auto {
   border: 1px solid #e5e7eb;

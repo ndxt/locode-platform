@@ -4,10 +4,10 @@ export type ApplicationContentWidth = 'fluid' | 'fixed';
 export type ApplicationMenuBackground =
   | 'auto'
   | '#0f172a'
-  | '#020617'
-  | '#1e1b4b'
-  | '#172554'
+  | '#374151'
+  | '#312e81'
   | '#0f766e'
+  | '#7f1d1d'
   | '#ffffff';
 
 export interface ApplicationLayoutSettings {
@@ -63,11 +63,11 @@ export const APPLICATION_MENU_BACKGROUNDS: ApplicationMenuBackgroundPreset[] = [
     value: 'auto',
     preview: 'linear-gradient(90deg, #0f172a 0 50%, #ffffff 50%)',
   },
-  { key: 'default-dark', label: '默认深色', value: '#0f172a', preview: '#0f172a' },
-  { key: 'black', label: '墨黑', value: '#020617', preview: '#020617' },
-  { key: 'indigo', label: '靛蓝', value: '#1e1b4b', preview: '#1e1b4b' },
-  { key: 'blue', label: '深蓝', value: '#172554', preview: '#172554' },
+  { key: 'classic-blue', label: '经典深蓝', value: '#0f172a', preview: '#0f172a' },
+  { key: 'graphite', label: '石墨灰', value: '#374151', preview: '#374151' },
+  { key: 'indigo-purple', label: '靛紫', value: '#312e81', preview: '#312e81' },
   { key: 'teal', label: '青绿', value: '#0f766e', preview: '#0f766e' },
+  { key: 'wine', label: '酒红', value: '#7f1d1d', preview: '#7f1d1d' },
   { key: 'white', label: '亮白', value: '#ffffff', preview: '#ffffff' },
 ];
 
@@ -76,9 +76,24 @@ const NAVIGATION_MODES = new Set<ApplicationNavigationMode>(['side', 'top']);
 const CONTENT_WIDTHS = new Set<ApplicationContentWidth>(['fluid', 'fixed']);
 const THEME_COLORS = new Set(APPLICATION_THEME_COLORS.map((item) => item.color));
 const MENU_BACKGROUNDS = new Set(APPLICATION_MENU_BACKGROUNDS.map((item) => item.value));
+const LEGACY_MENU_BACKGROUND_MAP: Record<string, ApplicationMenuBackground> = {
+  '#020617': '#0f172a',
+  '#1e1b4b': '#312e81',
+  '#172554': '#0f172a',
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeMenuBackground(value: unknown): ApplicationMenuBackground {
+  if (MENU_BACKGROUNDS.has(value as ApplicationMenuBackground)) {
+    return value as ApplicationMenuBackground;
+  }
+  if (typeof value === 'string' && value in LEGACY_MENU_BACKGROUND_MAP) {
+    return LEGACY_MENU_BACKGROUND_MAP[value] ?? DEFAULT_APPLICATION_LAYOUT_SETTINGS.menuBackground;
+  }
+  return DEFAULT_APPLICATION_LAYOUT_SETTINGS.menuBackground;
 }
 
 export function normalizeApplicationLayoutSettings(value: unknown): ApplicationLayoutSettings {
@@ -96,9 +111,7 @@ export function normalizeApplicationLayoutSettings(value: unknown): ApplicationL
     navigationMode: NAVIGATION_MODES.has(value.navigationMode as ApplicationNavigationMode)
       ? (value.navigationMode as ApplicationNavigationMode)
       : DEFAULT_APPLICATION_LAYOUT_SETTINGS.navigationMode,
-    menuBackground: MENU_BACKGROUNDS.has(value.menuBackground as ApplicationMenuBackground)
-      ? (value.menuBackground as ApplicationMenuBackground)
-      : DEFAULT_APPLICATION_LAYOUT_SETTINGS.menuBackground,
+    menuBackground: normalizeMenuBackground(value.menuBackground),
     contentWidth: CONTENT_WIDTHS.has(value.contentWidth as ApplicationContentWidth)
       ? (value.contentWidth as ApplicationContentWidth)
       : DEFAULT_APPLICATION_LAYOUT_SETTINGS.contentWidth,

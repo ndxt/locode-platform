@@ -677,6 +677,11 @@ describe('applications App', () => {
     expect(await screen.findByText('页面风格设置')).toBeInTheDocument();
     expect(screen.getByText('主题色')).toBeInTheDocument();
     expect(screen.getByText('菜单背景色')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '使用石墨灰菜单背景' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '使用靛紫菜单背景' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '使用酒红菜单背景' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '使用墨黑菜单背景' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '使用深蓝菜单背景' })).not.toBeInTheDocument();
     expect(screen.getByText('导航模式')).toBeInTheDocument();
     expect(screen.getByText('流式')).toBeInTheDocument();
     expect(screen.getByText('固定')).toBeInTheDocument();
@@ -747,15 +752,15 @@ describe('applications App', () => {
 
     await screen.findByTestId('runtime-page');
     fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '使用青绿菜单背景' }));
+    fireEvent.click(await screen.findByRole('button', { name: '使用酒红菜单背景' }));
 
     expect(
       JSON.parse(window.localStorage.getItem(APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY) ?? '{}'),
-    ).toMatchObject({ menuBackground: '#0f766e' });
+    ).toMatchObject({ menuBackground: '#7f1d1d' });
     const layout = document.querySelector('.admin-layout');
     expect(layout).toBeInstanceOf(HTMLElement);
     expect((layout as HTMLElement).style.getPropertyValue('--applications-menu-background')).toBe(
-      '#0f766e',
+      '#7f1d1d',
     );
     expect(layout).toHaveClass('admin-layout-menu-dark');
   });

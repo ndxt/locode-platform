@@ -147,6 +147,7 @@ export function ApplicationSettingsDrawer({ settings, onChange }: ApplicationSet
                   aria-pressed={active}
                   className={[
                     'application-settings-color-option',
+                    'application-settings-menu-background-option',
                     lightPreview ? 'application-settings-color-option-light' : '',
                     item.value === 'auto' ? 'application-settings-color-option-auto' : '',
                   ]
