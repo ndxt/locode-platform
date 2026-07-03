@@ -6,7 +6,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.im.constant.ImBotConstants;
+import net.locode.platform.im.utils.ImBotConstants;
 import net.locode.platform.im.dao.*;
 import net.locode.platform.im.po.ImConversation;
 import net.locode.platform.im.po.ImGroup;

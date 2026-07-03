@@ -1,4 +1,4 @@
-package net.locode.platform.im.constant;
+package net.locode.platform.im.utils;
 
 /**
  * IM 智能助手（AI 机器人）相关常量

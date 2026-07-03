@@ -1,4 +1,4 @@
-package net.locode.platform.im.meta;
+package net.locode.platform.im.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -11,7 +11,8 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.im.meta.dao.ImUserToolDao;
+import net.locode.platform.im.dao.ImUserToolDao;
+import net.locode.platform.im.utils.McpToolBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,17 +77,16 @@ public class ImMetaController extends BaseController {
     @GetMapping("/user-tools/{optApiId}")
     @WrapUpResponseBody
     @CertificateFilter
-    public Map<String, Object> getUserTool(@PathVariable String optApiId,
+    public JSONObject getUserTool(@PathVariable String optApiId,
                                             @RequestParam(defaultValue = "full") String detail,
                                             HttpServletRequest request) {
         JSONObject apiRow = imUserToolDao.getApiById(optApiId);
         if (apiRow == null) {
-            return java.util.Collections.singletonMap("tool", null);
+            return JSONObject.of("tool", null);
         }
         // 简单返回单个 tool（summary 或 full）
-        JSONObject tool = "summary".equalsIgnoreCase(detail)
+        return  "summary".equalsIgnoreCase(detail)
             ? McpToolBuilder.buildSummary(apiRow) : McpToolBuilder.buildFull(apiRow);
-        return java.util.Collections.singletonMap("tool", tool);
     }
 
     @Operation(summary = "获取当前用户可访问的应用目录（供 Agent 选过滤条件）")
