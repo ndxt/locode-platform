@@ -14,7 +14,7 @@ const DESTINATIONS = {
   online: '/im/chat/online',
   offline: '/im/chat/offline',
 };
-const SOCKJS_TRANSPORTS = ['xhr-streaming', 'xhr-polling'];
+const SOCKJS_TRANSPORTS = ['websocket']; // 降级策略 > 'xhr-streaming', 'xhr-polling'
 
 let sockJsFactoryPromise: Promise<SockJsFactory> | undefined;
 

@@ -11,6 +11,9 @@ import type {
 import { sortMessages } from './message-utils';
 
 const GROUP_NOTICE_PREFIX = 'locode-project-im:';
+const PROJECT_GROUP_CACHE_TTL_MS = 1500;
+const projectGroupInflight = new Map<string, Promise<Group>>();
+const projectGroupCache = new Map<string, { expiresAt: number; value: Group }>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -72,6 +75,22 @@ function compactMemberCodes(members: Member[], currentUserCode?: string | undefi
     }
   }
   return [...memberCodes];
+}
+
+function buildProjectGroupCacheKey(input: {
+  applicationId: string;
+  topUnit: string;
+  projectName?: string | undefined;
+  members: Member[];
+  currentUserCode?: string | undefined;
+}): string {
+  const memberCodes = compactMemberCodes(input.members, input.currentUserCode).sort();
+  return JSON.stringify({
+    applicationId: input.applicationId.trim(),
+    topUnit: input.topUnit.trim(),
+    projectName: input.projectName?.trim() || '',
+    memberCodes,
+  });
 }
 
 export class Api {
@@ -175,6 +194,39 @@ export class Api {
   }
 
   async ensureProjectGroup(input: {
+    applicationId: string;
+    topUnit: string;
+    projectName?: string | undefined;
+    members: Member[];
+    currentUserCode?: string | undefined;
+  }): Promise<Group> {
+    const cacheKey = buildProjectGroupCacheKey(input);
+    const cached = projectGroupCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+    const inflight = projectGroupInflight.get(cacheKey);
+    if (inflight) {
+      return await inflight;
+    }
+    const request = this.ensureProjectGroupInternal(input)
+      .then((group) => {
+        projectGroupCache.set(cacheKey, {
+          expiresAt: Date.now() + PROJECT_GROUP_CACHE_TTL_MS,
+          value: group,
+        });
+        return group;
+      })
+      .finally(() => {
+        if (projectGroupInflight.get(cacheKey) === request) {
+          projectGroupInflight.delete(cacheKey);
+        }
+      });
+    projectGroupInflight.set(cacheKey, request);
+    return await request;
+  }
+
+  private async ensureProjectGroupInternal(input: {
     applicationId: string;
     topUnit: string;
     projectName?: string | undefined;
