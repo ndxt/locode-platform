@@ -26,6 +26,9 @@ stating why JSON PageSchema is impractical for the requested UI.
   - Do not hard-code arbitrary CDN URLs in TSX source.
 - For complex visual pages with images, GeoJSON, textures, or other binary/static assets, upload
   assets to the Locode file service first, then reference them with `locode.assetUrl(fileId)`.
+- For Locode backend data, prefer existing Gateway APIs through `locode.gateway(apiId, request)`.
+  Use `locode.request(path, options)` only for system/file/non-Gateway endpoints. Do not read or
+  write auth tokens in TSX source.
 - Do not solve complex React Page requests by adding a source package to the platform and importing
   it from TSX. The `.page.tsx` draft itself must contain the page implementation.
 
@@ -44,6 +47,25 @@ type ReactPageProps = {
     externals?: Record<string, unknown>;
     loadExternal?: (specifier: string) => Promise<unknown>;
     assetUrl?: (fileId: string, mode?: 'preview' | 'download') => string;
+    request: <T = unknown>(
+      path: string,
+      options?: {
+        method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+        query?: Record<string, unknown>;
+        body?: unknown;
+        headers?: Record<string, string>;
+      },
+    ) => Promise<T>;
+    gateway: <T = unknown>(
+      apiId: string,
+      request?: {
+        method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+        query?: Record<string, unknown>;
+        body?: unknown;
+        headers?: Record<string, string>;
+        filename?: string;
+      },
+    ) => Promise<T>;
   };
 };
 
@@ -105,6 +127,8 @@ export default function Page({ React, antd, icons, locode }: ReactPageProps) {
   `Tabs`, `Modal`, or `Drawer` as appropriate.
 - Keep business labels, file names, and user-facing text in Chinese unless the user asks otherwise.
 - Include simple in-component demo state only when no API/data source is provided.
+- When an API/data source is provided, load it with `locode.gateway`, for example:
+  `await locode.gateway('f7a17a323784', { method: 'GET', query: { pageNo: 1, pageSize: 20 } })`.
 - If the requested feature needs Locode metadata, APIs, menus, or workflow files, use the normal
   Locode skills for those artifacts and keep this skill responsible only for the TSX page source.
 

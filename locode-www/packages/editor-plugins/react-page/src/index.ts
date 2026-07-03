@@ -5,8 +5,15 @@ export {
   type ReactPageCompileResult,
   type ReactPageDiagnostic,
   type ReactPageExternalModuleMap,
+  type ReactPageGatewayDownloader,
+  type ReactPageGatewayHandler,
+  type ReactPageGatewayRequest,
+  type ReactPageGatewayDownloadResult,
   type ReactPageLocodeContext,
   type ReactPageProjectSource,
+  type ReactPageRequestHandler,
+  type ReactPageRequestMethod,
+  type ReactPageRequestOptions,
   type ReactPageRuntimeProps,
 } from './react-page-compiler';
 export {

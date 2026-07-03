@@ -195,6 +195,17 @@ declare module 'zustand' {
   export function create<T = any>(initializer: any): any;
 }
 
+declare type ReactPageRequestOptions = {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  query?: Record<string, unknown>;
+  body?: unknown;
+  headers?: Record<string, string>;
+};
+
+declare type ReactPageGatewayRequest = ReactPageRequestOptions & {
+  filename?: string;
+};
+
 declare type ReactPageLocode = {
   pageId?: string;
   appId?: string;
@@ -205,6 +216,12 @@ declare type ReactPageLocode = {
   externals?: Record<string, unknown>;
   loadExternal?: (specifier: 'baidu-map-gl' | string) => Promise<unknown>;
   assetUrl?: (fileId: string, mode?: 'preview' | 'download') => string;
+  request: <T = unknown>(path: string, options?: ReactPageRequestOptions) => Promise<T>;
+  gateway: <T = unknown>(apiId: string, request?: ReactPageGatewayRequest) => Promise<T>;
+  downloadGateway?: (
+    apiId: string,
+    request?: ReactPageGatewayRequest,
+  ) => Promise<{ url: string; status?: number; filename?: string }>;
 };
 `;
 

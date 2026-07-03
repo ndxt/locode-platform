@@ -23,6 +23,7 @@ describe('react-page-jsx', () => {
       'Typography.Text',
       'div',
       'Button',
+      'Button',
     ]);
     expect(flat.find((node) => node.tagName === 'Card')?.props.title).toBe('Demo');
   });
@@ -137,7 +138,8 @@ describe('react-page-jsx', () => {
     });
 
     expect(result.changed).toBe(true);
-    expect(result.source).not.toContain('onClick=');
+    expect(result.source).not.toContain('onClick={() => setCount(count + 1)}');
+    expect(result.source).toContain('onClick={() => void loadRows()}');
     expect(compileReactPageSource(result.source, { fileName: 'demo.page.tsx' }).ok).toBe(true);
   });
 });

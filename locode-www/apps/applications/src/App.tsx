@@ -1006,6 +1006,7 @@ export function App() {
             fileName={`${loadState.page?.name ?? loadState.pageId ?? 'react-page'}.page.tsx`}
             pageId={loadState.pageId ?? loadState.page?.id}
             appId={directPageRoute ? undefined : runtimeShellApplicationId}
+            fetcher={runtimeFetch}
           />
         ) : (
           <RuntimePageView

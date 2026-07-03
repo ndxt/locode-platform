@@ -4,7 +4,12 @@ import * as Icons from 'lucide-react';
 import {
   compileReactPageProject,
   type ReactPageCompileResult,
+  type ReactPageGatewayDownloader,
+  type ReactPageGatewayHandler,
+  type ReactPageGatewayRequest,
   type ReactPageLocodeContext,
+  type ReactPageRequestHandler,
+  type ReactPageRequestOptions,
 } from './react-page-compiler';
 import {
   collectReactPageExternalImports,
@@ -49,6 +54,10 @@ export interface UseReactPageRuntimeOptions {
   pageId?: string | undefined;
   appId?: string | undefined;
   apiPrefix?: string | undefined;
+  fetcher?: typeof fetch | undefined;
+  request?: ReactPageRequestHandler | undefined;
+  gateway?: ReactPageGatewayHandler | undefined;
+  downloadGateway?: ReactPageGatewayDownloader | undefined;
 }
 
 export interface ReactPageRuntimeViewProps extends UseReactPageRuntimeOptions {
@@ -82,6 +91,10 @@ function normalizeApiPrefix(apiPrefix: string): string {
   return apiPrefix.replace(/\/+$/, '');
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 function resolveDefaultApiPrefix(): string {
   const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
   const configured = env?.VITE_LOCODE_API_PREFIX;
@@ -104,6 +117,225 @@ function buildReactPageAssetUrl(
   return `${normalizeApiPrefix(apiPrefix)}/file/download/${action}/${encodeURIComponent(
     normalizedFileId,
   )}`;
+}
+
+const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+const LOCODE_CACHE_KEY = 'locode2_store';
+
+function readLocodeCache(): Record<string, unknown> {
+  if (typeof localStorage === 'undefined') {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCODE_CACHE_KEY) || '{}') as unknown;
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocodeCache(cache: Record<string, unknown>): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  localStorage.setItem(LOCODE_CACHE_KEY, JSON.stringify(cache));
+}
+
+function getLocodeAccessToken(): string | undefined {
+  const token = readLocodeCache().accessToken;
+  return typeof token === 'string' && token ? token : undefined;
+}
+
+function setLocodeAccessToken(token: string): void {
+  writeLocodeCache({ ...readLocodeCache(), accessToken: token });
+}
+
+function clearLocodeAccessToken(): void {
+  const cache = readLocodeCache();
+  delete cache.accessToken;
+  delete cache.user;
+  delete cache.loginInfo;
+  delete cache.currentApplication;
+  delete cache.bootstrapAuth;
+  writeLocodeCache(cache);
+}
+
+function appendReactPageQuery(url: URL, query?: Record<string, unknown>): void {
+  if (!query) {
+    return;
+  }
+  for (const [key, rawValue] of Object.entries(query)) {
+    if (rawValue === undefined || rawValue === null || rawValue === '') {
+      continue;
+    }
+    if (Array.isArray(rawValue)) {
+      for (const value of rawValue) {
+        url.searchParams.append(key, String(value));
+      }
+      continue;
+    }
+    url.searchParams.set(key, String(rawValue));
+  }
+}
+
+function resolveReactPageRequestPath(path: string, apiPrefix: string): string {
+  if (/^https?:\/\//.test(path)) {
+    return path;
+  }
+  if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
+    return path;
+  }
+  return `${normalizeApiPrefix(apiPrefix)}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function extractReactPageApiErrorMessage(payload: unknown, fallback: string): string {
+  if (!isRecord(payload)) {
+    return fallback;
+  }
+  const data = isRecord(payload.data) ? payload.data : undefined;
+  if (data && typeof data.originMessage === 'string' && data.originMessage.trim()) {
+    return data.originMessage.trim();
+  }
+  if (typeof payload.message === 'string' && payload.message.trim()) {
+    return payload.message.trim();
+  }
+  return fallback;
+}
+
+function normalizeReactPageResponseCode(code: unknown): number | undefined {
+  if (typeof code === 'number' && Number.isFinite(code)) {
+    return code;
+  }
+  if (typeof code === 'string' && code.trim()) {
+    const parsed = Number(code);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function unwrapReactPageApiPayload(payload: unknown): unknown {
+  if (isRecord(payload) && Object.prototype.hasOwnProperty.call(payload, 'code')) {
+    const code = normalizeReactPageResponseCode(payload.code);
+    if (code !== 0) {
+      const error = new Error(
+        extractReactPageApiErrorMessage(payload, '后台接口调用失败'),
+      ) as Error & { status?: number };
+      error.status = code ?? 500;
+      throw error;
+    }
+    return payload.data;
+  }
+  return payload;
+}
+
+async function readReactPageResponsePayload(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
+function createReactPageRequestHandler(
+  apiPrefix: string,
+  fetcher: typeof fetch = fetch,
+): ReactPageRequestHandler {
+  return async <T,>(path: string, options: ReactPageRequestOptions = {}): Promise<T> => {
+    const method = (options.method ?? 'GET').toUpperCase();
+    const url = new URL(resolveReactPageRequestPath(path, apiPrefix), window.location.origin);
+    appendReactPageQuery(url, options.query);
+
+    const headers = new Headers({
+      Accept: 'application/json',
+      ...(options.headers ?? {}),
+    });
+    const token = getLocodeAccessToken();
+    if (token && !headers.has('x-auth-token')) {
+      headers.set('x-auth-token', token);
+    }
+    const shouldSendBody = options.body !== undefined && method !== 'GET' && method !== 'DELETE';
+    if (shouldSendBody && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    const response = await fetcher(url.toString(), {
+      method,
+      credentials: 'include',
+      headers,
+      ...(shouldSendBody ? { body: JSON.stringify(options.body) } : {}),
+    });
+    const nextToken = response.headers.get('x-auth-token');
+    if (nextToken) {
+      setLocodeAccessToken(nextToken);
+    }
+    const payload = await readReactPageResponsePayload(response);
+    if (!response.ok) {
+      const error = new Error(
+        extractReactPageApiErrorMessage(payload, `请求失败：${response.status}`),
+      ) as Error & { status?: number };
+      error.status = response.status;
+      if (response.status === 401) {
+        clearLocodeAccessToken();
+        window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+      }
+      throw error;
+    }
+    return unwrapReactPageApiPayload(payload) as T;
+  };
+}
+
+function createReactPageGatewayHandler(request: ReactPageRequestHandler): ReactPageGatewayHandler {
+  return async <T,>(apiId: string, gatewayRequest: ReactPageGatewayRequest = {}): Promise<T> =>
+    request<T>(`/dde/run/${apiId}`, {
+      method: gatewayRequest.method ?? 'GET',
+      query: gatewayRequest.query,
+      body: gatewayRequest.body,
+      headers: gatewayRequest.headers,
+    });
+}
+
+function createReactPageGatewayDownloader(
+  apiPrefix: string,
+  fetcher: typeof fetch = fetch,
+): ReactPageGatewayDownloader {
+  return async (apiId, gatewayRequest = {}) => {
+    const method = (gatewayRequest.method ?? 'GET').toUpperCase();
+    const url = new URL(
+      resolveReactPageRequestPath(`/dde/run/${apiId}`, apiPrefix),
+      window.location.origin,
+    );
+    appendReactPageQuery(url, gatewayRequest.query);
+    const headers = new Headers(gatewayRequest.headers ?? {});
+    const token = getLocodeAccessToken();
+    if (token && !headers.has('x-auth-token')) {
+      headers.set('x-auth-token', token);
+    }
+    const shouldSendBody =
+      gatewayRequest.body !== undefined && method !== 'GET' && method !== 'DELETE';
+    if (shouldSendBody && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    const response = await fetcher(url.toString(), {
+      method,
+      credentials: 'include',
+      headers,
+      ...(shouldSendBody ? { body: JSON.stringify(gatewayRequest.body) } : {}),
+    });
+    if (!response.ok) {
+      const payload = await readReactPageResponsePayload(response);
+      throw new Error(extractReactPageApiErrorMessage(payload, `请求失败：${response.status}`));
+    }
+    const blob = await response.blob();
+    return {
+      url: URL.createObjectURL(blob),
+      status: response.status,
+      ...(gatewayRequest.filename ? { filename: gatewayRequest.filename } : {}),
+    };
+  };
 }
 
 function serializeReactPageModules(modules: Record<string, string> | undefined): string {
@@ -147,7 +379,17 @@ export function useReactPageRuntime(
   source: string,
   options: UseReactPageRuntimeOptions = {},
 ): ReactPageRuntimeState {
-  const { fileName, entryFileName, modules, pageId, appId } = options;
+  const {
+    fileName,
+    entryFileName,
+    modules,
+    pageId,
+    appId,
+    fetcher,
+    request: requestOverride,
+    gateway: gatewayOverride,
+    downloadGateway: downloadGatewayOverride,
+  } = options;
   const apiPrefix = useMemo(
     () => normalizeApiPrefix(options.apiPrefix ?? resolveDefaultApiPrefix()),
     [options.apiPrefix],
@@ -229,6 +471,18 @@ export function useReactPageRuntime(
     },
     [externalConfig],
   );
+  const request = useMemo(
+    () => requestOverride ?? createReactPageRequestHandler(apiPrefix, fetcher),
+    [apiPrefix, fetcher, requestOverride],
+  );
+  const gateway = useMemo(
+    () => gatewayOverride ?? createReactPageGatewayHandler(request),
+    [gatewayOverride, request],
+  );
+  const downloadGateway = useMemo(
+    () => downloadGatewayOverride ?? createReactPageGatewayDownloader(apiPrefix, fetcher),
+    [apiPrefix, downloadGatewayOverride, fetcher],
+  );
 
   const locode = useMemo(
     (): ReactPageLocodeContext => ({
@@ -239,8 +493,21 @@ export function useReactPageRuntime(
       externals: runtimeExternals,
       loadExternal,
       assetUrl: (fileId, mode) => buildReactPageAssetUrl(apiPrefix, fileId, mode),
+      request,
+      gateway,
+      downloadGateway,
     }),
-    [apiPrefix, appId, externalConfig, loadExternal, pageId, runtimeExternals],
+    [
+      apiPrefix,
+      appId,
+      downloadGateway,
+      externalConfig,
+      gateway,
+      loadExternal,
+      pageId,
+      request,
+      runtimeExternals,
+    ],
   );
 
   const externalModulesReady =
@@ -250,12 +517,9 @@ export function useReactPageRuntime(
     );
   const compileKey = useMemo(
     () =>
-      [
-        entryFileName ?? fileName ?? 'react-page.page.tsx',
-        source,
-        moduleKey,
-        staticImportKey,
-      ].join('\u0000'),
+      [entryFileName ?? fileName ?? 'react-page.page.tsx', source, moduleKey, staticImportKey].join(
+        '\u0000',
+      ),
     [entryFileName, fileName, moduleKey, source, staticImportKey],
   );
 
@@ -391,6 +655,10 @@ function ReactPageRuntimeViewWithHook({
   pageId,
   appId,
   apiPrefix,
+  fetcher,
+  request,
+  gateway,
+  downloadGateway,
   className,
 }: ReactPageRuntimeViewProps) {
   const state = useReactPageRuntime(source, {
@@ -400,6 +668,10 @@ function ReactPageRuntimeViewWithHook({
     pageId,
     appId,
     apiPrefix,
+    fetcher,
+    request,
+    gateway,
+    downloadGateway,
   });
   const resetKey = useMemo(
     () => [source, serializeReactPageModules(modules)].join('\u0000'),

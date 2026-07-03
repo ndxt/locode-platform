@@ -140,10 +140,12 @@ vi.mock('@shenbi/editor-plugin-react-page/runtime', () => ({
     entryFileName?: string | undefined;
     pageId?: string | undefined;
     appId?: string | undefined;
+    fetcher?: typeof fetch | undefined;
   }) => (
     <div
       data-app-id={props.appId ?? ''}
       data-entry-file-name={props.entryFileName ?? ''}
+      data-has-fetcher={props.fetcher ? 'true' : 'false'}
       data-modules={JSON.stringify(props.modules ?? {})}
       data-page-id={props.pageId ?? ''}
       data-testid="react-page-runtime"
@@ -364,6 +366,7 @@ describe('applications App', () => {
     expect(runtime).toHaveTextContent('代码运行');
     expect(runtime).toHaveAttribute('data-page-id', 'react-page-1');
     expect(runtime).toHaveAttribute('data-app-id', 'app-from-page');
+    expect(runtime).toHaveAttribute('data-has-fetcher', 'true');
     expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument();
     expect(await screen.findByText('应用一')).toBeInTheDocument();
   });

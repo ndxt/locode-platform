@@ -9,7 +9,48 @@ export interface ReactPageLocodeContext {
   externals?: Record<string, unknown> | undefined;
   loadExternal?: ((specifier: string) => Promise<unknown>) | undefined;
   assetUrl?: ((fileId: string, mode?: 'preview' | 'download') => string) | undefined;
+  request?: ReactPageRequestHandler | undefined;
+  gateway?: ReactPageGatewayHandler | undefined;
+  downloadGateway?: ReactPageGatewayDownloader | undefined;
 }
+
+export type ReactPageRequestMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+export interface ReactPageRequestOptions {
+  method?: ReactPageRequestMethod | undefined;
+  query?: Record<string, unknown> | undefined;
+  body?: unknown;
+  headers?: Record<string, string> | undefined;
+}
+
+export type ReactPageRequestHandler = <T = unknown>(
+  path: string,
+  options?: ReactPageRequestOptions,
+) => Promise<T>;
+
+export interface ReactPageGatewayRequest {
+  method?: ReactPageRequestMethod | undefined;
+  query?: Record<string, unknown> | undefined;
+  body?: unknown;
+  headers?: Record<string, string> | undefined;
+  filename?: string | undefined;
+}
+
+export type ReactPageGatewayHandler = <T = unknown>(
+  apiId: string,
+  request?: ReactPageGatewayRequest,
+) => Promise<T>;
+
+export interface ReactPageGatewayDownloadResult {
+  url: string;
+  status?: number | undefined;
+  filename?: string | undefined;
+}
+
+export type ReactPageGatewayDownloader = (
+  apiId: string,
+  request?: ReactPageGatewayRequest,
+) => Promise<ReactPageGatewayDownloadResult>;
 
 export interface ReactPageRuntimeProps {
   React: typeof import('react');
@@ -70,10 +111,7 @@ function normalizeTsxFileName(fileName: string | undefined): string {
 
 function normalizeProjectPath(path: string, baseDir = ''): string {
   const raw = path.replace(/\\/g, '/').trim();
-  const segments = [
-    ...baseDir.split('/').filter(Boolean),
-    ...raw.split('/').filter(Boolean),
-  ];
+  const segments = [...baseDir.split('/').filter(Boolean), ...raw.split('/').filter(Boolean)];
   const normalized: string[] = [];
   for (const segment of segments) {
     if (segment === '.') continue;
