@@ -313,6 +313,8 @@ const DEFAULT_PRODUCTION_LOCODE2_IDE_PATH = '/locode2/';
 const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications';
 const DEFAULT_LOCODE_API_PREFIX = '/locode2/api';
 const LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeModelOptions';
+const LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID = 'locode.agent.listKnowledgeBaseOptions';
+const LOCODE_AGENT_RUNTIME_TOOL_SET_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeToolSetOptions';
 const DEFAULT_AGENT_API_PREFIX = '/api/agent';
 const DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX = '/locode2/agents';
 
@@ -349,6 +351,22 @@ function normalizeAgentPrefix(prefix: string | undefined): string | undefined {
 }
 
 function resolveAgentModelOptionsUrl(): string {
+  return resolveAgentApiUrl('/model/options');
+}
+
+function resolveAgentKnowledgeBaseOptionsUrl(applicationId: string | undefined): string {
+  return resolveAgentApiUrl('/runtime/knowledge/bases/options', {
+    ...(applicationId ? { applicationId } : {}),
+  });
+}
+
+function resolveAgentRuntimeToolSetOptionsUrl(applicationId: string | undefined): string {
+  return resolveAgentApiUrl('/runtime/tool-sets/options', {
+    ...(applicationId ? { applicationId } : {}),
+  });
+}
+
+function resolveAgentApiUrl(path: string, query?: Record<string, string>): string {
   const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
   const configuredPrefix = normalizeAgentPrefix(
     (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_AGENT_PREFIX,
@@ -358,7 +376,15 @@ function resolveAgentModelOptionsUrl(): string {
     (typeof window !== 'undefined' && isLocode2IdePath(window.location.pathname)
       ? DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX
       : DEFAULT_AGENT_API_PREFIX);
-  return new URL(`${prefix}/model/options`, origin).toString();
+  const url = new URL(`${prefix}${path.startsWith('/') ? path : `/${path}`}`, origin);
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value) {
+        url.searchParams.set(key, value);
+      }
+    }
+  }
+  return url.toString();
 }
 
 function encodeAgentModelSelection(provider: string, model: string): string {
@@ -397,6 +423,48 @@ async function listLocodeAgentRuntimeModelOptions(): Promise<ContractCommandEnum
   return normalizeAgentModelOptionsPayload(payload);
 }
 
+function normalizeAgentKnowledgeBaseOptionsPayload(payload: unknown): ContractCommandEnumResult {
+  const source = isPlainRecord(payload) && isPlainRecord(payload.data) ? payload.data : payload;
+  const options = isPlainRecord(source) && Array.isArray(source.options) ? source.options : [];
+  return {
+    options: options.flatMap((rawOption) => {
+      if (!isPlainRecord(rawOption)) return [];
+      const value =
+        typeof rawOption.value === 'string' && rawOption.value.trim() ? rawOption.value.trim() : '';
+      const label =
+        typeof rawOption.label === 'string' && rawOption.label.trim()
+          ? rawOption.label.trim()
+          : value;
+      if (!value || !label) return [];
+      const groupLabel =
+        typeof rawOption.groupLabel === 'string' && rawOption.groupLabel.trim()
+          ? rawOption.groupLabel.trim()
+          : undefined;
+      return [{ value, label, ...(groupLabel ? { groupLabel } : {}) }];
+    }),
+  };
+}
+
+async function listLocodeAgentKnowledgeBaseOptions(
+  applicationId: string | undefined,
+): Promise<ContractCommandEnumResult> {
+  const payload = await fetch(resolveAgentKnowledgeBaseOptionsUrl(applicationId), {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  }).then(readLocodeFetchPayload);
+  return normalizeAgentKnowledgeBaseOptionsPayload(payload);
+}
+
+async function listLocodeAgentRuntimeToolSetOptions(
+  applicationId: string | undefined,
+): Promise<ContractCommandEnumResult> {
+  const payload = await fetch(resolveAgentRuntimeToolSetOptionsUrl(applicationId), {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  }).then(readLocodeFetchPayload);
+  return normalizeAgentKnowledgeBaseOptionsPayload(payload);
+}
+
 function buildOpenIdeUrl(applicationId: string): string {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
@@ -422,6 +490,10 @@ export function createLocodeAdminCommandBindings({
 
   return {
     [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),
+    [LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID]: () =>
+      listLocodeAgentKnowledgeBaseOptions(databaseHostApplicationId),
+    [LOCODE_AGENT_RUNTIME_TOOL_SET_OPTIONS_COMMAND_ID]: () =>
+      listLocodeAgentRuntimeToolSetOptions(databaseHostApplicationId),
     [EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate]: (payload) =>
       locodeDatabaseApi?.calculateExpression(payload as LocodeExpressionCalculateInput),
     [FORMULA_DIALOG_HOST_COMMAND_IDS.previewUsers]: (payload) => {

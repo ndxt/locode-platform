@@ -73,6 +73,92 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('lists runtime agent knowledge base options for commandEnum setters', async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            options: [
+              { value: 'kb-hr', label: '人事制度', groupLabel: 'demo-app' },
+              { value: 'kb-finance', label: '财务制度' },
+            ],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      location: {
+        pathname: '/locode2/',
+        origin: 'https://cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: { applicationId: 'demo-app' },
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    const result = await bindings['locode.agent.listKnowledgeBaseOptions']!();
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://cloud.centit.com/locode2/agents/runtime/knowledge/bases/options?applicationId=demo-app',
+    );
+    expect(result).toEqual({
+      options: [
+        { value: 'kb-hr', label: '人事制度', groupLabel: 'demo-app' },
+        { value: 'kb-finance', label: '财务制度' },
+      ],
+    });
+  });
+
+  it('lists runtime agent tool set options for commandEnum setters', async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            options: [
+              { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
+              { value: 'read-only-tools', label: '查询工具' },
+            ],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      location: {
+        pathname: '/locode2/',
+        origin: 'https://cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: { applicationId: 'demo-app' },
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    const result = await bindings['locode.agent.listRuntimeToolSetOptions']!();
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://cloud.centit.com/locode2/agents/runtime/tool-sets/options?applicationId=demo-app',
+    );
+    expect(result).toEqual({
+      options: [
+        { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
+        { value: 'read-only-tools', label: '查询工具' },
+      ],
+    });
+  });
+
   it('requests the permission tree from /dde/info/apiTree/{topUnit}', async () => {
     const request = vi.fn(async () => []);
     const bindings = createLocodeAdminCommandBindings({

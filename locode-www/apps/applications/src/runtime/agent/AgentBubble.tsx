@@ -19,6 +19,7 @@ import {
   parseAgentRuntimeModelSelection,
   type AgentRuntimeSource,
   type AgentRuntimeStreamEvent,
+  type CreateAgentRuntimeSessionInput,
 } from './agent-runtime-client';
 import { useAgentRuntimeContext } from './agent-runtime-context';
 
@@ -30,6 +31,9 @@ export interface AgentBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   displayMode?: DisplayMode;
   title?: string;
   modelSelection?: string;
+  knowledgeBaseId?: string;
+  knowledgeFileIds?: string[];
+  toolSetId?: string;
   welcomeMessage?: string;
   placeholder?: string;
   defaultOpen?: boolean;
@@ -48,6 +52,7 @@ interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   loading?: boolean;
+  streaming?: boolean;
   sources?: AgentRuntimeSource[];
 }
 
@@ -65,6 +70,9 @@ export function AgentBubble({
   displayMode = 'floating',
   title = 'AI 助手',
   modelSelection,
+  knowledgeBaseId,
+  knowledgeFileIds,
+  toolSetId,
   welcomeMessage = '您好，请问有什么可以帮您？',
   placeholder = '输入问题，Shift + Enter 换行',
   defaultOpen = false,
@@ -106,11 +114,21 @@ export function AgentBubble({
       profileId: agentProfileId,
       ...(applicationId ? { applicationId } : {}),
       ...parseAgentRuntimeModelSelection(modelSelection),
+      ...buildKnowledgeSessionInput(knowledgeBaseId, knowledgeFileIds),
+      ...buildToolSessionInput(toolSetId),
     });
     sessionIdRef.current = session.sessionId;
     setSessionId(session.sessionId);
     return session.sessionId;
-  }, [agentProfileId, applicationId, client, modelSelection]);
+  }, [
+    agentProfileId,
+    applicationId,
+    client,
+    knowledgeBaseId,
+    knowledgeFileIds,
+    modelSelection,
+    toolSetId,
+  ]);
 
   const handleFiles = useCallback(
     async (files: File[] | FileList | null | undefined) => {
@@ -352,6 +370,7 @@ function AgentChatPanel({
           <Bubble.List
             autoScroll
             items={messages.map((message): BubbleItemType => {
+              const waitingForFirstToken = Boolean(message.loading && !message.content);
               const sourcesFooter =
                 showSources && message.sources?.length ? (
                   <Sources
@@ -368,24 +387,29 @@ function AgentChatPanel({
                 key: message.id,
                 role: message.role === 'user' ? 'user' : 'ai',
                 content: message.content,
-                ...(message.loading !== undefined ? { loading: message.loading } : {}),
-                ...(message.loading !== undefined ? { streaming: message.loading } : {}),
+                loading: waitingForFirstToken,
+                streaming: Boolean(message.streaming),
                 ...(sourcesFooter ? { footer: sourcesFooter } : {}),
               };
             })}
             role={{
               user: { placement: 'end', variant: 'filled' },
-              ai: {
+              ai: (item) => ({
                 placement: 'start',
                 variant: 'outlined',
                 contentRender: (content) => (
                   <XMarkdown
                     content={typeof content === 'string' ? content : String(content ?? '')}
+                    streaming={{
+                      hasNextChunk: Boolean(item.streaming),
+                      tail: Boolean(item.streaming),
+                      enableAnimation: true,
+                    }}
                     openLinksInNewTab
                     escapeRawHtml
                   />
                 ),
-              },
+              }),
             }}
             style={{ flex: 1, padding: 16, minHeight: 0 }}
           />
@@ -441,6 +465,36 @@ function createMessage(role: ChatMessage['role'], content: string, loading = fal
   };
 }
 
+function buildKnowledgeSessionInput(
+  knowledgeBaseId: string | undefined,
+  knowledgeFileIds: string[] | undefined,
+): Pick<CreateAgentRuntimeSessionInput, 'knowledgeBaseId' | 'knowledgeFileIds'> {
+  const normalizedKnowledgeBaseId = knowledgeBaseId?.trim();
+  const normalizedKnowledgeFileIds = normalizeKnowledgeFileIds(knowledgeFileIds);
+  return {
+    ...(normalizedKnowledgeBaseId ? { knowledgeBaseId: normalizedKnowledgeBaseId } : {}),
+    ...(normalizedKnowledgeFileIds.length > 0
+      ? { knowledgeFileIds: normalizedKnowledgeFileIds }
+      : {}),
+  };
+}
+
+function buildToolSessionInput(
+  toolSetId: string | undefined,
+): Pick<CreateAgentRuntimeSessionInput, 'toolSetId'> {
+  const normalizedToolSetId = toolSetId?.trim();
+  return normalizedToolSetId ? { toolSetId: normalizedToolSetId } : {};
+}
+
+function normalizeKnowledgeFileIds(value: string[] | undefined): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return Array.from(
+    new Set(value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)),
+  );
+}
+
 function applyStreamEvent(
   messageId: string,
   event: AgentRuntimeStreamEvent,
@@ -452,16 +506,24 @@ function applyStreamEvent(
         return item;
       }
       if (event.type === 'message_delta') {
-        return { ...item, content: `${item.content}${event.text}` };
+        if (!event.text) {
+          return item;
+        }
+        return {
+          ...item,
+          content: `${item.content}${event.text}`,
+          loading: false,
+          streaming: true,
+        };
       }
       if (event.type === 'source') {
         return { ...item, sources: [...(item.sources ?? []), event.source] };
       }
       if (event.type === 'message_done') {
-        return { ...item, loading: false };
+        return { ...item, loading: false, streaming: false };
       }
       if (event.type === 'error') {
-        return { ...item, content: event.error, loading: false };
+        return { ...item, content: event.error, loading: false, streaming: false };
       }
       return item;
     }),

@@ -124,6 +124,8 @@ describe('contract-keys snapshot', () => {
     expect(agentBubble.children?.type).toBe('none');
     expect(agentBubble.setterGroups?.map((group) => group.key)).toEqual([
       'basic',
+      'knowledge',
+      'tools',
       'display',
       'upload',
       'advanced',
@@ -139,6 +141,26 @@ describe('contract-keys snapshot', () => {
       setter: {
         type: 'commandEnum',
         commandId: 'locode.agent.listRuntimeModelOptions',
+      },
+    });
+    expect(props.knowledgeBaseId).toMatchObject({
+      type: 'string',
+      setterGroup: 'knowledge',
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listKnowledgeBaseOptions',
+      },
+    });
+    expect(props.knowledgeFileIds).toMatchObject({
+      type: 'array',
+      setterGroup: 'knowledge',
+    });
+    expect(props.toolSetId).toMatchObject({
+      type: 'string',
+      setterGroup: 'tools',
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.agent.listRuntimeToolSetOptions',
       },
     });
     expect(props.displayMode).toMatchObject({
