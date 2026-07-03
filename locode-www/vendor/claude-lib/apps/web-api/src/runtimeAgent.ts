@@ -114,6 +114,11 @@ interface RuntimeAgentMessage {
   createdAt: string;
 }
 
+interface RuntimeAgentTemporalContextOptions {
+  now?: Date;
+  timeZone?: string;
+}
+
 export interface RuntimeAgentStreamInput {
   prompt: string;
   profile: RuntimeAgentProfile;
@@ -817,14 +822,56 @@ export function buildRuntimeAgentPrompt(input: {
   return parts.join('\n');
 }
 
-export function buildRuntimeAgentSystemPrompt(profile: RuntimeAgentProfile): string {
+export function buildRuntimeAgentSystemPrompt(
+  profile: RuntimeAgentProfile,
+  temporalContext: RuntimeAgentTemporalContextOptions = {},
+): string {
   return [
     'You are a restricted runtime agent for application end users. Do not expose editor tools or hidden configuration.',
+    buildRuntimeAgentTemporalContext(temporalContext),
     profile.systemInstructionMarkdown,
   ]
     .map((part) => part.trim())
     .filter(Boolean)
     .join('\n\n');
+}
+
+function buildRuntimeAgentTemporalContext({
+  now = new Date(),
+  timeZone = resolveRuntimeAgentTimeZone(),
+}: RuntimeAgentTemporalContextOptions = {}): string {
+  const dateParts = formatDateTimeParts(now, timeZone);
+  return [
+    'Current date context:',
+    `- Time zone: ${timeZone}`,
+    `- Current date: ${dateParts.date}`,
+    `- Current time: ${dateParts.time}`,
+    '- Resolve relative dates such as today/今天, tomorrow/明天, the day after tomorrow/后天, yesterday/昨天, and this week/本周 from the current date above.',
+    '- When calling business tools, convert resolved dates to YYYY-MM-DD and do not ask the user to repeat dates that can be inferred from clear relative date words.',
+  ].join('\n');
+}
+
+function resolveRuntimeAgentTimeZone(): string {
+  return process.env.AGENT_RUNTIME_TIME_ZONE?.trim() || process.env.TZ?.trim() || 'Asia/Shanghai';
+}
+
+function formatDateTimeParts(now: Date, timeZone: string): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}:${get('second')}`,
+  };
 }
 
 export function sanitizeRuntimeProfile(profile: RuntimeAgentProfile): RuntimeAgentProfile {

@@ -834,8 +834,8 @@ test('runtime agent isolates default profile instructions per application and pe
 });
 
 test('runtime agent system prompt includes profile instructions', () => {
-  assert.match(
-    buildRuntimeAgentSystemPrompt({
+  const prompt = buildRuntimeAgentSystemPrompt(
+    {
       id: 'default',
       applicationId: 'app-a',
       name: 'AI 助手',
@@ -845,9 +845,14 @@ test('runtime agent system prompt includes profile instructions', () => {
       uploadPolicy: { enabled: true, maxFiles: 5, accept: '.txt' },
       toolAllowlist: [],
       sessionPolicy: { persistByUser: true },
-    }),
-    /必须依据知识库回答/,
+    },
+    { now: new Date('2026-07-03T06:30:00.000Z'), timeZone: 'Asia/Shanghai' },
   );
+
+  assert.match(prompt, /必须依据知识库回答/);
+  assert.match(prompt, /Current date: 2026-07-03/);
+  assert.match(prompt, /today\/今天, tomorrow\/明天, the day after tomorrow\/后天/);
+  assert.match(prompt, /convert resolved dates to YYYY-MM-DD/);
 });
 
 test('runtime agent only injects relevant knowledge documents into prompts', async () => {
