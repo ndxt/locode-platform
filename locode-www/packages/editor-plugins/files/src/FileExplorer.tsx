@@ -56,6 +56,7 @@ export interface FileExplorerProps {
   renderNodeMeta?: ((node: FSTreeNode) => React.ReactNode) | undefined;
   toolbarExtra?: React.ReactNode;
   fileOpenTrigger?: FileExplorerOpenTrigger | undefined;
+  onVisibleFileOrderChange?: ((fileIds: string[]) => void) | undefined;
   recycleBin?: FileExplorerRecycleBinProps | undefined;
   dirtyFileIds?: Set<string> | undefined;
   savingFileIds?: Set<string> | undefined;
@@ -1973,6 +1974,7 @@ export function FileExplorer({
   renderNodeMeta,
   toolbarExtra,
   fileOpenTrigger = 'singleClick',
+  onVisibleFileOrderChange,
   recycleBin,
   dirtyFileIds,
   savingFileIds,
@@ -2115,6 +2117,25 @@ export function FileExplorer({
     };
     return filterNodes(visibleTree);
   }, [visibleTree, filterType, sortBy, sortOrder]);
+
+  const visibleFileOrder = useMemo(() => {
+    const fileIds: string[] = [];
+    const walk = (nodes: FSTreeNode[]) => {
+      for (const node of nodes) {
+        if (node.type === 'directory') {
+          if (node.children?.length) walk(node.children);
+        } else {
+          fileIds.push(node.id);
+        }
+      }
+    };
+    walk(processedTree);
+    return fileIds;
+  }, [processedTree]);
+
+  useEffect(() => {
+    onVisibleFileOrderChange?.(visibleFileOrder);
+  }, [onVisibleFileOrderChange, visibleFileOrder]);
 
   const recycleRootNode = useMemo<ExplorerTreeNode | null>(() => {
     if (!recycleBin) {

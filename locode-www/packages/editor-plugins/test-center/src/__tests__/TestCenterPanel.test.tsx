@@ -11,6 +11,7 @@ import type { TestCaseStats, TestTargetFile } from '../types';
 
 const loadTestTargetTreeMock = vi.hoisted(() => vi.fn());
 const loadTestCaseStatsIndexMock = vi.hoisted(() => vi.fn());
+const fileExplorerOrderMock = vi.hoisted(() => ({ value: undefined as string[] | undefined }));
 
 vi.mock('@shenbi/editor-plugin-files', async () => {
   const ReactModule = await import('react');
@@ -45,14 +46,21 @@ vi.mock('@shenbi/editor-plugin-files', async () => {
       onOpenFile,
       activeFileId,
       renderNodeMeta,
+      onVisibleFileOrderChange,
     }: {
       tree?: MockTreeNode[] | undefined;
       toolbarExtra?: React.ReactNode;
       onOpenFile: (fileId: string) => void;
       activeFileId?: string | undefined;
       renderNodeMeta?: ((node: MockTreeNode) => React.ReactNode) | undefined;
-    }) =>
-      ReactModule.createElement(
+      onVisibleFileOrderChange?: ((fileIds: string[]) => void) | undefined;
+    }) => {
+      ReactModule.useEffect(() => {
+        if (fileExplorerOrderMock.value) {
+          onVisibleFileOrderChange?.(fileExplorerOrderMock.value);
+        }
+      }, [onVisibleFileOrderChange]);
+      return ReactModule.createElement(
         'div',
         {},
         ReactModule.createElement('div', { 'data-testid': 'toolbar-extra' }, toolbarExtra),
@@ -62,7 +70,8 @@ vi.mock('@shenbi/editor-plugin-files', async () => {
           { type: 'button', onClick: () => onOpenFile(activeFileId ?? 'api-1') },
           'open',
         ),
-      ),
+      );
+    },
   };
 });
 
@@ -83,6 +92,7 @@ const roots: Root[] = [];
 afterEach(() => {
   loadTestTargetTreeMock.mockReset();
   loadTestCaseStatsIndexMock.mockReset();
+  fileExplorerOrderMock.value = undefined;
   act(() => {
     for (const root of roots.splice(0)) root.unmount();
   });
@@ -232,6 +242,38 @@ describe('TestCenterPanel global run toolbar', () => {
       targetIds: ['api-2', 'api-4'],
       currentTargetId: 'api-2',
       total: 4,
+    });
+  });
+
+  it('uses the visible file explorer order when starting from the selected target', async () => {
+    const targets: TestTargetFile[] = [
+      { id: 'api-query', name: '采购批次查询', fileType: 'api', path: '/采购批次查询.api.json' },
+      { id: 'page-list', name: '采购批次列表', fileType: 'page', path: '/采购批次列表.page.json' },
+      { id: 'api-delete', name: '采购批次删除', fileType: 'api', path: '/采购批次删除.api.json' },
+    ];
+    fileExplorerOrderMock.value = ['page-list', 'api-query', 'api-delete'];
+    const { container, store } = await renderPanel(targets, {
+      'api-query': stats({ total: 1, enabled: 1, notRun: 1 }),
+      'page-list': stats({ total: 1, enabled: 1, notRun: 1 }),
+      'api-delete': stats({ total: 1, enabled: 1, notRun: 1 }),
+    });
+
+    await act(async () => {
+      store.selectTarget('api-query');
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="全部执行测试用例"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(store.getState().globalRun).toMatchObject({
+      status: 'running',
+      targetIds: ['api-query', 'api-delete'],
+      currentTargetId: 'api-query',
+      total: 2,
     });
   });
 

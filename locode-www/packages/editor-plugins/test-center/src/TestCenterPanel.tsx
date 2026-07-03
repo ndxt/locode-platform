@@ -107,6 +107,11 @@ function collectRunnableTargetIdsFromSelection(
   return candidates.filter((targetId) => (statsByTarget[targetId]?.enabled ?? 0) > 0);
 }
 
+function areStringArraysEqual(left: string[], right: string[]) {
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => item === right[index]);
+}
+
 export function buildTestCenterOpenViewPayload(
   target: TestTargetFile | undefined,
   targetId: string,
@@ -131,6 +136,7 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   const pluginContext = context.environment.pluginContext;
   const state = useTestCenterState(store);
   const openedGlobalTargetRef = React.useRef<string | undefined>(undefined);
+  const [visibleFileOrder, setVisibleFileOrder] = React.useState<string[]>([]);
 
   const refresh = React.useCallback(async () => {
     if (!pluginContext) return;
@@ -176,11 +182,22 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
     [pluginContext, store],
   );
 
+  const targetIdSet = React.useMemo(
+    () => new Set(state.targets.map((target) => target.id)),
+    [state.targets],
+  );
+
   const orderedTargetIds = React.useMemo(() => {
+    const visibleTargetIds = visibleFileOrder.filter((targetId) => targetIdSet.has(targetId));
+    if (visibleTargetIds.length > 0) return visibleTargetIds;
     const treeIds = collectTargetIdsInTreeOrder(state.targetTree);
     if (treeIds.length > 0) return treeIds;
     return state.targets.map((target) => target.id);
-  }, [state.targetTree, state.targets]);
+  }, [state.targetTree, state.targets, targetIdSet, visibleFileOrder]);
+
+  const handleVisibleFileOrderChange = React.useCallback((fileIds: string[]) => {
+    setVisibleFileOrder((current) => (areStringArraysEqual(current, fileIds) ? current : fileIds));
+  }, []);
 
   const runnableTargetIds = React.useMemo(
     () => collectRunnableTargetIdsFromSelection(orderedTargetIds, state.selectedTargetId, stats),
@@ -346,6 +363,7 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
       emptyText={state.loadingTargets ? '正在读取 VFS 文件...' : '没有可测试的页面或接口文件'}
       renderNodeMeta={renderNodeMeta}
       toolbarExtra={toolbarExtra}
+      onVisibleFileOrderChange={handleVisibleFileOrderChange}
       fileOpenTrigger="singleClick"
       onSelectFile={(fileId) => store.selectTarget(fileId)}
       onOpenFile={(fileId) => void openWorkbench(fileId)}
