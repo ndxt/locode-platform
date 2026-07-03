@@ -6,7 +6,6 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.im.utils.ImBotConstants;
 import net.locode.platform.im.dao.*;
 import net.locode.platform.im.po.ImConversation;
 import net.locode.platform.im.po.ImGroup;
@@ -29,6 +28,16 @@ import java.util.List;
 public class ImMessageManagerImpl implements ImMessageManager {
 
     //private static final Logger logger = LoggerFactory.getLogger(ImMessageManagerImpl.class);
+    /**
+     * 机器人账号 userCode，需在 F_USER_INFO 中预置（USER_TYPE='S' 系统内置）
+     */
+    public static final String BOT_USER_CODE = "__im_bot__";
+
+    /**
+     * 机器人显示名称
+     */
+    public static final String BOT_DISPLAY_NAME = "AI 助手";
+
 
     @Autowired
     private ImMessageDao imMessageDao;
@@ -181,8 +190,8 @@ public class ImMessageManagerImpl implements ImMessageManager {
         ImMessage message = new ImMessage();
         message.setMsgId(UuidOpt.getUuidAsString32());
         message.setMsgType("C");
-        message.setSender(ImBotConstants.BOT_USER_CODE);
-        message.setSenderName(ImBotConstants.BOT_DISPLAY_NAME);
+        message.setSender(ImMessageManagerImpl.BOT_USER_CODE);
+        message.setSenderName(ImMessageManagerImpl.BOT_DISPLAY_NAME);
         message.setReceiver(receiver);
         message.setContent(content);
         message.setContentType(StringUtils.isBlank(contentType) ? "text" : contentType);
@@ -193,8 +202,8 @@ public class ImMessageManagerImpl implements ImMessageManager {
 
         // 更新接收方会话摘要（机器人会话）
         String preview = truncate(content, 500);
-        upsertConversation(receiver, "C", ImBotConstants.BOT_USER_CODE,
-            ImBotConstants.BOT_DISPLAY_NAME, preview, now, message.getContentType(), true);
+        upsertConversation(receiver, "C", ImMessageManagerImpl.BOT_USER_CODE,
+                ImMessageManagerImpl.BOT_DISPLAY_NAME, preview, now, message.getContentType(), true);
         return message;
     }
 
@@ -216,8 +225,8 @@ public class ImMessageManagerImpl implements ImMessageManager {
             message.setMsgId(UuidOpt.getUuidAsString32());
             message.setMsgType("G");
             message.setGroupId(groupId);
-            message.setSender(ImBotConstants.BOT_USER_CODE);
-            message.setSenderName(ImBotConstants.BOT_DISPLAY_NAME);
+            message.setSender(ImMessageManagerImpl.BOT_USER_CODE);
+            message.setSenderName(ImMessageManagerImpl.BOT_DISPLAY_NAME);
             message.setReceiver(memberUserCode);
             message.setContent(content);
             message.setContentType(type);
