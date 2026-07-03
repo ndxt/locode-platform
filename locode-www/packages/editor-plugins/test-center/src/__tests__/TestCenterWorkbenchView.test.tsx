@@ -771,6 +771,51 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(container.querySelector('button[aria-label="批量执行启用用例"]')).not.toBeNull();
   });
 
+  it('makes current-file batch execution visible by selecting each enabled case', async () => {
+    const target: TestTargetFile = {
+      id: 'api-local-batch',
+      name: '当前文件批量接口',
+      fileType: 'api',
+      path: '/api/local-batch.api.json',
+    };
+    const first = createCase(target, { kind: 'api', path: '/api/local-batch' });
+    const second: TestCaseDraft = {
+      ...createCase(target, { kind: 'api', path: '/api/local-batch/second' }),
+      caseId: 'case-local-second',
+      name: '第二个用例',
+    };
+    const disabled: TestCaseDraft = {
+      ...createCase(target, { kind: 'api', path: '/api/local-batch/disabled' }),
+      caseId: 'case-local-disabled',
+      name: '禁用用例',
+      enabled: false,
+    };
+    executeTestCaseMock.mockResolvedValue(createRunResult('passed'));
+
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      testCases: [first, second, disabled],
+    });
+    const runButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="批量执行启用用例"]',
+    );
+    expect(runButton).toBeTruthy();
+
+    await act(async () => {
+      runButton?.click();
+      await Promise.resolve();
+    });
+    await flushWorkbenchEffects();
+
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(2);
+    expect(executeTestCaseMock.mock.calls.map((call) => call[0].testCase.caseId)).toEqual([
+      first.caseId,
+      second.caseId,
+    ]);
+    expect(container.store.getState().activeCaseIdByTarget[target.id]).toBe(second.caseId);
+  });
+
   it('runs global batch cases in enabled order and skips disabled cases', async () => {
     const target: TestTargetFile = {
       id: 'api-global',

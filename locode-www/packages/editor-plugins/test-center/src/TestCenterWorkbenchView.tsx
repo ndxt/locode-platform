@@ -14,6 +14,7 @@ import {
 import {
   CheckCircle2,
   Copy,
+  LoaderCircle,
   Maximize2,
   Minimize2,
   Play,
@@ -559,6 +560,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [layoutResize, setLayoutResize] = React.useState<LayoutResizeState | undefined>();
   const [schema, setSchema] = React.useState<PageSchema | undefined>();
   const [busy, setBusy] = React.useState(false);
+  const [fileBatchRunning, setFileBatchRunning] = React.useState(false);
+  const [fileBatchCaseId, setFileBatchCaseId] = React.useState<string | undefined>();
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
 
   const previewRef = React.useRef<HTMLDivElement | null>(null);
@@ -926,10 +929,23 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   );
 
   const runEnabled = React.useCallback(async () => {
-    for (const testCase of cases.filter((item) => item.enabled)) {
-      await runOne(testCase);
+    if (fileBatchRunning) return;
+    const enabledCases = latestCasesRef.current.filter((item) => item.enabled);
+    if (enabledCases.length === 0) return;
+
+    setFileBatchRunning(true);
+    setWorkbenchError(undefined);
+    try {
+      for (const testCase of enabledCases) {
+        store.setActiveCase(testCase.targetFileId, testCase.caseId);
+        setFileBatchCaseId(testCase.caseId);
+        await runOne(testCase);
+      }
+    } finally {
+      setFileBatchCaseId(undefined);
+      setFileBatchRunning(false);
     }
-  }, [cases, runOne]);
+  }, [fileBatchRunning, runOne, store]);
 
   React.useEffect(() => {
     runOneRef.current = runOne;
@@ -1048,12 +1064,16 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <button
               type="button"
               className="test-center-icon-action"
-              title="批量执行启用用例"
+              title={fileBatchRunning ? '正在批量执行...' : '批量执行启用用例'}
               aria-label="批量执行启用用例"
-              disabled={busy}
+              disabled={busy || fileBatchRunning}
               onClick={() => void runEnabled()}
             >
-              <PlaySquare size={14} />
+              {fileBatchRunning ? (
+                <LoaderCircle size={14} className="test-center-spin-icon" />
+              ) : (
+                <PlaySquare size={14} />
+              )}
             </button>
           </div>
         </div>
@@ -1065,10 +1085,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           {cases.map((testCase) => {
             const result = state.resultsByCaseId[testCase.caseId] ?? testCase.lastRun;
             const caseTypeMeta = getCaseTypeMeta(testCase.content);
+            const isFileBatchCaseRunning = fileBatchCaseId === testCase.caseId;
             return (
               <div
                 key={testCase.caseId}
-                className={`test-center-case-item${testCase.caseId === activeCase?.caseId ? ' is-active' : ''}`}
+                className={`test-center-case-item${testCase.caseId === activeCase?.caseId ? ' is-active' : ''}${isFileBatchCaseRunning ? ' is-running' : ''}`}
               >
                 <button
                   type="button"
@@ -1083,6 +1104,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   </span>
                   <span className="test-center-case-meta">
                     {testCase.source}
+                    {isFileBatchCaseRunning ? (
+                      <span className="test-center-case-running">
+                        <LoaderCircle size={12} className="test-center-spin-icon" />
+                        执行中
+                      </span>
+                    ) : null}
                     <span className={resultClass(result)}>{statusText(result)}</span>
                   </span>
                 </button>
@@ -1099,7 +1126,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     className="test-center-case-delete"
                     title="删除用例"
                     aria-label={`删除用例 ${testCase.name}`}
-                    disabled={busy}
+                    disabled={busy || fileBatchRunning}
                   >
                     <Trash2 size={13} />
                   </button>
