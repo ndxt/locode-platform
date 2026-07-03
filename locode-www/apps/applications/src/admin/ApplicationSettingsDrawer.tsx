@@ -8,7 +8,9 @@ import {
 } from '@ant-design/icons';
 import { Button, Divider, Drawer, Segmented, Switch, Tooltip, Typography } from 'antd';
 import {
+  APPLICATION_MENU_BACKGROUNDS,
   APPLICATION_THEME_COLORS,
+  DEFAULT_APPLICATION_LAYOUT_SETTINGS,
   type ApplicationLayoutSettings,
   type ApplicationNavigationMode,
   type ApplicationPageStyle,
@@ -45,13 +47,7 @@ const PAGE_STYLE_OPTIONS: Array<{
   },
 ];
 
-function SettingSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+function SettingSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="application-settings-section">
       <Typography.Title level={5}>{title}</Typography.Title>
@@ -60,10 +56,7 @@ function SettingSection({
   );
 }
 
-export function ApplicationSettingsDrawer({
-  settings,
-  onChange,
-}: ApplicationSettingsDrawerProps) {
+export function ApplicationSettingsDrawer({ settings, onChange }: ApplicationSettingsDrawerProps) {
   const [open, setOpen] = useState(false);
   const fixedSidebarDisabled = settings.navigationMode === 'top';
 
@@ -143,6 +136,35 @@ export function ApplicationSettingsDrawer({
           </div>
         </SettingSection>
 
+        <SettingSection title="菜单背景色">
+          <div className="application-settings-color-options">
+            {APPLICATION_MENU_BACKGROUNDS.map((item) => {
+              const active = settings.menuBackground === item.value;
+              const lightPreview = item.value === '#ffffff';
+              return (
+                <button
+                  aria-label={`使用${item.label}菜单背景`}
+                  aria-pressed={active}
+                  className={[
+                    'application-settings-color-option',
+                    lightPreview ? 'application-settings-color-option-light' : '',
+                    item.value === 'auto' ? 'application-settings-color-option-auto' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  key={item.key}
+                  style={{ background: item.preview }}
+                  title={item.label}
+                  type="button"
+                  onClick={() => updateSettings({ menuBackground: item.value })}
+                >
+                  {active ? <CheckOutlined /> : null}
+                </button>
+              );
+            })}
+          </div>
+        </SettingSection>
+
         <Divider />
 
         <SettingSection title="导航模式">
@@ -200,6 +222,14 @@ export function ApplicationSettingsDrawer({
             disabled={fixedSidebarDisabled}
             onChange={(checked) => updateSettings({ fixedSidebar: checked })}
           />
+        </div>
+
+        <Divider />
+
+        <div className="application-settings-actions">
+          <Button block onClick={() => onChange({ ...DEFAULT_APPLICATION_LAYOUT_SETTINGS })}>
+            重置设置
+          </Button>
         </div>
       </Drawer>
     </>

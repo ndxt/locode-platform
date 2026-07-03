@@ -3,6 +3,7 @@
   overflow: hidden;
   background: #f5f7fb;
   --applications-primary-color: #2563eb;
+  --applications-menu-background: #0f172a;
 }
 
 .admin-header {
@@ -87,17 +88,16 @@
   flex: 0 0 auto !important;
   overflow-y: auto;
   overflow-x: hidden;
-  background: #0f172a;
+  background: var(--applications-menu-background);
   border-right: none;
   transition: width 0.2s;
 }
 
-.admin-layout-style-light .admin-sider {
-  background: #fff;
+.admin-layout-menu-light .admin-sider {
   border-right: 1px solid #f0f0f0;
 }
 
-.admin-layout-style-light .admin-sider-title {
+.admin-layout-menu-light .admin-sider-title {
   color: #111827;
 }
 
@@ -106,26 +106,51 @@
   background: #0b1020;
 }
 
-.admin-layout-style-dark .admin-header,
-.admin-layout-nav-top.admin-layout-style-side-dark .admin-header {
+.admin-layout-style-dark .admin-header {
   background: #0f172a;
   border-bottom-color: rgba(148, 163, 184, 0.18);
   box-shadow: none;
 }
 
+.admin-layout-nav-top .admin-header {
+  background: var(--applications-menu-background);
+}
+
+.admin-layout-nav-top.admin-layout-menu-dark .admin-header {
+  border-bottom-color: rgba(148, 163, 184, 0.18);
+  box-shadow: none;
+}
+
+.admin-layout-nav-top.admin-layout-menu-light .admin-header {
+  border-bottom-color: #f0f0f0;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+
 .admin-layout-style-dark .admin-header-title,
-.admin-layout-nav-top.admin-layout-style-side-dark .admin-header-title {
+.admin-layout-nav-top.admin-layout-menu-dark .admin-header-title {
   color: #f8fafc;
 }
 
+.admin-layout-nav-top.admin-layout-menu-light .admin-header-title {
+  color: #111827;
+}
+
 .admin-layout-style-dark .admin-user-name,
-.admin-layout-nav-top.admin-layout-style-side-dark .admin-user-name {
+.admin-layout-nav-top.admin-layout-menu-dark .admin-user-name {
   color: #e5e7eb;
 }
 
+.admin-layout-nav-top.admin-layout-menu-light .admin-user-name {
+  color: #374151;
+}
+
 .admin-layout-style-dark .admin-user-trigger:hover,
-.admin-layout-nav-top.admin-layout-style-side-dark .admin-user-trigger:hover {
+.admin-layout-nav-top.admin-layout-menu-dark .admin-user-trigger:hover {
   background: rgba(255, 255, 255, 0.08);
+}
+
+.admin-layout-nav-top.admin-layout-menu-light .admin-user-trigger:hover {
+  background: #f5f5f5;
 }
 
 .admin-layout-fixed-header .admin-header {
@@ -381,6 +406,15 @@
   padding: 0;
 }
 
+.application-settings-color-option-light,
+.application-settings-color-option-auto {
+  border: 1px solid #e5e7eb;
+}
+
+.application-settings-color-option-light {
+  color: var(--applications-primary-color);
+}
+
 .application-settings-row {
   min-height: 42px;
   display: flex;
@@ -417,4 +451,8 @@
 
 .application-settings-muted {
   color: #94a3b8;
+}
+
+.application-settings-actions {
+  padding-top: 4px;
 }

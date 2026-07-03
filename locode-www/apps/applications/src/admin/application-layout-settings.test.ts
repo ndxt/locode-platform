@@ -12,7 +12,10 @@ describe('application layout settings', () => {
   });
 
   it('returns the default settings when storage is empty', () => {
-    expect(readApplicationLayoutSettings()).toEqual(DEFAULT_APPLICATION_LAYOUT_SETTINGS);
+    expect(readApplicationLayoutSettings()).toEqual({
+      ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
+      menuBackground: 'auto',
+    });
   });
 
   it('falls back to defaults when stored JSON is invalid', () => {
@@ -28,6 +31,7 @@ describe('application layout settings', () => {
         pageStyle: 'neon',
         primaryColor: '#f5222d',
         navigationMode: 'top',
+        menuBackground: '#123456',
         contentWidth: 'wide',
         fixedHeader: false,
         fixedSidebar: 'yes',
@@ -38,20 +42,24 @@ describe('application layout settings', () => {
       ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
       primaryColor: '#f5222d',
       navigationMode: 'top',
+      menuBackground: 'auto',
       fixedHeader: false,
     });
   });
 
   it('persists updated settings', () => {
-    writeApplicationLayoutSettings({
+    const nextSettings: typeof DEFAULT_APPLICATION_LAYOUT_SETTINGS = {
       ...DEFAULT_APPLICATION_LAYOUT_SETTINGS,
       pageStyle: 'dark',
       primaryColor: '#13c2c2',
       navigationMode: 'top',
+      menuBackground: '#0f766e',
       contentWidth: 'fixed',
       fixedHeader: false,
       fixedSidebar: false,
-    });
+    };
+
+    writeApplicationLayoutSettings(nextSettings);
 
     expect(
       JSON.parse(window.localStorage.getItem(APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY) ?? ''),
@@ -59,6 +67,7 @@ describe('application layout settings', () => {
       pageStyle: 'dark',
       primaryColor: '#13c2c2',
       navigationMode: 'top',
+      menuBackground: '#0f766e',
       contentWidth: 'fixed',
       fixedHeader: false,
       fixedSidebar: false,

@@ -50,12 +50,31 @@ const SIDER_WIDTH_STORAGE_KEY = 'locode:applications:sider-width';
 const DEFAULT_SIDER_WIDTH = 220;
 const MIN_SIDER_WIDTH = 200;
 const MAX_SIDER_WIDTH = 360;
+const DEFAULT_DARK_MENU_BACKGROUND = '#0f172a';
+const DEFAULT_LIGHT_MENU_BACKGROUND = '#ffffff';
 
 type MenuTheme = 'dark' | 'light';
-type AdminLayoutStyle = CSSProperties & { '--applications-primary-color': string };
+type AdminLayoutStyle = CSSProperties & {
+  '--applications-primary-color': string;
+  '--applications-menu-background': string;
+};
+
+function resolveMenuBackground(settings: ApplicationLayoutSettings): string {
+  if (settings.menuBackground !== 'auto') {
+    return settings.menuBackground;
+  }
+  return settings.pageStyle === 'light'
+    ? DEFAULT_LIGHT_MENU_BACKGROUND
+    : DEFAULT_DARK_MENU_BACKGROUND;
+}
+
+function getMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
+  return resolveMenuBackground(settings) === DEFAULT_LIGHT_MENU_BACKGROUND ? 'light' : 'dark';
+}
 
 function createAdminTheme(settings: ApplicationLayoutSettings): ThemeConfig {
   const darkShell = settings.pageStyle === 'dark';
+  const menuBackground = resolveMenuBackground(settings);
   return {
     algorithm: darkShell ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     token: {
@@ -67,8 +86,8 @@ function createAdminTheme(settings: ApplicationLayoutSettings): ThemeConfig {
         itemBorderRadius: 6,
         itemMarginBlock: 3,
         itemMarginInline: 4,
-        darkItemBg: '#0f172a',
-        darkSubMenuItemBg: '#0b1220',
+        darkItemBg: menuBackground,
+        darkSubMenuItemBg: menuBackground,
         darkItemHoverBg: '#1e293b',
         darkItemSelectedBg: settings.primaryColor,
         darkItemColor: 'rgba(226, 232, 240, 0.78)',
@@ -85,6 +104,7 @@ function getAdminLayoutClassName(settings: ApplicationLayoutSettings): string {
     `admin-layout-style-${settings.pageStyle}`,
     `admin-layout-nav-${settings.navigationMode}`,
     `admin-layout-content-${settings.contentWidth}`,
+    `admin-layout-menu-${getMenuTheme(settings)}`,
     settings.fixedHeader ? 'admin-layout-fixed-header' : '',
     settings.navigationMode === 'side' && settings.fixedSidebar ? 'admin-layout-fixed-sider' : '',
   ]
@@ -95,15 +115,16 @@ function getAdminLayoutClassName(settings: ApplicationLayoutSettings): string {
 function getAdminLayoutStyle(settings: ApplicationLayoutSettings): AdminLayoutStyle {
   return {
     '--applications-primary-color': settings.primaryColor,
+    '--applications-menu-background': resolveMenuBackground(settings),
   };
 }
 
 function getSideMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
-  return settings.pageStyle === 'light' ? 'light' : 'dark';
+  return getMenuTheme(settings);
 }
 
 function getTopMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
-  return settings.pageStyle === 'light' ? 'light' : 'dark';
+  return getMenuTheme(settings);
 }
 
 function useApplicationLayoutSettings(): [
