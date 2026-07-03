@@ -6,6 +6,14 @@ export const LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__insert_tab
 export const LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__update_table_rows';
 export const LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__delete_table_rows';
 export const LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME = 'mcp__locode_db__seed_mock_data';
+export const LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME = 'mcp__locode_db__create_draft_table';
+export const LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME =
+  'mcp__locode_db__save_draft_table_columns';
+export const LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME =
+  'mcp__locode_db__preview_publish_table_sql';
+export const LOCODE_DB_PUBLISH_TABLE_TOOL_NAME = 'mcp__locode_db__publish_table';
+export const LOCODE_DB_SYNC_METADATA_TOOL_NAME = 'mcp__locode_db__sync_metadata';
+export const LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME = 'mcp__locode_db__save_metadata_relation';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
@@ -149,6 +157,123 @@ export const LOCODE_ARTIFACT_TOOLS = [
         confirmWrite: { type: 'boolean' },
       },
       required: ['tables'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+    description:
+      'Preview or create a Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableLabelName: { type: 'string' },
+        tableComment: { type: 'string' },
+        columns: draftColumnsSchema(),
+        position: positionSchema(),
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['tableName', 'tableLabelName', 'columns'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+    description:
+      'Preview or replace columns on an existing Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        columns: draftColumnsSchema(),
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['columns'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+    description:
+      'Preview SQL for publishing a Locode table-structure draft. This tool is read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+    description:
+      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. Requires confirmPublish:true to call /res/table/publish/{tableId}.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableId: { type: 'string' },
+        tableName: { type: 'string' },
+        tableKey: { type: 'string' },
+        confirmPublish: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_SYNC_METADATA_TOOL_NAME,
+    description:
+      'Preview or synchronize metadata for existing physical tables through /res/meta/syncTables. Requires confirmWrite:true to write metadata.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        tableNames: { type: 'array', minItems: 1, items: { type: 'string' } },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['tableNames'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
+    description:
+      'Preview or create/update a Locode metadata table relation. Requires confirmWrite:true to write /res/meta/relation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        relationId: { type: 'string' },
+        relationName: { type: 'string' },
+        parentTableId: { type: 'string' },
+        parentTableName: { type: 'string' },
+        childTableId: { type: 'string' },
+        childTableName: { type: 'string' },
+        referenceColumns: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              parentColumn: { type: 'string' },
+              childColumn: { type: 'string' },
+            },
+            required: ['parentColumn', 'childColumn'],
+            additionalProperties: false,
+          },
+        },
+        relationComment: { type: 'string' },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['relationName', 'referenceColumns'],
       additionalProperties: false,
     },
   },
@@ -388,6 +513,26 @@ function databaseRowsInputSchema(rowsField: 'rows' | 'keys'): ToolInputSchema {
       confirmWrite: { type: 'boolean' },
     },
     required: [rowsField],
+    additionalProperties: false,
+  };
+}
+
+function draftColumnsSchema(): Record<string, unknown> {
+  return {
+    type: 'array',
+    minItems: 1,
+    items: { type: 'object', additionalProperties: true },
+  };
+}
+
+function positionSchema(): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: {
+      x: { type: 'number' },
+      y: { type: 'number' },
+    },
+    required: ['x', 'y'],
     additionalProperties: false,
   };
 }

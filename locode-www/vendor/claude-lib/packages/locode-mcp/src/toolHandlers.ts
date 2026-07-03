@@ -12,12 +12,18 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+  LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
+  LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+  LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
+  LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
@@ -104,6 +110,77 @@ export async function executeLocodeArtifactTool(
     return await service.seedDatabaseMockData({
       ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
       tables: readSeedTables(parsed.tables),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.createDatabaseDraftTable({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      tableName: typeof parsed.tableName === 'string' ? parsed.tableName : '',
+      tableLabelName: typeof parsed.tableLabelName === 'string' ? parsed.tableLabelName : '',
+      ...(typeof parsed.tableComment === 'string' ? { tableComment: parsed.tableComment } : {}),
+      columns: readRecordArray(parsed.columns),
+      ...(isPosition(parsed.position) ? { position: parsed.position } : {}),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.saveDatabaseDraftTableColumns({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      columns: readRecordArray(parsed.columns),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.previewDatabasePublishTableSql({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+    });
+  }
+  if (name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.publishDatabaseTable({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
+      ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
+      ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      ...(parsed.confirmPublish === true ? { confirmPublish: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SYNC_METADATA_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.syncDatabaseMetadata({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      tableNames: readStringArray(parsed.tableNames),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.saveDatabaseMetadataRelation({
+      ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
+      ...(typeof parsed.relationId === 'string' ? { relationId: parsed.relationId } : {}),
+      relationName: typeof parsed.relationName === 'string' ? parsed.relationName : '',
+      ...(typeof parsed.parentTableId === 'string' ? { parentTableId: parsed.parentTableId } : {}),
+      ...(typeof parsed.parentTableName === 'string'
+        ? { parentTableName: parsed.parentTableName }
+        : {}),
+      ...(typeof parsed.childTableId === 'string' ? { childTableId: parsed.childTableId } : {}),
+      ...(typeof parsed.childTableName === 'string'
+        ? { childTableName: parsed.childTableName }
+        : {}),
+      referenceColumns: readReferenceColumns(parsed.referenceColumns),
+      ...(typeof parsed.relationComment === 'string'
+        ? { relationComment: parsed.relationComment }
+        : {}),
       ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
@@ -241,6 +318,26 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
 function readRecordArray(value: unknown): Record<string, unknown>[] {
   if (!Array.isArray(value)) return [];
   return value.filter(isRecord).map((record) => ({ ...record }));
+}
+
+function readStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+function readReferenceColumns(value: unknown): Array<{
+  parentColumn: string;
+  childColumn: string;
+}> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).map((item) => ({
+    parentColumn: typeof item.parentColumn === 'string' ? item.parentColumn : '',
+    childColumn: typeof item.childColumn === 'string' ? item.childColumn : '',
+  }));
+}
+
+function isPosition(value: unknown): value is { x: number; y: number } {
+  return isRecord(value) && typeof value.x === 'number' && typeof value.y === 'number';
 }
 
 function readUpdateArray(value: unknown): Array<{

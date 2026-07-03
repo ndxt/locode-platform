@@ -362,6 +362,130 @@ export interface LocodeDatabaseSeedMockDataInput {
   confirmWrite?: boolean;
 }
 
+export interface LocodeDatabaseDraftColumnInput {
+  columnName?: string;
+  fieldLabelName?: string;
+  fieldType?: string;
+  maxLength?: number;
+  scale?: number;
+  primaryKey?: boolean;
+  mandatory?: boolean;
+  defaultValue?: string | number | boolean | null;
+  columnComment?: string;
+  index?: number;
+  [key: string]: unknown;
+}
+
+export interface LocodeDatabaseDraftTableCreateInput {
+  resourceId?: string;
+  tableName: string;
+  tableLabelName: string;
+  tableComment?: string;
+  columns: LocodeDatabaseDraftColumnInput[];
+  position?: { x: number; y: number };
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseDraftTableColumnsSaveInput extends LocodeDatabaseTableSelector {
+  columns: LocodeDatabaseDraftColumnInput[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabasePublishTableInput extends LocodeDatabaseTableSelector {
+  confirmPublish?: boolean;
+}
+
+export interface LocodeDatabaseMetadataSyncInput {
+  resourceId?: string;
+  tableNames: string[];
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseMetadataRelationSaveInput {
+  resourceId?: string;
+  relationId?: string;
+  relationName: string;
+  parentTableId?: string;
+  parentTableName?: string;
+  childTableId?: string;
+  childTableName?: string;
+  referenceColumns: Array<{ parentColumn: string; childColumn: string }>;
+  relationComment?: string;
+  confirmWrite?: boolean;
+}
+
+export interface LocodeDatabaseDraftTableMutationResult {
+  operation: 'create_draft_table' | 'save_draft_table_columns';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId: string;
+  tableId?: string;
+  tableName: string;
+  tableLabelName?: string;
+  endpoint: string;
+  method: 'POST' | 'PUT';
+  payload: Record<string, unknown>;
+  draftTable?: Record<string, unknown>;
+  issues: string[];
+}
+
+export interface LocodeDatabasePublishSqlPreviewResult {
+  operation: 'preview_publish_table_sql';
+  resourceId: string;
+  tableId: string;
+  tableName?: string;
+  endpoint: string;
+  method: 'GET';
+  sql: string;
+  sqlList: string[];
+}
+
+export interface LocodeDatabasePublishTableResult {
+  operation: 'publish_table';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId?: string;
+  tableId: string;
+  tableName?: string;
+  endpoint: string;
+  method: 'POST';
+  sql: string;
+  sqlList: string[];
+  publishResult?: unknown;
+  issues: string[];
+}
+
+export interface LocodeDatabaseMetadataSyncResult {
+  operation: 'sync_metadata';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId: string;
+  endpoint: string;
+  method: 'POST';
+  payload: { databaseId: string; tableNames: string[] };
+  result?: unknown;
+  issues: string[];
+}
+
+export interface LocodeDatabaseMetadataRelationSaveResult {
+  operation: 'save_metadata_relation';
+  confirmed: boolean;
+  requiresConfirmation: boolean;
+  resourceId: string;
+  endpoint: string;
+  method: 'POST' | 'PUT';
+  payload: {
+    relationId?: string;
+    parentTableId: string;
+    childTableId: string;
+    relationName: string;
+    relationDetail: Record<string, string>;
+    relationComment?: string;
+  };
+  result?: unknown;
+  issues: string[];
+}
+
 export interface LocodeDatabaseWritePreviewItem {
   tableId: string;
   tableName?: string;

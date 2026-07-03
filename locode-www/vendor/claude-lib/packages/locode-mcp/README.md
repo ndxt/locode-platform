@@ -90,6 +90,12 @@ The server runs over stdio and provides these tools:
 - `mcp__locode_db__update_table_rows`
 - `mcp__locode_db__delete_table_rows`
 - `mcp__locode_db__seed_mock_data`
+- `mcp__locode_db__create_draft_table`
+- `mcp__locode_db__save_draft_table_columns`
+- `mcp__locode_db__preview_publish_table_sql`
+- `mcp__locode_db__publish_table`
+- `mcp__locode_db__sync_metadata`
+- `mcp__locode_db__save_metadata_relation`
 - `mcp__locode_file__read`
 - `mcp__locode_artifact__validate`
 - `mcp__locode_artifact__stage`
@@ -106,6 +112,11 @@ top-level `relations`. Codex should generate explicit parent primary-key values,
 `mcp__locode_db__seed_mock_data`. The seed tool orders parent tables before child tables and can
 fill child foreign-key columns from `_mockRef` / `_relationRefs`; it does not generate mock content
 by itself and does not create physical foreign keys.
+
+Database structure tools are conservative by default. Draft table creation, draft column saving,
+metadata sync, and metadata relation saving only preview unless `confirmWrite: true` is supplied.
+Physical table publishing always previews SQL first and requires `confirmPublish: true` before
+calling the publish endpoint.
 
 `commit` writes backend drafts, immediately publishes the corresponding formal versions, and only
 then updates the shared file tree manifest. If publish fails, the staged artifacts are kept so the
