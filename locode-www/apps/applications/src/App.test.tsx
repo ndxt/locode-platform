@@ -6,6 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
 const mocks = vi.hoisted(() => ({
   loadLocodeRuntimePageDetail: vi.fn(),
   loadLocodeRuntimeApplication: vi.fn(),
@@ -210,6 +216,18 @@ describe('applications App', () => {
     window.localStorage.clear();
     mocks.authStatus = 'authenticated';
     document.title = 'Locode Applications Runtime';
+    Object.defineProperty(window, 'ResizeObserver', {
+      writable: true,
+      value: ResizeObserverStub,
+    });
+    Object.defineProperty(globalThis, 'ResizeObserver', {
+      writable: true,
+      value: ResizeObserverStub,
+    });
+    const getComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element: Element) =>
+      getComputedStyle(element),
+    );
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn().mockImplementation((query: string) => ({
@@ -623,6 +641,150 @@ describe('applications App', () => {
 
     await waitFor(() => expect(sider).toHaveStyle({ width: '360px' }));
     expect(window.localStorage.getItem('locode:applications:sider-width')).toBe('360');
+  });
+
+  it('opens the applications style settings drawer from the floating gear', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+
+    expect(await screen.findByText('页面风格设置')).toBeInTheDocument();
+    expect(screen.getByText('主题色')).toBeInTheDocument();
+    expect(screen.getByText('导航模式')).toBeInTheDocument();
+  });
+
+  it('persists the selected theme color and exposes it to the application shell', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '使用薄暮主题色' }));
+
+    expect(
+      JSON.parse(window.localStorage.getItem('locode:applications:layout-settings') ?? '{}'),
+    ).toMatchObject({ primaryColor: '#f5222d' });
+    const layout = document.querySelector('.admin-layout');
+    expect(layout).toBeInstanceOf(HTMLElement);
+    expect((layout as HTMLElement).style.getPropertyValue('--applications-primary-color')).toBe(
+      '#f5222d',
+    );
+  });
+
+  it('switches to top navigation mode and disables the side navigation shell', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    expect(document.querySelector('.admin-sider')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(await screen.findByText('顶部导航'));
+
+    await waitFor(() => {
+      expect(document.querySelector('.admin-sider')).not.toBeInTheDocument();
+    });
+    expect(document.querySelector('.admin-top-menu')).toBeInTheDocument();
+    expect(screen.getByText('父级菜单')).toBeInTheDocument();
+  });
+
+  it('updates content width and fixed layout classes from the settings drawer', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await screen.findByTestId('runtime-page');
+    const layout = document.querySelector('.admin-layout');
+    expect(layout).toBeInstanceOf(HTMLElement);
+    expect(layout).toHaveClass('admin-layout-content-fluid');
+    expect(layout).toHaveClass('admin-layout-fixed-header');
+    expect(layout).toHaveClass('admin-layout-fixed-sider');
+
+    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '使用固定内容宽度' }));
+    fireEvent.click(screen.getByRole('switch', { name: '固定页头' }));
+    fireEvent.click(screen.getByRole('switch', { name: '固定侧边栏' }));
+
+    expect(layout).toHaveClass('admin-layout-content-fixed');
+    expect(layout).not.toHaveClass('admin-layout-fixed-header');
+    expect(layout).not.toHaveClass('admin-layout-fixed-sider');
   });
 
   it('prefers the standard route path and injects only business query params into the page', async () => {
