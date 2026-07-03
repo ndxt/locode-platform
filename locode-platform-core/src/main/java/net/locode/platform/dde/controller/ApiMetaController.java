@@ -1,4 +1,4 @@
-package net.locode.platform.im.controller;
+package net.locode.platform.dde.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -6,19 +6,16 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.dde.service.impl.ApiMetaDataServiceImpl;
+import net.locode.platform.dde.utils.McpToolBuilder;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.im.dao.ImUserToolDao;
-import net.locode.platform.im.utils.McpToolBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,19 +23,19 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * IM 智能助手元数据接口——供 Agent 消费
+ * DDE 接口信息管理 用于接口文档 和 AI的MCP服务
  * <p>
- * - GET /im/meta/user-tools：用户权限内业务 API 的 MCP Tool 描述（个人助理场景）
- * - GET /im/meta/user-tools/{optApiId}：单个工具完整详情
- * - GET /im/meta/user-tools/applications：用户可访问应用目录（供 Agent 选过滤条件）
+ * - GET /dde/meta/user-tools：用户权限内业务 API 的 MCP Tool 描述（个人助理场景）
+ * - GET /dde/meta/user-tools/{optApiId}：单个工具完整详情
+ * - GET /dde/meta/user-tools/applications：用户可访问应用目录（供 Agent 选过滤条件）
  */
-@Tag(name = "即时通讯消息管理", description = "IM 智能助手元数据接口")
+@Tag(name = "DDE 接口信息管理", description = "用于接口文档 和 AI的MCP服务")
 @Controller
-@RequestMapping("/im/meta")
-public class ImMetaController extends BaseController {
+@RequestMapping("/dde/meta")
+public class ApiMetaController extends BaseController {
 
     @Autowired
-    private ImUserToolDao imUserToolDao;
+    private ApiMetaDataServiceImpl apiMetaDataService;
 
     @Operation(summary = "获取当前用户权限内业务 API 的 MCP Tool 描述")
     @GetMapping("/user-tools")
@@ -57,7 +54,7 @@ public class ImMetaController extends BaseController {
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
         boolean full = "full".equalsIgnoreCase(detail);
 
-        JSONArray apis = imUserToolDao.listUserApis(topUnit, userCode,
+        JSONArray apis = apiMetaDataService.listUserApis(topUnit, userCode,
             applicationId, moduleId, apiTag, taskType, keyword, limit);
 
         List<JSONObject> tools = new ArrayList<>(apis.size());
@@ -78,9 +75,8 @@ public class ImMetaController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter
     public JSONObject getUserTool(@PathVariable String optApiId,
-                                            @RequestParam(defaultValue = "full") String detail,
-                                            HttpServletRequest request) {
-        JSONObject apiRow = imUserToolDao.getApiById(optApiId);
+                                            @RequestParam(defaultValue = "full") String detail) {
+        JSONObject apiRow = apiMetaDataService.getApiById(optApiId);
         if (apiRow == null) {
             return JSONObject.of("tool", null);
         }
@@ -107,4 +103,27 @@ public class ImMetaController extends BaseController {
         }
         return apps;
     }
+
+    @Operation(summary = "获取接口文档", description = "获取接口参数与桩数据")
+    @GetMapping("/{optApiId}")
+    @WrapUpResponseBody
+    public JSONObject getApiDocument(
+            @Parameter(description = "接口ID", required = true)
+            @PathVariable String optApiId) {
+        return apiMetaDataService.getApiDocument(optApiId);
+    }
+
+    @Operation(summary = "修改接口文档{params:\" \", fakeData:\" \"}", description = "修改接口参数与桩数据")
+    @PutMapping("/{optApiId}")
+    @WrapUpResponseBody
+    public void updateApiDocument(
+            @Parameter(description = "接口ID", required = true)
+            @PathVariable String optApiId,
+            @Parameter(description = "接口文档内容", required = true)
+            @RequestBody JSONObject payload) {
+        JSONObject extProps = payload.getJSONObject("extProps");
+        Object fakeData = payload.get("fakeData");
+        apiMetaDataService.updateApiDocument(optApiId, extProps, fakeData);
+    }
+
 }

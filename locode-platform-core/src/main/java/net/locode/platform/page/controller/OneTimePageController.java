@@ -13,11 +13,7 @@ import net.locode.platform.page.po.OneTimePage;
 import net.locode.platform.page.service.OneTimePageManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
@@ -28,9 +24,9 @@ import java.util.Map;
  * 所有操作均校验 creator == 当前用户（仅生成者可查询/接受自己的页面）。
  * 提交数据由前端调用 PageSchema 内绑定的业务接口处理。
  */
-@Tag(name = "即时通讯消息管理", description = "IM 智能助手一次性页面接口")
+@Tag(name = "一次性页面（生成式页面）接口", description = "IM 智能助手一次性页面接口")
 @Controller
-@RequestMapping("/im/genPage")
+@RequestMapping("/page/onetime")
 public class OneTimePageController extends BaseController {
 
     @Autowired

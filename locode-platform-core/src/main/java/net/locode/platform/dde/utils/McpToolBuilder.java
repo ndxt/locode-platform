@@ -1,4 +1,4 @@
-package net.locode.platform.im.utils;
+package net.locode.platform.dde.utils;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;

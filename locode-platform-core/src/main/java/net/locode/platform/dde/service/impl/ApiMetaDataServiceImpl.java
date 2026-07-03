@@ -1,16 +1,24 @@
-package net.locode.platform.im.dao;
+package net.locode.platform.dde.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.common.ObjectException;
+import lombok.extern.slf4j.Slf4j;
+import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.service.ApiMetaDataService;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -25,13 +33,21 @@ import java.util.Map;
  * 返回 JSONArray（每项含 optApiId/optName/optDesc/routeUrl/taskType/apiTag/
  * applicationId/moduleId/extProps），由 McpToolBuilder 转换为 MCP Tool。
  */
-@Repository("imUserToolDao")
-public class ImUserToolDao {
+@Slf4j
+@Service
+@Transactional
+public class ApiMetaDataServiceImpl implements ApiMetaDataService {
 
-    private static final Logger logger = LoggerFactory.getLogger(ImUserToolDao.class);
+    private static final Logger logger = LoggerFactory.getLogger(ApiMetaDataServiceImpl.class);
 
     @Autowired
     private OptApiInfoDao optApiInfoDao;
+
+    @Autowired
+    private OptApiDraftDao optApiDraftDao;
+
+    @Autowired
+    private OptApiInfoCache optApiInfoCache;
 
     /**
      * 查询当前用户权限内、匹配过滤条件的 API 列表
@@ -108,5 +124,38 @@ public class ImUserToolDao {
             logger.warn("getApiById 查询失败: optApiId={}", optApiId);
             return null;
         }
+    }
+
+
+    @Override
+    public void updateApiDocument(String optApiId, JSONObject requestParams, Object fakeData) {
+        if (StringUtils.isBlank(optApiId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("dde.611.opt_api_id_required"));
+        }
+        String fakeDataStr = normalizeFakeData(fakeData);
+        optApiInfoDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
+        optApiDraftDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
+        // updateApiDocument 改 fakeData/EXT_PROPS 但不更新 publish_time，需主动失效缓存
+        optApiInfoCache.evict(optApiId);
+    }
+
+    @Override
+    public JSONObject getApiDocument(String optApiId) {
+        if (StringUtils.isBlank(optApiId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("dde.611.opt_api_id_required"));
+        }
+        return optApiInfoDao.getApiDocument(optApiId);
+    }
+
+    private String normalizeFakeData(Object fakeData) {
+        if (fakeData == null) {
+            return null;
+        }
+        if (fakeData instanceof String fakeDataStr) {
+            return fakeDataStr;
+        }
+        return JSON.toJSONString(fakeData);
     }
 }

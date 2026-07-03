@@ -2,11 +2,7 @@ package net.locode.platform.dde.debug;
 
 import lombok.Data;
 
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 @Data
 public class DdeDebugStartRequest {
