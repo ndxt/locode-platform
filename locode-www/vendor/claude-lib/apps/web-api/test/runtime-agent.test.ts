@@ -140,6 +140,18 @@ test('runtime agent rejects cross-application profile access and editor tools', 
 
 test('runtime agent registers Locode file ids as session attachments', async () => {
   const app = createRuntimeAgentRouter({
+    modelOptions: {
+      defaultProvider: 'qwen',
+      defaultModel: 'qwen3.6-plus',
+      providers: [
+        { provider: 'qwen', models: ['qwen3.6-plus'], defaultModel: 'qwen3.6-plus' },
+        {
+          provider: 'n1n',
+          models: ['gemini-3.1-pro-preview'],
+          defaultModel: 'gemini-3.1-pro-preview',
+        },
+      ],
+    },
     profiles: [
       {
         id: 'expense-agent',
@@ -154,10 +166,13 @@ test('runtime agent registers Locode file ids as session attachments', async () 
       },
     ],
     idFactory: (prefix) => `${prefix}-1`,
-    resolveAttachmentFile: async ({ fileId, applicationId, requestHeaders }) => {
+    resolveAttachmentFile: async (input) => {
+      const { fileId, applicationId, requestHeaders } = input;
       assert.equal(fileId, 'locode-file-1');
       assert.equal(applicationId, 'demo-app');
       assert.equal(requestHeaders?.get('x-auth-token'), 'token-1');
+      assert.equal((input as { modelProvider?: string }).modelProvider, 'n1n');
+      assert.equal((input as { model?: string }).model, 'gemini-3.1-pro-preview');
       return {
         fileId,
         name: 'invoice.png',
@@ -176,7 +191,12 @@ test('runtime agent registers Locode file ids as session attachments', async () 
   const sessionResponse = await app.request('/sessions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-user-id': 'u-1' },
-    body: JSON.stringify({ profileId: 'expense-agent', applicationId: 'demo-app' }),
+    body: JSON.stringify({
+      profileId: 'expense-agent',
+      applicationId: 'demo-app',
+      modelProvider: 'n1n',
+      model: 'gemini-3.1-pro-preview',
+    }),
   });
   assert.equal(sessionResponse.status, 200);
 
@@ -204,6 +224,71 @@ test('runtime agent registers Locode file ids as session attachments', async () 
   });
   assert.equal(streamResponse.status, 200);
   assert.match(await streamResponse.text(), /已识别发票/);
+});
+
+test('runtime agent keeps failed attachment extraction visible to the chat', async () => {
+  const app = createRuntimeAgentRouter({
+    profiles: [
+      {
+        id: 'expense-agent',
+        applicationId: 'demo-app',
+        name: '报销助手',
+        systemInstructionMarkdown: '',
+        knowledgeBaseRefs: [],
+        model: 'test-model',
+        uploadPolicy: { enabled: true, maxFiles: 3, accept: '.png' },
+        toolAllowlist: [],
+        sessionPolicy: { persistByUser: true },
+      },
+    ],
+    idFactory: (prefix) => `${prefix}-1`,
+    resolveAttachmentFile: async ({ fileId }) => ({
+      fileId,
+      name: 'invoice.png',
+      mimeType: 'image/png',
+      size: 9,
+      text: '',
+      extracted: false,
+      error: '发票图片识别失败：Model request failed (http_404): 404',
+    }),
+    streamModel: async function* ({ prompt }) {
+      assert.match(prompt, /invoice\.png/);
+      assert.match(prompt, /发票图片识别失败：Model request failed \(http_404\): 404/);
+      yield '发票图片已经上传，但识别模型不可用。';
+    },
+  });
+
+  const sessionResponse = await app.request('/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': 'u-1' },
+    body: JSON.stringify({ profileId: 'expense-agent', applicationId: 'demo-app' }),
+  });
+  assert.equal(sessionResponse.status, 200);
+
+  const uploadResponse = await app.request('/sessions/session-1/attachments', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-user-id': 'u-1',
+    },
+    body: JSON.stringify({ fileId: 'locode-file-1' }),
+  });
+  assert.equal(uploadResponse.status, 200);
+  assert.deepEqual(await uploadResponse.json(), {
+    attachmentId: 'attachment-1',
+    fileId: 'locode-file-1',
+    name: 'invoice.png',
+    extracted: false,
+    error: '发票图片识别失败：Model request failed (http_404): 404',
+  });
+
+  const streamResponse = await app.request('/sessions/session-1/messages/stream', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': 'u-1' },
+    body: JSON.stringify({ message: '识别发票', attachmentIds: ['attachment-1'] }),
+  });
+  assert.equal(streamResponse.status, 200);
+  assert.match(await streamResponse.text(), /识别模型不可用/);
 });
 
 test('runtime agent default profile follows configured runtime model options', async () => {

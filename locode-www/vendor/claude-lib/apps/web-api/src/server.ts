@@ -326,12 +326,16 @@ export interface InvoiceImageRecognitionInput {
   bytes: Buffer;
   name: string;
   mimeType?: string | undefined;
+  modelProvider?: string | undefined;
+  model?: string | undefined;
 }
 
 export type InvoiceImageRecognitionResult = Record<string, unknown>;
 
 export interface RuntimeAttachmentTextOptions {
   mimeType?: string | undefined;
+  modelProvider?: string | undefined;
+  model?: string | undefined;
   baseExtractor?: typeof extractAttachmentText;
   recognizeInvoiceImage?: (
     input: InvoiceImageRecognitionInput,
@@ -348,7 +352,13 @@ export async function extractRuntimeAttachmentText(
   if (isRuntimeInvoiceImage(name, mimeType)) {
     const recognizer = options.recognizeInvoiceImage ?? recognizeInvoiceImageWithRuntimeModel;
     try {
-      const invoice = await recognizer({ bytes, name, mimeType });
+      const invoice = await recognizer({
+        bytes,
+        name,
+        mimeType,
+        ...(options.modelProvider ? { modelProvider: options.modelProvider } : {}),
+        ...(options.model ? { model: options.model } : {}),
+      });
       return {
         text: formatInvoiceRecognitionText(name, invoice),
         extracted: true,
@@ -382,10 +392,16 @@ async function recognizeInvoiceImageWithRuntimeModel({
   bytes,
   name,
   mimeType,
+  modelProvider,
+  model,
 }: InvoiceImageRecognitionInput): Promise<InvoiceImageRecognitionResult> {
   const config = resolveModelConfig(
-    optionalEnv('AGENT_RUNTIME_VISION_PROVIDER') ?? optionalEnv('AGENT_RUNTIME_INVOICE_PROVIDER'),
-    optionalEnv('AGENT_RUNTIME_VISION_MODEL') ?? optionalEnv('AGENT_RUNTIME_INVOICE_MODEL'),
+    optionalEnv('AGENT_RUNTIME_VISION_PROVIDER') ??
+      optionalEnv('AGENT_RUNTIME_INVOICE_PROVIDER') ??
+      modelProvider,
+    optionalEnv('AGENT_RUNTIME_VISION_MODEL') ??
+      optionalEnv('AGENT_RUNTIME_INVOICE_MODEL') ??
+      model,
   );
   const adapter = createModelAdapter(config);
   let text = '';
@@ -517,6 +533,8 @@ export async function resolveLocodeRuntimeAttachmentFile(
   input: {
     fileId: string;
     applicationId?: string | undefined;
+    modelProvider?: string | undefined;
+    model?: string | undefined;
     requestHeaders?: Headers | undefined;
   },
   options: LocodeRuntimeAttachmentFileResolverOptions = {},
@@ -563,7 +581,11 @@ export async function resolveLocodeRuntimeAttachmentFile(
   }
   const bytes = Buffer.from(await downloadResponse.arrayBuffer());
   const mimeType = infoMimeType || downloadResponse.headers.get('content-type') || undefined;
-  const extracted = await extractor(bytes, title, { mimeType });
+  const extracted = await extractor(bytes, title, {
+    mimeType,
+    ...(input.modelProvider ? { modelProvider: input.modelProvider } : {}),
+    ...(input.model ? { model: input.model } : {}),
+  });
 
   return {
     fileId: normalizedFileId,

@@ -196,6 +196,8 @@ export interface RuntimeAgentRouterOptions {
   resolveAttachmentFile?: (input: {
     fileId: string;
     applicationId?: string | undefined;
+    modelProvider?: string | undefined;
+    model?: string | undefined;
     requestHeaders?: Headers | undefined;
   }) => Promise<{
     fileId: string;
@@ -935,7 +937,7 @@ async function createRuntimeAttachmentFromUploadBody(
     name,
     ...(mimeType ? { mimeType } : {}),
     size: bytes.byteLength,
-    text: extracted.text,
+    text: attachmentPromptText(name, extracted.text, extracted.error),
     extracted: extracted.extracted,
     ...(extracted.error ? { error: extracted.error } : {}),
     createdAt: now(),
@@ -960,6 +962,8 @@ async function createRuntimeAttachmentFromLocodeFile(
   const resolved = await options.resolveAttachmentFile({
     fileId,
     ...(session.applicationId ? { applicationId: session.applicationId } : {}),
+    ...(session.modelProvider ? { modelProvider: session.modelProvider } : {}),
+    ...(session.model ? { model: session.model } : {}),
     requestHeaders: context.req.raw.headers,
   });
 
@@ -969,11 +973,27 @@ async function createRuntimeAttachmentFromLocodeFile(
     name: resolved.name,
     ...(resolved.mimeType ? { mimeType: resolved.mimeType } : {}),
     size: resolved.size,
-    text: resolved.text,
+    text: attachmentPromptText(resolved.name, resolved.text, resolved.error),
     extracted: resolved.extracted,
     ...(resolved.error ? { error: resolved.error } : {}),
     createdAt: now(),
   };
+}
+
+function attachmentPromptText(
+  name: string,
+  text: string | undefined,
+  error: string | undefined,
+): string {
+  const normalizedText = text?.trim();
+  if (normalizedText) {
+    return normalizedText;
+  }
+  const normalizedError = error?.trim();
+  if (!normalizedError) {
+    return '';
+  }
+  return `附件 "${name}" 已上传，但解析失败：${normalizedError}`;
 }
 
 function isRuntimeAgentToolResultEvent(value: unknown): value is RuntimeAgentToolResultEvent {
@@ -1994,7 +2014,10 @@ function selectAttachments(
     return session.attachments.filter((attachment) => attachment.extracted);
   }
   const ids = new Set(attachmentIds);
-  return session.attachments.filter((attachment) => ids.has(attachment.id) && attachment.extracted);
+  return session.attachments.filter(
+    (attachment) =>
+      ids.has(attachment.id) && (attachment.extracted || Boolean(attachment.error?.trim())),
+  );
 }
 
 function searchKnowledge(

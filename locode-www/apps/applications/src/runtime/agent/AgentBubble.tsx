@@ -186,7 +186,7 @@ export function AgentBubble({
                     id: uploaded.attachmentId,
                     fileId,
                     name: uploaded.name ?? file.name,
-                    status: uploaded.extracted ? 'done' : 'error',
+                    status: 'done',
                     url: buildFileDownloadUrl(fileId, fileUploadContext.apiPrefix),
                     thumbUrl: buildFilePreviewUrl(fileId, fileUploadContext.apiPrefix),
                     ...(uploaded.error ? { error: uploaded.error } : {}),
@@ -377,6 +377,10 @@ function AgentChatPanel({
       })),
     [attachments],
   );
+  const attachmentWarnings = useMemo(
+    () => attachments.filter((attachment) => attachment.status === 'done' && attachment.error),
+    [attachments],
+  );
 
   return (
     <XProvider>
@@ -486,25 +490,40 @@ function AgentChatPanel({
               onPasteFile={(files) => onAttachFiles(files)}
               header={
                 allowUpload ? (
-                  <Attachments
-                    accept={accept}
-                    maxCount={maxFiles}
-                    items={attachmentItems}
-                    overflow="scrollX"
-                    beforeUpload={(file) => {
-                      onAttachFiles([file as File]);
-                      return false;
-                    }}
-                    onRemove={(file) => {
-                      onRemoveAttachment(String(file.uid));
-                      return true;
-                    }}
-                    placeholder={{
-                      icon: <PaperClipOutlined />,
-                      title: uploadTitle,
-                      description: uploadDescription,
-                    }}
-                  />
+                  <div>
+                    <Attachments
+                      accept={accept}
+                      maxCount={maxFiles}
+                      items={attachmentItems}
+                      overflow="scrollX"
+                      beforeUpload={(file) => {
+                        onAttachFiles([file as File]);
+                        return false;
+                      }}
+                      onRemove={(file) => {
+                        onRemoveAttachment(String(file.uid));
+                        return true;
+                      }}
+                      placeholder={{
+                        icon: <PaperClipOutlined />,
+                        title: uploadTitle,
+                        description: uploadDescription,
+                      }}
+                    />
+                    {attachmentWarnings.length > 0 ? (
+                      <div style={attachmentWarningStyle}>
+                        {attachmentWarnings.map((attachment) => (
+                          <Typography.Text
+                            key={`${attachment.id}-warning`}
+                            type="warning"
+                            style={attachmentWarningTextStyle}
+                          >
+                            {attachment.error}
+                          </Typography.Text>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
                 ) : (
                   false
                 )
@@ -655,6 +674,17 @@ const chatStyle: CSSProperties = {
 const composerStyle: CSSProperties = {
   borderTop: '1px solid rgba(5, 5, 5, 0.08)',
   padding: 12,
+};
+
+const attachmentWarningStyle: CSSProperties = {
+  marginTop: 6,
+  display: 'grid',
+  gap: 4,
+};
+
+const attachmentWarningTextStyle: CSSProperties = {
+  fontSize: 12,
+  lineHeight: 1.4,
 };
 
 export default AgentBubble;

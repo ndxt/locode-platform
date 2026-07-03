@@ -400,6 +400,80 @@ describe('AgentBubble runtime component', () => {
     });
     expect(uploadedBodies[0]).toEqual({ fileId: 'locode-file-1' });
   });
+
+  it('keeps Locode uploaded invoice images visible when runtime recognition fails', async () => {
+    const locodeFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/apis/locode/file/upload/whole?')) {
+        return jsonResponse({
+          code: 0,
+          data: {
+            fileId: 'locode-file-1',
+            fileName: 'invoice.png',
+          },
+        });
+      }
+      throw new Error(`Unexpected locode request: ${url}`);
+    }) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', locodeFetch);
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/agent/runtime/sessions')) {
+        return jsonResponse({ sessionId: 'session-1' });
+      }
+      if (url.endsWith('/api/agent/runtime/sessions/session-1/attachments')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ fileId: 'locode-file-1' });
+        return jsonResponse({
+          attachmentId: 'attachment-1',
+          fileId: 'locode-file-1',
+          name: 'invoice.png',
+          extracted: false,
+          error: '发票图片识别失败：Model request failed (http_404): 404',
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }) as unknown as typeof fetch;
+    const schema: PageSchema = {
+      id: 'agent-page',
+      body: [
+        {
+          component: 'AgentBubble',
+          props: {
+            agentProfileId: 'support-agent',
+            title: '报销助手',
+            displayMode: 'inline',
+            accept: '.jpg,.jpeg,.png,.webp',
+            allowUpload: true,
+            showConversationList: false,
+            uploadTitle: '上传发票图片',
+            uploadDescription: '支持 JPG、PNG、WEBP，可多张',
+          },
+        },
+      ],
+    };
+
+    render(
+      <BrowserRouter>
+        <RuntimePageView
+          schema={schema}
+          fetcher={fetcher}
+          agentRuntimeFetcher={fetcher}
+          gatewayExecutor={vi.fn()}
+          applicationId="demo-app"
+        />
+      </BrowserRouter>,
+    );
+
+    const file = new File(['fake png'], 'invoice.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(input).toBeTruthy();
+    fireEvent.change(input!, { target: { files: [file] } });
+
+    expect(
+      await screen.findByText('发票图片识别失败：Model request failed (http_404): 404'),
+    ).toBeInTheDocument();
+    expect(document.querySelector('.ant-attachment-list-card-status-error')).toBeNull();
+  });
 });
 
 function jsonResponse(value: unknown): Response {
