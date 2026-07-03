@@ -672,6 +672,10 @@ describe('applications App', () => {
     expect(await screen.findByText('页面风格设置')).toBeInTheDocument();
     expect(screen.getByText('主题色')).toBeInTheDocument();
     expect(screen.getByText('导航模式')).toBeInTheDocument();
+    expect(screen.getByText('流式')).toBeInTheDocument();
+    expect(screen.getByText('固定')).toBeInTheDocument();
+    expect(screen.queryByText('Fluid')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fixed')).not.toBeInTheDocument();
   });
 
   it('persists the selected theme color and exposes it to the application shell', async () => {

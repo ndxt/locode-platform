@@ -167,7 +167,7 @@ export function ApplicationSettingsDrawer({
               type="button"
               onClick={() => updateSettings({ contentWidth: 'fluid' })}
             >
-              Fluid
+              流式
             </button>
             <button
               aria-label="使用固定内容宽度"
@@ -176,7 +176,7 @@ export function ApplicationSettingsDrawer({
               type="button"
               onClick={() => updateSettings({ contentWidth: 'fixed' })}
             >
-              Fixed
+              固定
             </button>
           </div>
         </div>
