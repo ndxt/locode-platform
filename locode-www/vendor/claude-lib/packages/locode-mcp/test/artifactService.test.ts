@@ -2698,7 +2698,7 @@ test('Locode API test tools save static cases without replacing dynamic AI cases
   assert.equal(staticCase?.tags.includes('gateway-graph'), true);
 });
 
-test('Locode API test tools drop disabled AI cases and clear stale static invalid lastRun', async () => {
+test('Locode API test tools keep meaningful negative cases, drop disabled AI cases, and clear stale static invalid lastRun', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const staleStaticCase = {
     caseId: 'stale-static-case',
@@ -2725,12 +2725,12 @@ test('Locode API test tools drop disabled AI cases and clear stale static invali
       error: 'invalid-case',
     },
   };
-  const disabledMissingPkCase = {
-    caseId: 'missing-pk-case',
+  const disabledPlaceholderCase = {
+    caseId: 'disabled-placeholder-case',
     applicationId: 'app1',
     targetFileId: 'api1',
     targetFileType: 'api',
-    name: '缺少主键（本地请求校验）',
+    name: '删除成功禁用示例',
     enabled: false,
     source: 'ai',
     tags: ['ai', 'node-derived'],
@@ -2747,7 +2747,7 @@ test('Locode API test tools drop disabled AI cases and clear stale static invali
     id: 'api1',
     name: '接口一',
     meta: { method: 'GET', path: '/test/list' },
-    tests: [staleStaticCase, disabledMissingPkCase],
+    tests: [staleStaticCase, disabledPlaceholderCase],
   };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
@@ -2807,14 +2807,25 @@ test('Locode API test tools drop disabled AI cases and clear stale static invali
         },
       },
       {
-        name: '不存在主键',
-        enabled: false,
+        name: '不存在主键返回业务错误',
+        enabled: true,
         content: {
           kind: 'api',
           executionMode: 'remoteDebug',
           method: 'GET',
           path: '/test/list',
           query: { id: 999999 },
+          assertions: [{ target: '$.code', operator: 'notEquals', expected: 0 }],
+        },
+      },
+      {
+        name: '缺少主键禁用占位',
+        enabled: false,
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
           assertions: [{ target: '$.code', operator: 'notEquals', expected: 0 }],
         },
       },
@@ -2829,14 +2840,18 @@ test('Locode API test tools drop disabled AI cases and clear stale static invali
     ],
   });
 
-  assert.equal(saved.savedCount, 2);
+  assert.equal(saved.savedCount, 3);
   assert.equal(
-    saved.cases.some((testCase) => testCase.name.includes('缺少主键')),
+    saved.cases.some((testCase) => testCase.name === '删除成功禁用示例'),
     false,
   );
   assert.equal(
-    saved.cases.some((testCase) => testCase.name.includes('不存在主键')),
+    saved.cases.some((testCase) => testCase.name === '缺少主键禁用占位'),
     false,
+  );
+  assert.equal(
+    saved.cases.some((testCase) => testCase.name === '不存在主键返回业务错误'),
+    true,
   );
   const staticCase = saved.cases.find((testCase) => testCase.name === '静态结构检查');
   assert.equal(Boolean(staticCase?.lastRun), false);
@@ -2849,8 +2864,8 @@ test('Locode API test tools drop disabled AI cases and clear stale static invali
       locodeIde?: { testCenterStats?: { statsByTargetId?: Record<string, unknown> } };
     }
   ).locodeIde?.testCenterStats?.statsByTargetId?.api1 as { total?: number; enabled?: number };
-  assert.equal(stats.total, 2);
-  assert.equal(stats.enabled, 2);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.enabled, 3);
 });
 
 test('Locode page test tools read context, validate static checks, and save page tests', async () => {
@@ -2876,6 +2891,18 @@ test('Locode page test tools read context, validate static checks, and save page
     source: 'ai',
     tags: ['ai', 'node-derived'],
   };
+  const oldStaticAiCase = {
+    ...manualCase,
+    caseId: 'old-static-page-case',
+    name: '旧 AI 静态页面用例',
+    source: 'ai',
+    tags: ['ai', 'node-derived', 'static', 'page-schema'],
+    content: {
+      kind: 'page-static',
+      validatorVersion: 1,
+      checks: ['schema'],
+    },
+  };
   const pageWithTests = {
     id: 'page1',
     name: '采购批次列表',
@@ -2896,12 +2923,26 @@ test('Locode page test tools read context, validate static checks, and save page
             children: '查询',
             events: { onClick: [{ type: 'callMethod', name: 'query' }] },
           },
+          {
+            id: 'reset-button',
+            component: 'Button',
+            props: { title: '重置条件' },
+            events: { onClick: [{ type: 'callMethod', name: 'reset' }] },
+          },
         ],
+      },
+      {
+        id: 'dialog',
+        component: 'Modal',
+        props: { title: '批次详情' },
       },
       {
         id: 'table',
         component: 'Table',
-        props: { rowKey: 'id' },
+        props: {
+          rowKey: 'id',
+          columns: [{ title: '状态', dataIndex: 'statusName', sorter: true }],
+        },
         columns: [{ title: '批次号', dataIndex: 'batchCode', sorter: true }],
       },
     ],
@@ -2913,11 +2954,12 @@ test('Locode page test tools read context, validate static checks, and save page
             gatewayFileId: 'api-list',
             method: 'POST',
             data: { batchCode: 'BATCH-HYD' },
+            params: { pageNo: 1, pageSize: 20 },
           },
         ],
       },
     },
-    tests: [manualCase, oldAiCase],
+    tests: [manualCase, oldAiCase, oldStaticAiCase],
   };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
@@ -2997,12 +3039,31 @@ test('Locode page test tools read context, validate static checks, and save page
     context.buttons.some((button) => button.id === 'search-button' && button.label === '查询'),
     true,
   );
-  assert.equal(context.forms[0]?.fields[0]?.required, true);
   assert.equal(
-    context.gatewayCalls.some((call) => call.gatewayFileId === 'api-list'),
+    context.components.some(
+      (component) => component.id === 'dialog' && component.label === '批次详情',
+    ),
     true,
   );
-  assert.equal(context.existingTests.length, 2);
+  assert.equal(
+    context.buttons.some((button) => button.id === 'reset-button' && button.label === '重置条件'),
+    true,
+  );
+  assert.equal(context.forms[0]?.fields[0]?.required, true);
+  assert.equal(
+    context.tables[0]?.columns.some((column) => column.dataIndex === 'statusName'),
+    true,
+  );
+  assert.equal(
+    context.gatewayCalls.some(
+      (call) =>
+        call.gatewayFileId === 'api-list' &&
+        call.dataKeys?.includes('batchCode') &&
+        call.paramsKeys?.includes('pageNo'),
+    ),
+    true,
+  );
+  assert.equal(context.existingTests.length, 3);
 
   const validation = (await executeLocodeArtifactTool(
     service,
@@ -3044,7 +3105,7 @@ test('Locode page test tools read context, validate static checks, and save page
   )) as Awaited<ReturnType<LocodeArtifactService['savePageTestCases']>>;
 
   assert.equal(saved.savedCount, 2);
-  assert.equal(saved.replacedCount, 1);
+  assert.equal(saved.replacedCount, 2);
   assert.equal(saved.total, 3);
   assert.equal(
     saved.cases.some((testCase) => testCase.caseId === 'manual-page-case'),
@@ -3052,6 +3113,10 @@ test('Locode page test tools read context, validate static checks, and save page
   );
   assert.equal(
     saved.cases.some((testCase) => testCase.caseId === 'old-ai-page-case'),
+    false,
+  );
+  assert.equal(
+    saved.cases.some((testCase) => testCase.caseId === 'old-static-page-case'),
     false,
   );
 
@@ -3092,6 +3157,65 @@ test('Locode page test tools read context, validate static checks, and save page
   ).locodeIde?.testCenterStats?.statsByTargetId?.page1 as { total?: number; enabled?: number };
   assert.equal(stats.total, 3);
   assert.equal(stats.enabled, 3);
+
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME, {
+        fileId: 'page1',
+        cases: [
+          {
+            name: '空行为用例',
+            content: { kind: 'page', steps: [] },
+          },
+        ],
+      }),
+    /至少包含一个有效步骤/,
+  );
+
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME, {
+        fileId: 'page1',
+        cases: [
+          {
+            name: '缺少定位的点击',
+            content: { kind: 'page', steps: [{ type: 'click' }] },
+          },
+        ],
+      }),
+    /缺少有效 locator/,
+  );
+
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME, {
+        fileId: 'page1',
+        cases: [
+          {
+            name: '缺少输入值',
+            content: {
+              kind: 'page',
+              steps: [{ type: 'fill', locator: { nodeId: 'batch-input' } }],
+            },
+          },
+        ],
+      }),
+    /缺少 value/,
+  );
+
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME, {
+        fileId: 'page1',
+        cases: [
+          {
+            name: '缺少断言期望',
+            content: { kind: 'page', steps: [{ type: 'assertGatewayPayload' }] },
+          },
+        ],
+      }),
+    /缺少 expected/,
+  );
 });
 
 test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', async () => {

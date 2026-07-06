@@ -147,6 +147,13 @@ const LOCODE_ARTIFACT_TOOL_PROMPT_HINT =
   `use ${LOCODE_GATEWAY_RUN_TOOL_NAME} for confirmed Gateway runtime validation, and ` +
   `${LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME}/${LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME}/` +
   `${LOCODE_FLOW_LIST_LOGS_TOOL_NAME} for workflow diagnosis`;
+const LOCODE_TEST_GENERATION_PROMPT_HINT =
+  'testCaseGeneration: for API tests cover static structure, normal request, request parameter ' +
+  'placement, list/detail response shape, negative parameter validation, and write lifecycle with ' +
+  'AI_TEST cleanup; for page tests cover static structure, visibility, query/reset, table ' +
+  'pagination/sorting, modal/drawer, form validation/submission, delete confirmation, and Gateway ' +
+  'payload. Save page behavior cases with concrete locators, values for fill/select/check, and ' +
+  'expected data for key assertions';
 const LOCODE_TEST_RUN_PROMPT_HINT =
   `testRunWorkflow: after saving Locode API/page test cases, inspect the returned testRun; ` +
   `if failures remain, read the related page/API and failure details, fix the draft, then call ` +
@@ -1931,6 +1938,7 @@ export function buildLocodePrompt(
         : MENU_SYNC_TOOL_PROMPT_HINT
       : undefined,
     locode?.applicationId ? LOCODE_ARTIFACT_TOOL_PROMPT_HINT : undefined,
+    locode?.applicationId ? LOCODE_TEST_GENERATION_PROMPT_HINT : undefined,
     locode?.applicationId && pluginContext.commands?.execute ? LOCODE_TEST_RUN_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute

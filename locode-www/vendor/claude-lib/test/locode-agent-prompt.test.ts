@@ -26,6 +26,9 @@ describe('locode agent prompt context', () => {
     expect(prompt).toContain(LOCODE_DB_SYNC_METADATA_TOOL_NAME);
     expect(prompt).toContain('mcp__locode_test__run_saved_test_cases');
     expect(prompt).toContain('最多 3 轮');
+    expect(prompt).toContain('negative parameter validation');
+    expect(prompt).toContain('Gateway payload');
+    expect(prompt).toContain('AI_TEST cleanup');
   });
 
   it('adds the default DB context when the active editor file is not DB', () => {

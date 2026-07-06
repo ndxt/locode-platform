@@ -1679,6 +1679,33 @@ const PAGE_STEP_TYPES = new Set([
   'assertTableSort',
 ]);
 
+const PAGE_STEP_TYPES_REQUIRING_LOCATOR = new Set<PageTestStep['type']>([
+  'click',
+  'fill',
+  'select',
+  'check',
+  'submitForm',
+  'assertVisible',
+  'assertText',
+  'assertFormError',
+  'assertTablePage',
+  'assertTableSort',
+]);
+
+const PAGE_STEP_TYPES_REQUIRING_VALUE = new Set<PageTestStep['type']>(['fill', 'select', 'check']);
+
+const PAGE_STEP_TYPES_REQUIRING_EXPECTED = new Set<PageTestStep['type']>([
+  'assertRequest',
+  'assertGatewayPayload',
+  'assertTablePage',
+  'assertTableSort',
+]);
+
+type PageStepNormalizationOptions = {
+  requireRunnable?: boolean;
+  caseName?: string;
+};
+
 function describePage(ref: LocodeArtifactRef, document: PageSchema): PageDescriptor {
   return {
     fileId: ref.fileId,
@@ -1719,26 +1746,36 @@ function nodeText(value: unknown): string | undefined {
   return undefined;
 }
 
+function nodeLabel(node: SchemaNode): string | undefined {
+  return nodeText(node.children) ?? nodeText(node.props?.label) ?? nodeText(node.props?.title);
+}
+
 function summarizePageComponents(document: PageSchema): LocodePageTestContextResult['components'] {
-  return walkPageNodes(document).map((node) => ({
-    ...(node.id ? { id: node.id } : {}),
-    component: node.component,
-    ...(nodeText(node.children) ? { label: nodeText(node.children) } : {}),
-    propsKeys: Object.keys(node.props ?? {}).sort(),
-    eventNames: Object.keys(node.events ?? {}).sort(),
-  }));
+  return walkPageNodes(document).map((node) => {
+    const label = nodeLabel(node);
+    return {
+      ...(node.id ? { id: node.id } : {}),
+      component: node.component,
+      ...(label ? { label } : {}),
+      propsKeys: Object.keys(node.props ?? {}).sort(),
+      eventNames: Object.keys(node.events ?? {}).sort(),
+    };
+  });
 }
 
 function summarizePageButtons(document: PageSchema): LocodePageTestContextResult['buttons'] {
   const tableColumnNodeIds = collectTableColumnNodeIds(document);
   return walkPageNodes(document)
     .filter((node) => node.component === 'Button')
-    .map((node) => ({
-      ...(node.id ? { id: node.id } : {}),
-      ...(nodeText(node.children) ? { label: nodeText(node.children) } : {}),
-      eventNames: Object.keys(node.events ?? {}).sort(),
-      ...(node.id && tableColumnNodeIds.has(node.id) ? { inTableColumn: true } : {}),
-    }));
+    .map((node) => {
+      const label = nodeLabel(node);
+      return {
+        ...(node.id ? { id: node.id } : {}),
+        ...(label ? { label } : {}),
+        eventNames: Object.keys(node.events ?? {}).sort(),
+        ...(node.id && tableColumnNodeIds.has(node.id) ? { inTableColumn: true } : {}),
+      };
+    });
 }
 
 function collectTableColumnNodeIds(document: PageSchema): Set<string> {
@@ -1816,12 +1853,20 @@ function summarizePageTables(document: PageSchema): LocodePageTestContextResult[
     .map((table) => ({
       ...(table.id ? { id: table.id } : {}),
       ...(typeof table.props?.rowKey === 'string' ? { rowKey: table.props.rowKey } : {}),
-      columns: (table.columns ?? []).map((column) => ({
+      columns: collectPageTableColumns(table).map((column) => ({
         ...(typeof column.title === 'string' ? { title: column.title } : {}),
         ...(typeof column.dataIndex === 'string' ? { dataIndex: column.dataIndex } : {}),
         ...(typeof column.sorter === 'boolean' ? { sorter: column.sorter } : {}),
       })),
     }));
+}
+
+function collectPageTableColumns(table: SchemaNode): Array<Record<string, unknown>> {
+  const columns: Array<Record<string, unknown>> = [];
+  const propColumns = table.props?.columns as unknown;
+  if (Array.isArray(table.columns)) columns.push(...table.columns.filter(isRecord));
+  if (Array.isArray(propColumns)) columns.push(...propColumns.filter(isRecord));
+  return columns;
 }
 
 function summarizePageDialogs(document: PageSchema): LocodePageTestContextResult['dialogs'] {
@@ -1840,6 +1885,8 @@ function summarizePageGatewayCalls(
   for (const [path, actions] of collectPageActionChains(document)) {
     walkPageActionChain(actions, path, (action, actionPath) => {
       if (action.type !== 'callGateway') return;
+      const dataKeys = summarizePayloadKeys(action.data);
+      const paramsKeys = summarizePayloadKeys(action.params);
       calls.push({
         path: actionPath,
         ...(typeof action.gatewayFileId === 'string'
@@ -1848,6 +1895,8 @@ function summarizePageGatewayCalls(
         ...(typeof action.method === 'string' ? { method: action.method } : {}),
         hasData: Object.prototype.hasOwnProperty.call(action, 'data'),
         hasParams: Object.prototype.hasOwnProperty.call(action, 'params'),
+        ...(dataKeys.length ? { dataKeys } : {}),
+        ...(paramsKeys.length ? { paramsKeys } : {}),
       });
     });
   }
@@ -2043,6 +2092,12 @@ function collectFieldKeys(value: unknown, keys: Set<string>): void {
   }
 }
 
+function summarizePayloadKeys(value: unknown): string[] {
+  const keys = new Set<string>();
+  collectFieldKeys(value, keys);
+  return Array.from(keys).sort();
+}
+
 function normalizeExistingPageTestCases(
   value: unknown,
   context: {
@@ -2087,7 +2142,7 @@ function normalizeExistingPageContent(value: unknown): LocodePageTestCaseContent
   const parsed = parseJsonValue(value);
   const record = isRecord(parsed) ? parsed : {};
   if (record.kind === 'page-static') return normalizeStaticPageContent(record);
-  return normalizeRuntimePageContent(record);
+  return normalizeRuntimePageContent(record, { requireRunnable: false });
 }
 
 function getPageCaseContentKind(
@@ -2115,7 +2170,10 @@ function normalizeIncomingPageTestCase(
   const content =
     input.content.kind === 'page-static'
       ? normalizeStaticPageContent(input.content)
-      : normalizeRuntimePageContent(input.content);
+      : normalizeRuntimePageContent(input.content, {
+          requireRunnable: true,
+          caseName: name,
+        });
   const timestamp = new Date().toISOString();
   const tags = uniqueStrings([
     ...(input.tags ?? []),
@@ -2139,9 +2197,15 @@ function normalizeIncomingPageTestCase(
   };
 }
 
-function normalizeRuntimePageContent(input: unknown): LocodePageTestCaseContent {
+function normalizeRuntimePageContent(
+  input: unknown,
+  options: PageStepNormalizationOptions = {},
+): LocodePageTestCaseContent {
   const record = isRecord(input) ? input : {};
-  const steps = normalizePageSteps(record.steps);
+  const steps = normalizePageSteps(record.steps, options);
+  if (options.requireRunnable && steps.length === 0) {
+    throw new Error(`页面测试用例 ${options.caseName ?? ''} 至少包含一个有效步骤。`);
+  }
   const assertions = normalizeAssertions(record.assertions);
   const schemaSnapshot = isRecord(record.schemaSnapshot) ? record.schemaSnapshot : undefined;
   return {
@@ -2173,23 +2237,41 @@ function normalizeStaticPageContent(input: unknown): LocodePageTestCaseContent {
   };
 }
 
-function normalizePageSteps(value: unknown): PageTestStep[] {
+function normalizePageSteps(
+  value: unknown,
+  options: PageStepNormalizationOptions = {},
+): PageTestStep[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(isRecord).flatMap((step) => {
-    if (typeof step.type !== 'string' || !PAGE_STEP_TYPES.has(step.type)) return [];
-    return [
-      {
-        ...(firstString(step, ['id']) ? { id: firstString(step, ['id']) } : {}),
-        ...(firstString(step, ['name']) ? { name: firstString(step, ['name']) } : {}),
-        type: step.type as PageTestStep['type'],
-        ...(isRecord(step.locator) ? { locator: normalizePageStepLocator(step.locator) } : {}),
-        ...(Object.prototype.hasOwnProperty.call(step, 'value') ? { value: step.value } : {}),
-        ...(Object.prototype.hasOwnProperty.call(step, 'expected')
-          ? { expected: step.expected }
-          : {}),
-        ...(typeof step.timeoutMs === 'number' ? { timeoutMs: step.timeoutMs } : {}),
-      },
-    ];
+  return value.flatMap((step, index) => {
+    if (!isRecord(step)) {
+      if (options.requireRunnable) {
+        throw new Error(`页面测试用例 ${options.caseName ?? ''} 的 steps[${index}] 不是对象。`);
+      }
+      return [];
+    }
+    if (typeof step.type !== 'string' || !PAGE_STEP_TYPES.has(step.type)) {
+      if (options.requireRunnable) {
+        throw new Error(
+          `页面测试用例 ${options.caseName ?? ''} 的 steps[${index}] 缺少有效 type。`,
+        );
+      }
+      return [];
+    }
+    const normalizedStep: PageTestStep = {
+      ...(firstString(step, ['id']) ? { id: firstString(step, ['id']) } : {}),
+      ...(firstString(step, ['name']) ? { name: firstString(step, ['name']) } : {}),
+      type: step.type as PageTestStep['type'],
+      ...(isRecord(step.locator) ? { locator: normalizePageStepLocator(step.locator) } : {}),
+      ...(Object.prototype.hasOwnProperty.call(step, 'value') ? { value: step.value } : {}),
+      ...(Object.prototype.hasOwnProperty.call(step, 'expected')
+        ? { expected: step.expected }
+        : {}),
+      ...(typeof step.timeoutMs === 'number' ? { timeoutMs: step.timeoutMs } : {}),
+    };
+    if (options.requireRunnable) {
+      validateRunnablePageStep(normalizedStep, index, options.caseName);
+    }
+    return [normalizedStep];
   });
 }
 
@@ -2197,12 +2279,54 @@ function normalizePageStepLocator(
   value: Record<string, unknown>,
 ): NonNullable<PageTestStep['locator']> {
   return {
-    ...(typeof value.nodeId === 'string' ? { nodeId: value.nodeId } : {}),
-    ...(typeof value.component === 'string' ? { component: value.component } : {}),
-    ...(typeof value.role === 'string' ? { role: value.role } : {}),
-    ...(typeof value.text === 'string' ? { text: value.text } : {}),
-    ...(typeof value.css === 'string' ? { css: value.css } : {}),
+    ...(normalizeString(value.nodeId) ? { nodeId: normalizeString(value.nodeId) } : {}),
+    ...(normalizeString(value.component) ? { component: normalizeString(value.component) } : {}),
+    ...(normalizeString(value.role) ? { role: normalizeString(value.role) } : {}),
+    ...(normalizeString(value.text) ? { text: normalizeString(value.text) } : {}),
+    ...(normalizeString(value.css) ? { css: normalizeString(value.css) } : {}),
   };
+}
+
+function validateRunnablePageStep(step: PageTestStep, index: number, caseName?: string): void {
+  const prefix = `页面测试用例 ${caseName ?? ''} 的 steps[${index}]`;
+  if (PAGE_STEP_TYPES_REQUIRING_LOCATOR.has(step.type) && !hasRunnablePageStepLocator(step)) {
+    throw new Error(`${prefix} 缺少有效 locator。`);
+  }
+  if (
+    PAGE_STEP_TYPES_REQUIRING_VALUE.has(step.type) &&
+    !Object.prototype.hasOwnProperty.call(step, 'value')
+  ) {
+    throw new Error(`${prefix} 缺少 value。`);
+  }
+  if (step.type === 'assertText' && !hasPageStepExpectedOrValue(step)) {
+    throw new Error(`${prefix} 缺少 expected。`);
+  }
+  if (PAGE_STEP_TYPES_REQUIRING_EXPECTED.has(step.type) && !hasPageStepExpected(step)) {
+    throw new Error(`${prefix} 缺少 expected。`);
+  }
+  if (step.type === 'assertState') {
+    if (!Object.prototype.hasOwnProperty.call(step, 'value')) {
+      throw new Error(`${prefix} 缺少 value。`);
+    }
+    if (!hasPageStepExpected(step)) {
+      throw new Error(`${prefix} 缺少 expected。`);
+    }
+  }
+}
+
+function hasRunnablePageStepLocator(step: PageTestStep): boolean {
+  return Boolean(step.locator && Object.values(step.locator).some((value) => Boolean(value)));
+}
+
+function hasPageStepExpected(step: PageTestStep): boolean {
+  return Object.prototype.hasOwnProperty.call(step, 'expected');
+}
+
+function hasPageStepExpectedOrValue(step: PageTestStep): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(step, 'expected') ||
+    Object.prototype.hasOwnProperty.call(step, 'value')
+  );
 }
 
 function normalizePageMockRoutes(
@@ -2284,6 +2408,8 @@ function sanitizeApiTestCaseLastRun(testCase: LocodeApiTestCaseDraft): LocodeApi
 function isLowValueGeneratedApiTestCase(testCase: LocodeApiTestCaseDraft): boolean {
   if (testCase.source !== 'ai') return false;
   if (!testCase.enabled) return true;
+  if (testCase.content.kind !== 'api') return false;
+  if (isExpectedErrorCase(testCase.content)) return false;
   return /缺少主键|不存在主键|删除成功禁用示例/.test(testCase.name);
 }
 

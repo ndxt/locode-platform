@@ -812,6 +812,8 @@ export interface LocodePageTestContextResult {
     method?: string;
     hasData: boolean;
     hasParams: boolean;
+    dataKeys?: string[];
+    paramsKeys?: string[];
   }>;
   existingTests: LocodePageTestCaseDraft[];
 }

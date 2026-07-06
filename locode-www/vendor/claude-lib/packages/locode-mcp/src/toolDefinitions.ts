@@ -313,7 +313,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
     description:
-      'Read one Locode Gateway API draft for node-derived test-case generation, including method/path, request root, node summaries, return node, and existing embedded tests.',
+      'Read one Locode Gateway API draft for node-derived test-case generation, including method/path, request root, node summaries, return node, and existing embedded tests. Use this context to cover static structure, normal requests, request parameter placement, list/detail response shape, negative parameter validation, and write lifecycle cleanup.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -339,7 +339,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
     description:
-      'Save AI-generated API test cases into schemaProps.gatewayEditorDocument.tests for a Gateway API draft. By default replaces older source:ai cases and preserves manual/preset cases.',
+      'Save AI-generated API test cases into schemaProps.gatewayEditorDocument.tests for a Gateway API draft. By default replaces older source:ai cases and preserves manual/preset cases. Requires method/path to match the API, GET parameters to stay out of body, body-root POST/PUT/PATCH parameters to use body, enabled mutation success cases to use AI_TEST data plus cleanupSteps, and valid negative cases to assert an error status or non-zero business code.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -369,7 +369,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
     description:
-      'Read one Locode PageSchema draft for schema-derived page test-case generation, including components, forms, tables, dialogs, gateway calls, and existing embedded tests.',
+      'Read one Locode PageSchema draft for schema-derived page test-case generation, including component labels, forms, table columns, dialogs, Gateway call data/params keys, and existing embedded tests. Use this context to cover static structure, visibility, query/reset, table paging/sorting, modal/drawer flows, form validation/submission, delete confirmation, and Gateway payload assertions.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -395,7 +395,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
     description:
-      'Save AI-generated page static and behavior test cases into dataStructure.tests for a PageSchema draft. By default replaces older source:ai cases of the same content kinds and preserves manual/preset cases.',
+      'Save AI-generated page static and behavior test cases into dataStructure.tests for a PageSchema draft. By default replaces older source:ai cases of the same content kinds and preserves manual/preset cases. Page behavior cases must include valid steps; interaction steps need a locator, fill/select/check need value, and key assertion steps need expected data or another verifiable target.',
     inputSchema: {
       type: 'object',
       properties: {
