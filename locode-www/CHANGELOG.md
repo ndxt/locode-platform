@@ -1,5 +1,137 @@
 # CHANGELOG
 
+## cloud-v0.1.9 - 2026-07-06
+
+- Version: 0.1.9
+- Previous tag: cloud-v0.1.8
+- Source commit: f01d1617763c9ba0754ae509175db6737f8356f1
+
+### Changes
+
+- f01d16177 fix: 修复云发布构建类型错误
+- c0ae5fe8a fix: 修正应用和 IDE 跳转前缀
+- dc1a32405 暂存下
+- c21d597c0 fix: 修复AI发票附件识别失败状态
+- b15f2fb8e Merge remote-tracking branch 'origin/master'
+- 424b6eded fix: 改用Locode文件接口上传AI附件
+- f14113722 整理代码
+- 974d61c83 整理代码
+- 09283a772 fix: 避免只读AI工具触发页面写操作
+- 50f552336 Merge remote-tracking branch 'origin/master'
+- 354000467 feat: 完善请假报销 AI 工作台确认与发票上传
+- 257d6ce90 feat: add captcha input for locode password reset
+- ab1cf627e fix(test-center): 运行前清理测试旧结果
+- ee9413002 fix(agent): 保留运行时对话历史
+- da0a803f1 fix(test-center): 增强当前文件批量执行反馈
+- ea09232f2 fix(agent): 注入运行时日期上下文
+- 39d5b09ec Merge branch 'codex/ai-kb-config-chat'
+- 7aebd168c Merge branch 'codex/figma'
+- 62634ea66 fix(test-center): 按可见顺序执行全局测试
+- ecaf7e03c fix(test-center): 按可见顺序执行全局测试
+- f9c8b60dd merge: 合并 master AI 工作台工具联动
+- 1f2ccd248 merge: 合并 AI 工作台工具联动
+- 05f881c5e feat: 支持 AI 工作台工具成功联动
+- 0f94101ee fix(test-center): 优化总体执行控制
+- cf978fe02 fix(test-center): 优化总体执行控制
+- 5fc78db6c merge: 合并测试中心总体执行总数修复
+- 13a701dd3 fix(test-center): 校准总体执行真实用例总数
+- 3e145f5b8 Merge branch 'codex/ai-kb-config-chat'
+- 4fb13a978 docs(skill): 补充 React Page 多文件与接口调用规范
+- f538193cd fix(test-center): 修复总体执行队列卡住
+- 7cb844846 merge: 合并知识库文档查看接口
+- b29d766d7 feat(agent): 增强知识库文档查看接口
+- 4b2f23d66 merge: 合并测试中心总体批量执行
+- 15bdae625 feat(test-center): 支持总体批量执行用例
+- 9eda3cac5 整理代码
+- 98e20f1c9 merge: 合并 Agent Runtime 调试修复
+- ec4742394 fix(agent): 修复知识库与业务工具运行时调试链路
+- 31f34cdb0 整理代码, 给修改密码添加验证码
+- 609e20a56 feat(react-page): 支持 Locode 运行时请求
+- d5a3faa49 merge: 合并测试中心用例详情视觉优化
+- 895546330 feat(test-center): 优化用例详情视觉呈现
+- cf1625368 fix(applications): 优化菜单背景色预设
+- 355e068a5 merge: 合并 Locode MCP 数据库表结构工具
+- 0e51bd59c feat(mcp): 补齐 Locode 数据库表结构工具
+- 3b9f15c5a feat(applications): 增强外观设置抽屉
+- a98a81225 fix(react-page): 修复编辑态模块预览解析
+- d0c14f837 fix(applications): 设置抽屉内容宽度文案中文化
+- eb24d6133 merge: 合并应用外观设置抽屉
+- 251423eba feat(applications): 新增应用外观设置抽屉
+- 2aac403f3 Merge branch 'codex/sc-datav'
+- 0e93413b3 Merge remote-tracking branch 'origin/master'
+- d462a802d fix(react-page): 展开多文件模块草稿
+- 783031476 merge: 合并接口测试用例清理
+- 070e222b9 test: 清理无效接口测试用例
+- 91a9d6482 merge: 合并 Agent Runtime 路径修复
+- 6a6f249ad fix(runtime): 修正 Agent Runtime 请求路径
+- dfe86b206 merge: 合并 Agent 工具集管理接口
+- 776b77bc8 chore: 更新 Claude Code 本地命令权限白名单
+- 0e2ee33a9 refactor(im): listMyOneTimePages 支持过滤条件+分页查询
+- 02d542463 feat(im): OneTimePage 增加保存接口 + creator 权限校验
+- 0543fbf19 test: 完善页面静态与行为测试用例
+- d5028c586 feat(agent): 增加工具集管理接口
+- 19442d4c7 merge: 同步远端 master
+- 3446a03ec merge: 合并 React Page 多文件模块能力
+- 63d0a849b feat: 完善 AgentBubble 模型配置与工具运行时
+- fc4691084 feat: 支持 React Page 多文件模块草稿
+- 363aaaa08 feat(test-center): 支持 API 静态结构测试
+- 19b24c076 feat(figma): 支持通过链接直连导入设计
+- ec18dba7c feat(agent): 打通文档知识库问答闭环
+- 07d1d3af3 feat(test-center): 支持接口生命周期测试用例
+- b6e1f401f feat(figma-importer): 支持 Figma 像素级导入模式
+- 4181916a3 feat(agent): 增加知识库文档与提示词配置接口
+- dc6a46ca1 feat(AgentBubble): 支持知识库文档配置
+- 81db38a3c fix(figma-importer): 拒绝非 Figma JSON 导入
+- 4bc8bae83 fix(AgentBubble): 修复流式 Markdown 显示
+- a483e3c32 feat(react-page): 支持源码级大屏依赖
+- cef9a35b0 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 373769e79 接通websocket
+- e13725937 未登录修改密码时后台自主获取用户信息
+- 76be1d4c1 merge: 合并远端 master
+- c6971ce08 fix(IM): 修复 WebSocket 消息处理器注册
+- b5047aceb feat(react-page): 支持源码级大屏依赖
+- 21085340d merge: 合并 AgentBubble 编辑态预览修复
+- d16cc63a9 fix(AgentBubble): 对齐编辑态预览并支持画布选中
+- 0e00c7da5 fix(preview): 修复依赖预构建解析
+- 7cd96f06f feat(react-page): 支持复杂 TSX 页面资产引用
+- 8daa1a0b4 refactor(测试中心): 重构用例详情布局
+- 3b456204e merge: 合并 AgentBubble 运行时模型配置
+- 8c3752ab7 feat(AgentBubble): 支持运行时模型下拉配置
+- 5b9a97d17 fix(测试中心): 优化用例删除与结果布局
+- 3e191e691 fix(短信): 增强阿里云短信失败诊断
+- 0268d3ecb feat(文件上传): 增加源文件下载按钮
+- 01b8900dc fix: 补全 sc-datav 示例类型入口
+- a4538a6eb fix(文件): 修正预览文件响应扩展名
+- a91d79508 merge: 同步 master 到 AgentBubble 运行时修复分支
+- 8a44d566b fix(applications): 修复 AgentBubble 运行时接口前缀
+- 19effabbf merge: 合并 sc-datav React 页面示例
+- 7329fe794 feat: 接入 sc-datav 大屏 React 页面示例
+- 9294660c5 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 4277be39d 小报错
+- 1d58d32df feat: 支持基于接口节点生成测试用例
+- 748a48b1d debug(im): 添加 STOMP 客户端调试日志
+- 2cee29d9e Merge branch 'master' into codex/x-mcp-im
+- a1c253e83 fix: 补全 AgentBubble 画布预览输入区
+- 55a7c9365 fix(im): 添加 IM 消息服务端确认回执
+- 524d11d80 fix(preview): 注册文件上传组件预览
+- f2c750104 feat(editor-ui): 支持拖拽调整调试结果宽度
+- 94629a948 整理代码
+- 65b1c4293 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- c231e414b 密码过期重置密码
+- 7069a40e0 修改 修改密码认证权限的bug
+- 449ea31e1 修改 修改密码认证权限的bug
+- 3efada00b refactor(im): 架构纠偏 v3 — Agent 前置到前端浏览器（子系统B 模式）
+- ba7dc4fb9 merge: 合并 Figma 页面导入试验
+- de0a8a2c5 feat(preview): add figma page import spike
+- 847337dfe merge: 合并 AgentBubble 智能聊天组件
+- c072014c0 feat: 新增前台 AgentBubble 智能聊天组件
+- 17ee46f44 fix: 修复文件上传分类参数
+- 0eb88c271 fix(react-page): 修复 iframe 预览组件点选
+- 98b0430a0 feat(react-page): 支持画布选中组件并编辑属性
+- 0b3913b54 feat(im): 第一阶段 P1 — IM 智能助手 Java 基础设施
+- efccb9d10 docs(im): IM 智能助手开发方案与 MCP 能力描述接口设计
+
+
 ## cloud-v0.1.8 - 2026-07-01
 
 - Version: 0.1.8
