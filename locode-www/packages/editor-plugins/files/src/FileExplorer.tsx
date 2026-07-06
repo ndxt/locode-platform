@@ -33,6 +33,7 @@ import {
   RotateCcw,
   Smartphone,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type {
   FSTreeNode,
   FileType,
@@ -261,7 +262,7 @@ interface FileTypeOption {
   fileType: FileType;
   labelZh: string;
   labelEn: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   iconColor: string;
 }
 
@@ -337,7 +338,7 @@ const FILE_TYPE_ORDER: Record<string, number> = {
   md: 9,
 };
 
-function getFileIcon(fileType?: FileType): React.ElementType {
+function getFileIcon(fileType?: FileType): LucideIcon {
   switch (fileType) {
     case 'page':
       return FileCode;
@@ -815,7 +816,7 @@ function SharedFileTreeSyncDropdown({
 
   const items: Array<{
     mode: SharedFileTreeSyncMode;
-    icon: React.ElementType;
+    icon: LucideIcon;
     label: string;
   }> = [
     {
@@ -1219,7 +1220,7 @@ function TreeNodeItem({
     }
   };
 
-  const Icon: React.ElementType | null = isRecycleRoot
+  const Icon = isRecycleRoot
     ? RecycleBinIcon
     : isRecycleStatus
       ? node.recycleStatus === 'loading'
@@ -1691,7 +1692,7 @@ function ToolbarBtn({
   disabled,
   isActive,
 }: {
-  icon: React.ElementType;
+  icon: LucideIcon;
   title: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   onFocus?: React.FocusEventHandler<HTMLButtonElement> | undefined;
