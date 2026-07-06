@@ -43,6 +43,7 @@ import {
   LOCODE_MENU_VALIDATE_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
@@ -258,6 +259,20 @@ export async function executeLocodeArtifactTool(
       ...(typeof parsed.replaceAiGenerated === 'boolean'
         ? { replaceAiGenerated: parsed.replaceAiGenerated }
         : {}),
+    });
+  }
+  if (name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.runSavedTestCases({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(Array.isArray(parsed.targetIds)
+        ? { targetIds: parsed.targetIds.filter((item): item is string => typeof item === 'string') }
+        : {}),
+      ...(typeof parsed.activate === 'boolean' ? { activate: parsed.activate } : {}),
+      ...(typeof parsed.waitForCompletion === 'boolean'
+        ? { waitForCompletion: parsed.waitForCompletion }
+        : {}),
+      ...(typeof parsed.timeoutMs === 'number' ? { timeoutMs: parsed.timeoutMs } : {}),
     });
   }
   if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {

@@ -24,6 +24,7 @@ export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
   'mcp__locode_test__read_page_test_context';
 export const LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME = 'mcp__locode_test__validate_page_static';
 export const LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_page_test_cases';
+export const LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME = 'mcp__locode_test__run_saved_test_cases';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
@@ -419,6 +420,22 @@ export const LOCODE_ARTIFACT_TOOLS = [
         },
       },
       required: ['fileId', 'cases'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+    description:
+      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        targetIds: { type: 'array', items: { type: 'string' } },
+        activate: { type: 'boolean' },
+        waitForCompletion: { type: 'boolean' },
+        timeoutMs: { type: 'number' },
+      },
       additionalProperties: false,
     },
   },

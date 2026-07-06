@@ -49,6 +49,7 @@ import type {
   LocodeArtifactType,
   LocodeArtifactValidationIssue,
   LocodeArtifactValidationResult,
+  LocodeApiTestAssertion,
   LocodeApiTestCaseContent,
   LocodeApiTestCaseDraft,
   LocodeApiTestCaseInput,
@@ -56,6 +57,7 @@ import type {
   LocodeApiTestCasesSaveResult,
   LocodeApiTestContextInput,
   LocodeApiTestContextResult,
+  LocodeApiTestStep,
   LocodePageStaticCheckCategory,
   LocodePageStaticValidationResult,
   LocodePageTestCaseContent,
@@ -65,6 +67,15 @@ import type {
   LocodePageTestCasesSaveResult,
   LocodePageTestContextInput,
   LocodePageTestContextResult,
+  LocodeSavedTestCasesRunInput,
+  LocodeSavedTestCasesRunResult,
+  LocodeSavedTestRunFailure,
+  LocodeSavedTestTargetRunResult,
+  LocodeTestAssertionResult,
+  LocodeTestCaseStats,
+  LocodeTestRequestLogEntry,
+  LocodeTestRunLogEntry,
+  LocodeTestRunResult,
   LocodeApiStaticCheckCategory,
   LocodeApiStaticValidationResult,
   LocodeCommitResult,
@@ -865,6 +876,209 @@ export class LocodeArtifactService {
     };
   }
 
+  async runSavedTestCases(
+    input: LocodeSavedTestCasesRunInput = {},
+  ): Promise<LocodeSavedTestCasesRunResult> {
+    const targetIds = normalizeSavedTestRunTargetIds(input);
+    if (targetIds.length === 0) {
+      throw new Error('fileId or targetIds is required.');
+    }
+    const runId = Date.now();
+    const timeoutMs = normalizeRunTimeoutMs(input.timeoutMs);
+    const deadline = Date.now() + timeoutMs;
+    const targetResults: LocodeSavedTestTargetRunResult[] = [];
+    const failures: LocodeSavedTestRunFailure[] = [];
+
+    for (const targetId of targetIds) {
+      if (Date.now() > deadline) {
+        return {
+          status: 'timeout',
+          runId,
+          totals: mergeSavedTestStats(targetResults),
+          failures: failures.slice(0, MAX_SAVED_TEST_FAILURES),
+          targetResults,
+        };
+      }
+      try {
+        const result = await this.runSavedTestTarget(targetId);
+        targetResults.push(result.targetResult);
+        failures.push(...result.failures);
+      } catch (error) {
+        const failure = {
+          targetFileId: targetId,
+          error: errorToMessage(error),
+        };
+        failures.push(failure);
+        targetResults.push({
+          targetFileId: targetId,
+          stats: { ...EMPTY_TEST_STATS },
+        });
+      }
+    }
+
+    return {
+      status: 'completed',
+      runId,
+      totals: mergeSavedTestStats(targetResults),
+      failures: failures.slice(0, MAX_SAVED_TEST_FAILURES),
+      targetResults,
+    };
+  }
+
+  private async runSavedTestTarget(targetId: string): Promise<{
+    targetResult: LocodeSavedTestTargetRunResult;
+    failures: LocodeSavedTestRunFailure[];
+  }> {
+    const ref = await this.resolveSavedTestTargetRef(targetId);
+    if (ref.fileType === 'api') {
+      return await this.runSavedApiTestTarget(ref);
+    }
+    if (ref.fileType === 'page' || ref.fileType === 'mobile') {
+      return await this.runSavedPageTestTarget(ref);
+    }
+    throw new Error(`Unsupported test target file type: ${ref.fileType}`);
+  }
+
+  private async resolveSavedTestTargetRef(targetId: string): Promise<LocodeArtifactRef> {
+    const normalizedTargetId = normalizeString(targetId);
+    if (!normalizedTargetId) throw new Error('targetId is required.');
+    const contextRef = await this.resolveArtifactRef({ fileId: normalizedTargetId }).catch(
+      () => undefined,
+    );
+    if (contextRef) return contextRef;
+    const apiRef = await this.resolveArtifactRef({
+      fileId: normalizedTargetId,
+      fileType: 'api',
+    });
+    try {
+      await this.client.request<unknown>(`/dde/info/draft/${apiRef.fileId}`);
+      return apiRef;
+    } catch {
+      return await this.resolveArtifactRef({ fileId: normalizedTargetId, fileType: 'page' });
+    }
+  }
+
+  private async runSavedApiTestTarget(ref: LocodeArtifactRef): Promise<{
+    targetResult: LocodeSavedTestTargetRunResult;
+    failures: LocodeSavedTestRunFailure[];
+  }> {
+    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const document = backendDraftToGatewayDocument(draft, {
+      id: ref.fileId,
+      name: ref.name,
+    });
+    const api = describeGatewayApi(ref, document);
+    const cases = normalizeExistingApiTestCases(document.tests, {
+      applicationId: this.applicationId,
+      ref,
+      api,
+      preserveLowValueGenerated: true,
+    });
+    const nextCases: LocodeApiTestCaseDraft[] = [];
+    for (const testCase of cases) {
+      if (!testCase.enabled) {
+        nextCases.push(testCase);
+        continue;
+      }
+      const lastRun = await runSavedApiTestCase(testCase, {
+        document,
+        runGateway: (input) => this.runGateway(input),
+      });
+      nextCases.push({ ...testCase, lastRun });
+    }
+
+    const application = await this.getApplicationInfo();
+    await this.writeArtifact(
+      {
+        input: {
+          fileType: 'api',
+          fileId: ref.fileId,
+          name: ref.name,
+          content: {
+            ...document,
+            tests: nextCases,
+          } as unknown as Record<string, unknown>,
+        },
+        fileId: ref.fileId,
+        name: ref.name,
+        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, 'api'),
+        path: ref.path,
+        operation: 'update',
+      },
+      application,
+    );
+
+    const stats = buildSavedTestStats('api', nextCases);
+    await this.writeTestCenterStats(ref, stats);
+    const targetResult: LocodeSavedTestTargetRunResult = {
+      targetFileId: ref.fileId,
+      targetName: ref.name,
+      targetFileType: 'api',
+      stats,
+    };
+    return {
+      targetResult,
+      failures: collectSavedRunFailures(targetResult, nextCases),
+    };
+  }
+
+  private async runSavedPageTestTarget(ref: LocodeArtifactRef): Promise<{
+    targetResult: LocodeSavedTestTargetRunResult;
+    failures: LocodeSavedTestRunFailure[];
+  }> {
+    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const rawDraft = isRecord(draft) ? draft : {};
+    const document = mergeLocodePageDraftToSchema(rawDraft);
+    const cases = normalizeExistingPageTestCases(document.tests, {
+      applicationId: this.applicationId,
+      ref,
+    });
+    const nextCases: LocodePageTestCaseDraft[] = [];
+    for (const testCase of cases) {
+      if (!testCase.enabled) {
+        nextCases.push(testCase);
+        continue;
+      }
+      const lastRun = await runSavedPageTestCase(testCase, document);
+      nextCases.push({ ...testCase, lastRun });
+    }
+
+    const application = await this.getApplicationInfo();
+    await this.writeArtifact(
+      {
+        input: {
+          fileType: ref.fileType,
+          fileId: ref.fileId,
+          name: ref.name,
+          content: {
+            ...document,
+            tests: nextCases,
+          } as unknown as Record<string, unknown>,
+        },
+        fileId: ref.fileId,
+        name: ref.name,
+        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, ref.fileType),
+        path: ref.path,
+        operation: 'update',
+      },
+      application,
+    );
+
+    const targetFileType = ref.fileType === 'mobile' ? 'mobile' : 'page';
+    const stats = buildSavedTestStats(targetFileType, nextCases);
+    await this.writeTestCenterStats(ref, stats);
+    const targetResult: LocodeSavedTestTargetRunResult = {
+      targetFileId: ref.fileId,
+      targetName: ref.name,
+      targetFileType,
+      stats,
+    };
+    return {
+      targetResult,
+      failures: collectSavedRunFailures(targetResult, nextCases),
+    };
+  }
+
   async listDatabaseResources(): Promise<LocodeDatabaseResourceListResult> {
     return await this.databaseService.listResources();
   }
@@ -1458,7 +1672,10 @@ export class LocodeArtifactService {
 
   private async writeTestCenterStats(
     ref: LocodeArtifactRef,
-    stats: LocodeApiTestCasesSaveResult['stats'] | LocodePageTestCasesSaveResult['stats'],
+    stats:
+      | LocodeApiTestCasesSaveResult['stats']
+      | LocodePageTestCasesSaveResult['stats']
+      | LocodeTestCaseStats,
   ): Promise<void> {
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
     const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
@@ -2353,6 +2570,7 @@ function normalizeExistingApiTestCases(
     applicationId: string;
     ref: LocodeArtifactRef;
     api: ApiDescriptor;
+    preserveLowValueGenerated?: boolean;
   },
 ): LocodeApiTestCaseDraft[] {
   if (!Array.isArray(value)) return [];
@@ -2393,7 +2611,9 @@ function normalizeExistingApiTestCases(
       return draft;
     })
     .map(sanitizeApiTestCaseLastRun)
-    .filter((testCase) => !isLowValueGeneratedApiTestCase(testCase));
+    .filter(
+      (testCase) => context.preserveLowValueGenerated || !isLowValueGeneratedApiTestCase(testCase),
+    );
 }
 
 function sanitizeApiTestCaseLastRun(testCase: LocodeApiTestCaseDraft): LocodeApiTestCaseDraft {
@@ -2850,6 +3070,801 @@ function buildPageTestStats(
     else stats.notRun += 1;
   }
   return stats;
+}
+
+type ApiRuntimeContent = Extract<LocodeApiTestCaseContent, { kind: 'api' }>;
+type ApiRequestInput = Pick<
+  ApiRuntimeContent,
+  'method' | 'path' | 'query' | 'params' | 'headers' | 'body' | 'requestSchema' | 'assertions'
+>;
+
+const MAX_SAVED_TEST_FAILURES = 20;
+const MAX_LOGS_PER_SAVED_TEST_FAILURE = 5;
+const MAX_REQUEST_LOGS_PER_SAVED_TEST_FAILURE = 3;
+const MAX_ASSERTIONS_PER_SAVED_TEST_FAILURE = 5;
+const DEFAULT_SAVED_TEST_RUN_TIMEOUT_MS = 120_000;
+
+const EMPTY_TEST_STATS: LocodeTestCaseStats = {
+  total: 0,
+  enabled: 0,
+  passed: 0,
+  failed: 0,
+  skipped: 0,
+  notRun: 0,
+};
+
+const API_STATIC_CATEGORY_LABEL: Record<LocodeApiStaticCheckCategory, string> = {
+  graph: '图结构',
+  ports: '端口连线',
+  'control-flow': '控制流',
+  'node-config': '节点配置',
+  expressions: '表达式引用',
+};
+
+const PAGE_STATIC_CATEGORY_LABEL: Record<LocodePageStaticCheckCategory, string> = {
+  schema: '页面结构',
+  components: '组件使用',
+  events: '事件绑定',
+  forms: '表单绑定',
+  tables: '表格交互',
+  dialogs: '弹窗抽屉',
+  gateway: '接口调用',
+  antd: 'AntD 兼容',
+};
+
+function normalizeSavedTestRunTargetIds(input: LocodeSavedTestCasesRunInput): string[] {
+  const ids = [
+    normalizeString(input.fileId),
+    ...(input.targetIds ?? []).map((targetId) => normalizeString(targetId)),
+  ].filter((targetId): targetId is string => Boolean(targetId));
+  return Array.from(new Set(ids));
+}
+
+function normalizeRunTimeoutMs(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return DEFAULT_SAVED_TEST_RUN_TIMEOUT_MS;
+  }
+  return Math.max(1_000, Math.floor(value));
+}
+
+function mergeSavedTestStats(targetResults: LocodeSavedTestTargetRunResult[]): LocodeTestCaseStats {
+  const stats: LocodeTestCaseStats = { ...EMPTY_TEST_STATS };
+  const targetTypes = new Set<string>();
+  for (const item of targetResults) {
+    stats.total += item.stats.total;
+    stats.enabled += item.stats.enabled;
+    stats.passed += item.stats.passed;
+    stats.failed += item.stats.failed;
+    stats.skipped += item.stats.skipped;
+    stats.notRun += item.stats.notRun;
+    if (item.stats.targetFileType) targetTypes.add(item.stats.targetFileType);
+  }
+  if (targetTypes.size === 1) {
+    stats.targetFileType = Array.from(targetTypes)[0] as LocodeTestCaseStats['targetFileType'];
+  }
+  if (stats.failed > 0) stats.lastStatus = 'failed';
+  else if (stats.enabled > 0 && stats.passed === stats.enabled) stats.lastStatus = 'passed';
+  else if (stats.enabled > 0 && stats.skipped === stats.enabled) stats.lastStatus = 'skipped';
+  return stats;
+}
+
+function buildSavedTestStats(
+  targetFileType: NonNullable<LocodeTestCaseStats['targetFileType']>,
+  cases: Array<LocodeApiTestCaseDraft | LocodePageTestCaseDraft>,
+): LocodeTestCaseStats {
+  const stats: LocodeTestCaseStats = {
+    ...EMPTY_TEST_STATS,
+    targetFileType,
+  };
+  let enabledPassed = 0;
+  let enabledSkipped = 0;
+  for (const testCase of cases) {
+    stats.total += 1;
+    if (testCase.enabled) stats.enabled += 1;
+    const status = isRecord(testCase.lastRun)
+      ? firstString(testCase.lastRun, ['status'])
+      : undefined;
+    if (status === 'passed') {
+      stats.passed += 1;
+      if (testCase.enabled) enabledPassed += 1;
+    } else if (status === 'failed') {
+      stats.failed += 1;
+    } else if (status === 'skipped') {
+      stats.skipped += 1;
+      if (testCase.enabled) enabledSkipped += 1;
+    } else {
+      stats.notRun += 1;
+    }
+  }
+  if (stats.failed > 0) stats.lastStatus = 'failed';
+  else if (stats.enabled > 0 && enabledPassed === stats.enabled) stats.lastStatus = 'passed';
+  else if (stats.enabled > 0 && enabledSkipped === stats.enabled) stats.lastStatus = 'skipped';
+  return stats;
+}
+
+function collectSavedRunFailures(
+  target: LocodeSavedTestTargetRunResult,
+  cases: Array<LocodeApiTestCaseDraft | LocodePageTestCaseDraft>,
+): LocodeSavedTestRunFailure[] {
+  return cases.flatMap((testCase) => {
+    const lastRun = isRecord(testCase.lastRun)
+      ? (testCase.lastRun as unknown as LocodeTestRunResult)
+      : undefined;
+    if (lastRun?.status !== 'failed') return [];
+    return [
+      {
+        targetFileId: target.targetFileId,
+        ...(target.targetName ? { targetName: target.targetName } : {}),
+        ...(target.targetFileType ? { targetFileType: target.targetFileType } : {}),
+        caseId: testCase.caseId,
+        caseName: testCase.name,
+        ...(lastRun.error ? { error: lastRun.error } : {}),
+        logs: (lastRun.logs ?? [])
+          .slice(0, MAX_LOGS_PER_SAVED_TEST_FAILURE)
+          .map((entry) => ({ level: entry.level, message: entry.message })),
+        requestLogs: (lastRun.requestLogs ?? []).slice(0, MAX_REQUEST_LOGS_PER_SAVED_TEST_FAILURE),
+        assertionResults: (lastRun.assertionResults ?? []).slice(
+          0,
+          MAX_ASSERTIONS_PER_SAVED_TEST_FAILURE,
+        ),
+      },
+    ];
+  });
+}
+
+async function runSavedApiTestCase(
+  testCase: LocodeApiTestCaseDraft,
+  options: {
+    document: LocodeGatewayDocument;
+    runGateway: (input: LocodeGatewayRunInput) => Promise<LocodeGatewayRunResult>;
+  },
+): Promise<LocodeTestRunResult> {
+  if (testCase.content.kind === 'api-static') {
+    return runSavedApiStaticTestCase(testCase, options.document);
+  }
+  return await runSavedApiRuntimeTestCase(testCase, testCase.content, options.runGateway);
+}
+
+function runSavedApiStaticTestCase(
+  testCase: LocodeApiTestCaseDraft,
+  document: LocodeGatewayDocument,
+): LocodeTestRunResult {
+  const startedAt = Date.now();
+  const content = testCase.content;
+  if (content.kind !== 'api-static') {
+    return buildTestRunResult(
+      startedAt,
+      [testLog('error', '当前用例不是接口静态检查用例')],
+      [],
+      [],
+      undefined,
+      'invalid-case',
+    );
+  }
+  const checks = getApiStaticChecks(content);
+  const validation = validateGatewayApiStaticDocument(document, { checks });
+  const assertionResults: LocodeTestAssertionResult[] = [];
+  for (const category of checks) {
+    const issues = validation.issues.filter((issue) => issue.category === category);
+    if (issues.length === 0) {
+      assertionResults.push({
+        name: API_STATIC_CATEGORY_LABEL[category],
+        target: category,
+        operator: 'equals',
+        expected: '无错误',
+        actual: '通过',
+        passed: true,
+      });
+      continue;
+    }
+    for (const issue of issues) {
+      assertionResults.push({
+        name: `${API_STATIC_CATEGORY_LABEL[category]} / ${issue.ruleId}`,
+        target: issue.target ?? issue.edgeId ?? issue.nodeId ?? category,
+        operator: 'equals',
+        expected: issue.expected ?? '无错误',
+        actual: issue.actual ?? issue.message,
+        passed: issue.severity !== 'error',
+        message: issue.message,
+      });
+    }
+  }
+  return buildTestRunResult(
+    startedAt,
+    [
+      testLog('info', `开始执行接口静态检查：${testCase.name}`),
+      testLog('info', '接口静态检查完成'),
+    ],
+    [],
+    assertionResults,
+    validation,
+  );
+}
+
+async function runSavedApiRuntimeTestCase(
+  testCase: LocodeApiTestCaseDraft,
+  content: ApiRuntimeContent,
+  runGateway: (input: LocodeGatewayRunInput) => Promise<LocodeGatewayRunResult>,
+): Promise<LocodeTestRunResult> {
+  const startedAt = Date.now();
+  const logs: LocodeTestRunLogEntry[] = [testLog('info', `开始执行接口用例：${testCase.name}`)];
+  const requestLogs: LocodeTestRequestLogEntry[] = [];
+  const assertionResults: LocodeTestAssertionResult[] = [];
+  if (Array.isArray(content.steps) && content.steps.length > 0) {
+    return await runSavedApiLifecycleTestCase({
+      testCase,
+      content,
+      runGateway,
+      startedAt,
+      logs,
+      requestLogs,
+      assertionResults,
+    });
+  }
+
+  assertionResults.push(...validateTestRequestSchema(content));
+  if (assertionResults.some((item) => !item.passed)) {
+    return buildTestRunResult(startedAt, logs, requestLogs, assertionResults);
+  }
+
+  if (content.executionMode === 'sandbox') {
+    const sandbox = runSavedApiSandbox(content);
+    requestLogs.push(sandbox.requestLog);
+    assertionResults.push(
+      ...evaluateTestAssertions(content.assertions, sandbox.status, sandbox.data),
+    );
+    return buildTestRunResult(
+      startedAt,
+      [...logs, testLog('info', 'sandbox 执行完成')],
+      requestLogs,
+      assertionResults,
+      sandbox.data,
+    );
+  }
+
+  const remoteStartedAt = Date.now();
+  logs.push(testLog('info', '执行模式：真实 Debug'));
+  const remoteResult = await runGateway({
+    fileId: testCase.targetFileId,
+    method: content.method,
+    ...(isRecord(content.query) || isRecord(content.params)
+      ? { query: { ...(content.params ?? {}), ...(content.query ?? {}) } }
+      : {}),
+    ...(content.body !== undefined ? { body: content.body } : {}),
+  });
+  requestLogs.push({
+    method: content.method,
+    path: content.path,
+    status: remoteResult.status,
+    request: content,
+    response: remoteResult.data,
+    duration: remoteResult.duration ?? Date.now() - remoteStartedAt,
+  });
+  assertionResults.push(
+    ...evaluateTestAssertions(content.assertions, remoteResult.status, remoteResult.data),
+  );
+  return buildTestRunResult(
+    startedAt,
+    logs,
+    requestLogs,
+    assertionResults,
+    remoteResult.data,
+    remoteResult.error ? String(remoteResult.error) : undefined,
+  );
+}
+
+async function runSavedApiLifecycleTestCase(options: {
+  testCase: LocodeApiTestCaseDraft;
+  content: ApiRuntimeContent;
+  runGateway: (input: LocodeGatewayRunInput) => Promise<LocodeGatewayRunResult>;
+  startedAt: number;
+  logs: LocodeTestRunLogEntry[];
+  requestLogs: LocodeTestRequestLogEntry[];
+  assertionResults: LocodeTestAssertionResult[];
+}): Promise<LocodeTestRunResult> {
+  const context: Record<string, unknown> = {};
+  let failed = false;
+  for (const step of options.content.steps ?? []) {
+    const passed = await runSavedApiStep(step, {
+      defaultFileId: options.testCase.targetFileId,
+      runGateway: options.runGateway,
+      context,
+      logs: options.logs,
+      requestLogs: options.requestLogs,
+      assertionResults: options.assertionResults,
+    });
+    if (!passed) {
+      failed = true;
+      break;
+    }
+  }
+  let cleanupFailed = false;
+  for (const step of options.content.cleanupSteps ?? []) {
+    const passed = await runSavedApiStep(step, {
+      defaultFileId: options.testCase.targetFileId,
+      runGateway: options.runGateway,
+      context,
+      logs: options.logs,
+      requestLogs: options.requestLogs,
+      assertionResults: options.assertionResults,
+      cleanup: true,
+    });
+    if (!passed) cleanupFailed = true;
+  }
+  return buildTestRunResult(
+    options.startedAt,
+    options.logs,
+    options.requestLogs,
+    options.assertionResults,
+    options.requestLogs.at(-1)?.response,
+    cleanupFailed ? 'cleanup failed' : failed ? 'lifecycle step failed' : undefined,
+  );
+}
+
+async function runSavedApiStep(
+  step: LocodeApiTestStep,
+  options: {
+    defaultFileId: string;
+    runGateway: (input: LocodeGatewayRunInput) => Promise<LocodeGatewayRunResult>;
+    context: Record<string, unknown>;
+    logs: LocodeTestRunLogEntry[];
+    requestLogs: LocodeTestRequestLogEntry[];
+    assertionResults: LocodeTestAssertionResult[];
+    cleanup?: boolean;
+  },
+): Promise<boolean> {
+  const { input, missing } = resolveApiStepTemplates(step, options.context);
+  const stepName = step.name ?? step.id ?? input.path ?? '步骤';
+  if (missing.length > 0) {
+    const message = `${stepName} 缺少运行变量：${missing.join(', ')}`;
+    options.logs.push(testLog(options.cleanup ? 'warning' : 'error', message));
+    if (!options.cleanup) {
+      options.assertionResults.push({
+        name: `${stepName} / 运行变量`,
+        passed: false,
+        actual: missing,
+        expected: '已捕获变量',
+        message,
+      });
+    }
+    return false;
+  }
+  const schemaResults = prefixAssertionResults(stepName, validateTestRequestSchema(input));
+  options.assertionResults.push(...schemaResults);
+  if (schemaResults.some((item) => !item.passed)) return false;
+
+  const fileId = step.fileId ?? options.defaultFileId;
+  const startedAt = Date.now();
+  options.logs.push(testLog('info', `${options.cleanup ? '清理' : '执行'}步骤：${stepName}`));
+  try {
+    const remoteResult = await options.runGateway({
+      fileId,
+      method: input.method,
+      ...(isRecord(input.query) || isRecord(input.params)
+        ? { query: { ...(input.params ?? {}), ...(input.query ?? {}) } }
+        : {}),
+      ...(input.body !== undefined ? { body: input.body } : {}),
+    });
+    options.requestLogs.push({
+      method: input.method,
+      path: input.path,
+      status: remoteResult.status,
+      request: input,
+      response: remoteResult.data,
+      duration: remoteResult.duration ?? Date.now() - startedAt,
+    });
+    const assertions = prefixAssertionResults(
+      stepName,
+      evaluateTestAssertions(input.assertions, remoteResult.status, remoteResult.data),
+    );
+    options.assertionResults.push(...assertions);
+    captureApiStepValues(step, remoteResult.status, remoteResult.data, options.context);
+    return !remoteResult.error && !assertions.some((item) => !item.passed);
+  } catch (error) {
+    const message = errorToMessage(error);
+    options.logs.push(testLog('error', `${stepName} 执行失败：${message}`));
+    options.assertionResults.push({
+      name: `${stepName} / 远程执行`,
+      passed: false,
+      actual: message,
+      expected: '执行成功',
+      message,
+    });
+    return false;
+  }
+}
+
+function runSavedPageTestCase(
+  testCase: LocodePageTestCaseDraft,
+  document: PageSchema,
+): LocodeTestRunResult {
+  if (testCase.content.kind === 'page-static') {
+    return runSavedPageStaticTestCase(testCase, document);
+  }
+  const startedAt = Date.now();
+  const message = '页面行为用例需要编辑器测试中心浏览器运行时，stdio MCP 无头模式不能执行。';
+  return buildTestRunResult(
+    startedAt,
+    [testLog('info', `开始执行页面行为用例：${testCase.name}`), testLog('error', message)],
+    [],
+    [
+      {
+        name: '页面行为执行器',
+        target: testCase.targetFileId,
+        operator: 'exists',
+        expected: 'editor Test Center runtime',
+        actual: 'stdio headless MCP',
+        passed: false,
+        message,
+      },
+    ],
+    undefined,
+    'page-runtime-unavailable',
+  );
+}
+
+function runSavedPageStaticTestCase(
+  testCase: LocodePageTestCaseDraft,
+  document: PageSchema,
+): LocodeTestRunResult {
+  const startedAt = Date.now();
+  const content = testCase.content;
+  if (content.kind !== 'page-static') {
+    return buildTestRunResult(
+      startedAt,
+      [testLog('error', '当前用例不是页面静态检查用例')],
+      [],
+      [],
+      undefined,
+      'invalid-case',
+    );
+  }
+  const checks = getPageStaticChecks(content);
+  const validation = validatePageStaticDocument(document, { checks });
+  const assertionResults: LocodeTestAssertionResult[] = [];
+  for (const category of checks) {
+    const issues = validation.issues.filter((issue) => issue.category === category);
+    if (issues.length === 0) {
+      assertionResults.push({
+        name: PAGE_STATIC_CATEGORY_LABEL[category],
+        target: category,
+        operator: 'equals',
+        expected: '无错误',
+        actual: '通过',
+        passed: true,
+      });
+      continue;
+    }
+    for (const issue of issues) {
+      assertionResults.push({
+        name: `${PAGE_STATIC_CATEGORY_LABEL[category]} / ${issue.ruleId}`,
+        target: issue.target ?? issue.nodeId ?? category,
+        operator: 'equals',
+        expected: issue.expected ?? '无错误',
+        actual: issue.actual ?? issue.message,
+        passed: issue.severity !== 'error',
+        message: issue.message,
+      });
+    }
+  }
+  return buildTestRunResult(
+    startedAt,
+    [
+      testLog('info', `开始执行页面静态检查：${testCase.name}`),
+      testLog('info', '页面静态检查完成'),
+    ],
+    [],
+    assertionResults,
+    validation,
+  );
+}
+
+function getApiStaticChecks(content: Extract<LocodeApiTestCaseContent, { kind: 'api-static' }>) {
+  const input = content.checks?.length ? content.checks : API_STATIC_CHECK_CATEGORIES;
+  return input.filter((item) => API_STATIC_CHECK_CATEGORIES.includes(item));
+}
+
+function getPageStaticChecks(content: Extract<LocodePageTestCaseContent, { kind: 'page-static' }>) {
+  const input = content.checks?.length ? content.checks : PAGE_STATIC_CHECK_CATEGORIES;
+  return input.filter((item) => PAGE_STATIC_CHECK_CATEGORIES.includes(item));
+}
+
+function buildTestRunResult(
+  startedAt: number,
+  logs: LocodeTestRunLogEntry[],
+  requestLogs: LocodeTestRequestLogEntry[],
+  assertionResults: LocodeTestAssertionResult[],
+  snapshot?: unknown,
+  error?: string,
+): LocodeTestRunResult {
+  const failed = assertionResults.some((item) => !item.passed) || Boolean(error);
+  return {
+    status: failed ? 'failed' : 'passed',
+    duration: Math.max(0, Date.now() - startedAt),
+    logs,
+    requestLogs,
+    assertionResults,
+    ...(snapshot !== undefined ? { snapshot } : {}),
+    ...(error ? { error } : {}),
+  };
+}
+
+function testLog(level: LocodeTestRunLogEntry['level'], message: string): LocodeTestRunLogEntry {
+  return { level, message, timestamp: new Date().toISOString() };
+}
+
+function validateTestRequestSchema(content: ApiRequestInput): LocodeTestAssertionResult[] {
+  const schema = content.requestSchema;
+  if (!schema) return [];
+  const results: LocodeTestAssertionResult[] = [];
+  for (const key of schema.required ?? []) {
+    const actual = getApiRequestField(content, key);
+    const passed = actual !== undefined && actual !== null && actual !== '';
+    results.push({
+      name: `必填参数 ${key}`,
+      passed,
+      actual,
+      expected: '非空',
+      ...(passed ? {} : { message: `缺少必填参数 ${key}` }),
+    });
+  }
+  for (const [key, type] of Object.entries(schema.fieldTypes ?? {})) {
+    const actual = getApiRequestField(content, key);
+    if (actual === undefined || actual === null || actual === '') continue;
+    const actualType = Array.isArray(actual) ? 'array' : typeof actual;
+    const passed = actualType === type;
+    results.push({
+      name: `参数类型 ${key}`,
+      passed,
+      actual: actualType,
+      expected: type,
+      ...(passed ? {} : { message: `参数 ${key} 应为 ${type}` }),
+    });
+  }
+  return results;
+}
+
+function getApiRequestField(content: ApiRequestInput, key: string): unknown {
+  if (content.query && key in content.query) return content.query[key];
+  if (content.params && key in content.params) return content.params[key];
+  if (isRecord(content.body) && key in content.body) return content.body[key];
+  return undefined;
+}
+
+function evaluateTestAssertions(
+  assertions: LocodeApiTestAssertion[] | undefined,
+  responseStatus: number,
+  responseData: unknown,
+): LocodeTestAssertionResult[] {
+  const assertionData = buildAssertionResponseData(responseStatus, responseData);
+  return (assertions ?? []).map((assertion) => {
+    const actualValue =
+      assertion.target === 'status'
+        ? responseStatus
+        : getJsonPathValue(assertionData, assertion.target);
+    const passed = matchesTestAssertion(actualValue, assertion);
+    return {
+      id: assertion.id,
+      name: assertion.name ?? assertion.target,
+      target: assertion.target,
+      operator: assertion.operator,
+      passed,
+      actual: assertion.operator === 'typeOf' ? getRuntimeValueType(actualValue) : actualValue,
+      expected: assertion.expected,
+      ...(passed ? {} : { message: getAssertionFailureMessage(assertion, actualValue) }),
+    };
+  });
+}
+
+function buildAssertionResponseData(responseStatus: number, responseData: unknown): unknown {
+  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'code')) {
+    return responseData;
+  }
+  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'data')) {
+    return responseData;
+  }
+  if (responseStatus >= 200 && responseStatus < 300) {
+    return { code: 0, data: responseData };
+  }
+  return responseData;
+}
+
+function getJsonPathValue(source: unknown, path: string): unknown {
+  const normalized = path.startsWith('$.')
+    ? path.slice(2)
+    : path.startsWith('$')
+      ? path.slice(1)
+      : path;
+  if (!normalized) return source;
+  const tokens = normalized
+    .replace(/\[(\d+)\]/g, '.$1')
+    .split('.')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  let current = source;
+  for (const token of tokens) {
+    if (Array.isArray(current)) {
+      const index = Number(token);
+      current = Number.isInteger(index) ? current[index] : undefined;
+    } else if (isRecord(current)) {
+      current = current[token];
+    } else {
+      return undefined;
+    }
+  }
+  return current;
+}
+
+function matchesTestAssertion(actual: unknown, assertion: LocodeApiTestAssertion): boolean {
+  const expected = assertion.expected;
+  switch (assertion.operator) {
+    case 'equals':
+      return JSON.stringify(actual) === JSON.stringify(expected);
+    case 'notEquals':
+      return JSON.stringify(actual) !== JSON.stringify(expected);
+    case 'contains':
+      return String(actual ?? '').includes(String(expected ?? ''));
+    case 'exists':
+      return actual !== undefined && actual !== null;
+    case 'notExists':
+      return actual === undefined || actual === null;
+    case 'gt':
+      return Number(actual) > Number(expected);
+    case 'gte':
+      return Number(actual) >= Number(expected);
+    case 'lt':
+      return Number(actual) < Number(expected);
+    case 'lte':
+      return Number(actual) <= Number(expected);
+    case 'matches':
+      return new RegExp(String(expected ?? '')).test(String(actual ?? ''));
+    case 'typeOf':
+      return (
+        typeof expected === 'string' &&
+        ['string', 'number', 'boolean', 'object', 'array', 'null'].includes(expected) &&
+        getRuntimeValueType(actual) === expected
+      );
+    default:
+      return false;
+  }
+}
+
+function getRuntimeValueType(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+function getAssertionFailureMessage(assertion: LocodeApiTestAssertion, actual: unknown): string {
+  if (assertion.operator === 'typeOf') {
+    return `${assertion.target} 类型断言失败，期望 ${String(
+      assertion.expected,
+    )}，实际 ${getRuntimeValueType(actual)}`;
+  }
+  if (assertion.operator === 'exists') return `${assertion.target} 字段不存在`;
+  if (assertion.operator === 'notExists') return `${assertion.target} 字段不应存在`;
+  return `${assertion.target} ${assertion.operator} 断言失败`;
+}
+
+function prefixAssertionResults(
+  prefix: string,
+  results: LocodeTestAssertionResult[],
+): LocodeTestAssertionResult[] {
+  return results.map((result) => ({
+    ...result,
+    name: `${prefix} / ${result.name}`,
+  }));
+}
+
+function resolveApiStepTemplates(
+  step: LocodeApiTestStep,
+  context: Record<string, unknown>,
+): { input: ApiRequestInput; missing: string[] } {
+  const missing = new Set<string>();
+  return {
+    input: {
+      ...step,
+      query: resolveTemplates(step.query, context, missing),
+      params: resolveTemplates(step.params, context, missing),
+      headers: resolveTemplates(step.headers, context, missing),
+      body: resolveTemplates(step.body, context, missing),
+      assertions: resolveTemplates(step.assertions, context, missing),
+    },
+    missing: Array.from(missing),
+  };
+}
+
+function resolveTemplates<T>(value: T, context: Record<string, unknown>, missing: Set<string>): T {
+  if (typeof value === 'string') {
+    const exact = value.match(/^\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}$/);
+    if (exact) {
+      const key = exact[1]!;
+      if (!Object.prototype.hasOwnProperty.call(context, key)) {
+        missing.add(key);
+        return undefined as T;
+      }
+      return context[key] as T;
+    }
+    return value.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, (_match, key: string) => {
+      if (!Object.prototype.hasOwnProperty.call(context, key)) {
+        missing.add(key);
+        return '';
+      }
+      return String(context[key] ?? '');
+    }) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveTemplates(item, context, missing)) as T;
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, resolveTemplates(child, context, missing)]),
+    ) as T;
+  }
+  return value;
+}
+
+function captureApiStepValues(
+  step: LocodeApiTestStep,
+  responseStatus: number,
+  responseData: unknown,
+  context: Record<string, unknown>,
+): void {
+  if (!step.capture) return;
+  const assertionData = buildAssertionResponseData(responseStatus, responseData);
+  for (const [key, path] of Object.entries(step.capture)) {
+    context[key] = getJsonPathValue(assertionData, path);
+  }
+}
+
+function runSavedApiSandbox(content: ApiRuntimeContent): {
+  status: number;
+  data: unknown;
+  requestLog: LocodeTestRequestLogEntry;
+} {
+  const method = normalizeHttpMethod(content.method) ?? 'GET';
+  const status = content.sandbox?.mockStatus ?? content.expected?.status ?? 200;
+  const records = (content.sandbox?.seedData ?? []).map((item) => ({ ...item }));
+  const data =
+    content.sandbox?.mockResponse !== undefined
+      ? content.sandbox.mockResponse
+      : method === 'GET'
+        ? { code: 0, data: buildSandboxListData(records, content.query) }
+        : { code: 0, data: content.body ?? null };
+  return {
+    status,
+    data,
+    requestLog: {
+      method,
+      path: content.path,
+      status,
+      request: content,
+      response: data,
+    },
+  };
+}
+
+function buildSandboxListData(
+  records: Record<string, unknown>[],
+  query: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const pageNo = toPositiveInt(query?.pageNo ?? query?.page ?? query?.current, 1);
+  const pageSize = toPositiveInt(query?.pageSize ?? query?.size, 10);
+  const start = (pageNo - 1) * pageSize;
+  return {
+    objList: records.slice(start, start + pageSize),
+    pageDesc: { totalRows: records.length, pageNo, pageSize },
+  };
+}
+
+function toPositiveInt(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return Math.floor(parsed);
+}
+
+function errorToMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function normalizeTestCaseSource(value: unknown): LocodeApiTestCaseDraft['source'] {

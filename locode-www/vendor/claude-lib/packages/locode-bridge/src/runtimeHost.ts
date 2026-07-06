@@ -291,11 +291,11 @@ export function createLocodeRuntimeToolRegistry(
         ...createToolPool(context),
         ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
-        ...createLocodeArtifactRuntimeTools(registryOptions.locodeArtifactService, {
-          refreshWorkspace: registryOptions.refreshWorkspace,
+        ...createLocodeTestRuntimeTools({
           runSavedTestCases: registryOptions.runSavedTestCases,
         }),
-        ...createLocodeTestRuntimeTools({
+        ...createLocodeArtifactRuntimeTools(registryOptions.locodeArtifactService, {
+          refreshWorkspace: registryOptions.refreshWorkspace,
           runSavedTestCases: registryOptions.runSavedTestCases,
         }),
       ]);

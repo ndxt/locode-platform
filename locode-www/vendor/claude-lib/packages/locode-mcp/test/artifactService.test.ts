@@ -27,12 +27,14 @@ import {
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
   LocodeArtifactService,
   LocodeBackendClient,
+  type LocodeSavedTestCasesRunResult,
   executeLocodeArtifactTool,
 } from '../src/index.js';
 
@@ -124,6 +126,7 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('mcp__locode_test__read_page_test_context'), true);
   assert.equal(toolNames.includes('mcp__locode_test__save_page_test_cases'), true);
   assert.equal(toolNames.includes('mcp__locode_test__validate_page_static'), true);
+  assert.equal(toolNames.includes('mcp__locode_test__run_saved_test_cases'), true);
   assert.equal(toolNames.includes('mcp__locode_file_tree__list'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__validate'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__stage'), true);
@@ -2866,6 +2869,302 @@ test('Locode API test tools keep meaningful negative cases, drop disabled AI cas
   ).locodeIde?.testCenterStats?.statsByTargetId?.api1 as { total?: number; enabled?: number };
   assert.equal(stats.total, 3);
   assert.equal(stats.enabled, 3);
+});
+
+test('Locode MCP run_saved_test_cases executes saved API cases and persists lastRun stats', async () => {
+  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
+  const apiWithTests = {
+    ...apiDoc,
+    id: 'api1',
+    name: '接口一',
+    tests: [
+      {
+        caseId: 'static-case',
+        applicationId: 'app1',
+        targetFileId: 'api1',
+        targetFileType: 'api',
+        name: '接口静态检查',
+        enabled: true,
+        source: 'ai',
+        tags: ['ai', 'static'],
+        content: { kind: 'api-static', validatorVersion: 1, checks: ['graph'] },
+      },
+      {
+        caseId: 'success-case',
+        applicationId: 'app1',
+        targetFileId: 'api1',
+        targetFileType: 'api',
+        name: '接口正常查询',
+        enabled: true,
+        source: 'ai',
+        tags: ['ai'],
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
+          query: { pageNo: 1, pageSize: 10 },
+          assertions: [
+            { target: 'status', operator: 'equals', expected: 200 },
+            { target: '$.code', operator: 'equals', expected: 0 },
+          ],
+        },
+      },
+      {
+        caseId: 'failed-case',
+        applicationId: 'app1',
+        targetFileId: 'api1',
+        targetFileType: 'api',
+        name: '接口错误断言',
+        enabled: true,
+        source: 'ai',
+        tags: ['ai'],
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
+          query: { pageNo: 1, pageSize: 10 },
+          assertions: [{ target: '$.data.missing', operator: 'exists' }],
+        },
+      },
+      {
+        caseId: 'disabled-case',
+        applicationId: 'app1',
+        targetFileId: 'api1',
+        targetFileType: 'api',
+        name: '禁用用例',
+        enabled: false,
+        source: 'manual',
+        tags: ['manual'],
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          path: '/test/list',
+        },
+      },
+    ],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({
+        code: 0,
+        data: { locodeIde: { fileTree: emptyFileTree(), testCenterStats: {} } },
+      });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api1',
+          optName: '接口一',
+          routeUrl: '/test/list',
+          taskType: 'G',
+          requestBodyType: 'obj',
+          schemaProps: { gatewayEditorDocument: apiWithTests },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/run/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: { code: 0, data: { objList: [], pageDesc: { totalRows: 0 } } },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const result = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+    { fileId: 'api1', waitForCompletion: true },
+  )) as LocodeSavedTestCasesRunResult;
+
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.totals, {
+    targetFileType: 'api',
+    total: 4,
+    enabled: 3,
+    passed: 2,
+    failed: 1,
+    skipped: 0,
+    notRun: 1,
+    lastStatus: 'failed',
+  });
+  assert.equal(result.targetResults.length, 1);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0]?.caseId, 'failed-case');
+  assert.equal(result.failures[0]?.assertionResults?.[0]?.target, '$.data.missing');
+  assert.deepEqual(result.failures[0]?.requestLogs?.[0]?.response, {
+    code: 0,
+    data: { objList: [], pageDesc: { totalRows: 0 } },
+  });
+
+  const apiWrite = requests.find(
+    (request) => request.method === 'PUT' && request.pathname.endsWith('/dde/info/draft'),
+  );
+  const writtenTests = (
+    apiWrite?.body as {
+      schemaProps?: { gatewayEditorDocument?: { tests?: Array<Record<string, unknown>> } };
+    }
+  ).schemaProps?.gatewayEditorDocument?.tests;
+  const failedCase = writtenTests?.find((testCase) => testCase.caseId === 'failed-case');
+  assert.equal((failedCase?.lastRun as { status?: string } | undefined)?.status, 'failed');
+  const successCase = writtenTests?.find((testCase) => testCase.caseId === 'success-case');
+  assert.equal((successCase?.lastRun as { status?: string } | undefined)?.status, 'passed');
+  const disabledCase = writtenTests?.find((testCase) => testCase.caseId === 'disabled-case');
+  assert.equal((disabledCase?.lastRun as { status?: string } | undefined)?.status, undefined);
+
+  const statsWrite = requests.find(
+    (request) =>
+      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  );
+  const stats = (
+    statsWrite?.body as {
+      locodeIde?: { testCenterStats?: { statsByTargetId?: Record<string, unknown> } };
+    }
+  ).locodeIde?.testCenterStats?.statsByTargetId?.api1 as { passed?: number; failed?: number };
+  assert.equal(stats.passed, 2);
+  assert.equal(stats.failed, 1);
+});
+
+test('Locode MCP run_saved_test_cases resolves lifecycle captures in cleanup requests', async () => {
+  const requests: Array<{ method: string; pathname: string; search: string; body?: unknown }> = [];
+  const apiWithTests = {
+    ...apiDoc,
+    id: 'save-api',
+    name: '保存接口',
+    meta: { taskType: 'P', routeUrl: '/test/save', requestBodyType: 'obj' },
+    nodes: [
+      {
+        id: 'node_start',
+        kind: 'start',
+        label: '开始',
+        config: { httpMethod: 'POST', path: '/test/save' },
+      },
+      ...apiDoc.nodes.slice(1),
+    ],
+    tests: [
+      {
+        caseId: 'lifecycle-case',
+        applicationId: 'app1',
+        targetFileId: 'save-api',
+        targetFileType: 'api',
+        name: '生命周期写入清理',
+        enabled: true,
+        source: 'ai',
+        tags: ['ai', 'mutation'],
+        content: {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'POST',
+          path: '/test/save',
+          steps: [
+            {
+              id: 'create',
+              name: '创建',
+              fileId: 'save-api',
+              method: 'POST',
+              path: '/test/save',
+              body: { name: 'AI_TEST_NAME' },
+              capture: { createdId: '$.data.id' },
+              assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+            },
+          ],
+          cleanupSteps: [
+            {
+              id: 'cleanup',
+              name: '清理',
+              fileId: 'delete-api',
+              method: 'DELETE',
+              path: '/test/delete',
+              query: { certNo: 'AI_TEST_{{createdId}}' },
+              assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
+
+    if (parsed.pathname.endsWith('/app/info/app1')) {
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: { locodeIde: { testCenterStats: {} } } });
+    }
+    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+      return jsonResponse({ code: 0, data: body });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/save-api')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'save-api',
+          optName: '保存接口',
+          routeUrl: '/test/save',
+          taskType: 'P',
+          requestBodyType: 'obj',
+          schemaProps: { gatewayEditorDocument: apiWithTests },
+        },
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/run/save-api')) {
+      return jsonResponse({ code: 0, data: { code: 0, data: { id: 101 } } });
+    }
+    if (parsed.pathname.endsWith('/dde/run/delete-api')) {
+      return jsonResponse({ code: 0, data: { code: 0, data: null } });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft')) {
+      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+    }
+    return jsonResponse({ code: 0, data: [] });
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl,
+  });
+
+  const result = (await executeLocodeArtifactTool(
+    service,
+    LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+    { fileId: 'save-api' },
+  )) as LocodeSavedTestCasesRunResult;
+
+  assert.equal(result.totals.passed, 1);
+  assert.equal(result.failures.length, 0);
+  const cleanupRequest = requests.find((request) =>
+    request.pathname.endsWith('/dde/run/delete-api'),
+  );
+  assert.equal(new URLSearchParams(cleanupRequest?.search).get('certNo'), 'AI_TEST_101');
 });
 
 test('Locode page test tools read context, validate static checks, and save page tests', async () => {

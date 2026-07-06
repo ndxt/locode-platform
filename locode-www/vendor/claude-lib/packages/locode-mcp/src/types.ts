@@ -919,6 +919,91 @@ export interface LocodePageTestCasesSaveResult {
   cases: LocodePageTestCaseDraft[];
 }
 
+export type LocodeSavedTestTargetFileType = 'page' | 'mobile' | 'api';
+export type LocodeSavedTestRunCaseStatus = 'passed' | 'failed' | 'skipped';
+
+export interface LocodeSavedTestCasesRunInput {
+  targetIds?: string[];
+  fileId?: string;
+  activate?: boolean;
+  waitForCompletion?: boolean;
+  timeoutMs?: number;
+}
+
+export interface LocodeTestCaseStats {
+  targetFileType?: LocodeSavedTestTargetFileType;
+  total: number;
+  enabled: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  notRun: number;
+  lastStatus?: LocodeSavedTestRunCaseStatus;
+}
+
+export interface LocodeTestRunLogEntry {
+  level: 'info' | 'warning' | 'error';
+  message: string;
+  timestamp: string;
+}
+
+export interface LocodeTestRequestLogEntry {
+  method?: string;
+  path?: string;
+  status?: number;
+  request?: unknown;
+  response?: unknown;
+  duration?: number;
+}
+
+export interface LocodeTestAssertionResult {
+  id?: string;
+  name: string;
+  target?: string;
+  operator?: LocodeApiTestAssertionOperator;
+  passed: boolean;
+  message?: string;
+  actual?: unknown;
+  expected?: unknown;
+}
+
+export interface LocodeTestRunResult {
+  status: LocodeSavedTestRunCaseStatus;
+  duration: number;
+  logs: LocodeTestRunLogEntry[];
+  requestLogs: LocodeTestRequestLogEntry[];
+  assertionResults: LocodeTestAssertionResult[];
+  snapshot?: unknown;
+  error?: string;
+}
+
+export interface LocodeSavedTestRunFailure {
+  targetFileId: string;
+  targetName?: string;
+  targetFileType?: LocodeSavedTestTargetFileType;
+  caseId?: string;
+  caseName?: string;
+  error?: string;
+  logs?: Array<Pick<LocodeTestRunLogEntry, 'level' | 'message'>>;
+  requestLogs?: LocodeTestRequestLogEntry[];
+  assertionResults?: LocodeTestAssertionResult[];
+}
+
+export interface LocodeSavedTestTargetRunResult {
+  targetFileId: string;
+  targetName?: string;
+  targetFileType?: LocodeSavedTestTargetFileType;
+  stats: LocodeTestCaseStats;
+}
+
+export interface LocodeSavedTestCasesRunResult {
+  status: 'completed' | 'failed' | 'timeout' | 'running';
+  runId: number;
+  totals: LocodeTestCaseStats;
+  failures: LocodeSavedTestRunFailure[];
+  targetResults: LocodeSavedTestTargetRunResult[];
+}
+
 export interface LocodeFlowListInstancesInput {
   [key: string]: unknown;
 }
