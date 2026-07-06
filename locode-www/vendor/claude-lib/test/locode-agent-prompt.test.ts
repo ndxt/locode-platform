@@ -9,6 +9,7 @@ describe('locode agent prompt context', () => {
       {
         vfs: {} as never,
         getProjectId: () => 'app-1',
+        getLocodeContext: () => ({ applicationId: 'app-1' }),
         getActiveFile: () => ({
           fileId: '__db_resource__svc__context',
           fileName: 'AI测试库',
@@ -22,7 +23,9 @@ describe('locode agent prompt context', () => {
     expect(prompt).toContain('activeFileId: __db_resource__svc__context');
     expect(prompt).toContain('activeFilePath: /__db_resource__svc__context.db.json');
     expect(prompt).toContain('activeFileDbContext: DB resource or hidden DB AI context');
-    expect(prompt).toContain(`dbMetadataSyncTool: use ${LOCODE_DB_SYNC_METADATA_TOOL_NAME}`);
+    expect(prompt).toContain(LOCODE_DB_SYNC_METADATA_TOOL_NAME);
+    expect(prompt).toContain('mcp__locode_test__run_saved_test_cases');
+    expect(prompt).toContain('最多 3 轮');
   });
 
   it('adds the default DB context when the active editor file is not DB', () => {
@@ -53,6 +56,6 @@ describe('locode agent prompt context', () => {
       'defaultDatabaseContextFilePath: /__db_resource__svc_default__context.db.json',
     );
     expect(prompt).toContain('defaultDatabaseContext: hidden DB AI context');
-    expect(prompt).toContain(`dbMetadataSyncTool: use ${LOCODE_DB_SYNC_METADATA_TOOL_NAME}`);
+    expect(prompt).toContain(LOCODE_DB_SYNC_METADATA_TOOL_NAME);
   });
 });

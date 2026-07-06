@@ -4,11 +4,13 @@ import type { FSTreeNode, FileType } from '@shenbi/editor-core';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
 import { LoaderCircle, Pause, Play, Square } from 'lucide-react';
+import { buildTestCenterOpenViewPayload } from './constants';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
 import { loadTestCaseStatsIndex } from './storage';
 import type { TestCenterStore } from './test-center-store';
 import { useTestCenterState } from './test-center-store';
-import type { TestCaseStats, TestTargetFile } from './types';
+import type { TestCaseStats } from './types';
+export { buildTestCenterOpenViewPayload } from './constants';
 
 interface TestCenterPanelProps {
   context: SidebarTabRenderContext;
@@ -16,7 +18,6 @@ interface TestCenterPanelProps {
 }
 
 const TEST_CENTER_FILE_TYPES: readonly FileType[] = ['page', 'mobile', 'api'];
-const TEST_CENTER_WORKBENCH_VIEW_ID = 'test-center';
 const EMPTY_CASE_STATS: TestCaseStats = {
   total: 0,
   enabled: 0,
@@ -110,26 +111,6 @@ function collectRunnableTargetIdsFromSelection(
 function areStringArraysEqual(left: string[], right: string[]) {
   if (left.length !== right.length) return false;
   return left.every((item, index) => item === right[index]);
-}
-
-export function buildTestCenterOpenViewPayload(
-  target: TestTargetFile | undefined,
-  targetId: string,
-) {
-  const params: Record<string, string> = { targetFileId: targetId };
-  if (target) {
-    params.targetFileType = target.fileType;
-    params.targetName = target.name;
-    if (target.path) params.targetPath = target.path;
-  }
-  return {
-    viewId: TEST_CENTER_WORKBENCH_VIEW_ID,
-    instanceId: targetId,
-    label: target ? `${target.name} · 用例` : '测试中心',
-    activate: true,
-    preview: true,
-    params,
-  };
 }
 
 export function TestCenterPanel({ context, store }: TestCenterPanelProps) {

@@ -2,13 +2,23 @@ import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-pl
 import { BugPlay } from 'lucide-react';
 import { TestCenterPanel } from './TestCenterPanel';
 import { TestCenterWorkbenchView } from './TestCenterWorkbenchView';
+import {
+  TEST_CENTER_ACTIVITY_ITEM_ID,
+  TEST_CENTER_PRIMARY_PANEL_ID,
+  TEST_CENTER_RUN_TARGETS_COMMAND_ID,
+  TEST_CENTER_WORKBENCH_VIEW_ID,
+} from './constants';
+import { createTestCenterRunTargetsCommand } from './run-targets-command';
 import { createTestCenterStore } from './test-center-store';
 import type { TestCenterOptions } from './types';
 import './styles/test-center.css';
 
-export const TEST_CENTER_ACTIVITY_ITEM_ID = 'debug';
-export const TEST_CENTER_PRIMARY_PANEL_ID = 'test-center.files';
-export const TEST_CENTER_WORKBENCH_VIEW_ID = 'test-center';
+export {
+  TEST_CENTER_ACTIVITY_ITEM_ID,
+  TEST_CENTER_PRIMARY_PANEL_ID,
+  TEST_CENTER_RUN_TARGETS_COMMAND_ID,
+  TEST_CENTER_WORKBENCH_VIEW_ID,
+};
 
 export function createTestCenterPlugin(options: TestCenterOptions = {}): EditorPluginManifest {
   const store = createTestCenterStore();
@@ -53,6 +63,7 @@ export function createTestCenterPlugin(options: TestCenterOptions = {}): EditorP
           ),
         },
       ],
+      commands: [createTestCenterRunTargetsCommand(store)],
     },
   });
 }
