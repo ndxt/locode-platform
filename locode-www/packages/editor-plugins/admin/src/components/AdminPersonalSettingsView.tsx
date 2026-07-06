@@ -1730,6 +1730,7 @@ export function AdminPersonalSettingsView({
           </div>
           {!profile.phoneNumber && !profile.emailId ? (
             <div className="personal-settings-page__account-danger-text">
+              <AlertTriangle size={16} />
               当前账号未绑定手机号或邮箱，无法发送注销验证码。
             </div>
           ) : null}

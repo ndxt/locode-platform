@@ -286,13 +286,18 @@
   justify-content: center;
 }
 
-.admin-current-tenant-page__alert {
+.admin-current-tenant-page__alert,
+.personal-settings-page__account-danger-text {
   margin-bottom: 14px;
   display: flex;
   align-items: center;
   gap: 8px;
   color: #dc2626;
   font-size: 13px;
+}
+
+.personal-settings-page__account-danger-text {
+  color: #FA8C16;
 }
 
 .admin-current-tenant-page__profile-main {
