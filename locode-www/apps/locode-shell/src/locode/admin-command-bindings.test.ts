@@ -9,6 +9,7 @@ import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 describe('createLocodeAdminCommandBindings', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it('lists runtime agent model options for commandEnum setters', async () => {
@@ -410,6 +411,50 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
+  it('opens the application runtime entry under the configured cloud applications base', async () => {
+    vi.stubEnv('VITE_APPLICATIONS_PUBLIC_BASE', '/locode/v2/applications/');
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const preview = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.preview]!;
+
+    const result = await preview({
+      applicationId: 'app-1',
+    });
+
+    expect(result).toEqual({
+      url: '/locode/v2/applications/#/app/app-1',
+    });
+  });
+
+  it('encodes the application id route segment for the configured cloud applications base', async () => {
+    vi.stubEnv('VITE_APPLICATIONS_PUBLIC_BASE', '/locode/v2/applications/');
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const preview = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.preview]!;
+
+    const result = await preview({
+      applicationId: 'app/with space',
+    });
+
+    expect(result).toEqual({
+      url: '/locode/v2/applications/#/app/app%2Fwith%20space',
+    });
+  });
+
   it('opens the local IDE entry on the current localhost origin', async () => {
     vi.stubGlobal('window', {
       location: {
@@ -494,6 +539,36 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(result).toEqual({
       url: 'https://cloud.centit.com/locode2/?id=P0dqwjri',
+    });
+  });
+
+  it('opens the configured cloud IDE entry with the application id', async () => {
+    vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', '/locode/shenbi/');
+    vi.stubGlobal('window', {
+      location: {
+        href: 'https://cloud.centit.com/locode/admin',
+        origin: 'https://cloud.centit.com',
+        hostname: 'cloud.centit.com',
+      },
+    });
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    const openIde = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]!;
+
+    const result = await openIde({
+      applicationId: 'P0dqwjri',
+      topUnit: 'tenant-a',
+    });
+
+    expect(result).toEqual({
+      url: 'https://cloud.centit.com/locode/shenbi/?id=P0dqwjri',
     });
   });
 

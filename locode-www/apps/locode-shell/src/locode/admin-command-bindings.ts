@@ -306,11 +306,19 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     VITE_LOCODE_IDE_ORIGIN?: string;
     VITE_LOCODE_AGENT_PREFIX?: string;
+    VITE_PREVIEW_PUBLIC_BASE?: string;
+    VITE_APPLICATIONS_PUBLIC_BASE?: string;
   };
 };
 
+type LocodePublicEnvKey =
+  | 'VITE_LOCODE_IDE_ORIGIN'
+  | 'VITE_LOCODE_AGENT_PREFIX'
+  | 'VITE_PREVIEW_PUBLIC_BASE'
+  | 'VITE_APPLICATIONS_PUBLIC_BASE';
+
 const DEFAULT_PRODUCTION_LOCODE2_IDE_PATH = '/locode2/';
-const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications';
+const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications/';
 const DEFAULT_LOCODE_API_PREFIX = '/locode2/api';
 const LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeModelOptions';
 const LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID = 'locode.agent.listKnowledgeBaseOptions';
@@ -318,12 +326,32 @@ const LOCODE_AGENT_RUNTIME_TOOL_SET_OPTIONS_COMMAND_ID = 'locode.agent.listRunti
 const DEFAULT_AGENT_API_PREFIX = '/api/agent';
 const DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX = '/locode2/agents';
 
+function normalizePublicBase(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized =
+    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
+  return normalized.endsWith('/') ? normalized : `${normalized}/`;
+}
+
+function readPublicEnv(key: LocodePublicEnvKey): string | undefined {
+  return (
+    (import.meta as ImportMetaWithOptionalEnv).env?.[key] ??
+    (typeof process !== 'undefined' ? process.env?.[key] : undefined)
+  );
+}
+
 function resolveLocodeIdeUrl(): URL {
-  const configuredUrl = (
-    import.meta as ImportMetaWithOptionalEnv
-  ).env?.VITE_LOCODE_IDE_ORIGIN?.trim();
+  const configuredUrl = readPublicEnv('VITE_LOCODE_IDE_ORIGIN')?.trim();
   if (configuredUrl) {
     return new URL(configuredUrl.endsWith('/') ? configuredUrl : `${configuredUrl}/`);
+  }
+
+  const configuredPublicBase = readPublicEnv('VITE_PREVIEW_PUBLIC_BASE')?.trim();
+  if (configuredPublicBase) {
+    const url = new URL(normalizePublicBase(configuredPublicBase, '/'), window.location.origin);
+    url.search = '';
+    url.hash = '';
+    return url;
   }
 
   const currentUrl = new URL(window.location.href);
@@ -368,9 +396,7 @@ function resolveAgentRuntimeToolSetOptionsUrl(applicationId: string | undefined)
 
 function resolveAgentApiUrl(path: string, query?: Record<string, string>): string {
   const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
-  const configuredPrefix = normalizeAgentPrefix(
-    (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_AGENT_PREFIX,
-  );
+  const configuredPrefix = normalizeAgentPrefix(readPublicEnv('VITE_LOCODE_AGENT_PREFIX'));
   const prefix =
     configuredPrefix ??
     (typeof window !== 'undefined' && isLocode2IdePath(window.location.pathname)
@@ -471,6 +497,14 @@ function buildOpenIdeUrl(applicationId: string): string {
   const url = resolveLocodeIdeUrl();
   url.searchParams.set('id', normalizedApplicationId);
   return url.toString();
+}
+
+function buildApplicationPreviewUrl(applicationId: string): string {
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) return '';
+  const configuredBase = readPublicEnv('VITE_APPLICATIONS_PUBLIC_BASE');
+  const base = normalizePublicBase(configuredBase, DEFAULT_APPLICATIONS_RUNTIME_PATH);
+  return `${base}#/app/${encodeURIComponent(normalizedApplicationId)}`;
 }
 
 export function createLocodeAdminCommandBindings({
@@ -1943,9 +1977,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
       return {
-        url: applicationId
-          ? `${DEFAULT_APPLICATIONS_RUNTIME_PATH}/#/app/${encodeURIComponent(applicationId)}`
-          : '',
+        url: buildApplicationPreviewUrl(applicationId),
       };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openIde]: (payload: unknown) => {
