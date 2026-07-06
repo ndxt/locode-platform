@@ -10,6 +10,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 type ApiLogStatus = 'all' | 'success' | 'error' | 'timeout';
 type ApiLogStepStatus = 'success' | 'error';
@@ -866,7 +867,7 @@ function PanelToolButton({
   label,
   onClick,
 }: {
-  icon: React.ElementType;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
 }) {

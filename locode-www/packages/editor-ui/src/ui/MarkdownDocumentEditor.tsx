@@ -148,8 +148,8 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode[] {
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
     if (heading) {
       const level = Math.min(heading[1]?.length ?? 1, 6);
-      const Tag = `h${level}` as React.ElementType;
-      blocks.push(<Tag key={key}>{renderInline(heading[2] ?? '', `${key}-h`)}</Tag>);
+      const tagName = `h${level}` as keyof React.JSX.IntrinsicElements;
+      blocks.push(React.createElement(tagName, { key }, renderInline(heading[2] ?? '', `${key}-h`)));
       index += 1;
       continue;
     }

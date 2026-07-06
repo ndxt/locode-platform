@@ -14,11 +14,46 @@ import {
   createLocodeMenuMcpTools,
 } from '../packages/locode-bridge/src/locodeMenuMcpTools.js';
 import { resolveLocodeDatabaseMcpActiveFile } from '../packages/locode-bridge/src/locodeDatabaseAutoHydrate.js';
-import { createLocodeRuntimeToolRegistry } from '../packages/locode-bridge/src/runtimeHost.js';
 import { autoPermission, createTempWorkspace, createTestContainer, runTool } from './helpers.js';
 
 describe('locode database MCP metadata sync tool', () => {
-  it('registers the MCP-style metadata sync tool with the locode runtime tool registry', () => {
+  it('keeps Locode runtime tool names unique when bridge and artifact tools are both enabled', async () => {
+    const { dedupeRuntimeToolsByName } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
+    const bridgeTool = {
+      name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+      description: 'Bridge draft column save tool through the editor host.',
+      inputSchema: { type: 'object' },
+    };
+    const artifactDuplicateTool = {
+      name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+      description: 'Artifact service duplicate draft column save tool.',
+      inputSchema: { type: 'object' },
+    };
+    const artifactOnlyTool = {
+      name: 'mcp__locode_artifact__mock_only',
+      description: 'Artifact-only mock tool.',
+      inputSchema: { type: 'object' },
+    };
+
+    expect(typeof dedupeRuntimeToolsByName).toBe('function');
+    const tools = dedupeRuntimeToolsByName([
+      bridgeTool,
+      artifactDuplicateTool,
+      artifactOnlyTool,
+    ] as never);
+    const names = tools.map((tool) => tool.name);
+
+    expect(names).toEqual([
+      LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+      'mcp__locode_artifact__mock_only',
+    ]);
+    expect(tools[0]).toBe(bridgeTool);
+  });
+
+  it('registers the MCP-style metadata sync tool with the locode runtime tool registry', async () => {
+    const { createLocodeRuntimeToolRegistry } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
     const tools = createLocodeRuntimeToolRegistry({
       executeCommand: vi.fn(),
     }).createTools({
@@ -33,7 +68,9 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
   });
 
-  it('registers Locode menu MCP tools with the runtime tool registry', () => {
+  it('registers Locode menu MCP tools with the runtime tool registry', async () => {
+    const { createLocodeRuntimeToolRegistry } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
     const tools = createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: { executeCommand: vi.fn() },
       locodeMenuMcpTools: { executeCommand: vi.fn() },
@@ -43,6 +80,79 @@ describe('locode database MCP metadata sync tool', () => {
 
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME);
+  });
+
+  it('registers the saved test-case runner tool when the editor runner bridge is available', async () => {
+    const { createLocodeRuntimeToolRegistry } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
+    const tools = createLocodeRuntimeToolRegistry({
+      runSavedTestCases: vi.fn(),
+    }).createTools({
+      planMode: { enabled: false },
+    } as never);
+
+    expect(tools.map((tool) => tool.name)).toContain('mcp__locode_test__run_saved_test_cases');
+  });
+
+  it('runs saved test cases after saving API test cases and returns the run summary', async () => {
+    const { createLocodeArtifactRuntimeTools } =
+      await import('../packages/locode-mcp/src/runtimeTools.js');
+    const service = {
+      saveApiTestCases: vi.fn(async () => ({
+        fileId: 'api-1',
+        savedCount: 1,
+        replacedCount: 0,
+        total: 1,
+        stats: { total: 1, enabled: 1, passed: 0, failed: 0, skipped: 0, notRun: 1 },
+        cases: [],
+      })),
+    };
+    const refreshWorkspace = vi.fn(async () => undefined);
+    const runSavedTestCases = vi.fn(async () => ({
+      status: 'completed',
+      totals: { total: 1, enabled: 1, passed: 1, failed: 0, skipped: 0, notRun: 0 },
+      failures: [],
+      targetResults: [],
+    }));
+    const tools = createLocodeArtifactRuntimeTools(
+      service as never,
+      {
+        refreshWorkspace,
+        runSavedTestCases,
+      } as never,
+    );
+    const tool = tools.find((item) => item.name === 'mcp__locode_test__save_api_test_cases');
+    if (!tool) throw new Error('save api test cases tool not found');
+    const workspace = await createTempWorkspace();
+    try {
+      const { result } = await runTool(
+        tool,
+        {
+          fileId: 'api-1',
+          cases: [{ name: '接口静态检查', content: { kind: 'api-static', checks: ['graph'] } }],
+        },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+
+      expect(refreshWorkspace).toHaveBeenCalledTimes(1);
+      expect(runSavedTestCases).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targetIds: ['api-1'],
+          activate: true,
+          waitForCompletion: true,
+        }),
+      );
+      expect(refreshWorkspace.mock.invocationCallOrder[0]).toBeLessThan(
+        runSavedTestCases.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(result.isError).toBeUndefined();
+      expect(result.data).toMatchObject({
+        fileId: 'api-1',
+        testRun: { status: 'completed' },
+      });
+    } finally {
+      await workspace.cleanup();
+    }
   });
 
   it('calls the menu sync context host command', async () => {

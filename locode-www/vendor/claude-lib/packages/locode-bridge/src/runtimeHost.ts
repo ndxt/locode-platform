@@ -7,6 +7,7 @@ import {
   type ContextRuntimeOptions,
   type PermissionAdapter,
   type RuntimeAttachment,
+  type RuntimeTool,
   type ThinkingRuntimeOptions,
   type ToolRegistry,
   type ToolPermissionRequest,
@@ -56,6 +57,10 @@ import {
   createLocodeMenuMcpTools,
   type LocodeMenuMcpToolBridge,
 } from './locodeMenuMcpTools.js';
+import {
+  createLocodeTestRuntimeTools,
+  type LocodeSavedTestCaseRunInput,
+} from './locodeTestRuntimeTools.js';
 
 export type LocodeChatMode = 'assistant' | 'design';
 
@@ -121,6 +126,9 @@ export interface LocodeRuntimeHostOptions {
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  runSavedTestCases?:
+    | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
+    | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
 }
 
@@ -170,6 +178,7 @@ export async function createLocodeRuntimeHost(
       locodeMenuMcpTools: options.locodeMenuMcpTools,
       locodeArtifactService: options.locodeArtifactService,
       refreshWorkspace: options.refreshWorkspace,
+      runSavedTestCases: options.runSavedTestCases,
       chatMode,
     }),
     adapters: {
@@ -264,6 +273,9 @@ type LocodeRuntimeToolRegistryOptions = {
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  runSavedTestCases?:
+    | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
+    | undefined;
   chatMode?: LocodeChatMode | undefined;
 };
 
@@ -275,20 +287,35 @@ export function createLocodeRuntimeToolRegistry(
     : { locodeDatabaseMcpTools: options };
   return {
     createTools(context) {
-      const tools = [
+      const tools = dedupeRuntimeToolsByName([
         ...createToolPool(context),
         ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
         ...createLocodeArtifactRuntimeTools(registryOptions.locodeArtifactService, {
           refreshWorkspace: registryOptions.refreshWorkspace,
+          runSavedTestCases: registryOptions.runSavedTestCases,
         }),
-      ];
+        ...createLocodeTestRuntimeTools({
+          runSavedTestCases: registryOptions.runSavedTestCases,
+        }),
+      ]);
       if (registryOptions.chatMode !== 'design') {
         return tools;
       }
       return tools.filter((tool) => DESIGN_MODE_ALLOWED_TOOL_NAMES.has(tool.name));
     },
   };
+}
+
+export function dedupeRuntimeToolsByName(tools: RuntimeTool[]): RuntimeTool[] {
+  const seen = new Set<string>();
+  return tools.filter((tool) => {
+    if (seen.has(tool.name)) {
+      return false;
+    }
+    seen.add(tool.name);
+    return true;
+  });
 }
 
 function isRuntimeToolRegistryOptions(
@@ -302,6 +329,7 @@ function isRuntimeToolRegistryOptions(
     'locodeMenuMcpTools' in value ||
     'locodeArtifactService' in value ||
     'refreshWorkspace' in value ||
+    'runSavedTestCases' in value ||
     'chatMode' in value
   );
 }

@@ -26,6 +26,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 type ResourceViewMode = 'grid' | 'list';
 type ResourceKind =
@@ -70,14 +71,14 @@ type ResourceItem = {
 type ResourceCategory = {
   id: string;
   label: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   match: (item: ResourceItem) => boolean;
 };
 
 type ResourceAction = {
   id: string;
   label: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   tone?: 'default' | 'danger';
   disabled?: boolean;
   title?: string;
@@ -1709,7 +1710,7 @@ function ResourceIcon({ item, compact = false }: { item: ResourceItem; compact?:
 }
 
 function getFileIconStyle(kind: ResourceKind): {
-  icon: React.ElementType;
+  icon: LucideIcon;
   color: string;
   badge: string;
 } {
@@ -1993,7 +1994,7 @@ function getUniqueResourceName(baseName: string, location: string, resources: Re
   return nextName;
 }
 
-function IconTextButton({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
+function IconTextButton({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return (
     <button className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5">
       <Icon size={14} />
@@ -2009,7 +2010,7 @@ function ViewToggleButton({
   onClick,
 }: {
   active: boolean;
-  icon: React.ElementType;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
 }) {

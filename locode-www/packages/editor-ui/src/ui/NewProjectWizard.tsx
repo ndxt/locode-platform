@@ -18,6 +18,7 @@ import {
   Activity,
   Box,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { resolvePublicAssetUrl } from './publicAssetUrl';
 
 // ---------------------------------------------------------------------------
@@ -28,7 +29,7 @@ export interface ProjectTemplate {
   id: string;
   name: string;
   description: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   /** Optional color accent for the icon */
   color?: string;
 }
@@ -36,7 +37,7 @@ export interface ProjectTemplate {
 export interface ProjectCategory {
   id: string;
   name: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   templates: ProjectTemplate[];
 }
 

@@ -93,6 +93,10 @@ import {
   LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME,
 } from './locodeMenuMcpTools.js';
 import {
+  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+  type LocodeSavedTestCaseRunInput,
+} from './locodeTestRuntimeTools.js';
+import {
   autoHydrateLocodeDatabaseContext,
   isLocodeDatabaseActiveFile,
   resolveLocodeDatabaseMcpActiveFile,
@@ -143,6 +147,12 @@ const LOCODE_ARTIFACT_TOOL_PROMPT_HINT =
   `use ${LOCODE_GATEWAY_RUN_TOOL_NAME} for confirmed Gateway runtime validation, and ` +
   `${LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME}/${LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME}/` +
   `${LOCODE_FLOW_LIST_LOGS_TOOL_NAME} for workflow diagnosis`;
+const LOCODE_TEST_RUN_PROMPT_HINT =
+  `testRunWorkflow: after saving Locode API/page test cases, inspect the returned testRun; ` +
+  `if failures remain, read the related page/API and failure details, fix the draft, then call ` +
+  `${LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME} to rerun saved cases. Continue repair/rerun for ` +
+  `最多 3 轮, then report any remaining failures explicitly instead of stopping silently`;
+const TEST_CENTER_RUN_TARGETS_COMMAND_ID = 'testCenter.runTargets';
 const DEFAULT_CHAT_MODE: LocodeChatMode = 'assistant';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
@@ -351,6 +361,32 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       onDidChange: handleWorkspaceDidChange,
     });
   }, [handleWorkspaceDidChange, options.vfs, projectId]);
+
+  const runSavedTestCasesThroughTestCenter = useCallback(
+    async (input: LocodeSavedTestCaseRunInput) => {
+      const targetIds = Array.from(
+        new Set(
+          input.targetIds
+            .map((targetId) => targetId.trim())
+            .filter((targetId) => targetId.length > 0),
+        ),
+      );
+      if (targetIds.length === 0) {
+        throw new Error('No test target ids provided.');
+      }
+      const execute = pluginContextRef.current.commands?.execute;
+      if (!execute) {
+        throw new Error('Locode command service is unavailable.');
+      }
+      return execute(TEST_CENTER_RUN_TARGETS_COMMAND_ID, {
+        targetIds,
+        activate: input.activate !== false,
+        waitForCompletion: input.waitForCompletion !== false,
+        timeoutMs: input.timeoutMs ?? 120_000,
+      });
+    },
+    [],
+  );
 
   const activeFilePath = useMemo(() => {
     const activeFile = options.getActiveFile?.();
@@ -635,6 +671,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         optionsRef.current.refreshWorkspace?.();
         await refreshWorkspaceFiles();
       },
+      runSavedTestCases: runSavedTestCasesThroughTestCenter,
       allowAllPermissions: (request) =>
         shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
     })
@@ -675,6 +712,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     modelOptions,
     modelOptionsLoaded,
     projectId,
+    runSavedTestCasesThroughTestCenter,
     runtimePreferencesReady,
     sessionTarget,
     workspace,
@@ -1893,6 +1931,7 @@ export function buildLocodePrompt(
         : MENU_SYNC_TOOL_PROMPT_HINT
       : undefined,
     locode?.applicationId ? LOCODE_ARTIFACT_TOOL_PROMPT_HINT : undefined,
+    locode?.applicationId && pluginContext.commands?.execute ? LOCODE_TEST_RUN_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
       ? designMode

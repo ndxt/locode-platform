@@ -1336,6 +1336,72 @@ describe('applications App', () => {
     expect(applicationCallOrder!).toBeLessThan(pageCallOrder!);
   });
 
+  it('uses the first menu page as the runtime entry when application has no configured pageCode', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-empty');
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-empty',
+      appName: '空应用',
+      appSetUp: {},
+      raw: {},
+    });
+    mocks.locodeRequest.mockResolvedValue([
+      {
+        applicationId: 'app-empty',
+        moduleId: 'module-parent',
+        moduleName: '父级菜单',
+        moduleType: 'O',
+        preModuleId: 'app-empty',
+        orderInd: 1,
+      },
+      {
+        applicationId: 'app-empty',
+        moduleId: 'module-sibling',
+        moduleName: '平级页面',
+        moduleType: 'O',
+        preModuleId: 'app-empty',
+        pageCode: 'sibling-page',
+        orderInd: 2,
+      },
+      {
+        applicationId: 'app-empty',
+        moduleId: 'module-child',
+        moduleName: '首个子页面',
+        moduleType: 'O',
+        preModuleId: 'module-parent',
+        pageCode: 'first-child-page',
+        orderInd: 3,
+      },
+    ]);
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'first-child-page',
+      pageName: '首个菜单页面',
+      applicationId: 'app-empty',
+      schema: {
+        id: 'first-child-page',
+        name: '首个菜单页面',
+        body: [],
+      },
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('首个菜单页面');
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/app/module/list/app-empty', {
+      query: { onlyMenu: true },
+    });
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('first-child-page');
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('sibling-page');
+    await waitFor(() => {
+      expect(
+        replaceState.mock.calls.some((call) =>
+          String(call[2]).includes('/app/app-empty/page/first-child-page'),
+        ),
+      ).toBe(true);
+    });
+  });
+
   it('keeps auth disabled until public application detail preload finishes', async () => {
     window.history.replaceState(null, '', '/applications/?pageId=url-page&applicationId=app-1');
     let resolveApplication: (value: unknown) => void = () => undefined;
@@ -1404,6 +1470,15 @@ describe('applications App', () => {
       appSetUp: {},
       raw: {},
     });
+    mocks.locodeRequest.mockResolvedValue([
+      {
+        applicationId: 'app-empty',
+        moduleId: 'module-parent',
+        moduleName: '父级菜单',
+        moduleType: 'O',
+        preModuleId: 'app-empty',
+      },
+    ]);
 
     renderApp();
 

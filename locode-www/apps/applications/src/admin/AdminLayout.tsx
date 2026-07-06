@@ -42,6 +42,14 @@ import {
   normalizeApplicationLayoutSettings,
   type ApplicationLayoutSettings,
 } from './application-layout-settings';
+import {
+  findApplicationMenuOpenKeysByPageId,
+  getApplicationMenuModuleKey,
+  getApplicationRootMenuModules,
+  groupApplicationMenuModulesByParent,
+  loadApplicationMenuModules,
+  type ApplicationMenuModule,
+} from './application-menu';
 import { buildRuntimePagePath } from '../runtime/runtime-router';
 import './admin.css';
 
@@ -182,17 +190,6 @@ interface AppInfo {
   appName: string;
 }
 
-interface ModuleInfo {
-  moduleId: string;
-  moduleName: string;
-  moduleType: string | undefined;
-  preModuleId: string | undefined;
-  pageCode: string | undefined;
-  moduleUrl: string | undefined;
-  iconUri: string | undefined;
-  orderInd: number | undefined;
-}
-
 const client = new LocodeApiClient();
 type AntdIconComponent = ComponentType<{ className?: string; style?: CSSProperties }>;
 const iconRegistry = AntdIcons as unknown as Record<string, AntdIconComponent | undefined>;
@@ -299,42 +296,6 @@ async function loadApplications(): Promise<AppInfo[]> {
     .filter((item) => item.applicationId);
 }
 
-async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
-  const data = await client.request<unknown>(`/app/module/list/${applicationId}`, {
-    query: { onlyMenu: true },
-  });
-  const list = Array.isArray(data) ? data : [];
-  return list
-    .filter(isRecord)
-    .map((item) => {
-      const orderInd = item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
-      return {
-        moduleId: String(item.moduleId ?? item.id ?? ''),
-        moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
-        moduleType:
-          typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
-        preModuleId:
-          typeof item.preModuleId === 'string' && item.preModuleId ? item.preModuleId : undefined,
-        pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
-        moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
-        iconUri: typeof item.iconUri === 'string' && item.iconUri ? item.iconUri : undefined,
-        orderInd: Number.isFinite(orderInd) ? orderInd : undefined,
-      };
-    })
-    .filter((item) => item.moduleId && item.moduleType === 'O')
-    .sort(compareModuleOrder);
-}
-
-function compareModuleOrder(left: ModuleInfo, right: ModuleInfo): number {
-  if (left.orderInd !== undefined && right.orderInd !== undefined) {
-    return left.orderInd - right.orderInd;
-  }
-  if (left.orderInd !== undefined || right.orderInd !== undefined) {
-    return left.orderInd !== undefined ? -1 : 1;
-  }
-  return 0;
-}
-
 function renderMenuIcon(iconUri: string | undefined): ReactNode {
   if (!iconUri) {
     return undefined;
@@ -344,20 +305,14 @@ function renderMenuIcon(iconUri: string | undefined): ReactNode {
 }
 
 function buildModuleMenuItems(
-  modules: ModuleInfo[],
+  modules: ApplicationMenuModule[],
   applicationId?: string | undefined,
 ): ItemType<MenuItemType>[] {
-  const childrenByParent = new Map<string, ModuleInfo[]>();
-  for (const moduleInfo of modules) {
-    const parentId = moduleInfo.preModuleId || applicationId || '';
-    childrenByParent.set(parentId, [...(childrenByParent.get(parentId) ?? []), moduleInfo]);
-  }
+  const childrenByParent = groupApplicationMenuModulesByParent(modules, applicationId);
 
-  const toItem = (moduleInfo: ModuleInfo): ItemType<MenuItemType> => {
+  const toItem = (moduleInfo: ApplicationMenuModule): ItemType<MenuItemType> => {
     const children = childrenByParent.get(moduleInfo.moduleId) ?? [];
-    const key = moduleInfo.pageCode
-      ? `page-${moduleInfo.pageCode}`
-      : `module-${moduleInfo.moduleId}`;
+    const key = getApplicationMenuModuleKey(moduleInfo);
     return {
       key,
       icon: renderMenuIcon(moduleInfo.iconUri),
@@ -367,9 +322,7 @@ function buildModuleMenuItems(
     };
   };
 
-  return (
-    childrenByParent.get(applicationId || '') ?? modules.filter((item) => !item.preModuleId)
-  ).map(toItem);
+  return getApplicationRootMenuModules(modules, applicationId, childrenByParent).map(toItem);
 }
 
 function resolveLogoPreviewUrl(logoFileId: string | undefined): string {
@@ -441,35 +394,6 @@ function ResizableAdminSider({
   );
 }
 
-function getModuleMenuKey(moduleInfo: ModuleInfo): string {
-  return moduleInfo.pageCode ? `page-${moduleInfo.pageCode}` : `module-${moduleInfo.moduleId}`;
-}
-
-function findOpenKeysByPageId(modules: ModuleInfo[], pageId: string | undefined): string[] {
-  if (!pageId) {
-    return [];
-  }
-  const currentModule = modules.find((moduleInfo) => moduleInfo.pageCode === pageId);
-  if (!currentModule) {
-    return [];
-  }
-
-  const moduleById = new Map(modules.map((moduleInfo) => [moduleInfo.moduleId, moduleInfo]));
-  const openKeys: string[] = [];
-  let parentId = currentModule.preModuleId;
-
-  while (parentId) {
-    const parentModule = moduleById.get(parentId);
-    if (!parentModule) {
-      break;
-    }
-    openKeys.unshift(getModuleMenuKey(parentModule));
-    parentId = parentModule.preModuleId;
-  }
-
-  return openKeys;
-}
-
 function renderMenuSkeleton() {
   return (
     <div className="admin-menu-skeleton">
@@ -506,7 +430,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
           apps.map(async (app) => {
             let children: ItemType<MenuItemType>[] = [];
             try {
-              const modules = await loadModules(app.applicationId);
+              const modules = await loadApplicationMenuModules(app.applicationId);
               if (!cancelled) {
                 children = modules.map((mod) => ({
                   key: `module-${mod.moduleId}`,
@@ -692,7 +616,7 @@ export function ApplicationRuntimeLayout({
   const [collapsed, setCollapsed] = useState(false);
   const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
-  const [modules, setModules] = useState<ModuleInfo[]>([]);
+  const [modules, setModules] = useState<ApplicationMenuModule[]>([]);
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [settings, setSettings] = useApplicationLayoutSettings();
@@ -717,7 +641,7 @@ export function ApplicationRuntimeLayout({
 
     async function buildMenu() {
       try {
-        const modules = await loadModules(currentApplicationId);
+        const modules = await loadApplicationMenuModules(currentApplicationId);
         if (!cancelled) {
           setModules(modules);
           setMenuItems(buildModuleMenuItems(modules, currentApplicationId));
@@ -741,7 +665,7 @@ export function ApplicationRuntimeLayout({
   }, [applicationId]);
 
   useEffect(() => {
-    setOpenKeys(findOpenKeysByPageId(modules, currentPageId));
+    setOpenKeys(findApplicationMenuOpenKeysByPageId(modules, currentPageId));
   }, [currentPageId, modules]);
 
   const handleRuntimeMenuClick = useCallback(

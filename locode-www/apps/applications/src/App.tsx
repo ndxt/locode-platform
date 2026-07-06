@@ -30,6 +30,10 @@ import {
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
 import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
+import {
+  findFirstApplicationMenuPageId,
+  loadApplicationMenuModules,
+} from './admin/application-menu';
 import { LoginPage } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import { buildRuntimePagePath, buildRuntimePageSearch } from './runtime/runtime-router';
@@ -682,6 +686,10 @@ export function App() {
             throw new Error('应用信息加载失败');
           }
           resolvedPageId = getApplicationEntryPageId(application);
+          if (!resolvedPageId && resolvedApplicationId) {
+            const modules = await loadApplicationMenuModules(resolvedApplicationId);
+            resolvedPageId = findFirstApplicationMenuPageId(modules, resolvedApplicationId);
+          }
           if (!resolvedPageId) {
             throw new Error('应用未配置入口页面');
           }
