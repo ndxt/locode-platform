@@ -14,11 +14,46 @@ import {
   createLocodeMenuMcpTools,
 } from '../packages/locode-bridge/src/locodeMenuMcpTools.js';
 import { resolveLocodeDatabaseMcpActiveFile } from '../packages/locode-bridge/src/locodeDatabaseAutoHydrate.js';
-import { createLocodeRuntimeToolRegistry } from '../packages/locode-bridge/src/runtimeHost.js';
 import { autoPermission, createTempWorkspace, createTestContainer, runTool } from './helpers.js';
 
 describe('locode database MCP metadata sync tool', () => {
-  it('registers the MCP-style metadata sync tool with the locode runtime tool registry', () => {
+  it('keeps Locode runtime tool names unique when bridge and artifact tools are both enabled', async () => {
+    const { dedupeRuntimeToolsByName } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
+    const bridgeTool = {
+      name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+      description: 'Bridge draft column save tool through the editor host.',
+      inputSchema: { type: 'object' },
+    };
+    const artifactDuplicateTool = {
+      name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+      description: 'Artifact service duplicate draft column save tool.',
+      inputSchema: { type: 'object' },
+    };
+    const artifactOnlyTool = {
+      name: 'mcp__locode_artifact__mock_only',
+      description: 'Artifact-only mock tool.',
+      inputSchema: { type: 'object' },
+    };
+
+    expect(typeof dedupeRuntimeToolsByName).toBe('function');
+    const tools = dedupeRuntimeToolsByName([
+      bridgeTool,
+      artifactDuplicateTool,
+      artifactOnlyTool,
+    ] as never);
+    const names = tools.map((tool) => tool.name);
+
+    expect(names).toEqual([
+      LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+      'mcp__locode_artifact__mock_only',
+    ]);
+    expect(tools[0]).toBe(bridgeTool);
+  });
+
+  it('registers the MCP-style metadata sync tool with the locode runtime tool registry', async () => {
+    const { createLocodeRuntimeToolRegistry } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
     const tools = createLocodeRuntimeToolRegistry({
       executeCommand: vi.fn(),
     }).createTools({
@@ -33,7 +68,9 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
   });
 
-  it('registers Locode menu MCP tools with the runtime tool registry', () => {
+  it('registers Locode menu MCP tools with the runtime tool registry', async () => {
+    const { createLocodeRuntimeToolRegistry } =
+      await import('../packages/locode-bridge/src/runtimeHost.js');
     const tools = createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: { executeCommand: vi.fn() },
       locodeMenuMcpTools: { executeCommand: vi.fn() },
