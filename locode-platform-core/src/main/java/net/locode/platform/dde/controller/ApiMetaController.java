@@ -10,7 +10,6 @@ import net.locode.platform.dde.service.impl.ApiMetaDataServiceImpl;
 import net.locode.platform.dde.utils.McpToolBuilder;
 import net.locode.platform.dde.vo.ApiDocView;
 import net.locode.platform.framework.certification.CertificateFilter;
-import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -21,14 +20,13 @@ import org.springframework.web.bind.annotation.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * DDE 接口信息管理 用于接口文档 和 AI的MCP服务
  * <p>
- * - GET /dde/meta/user-tools：用户权限内业务 API 的 MCP Tool 描述（个人助理场景）
- * - GET /dde/meta/user-tools/{optApiId}：单个工具完整详情
- * - GET /dde/meta/user-tools/applications：用户可访问应用目录（供 Agent 选过滤条件）
+ * - GET /dde/meta/mcp-tools：用户权限内业务 API 的 MCP Tool 描述（个人助理场景）
+ * - GET /dde/meta/mcp-tools/{optApiId}：单个工具完整详情
+ * - GET /dde/meta/mcp-tools/applications：用户可访问应用目录（供 Agent 选过滤条件）
  */
 @Tag(name = "DDE 接口信息管理", description = "用于接口文档 和 AI的MCP服务")
 @Controller
@@ -39,7 +37,7 @@ public class ApiMetaController extends BaseController {
     private ApiMetaDataServiceImpl apiMetaDataService;
 
     @Operation(summary = "获取当前用户权限内业务 API 的 MCP Tool 描述")
-    @GetMapping("/user-tools")
+    @GetMapping("/mcp-tools")
     @WrapUpResponseBody
     @CertificateFilter
     public Map<String, Object> listUserTools(
@@ -74,7 +72,7 @@ public class ApiMetaController extends BaseController {
     }
 
     @Operation(summary = "获取单个 API 的完整 MCP Tool 描述")
-    @GetMapping("/user-tools/{optApiId}")
+    @GetMapping("/mcp-tools/{optApiId}")
     @WrapUpResponseBody
     @CertificateFilter
     public JSONObject getUserTool(@PathVariable String optApiId,
@@ -89,7 +87,7 @@ public class ApiMetaController extends BaseController {
     }
 
     @Operation(summary = "获取当前用户可访问的应用目录", description = "关联应用名 + 可见接口数")
-    @GetMapping("/user-tools/applications")
+    @GetMapping("/mcp-tools/applications")
     @WrapUpResponseBody
     @CertificateFilter
     public JSONArray listUserApplications(

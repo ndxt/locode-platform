@@ -79,7 +79,7 @@
 | E1 | 重写 `McpToolBuilder`：扁平 `type/format/enum/items` → `inputSchema`；补 `outputSchema`（取首个 2xx）；`annotations`（按 taskType）；description 含各司其职调用信息（`03` §4/§5/§6/§7） | `McpToolBuilder.java` |
 | E2 | 新增 `ToolNameResolver`：派生"语义slug + `_` + optApiId前12位"，长度 ≤ 64（`03` §3） | `dde/utils/ToolNameResolver.java` |
 | E3 | 持久化到 `extProps.mcpToolName`（首次生成后不变；缺失则生成并回写） | `OptApiInfo.java` / `OptApiDraft.java` |
-| E4 | 重构 `/dde/meta/user-tools`（cursor 分页、`detail=summary/full/input-only/output-only`）、`/user-tools/{optApiId}`、`/user-tools/applications`（关联 ApplicationInfo + apiCount） | `ApiMetaController.java` |
+| E4 | 重构 `/dde/meta/mcp-tools`（cursor 分页、`detail=summary/full/input-only/output-only`）、`/mcp-tools/{optApiId}`、`/mcp-tools/applications`（关联 ApplicationInfo + apiCount） | `ApiMetaController.java` |
 
 **F. 服务 / DAO / 缓存**
 
@@ -87,14 +87,14 @@
 |---|------|------|
 | F1 | `listUserApis` 补 `publish_time IS NOT NULL`、关联 ApplicationInfo、cursor 分页 | `ApiMetaDataServiceImpl.java` |
 | F2 | 新增"按应用列已发布接口"DAO 方法 | `OptApiInfoDao.java` |
-| F3 | 缓存：聚合 `ApiDocView` + user-tools summary（按 appId/用户+过滤条件；`updateApiDocument`/发布/删除时失效） | `OptApiInfoCache` 扩展 |
+| F3 | 缓存：聚合 `ApiDocView` + mcp-tools summary（按 appId/用户+过滤条件；`updateApiDocument`/发布/删除时失效） | `OptApiInfoCache` 扩展 |
 
 **G. 测试**
 
 | # | 任务 | 文件 |
 |---|------|------|
 | G1 | 单测：`ApiDocAssembler`、`PostmanCollectionExporter`、`McpToolBuilder`（含 outputSchema、降级）、`ToolNameResolver`（派生/长度/回退） | `dde/utils/*Test.java` |
-| G2 | 集成测试：保存 extProps → `getApiDocument` → `/doc` 聚合 → `/postman` → user-tools | `ApiMetaControllerIT.java` |
+| G2 | 集成测试：保存 extProps → `getApiDocument` → `/doc` 聚合 → `/postman` → mcp-tools | `ApiMetaControllerIT.java` |
 
 ### 4.2 验收标准
 
@@ -103,7 +103,7 @@
 - [ ] `GET /dde/meta/{optApiId}` 返回结构正确的 `ApiDocView`
 - [ ] `GET /applications/{appId}/doc` 返回聚合展示数据（按 `ModuleInfo` 分组）
 - [ ] `GET /dde/meta/{optApiId}/postman` 导出合法 Postman Collection v2.1（单接口）
-- [ ] `/user-tools` 的 summary/full 符合 MCP，含 `outputSchema`、`annotations`
+- [ ] `/mcp-tools` 的 summary/full 符合 MCP，含 `outputSchema`、`annotations`
 - [ ] 工具名 = `语义slug_optApiId前12位`，持久化于 `extProps.mcpToolName`，全局唯一
 - [ ] 无 responses 的接口 null-safe 不报错，description 含"返回值结构未定义"
 - [ ] `taskType=T/M/S` 不进文档与 MCP
@@ -239,7 +239,7 @@ ApiDocPage
 | # | 任务 | 说明 |
 |---|------|------|
 | P3-1 | MCP `tools/call` 代理端点 | client 调 tool → 平台按 `_meta.runUrl` 真实调用 → 返回结果；严格走 `RunApiController` 权限 |
-| P3-2 | `/user-tools/diff` 增量同步 | `since=<时间>` 返回增删改 optApiId，避免全量拉取 |
+| P3-2 | `/mcp-tools/diff` 增量同步 | `since=<时间>` 返回增删改 optApiId，避免全量拉取 |
 | P3-3 | 文档完整度看板 | 管理端展示哪些接口缺 responses/示例，量化质量 |
 | P3-4 | i18n | optDesc / moduleName 等多语言（按需） |
 
@@ -249,7 +249,7 @@ ApiDocPage
 
 | 里程碑 | 完成阶段 | 可演示产物 |
 |--------|----------|-----------|
-| **M1 后端就绪** | P1 | 所有 `/dde/meta` 端点可用；curl 调 `/postman`、`/user-tools` 验证输出正确 |
+| **M1 后端就绪** | P1 | 所有 `/dde/meta` 端点可用；curl 调 `/postman`、`/mcp-tools` 验证输出正确 |
 | **M2 文档在线化** | P2 展示页 | 浏览器看接口文档、按模块浏览、试调、导出 Postman |
 | **M3 设计即文档** | P2 编辑器 | 设计器维护 extProps，保存后文档/MCP 同步生效 |
 | **M4 AI 闭环** | P3 | 用户自然语言 → 助手命中工具 → 真实调用 → 解读返回 |

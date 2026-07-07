@@ -7,19 +7,19 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
+import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
-import net.locode.platform.dde.po.OptApiInfo;
-import net.locode.platform.dde.utils.ApiDocAssembler;
-import net.locode.platform.dde.utils.PostmanCollectionExporter;
-import net.locode.platform.dde.vo.ApiDocView;
-import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiMetaDataService;
+import net.locode.platform.dde.utils.ApiDocAssembler;
 import net.locode.platform.dde.utils.ExtPropsSupport;
+import net.locode.platform.dde.utils.PostmanCollectionExporter;
+import net.locode.platform.dde.vo.ApiDocView;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -30,11 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**

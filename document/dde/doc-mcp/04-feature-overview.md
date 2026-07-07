@@ -47,8 +47,8 @@
 
 - **是什么**：按用户权限，把其可见的已发布接口转成 MCP Tool 描述，供 AI 助手发现、调用、解读。
 - **怎么用**：
-  - AI 助手通过 `/dde/meta/user-tools?detail=summary` 拉取工具摘要做意图匹配；
-  - 命中后 `/dde/meta/user-tools/{optApiId}?detail=full` 取参数定义；
+  - AI 助手通过 `/dde/meta/mcp-tools?detail=summary` 拉取工具摘要做意图匹配；
+  - 命中后 `/dde/meta/mcp-tools/{optApiId}?detail=full` 取参数定义；
   - 由平台 MCP 网关代理真实调用。
 - **关键点**：补齐 `outputSchema`；语义化工具名；两级粒度控 token。
 
@@ -115,7 +115,7 @@
        ▼                              ▼                                    ▼
    ┌──────────┐        ┌──────────────────────────┐       ┌──────────────────────────┐
    │ DDE 引擎 │        │  OpenAPI 3.0 文档        │       │  MCP Tool 描述           │
-   │ 执行接口 │        │  /dde/meta/.../openapi   │       │  /dde/meta/user-tools/*  │
+   │ 执行接口 │        │  /dde/meta/.../openapi   │       │  /dde/meta/mcp-tools/*  │
    └──────────┘        └──────────────────────────┘       └──────────────────────────┘
                             │  │                                │
                    Swagger UI  │ Postman                 AI 助手（IM / 个人助理）
@@ -137,7 +137,7 @@
 |----------|------|
 | `OptApiInfo` / `OptApiDraft` | 数据宿主；`extProps` 字段格式升级，`schemaProps` 不动 |
 | `getApiDefaultParams()` | 运行时消费方，零改动（仅可选补 `paramType=B` 分支） |
-| `ApiMetaController` | 既有端点重写 + 新增端点；`/user-tools/*` 整体重构 |
+| `ApiMetaController` | 既有端点重写 + 新增端点；`/mcp-tools/*` 整体重构 |
 | `McpToolBuilder` | 重写：补 outputSchema、语义化 name、annotations |
 | `ApiMetaDataServiceImpl` | 增强：校验、缓存、关联 Module/Application 信息 |
 | `ApiRouteController` / `RunApiController` | 不改；MCP 真实调用复用 `/dde/run/{optApiId}` |

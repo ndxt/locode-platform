@@ -20,7 +20,7 @@ DDE 中设计的业务 API（`OptApiInfo` / `OptApiDraft`）的参数与返回�
 |------|------|
 | `locode-platform-core/.../dde/po/OptApiInfo.java` | 运行环境接口定义（`extProps` 宿主） |
 | `locode-platform-core/.../dde/po/OptApiDraft.java` | 开发环境接口草稿（`extProps` 宿主） |
-| `locode-platform-core/.../dde/controller/ApiMetaController.java` | 文档与 MCP 端点（`getApiDocument` 重写、`/user-tools/*` 重构） |
+| `locode-platform-core/.../dde/controller/ApiMetaController.java` | 文档与 MCP 端点（`getApiDocument` 重写、`/mcp-tools/*` 重构） |
 | `locode-platform-core/.../dde/utils/McpToolBuilder.java` | MCP Tool 构建器（重写） |
 | `locode-platform-core/.../dde/service/impl/ApiMetaDataServiceImpl.java` | 元数据服务（增强） |
 | `locode-platform-core/.../application/po/ModuleInfo.java` | 业务模块（文档 tags 来源） |
@@ -34,7 +34,7 @@ DDE 中设计的业务 API（`OptApiInfo` / `OptApiDraft`）的参数与返回�
 |---|------|------|------|
 | 01 | [`01-extprops-spec.md`](./01-extprops-spec.md) | **`extProps` 数据格式规范**：params / requestBody / responses / headers，兼容 OpenAPI 与 Postman | 后端 |
 | 02 | [`02-openapi-document-spec.md`](./02-openapi-document-spec.md) | **接口文档展示规范（类 Swagger）**：`ApiDocView` 展示数据、按应用聚合、`getApiDocument` 重写；OpenAPI 3.0 仅为展示参考 | 后端 + 前端 |
-| 03 | [`03-mcp-tools-spec.md`](./03-mcp-tools-spec.md) | **MCP 工具描述规范**：工具命名、inputSchema/outputSchema、`/user-tools/*` 重构、权限与规模控制 | 后端 + AI |
+| 03 | [`03-mcp-tools-spec.md`](./03-mcp-tools-spec.md) | **MCP 工具描述规范**：工具命名、inputSchema/outputSchema、`/mcp-tools/*` 重构、权限与规模控制 | 后端 + AI |
 | 04 | [`04-feature-overview.md`](./04-feature-overview.md) | **功能描述**：三大能力、用户场景、整体架构、价值收益 | 全体 |
 | 05 | [`05-implementation-plan.md`](./05-implementation-plan.md) | **研发步骤与计划**：P0–P4 阶段、文件级任务清单、里程碑、风险 | 研发 + 项目 |
 | — | [`todolist.md`](./todolist.md) | 原始需求记录（本目录的起点） | — |

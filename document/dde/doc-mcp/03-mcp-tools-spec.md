@@ -1,7 +1,7 @@
 # MCP 工具描述文件规范（AI 助手用）
 
 > 版本：v1.0（草案）
-> 关联：`ApiMetaController` 中 `/dde/meta/user-tools/*` 全部端点（**整体重新设计**）、`McpToolBuilder`（重写）、`ApiMetaDataServiceImpl`
+> 关联：`ApiMetaController` 中 `/dde/meta/mcp-tools/*` 全部端点（**整体重新设计**）、`McpToolBuilder`（重写）、`ApiMetaDataServiceImpl`
 > 依赖：`01-extprops-spec.md`
 > 状态：**规范制定完成，待评审；暂不落地实现**。
 
@@ -28,7 +28,7 @@
 | 规模控制 | `limit` 截断 + `truncated` 标记 | 一个大租户可能上千接口，summary 全量仍可能 token 爆炸 |
 | `applications` 端点 | 返回 `applicationId`，但 `applicationName` 直接填了 ID | 名称不可读 |
 
-> 现有端点路由（`/dde/meta/user-tools`、`/user-tools/{optApiId}`、`/user-tools/applications`）的**职责保留**，但**实现全部重写**，并补齐 outputSchema、语义化 name、应用可读名称等。
+> 现有端点路由（`/dde/meta/mcp-tools`、`/mcp-tools/{optApiId}`、`/mcp-tools/applications`）的**职责保留**，但**实现全部重写**，并补齐 outputSchema、语义化 name、应用可读名称等。
 
 ---
 
@@ -234,11 +234,11 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 
 ---
 
-## 8. `/dde/meta/user-tools/*` 端点重新设计
+## 8. `/dde/meta/mcp-tools/*` 端点重新设计
 
 > 所有端点都需要登录（`@CertificateFilter`），`topUnit` 必填。
 
-### 8.1 `GET /dde/meta/user-tools` —— 工具列表（发现）
+### 8.1 `GET /dde/meta/mcp-tools` —— 工具列表（发现）
 
 | 参数 | 必填 | 说明 |
 |------|------|------|
@@ -265,7 +265,7 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 
 > `detail` 新增 `input-only` / `output-only`：让 client 按需只取 inputSchema 或 outputSchema，进一步省 token。
 
-### 8.2 `GET /dde/meta/user-tools/{optApiId}` —— 单工具详情（命中后取参）
+### 8.2 `GET /dde/meta/mcp-tools/{optApiId}` —— 单工具详情（命中后取参）
 
 | 参数 | 必填 | 说明 |
 |------|------|------|
@@ -275,7 +275,7 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 
 > 相比 8.1 列表里直接给 full，**两步走**（summary 选 → full 取参）是省 token 的关键。
 
-### 8.3 `GET /dde/meta/user-tools/applications` —— 可访问应用目录
+### 8.3 `GET /dde/meta/mcp-tools/applications` —— 可访问应用目录
 
 当前实现把 `applicationName` 直接填成 ID，不可读。**重写**：关联 `ApplicationInfo` 返回真实名称与概览：
 
@@ -293,7 +293,7 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 ]
 ```
 
-### 8.4 新增 `GET /dde/meta/user-tools/diff` —— 工具集差异（可选，二期）
+### 8.4 新增 `GET /dde/meta/mcp-tools/diff` —— 工具集差异（可选，二期）
 
 供 client 本地缓存工具集后增量同步：传入 `since=<上次同步时间>`，返回新增 / 变更 / 删除的 `optApiId` 列表。避免每次全量拉取。
 
@@ -303,13 +303,13 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 
 ```
 ┌─ tools/list（首轮，summary，省 token）─────────────┐
-│  GET /user-tools?detail=summary&keyword=...         │
+│  GET /mcp-tools?detail=summary&keyword=...         │
 │  → LLM 在 name+title+description 里匹配意图         │
 └──────────────────────────────────────────────────────┘
                          │ 命中某工具
                          ▼
 ┌─ 取参（full）────────────────────────────────────────┐
-│  GET /user-tools/{optApiId}?detail=full              │
+│  GET /mcp-tools/{optApiId}?detail=full              │
 │  → 拿到 inputSchema，LLM 生成参数                    │
 └──────────────────────────────────────────────────────┘
                          │ 发起调用
@@ -430,8 +430,8 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 | 新增 / 改动 | 文件 |
 |-------------|------|
 | 重写 | `McpToolBuilder.java`（语义化 name、补 outputSchema、annotations、增强 description） |
-| 重写 | `ApiMetaController` 三个 `/user-tools/*` 端点 + 新增 cursor 分页 / `detail` 取值 |
+| 重写 | `ApiMetaController` 三个 `/mcp-tools/*` 端点 + 新增 cursor 分页 / `detail` 取值 |
 | 改 | `ApiMetaDataServiceImpl.listUserApis`：补 `publish_time` 过滤、cursor 分页、关联 ApplicationInfo |
 | 新增 | `ToolNameResolver.java`（slug 派生 + 冲突处理 + 持久化） |
 | 新增（二期） | MCP `tools/call` 代理端点（真实 HTTP 调用） |
-| 新增（二期） | `/user-tools/diff` 增量同步 |
+| 新增（二期） | `/mcp-tools/diff` 增量同步 |
