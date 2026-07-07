@@ -12,7 +12,7 @@ public interface ApiMetaDataService {
     JSONArray listUserApis(String topUnit, String userCode,
                                   String applicationId, String moduleId,
                                   String apiTag, String taskType,
-                                  String keyword, int limit);
+                                  String keyword, int limit, String cursor);
 
     /**
      * 按 optApiId 查询单个 API 的完整信息（用于 detail=full）
@@ -35,4 +35,7 @@ public interface ApiMetaDataService {
 
     /** 导出单接口 Postman Collection v2.1 */
     JSONObject exportPostman(String optApiId);
+
+    /** 用户可访问应用目录（关联应用名 + 可见接口数） */
+    JSONArray listUserApplications(String topUnit, String userCode);
 }

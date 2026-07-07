@@ -52,6 +52,30 @@ public final class McpToolBuilder {
         return tool;
     }
 
+    /**
+     * 按 detail 粒度构建（见 03 §8.1）：
+     * summary / full / input-only / output-only。默认 summary。
+     */
+    public static JSONObject buildByDetail(JSONObject apiRow, String detail) {
+        if ("full".equalsIgnoreCase(detail)) {
+            return buildFull(apiRow);
+        }
+        if ("input-only".equalsIgnoreCase(detail)) {
+            JSONObject tool = buildSummary(apiRow);
+            tool.put("inputSchema", buildInputSchema(apiRow.getJSONObject("extProps")));
+            return tool;
+        }
+        if ("output-only".equalsIgnoreCase(detail)) {
+            JSONObject tool = buildSummary(apiRow);
+            JSONObject outputSchema = buildOutputSchema(apiRow.getJSONObject("extProps"));
+            if (outputSchema != null) {
+                tool.put("outputSchema", outputSchema);
+            }
+            return tool;
+        }
+        return buildSummary(apiRow);
+    }
+
     /** description：优先 optDesc；始终追加结构化摘要（调用 run、路径别名 gateway） */
     private static String buildDescription(JSONObject apiRow) {
         String optDesc = apiRow.getString("optDesc");

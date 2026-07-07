@@ -51,23 +51,25 @@ public class ApiMetaController extends BaseController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "summary") String detail,
             @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(required = false) String cursor,
             HttpServletRequest request) {
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
-        boolean full = "full".equalsIgnoreCase(detail);
 
         JSONArray apis = apiMetaDataService.listUserApis(topUnit, userCode,
-            applicationId, moduleId, apiTag, taskType, keyword, limit);
+            applicationId, moduleId, apiTag, taskType, keyword, limit, cursor);
 
         List<JSONObject> tools = new ArrayList<>(apis.size());
         for (Object row : apis) {
-            JSONObject apiRow = (JSONObject) row;
-            tools.add(full ? McpToolBuilder.buildFull(apiRow) : McpToolBuilder.buildSummary(apiRow));
+            tools.add(McpToolBuilder.buildByDetail((JSONObject) row, detail));
         }
 
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("tools", tools);
         result.put("totalCount", tools.size());
         result.put("truncated", limit > 0 && tools.size() >= limit);
+        if (!apis.isEmpty()) {
+            result.put("nextCursor", ((JSONObject) apis.get(apis.size() - 1)).getString("optApiId"));
+        }
         return result;
     }
 
@@ -86,23 +88,15 @@ public class ApiMetaController extends BaseController {
             ? McpToolBuilder.buildSummary(apiRow) : McpToolBuilder.buildFull(apiRow);
     }
 
-    @Operation(summary = "获取当前用户可访问的应用目录（供 Agent 选过滤条件）")
+    @Operation(summary = "获取当前用户可访问的应用目录", description = "关联应用名 + 可见接口数")
     @GetMapping("/user-tools/applications")
     @WrapUpResponseBody
     @CertificateFilter
-    public List<Map<String, String>> listUserApplications(
+    public JSONArray listUserApplications(
             @Parameter(description = "租户", required = true) @RequestParam String topUnit,
             HttpServletRequest request) {
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
-        Set<String> appIds = SecurityMetadata.getUserAppsByTopUnit(topUnit, userCode);
-        List<Map<String, String>> apps = new ArrayList<>(appIds.size());
-        for (String appId : appIds) {
-            Map<String, String> app = new java.util.LinkedHashMap<>();
-            app.put("applicationId", appId);
-            app.put("applicationName", appId);
-            apps.add(app);
-        }
-        return apps;
+        return apiMetaDataService.listUserApplications(topUnit, userCode);
     }
 
     @Operation(summary = "获取接口文档", description = "返回 ApiDocView：参数/请求体/响应/试调地址/校验告警")

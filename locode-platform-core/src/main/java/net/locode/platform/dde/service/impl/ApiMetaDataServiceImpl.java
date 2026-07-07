@@ -31,8 +31,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -73,7 +75,7 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
     public JSONArray listUserApis(String topUnit, String userCode,
                                   String applicationId, String moduleId,
                                   String apiTag, String taskType,
-                                  String keyword, int limit) {
+                                  String keyword, int limit, String cursor) {
         List<String> roleCodes = SecurityMetadata.getUserRolesByTopUnit(topUnit, userCode);
         if (roleCodes == null || roleCodes.isEmpty()) {
             return new JSONArray();
@@ -111,7 +113,11 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
             sql.append("and (api.OPT_NAME like :kw or api.OPT_DESC like :kw) ");
             params.put("kw", "%" + keyword + "%");
         }
-        sql.append("order by api.OPT_ORDER desc, api.OPT_NAME ");
+        if (StringUtils.isNotBlank(cursor)) {
+            sql.append("and api.OPT_API_ID > :cursor ");
+            params.put("cursor", cursor);
+        }
+        sql.append("order by api.OPT_API_ID ");
         if (limit > 0) {
             sql.append("limit :limit");
             params.put("limit", limit);
@@ -237,6 +243,31 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
             return null;
         }
         return PostmanCollectionExporter.buildSingleCollection(view);
+    }
+
+    @Override
+    public JSONArray listUserApplications(String topUnit, String userCode) {
+        Set<String> appIds = SecurityMetadata.getUserAppsByTopUnit(topUnit, userCode);
+        JSONArray apps = new JSONArray();
+        if (appIds == null || appIds.isEmpty()) {
+            return apps;
+        }
+        for (String appId : appIds) {
+            ApplicationInfo app = applicationInfoDao.getObjectById(appId);
+            JSONObject a = new JSONObject(new LinkedHashMap<>());
+            a.put("applicationId", appId);
+            a.put("applicationName", app != null && StringUtils.isNotBlank(app.getAppName())
+                    ? app.getAppName() : appId);
+            a.put("apiCount", countUserApisInApp(topUnit, userCode, appId));
+            apps.add(a);
+        }
+        return apps;
+    }
+
+    private int countUserApisInApp(String topUnit, String userCode, String applicationId) {
+        // limit=0 表示不限制，取全量计数（性能一般，可后续优化为 count SQL）
+        JSONArray apis = listUserApis(topUnit, userCode, applicationId, null, null, null, null, 0, null);
+        return apis == null ? 0 : apis.size();
     }
 
     private String normalizeFakeData(Object fakeData) {
