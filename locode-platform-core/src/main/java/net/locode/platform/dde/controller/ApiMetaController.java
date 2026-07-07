@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.dde.service.impl.ApiMetaDataServiceImpl;
 import net.locode.platform.dde.utils.McpToolBuilder;
+import net.locode.platform.dde.vo.ApiDocView;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.controller.BaseController;
@@ -104,26 +105,55 @@ public class ApiMetaController extends BaseController {
         return apps;
     }
 
-    @Operation(summary = "获取接口文档", description = "获取接口参数与桩数据")
+    @Operation(summary = "获取接口文档", description = "返回 ApiDocView：参数/请求体/响应/试调地址/校验告警")
     @GetMapping("/{optApiId}")
     @WrapUpResponseBody
-    public JSONObject getApiDocument(
+    public ApiDocView getApiDocument(
             @Parameter(description = "接口ID", required = true)
             @PathVariable String optApiId) {
         return apiMetaDataService.getApiDocument(optApiId);
     }
 
-    @Operation(summary = "修改接口文档{params:\" \", fakeData:\" \"}", description = "修改接口参数与桩数据")
+    @Operation(summary = "应用接口文档（按模块分组）", description = "聚合应用下已发布接口，按 ModuleInfo 分组")
+    @GetMapping("/applications/{applicationId}/doc")
+    @WrapUpResponseBody
+    public JSONObject getAppDoc(
+            @Parameter(description = "应用ID", required = true)
+            @PathVariable String applicationId) {
+        return apiMetaDataService.getAppDoc(applicationId);
+    }
+
+    @Operation(summary = "模块接口文档", description = "应用内单模块的接口文档")
+    @GetMapping("/applications/{applicationId}/modules/{moduleId}/doc")
+    @WrapUpResponseBody
+    public JSONObject getModuleDoc(
+            @Parameter(description = "应用ID", required = true)
+            @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true)
+            @PathVariable String moduleId) {
+        return apiMetaDataService.getModuleDoc(applicationId, moduleId);
+    }
+
+    @Operation(summary = "导出接口 Postman Collection（v2.1）", description = "单接口 Postman 导出，接口展示页按钮用")
+    @GetMapping("/{optApiId}/postman")
+    @WrapUpResponseBody
+    public JSONObject exportPostman(
+            @Parameter(description = "接口ID", required = true)
+            @PathVariable String optApiId) {
+        return apiMetaDataService.exportPostman(optApiId);
+    }
+
+    @Operation(summary = "保存接口文档(extProps + fakeData)", description = "整体保存 extProps，返回校验 warnings")
     @PutMapping("/{optApiId}")
     @WrapUpResponseBody
-    public void updateApiDocument(
+    public List<String> updateApiDocument(
             @Parameter(description = "接口ID", required = true)
             @PathVariable String optApiId,
-            @Parameter(description = "接口文档内容", required = true)
+            @Parameter(description = "接口文档内容: {extProps:{...}, fakeData:\"...\"}", required = true)
             @RequestBody JSONObject payload) {
         JSONObject extProps = payload.getJSONObject("extProps");
         Object fakeData = payload.get("fakeData");
-        apiMetaDataService.updateApiDocument(optApiId, extProps, fakeData);
+        return apiMetaDataService.updateApiDocument(optApiId, extProps, fakeData);
     }
 
 }
