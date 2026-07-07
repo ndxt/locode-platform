@@ -5,11 +5,21 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.ApiDocAssembler;
+import net.locode.platform.dde.utils.PostmanCollectionExporter;
+import net.locode.platform.dde.vo.ApiDocView;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.service.ApiMetaDataService;
+import net.locode.platform.dde.utils.ExtPropsSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -20,8 +30,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * IM 智能助手——用户权限内业务 API 查询 DAO
@@ -49,6 +61,12 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
     @Autowired
     private OptApiInfoCache optApiInfoCache;
 
+    @Autowired
+    private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
+    private ModuleInfoDao moduleInfoDao;
+
     /**
      * 查询当前用户权限内、匹配过滤条件的 API 列表
      */
@@ -63,11 +81,14 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
 
         StringBuilder sql = new StringBuilder(
             "select distinct api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, api.route_url, " +
-            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS " +
+            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS, " +
+            "app.APP_NAME as applicationName, m.MODULE_NAME as moduleName " +
             "from F_ROLE_POWER rp " +
             "inner join F_OPT_API_INFO api on rp.OPT_API_ID = api.OPT_API_ID " +
+            "left join F_APPLICATION_INFO app on api.APPLICATION_ID = app.APPLICATION_ID " +
+            "left join F_MODULE_INFO m on api.MODULE_ID = m.MODULE_ID " +
             "where rp.ROLE_CODE in (:roleCodes) " +
-            "and api.is_deleted = 'F' and api.opt_status = 'N' ");
+            "and api.is_deleted = 'F' and api.opt_status = 'N' and api.publish_time is not null ");
         Map<String, Object> params = CollectionsOpt.createHashMap("roleCodes", roleCodes);
 
         if (StringUtils.isNotBlank(applicationId)) {
@@ -114,8 +135,11 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
             return null;
         }
         String sql = "select api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, api.route_url, " +
-            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS " +
+            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS, " +
+            "app.APP_NAME as applicationName, m.MODULE_NAME as moduleName " +
             "from F_OPT_API_INFO api " +
+            "left join F_APPLICATION_INFO app on api.APPLICATION_ID = app.APPLICATION_ID " +
+            "left join F_MODULE_INFO m on api.MODULE_ID = m.MODULE_ID " +
             "where api.OPT_API_ID = ? and api.is_deleted = 'F' ";
         try {
             return DatabaseOptUtils.getObjectBySqlAsJson(optApiInfoDao,
@@ -128,25 +152,91 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
 
 
     @Override
-    public void updateApiDocument(String optApiId, JSONObject requestParams, Object fakeData) {
+    public List<String> updateApiDocument(String optApiId, JSONObject extProps, Object fakeData) {
         if (StringUtils.isBlank(optApiId)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     I18nSupport.getMessage("dde.611.opt_api_id_required"));
         }
+        // C2 校验需要 routeUrl
+        String routeUrl = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(optApiInfoDao,
+                "select route_url from F_OPT_API_INFO where OPT_API_ID = ?",
+                new Object[]{optApiId}));
+        List<String> warnings = ExtPropsSupport.validate(extProps, routeUrl);
         String fakeDataStr = normalizeFakeData(fakeData);
-        optApiInfoDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
-        optApiDraftDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
-        // updateApiDocument 改 fakeData/EXT_PROPS 但不更新 publish_time，需主动失效缓存
+        optApiInfoDao.updateApiDocument(optApiId, extProps, fakeDataStr);
+        optApiDraftDao.updateApiDocument(optApiId, extProps, fakeDataStr);
+        // updateApiDocument 改 EXT_PROPS/fakeData 但不更新 publish_time，需主动失效缓存
         optApiInfoCache.evict(optApiId);
+        return warnings;
     }
 
     @Override
-    public JSONObject getApiDocument(String optApiId) {
+    public ApiDocView getApiDocument(String optApiId) {
         if (StringUtils.isBlank(optApiId)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     I18nSupport.getMessage("dde.611.opt_api_id_required"));
         }
-        return optApiInfoDao.getApiDocument(optApiId);
+        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
+        if (api == null) {
+            return null;
+        }
+        ModuleInfo module = StringUtils.isNotBlank(api.getModuleId())
+                ? moduleInfoDao.getObjectById(api.getModuleId()) : null;
+        ApplicationInfo app = StringUtils.isNotBlank(api.getApplicationId())
+                ? applicationInfoDao.getObjectById(api.getApplicationId()) : null;
+        ApiDocView view = ApiDocAssembler.buildApiDoc(api, module, app);
+        view.setWarnings(ExtPropsSupport.validate(api.getExtProps(), api.getRouteUrl()));
+        return view;
+    }
+
+    @Override
+    public JSONObject getAppDoc(String applicationId) {
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("dde.611.opt_api_id_required"));
+        }
+        ApplicationInfo app = applicationInfoDao.getObjectById(applicationId);
+        if (app == null) {
+            return new JSONObject();
+        }
+        List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(applicationId, false);
+        Map<String, ModuleInfo> moduleMap = modules.stream()
+                .collect(Collectors.toMap(ModuleInfo::getModuleId, m -> m, (a, b) -> a));
+        List<OptApiInfo> apis = optApiInfoDao.listApiWithDefByApplicationId(applicationId);
+        List<ApiDocView> views = apis.stream()
+                .filter(a -> "N".equals(a.getOptStatus()))
+                .map(a -> ApiDocAssembler.buildApiDoc(a,
+                        a.getModuleId() == null ? null : moduleMap.get(a.getModuleId()), app))
+                .collect(Collectors.toList());
+        return ApiDocAssembler.buildAppDoc(app, modules, views);
+    }
+
+    @Override
+    public JSONObject getModuleDoc(String applicationId, String moduleId) {
+        ApplicationInfo app = StringUtils.isNotBlank(applicationId)
+                ? applicationInfoDao.getObjectById(applicationId) : null;
+        if (app == null) {
+            return new JSONObject();
+        }
+        ModuleInfo module = StringUtils.isNotBlank(moduleId)
+                ? moduleInfoDao.getObjectById(moduleId) : null;
+        List<OptApiInfo> apis = StringUtils.isNotBlank(moduleId)
+                ? optApiInfoDao.listApiWithDefByModuleId(moduleId) : Collections.emptyList();
+        List<ApiDocView> views = apis.stream()
+                .filter(a -> "N".equals(a.getOptStatus()))
+                .map(a -> ApiDocAssembler.buildApiDoc(a, module, app))
+                .collect(Collectors.toList());
+        List<ModuleInfo> moduleList = module == null ? Collections.emptyList() : List.of(module);
+        return ApiDocAssembler.buildAppDoc(app, moduleList, views);
+    }
+
+    @Override
+    public JSONObject exportPostman(String optApiId) {
+        ApiDocView view = getApiDocument(optApiId);
+        if (view == null) {
+            return null;
+        }
+        return PostmanCollectionExporter.buildSingleCollection(view);
     }
 
     private String normalizeFakeData(Object fakeData) {

@@ -16,6 +16,7 @@ import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.DataOptStep;
+import net.locode.platform.dde.utils.ExtPropsSupport;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -193,23 +194,23 @@ public class OptApiInfo implements IOptApiInfo {
             return params;
         }
         for (Object param : paramsJson) {
-            if(param instanceof JSONObject apiParam) {
-                Object value = apiParam.get("defaultValue");
-                if (value != null) {
-                    String paramType = GeneralAlgorithm.nvl(apiParam.getString("paramType"), "S");
-                    switch (paramType) {
-                        case "N":
-                            params.put(apiParam.getString("paramName"), NumberBaseOpt.castObjectToNumber(value));
-                            break;
-                        case "T":
-                            params.put(apiParam.getString("paramName"),  DatetimeOpt.castObjectToDate(value));
-                            break;
-                        default:
-                            params.put(apiParam.getString("paramName"),  value);
-                            break;
-                    }
-                }
+            if (!(param instanceof JSONObject apiParam)) {
+                continue;
             }
+            // header 参数不进业务参数上下文（见 01 §4.4）
+            if ("header".equalsIgnoreCase(apiParam.getString("paramIn"))) {
+                continue;
+            }
+            Object value = apiParam.get("defaultValue");
+            if (value == null) {
+                continue;
+            }
+            String name = apiParam.getString("paramName");
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            String type = GeneralAlgorithm.nvl(apiParam.getString("type"), "string");
+            params.put(name, ExtPropsSupport.castDefaultValue(value, type, apiParam.getString("format")));
         }
         return params;
     }
