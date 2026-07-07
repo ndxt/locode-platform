@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## cloud-v0.1.10 - 2026-07-07
+
+- Version: 0.1.10
+- Previous tag: cloud-v0.1.9
+- Source commit: 8800d6618364171257ab8c44cd737f2191c68594
+
+### Changes
+
+- 8800d6618 Merge remote-tracking branch 'origin/master'
+- 660f16fcf Merge branch 'codex/fix-admin-jump-prefix'
+- 3a767a3a9 整理代码，准备下一步DOC文档开发
+- 180d0df85 整理代码，准备下一步DOC文档开发
+- f8010d94d docs(dde): 新增接口元数据/接口文档/MCP 工具规范与研发计划
+- 6e604be07 feat(locode-mcp): 新增已保存测试执行工具
+- 301317924 fix(locode-mcp): 补强页面和接口测试用例规则
+- 5f6b27be7 merge: 合并 Locode AI 测试联动修复
+- b36bf9d31 fix(locode-ai): 联动测试中心执行并修复失败用例
+- 9fb71e9e3 fix(locode-ai): 修复内置 AI 工具重复注册
+- 30ef0f3bc fix: 应用无 pageId 时默认打开首个菜单页
+- 4bd9539e6 fix: 修复图标组件类型构建错误
+
 ## cloud-v0.1.9 - 2026-07-06
 
 - Version: 0.1.9
@@ -130,7 +151,6 @@
 - 98b0430a0 feat(react-page): 支持画布选中组件并编辑属性
 - 0b3913b54 feat(im): 第一阶段 P1 — IM 智能助手 Java 基础设施
 - efccb9d10 docs(im): IM 智能助手开发方案与 MCP 能力描述接口设计
-
 
 ## cloud-v0.1.8 - 2026-07-01
 
