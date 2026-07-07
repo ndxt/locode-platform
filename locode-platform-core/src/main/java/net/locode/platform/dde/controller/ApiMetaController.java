@@ -67,14 +67,11 @@ public class ApiMetaController extends BaseController {
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "summary") String detail,
-            @RequestParam(defaultValue = "50") int limit,
             @RequestParam(required = false) String cursor,
             HttpServletRequest request) {
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
-
         JSONArray apis = apiMetaDataService.listUserApis(topUnit, userCode,
-            applicationId, moduleId, apiTag, taskType, keyword, limit, cursor);
-
+            applicationId, moduleId, apiTag, taskType, keyword, cursor);
         List<JSONObject> tools = new ArrayList<>(apis.size());
         for (Object row : apis) {
             tools.add(McpToolBuilder.buildByDetail((JSONObject) row, detail));
@@ -83,7 +80,6 @@ public class ApiMetaController extends BaseController {
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("tools", tools);
         result.put("totalCount", tools.size());
-        result.put("truncated", limit > 0 && tools.size() >= limit);
         if (!apis.isEmpty()) {
             result.put("nextCursor", ((JSONObject) apis.get(apis.size() - 1)).getString("optApiId"));
         }
@@ -115,7 +111,6 @@ public class ApiMetaController extends BaseController {
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
         return apiMetaDataService.listUserApplications(topUnit, userCode);
     }
-
 
     /**
      * 接口文档访问权限（见需求）：

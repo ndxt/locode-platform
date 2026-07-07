@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import lombok.extern.slf4j.Slf4j;
@@ -71,23 +72,16 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
     public JSONArray listUserApis(String topUnit, String userCode,
                                   String applicationId, String moduleId,
                                   String apiTag, String taskType,
-                                  String keyword, int limit, String cursor) {
-        List<String> roleCodes = SecurityMetadata.getUserRolesByTopUnit(topUnit, userCode);
-        if (roleCodes == null || roleCodes.isEmpty()) {
-            return new JSONArray();
-        }
-
+                                  String keyword, String cursor) {
         StringBuilder sql = new StringBuilder(
             "select distinct api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, api.route_url, " +
-            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS, " +
-            "app.APP_NAME as applicationName, m.MODULE_NAME as moduleName " +
+            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS " +
             "from F_ROLE_POWER rp " +
             "inner join F_OPT_API_INFO api on rp.OPT_API_ID = api.OPT_API_ID " +
-            "left join F_APPLICATION_INFO app on api.APPLICATION_ID = app.APPLICATION_ID " +
-            "left join F_MODULE_INFO m on api.MODULE_ID = m.MODULE_ID " +
-            "where rp.ROLE_CODE in (:roleCodes) " +
+             "inner join f_user_role ur on ur.ROLE_CODE = rp.ROLE_CODE  " +
+            "where ur.user_code = :userCode " +
             "and api.is_deleted = 'F' and api.opt_status = 'N' and api.publish_time is not null ");
-        Map<String, Object> params = CollectionsOpt.createHashMap("roleCodes", roleCodes);
+        Map<String, Object> params = CollectionsOpt.createHashMap( "userCode", userCode);
 
         if (StringUtils.isNotBlank(applicationId)) {
             sql.append("and api.APPLICATION_ID = :applicationId ");
@@ -114,10 +108,6 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
             params.put("cursor", cursor);
         }
         sql.append("order by api.OPT_API_ID ");
-        if (limit > 0) {
-            sql.append("limit :limit");
-            params.put("limit", limit);
-        }
 
         try {
             JSONArray rows = DatabaseOptUtils.listObjectsByNamedSqlAsJson(optApiInfoDao,
@@ -151,7 +141,6 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
             return null;
         }
     }
-
 
     @Override
     public List<String> updateApiDocument(String optApiId, JSONObject extProps, Object fakeData) {
@@ -235,16 +224,19 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
             a.put("applicationId", appId);
             a.put("applicationName", app != null && StringUtils.isNotBlank(app.getAppName())
                     ? app.getAppName() : appId);
-            a.put("apiCount", countUserApisInApp(topUnit, userCode, appId));
+            a.put("apiCount", countUserApisInApp(userCode, appId));
             apps.add(a);
         }
         return apps;
     }
 
-    private int countUserApisInApp(String topUnit, String userCode, String applicationId) {
-        // limit=0 表示不限制，取全量计数（性能一般，可后续优化为 count SQL）
-        JSONArray apis = listUserApis(topUnit, userCode, applicationId, null, null, null, null, 0, null);
-        return apis == null ? 0 : apis.size();
+    private int countUserApisInApp(String userCode, String applicationId) {
+        String sqlSen = "select count(distinct a.OPT_API_ID) as api_count " +
+                "  from f_opt_api_info a join f_role_power b on a.OPT_API_ID = b.OPT_API_ID " +
+                "  join f_user_role c on b.ROLE_CODE  = c.ROLE_CODE  " +
+                "  where a.is_deleted ='F' and a.APPLICATION_ID = ? and c.USER_CODE = ?";
+        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(optApiInfoDao, sqlSen,
+                new Object[]{applicationId, userCode}), 0);
     }
 
     private String normalizeFakeData(Object fakeData) {

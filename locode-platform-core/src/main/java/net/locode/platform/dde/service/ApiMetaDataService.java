@@ -14,7 +14,7 @@ public interface ApiMetaDataService {
     JSONArray listUserApis(String topUnit, String userCode,
                                   String applicationId, String moduleId,
                                   String apiTag, String taskType,
-                                  String keyword, int limit, String cursor);
+                                  String keyword, String cursor);
 
     /**
      * 按 optApiId 查询单个 API 的完整信息（用于 detail=full）
