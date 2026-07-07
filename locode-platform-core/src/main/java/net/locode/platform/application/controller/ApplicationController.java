@@ -51,6 +51,7 @@ public class ApplicationController  extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
+
     @Autowired
     private WorkGroupManager workGroupManager;
 

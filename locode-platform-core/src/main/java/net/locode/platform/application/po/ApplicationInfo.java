@@ -37,7 +37,7 @@ public class ApplicationInfo {
     private String appStatus;
 
     @Column(name = "APP_TYPE")
-    @Schema(title = "应用类型，S(系统内置业务） L(基于Locde研发的业务) O（外部业务）")
+    @Schema(title = "应用类型，S(系统内置业务） L(基于Locode研发的业务) O（外部业务）")
     private String appType;
 
     @Basic(fetch = FetchType.LAZY)
@@ -96,6 +96,7 @@ public class ApplicationInfo {
 
     @JSONField(serialize = false)
     public boolean isPublicApiDoc(){
+        if(appSetUp==null) return false;
         return BooleanBaseOpt.castObjectToBoolean(appSetUp.get("publicApiDoc"), false);
     }
 }

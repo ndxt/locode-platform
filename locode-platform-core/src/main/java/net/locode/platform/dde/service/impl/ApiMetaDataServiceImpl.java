@@ -173,68 +173,49 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
     }
 
     @Override
-    public ApiDocView getApiDocument(String optApiId) {
-        if (StringUtils.isBlank(optApiId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    I18nSupport.getMessage("dde.611.opt_api_id_required"));
-        }
-        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
-        if (api == null) {
-            return null;
-        }
-        ModuleInfo module = StringUtils.isNotBlank(api.getModuleId())
-                ? moduleInfoDao.getObjectById(api.getModuleId()) : null;
-        ApplicationInfo app = StringUtils.isNotBlank(api.getApplicationId())
-                ? applicationInfoDao.getObjectById(api.getApplicationId()) : null;
-        ApiDocView view = ApiDocAssembler.buildApiDoc(api, module, app);
-        view.setWarnings(ExtPropsSupport.validate(api.getExtProps(), api.getRouteUrl()));
+    public ApiDocView getApiDocument(OptApiInfo apiInfo) {
+        ModuleInfo module = StringUtils.isNotBlank(apiInfo.getModuleId())
+                ? moduleInfoDao.getObjectById(apiInfo.getModuleId()) : null;
+        ApplicationInfo app = StringUtils.isNotBlank(apiInfo.getApplicationId())
+                ? applicationInfoDao.getObjectById(apiInfo.getApplicationId()) : null;
+        ApiDocView view = ApiDocAssembler.buildApiDoc(apiInfo, module, app);
+        view.setWarnings(ExtPropsSupport.validate(apiInfo.getExtProps(), apiInfo.getRouteUrl()));
         return view;
     }
 
     @Override
-    public JSONObject getAppDoc(String applicationId) {
-        if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    I18nSupport.getMessage("dde.611.opt_api_id_required"));
-        }
-        ApplicationInfo app = applicationInfoDao.getObjectById(applicationId);
-        if (app == null) {
-            return new JSONObject();
-        }
-        List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(applicationId, false);
+    public JSONObject getAppDoc(ApplicationInfo appInfo) {
+        List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(appInfo.getApplicationId(), false);
         Map<String, ModuleInfo> moduleMap = modules.stream()
                 .collect(Collectors.toMap(ModuleInfo::getModuleId, m -> m, (a, b) -> a));
-        List<OptApiInfo> apis = optApiInfoDao.listApiWithDefByApplicationId(applicationId);
+        List<OptApiInfo> apis = optApiInfoDao.listApiWithDefByApplicationId(appInfo.getApplicationId());
         List<ApiDocView> views = apis.stream()
                 .filter(a -> "N".equals(a.getOptStatus()))
                 .map(a -> ApiDocAssembler.buildApiDoc(a,
-                        a.getModuleId() == null ? null : moduleMap.get(a.getModuleId()), app))
+                        a.getModuleId() == null ? null : moduleMap.get(a.getModuleId()), appInfo))
                 .collect(Collectors.toList());
-        return ApiDocAssembler.buildAppDoc(app, modules, views);
+        return ApiDocAssembler.buildAppDoc(appInfo, modules, views);
     }
 
     @Override
-    public JSONObject getModuleDoc(String applicationId, String moduleId) {
-        ApplicationInfo app = StringUtils.isNotBlank(applicationId)
-                ? applicationInfoDao.getObjectById(applicationId) : null;
+    public JSONObject getModuleDoc(ModuleInfo module) {
+        ApplicationInfo app = StringUtils.isNotBlank(module.getApplicationId())
+                ? applicationInfoDao.getObjectById(module.getApplicationId()) : null;
         if (app == null) {
             return new JSONObject();
         }
-        ModuleInfo module = StringUtils.isNotBlank(moduleId)
-                ? moduleInfoDao.getObjectById(moduleId) : null;
-        List<OptApiInfo> apis = StringUtils.isNotBlank(moduleId)
-                ? optApiInfoDao.listApiWithDefByModuleId(moduleId) : Collections.emptyList();
+        List<OptApiInfo> apis = StringUtils.isNotBlank(module.getModuleId())
+                ? optApiInfoDao.listApiWithDefByModuleId(module.getModuleId()) : Collections.emptyList();
         List<ApiDocView> views = apis.stream()
                 .filter(a -> "N".equals(a.getOptStatus()))
                 .map(a -> ApiDocAssembler.buildApiDoc(a, module, app))
                 .collect(Collectors.toList());
-        List<ModuleInfo> moduleList = module == null ? Collections.emptyList() : List.of(module);
-        return ApiDocAssembler.buildAppDoc(app, moduleList, views);
+        return ApiDocAssembler.buildAppDoc(app, List.of(module), views);
     }
 
     @Override
-    public JSONObject exportPostman(String optApiId) {
-        ApiDocView view = getApiDocument(optApiId);
+    public JSONObject exportPostman(OptApiInfo apiInfo) {
+        ApiDocView view = getApiDocument(apiInfo);
         if (view == null) {
             return null;
         }
