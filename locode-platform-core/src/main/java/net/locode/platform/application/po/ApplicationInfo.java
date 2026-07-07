@@ -2,6 +2,7 @@ package net.locode.platform.application.po;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.annotation.JSONField;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -91,5 +92,10 @@ public class ApplicationInfo {
 
     public ApplicationInfo() {
         appType = "L";
+    }
+
+    @JSONField(serialize = false)
+    public boolean isPublicApiDoc(){
+        return BooleanBaseOpt.castObjectToBoolean(appSetUp.get("publicApiDoc"), false);
     }
 }
