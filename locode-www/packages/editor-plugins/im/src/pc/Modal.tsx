@@ -292,6 +292,7 @@ export function MembersModal({
   pluginContext,
   applicationId,
   projectName,
+  focusTarget,
 }: MembersModalProps) {
   const { message: messageApi } = App.useApp();
   const commandAccess = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
@@ -311,6 +312,7 @@ export function MembersModal({
   const [directoryView, setDirectoryView] = React.useState<DirectoryView>('members');
   const memberRequestIdRef = React.useRef(0);
   const userOptionsRequestIdRef = React.useRef(0);
+  const memberItemRefs = React.useRef(new Map<string, HTMLDivElement | null>());
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -522,6 +524,34 @@ export function MembersModal({
     return members.filter((member) => matchesMemberSearch(member, query));
   }, [memberSearchText, members]);
 
+  React.useEffect(() => {
+    if (!open || !focusTarget) {
+      return;
+    }
+    if (focusTarget.type === 'group') {
+      setDirectoryView('groups');
+      setActiveChatTarget(undefined);
+      return;
+    }
+    setDirectoryView('members');
+    setActiveChatTarget(focusTarget);
+    const member = members.find((item) => item.userCode === focusTarget.id);
+    if (member && !matchesMemberSearch(member, normalizeText(memberSearchText))) {
+      setMemberSearchText('');
+    }
+  }, [focusTarget, memberSearchText, members, open]);
+
+  React.useEffect(() => {
+    if (!open || focusTarget?.type !== 'private') {
+      return;
+    }
+    const item = memberItemRefs.current.get(focusTarget.id);
+    if (!item) {
+      return;
+    }
+    item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [filteredMembers, focusTarget, open]);
+
   const userOptions = React.useMemo(() => {
     const currentMemberCodes = new Set(members.map((item) => item.userCode));
     return allUserOptions.filter((option) => !currentMemberCodes.has(option.value));
@@ -573,6 +603,9 @@ export function MembersModal({
             return (
               <div
                 key={member.userCode}
+                ref={(node) => {
+                  memberItemRefs.current.set(member.userCode, node);
+                }}
                 className={`members__list-item ${isActivePrivateChat ? 'members__list-item--active' : ''}`}
               >
                 <Tooltip title={memberTooltip} placement="left">

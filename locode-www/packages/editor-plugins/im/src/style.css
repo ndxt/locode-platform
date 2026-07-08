@@ -83,6 +83,14 @@
   padding-left: 48px;
 }
 
+.chat-panel__chat .Message.left .Bubble {
+  background: #dbeafe;
+}
+
+.chat-panel__chat .Message.right .Bubble {
+  background: #71f0ac;
+}
+
 .chat-panel__upload {
   position: absolute;
   bottom: 10px;

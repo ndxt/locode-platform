@@ -21,6 +21,7 @@ export function ConnectionProvider({
   currentUserCode,
   endpoint,
   tokenProvider,
+  onIncomingMessage,
 }: ConnectionProviderProps) {
   const socketRef = React.useRef<StompClient | null>(null);
   const activeConversationKeyRef = React.useRef<string | undefined>(undefined);
@@ -150,6 +151,13 @@ export function ConnectionProvider({
         void refreshConversations();
         return;
       }
+      if (
+        event.type === 'message' &&
+        event.payload.msgType !== 'R' &&
+        event.payload.sender !== currentUserCode
+      ) {
+        onIncomingMessage?.(event.payload);
+      }
       mergeMessages([event.payload]);
     });
     void socket.connect();
@@ -160,7 +168,16 @@ export function ConnectionProvider({
       socketRef.current = null;
       setConnected(false);
     };
-  }, [endpoint, mergeMessages, refreshConversations, resolvedEnabled, resetKey, tokenProvider]);
+  }, [
+    currentUserCode,
+    endpoint,
+    mergeMessages,
+    onIncomingMessage,
+    refreshConversations,
+    resolvedEnabled,
+    resetKey,
+    tokenProvider,
+  ]);
 
   const setActiveConversation = React.useCallback((conversationKey?: string | undefined) => {
     activeConversationKeyRef.current = conversationKey;
@@ -182,6 +199,18 @@ export function ConnectionProvider({
     if (clearedUnreadCount > 0) {
       setTotalUnread((previous) => Math.max(0, previous - clearedUnreadCount));
     }
+  }, []);
+
+  const clearError = React.useCallback(() => {
+    setError(undefined);
+  }, []);
+
+  const markChatRead = React.useCallback((sender: string) => {
+    return socketRef.current?.markChatRead(sender) ?? false;
+  }, []);
+
+  const markGroupRead = React.useCallback((groupId: string) => {
+    return socketRef.current?.markGroupRead(groupId) ?? false;
   }, []);
 
   const createLocalMessage = React.useCallback(
@@ -276,20 +305,23 @@ export function ConnectionProvider({
       conversations,
       messages,
       totalUnread,
-      clearError: () => setError(undefined),
+      clearError,
       refreshConversations,
       mergeMessages,
       setActiveConversation,
       sendPrivateMessage,
       sendGroupMessage,
-      markChatRead: (sender) => socketRef.current?.markChatRead(sender) ?? false,
-      markGroupRead: (groupId) => socketRef.current?.markGroupRead(groupId) ?? false,
+      markChatRead,
+      markGroupRead,
     }),
     [
       api,
+      clearError,
       connected,
       conversations,
       error,
+      markChatRead,
+      markGroupRead,
       messages,
       mergeMessages,
       refreshConversations,

@@ -134,6 +134,7 @@ export interface ConnectionProviderProps {
   currentUserCode?: string | undefined;
   endpoint?: string | undefined;
   tokenProvider?: (() => string | undefined) | undefined;
+  onIncomingMessage?: ((message: Message) => void) | undefined;
 }
 
 export interface CreateImPluginContext {
@@ -148,6 +149,7 @@ export interface MembersModalProps {
   pluginContext: PluginContext;
   applicationId?: string | undefined;
   projectName?: string | undefined;
+  focusTarget?: ChatTarget | undefined;
 }
 
 export interface PanelProps {

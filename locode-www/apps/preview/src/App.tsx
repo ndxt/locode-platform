@@ -92,7 +92,9 @@ import {
   ConnectionProvider,
   MembersModal,
   MEMBER_COMMAND_IDS,
+  type ChatTarget,
   type BackendRequest,
+  type Message as ImMessage,
 } from '@shenbi/editor-plugin-im';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {
@@ -182,6 +184,21 @@ function toLocodeWorkspaceEventPath(path: string): string {
   if (normalized === '/workspace' || normalized.startsWith('/workspace/')) return normalized;
   if (normalized === 'workspace' || normalized.startsWith('workspace/')) return `/${normalized}`;
   return normalized.startsWith('/') ? `/workspace${normalized}` : `/workspace/${normalized}`;
+}
+
+function getImNotificationDescription(message: ImMessage): string {
+  const content = message.content?.trim();
+  if (content) {
+    return content.length > 80 ? `${content.slice(0, 80)}...` : content;
+  }
+  const contentType = message.contentType?.trim();
+  if (contentType === 'image') {
+    return '[图片]';
+  }
+  if (contentType === 'file') {
+    return '[文件]';
+  }
+  return '你收到一条新消息';
 }
 
 function collectProjectIdentityKeys(project: {
@@ -468,6 +485,9 @@ function PreviewShellAppContent({
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
+  const [notificationApi, notificationContextHolder] = antd.notification.useNotification({
+    placement: 'bottomRight',
+  });
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
   // The opener (main window) polls popup.closed to detect completion.
@@ -503,6 +523,9 @@ function PreviewShellAppContent({
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
+  const [membersModalFocusTarget, setMembersModalFocusTarget] = useState<ChatTarget | undefined>(
+    undefined,
+  );
   const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
@@ -1379,6 +1402,56 @@ function PreviewShellAppContent({
     },
     [executeHostPluginCommand],
   );
+  const handleIncomingImMessage = useCallback(
+    (message: ImMessage) => {
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      const sender = message.sender?.trim();
+      const groupId = message.groupId?.trim();
+      const isGroupMessage = message.msgType === 'G';
+      if (!sender && !isGroupMessage) {
+        return;
+      }
+      const activeProjectTitle =
+        title ?? getProjectDisplayName(projectState.activeProjectConfig) ?? runtimeProjectId;
+      const notificationTitle = isGroupMessage
+        ? message.senderName?.trim() || activeProjectTitle || '项目群聊'
+        : message.senderName?.trim() || sender || '新消息';
+      const description = getImNotificationDescription(message);
+      const target: ChatTarget | undefined = isGroupMessage
+        ? groupId
+          ? {
+              type: 'group',
+              id: groupId,
+              title: activeProjectTitle || '项目群聊',
+            }
+          : undefined
+        : sender
+          ? {
+              type: 'private',
+              id: sender,
+              title: notificationTitle,
+            }
+          : undefined;
+      const key = `im-message-${message.msgId || `${message.msgType}-${sender || groupId || 'unknown'}-${message.sendTime || Date.now()}`}`;
+      notificationApi.open({
+        key,
+        message: notificationTitle,
+        description,
+        duration: 4.5,
+        placement: 'bottomRight',
+        onClick: () => {
+          if (target) {
+            setMembersModalFocusTarget(target);
+          }
+          setShowMembersModal(true);
+          notificationApi.destroy(key);
+        },
+      });
+    },
+    [notificationApi, projectState.activeProjectConfig, runtimeProjectId, title],
+  );
   const { executeCommand: executeAppCommand } = useHostCommandPolicy({
     executeBaseCommand,
     interceptors: [
@@ -1401,6 +1474,7 @@ function PreviewShellAppContent({
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
       [MEMBER_COMMAND_IDS.openModal]: () => {
+        setMembersModalFocusTarget(undefined);
         setShowMembersModal(true);
         return { open: true };
       },
@@ -1799,7 +1873,9 @@ function PreviewShellAppContent({
       currentUserCode={locodeHostUserCode}
       endpoint={`${resolveLocodeApiPrefix()}/ws`}
       tokenProvider={getAccessToken}
+      onIncomingMessage={handleIncomingImMessage}
     >
+      {notificationContextHolder}
       <AppShell
         workspaceId={workspaceId}
         persistenceAdapter={persistenceAdapter}
@@ -2125,7 +2201,10 @@ function PreviewShellAppContent({
       />
       <MembersModal
         open={showMembersModal}
-        onClose={() => setShowMembersModal(false)}
+        onClose={() => {
+          setShowMembersModal(false);
+          setMembersModalFocusTarget(undefined);
+        }}
         pluginContext={pluginContext}
         applicationId={locodeHostApplicationId || runtimeProjectId || undefined}
         projectName={
@@ -2133,6 +2212,7 @@ function PreviewShellAppContent({
           runtimeProjectId ||
           undefined
         }
+        focusTarget={membersModalFocusTarget}
       />
       {DialogPortal}
       {!disableProjectChrome &&
