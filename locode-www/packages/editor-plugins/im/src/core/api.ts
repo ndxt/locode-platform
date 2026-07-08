@@ -7,11 +7,13 @@ import type {
   Member,
   PageQuery,
   PageResult,
+  UploadedFile,
 } from '../types';
 import { sortMessages } from './message-utils';
 
 const GROUP_NOTICE_PREFIX = 'locode-project-im:';
 const PROJECT_GROUP_CACHE_TTL_MS = 1500;
+const DEFAULT_UPLOAD_FOLDER_PATH = 'static/im';
 const projectGroupInflight = new Map<string, Promise<Group>>();
 const projectGroupCache = new Map<string, { expiresAt: number; value: Group }>();
 
@@ -45,6 +47,34 @@ function normalizePageResult<T>(payload: unknown): PageResult<T> {
     objList: normalizeRows<T>(payload),
     ...(isRecord(payload) && isRecord(payload.pageDesc) ? { pageDesc: payload.pageDesc } : {}),
   };
+}
+
+function collectUploadFiles(payload: unknown): UploadedFile[] {
+  if (Array.isArray(payload)) {
+    return payload.filter(isRecord) as UploadedFile[];
+  }
+  if (!isRecord(payload)) {
+    return [];
+  }
+  const nested = [
+    ...collectUploadFiles(payload.files),
+    ...collectUploadFiles(payload.file),
+    ...collectUploadFiles(payload.rows),
+    ...collectUploadFiles(payload.data),
+    ...collectUploadFiles(payload.result),
+  ];
+  return pickString(payload, 'fileId') || pickString(payload, 'id') || pickString(payload, 'url')
+    ? [payload as UploadedFile, ...nested]
+    : nested;
+}
+
+function resolveUploadedFileUrl(file: UploadedFile): string {
+  return (
+    file.previewUrl?.trim() ||
+    file.fileUrl?.trim() ||
+    file.url?.trim() ||
+    ''
+  );
 }
 
 export function buildProjectGroupNotice(applicationId: string): string {
@@ -179,6 +209,29 @@ export class Api {
     });
   }
 
+  async getGroup(groupId: string): Promise<Group> {
+    return await this.request<Group>(`/im/group/${encodeURIComponent(groupId)}`);
+  }
+
+  async updateGroup(groupId: string, input: Group): Promise<void> {
+    await this.request(`/im/group/${encodeURIComponent(groupId)}`, {
+      method: 'PUT',
+      body: input,
+    });
+  }
+
+  async deleteGroup(groupId: string): Promise<void> {
+    await this.request(`/im/group/${encodeURIComponent(groupId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async leaveGroup(groupId: string): Promise<void> {
+    await this.request(`/im/group/${encodeURIComponent(groupId)}/leave`, {
+      method: 'POST',
+    });
+  }
+
   async listGroupMembers(groupId: string): Promise<GroupMember[]> {
     const payload = await this.request<unknown>(`/im/group/${encodeURIComponent(groupId)}/members`, {
       query: { pageSize: -1 },
@@ -191,6 +244,73 @@ export class Api {
       method: 'POST',
       body: { userCode },
     });
+  }
+
+  async addGroupMembersBatch(groupId: string, userCodes: string[]): Promise<void> {
+    const normalizedCodes = Array.from(
+      new Set(userCodes.map((userCode) => userCode.trim()).filter(Boolean)),
+    );
+    if (!groupId.trim() || normalizedCodes.length === 0) {
+      return;
+    }
+    await this.request(`/im/group/${encodeURIComponent(groupId)}/members/batch`, {
+      method: 'POST',
+      body: { userCodes: normalizedCodes },
+    });
+  }
+
+  async uploadImage(input: {
+    file: File;
+    applicationId: string;
+    topUnit: string;
+    folderPath?: string | undefined;
+  }): Promise<UploadedFile> {
+    return await this.uploadFile({
+      ...input,
+      folderPath: input.folderPath?.trim() || DEFAULT_UPLOAD_FOLDER_PATH,
+    });
+  }
+
+  async uploadFile(input: {
+    file: File;
+    applicationId: string;
+    topUnit: string;
+    folderPath?: string | undefined;
+  }): Promise<UploadedFile> {
+    const normalizedApplicationId = input.applicationId.trim();
+    const normalizedTopUnit = input.topUnit.trim();
+    if (!normalizedApplicationId || !normalizedTopUnit) {
+      throw new Error('缺少文件上传所需的项目或租户上下文');
+    }
+    const formData = new FormData();
+    formData.append('file', input.file);
+    const payload = await this.request<unknown>('/file/upload/whole', {
+      method: 'POST',
+      query: {
+        topUnit: normalizedTopUnit,
+        applicationId: normalizedApplicationId,
+        libraryId: normalizedApplicationId,
+        folderPath: input.folderPath?.trim() || DEFAULT_UPLOAD_FOLDER_PATH,
+        fileName: input.file.name,
+      },
+      body: formData,
+    });
+    const uploadedFile = collectUploadFiles(payload)[0];
+    if (!uploadedFile) {
+      throw new Error('文件上传失败：后台未返回文件信息');
+    }
+    const resolvedUrl =
+      resolveUploadedFileUrl(uploadedFile) ||
+      (uploadedFile.fileId?.trim()
+        ? `/apis/locode/file/download/file/${encodeURIComponent(uploadedFile.fileId.trim())}`
+        : '');
+    if (!resolvedUrl && !uploadedFile.fileId?.trim()) {
+      throw new Error('文件上传失败：后台未返回可访问地址');
+    }
+    return {
+      ...uploadedFile,
+      ...(resolvedUrl ? { url: resolvedUrl } : {}),
+    };
   }
 
   async ensureProjectGroup(input: {

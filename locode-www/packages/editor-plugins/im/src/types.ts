@@ -83,6 +83,14 @@ export type BackendRequest = <T>(
   options?: { method?: string; query?: Record<string, unknown>; body?: unknown },
 ) => Promise<T>;
 
+export interface UploadedFile {
+  fileId?: string | undefined;
+  fileName?: string | undefined;
+  fileUrl?: string | undefined;
+  previewUrl?: string | undefined;
+  url?: string | undefined;
+}
+
 export interface PageQuery {
   pageSize?: number | undefined;
   currentPage?: number | undefined;
@@ -159,4 +167,6 @@ export interface PanelProps {
   projectName?: string | undefined;
   members: Member[];
   activeTarget?: ChatTarget | undefined;
+  onGroupMemberSelect?: ((member: Member) => void) | undefined;
+  onGroupUpdated?: ((group: Group) => void) | undefined;
 }

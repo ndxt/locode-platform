@@ -3,31 +3,41 @@ import {
   App,
   Avatar,
   Button,
+  Dropdown,
   Empty,
+  Form,
   Input,
   Modal,
   Popconfirm,
   Select,
-  Space,
   Spin,
   Tag,
   Tooltip,
+  type MenuProps,
 } from 'antd';
 import { createPortal } from 'react-dom';
 import {
   CirclePile,
+  LogOut,
   Maximize2,
   MessageCircle,
   Minimize2,
   Search,
-  UserPlus,
+  Plus,
   Users,
   X,
 } from 'lucide-react';
 import Draggable from 'react-draggable';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
+import { createApi } from '../core/api';
 import { Panel } from './Panel';
-import type { ChatTarget, Member, MembersModalProps, MemberUserOption } from '../types';
+import type {
+  ChatTarget,
+  Group,
+  Member,
+  MembersModalProps,
+  MemberUserOption,
+} from '../types';
 import { MEMBER_COMMAND_IDS } from '../host';
 import '../style.css';
 
@@ -36,6 +46,11 @@ const LOCODE_ADMIN_USER_COMMAND_IDS = {
 } as const;
 
 type DirectoryView = 'members' | 'groups';
+type MemberDialogMode = 'add-member' | 'create-group';
+type ActionFormValues = {
+  groupName?: string | undefined;
+  userCodes?: string[] | undefined;
+};
 
 const MEMBER_AVATAR_TONES = [
   'blue',
@@ -168,6 +183,19 @@ function normalizeUserOptions(value: unknown, disabledValues: Set<string>): Memb
     .filter((item): item is MemberUserOption => Boolean(item));
 }
 
+function normalizeGroupRows(value: unknown): Group[] {
+  return extractRows(value)
+    .map((row) => ({
+      groupId: pickString(row, 'groupId') || pickString(row, 'id'),
+      topUnit: pickString(row, 'topUnit'),
+      groupType: pickString(row, 'groupType'),
+      groupName: pickString(row, 'groupName') || pickString(row, 'name'),
+      creator: pickString(row, 'creator'),
+      groupNotice: pickString(row, 'groupNotice'),
+    }))
+    .filter((group) => Boolean(group.groupId));
+}
+
 function normalizeText(value: string | undefined): string {
   return value?.trim().toLowerCase() || '';
 }
@@ -182,12 +210,24 @@ function matchesMemberSearch(member: Member, query: string): boolean {
   return haystack.includes(query);
 }
 
+function matchesGroupSearch(group: Group, query: string): boolean {
+  if (!query) {
+    return true;
+  }
+  const haystack = [group.groupName, group.groupId, group.groupNotice].map(normalizeText).join(' ');
+  return haystack.includes(query);
+}
+
 function getMemberName(member: Member): string {
   return member.userName?.trim() || member.userCode;
 }
 
 function getMemberDescription(member: Member): string {
   return member.authDesc?.trim() || member.userCode;
+}
+
+function getGroupTitle(group: Group, projectName?: string): string {
+  return group.groupName?.trim() || projectName?.trim() || group.groupId || '群聊';
 }
 
 interface FloatingDialogProps {
@@ -227,17 +267,17 @@ function FloatingDialog({
 
   const dialogStyle: React.CSSProperties = isMaximized
     ? {
-        left: 12,
-        top: 12,
-        width: 'calc(100vw - 24px)',
-        height: 'calc(100vh - 24px)',
-      }
+      left: 12,
+      top: 12,
+      width: 'calc(100vw - 24px)',
+      height: 'calc(100vh - 24px)',
+    }
     : {
-        left: `max(12px, calc(50vw - ${width / 2}px))`,
-        top: `max(12px, calc(50vh - ${height / 2}px))`,
-        width: `min(calc(100vw - 24px), ${width}px)`,
-        height: `${height}px`,
-      };
+      left: `max(12px, calc(50vw - ${width / 2}px))`,
+      top: `max(12px, calc(50vh - ${height / 2}px))`,
+      width: `min(calc(100vw - 24px), ${width}px)`,
+      height: `${height}px`,
+    };
 
   return createPortal(
     <div className="members-floating-layer" style={{ zIndex }}>
@@ -300,19 +340,31 @@ export function MembersModal({
     () => getPluginFeedbackAccess(pluginContext),
     [pluginContext],
   );
+  const api = React.useMemo(
+    () => (pluginContext.backend?.request ? createApi(pluginContext.backend.request) : undefined),
+    [pluginContext.backend],
+  );
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [members, setMembers] = React.useState<Member[]>([]);
   const [membersLoaded, setMembersLoaded] = React.useState(false);
+  const [groups, setGroups] = React.useState<Group[]>([]);
+  const [groupsLoaded, setGroupsLoaded] = React.useState(false);
   const [memberSearchText, setMemberSearchText] = React.useState('');
-  const [isAddMemberModalOpen, setIsAddMemberModalOpen] = React.useState(false);
+  const [groupSearchText, setGroupSearchText] = React.useState('');
+  const [isActionModalOpen, setIsActionModalOpen] = React.useState(false);
+  const [memberDialogMode, setMemberDialogMode] = React.useState<MemberDialogMode>('add-member');
   const [allUserOptions, setAllUserOptions] = React.useState<MemberUserOption[]>([]);
-  const [selectedUserCode, setSelectedUserCode] = React.useState<string | undefined>(undefined);
   const [activeChatTarget, setActiveChatTarget] = React.useState<ChatTarget | undefined>(undefined);
   const [directoryView, setDirectoryView] = React.useState<DirectoryView>('members');
   const memberRequestIdRef = React.useRef(0);
   const userOptionsRequestIdRef = React.useRef(0);
+  const groupRequestIdRef = React.useRef(0);
   const memberItemRefs = React.useRef(new Map<string, HTMLDivElement | null>());
+  const submitLockRef = React.useRef(false);
+  const [actionForm] = Form.useForm<ActionFormValues>();
+  const selectedUserCodes = Form.useWatch('userCodes', actionForm) ?? [];
+  const newGroupName = Form.useWatch('groupName', actionForm) ?? '';
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -357,125 +409,249 @@ export function MembersModal({
     [commandAccess],
   );
 
-  const loadMembers = React.useCallback(async (requestId: number) => {
-    if (!applicationId) {
-      if (memberRequestIdRef.current === requestId) {
-        setMembers([]);
-        setMembersLoaded(true);
+  const loadMembers = React.useCallback(
+    async (requestId: number) => {
+      if (!applicationId) {
+        if (memberRequestIdRef.current === requestId) {
+          setMembers([]);
+          setMembersLoaded(true);
+        }
+        return;
       }
-      return;
-    }
-    if (memberRequestIdRef.current === requestId) {
-      setLoading(true);
-      setMembersLoaded(false);
-    }
-    try {
-      const result = await loadCachedCollection(
-        applicationId,
-        projectMembersInflight,
-        projectMembersCache,
-        async () => {
-          const response = await executeCommand<unknown>(MEMBER_COMMAND_IDS.list, {
-            applicationId,
-          });
-          return normalizeMemberRows(response);
-        },
-      );
       if (memberRequestIdRef.current === requestId) {
-        setMembers(result);
+        setLoading(true);
+        setMembersLoaded(false);
       }
-    } catch (error) {
-      if (memberRequestIdRef.current === requestId) {
-        notifyError(error instanceof Error ? error.message : '项目组员加载失败');
+      try {
+        const result = await loadCachedCollection(
+          applicationId,
+          projectMembersInflight,
+          projectMembersCache,
+          async () => {
+            const response = await executeCommand<unknown>(MEMBER_COMMAND_IDS.list, {
+              applicationId,
+            });
+            return normalizeMemberRows(response);
+          },
+        );
+        if (memberRequestIdRef.current === requestId) {
+          setMembers(result);
+        }
+      } catch (error) {
+        if (memberRequestIdRef.current === requestId) {
+          notifyError(error instanceof Error ? error.message : '项目组员加载失败');
+        }
+      } finally {
+        if (memberRequestIdRef.current === requestId) {
+          setLoading(false);
+          setMembersLoaded(true);
+        }
       }
-    } finally {
-      if (memberRequestIdRef.current === requestId) {
-        setLoading(false);
-        setMembersLoaded(true);
-      }
-    }
-  }, [applicationId, executeCommand, notifyError]);
+    },
+    [applicationId, executeCommand, notifyError],
+  );
 
-  const loadUserOptions = React.useCallback(async (requestId: number) => {
-    const topUnit = pluginContext.backend?.topUnit?.trim();
-    if (!topUnit) {
-      if (userOptionsRequestIdRef.current === requestId) {
-        setAllUserOptions([]);
+  const loadGroups = React.useCallback(
+    async (requestId: number) => {
+      const topUnit = pluginContext.backend?.topUnit?.trim();
+      if (!api || !topUnit) {
+        if (groupRequestIdRef.current === requestId) {
+          setGroups([]);
+          setGroupsLoaded(true);
+        }
+        return;
       }
-      return;
-    }
-    try {
-      const result = await loadCachedCollection(
-        topUnit,
-        projectMemberUsersInflight,
-        projectMemberUsersCache,
-        async () => {
-          const response = await executeCommand<unknown>(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
-            topUnit,
-            pageSize: -1,
-          });
-          return normalizeUserOptions(response, new Set());
-        },
-      );
-      if (userOptionsRequestIdRef.current === requestId) {
-        setAllUserOptions(result);
+      if (groupRequestIdRef.current === requestId) {
+        setGroupsLoaded(false);
       }
-    } catch (error) {
-      if (userOptionsRequestIdRef.current === requestId) {
-        notifyError(error instanceof Error ? error.message : '可选成员加载失败');
+      try {
+        const result = await api.getMyGroups(topUnit, { pageSize: -1 });
+        if (groupRequestIdRef.current === requestId) {
+          setGroups(normalizeGroupRows(result));
+        }
+      } catch (error) {
+        if (groupRequestIdRef.current === requestId) {
+          notifyError(error instanceof Error ? error.message : '群聊列表加载失败');
+        }
+      } finally {
+        if (groupRequestIdRef.current === requestId) {
+          setGroupsLoaded(true);
+        }
       }
-    }
-  }, [executeCommand, notifyError, pluginContext.backend?.topUnit]);
+    },
+    [api, notifyError, pluginContext.backend?.topUnit],
+  );
+
+  const loadUserOptions = React.useCallback(
+    async (requestId: number) => {
+      const topUnit = pluginContext.backend?.topUnit?.trim();
+      if (!topUnit) {
+        if (userOptionsRequestIdRef.current === requestId) {
+          setAllUserOptions([]);
+        }
+        return;
+      }
+      try {
+        const result = await loadCachedCollection(
+          topUnit,
+          projectMemberUsersInflight,
+          projectMemberUsersCache,
+          async () => {
+            const response = await executeCommand<unknown>(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+              topUnit,
+              pageSize: -1,
+            });
+            return normalizeUserOptions(response, new Set());
+          },
+        );
+        if (userOptionsRequestIdRef.current === requestId) {
+          setAllUserOptions(result);
+        }
+      } catch (error) {
+        if (userOptionsRequestIdRef.current === requestId) {
+          notifyError(error instanceof Error ? error.message : '可选成员加载失败');
+        }
+      }
+    },
+    [executeCommand, notifyError, pluginContext.backend?.topUnit],
+  );
 
   React.useEffect(() => {
     if (!open) {
       memberRequestIdRef.current += 1;
       userOptionsRequestIdRef.current += 1;
-      setIsAddMemberModalOpen(false);
-      setSelectedUserCode(undefined);
+      groupRequestIdRef.current += 1;
+      setIsActionModalOpen(false);
+      actionForm.resetFields();
       setMemberSearchText('');
+      setGroupSearchText('');
       setActiveChatTarget(undefined);
       setDirectoryView('members');
       setMembersLoaded(false);
+      setGroupsLoaded(false);
       return;
     }
     const memberRequestId = memberRequestIdRef.current + 1;
     memberRequestIdRef.current = memberRequestId;
     const userOptionsRequestId = userOptionsRequestIdRef.current + 1;
     userOptionsRequestIdRef.current = userOptionsRequestId;
+    const groupRequestId = groupRequestIdRef.current + 1;
+    groupRequestIdRef.current = groupRequestId;
     void loadMembers(memberRequestId);
     void loadUserOptions(userOptionsRequestId);
-  }, [loadMembers, loadUserOptions, open]);
+    void loadGroups(groupRequestId);
+  }, [actionForm, loadGroups, loadMembers, loadUserOptions, open]);
+
+  const refreshMembers = React.useCallback(async () => {
+    const requestId = memberRequestIdRef.current + 1;
+    memberRequestIdRef.current = requestId;
+    await loadMembers(requestId);
+  }, [loadMembers]);
+
+  const refreshGroups = React.useCallback(async () => {
+    const requestId = groupRequestIdRef.current + 1;
+    groupRequestIdRef.current = requestId;
+    await loadGroups(requestId);
+  }, [loadGroups]);
 
   const handleAddMember = React.useCallback(async () => {
-    if (!applicationId || !selectedUserCode) {
+    if (!applicationId || selectedUserCodes.length === 0 || submitLockRef.current) {
       return;
     }
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
-      await executeCommand(MEMBER_COMMAND_IDS.add, {
-        applicationId,
-        userCode: selectedUserCode,
-        roleCode: 'developer',
-      });
+      await Promise.all(
+        selectedUserCodes.map(async (userCode) => {
+          await executeCommand(MEMBER_COMMAND_IDS.add, {
+            applicationId,
+            userCode,
+            roleCode: 'developer',
+          });
+        }),
+      );
       notifySuccess('添加成功');
-      setSelectedUserCode(undefined);
-      setIsAddMemberModalOpen(false);
-      const memberRequestId = memberRequestIdRef.current + 1;
-      memberRequestIdRef.current = memberRequestId;
-      await loadMembers(memberRequestId);
+      actionForm.resetFields();
+      setIsActionModalOpen(false);
+      await refreshMembers();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : '添加失败');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
-  }, [applicationId, executeCommand, loadMembers, notifyError, notifySuccess, selectedUserCode]);
+  }, [applicationId, executeCommand, notifyError, notifySuccess, refreshMembers, selectedUserCodes]);
+
+  const handleCreateGroup = React.useCallback(async () => {
+    const topUnit = pluginContext.backend?.topUnit?.trim();
+    const currentUserCode = pluginContext.backend?.userCode?.trim();
+    const normalizedGroupName = newGroupName.trim();
+    if (!api || !topUnit || !normalizedGroupName || submitLockRef.current) {
+      return;
+    }
+    submitLockRef.current = true;
+    setSubmitting(true);
+    try {
+      const group = await api.createGroup({
+        topUnit,
+        groupName: normalizedGroupName,
+      });
+      const groupId = group.groupId?.trim();
+      if (!groupId) {
+        throw new Error('创建群聊失败：缺少 groupId');
+      }
+      const memberCodes = Array.from(
+        new Set([...(currentUserCode ? [currentUserCode] : []), ...selectedUserCodes]),
+      );
+      if (memberCodes.length > 0) {
+        await api.addGroupMembersBatch(groupId, memberCodes);
+      }
+      notifySuccess('群聊创建成功');
+      actionForm.resetFields();
+      setIsActionModalOpen(false);
+      await refreshGroups();
+      setDirectoryView('groups');
+      setActiveChatTarget({
+        type: 'group',
+        id: groupId,
+        title: getGroupTitle(group, projectName),
+      });
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '创建群聊失败');
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
+    }
+  }, [
+    actionForm,
+    api,
+    newGroupName,
+    notifyError,
+    notifySuccess,
+    projectName,
+    refreshGroups,
+    selectedUserCodes,
+  ]);
+
+  const handleActionModalSubmit = React.useCallback(async () => {
+    try {
+      await actionForm.validateFields();
+    } catch {
+      return;
+    }
+    if (memberDialogMode === 'create-group') {
+      await handleCreateGroup();
+      return;
+    }
+    await handleAddMember();
+  }, [actionForm, handleAddMember, handleCreateGroup, memberDialogMode]);
 
   const handleRemoveMember = React.useCallback(
     async (userCode: string) => {
-      if (!applicationId || !userCode) {
+      if (!applicationId || !userCode || submitLockRef.current) {
         return;
       }
+      submitLockRef.current = true;
       setSubmitting(true);
       try {
         await executeCommand(MEMBER_COMMAND_IDS.remove, {
@@ -483,22 +659,102 @@ export function MembersModal({
           userCode,
         });
         notifySuccess('移除成功');
-        const memberRequestId = memberRequestIdRef.current + 1;
-        memberRequestIdRef.current = memberRequestId;
-        await loadMembers(memberRequestId);
+        await refreshMembers();
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '移除失败');
       } finally {
+        submitLockRef.current = false;
         setSubmitting(false);
       }
     },
-    [applicationId, executeCommand, loadMembers, notifyError, notifySuccess],
+    [applicationId, executeCommand, notifyError, notifySuccess, refreshMembers],
   );
 
-  const openGroupChat = React.useCallback(() => {
-    setDirectoryView('groups');
-    setActiveChatTarget(undefined);
+  const clearActiveGroupIfNeeded = React.useCallback((groupId: string) => {
+    setActiveChatTarget((current) =>
+      current?.type === 'group' && current.id === groupId ? undefined : current,
+    );
   }, []);
+
+  const handleGroupUpdated = React.useCallback((group: Group) => {
+    const groupId = group.groupId?.trim();
+    if (!groupId) {
+      return;
+    }
+    setGroups((currentGroups) =>
+      currentGroups.map((currentGroup) =>
+        currentGroup.groupId === groupId ? { ...currentGroup, ...group } : currentGroup,
+      ),
+    );
+    setActiveChatTarget((currentTarget) =>
+      currentTarget?.type === 'group' && currentTarget.id === groupId
+        ? {
+          ...currentTarget,
+          title: getGroupTitle(group, projectName),
+        }
+        : currentTarget,
+    );
+  }, [projectName]);
+
+  const handleDeleteGroup = React.useCallback(
+    async (groupId: string) => {
+      if (!api || !groupId || submitLockRef.current) {
+        return;
+      }
+      submitLockRef.current = true;
+      setSubmitting(true);
+      try {
+        await api.deleteGroup(groupId);
+        notifySuccess('群聊已删除');
+        clearActiveGroupIfNeeded(groupId);
+        await refreshGroups();
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '删除群聊失败');
+      } finally {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
+    },
+    [api, clearActiveGroupIfNeeded, notifyError, notifySuccess, refreshGroups],
+  );
+
+  const handleLeaveGroup = React.useCallback(
+    async (groupId: string) => {
+      if (!api || !groupId || submitLockRef.current) {
+        return;
+      }
+      submitLockRef.current = true;
+      setSubmitting(true);
+      try {
+        await api.leaveGroup(groupId);
+        notifySuccess('已退出群聊');
+        clearActiveGroupIfNeeded(groupId);
+        await refreshGroups();
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '退出群聊失败');
+      } finally {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
+    },
+    [api, clearActiveGroupIfNeeded, notifyError, notifySuccess, refreshGroups],
+  );
+
+  const openGroupChat = React.useCallback(
+    (group?: Group) => {
+      setDirectoryView('groups');
+      if (!group?.groupId) {
+        setActiveChatTarget(undefined);
+        return;
+      }
+      setActiveChatTarget({
+        type: 'group',
+        id: group.groupId,
+        title: getGroupTitle(group, projectName),
+      });
+    },
+    [projectName],
+  );
 
   const currentUserCode = pluginContext.backend?.userCode?.trim();
 
@@ -524,13 +780,22 @@ export function MembersModal({
     return members.filter((member) => matchesMemberSearch(member, query));
   }, [memberSearchText, members]);
 
+  const filteredGroups = React.useMemo(() => {
+    const query = normalizeText(groupSearchText);
+    return groups.filter((group) => matchesGroupSearch(group, query));
+  }, [groupSearchText, groups]);
+
   React.useEffect(() => {
     if (!open || !focusTarget) {
       return;
     }
     if (focusTarget.type === 'group') {
       setDirectoryView('groups');
-      setActiveChatTarget(undefined);
+      setActiveChatTarget(focusTarget);
+      const group = groups.find((item) => item.groupId === focusTarget.id);
+      if (group && !matchesGroupSearch(group, normalizeText(groupSearchText))) {
+        setGroupSearchText('');
+      }
       return;
     }
     setDirectoryView('members');
@@ -539,7 +804,7 @@ export function MembersModal({
     if (member && !matchesMemberSearch(member, normalizeText(memberSearchText))) {
       setMemberSearchText('');
     }
-  }, [focusTarget, memberSearchText, members, open]);
+  }, [focusTarget, groupSearchText, groups, memberSearchText, members, open]);
 
   React.useEffect(() => {
     if (!open || focusTarget?.type !== 'private') {
@@ -553,9 +818,30 @@ export function MembersModal({
   }, [filteredMembers, focusTarget, open]);
 
   const userOptions = React.useMemo(() => {
-    const currentMemberCodes = new Set(members.map((item) => item.userCode));
-    return allUserOptions.filter((option) => !currentMemberCodes.has(option.value));
-  }, [allUserOptions, members]);
+    if (memberDialogMode === 'add-member') {
+      const currentMemberCodes = new Set(members.map((item) => item.userCode));
+      return allUserOptions.filter((option) => !currentMemberCodes.has(option.value));
+    }
+    return allUserOptions;
+  }, [allUserOptions, memberDialogMode, members]);
+
+  const actionMenuItems = React.useMemo<NonNullable<MenuProps['items']>>(
+    () => [
+      { key: 'add-member', label: '添加成员' },
+      { key: 'create-group', label: '创建群聊' },
+    ],
+    [],
+  );
+
+  const handleActionMenuClick = React.useCallback<NonNullable<MenuProps['onClick']>>(
+    ({ key }) => {
+      const mode = key === 'create-group' ? 'create-group' : 'add-member';
+      setMemberDialogMode(mode);
+      actionForm.resetFields();
+      setIsActionModalOpen(true);
+    },
+    [actionForm],
+  );
 
   const memberDirectory = (
     <>
@@ -569,15 +855,14 @@ export function MembersModal({
           className="members__search-input"
           onChange={(event) => setMemberSearchText(event.target.value)}
         />
-        <Tooltip title="添加成员">
+        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }}>
           <Button
             type="text"
             size="small"
             className="members__add-button"
-            icon={<UserPlus size={15} />}
-            onClick={() => setIsAddMemberModalOpen(true)}
+            icon={<Plus size={15} />}
           />
-        </Tooltip>
+        </Dropdown>
       </div>
 
       <div className="members__list">
@@ -596,7 +881,6 @@ export function MembersModal({
               <div className="members__item-tooltip">
                 <div>{name}</div>
                 {description ? <div>{description}</div> : null}
-                {!canRemove ? <div>管理员</div> : null}
               </div>
             );
 
@@ -630,11 +914,9 @@ export function MembersModal({
                     <Tag color="blue" className="members__tag members__tag--self">我</Tag>
                   ) : null}
                   {canRemove ? (
-                    <Tooltip title="移除成员">
+                    <Tooltip title="删除成员">
                       <Popconfirm
-                        title={`确认移除成员 ${name} 吗？`}
-                        okText="移除"
-                        cancelText="取消"
+                        title={`确认删除成员「${name}」吗？`}
                         okButtonProps={{ danger: true, loading: submitting }}
                         onConfirm={() => handleRemoveMember(member.userCode)}
                       >
@@ -642,17 +924,13 @@ export function MembersModal({
                           type="text"
                           size="small"
                           danger
-                          icon={<X size={13} />}
+                          icon={<X size={14} />}
                           loading={submitting}
                           className="members__remove-button"
                         />
                       </Popconfirm>
                     </Tooltip>
-                  ) : (
-                    <Tag color="gold" className="members__tag">
-                      管理员
-                    </Tag>
-                  )}
+                  ) : null}
                 </div>
               </div>
             );
@@ -663,33 +941,115 @@ export function MembersModal({
   );
 
   const groupDirectory = (
-    <div className="members__group-list">
-      <Tooltip
-        title={
-          <div className="members__item-tooltip">
-            <div>项目群聊</div>
-            <div>{projectName?.trim() || '当前项目'}的群聊会话</div>
-          </div>
-        }
-        placement="left"
-      >
-        <button
-          type="button"
-          className={`members__group-item ${activeChatTarget ? '' : 'members__group-item--active'}`}
-          onClick={openGroupChat}
-        >
-          <span className="members__group-avatar">
-            <MessageCircle size={16} />
-          </span>
-          <span className="members__group-content">
-            <span className="members__group-title">项目群聊</span>
-            <span className="members__group-description">
-              {projectName?.trim() || '当前项目'}的群聊会话
-            </span>
-          </span>
-        </button>
-      </Tooltip>
-    </div>
+    <>
+      <div className="members__pane-header">
+        <Input
+          allowClear
+          size="small"
+          placeholder="搜索群聊"
+          prefix={<Search size={14} />}
+          value={groupSearchText}
+          className="members__search-input"
+          onChange={(event) => setGroupSearchText(event.target.value)}
+        />
+        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }} trigger={['click']}>
+          <Button
+            type="text"
+            size="small"
+            className="members__add-button"
+            icon={<Plus size={15} />}
+          />
+        </Dropdown>
+      </div>
+      <div className="members__group-list">
+        {!groupsLoaded ? (
+          <Spin className="members__loading" />
+        ) : filteredGroups.length === 0 ? (
+          <Empty className="members__empty" description="暂无群聊" />
+        ) : (
+          filteredGroups.map((group) => {
+            const title = getGroupTitle(group, projectName);
+            const isActiveGroupChat =
+              activeChatTarget?.type === 'group' && activeChatTarget.id === group.groupId;
+            const isGroupCreator = Boolean(
+              currentUserCode &&
+              group.creator?.trim() &&
+              group.creator.trim() === currentUserCode,
+            );
+            return (
+              <div
+                key={group.groupId}
+                className={`members__group-item ${isActiveGroupChat ? 'members__group-item--active' : ''}`}
+              >
+                <Tooltip
+                  title={
+                    <div className="members__item-tooltip">
+                      <div>{title}</div>
+                      {group.groupNotice?.trim() ? <div>{group.groupNotice.trim()}</div> : null}
+                      {group.groupId ? <div>{group.groupId}</div> : null}
+                    </div>
+                  }
+                  placement="left"
+                >
+                  <button
+                    type="button"
+                    className="members__group-main"
+                    onClick={() => openGroupChat(group)}
+                  >
+                    <span className="members__group-avatar">
+                      <MessageCircle size={16} />
+                    </span>
+                    <span className="members__group-content">
+                      <span className="members__group-title">{title}</span>
+                      <span className="members__group-description">
+                        {group.groupNotice?.trim() || group.groupId || '群聊会话'}
+                      </span>
+                    </span>
+                  </button>
+                </Tooltip>
+                <div className="members__row-actions members__row-actions--group">
+                  {isGroupCreator ? (
+                    <Tooltip title="删除群聊">
+                      <Popconfirm
+                        title={`确认删除群聊「${title}」吗？`}
+                        okButtonProps={{ danger: true, loading: submitting }}
+                        onConfirm={() => void handleDeleteGroup(group.groupId || '')}
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          danger
+                          icon={<X size={14} />}
+                          loading={submitting}
+                          className="members__remove-button members__remove-button--group"
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                  ) : (
+                    <Tooltip title="退出群聊">
+                      <Popconfirm
+                        title={`确认退出群聊「${title}」吗？`}
+                        okButtonProps={{ danger: true, loading: submitting }}
+                        onConfirm={() => void handleLeaveGroup(group.groupId || '')}
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          danger
+                          icon={<LogOut size={14} />}
+                          loading={submitting}
+                          className="members__remove-button members__remove-button--group"
+                        />
+                      </Popconfirm>
+                    </Tooltip>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </>
   );
 
   const leftPane = (
@@ -698,9 +1058,8 @@ export function MembersModal({
         <Tooltip title="组员" placement="left">
           <button
             type="button"
-            className={`members__directory-button ${
-              directoryView === 'members' ? 'members__directory-button--active' : ''
-            }`}
+            className={`members__directory-button ${directoryView === 'members' ? 'members__directory-button--active' : ''
+              }`}
             aria-label="组员"
             aria-pressed={directoryView === 'members'}
             onClick={() => setDirectoryView('members')}
@@ -708,13 +1067,12 @@ export function MembersModal({
             <Users size={17} />
           </button>
         </Tooltip>
-        <Tooltip title="群" placement="left">
+        <Tooltip title="群聊" placement="left">
           <button
             type="button"
-            className={`members__directory-button ${
-              directoryView === 'groups' ? 'members__directory-button--active' : ''
-            }`}
-            aria-label="群"
+            className={`members__directory-button ${directoryView === 'groups' ? 'members__directory-button--active' : ''
+              }`}
+            aria-label="群聊"
             aria-pressed={directoryView === 'groups'}
             onClick={() => setDirectoryView('groups')}
           >
@@ -736,6 +1094,8 @@ export function MembersModal({
       projectName={projectName}
       members={members}
       activeTarget={activeChatTarget}
+      onGroupMemberSelect={openPrivateChat}
+      onGroupUpdated={handleGroupUpdated}
     />
   );
 
@@ -751,7 +1111,7 @@ export function MembersModal({
       <FloatingDialog
         title={modalTitle}
         open={open}
-        width={800}
+        width={directoryView === 'groups' ? 900 : 800}
         height={600}
         className="members-modal"
         onClose={onClose}
@@ -770,33 +1130,68 @@ export function MembersModal({
 
       <Modal
         centered
-        title="添加成员"
-        open={open && isAddMemberModalOpen}
+        mask={{ closable: false }}
+        title={memberDialogMode === 'create-group' ? '创建群聊' : '添加成员'}
+        open={open && isActionModalOpen}
         onCancel={() => {
-          setIsAddMemberModalOpen(false);
-          setSelectedUserCode(undefined);
+          setIsActionModalOpen(false);
+          actionForm.resetFields();
         }}
-        onOk={() => void handleAddMember()}
-        okText="添加"
-        cancelText="取消"
+        onOk={() => void handleActionModalSubmit()}
         confirmLoading={submitting}
-        okButtonProps={{ disabled: !selectedUserCode }}
-        width={360}
+        okButtonProps={{
+          disabled:
+            memberDialogMode === 'create-group'
+              ? !newGroupName.trim() || selectedUserCodes.length === 0
+              : selectedUserCodes.length === 0,
+        }}
         destroyOnHidden
-        className="members-add-modal"
       >
-        <Space direction="vertical" size={12} className="members-add-modal__body">
-          <Select
-            allowClear
-            showSearch
-            placeholder="选择成员"
-            value={selectedUserCode}
-            className="members-add-modal__select"
-            options={userOptions}
-            optionFilterProp="label"
-            onChange={(value) => setSelectedUserCode(value)}
-          />
-        </Space>
+        <Form
+          form={actionForm}
+          className="members-modal-form"
+          labelCol={{ span: 4 }}
+          initialValues={{ groupName: '', userCodes: [] }}
+        >
+          {memberDialogMode === 'create-group' ? (
+            <>
+              <Form.Item
+                label="群名称"
+                name="groupName"
+                rules={[{ required: true, whitespace: true, message: '请输入群名称' }]}
+              >
+                <Input allowClear />
+              </Form.Item>
+              <Form.Item
+                label="成员"
+                name="userCodes"
+                rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
+              >
+                <Select
+                  mode="multiple"
+                  allowClear
+                  showSearch
+                  options={userOptions}
+                  optionFilterProp="label"
+                />
+              </Form.Item>
+            </>
+          ) : (
+            <Form.Item
+              label="成员"
+              name="userCodes"
+              rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
+            >
+              <Select
+                mode="multiple"
+                allowClear
+                showSearch
+                options={userOptions}
+                optionFilterProp="label"
+              />
+            </Form.Item>
+          )}
+        </Form>
       </Modal>
     </>
   );

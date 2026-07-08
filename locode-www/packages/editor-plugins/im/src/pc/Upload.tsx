@@ -5,9 +5,10 @@ import { Plus } from 'lucide-react';
 export interface UploadButtonProps {
   disabled?: boolean | undefined;
   onFilesSelected: (files: File[]) => void;
+  title?: string | undefined;
 }
 
-export function UploadButton({ disabled, onFilesSelected }: UploadButtonProps) {
+export function UploadButton({ disabled, onFilesSelected, title }: UploadButtonProps) {
   const isDisabled = Boolean(disabled);
   const beforeUpload = React.useCallback<NonNullable<UploadProps['beforeUpload']>>(
     (file) => {
@@ -25,7 +26,7 @@ export function UploadButton({ disabled, onFilesSelected }: UploadButtonProps) {
       beforeUpload={beforeUpload}
       className="chat-panel__upload"
     >
-      <Tooltip title="上传文件">
+      <Tooltip title={title ?? '上传图片或文件'}>
         <Button
           className="chat-panel__file-button"
           disabled={isDisabled}

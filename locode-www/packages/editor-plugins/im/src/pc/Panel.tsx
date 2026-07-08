@@ -1,8 +1,8 @@
 import React from 'react';
 import Chat, { Bubble, FileCard, Image, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
-import { Alert, Button, Empty, Spin, Tooltip } from 'antd';
-import { RadioTower, RefreshCw } from 'lucide-react';
+import { Alert, Avatar, Button, Empty, Input, Spin, Tooltip, Typography } from 'antd';
+import { Crown, FileText, Pencil, RadioTower, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
 import { useConnection } from '../core/connection-provider';
 import {
   getMessageTimestamp,
@@ -10,14 +10,17 @@ import {
   isPrivateMessageForTarget,
   sortMessages,
 } from '../core/message-utils';
-import type { ChatTarget, Group, Message, PanelProps, Member } from '../types';
+import type {
+  ChatTarget,
+  Group,
+  GroupMember,
+  Message,
+  Member,
+  PanelProps,
+  UploadedFile,
+} from '../types';
 import { UploadButton } from './Upload';
 import '../style.css';
-
-type LocalAttachmentMessage = MessageProps & {
-  targetKey: string;
-  objectUrl?: string | undefined;
-};
 
 type LoadMessagesOptions = {
   silent?: boolean;
@@ -26,12 +29,53 @@ type LoadMessagesOptions = {
 
 const DISCONNECTED_REFRESH_INTERVAL = 30000;
 
+type ImFilePayload = {
+  url?: string | undefined;
+  name?: string | undefined;
+  fileId?: string | undefined;
+  size?: number | undefined;
+  mime?: string | undefined;
+};
+
 function getMemberName(members: Member[], userCode?: string): string {
   if (!userCode) {
     return '';
   }
   const member = members.find((item) => item.userCode === userCode);
   return member?.userName?.trim() || userCode;
+}
+
+function getStableToneIndex(value: string, fallback: number): number {
+  const source = value.trim();
+  if (!source) {
+    return fallback % 8;
+  }
+  let hash = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    hash = (hash * 31 + source.charCodeAt(index)) >>> 0;
+  }
+  return hash % 8;
+}
+
+function getMemberAvatarToneClass(member: Member, index: number): string {
+  const tones = ['blue', 'teal', 'violet', 'rose', 'amber', 'green', 'cyan', 'indigo'] as const;
+  const toneIndex = getStableToneIndex(member.userCode || member.userName || '', index);
+  return `members__avatar--${tones[toneIndex]}`;
+}
+
+function normalizeGroupMember(groupMember: GroupMember, members: Member[]): Member | undefined {
+  const userCode = groupMember.userCode?.trim();
+  if (!userCode) {
+    return undefined;
+  }
+  const matchedMember = members.find((item) => item.userCode === userCode);
+  return {
+    userCode,
+    userName: matchedMember?.userName?.trim() || groupMember.groupAlias?.trim() || userCode,
+    roleCode: groupMember.roleCode?.trim() || matchedMember?.roleCode,
+    authDesc:
+      matchedMember?.authDesc?.trim() || groupMember.groupMemo?.trim() || groupMember.roleCode?.trim(),
+  };
 }
 
 function toChatMessage(
@@ -68,11 +112,69 @@ function getContentRecord(message: MessageProps): Record<string, unknown> {
   return isRecord(message.content) ? message.content : {};
 }
 
+function pickString(record: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return '';
+}
+
+function pickNumber(record: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
 function isImageFile(file: File): boolean {
   return (
     file.type.startsWith('image/') ||
     /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name)
   );
+}
+
+function parseStructuredFileContent(value: unknown): ImFilePayload | undefined {
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!isRecord(parsed)) {
+      return undefined;
+    }
+    const url = pickString(parsed, ['url', 'fileUrl', 'downloadUrl', 'previewUrl']);
+    const name = pickString(parsed, ['name', 'fileName']);
+    const fileId = pickString(parsed, ['fileId', 'id']);
+    const size = pickNumber(parsed, ['size', 'fileSize']);
+    const mime = pickString(parsed, ['mime', 'fileType']);
+    return url || name || fileId
+      ? {
+        ...(url ? { url } : {}),
+        ...(name ? { name } : {}),
+        ...(fileId ? { fileId } : {}),
+        ...(size !== undefined ? { size } : {}),
+        ...(mime ? { mime } : {}),
+      }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveUploadedFileUrl(file: UploadedFile): string {
+  return file.previewUrl?.trim() || file.fileUrl?.trim() || file.url?.trim() || '';
 }
 
 function renderMessageContent(message: MessageProps) {
@@ -101,8 +203,30 @@ function renderMessageContent(message: MessageProps) {
     if (typeof File !== 'undefined' && file instanceof File) {
       return <FileCard file={file} />;
     }
-    const name = typeof content.name === 'string' ? content.name : '文件';
-    return <Bubble content={`文件：${name}`} />;
+    const filePayload = parseStructuredFileContent(
+      typeof content.text === 'string' ? content.text : undefined,
+    );
+    const name =
+      (typeof content.name === 'string' && content.name.trim()) || filePayload?.name || '文件';
+    const url =
+      (typeof content.url === 'string' && content.url.trim()) || filePayload?.url || '';
+    return (
+      <div className="chat-panel__file-message">
+        <span className="chat-panel__file-icon">
+          <FileText size={16} />
+        </span>
+        <span className="chat-panel__file-meta">
+          <span className="chat-panel__file-name">{name}</span>
+          {url ? (
+            <Typography.Link href={url} target="_blank" rel="noreferrer">
+              打开文件
+            </Typography.Link>
+          ) : (
+            <span className="chat-panel__file-link chat-panel__file-link--disabled">文件不可预览</span>
+          )}
+        </span>
+      </div>
+    );
   }
   const text = String(message.content?.text ?? '');
   return <Bubble content={text} />;
@@ -115,6 +239,8 @@ export function Panel({
   projectName,
   members,
   activeTarget,
+  onGroupMemberSelect,
+  onGroupUpdated,
 }: PanelProps) {
   const {
     api,
@@ -131,17 +257,23 @@ export function Panel({
   } = useConnection();
   const [loading, setLoading] = React.useState(false);
   const [groupLoading, setGroupLoading] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
+  const [dragActive, setDragActive] = React.useState(false);
+  const [uploadingFileNames, setUploadingFileNames] = React.useState<string[]>([]);
   const [error, setError] = React.useState<string | undefined>(undefined);
   const [projectGroup, setProjectGroup] = React.useState<Group | undefined>(undefined);
-  const [localAttachmentMessages, setLocalAttachmentMessages] = React.useState<
-    LocalAttachmentMessage[]
-  >([]);
+  const [groupMembersLoading, setGroupMembersLoading] = React.useState(false);
+  const [groupMembers, setGroupMembers] = React.useState<Member[]>([]);
+  const [currentGroup, setCurrentGroup] = React.useState<Group | undefined>(undefined);
+  const [groupNoticeDraft, setGroupNoticeDraft] = React.useState('');
+  const [editingGroupNotice, setEditingGroupNotice] = React.useState(false);
+  const [savingGroupNotice, setSavingGroupNotice] = React.useState(false);
   const messageSyncingRef = React.useRef(false);
-  const objectUrlsRef = React.useRef<string[]>([]);
+  const dragDepthRef = React.useRef(0);
   const activeError = error ?? connectionError;
 
   const resolvedTarget = React.useMemo<ChatTarget | undefined>(() => {
-    if (activeTarget?.type === 'private') {
+    if (activeTarget?.type === 'private' || activeTarget?.type === 'group') {
       return activeTarget;
     }
     if (projectGroup?.groupId) {
@@ -153,13 +285,6 @@ export function Panel({
     }
     return undefined;
   }, [activeTarget, projectGroup, projectName]);
-
-  const resolvedTargetKey = React.useMemo(() => {
-    if (!resolvedTarget) {
-      return undefined;
-    }
-    return `${resolvedTarget.type === 'group' ? 'G' : 'C'}:${resolvedTarget.id}`;
-  }, [resolvedTarget]);
 
   const chatMessages = React.useMemo(
     () =>
@@ -203,6 +328,61 @@ export function Panel({
       cancelled = true;
     };
   }, [api, applicationId, currentUserCode, members, projectName, topUnit]);
+
+  React.useEffect(() => {
+    if (!api || resolvedTarget?.type !== 'group') {
+      setCurrentGroup(undefined);
+      setGroupMembers([]);
+      setGroupMembersLoading(false);
+      setGroupNoticeDraft('');
+      setEditingGroupNotice(false);
+      setSavingGroupNotice(false);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getGroup(resolvedTarget.id)
+      .then((group) => {
+        if (cancelled) {
+          return;
+        }
+        setCurrentGroup(group);
+        setGroupNoticeDraft(group.groupNotice?.trim() || '');
+        onGroupUpdated?.(group);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCurrentGroup(undefined);
+          setGroupNoticeDraft('');
+        }
+      });
+    setGroupMembersLoading(true);
+    api
+      .listGroupMembers(resolvedTarget.id)
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        setGroupMembers(
+          result
+            .map((groupMember) => normalizeGroupMember(groupMember, members))
+            .filter((member): member is Member => Boolean(member)),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGroupMembers([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setGroupMembersLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, members, onGroupUpdated, resolvedTarget]);
 
   const loadMessages = React.useCallback(
     async (options: LoadMessagesOptions = {}) => {
@@ -301,28 +481,6 @@ export function Panel({
     });
   }, [chatMessages, currentUserCode, resolvedTarget]);
 
-  const visibleLocalAttachmentMessages = React.useMemo(() => {
-    if (!resolvedTargetKey) {
-      return [];
-    }
-    return localAttachmentMessages.filter((message) => message.targetKey === resolvedTargetKey);
-  }, [localAttachmentMessages, resolvedTargetKey]);
-
-  const renderedMessages = React.useMemo(
-    () =>
-      [...visibleMessages, ...visibleLocalAttachmentMessages].sort(
-        (left, right) => (left.createdAt ?? 0) - (right.createdAt ?? 0),
-      ),
-    [visibleLocalAttachmentMessages, visibleMessages],
-  );
-
-  React.useEffect(() => {
-    return () => {
-      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
-      objectUrlsRef.current = [];
-    };
-  }, []);
-
   React.useEffect(() => {
     if (!resolvedTarget) {
       setActiveConversation(undefined);
@@ -350,51 +508,157 @@ export function Panel({
     [resolvedTarget, sendGroupMessage, sendPrivateMessage],
   );
 
-  const appendLocalAttachmentMessage = React.useCallback(
-    (file: File) => {
-      if (!resolvedTargetKey) {
-        setError('请先选择会话');
-        return;
-      }
-      const messageType = isImageFile(file) ? 'image' : 'file';
-      const objectUrl = messageType === 'image' ? URL.createObjectURL(file) : undefined;
-      if (objectUrl) {
-        objectUrlsRef.current.push(objectUrl);
-      }
-      const now = Date.now();
-      const message: LocalAttachmentMessage = {
-        _id: `local-attachment-${now}-${Math.random().toString(36).slice(2)}`,
-        type: messageType,
-        content: {
-          file,
-          name: file.name,
-          size: file.size,
-          mime: file.type,
-          localOnly: true,
-          ...(objectUrl ? { url: objectUrl } : {}),
-        },
-        createdAt: now,
-        position: 'right',
-        hasTime: true,
-        status: 'sent',
-        user: { name: '我' },
-        targetKey: resolvedTargetKey,
-        ...(objectUrl ? { objectUrl } : {}),
-      };
-      setLocalAttachmentMessages((previous) => [...previous, message]);
-    },
-    [resolvedTargetKey],
-  );
-
   const handleAttachmentFiles = React.useCallback(
-    (files: File[]) => {
+    async (files: File[]) => {
       if (files.length === 0) {
         return;
       }
-      files.forEach((file) => appendLocalAttachmentMessage(file));
+      if (!api || !resolvedTarget || !applicationId || !topUnit) {
+        setError('缺少文件发送所需的项目或租户上下文');
+        return;
+      }
+      setUploading(true);
+      setUploadingFileNames(files.map((file) => file.name));
+      setError(undefined);
+      try {
+        for (const file of files) {
+          const isImage = isImageFile(file);
+          const uploadedFile = isImage
+            ? await api.uploadImage({
+              file,
+              applicationId,
+              topUnit,
+            })
+            : await api.uploadFile({
+              file,
+              applicationId,
+              topUnit,
+            });
+          const fileUrl = resolveUploadedFileUrl(uploadedFile);
+          if (!fileUrl) {
+            throw new Error(`文件上传失败：${file.name}`);
+          }
+          const content = isImage
+            ? fileUrl
+            : JSON.stringify({
+              url: fileUrl,
+              name: uploadedFile.fileName?.trim() || file.name,
+              fileId: uploadedFile.fileId?.trim() || '',
+              size: file.size,
+              mime: file.type,
+            });
+          const contentType = isImage ? 'image' : 'file';
+          const sent =
+            resolvedTarget.type === 'group'
+              ? sendGroupMessage(resolvedTarget.id, content, contentType)
+              : sendPrivateMessage(resolvedTarget.id, content, contentType);
+          if (!sent) {
+            throw new Error(`即时通讯未连接，${isImage ? '图片' : '文件'}暂未发送`);
+          }
+        }
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : '文件发送失败');
+      } finally {
+        setUploading(false);
+        setUploadingFileNames([]);
+      }
     },
-    [appendLocalAttachmentMessage],
+    [api, applicationId, resolvedTarget, sendGroupMessage, sendPrivateMessage, topUnit],
   );
+
+  const handleDragEnter = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!connected) {
+      return;
+    }
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  }, [connected]);
+
+  const handleDragOver = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!connected) {
+      return;
+    }
+    event.dataTransfer.dropEffect = 'copy';
+  }, [connected]);
+
+  const handleDragLeave = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!connected) {
+      return;
+    }
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setDragActive(false);
+    }
+  }, [connected]);
+
+  const handleDrop = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    if (!connected) {
+      return;
+    }
+    const droppedFiles = Array.from(event.dataTransfer.files ?? []);
+    void handleAttachmentFiles(droppedFiles);
+  }, [connected, handleAttachmentFiles]);
+
+  const uploadStatusText = React.useMemo(() => {
+    if (!uploading || uploadingFileNames.length === 0) {
+      return '';
+    }
+    if (uploadingFileNames.length === 1) {
+      return `发送中：${uploadingFileNames[0]}`;
+    }
+    return `发送中：${uploadingFileNames[0]} 等 ${uploadingFileNames.length} 个文件`;
+  }, [uploading, uploadingFileNames]);
+
+  const showGroupMembersPane = resolvedTarget?.type === 'group';
+  const isGroupOwner = Boolean(
+    currentUserCode &&
+    currentGroup?.creator?.trim() &&
+    currentGroup.creator.trim() === currentUserCode,
+  );
+  const normalizedGroupNotice = currentGroup?.groupNotice?.trim() || '';
+  const isGroupNoticeChanged = groupNoticeDraft.trim() !== normalizedGroupNotice;
+
+  const handleSaveGroupNotice = React.useCallback(async () => {
+    if (!api || !currentGroup?.groupId || !isGroupOwner || savingGroupNotice || !isGroupNoticeChanged) {
+      return;
+    }
+    setSavingGroupNotice(true);
+    setError(undefined);
+    try {
+      const nextGroup: Group = {
+        ...currentGroup,
+        groupNotice: groupNoticeDraft.trim(),
+      };
+      await api.updateGroup(currentGroup.groupId, nextGroup);
+      const freshGroup = await api.getGroup(currentGroup.groupId);
+      setCurrentGroup(freshGroup);
+      setGroupNoticeDraft(freshGroup.groupNotice?.trim() || '');
+      setEditingGroupNotice(false);
+      onGroupUpdated?.(freshGroup);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '群公告更新失败');
+    } finally {
+      setSavingGroupNotice(false);
+    }
+  }, [
+    api,
+    currentGroup,
+    groupNoticeDraft,
+    isGroupNoticeChanged,
+    isGroupOwner,
+    onGroupUpdated,
+    savingGroupNotice,
+  ]);
 
   if (!api) {
     return (
@@ -460,16 +724,159 @@ export function Panel({
           <Empty description="正在准备项目会话" />
         </div>
       ) : (
-        <div className="chat-panel__chat">
-          <UploadButton onFilesSelected={handleAttachmentFiles} />
-          <Chat
-            messages={renderedMessages}
-            renderMessageContent={renderMessageContent}
-            placeholder={connected ? '输入消息' : '连接中...'}
-            onSend={handleSend}
-            loadMoreText={loading ? '正在加载...' : '下拉刷新'}
-            onRefresh={loadMessages}
-          />
+        <div
+          className={`chat-panel__content ${showGroupMembersPane ? 'chat-panel__content--with-members' : ''}`}
+        >
+          <div
+            className={`chat-panel__chat ${dragActive ? 'chat-panel__chat--drag-active' : ''}`}
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            <UploadButton
+              disabled={uploading || !connected}
+              onFilesSelected={handleAttachmentFiles}
+              title="上传图片或文件"
+            />
+            {uploadStatusText ? (
+              <div className="chat-panel__upload-status">
+                <Spin size="small" />
+                <span>{uploadStatusText}</span>
+              </div>
+            ) : null}
+            {dragActive ? (
+              <div className="chat-panel__drop-overlay">
+                <UploadCloud size={22} />
+                <div className="chat-panel__drop-title">拖拽到这里发送</div>
+                <div className="chat-panel__drop-description">
+                  支持图片直接预览，也支持普通文件消息
+                </div>
+              </div>
+            ) : null}
+            <Chat
+              messages={visibleMessages}
+              renderMessageContent={renderMessageContent}
+              placeholder={connected ? '输入消息' : '连接中...'}
+              onSend={handleSend}
+              loadMoreText={loading ? '正在加载...' : '下拉刷新'}
+              onRefresh={loadMessages}
+            />
+          </div>
+          {showGroupMembersPane ? (
+            <aside className="chat-panel__members" aria-label="群成员列表">
+              <div className="chat-panel__notice">
+                <div className="chat-panel__notice-header">
+                  <span className="chat-panel__notice-title">群公告</span>
+                  {isGroupOwner ? (
+                    <div className="chat-panel__notice-actions">
+                      {editingGroupNotice ? (
+                        <>
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<Save size={14} />}
+                            loading={savingGroupNotice}
+                            disabled={!isGroupNoticeChanged}
+                            onClick={() => void handleSaveGroupNotice()}
+                          />
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<X size={14} />}
+                            disabled={savingGroupNotice}
+                            onClick={() => {
+                              setEditingGroupNotice(false);
+                              setGroupNoticeDraft(normalizedGroupNotice);
+                            }}
+                          />
+                        </>
+                      ) : (
+                        <Button
+                          size="small"
+                          type="text"
+                          icon={<Pencil size={14} />}
+                          onClick={() => setEditingGroupNotice(true)}
+                        />
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+                {editingGroupNotice && isGroupOwner ? (
+                  <Input.TextArea
+                    value={groupNoticeDraft}
+                    rows={4}
+                    maxLength={1000}
+                    placeholder="请输入群公告"
+                    className="chat-panel__notice-editor"
+                    onChange={(event) => setGroupNoticeDraft(event.target.value)}
+                  />
+                ) : (
+                  <div className={`chat-panel__notice-content ${normalizedGroupNotice ? '' : 'chat-panel__notice-content--empty'}`}>
+                    {normalizedGroupNotice || (isGroupOwner ? '点击编辑填写群公告' : '暂无群公告')}
+                  </div>
+                )}
+              </div>
+              <div className="chat-panel__members-header">群成员</div>
+              {groupMembersLoading ? (
+                <div className="chat-panel__members-loading">
+                  <Spin size="small" />
+                </div>
+              ) : groupMembers.length === 0 ? (
+                <Empty
+                  className="chat-panel__members-empty"
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description="暂无群成员"
+                />
+              ) : (
+                <div className="chat-panel__members-list">
+                  {groupMembers.map((member, index) => {
+                    const name = member.userName?.trim() || member.userCode;
+                    const description = member.authDesc?.trim() || member.userCode;
+                    const isSelf = Boolean(
+                      currentUserCode && member.userCode === currentUserCode,
+                    );
+                    const isOwner = Boolean(
+                      currentGroup?.creator?.trim() &&
+                      currentGroup.creator.trim() === member.userCode,
+                    );
+                    return (
+                      <button
+                        key={member.userCode}
+                        type="button"
+                        className="chat-panel__members-item"
+                        onClick={() => onGroupMemberSelect?.(member)}
+                      >
+                        <Avatar
+                          size={30}
+                          className={`members__avatar ${getMemberAvatarToneClass(member, index)}`}
+                        >
+                          {name.slice(0, 1)}
+                        </Avatar>
+                        <span className="chat-panel__members-item-content">
+                          <span className="chat-panel__members-item-title">
+                            {name}
+                            {isOwner ? (
+                              <span className="chat-panel__members-item-owner">
+                                <Crown size={11} />
+                                群主
+                              </span>
+                            ) : null}
+                            {isSelf ? (
+                              <span className="chat-panel__members-item-self">我</span>
+                            ) : null}
+                          </span>
+                          <span className="chat-panel__members-item-description">
+                            {description}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </aside>
+          ) : null}
         </div>
       )}
     </div>

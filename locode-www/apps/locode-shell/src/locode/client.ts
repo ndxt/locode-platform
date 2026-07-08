@@ -321,6 +321,10 @@ function unwrapResponseBody(payload: unknown): unknown {
   return payload;
 }
 
+function isFormDataBody(value: unknown): value is FormData {
+  return typeof FormData !== 'undefined' && value instanceof FormData;
+}
+
 export interface LocodeRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
@@ -345,6 +349,11 @@ export class LocodeApiClient {
     const method = (options.method || 'GET').toUpperCase();
     const url = new URL(this.resolvePath(path), window.location.origin);
     appendQuery(url, options.query);
+    const hasRequestBody = options.body !== undefined && method !== 'GET';
+    let requestBody: BodyInit | undefined;
+    if (hasRequestBody) {
+      requestBody = isFormDataBody(options.body) ? options.body : JSON.stringify(options.body);
+    }
 
     const headers = new Headers({
       Accept: 'application/json',
@@ -353,7 +362,7 @@ export class LocodeApiClient {
     if (token) {
       headers.set('x-auth-token', token);
     }
-    if (options.body !== undefined && method !== 'GET') {
+    if (hasRequestBody && !isFormDataBody(options.body)) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -361,9 +370,7 @@ export class LocodeApiClient {
       method,
       credentials: 'include',
       headers,
-      ...(options.body !== undefined && method !== 'GET'
-        ? { body: JSON.stringify(options.body) }
-        : {}),
+      ...(requestBody !== undefined ? { body: requestBody } : {}),
     });
 
     const nextToken = response.headers.get('x-auth-token');
