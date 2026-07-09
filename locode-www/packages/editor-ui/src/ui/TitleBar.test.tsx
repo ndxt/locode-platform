@@ -44,7 +44,7 @@ describe('TitleBar', () => {
       userTenantRoleName: '租户管理员',
     });
 
-    expect(screen.getByText('张三 ⌈租户管理员⌋')).toBeInTheDocument();
+    expect(screen.getByText('张三「租户管理员」')).toBeInTheDocument();
   });
 
   it('offers project manager access without requiring cloud applications in the recent list', () => {
@@ -154,8 +154,18 @@ describe('TitleBar', () => {
       tenantName: '南大先腾',
       topUnit: 'tenant-1',
       tenantOptions: [
-        { topUnit: 'tenant-1', tenantName: '南大先腾', creator: '张三' },
-        { topUnit: 'tenant-2', tenantName: '华东租户', creator: '李四' },
+        {
+          topUnit: 'tenant-1',
+          tenantName: '南大先腾',
+          creatorName: '张三',
+          creatorCode: 'U0000001',
+        },
+        {
+          topUnit: 'tenant-2',
+          tenantName: '华东租户',
+          creatorName: '李四',
+          creatorCode: 'U0000002',
+        },
       ],
       selectedTopUnit: 'tenant-1',
       onSelectTenant,
@@ -187,8 +197,8 @@ describe('TitleBar', () => {
     expect(screen.getByText('租户')).toBeInTheDocument();
     expect(screen.queryByText('新建项目...')).toBeNull();
     expect(screen.queryByText('最近项目')).toBeNull();
-    expect(screen.getByText('张三')).toBeInTheDocument();
-    expect(screen.getByText('李四')).toBeInTheDocument();
+    expect(screen.getByText('tenant-1（张三/U0000001）')).toBeInTheDocument();
+    expect(screen.getByText('tenant-2（李四/U0000002）')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('华东租户'));
 

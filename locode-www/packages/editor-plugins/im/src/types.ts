@@ -166,6 +166,8 @@ export interface PanelProps {
   currentUserCode?: string | undefined;
   projectName?: string | undefined;
   members: Member[];
+  groups: Group[];
+  groupsLoaded?: boolean | undefined;
   activeTarget?: ChatTarget | undefined;
   onGroupMemberSelect?: ((member: Member) => void) | undefined;
   onGroupUpdated?: ((group: Group) => void) | undefined;

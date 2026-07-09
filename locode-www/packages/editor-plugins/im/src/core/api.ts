@@ -12,10 +12,7 @@ import type {
 import { sortMessages } from './message-utils';
 
 const GROUP_NOTICE_PREFIX = 'locode-project-im:';
-const PROJECT_GROUP_CACHE_TTL_MS = 1500;
 const DEFAULT_UPLOAD_FOLDER_PATH = 'static/im';
-const projectGroupInflight = new Map<string, Promise<Group>>();
-const projectGroupCache = new Map<string, { expiresAt: number; value: Group }>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -94,33 +91,15 @@ function isProjectGroup(group: Group, applicationId: string, groupName: string):
   return notice === buildProjectGroupNotice(applicationId) || group.groupName === groupName;
 }
 
-function compactMemberCodes(members: Member[], currentUserCode?: string | undefined) {
-  const memberCodes = new Set<string>();
-  if (currentUserCode?.trim()) {
-    memberCodes.add(currentUserCode.trim());
-  }
-  for (const member of members) {
-    if (member.userCode?.trim()) {
-      memberCodes.add(member.userCode.trim());
-    }
-  }
-  return [...memberCodes];
-}
-
-function buildProjectGroupCacheKey(input: {
-  applicationId: string;
-  topUnit: string;
-  projectName?: string | undefined;
-  members: Member[];
-  currentUserCode?: string | undefined;
-}): string {
-  const memberCodes = compactMemberCodes(input.members, input.currentUserCode).sort();
-  return JSON.stringify({
-    applicationId: input.applicationId.trim(),
-    topUnit: input.topUnit.trim(),
-    projectName: input.projectName?.trim() || '',
-    memberCodes,
-  });
+export function findProjectGroupInList(
+  groups: Group[],
+  input: {
+    applicationId: string;
+    projectName?: string | undefined;
+  },
+): Group | undefined {
+  const groupName = buildProjectGroupName(input);
+  return groups.find((group) => isProjectGroup(group, input.applicationId, groupName));
 }
 
 export class Api {
@@ -313,90 +292,6 @@ export class Api {
     };
   }
 
-  async ensureProjectGroup(input: {
-    applicationId: string;
-    topUnit: string;
-    projectName?: string | undefined;
-    members: Member[];
-    currentUserCode?: string | undefined;
-  }): Promise<Group> {
-    const cacheKey = buildProjectGroupCacheKey(input);
-    const cached = projectGroupCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.value;
-    }
-    const inflight = projectGroupInflight.get(cacheKey);
-    if (inflight) {
-      return await inflight;
-    }
-    const request = this.ensureProjectGroupInternal(input)
-      .then((group) => {
-        projectGroupCache.set(cacheKey, {
-          expiresAt: Date.now() + PROJECT_GROUP_CACHE_TTL_MS,
-          value: group,
-        });
-        return group;
-      })
-      .finally(() => {
-        if (projectGroupInflight.get(cacheKey) === request) {
-          projectGroupInflight.delete(cacheKey);
-        }
-      });
-    projectGroupInflight.set(cacheKey, request);
-    return await request;
-  }
-
-  private async ensureProjectGroupInternal(input: {
-    applicationId: string;
-    topUnit: string;
-    projectName?: string | undefined;
-    members: Member[];
-    currentUserCode?: string | undefined;
-  }): Promise<Group> {
-    const groupName = buildProjectGroupName(input);
-    const groupNotice = buildProjectGroupNotice(input.applicationId);
-    const myGroups = await this.getMyGroups(input.topUnit);
-    let group = myGroups.find((item) => isProjectGroup(item, input.applicationId, groupName));
-
-    if (!group?.groupId) {
-      group = await this.createGroup({
-        topUnit: input.topUnit,
-        groupName,
-        groupNotice,
-      });
-    }
-
-    const groupId = group.groupId;
-    if (!groupId) {
-      throw new Error('项目群创建失败：缺少 groupId');
-    }
-
-    const existingMembers = new Set<string>();
-    try {
-      for (const member of await this.listGroupMembers(groupId)) {
-        if (member.userCode) {
-          existingMembers.add(member.userCode);
-        }
-      }
-    } catch {
-      // The current user may not be able to inspect a searched group; add attempts below are safe.
-    }
-
-    const memberCodes = compactMemberCodes(input.members, input.currentUserCode);
-    for (const userCode of memberCodes) {
-      if (existingMembers.has(userCode)) {
-        continue;
-      }
-      try {
-        await this.addGroupMember(groupId, userCode);
-        existingMembers.add(userCode);
-      } catch {
-        // Duplicate member and insufficient permission errors are non-fatal for opening chat.
-      }
-    }
-
-    return group;
-  }
 }
 
 export function createApi(request: BackendRequest): Api {

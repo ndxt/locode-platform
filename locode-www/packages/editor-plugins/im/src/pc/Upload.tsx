@@ -19,20 +19,20 @@ export function UploadButton({ disabled, onFilesSelected, title }: UploadButtonP
   );
 
   return (
-    <Upload
-      multiple
-      disabled={isDisabled}
-      showUploadList={false}
-      beforeUpload={beforeUpload}
-      className="chat-panel__upload"
-    >
-      <Tooltip title={title ?? '上传图片或文件'}>
+    <Tooltip title={title ?? '上传图片或文件'}>
+      <Upload
+        multiple
+        disabled={isDisabled}
+        showUploadList={false}
+        beforeUpload={beforeUpload}
+        className="chat-panel__upload"
+      >
         <Button
           className="chat-panel__file-button"
           disabled={isDisabled}
           icon={<Plus size={18} />}
         />
-      </Tooltip>
-    </Upload>
+      </Upload>
+    </Tooltip>
   );
 }

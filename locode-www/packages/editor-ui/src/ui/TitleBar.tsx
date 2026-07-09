@@ -49,6 +49,8 @@ export interface ProjectDropdownItem {
 export interface TenantDropdownItem {
   topUnit: string;
   tenantName?: string | undefined;
+  creatorName?: string | undefined;
+  creatorCode?: string | undefined;
   creator?: string | undefined;
 }
 
@@ -117,6 +119,21 @@ function getProjectInitialStyle(name: string): React.CSSProperties {
       color: '#ffffff',
     }
   );
+}
+
+function formatTenantMetaLabel(tenant: TenantDropdownItem): string | undefined {
+  const topUnit = tenant.topUnit.trim();
+  if (!topUnit) {
+    return undefined;
+  }
+  const creatorName = tenant.creatorName?.trim();
+  const creatorCode = tenant.creatorCode?.trim();
+  const legacyCreator = tenant.creator?.trim();
+  const creatorLabel =
+    creatorName && creatorCode
+      ? `${creatorName}/${creatorCode}`
+      : creatorName || creatorCode || legacyCreator;
+  return creatorLabel ? `${topUnit}（${creatorLabel}）` : topUnit;
 }
 
 export const titleBarBrowserApi = {
@@ -455,11 +472,7 @@ export function TitleBar({
                       {tenantOptions.map((tenant) => {
                         const isActive = tenant.topUnit === selectedTopUnit;
                         const tenantDisplayName = tenant.tenantName ?? tenant.topUnit;
-                        const tenantMetaLabel =
-                          tenant.creator ??
-                          (tenant.tenantName && tenant.tenantName !== tenant.topUnit
-                            ? tenant.topUnit
-                            : undefined);
+                        const tenantMetaLabel = formatTenantMetaLabel(tenant);
                         return (
                           <button
                             key={tenant.topUnit}

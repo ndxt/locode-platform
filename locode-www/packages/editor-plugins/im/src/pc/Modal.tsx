@@ -1124,6 +1124,8 @@ export function MembersModal({
       currentUserCode={pluginContext.backend?.userCode}
       projectName={projectName}
       members={members}
+      groups={groups}
+      groupsLoaded={groupsLoaded}
       activeTarget={activeChatTarget}
       onGroupMemberSelect={openPrivateChat}
       onGroupUpdated={handleGroupUpdated}

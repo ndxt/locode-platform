@@ -3,6 +3,7 @@ import Chat, { Bubble, FileCard, Image, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
 import { Alert, Avatar, Button, Empty, Input, Spin, Tooltip, Typography } from 'antd';
 import { Crown, FileText, Pencil, RadioTower, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
+import { findProjectGroupInList } from '../core/api';
 import { useConnection } from '../core/connection-provider';
 import {
   getMessageTimestamp,
@@ -238,6 +239,8 @@ export function Panel({
   currentUserCode,
   projectName,
   members,
+  groups,
+  groupsLoaded,
   activeTarget,
   onGroupMemberSelect,
   onGroupUpdated,
@@ -261,7 +264,6 @@ export function Panel({
   const [dragActive, setDragActive] = React.useState(false);
   const [uploadingFileNames, setUploadingFileNames] = React.useState<string[]>([]);
   const [error, setError] = React.useState<string | undefined>(undefined);
-  const [projectGroup, setProjectGroup] = React.useState<Group | undefined>(undefined);
   const [groupMembersLoading, setGroupMembersLoading] = React.useState(false);
   const [groupMembers, setGroupMembers] = React.useState<Member[]>([]);
   const [currentGroup, setCurrentGroup] = React.useState<Group | undefined>(undefined);
@@ -271,6 +273,16 @@ export function Panel({
   const messageSyncingRef = React.useRef(false);
   const dragDepthRef = React.useRef(0);
   const activeError = error ?? connectionError;
+
+  const projectGroup = React.useMemo(() => {
+    if (!applicationId) {
+      return undefined;
+    }
+    return findProjectGroupInList(groups, {
+      applicationId,
+      projectName,
+    });
+  }, [applicationId, groups, projectName]);
 
   const resolvedTarget = React.useMemo<ChatTarget | undefined>(() => {
     if (activeTarget?.type === 'private' || activeTarget?.type === 'group') {
@@ -291,43 +303,6 @@ export function Panel({
       sortMessages(messages).map((message) => toChatMessage(message, { currentUserCode, members })),
     [currentUserCode, members, messages],
   );
-
-  React.useEffect(() => {
-    if (!api || !applicationId || !topUnit) {
-      setProjectGroup(undefined);
-      return;
-    }
-    let cancelled = false;
-    setProjectGroup(undefined);
-    setGroupLoading(true);
-    setError(undefined);
-    api
-      .ensureProjectGroup({
-        applicationId,
-        topUnit,
-        projectName,
-        members,
-        currentUserCode,
-      })
-      .then((group) => {
-        if (!cancelled) {
-          setProjectGroup(group);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : '项目群初始化失败');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setGroupLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, applicationId, currentUserCode, members, projectName, topUnit]);
 
   React.useEffect(() => {
     if (!api || resolvedTarget?.type !== 'group') {
@@ -715,13 +690,13 @@ export function Panel({
           }}
         />
       ) : null}
-      {groupLoading && !resolvedTarget ? (
+      {!groupsLoaded && !resolvedTarget ? (
         <div className="chat-panel__loading">
           <Spin />
         </div>
       ) : !resolvedTarget ? (
         <div className="chat-panel__empty">
-          <Empty description="正在准备项目会话" />
+          <Empty description="请选择组员或群聊开始会话" />
         </div>
       ) : (
         <div
@@ -737,7 +712,7 @@ export function Panel({
             <UploadButton
               disabled={uploading || !connected}
               onFilesSelected={handleAttachmentFiles}
-              title="上传图片或文件"
+              title="发送图片或文件"
             />
             {uploadStatusText ? (
               <div className="chat-panel__upload-status">

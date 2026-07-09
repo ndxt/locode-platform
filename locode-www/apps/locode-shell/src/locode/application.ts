@@ -35,6 +35,8 @@ export interface LocodeTenantInfo {
 export interface LocodeTenantOption {
   topUnit: string;
   tenantName?: string | undefined;
+  creatorName?: string | undefined;
+  creatorCode?: string | undefined;
   creator?: string | undefined;
   raw: Record<string, unknown>;
 }
@@ -155,18 +157,27 @@ function normalizeTenantOption(payload: unknown): LocodeTenantOption | null {
     return null;
   }
   const tenantName = firstString(payload, ['tenantName', 'topUnitName', 'unitName', 'name']);
-  const creator = firstString(payload, [
+  const creatorName = firstString(payload, [
+    'creatorName',
+    'createUserName',
+    'ownerName',
+    'ownUserName',
+    'tenantOwnerName',
+  ]);
+  const creatorCode = firstString(payload, [
     'creator',
     'createUser',
-    'createUserName',
     'createUserCode',
     'tenantOwner',
     'owner',
+    'ownUser',
   ]);
   return {
     topUnit,
     ...(tenantName ? { tenantName } : {}),
-    ...(creator ? { creator } : {}),
+    ...(creatorName ? { creatorName } : {}),
+    ...(creatorCode ? { creatorCode } : {}),
+    ...(creatorCode ? { creator: creatorCode } : {}),
     raw: payload,
   };
 }

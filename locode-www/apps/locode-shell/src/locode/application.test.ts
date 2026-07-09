@@ -129,10 +129,14 @@ describe('locode application tenant metadata', () => {
           {
             topUnit: 'tenant-1',
             tenantName: '乐扣平台',
+            ownerName: '张三',
+            ownUser: 'U0000001',
           },
           {
             topUnit: 'tenant-2',
             tenantName: '测试租户',
+            createUserName: '李四',
+            createUserCode: 'U0000002',
           },
         ];
       }
@@ -144,8 +148,18 @@ describe('locode application tenant metadata', () => {
       topUnit: 'tenant-1',
     });
     await expect(listLocodeUserTenants(client)).resolves.toEqual([
-      expect.objectContaining({ topUnit: 'tenant-1', tenantName: '乐扣平台' }),
-      expect.objectContaining({ topUnit: 'tenant-2', tenantName: '测试租户' }),
+      expect.objectContaining({
+        topUnit: 'tenant-1',
+        tenantName: '乐扣平台',
+        creatorName: '张三',
+        creatorCode: 'U0000001',
+      }),
+      expect.objectContaining({
+        topUnit: 'tenant-2',
+        tenantName: '测试租户',
+        creatorName: '李四',
+        creatorCode: 'U0000002',
+      }),
     ]);
   });
 
