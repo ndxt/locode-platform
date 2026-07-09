@@ -1,25 +1,66 @@
 /**
- * Permission guard logic migrated from old admin `router/Guard.tsx`.
+ * Admin plugin permission model.
  *
- * Old route → permission mapping:
- *   dept.unit, dept.user     → tenantRole === 'orgAdmin'
- *   role (authorization)     → isAdminUser (tenantOwner | tenantAdmin)
- *   mobile (apk)             → isAdminUser
- *   lessee (current tenant)  → isAdminUser
- *   tenant (tenant mgmt)     → isSystemUser AND isAdminUser
+ * The current admin UI uses several different permission layers. They are
+ * intentionally split here so page routing, navigation visibility, and in-page
+ * readonly behavior all read from the same source of truth.
  *
- * New viewId mapping:
- *   admin.dept.unit              → 'orgAdmin'
- *   admin.dept.user              → 'orgAdmin'
- *   admin.application.authorization → 'admin'
- *   admin.application.apk        → 'admin'
- *   admin.tenant.current         → 'admin'
- *   admin.tenant                 → temporarily open for debugging
+ * 1. View access guard (`canAccessAdminView`)
+ *    Hard-block pages that should not be opened at all.
+ *    - `admin.dept.unit`, `admin.dept.user`
+ *      only `orgAdmin`
+ *    - `admin.application.authorization`, `admin.application.apk`,
+ *      `admin.tenant.current`
+ *      only `tenantOwner | tenantAdmin`
+ *    - Views not listed in `PERMISSION_REQUIRED_VIEWS`
+ *      are allowed to open, but may still become readonly inside the page.
  *
- * All other views are accessible to any authenticated user.
+ * 2. Application detail visibility (`canViewAdminApplicationDetail`)
+ *    Controls whether "我的应用列表" shows the right-side application detail
+ *    area and whether its related initialization requests should be sent.
+ *    - visible: `tenantOwner | tenantAdmin | orgAdmin | resourceAdmin`
+ *    - hidden: all other tenant roles
+ *
+ * 3. Resource/system edit capability (`canEditAdminSystemResources`)
+ *    Controls whether resource-management and system-management pages run in
+ *    editable mode or readonly mode.
+ *    - editable: `tenantOwner | tenantAdmin | resourceAdmin`
+ *    - readonly: `orgAdmin` and all other tenant roles
+ *
+ *    Current readonly pages include:
+ *    - 系统管理: 机构维护、用户管理
+ *    - 资源管理: 数据与服务、数据字典、校验规则、权限表达式
+ *
+ *    In readonly mode, editing actions are hidden/disabled and edit-only
+ *    initialization requests should be skipped to avoid backend permission
+ *    errors.
+ *
+ * 4. Navigation visibility
+ *    Controls which left navigation groups are shown.
+ *    - 部门管理: only `orgAdmin`
+ *    - 应用管理 / 租户管理: only `tenantOwner | tenantAdmin`
+ *    - Other groups: visible to authenticated users who can enter admin
+ *
+ * Keep all role-set changes in this file so component-level permission checks
+ * stay consistent and future role adjustments only need one edit.
  */
 
-import type { AdminViewPermissionLevel } from './types';
+import type { AdminNavigationGroup, AdminViewPermissionLevel } from './types';
+
+export const ADMIN_APP_DETAIL_VISIBLE_ROLES = new Set([
+  'tenantOwner',
+  'tenantAdmin',
+  'orgAdmin',
+  'resourceAdmin',
+]);
+
+export const ADMIN_EDITABLE_ROLES = new Set([
+  'tenantOwner',
+  'tenantAdmin',
+  'resourceAdmin',
+]);
+
+export const ADMIN_NAVIGATION_ADMIN_ROLES = new Set(['tenantOwner', 'tenantAdmin']);
 
 const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.dept.unit': 'orgAdmin',
@@ -28,6 +69,38 @@ const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.application.apk': 'admin',
   'admin.tenant.current': 'admin',
 };
+
+export function canViewAdminApplicationDetail(tenantRole: string | undefined): boolean {
+  return ADMIN_APP_DETAIL_VISIBLE_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function canEditAdminSystemResources(tenantRole: string | undefined): boolean {
+  return ADMIN_EDITABLE_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function isTenantAdminRole(tenantRole: string | undefined): boolean {
+  return ADMIN_NAVIGATION_ADMIN_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function isOrgAdminRole(tenantRole: string | undefined): boolean {
+  return (tenantRole?.trim() ?? '') === 'orgAdmin';
+}
+
+export function getVisibleAdminNavigationGroups(
+  groups: readonly AdminNavigationGroup[],
+  tenantRole: string | undefined,
+): AdminNavigationGroup[] {
+  const role = tenantRole?.trim() ?? '';
+  return groups.filter((group) => {
+    if (group.id === 'department') {
+      return isOrgAdminRole(role);
+    }
+    if (group.id === 'application' || group.id === 'tenant') {
+      return isTenantAdminRole(role);
+    }
+    return true;
+  });
+}
 
 /**
  * Check if the user can access a given admin viewId based on their role.
@@ -47,8 +120,8 @@ export function canAccessAdminView(
 
   const role = tenantRole ?? '';
   const isSystem = topUnit === 'system';
-  const isAdmin = role === 'tenantOwner' || role === 'tenantAdmin';
-  const isOrgAdmin = role === 'orgAdmin';
+  const isAdmin = isTenantAdminRole(role);
+  const isOrgAdmin = isOrgAdminRole(role);
 
   switch (required) {
     case 'orgAdmin':

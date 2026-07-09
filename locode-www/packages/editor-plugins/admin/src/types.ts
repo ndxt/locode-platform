@@ -487,6 +487,7 @@ export interface AdminDictionaryViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((
@@ -656,6 +657,7 @@ export interface AdminDatabaseViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   selectionMode?: boolean | undefined;
   selectedServiceIds?: string[] | undefined;
   disabledServiceIds?: string[] | undefined;
@@ -1219,6 +1221,7 @@ export interface AdminValidationRuleViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((
@@ -1321,6 +1324,7 @@ export interface AdminSystemUnitViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
 export interface AdminSystemUnitLdapDirectoryRow extends Record<string, unknown> {
@@ -1489,6 +1493,7 @@ export interface AdminSystemUserViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
 // ---------- Admin Department Views ----------
@@ -1697,6 +1702,7 @@ export interface AdminPermissionExpressionViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
   disableListDelete?: boolean | undefined;
   invokeHostAction?:
     | ((

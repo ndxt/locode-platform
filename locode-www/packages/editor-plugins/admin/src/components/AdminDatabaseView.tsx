@@ -63,6 +63,7 @@ import {
   type ReactElement,
 } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { canEditAdminSystemResources } from '../admin-permissions';
 import { getAdminInputEventValue } from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminDictListBlock } from '../block/AdminDictListBlock';
@@ -915,6 +916,7 @@ function SortableColumnRow({ children, ...props }: SortableTableRowProps) {
 export function AdminDatabaseView({
   pageModule,
   pluginContext,
+  runtimeContext,
   selectionMode = false,
   selectedServiceIds = [],
   disabledServiceIds = [],
@@ -1021,6 +1023,7 @@ export function AdminDatabaseView({
   const tableDesignerDdlRequestIdRef = useRef(0);
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
+  const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     return await invokeAdminHostAction(
@@ -1230,12 +1233,21 @@ export function AdminDatabaseView({
   ]);
 
   useEffect(() => {
+    if (isReadOnly) {
+      setValidationRules([]);
+      setValidationRuleOptions([]);
+      return;
+    }
     void loadValidationRules();
-  }, [loadValidationRules]);
+  }, [isReadOnly, loadValidationRules]);
 
   useEffect(() => {
+    if (isReadOnly) {
+      setFieldTypeLabels({});
+      return;
+    }
     void loadFieldTypeLabels();
-  }, [loadFieldTypeLabels]);
+  }, [isReadOnly, loadFieldTypeLabels]);
 
   useEffect(() => {
     if (!tableDesignerOpen || tableDesignerMode === 'create') {
@@ -1489,6 +1501,9 @@ export function AdminDatabaseView({
   const openDatabase = useCallback(
     (row: AdminDatabaseRow) => {
       setActiveDatabase(row);
+      if (isReadOnly) {
+        return;
+      }
       setSelectedTableRows([]);
       setTableFiltersDraft(EMPTY_TABLE_FILTERS);
       setTableFilters(EMPTY_TABLE_FILTERS);
@@ -1497,7 +1512,7 @@ export function AdminDatabaseView({
       databaseForm.setFieldsValue({ [row.key]: buildDatabaseValues(row) });
       void loadTables(row, EMPTY_TABLE_FILTERS, nextPagination, true);
     },
-    [databaseForm, loadTables],
+    [databaseForm, isReadOnly, loadTables],
   );
 
   const selectedDatabase = useMemo(() => {
@@ -1703,7 +1718,7 @@ export function AdminDatabaseView({
                 : tableName;
             return (
               <span key={item.key || item.tableId || `${item.tableName}-${item.tableLabelName}`}>
-                {`⌈${displayName}⌋`}
+                {`「${displayName}」`}
               </span>
             );
           })}
@@ -2512,55 +2527,59 @@ export function AdminDatabaseView({
         ellipsis: true,
         render: (value) => value || '-',
       },
-      {
-        title: '操作',
-        key: 'operation',
-        width: 90,
-        className: 'admin-table__actions-cell',
-        render: (_, row) => (
-          <span className="admin-table__actions">
-            <Tooltip title="编辑资源库">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<Pencil size={14} />}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void startEditDatabase(row);
-                }}
-              />
-            </Tooltip>
-            <Tooltip title="导出">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<Download size={14} />}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void exportDatabase(row);
-                }}
-              />
-            </Tooltip>
-            <Tooltip title="删除资源库">
-              <span onClick={(event) => event.stopPropagation()}>
-                <Popconfirm
-                  title={`删除资源库（${row.serviceName || row.serviceId}）？`}
-                  onConfirm={() => void deleteDatabase(row)}
-                >
-                  <Button
-                    size="small"
-                    danger
-                    className="admin-icon-button admin-icon-button--danger"
-                    icon={<Trash2 size={14} />}
-                  />
-                </Popconfirm>
-              </span>
-            </Tooltip>
-          </span>
-        ),
-      },
+      ...(!isReadOnly
+        ? [
+            {
+              title: '操作',
+              key: 'operation',
+              width: 90,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, row: AdminDatabaseRow) => (
+                <span className="admin-table__actions">
+                  <Tooltip title="编辑资源库">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void startEditDatabase(row);
+                      }}
+                    />
+                  </Tooltip>
+                  <Tooltip title="导出">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Download size={14} />}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void exportDatabase(row);
+                      }}
+                    />
+                  </Tooltip>
+                  <Tooltip title="删除资源库">
+                    <span onClick={(event) => event.stopPropagation()}>
+                      <Popconfirm
+                        title={`删除资源库（${row.serviceName || row.serviceId}）？`}
+                        onConfirm={() => void deleteDatabase(row)}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          className="admin-icon-button admin-icon-button--danger"
+                          icon={<Trash2 size={14} />}
+                        />
+                      </Popconfirm>
+                    </span>
+                  </Tooltip>
+                </span>
+              ),
+            } satisfies TableColumnsType<AdminDatabaseRow>[number],
+          ]
+        : []),
     ],
-    [deleteDatabase, exportDatabase, startEditDatabase],
+    [deleteDatabase, exportDatabase, isReadOnly, startEditDatabase],
   );
 
   const metadataColumns = useMemo<TableColumnsType<AdminDatabaseTableRow>>(
@@ -2898,7 +2917,7 @@ export function AdminDatabaseView({
         ellipsis: true,
         width: 50,
         className: 'admin-table__actions-cell',
-        render: (_, row) => (
+        render: (_: unknown, row: AdminDatabaseColumnRow) => (
           <Tooltip title="修改字段">
             <Button
               size="small"
@@ -2908,7 +2927,7 @@ export function AdminDatabaseView({
             />
           </Tooltip>
         ),
-      },
+      } satisfies TableColumnsType<AdminDatabaseColumnRow>[number],
     ],
     [fieldTypeLabels, openSingleFieldUpdate],
   );
@@ -3065,7 +3084,7 @@ export function AdminDatabaseView({
         ellipsis: true,
         width: 70,
         className: 'admin-table__actions-cell',
-        render: (_, row) => {
+        render: (_: unknown, row: AdminDatabaseRelationRow) => {
           const isEditing = row.key === relationEditingKey;
           const rowDisabled =
             relationEditorSubmitting || (Boolean(relationEditingKey) && !isEditing);
@@ -3131,7 +3150,7 @@ export function AdminDatabaseView({
             </span>
           );
         },
-      },
+      } satisfies TableColumnsType<AdminDatabaseRelationRow>[number],
     ],
     [
       cancelRelationEdit,
@@ -3249,6 +3268,12 @@ export function AdminDatabaseView({
   }, [pageModule.hostNamespace, pageModule.viewId]);
 
   useEffect(() => {
+    if (isReadOnly) {
+      setTableRows([]);
+      setSelectedTableRows([]);
+      setTableTotal(0);
+      return;
+    }
     if (!rows.length) {
       if (!editingKey) {
         setActiveDatabase(null);
@@ -3264,127 +3289,138 @@ export function AdminDatabaseView({
         void openDatabase(firstDatabase);
       }
     }
-  }, [editingKey, openDatabase, rows, selectedDatabase]);
+  }, [editingKey, isReadOnly, openDatabase, rows, selectedDatabase]);
 
   useEffect(() => {
+    if (isReadOnly) {
+      return;
+    }
     if (!selectedDatabase || editingKey) {
       return;
     }
     databaseForm.setFieldsValue({ [selectedDatabase.key]: buildDatabaseValues(selectedDatabase) });
-  }, [databaseForm, editingKey, selectedDatabase]);
+  }, [databaseForm, editingKey, isReadOnly, selectedDatabase]);
+
+  const listPanel = (
+    <div className="admin-catalog-list">
+      <div className="admin-section-title">
+        <span>数据与服务</span>
+        {isReadOnly ? null : (
+          <div className="admin-menu-tools">
+            <Tooltip title="新增资源库">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                icon={<Plus size={14} />}
+                onClick={startCreateDatabase}
+              />
+            </Tooltip>
+          </div>
+        )}
+      </div>
+      <div className="admin-params-list">
+        <Input
+          allowClear
+          size="small"
+          placeholder="按名称搜索"
+          value={filtersDraft.serviceName}
+          onChange={(event) =>
+            setFiltersDraft((previous) => ({
+              ...previous,
+              serviceName: getAdminInputEventValue(event),
+            }))
+          }
+          onPressEnter={applyFilters}
+        />
+        <Select
+          allowClear
+          size="small"
+          placeholder="类型"
+          options={SERVICE_TYPE_OPTIONS}
+          value={filtersDraft.serviceType || undefined}
+          popupMatchSelectWidth={false}
+          onChange={(value) =>
+            setFiltersDraft((previous) => ({ ...previous, serviceType: String(value ?? '') }))
+          }
+        />
+        <div className="admin-params__actions">
+          <Button
+            size="small"
+            type="primary"
+            className="admin-icon-button"
+            icon={<Search size={14} />}
+            onClick={applyFilters}
+          >
+            搜索
+          </Button>
+          <Button
+            size="small"
+            className="admin-icon-button"
+            icon={<RotateCcw size={14} />}
+            onClick={resetFilters}
+          >
+            重置
+          </Button>
+        </div>
+      </div>
+
+      <AdminPaginatedBlock
+        paginationState={pagination}
+        total={total}
+        onPageChange={(nextPagination) => {
+          setPagination(nextPagination);
+          void loadList(filters, nextPagination, true);
+        }}
+      >
+        {(paginationConfig) => (
+          <Table<AdminDatabaseRow>
+            className="admin-table--compact"
+            size="small"
+            rowKey="key"
+            rowClassName={(row) =>
+              !isCreatingDatabase && row.key === selectedDatabase?.key
+                ? 'admin-table__row--selected'
+                : ''
+            }
+            onRow={(row) => ({
+              onClick: () => {
+                void openDatabase(row);
+              },
+            })}
+            {...(selectionMode
+              ? {
+                  rowSelection: {
+                    type: 'checkbox',
+                    selectedRowKeys: selectedServiceIds,
+                    getCheckboxProps: (row) => ({
+                      disabled: disabledServiceIdSet.has(row.serviceId),
+                    }),
+                    onChange: (_, selectedRows) => {
+                      onSelectionChange?.(selectedRows);
+                    },
+                  },
+                }
+              : {})}
+            columns={databaseColumns}
+            dataSource={rows}
+            loading={loading}
+            pagination={paginationConfig}
+            scroll={{ y: 'calc(100vh - 220px)' }}
+            locale={{ emptyText: loading ? '正在加载...' : '暂无数据与服务。' }}
+          />
+        )}
+      </AdminPaginatedBlock>
+    </div>
+  );
 
   return (
     <section className="admin-page admin-management-page">
-      <ResizableSplitPane defaultLeftWidth={500}>
-        <div className="admin-catalog-list">
-          <div className="admin-section-title">
-            <span>数据与服务</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="新增资源库">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<Plus size={14} />}
-                  onClick={startCreateDatabase}
-                />
-              </Tooltip>
-            </div>
-          </div>
-          <div className="admin-params-list">
-            <Input
-              allowClear
-              size="small"
-              placeholder="按名称搜索"
-              value={filtersDraft.serviceName}
-              onChange={(event) =>
-                setFiltersDraft((previous) => ({
-                  ...previous,
-                  serviceName: getAdminInputEventValue(event),
-                }))
-              }
-              onPressEnter={applyFilters}
-            />
-            <Select
-              allowClear
-              size="small"
-              placeholder="类型"
-              options={SERVICE_TYPE_OPTIONS}
-              value={filtersDraft.serviceType || undefined}
-              popupMatchSelectWidth={false}
-              onChange={(value) =>
-                setFiltersDraft((previous) => ({ ...previous, serviceType: String(value ?? '') }))
-              }
-            />
-            <div className="admin-params__actions">
-              <Button
-                size="small"
-                type="primary"
-                className="admin-icon-button"
-                icon={<Search size={14} />}
-                onClick={applyFilters}
-              >
-                搜索
-              </Button>
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<RotateCcw size={14} />}
-                onClick={resetFilters}
-              >
-                重置
-              </Button>
-            </div>
-          </div>
-
-          <AdminPaginatedBlock
-            paginationState={pagination}
-            total={total}
-            onPageChange={(nextPagination) => {
-              setPagination(nextPagination);
-              void loadList(filters, nextPagination, true);
-            }}
-          >
-            {(paginationConfig) => (
-              <Table<AdminDatabaseRow>
-                className="admin-table--compact"
-                size="small"
-                rowKey="key"
-                rowClassName={(row) =>
-                  !isCreatingDatabase && row.key === selectedDatabase?.key
-                    ? 'admin-table__row--selected'
-                    : ''
-                }
-                onRow={(row) => ({
-                  onClick: () => {
-                    void openDatabase(row);
-                  },
-                })}
-                {...(selectionMode
-                  ? {
-                    rowSelection: {
-                      type: 'checkbox',
-                      selectedRowKeys: selectedServiceIds,
-                      getCheckboxProps: (row) => ({
-                        disabled: disabledServiceIdSet.has(row.serviceId),
-                      }),
-                      onChange: (_, selectedRows) => {
-                        onSelectionChange?.(selectedRows);
-                      },
-                    },
-                  }
-                  : {})}
-                columns={databaseColumns}
-                dataSource={rows}
-                loading={loading}
-                pagination={paginationConfig}
-                scroll={{ y: 'calc(100vh - 220px)' }}
-                locale={{ emptyText: loading ? '正在加载...' : '暂无数据与服务。' }}
-              />
-            )}
-          </AdminPaginatedBlock>
-        </div>
-
-        <section className="admin-detail-panel">
+      {isReadOnly ? (
+        listPanel
+      ) : (
+        <ResizableSplitPane defaultLeftWidth={500}>
+          {listPanel}
+          <section className="admin-detail-panel">
           <div className="admin-detail-summary">
             {selectedDatabase ? (
               <div className="admin-detail-summary__line">
@@ -3564,7 +3600,7 @@ export function AdminDatabaseView({
                       rowSelection={{
                         selectedRowKeys: selectedTableRows.map((item) => item.key),
                         getCheckboxProps: () => ({ disabled: metadataActionDisabled }),
-                        onChange: (_keys, nextRows) => {
+                        onChange: (_keys: React.Key[], nextRows: AdminDatabaseTableRow[]) => {
                           if (metadataActionDisabled) return;
                           setSelectedTableRows(nextRows);
                         },
@@ -3586,8 +3622,9 @@ export function AdminDatabaseView({
           ) : (
             <div className="admin-empty">暂无资源库。</div>
           )}
-        </section>
-      </ResizableSplitPane>
+          </section>
+        </ResizableSplitPane>
+      )}
 
       <Modal
         title={isCreatingDatabase ? '新建资源库' : '编辑资源库'}

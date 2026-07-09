@@ -26,6 +26,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
+import { canViewAdminApplicationDetail } from '../admin-permissions';
 import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminApplicationFilters,
@@ -53,12 +54,6 @@ import '../styles/admin-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
 const DEFAULT_PAGE_SIZE = 20;
-const APPLICATION_DETAIL_VISIBLE_ROLES = new Set([
-  'tenantOwner',
-  'tenantAdmin',
-  'orgAdmin',
-  'resourceAdmin',
-]);
 const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,
@@ -256,7 +251,7 @@ export function AdminApplicationView({
   );
   const selectedAppName = selectedApp?.appName || selectedApp?.applicationId || '';
   const canViewApplicationDetails = useMemo(
-    () => APPLICATION_DETAIL_VISIBLE_ROLES.has((runtimeContext?.tenantRole ?? '').trim()),
+    () => canViewAdminApplicationDetail(runtimeContext?.tenantRole),
     [runtimeContext?.tenantRole],
   );
   const databasePageModule = useMemo(() => getAdminPageModule('admin.resource.database'), []);
@@ -1225,6 +1220,7 @@ export function AdminApplicationView({
                   viewId="admin.resource.database"
                   pageModule={databasePageModule}
                   pluginContext={pluginContext}
+                  runtimeContext={runtimeContext}
                   selectionMode
                   selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
                   disabledServiceIds={serviceRows.map((row) =>
@@ -1238,6 +1234,7 @@ export function AdminApplicationView({
                   viewId="admin.resource.dictionary"
                   pageModule={dictionaryPageModule}
                   pluginContext={pluginContext}
+                  runtimeContext={runtimeContext}
                   selectionMode
                   selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
                   disabledCatalogIds={dictionaryRows.map((row) =>

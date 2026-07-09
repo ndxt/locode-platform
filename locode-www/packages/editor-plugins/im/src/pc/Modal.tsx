@@ -390,8 +390,8 @@ export function MembersModal({
 
   const notifyInfo = React.useCallback(
     (message: string) => {
-      if (feedbackAccess.notifications?.info) {
-        feedbackAccess.notifications.info(message);
+      if (feedbackAccess.notifications?.warning) {
+        feedbackAccess.notifications.warning(message);
         return;
       }
       void messageApi.info(message);

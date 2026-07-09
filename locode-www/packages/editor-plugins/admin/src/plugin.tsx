@@ -9,8 +9,12 @@ import {
   ADMIN_NAVIGATION_GROUPS,
   findAdminNavigationItem,
 } from './admin-navigation';
-import { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
-import type { AdminNavigationGroup, AdminViewId, CreateAdminPluginOptions } from './types';
+import {
+  canAccessAdminView,
+  getAdminViewPermissionDenialReason,
+  getVisibleAdminNavigationGroups,
+} from './admin-permissions';
+import type { AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
 import './styles/admin-block.css';
 
@@ -22,22 +26,6 @@ function getAdminGroupActivityOrder(groupId: string, index: number): number {
     return 2;
   }
   return index + 10;
-}
-
-export function getVisibleAdminNavigationGroups(
-  groups: readonly AdminNavigationGroup[],
-  tenantRole: string | undefined,
-): AdminNavigationGroup[] {
-  const role = tenantRole?.trim() ?? '';
-  return groups.filter((group) => {
-    if (group.id === 'department') {
-      return role === 'orgAdmin';
-    }
-    if (group.id === 'application' || group.id === 'tenant') {
-      return role === 'tenantOwner' || role === 'tenantAdmin';
-    }
-    return true;
-  });
 }
 
 function createAdminWorkbenchViewContribution(
