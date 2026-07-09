@@ -1,7 +1,7 @@
 import React from 'react';
-import Chat, { Bubble, FileCard, Image, type MessageProps } from '@chatui/core';
+import Chat, { Bubble, FileCard, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
-import { Alert, Avatar, Button, Empty, Input, Spin, Tooltip, Typography } from 'antd';
+import { Alert, Avatar, Button, Empty, Image, Input, Spin, Tooltip, Typography } from 'antd';
 import { Crown, FileText, Pencil, RadioTower, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
 import { findProjectGroupInList } from '../core/api';
 import { useConnection } from '../core/connection-provider';
@@ -92,7 +92,7 @@ function createMemberAvatarDataUrl(name: string, stableKey: string): string {
 </linearGradient>
 </defs>
 <circle cx="30" cy="30" r="32" fill="url(#g)"/>
-<text x="50%" y="70%" dominant-baseline="central" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="28">${label}</text>
+<text x="50%" y="48%" dominant-baseline="central" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="28">${label}</text>
 </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
@@ -231,7 +231,6 @@ function renderMessageContent(message: MessageProps) {
           className="chat-panel__image-message"
           src={src}
           alt={typeof content.name === 'string' ? content.name : '图片'}
-          fluid
         />
       );
     }

@@ -158,6 +158,12 @@
 }
 
 .chat-panel__image-message {
+  display: inline-block;
+  max-width: min(260px, 58vw);
+  cursor: zoom-in;
+}
+
+.chat-panel__image-message .ant-image-img {
   display: block;
   max-width: min(260px, 58vw);
   max-height: 240px;
