@@ -10,7 +10,7 @@ import {
   findAdminNavigationItem,
 } from './admin-navigation';
 import { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
-import type { AdminViewId, CreateAdminPluginOptions } from './types';
+import type { AdminNavigationGroup, AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
 import './styles/admin-block.css';
 
@@ -22,6 +22,22 @@ function getAdminGroupActivityOrder(groupId: string, index: number): number {
     return 2;
   }
   return index + 10;
+}
+
+export function getVisibleAdminNavigationGroups(
+  groups: readonly AdminNavigationGroup[],
+  tenantRole: string | undefined,
+): AdminNavigationGroup[] {
+  const role = tenantRole?.trim() ?? '';
+  return groups.filter((group) => {
+    if (group.id === 'department') {
+      return role === 'orgAdmin';
+    }
+    if (group.id === 'application' || group.id === 'tenant') {
+      return role === 'tenantOwner' || role === 'tenantAdmin';
+    }
+    return true;
+  });
 }
 
 function createAdminWorkbenchViewContribution(
@@ -48,6 +64,10 @@ function createAdminWorkbenchViewContribution(
 
 export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
   const runtimeContext = options.runtimeContext ?? {};
+  const visibleNavigationGroups = getVisibleAdminNavigationGroups(
+    ADMIN_NAVIGATION_GROUPS,
+    runtimeContext.tenantRole,
+  );
   const hostAdapterRegistry = createAdminHostAdapterRegistry({
     runtimeContext,
     adapters: options.hostAdapters ?? [],
@@ -104,7 +124,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             label: '我的应用',
           },
         },
-        ...ADMIN_NAVIGATION_GROUPS.map((group, index) => ({
+        ...visibleNavigationGroups.map((group, index) => ({
           id: `admin.group.${group.id}`,
           modeId: 'admin',
           order: getAdminGroupActivityOrder(group.id, index),
