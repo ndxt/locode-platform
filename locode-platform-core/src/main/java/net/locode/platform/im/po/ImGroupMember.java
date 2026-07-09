@@ -29,7 +29,7 @@ public class ImGroupMember {
     @Schema(title = "用户对群的备注")
     private String groupMemo;
 
-    @Column(name = "role_code")
+    @Column(name = "ROLE_CODE")
     @Schema(title = "角色", description = "角色: O : owner , M : master, U : user")
     private String roleCode;
 
