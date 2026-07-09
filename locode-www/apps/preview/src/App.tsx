@@ -94,8 +94,8 @@ import {
   MEMBER_COMMAND_IDS,
   type ChatTarget,
   type BackendRequest,
-  type Message as ImMessage,
 } from '@shenbi/editor-plugin-im';
+import { useImNotifications } from './im/notifications';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {
   type AppMode,
@@ -184,21 +184,6 @@ function toLocodeWorkspaceEventPath(path: string): string {
   if (normalized === '/workspace' || normalized.startsWith('/workspace/')) return normalized;
   if (normalized === 'workspace' || normalized.startsWith('workspace/')) return `/${normalized}`;
   return normalized.startsWith('/') ? `/workspace${normalized}` : `/workspace/${normalized}`;
-}
-
-function getImNotificationDescription(message: ImMessage): string {
-  const content = message.content?.trim();
-  if (content) {
-    return content.length > 80 ? `${content.slice(0, 80)}...` : content;
-  }
-  const contentType = message.contentType?.trim();
-  if (contentType === 'image') {
-    return '[图片]';
-  }
-  if (contentType === 'file') {
-    return '[文件]';
-  }
-  return '你收到一条新消息';
 }
 
 function collectProjectIdentityKeys(project: {
@@ -444,13 +429,13 @@ export interface PreviewShellAppProps {
   onRegenerateCodexMcpStatusScope?: (() => string | undefined) | undefined;
   externalWorkspaceChange?: LocodeExternalWorkspaceChange | undefined;
   locodeDatabaseHost?:
-    | {
-        applicationId?: string;
-        topUnit?: string;
-        userCode?: string;
-        tenantRole?: string;
-      }
-    | undefined;
+  | {
+    applicationId?: string;
+    topUnit?: string;
+    userCode?: string;
+    tenantRole?: string;
+  }
+  | undefined;
 }
 
 function PreviewShellAppContent({
@@ -578,9 +563,9 @@ function PreviewShellAppContent({
     () =>
       isExplicitAdminEntry
         ? {
-            viewId: 'admin.myApplications',
-            label: '我的应用',
-          }
+          viewId: 'admin.myApplications',
+          label: '我的应用',
+        }
         : undefined,
     [isExplicitAdminEntry],
   );
@@ -1052,10 +1037,10 @@ function PreviewShellAppContent({
       exportPayload = resolvePreviewJsonExportPayload({
         activeFileTab: activeDocumentTab
           ? {
-              fileId: activeDocumentTab.fileId,
-              fileType: activeDocumentTab.fileType,
-              fileName: activeDocumentTab.fileName,
-            }
+            fileId: activeDocumentTab.fileId,
+            fileType: activeDocumentTab.fileType,
+            fileName: activeDocumentTab.fileName,
+          }
           : undefined,
         activeSchema,
         shellSchemaName,
@@ -1087,11 +1072,11 @@ function PreviewShellAppContent({
     const downloadPayload = resolvePreviewMarkdownDownloadPayload({
       activeFileTab: activeDocumentTab
         ? {
-            fileId: activeDocumentTab.fileId,
-            fileType: activeDocumentTab.fileType,
-            fileName: activeDocumentTab.fileName,
-            filePath: activeDocumentTab.filePath,
-          }
+          fileId: activeDocumentTab.fileId,
+          fileType: activeDocumentTab.fileType,
+          fileName: activeDocumentTab.fileName,
+          filePath: activeDocumentTab.filePath,
+        }
         : undefined,
       sessions: fileEditor.sessions,
     });
@@ -1251,11 +1236,11 @@ function PreviewShellAppContent({
     () =>
       hasLocodeDatabaseHost
         ? {
-            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
-            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
-            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
-            ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
-          }
+          ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+          ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+          ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+          ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
+        }
         : undefined,
     [
       hasLocodeDatabaseHost,
@@ -1273,9 +1258,9 @@ function PreviewShellAppContent({
     () =>
       locodeDatabaseApiClient
         ? <T,>(
-            path: string,
-            requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
-          ) => locodeDatabaseApiClient.request<T>(path, requestOptions)
+          path: string,
+          requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+        ) => locodeDatabaseApiClient.request<T>(path, requestOptions)
         : undefined,
     [locodeDatabaseApiClient],
   );
@@ -1308,17 +1293,17 @@ function PreviewShellAppContent({
     () =>
       stableLocodeDatabaseHost
         ? {
-            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
-            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
-            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
-            ...(workspaceState.filesystemService
-              ? { filesystem: workspaceState.filesystemService }
-              : {}),
-            persistence: workspacePersistence,
-            openTab: async (fileId: string) => {
-              await fileEditor.commands.execute('tab.open', { fileId });
-            },
-          }
+          ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+          ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+          ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+          ...(workspaceState.filesystemService
+            ? { filesystem: workspaceState.filesystemService }
+            : {}),
+          persistence: workspacePersistence,
+          openTab: async (fileId: string) => {
+            await fileEditor.commands.execute('tab.open', { fileId });
+          },
+        }
         : undefined,
     [
       fileEditor.commands,
@@ -1334,10 +1319,10 @@ function PreviewShellAppContent({
     () =>
       stableLocodeDatabaseHost
         ? {
-            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
-            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
-            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
-          }
+          ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+          ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+          ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+        }
         : undefined,
     [locodeHostApplicationId, locodeHostTopUnit, locodeHostUserCode, stableLocodeDatabaseHost],
   );
@@ -1402,56 +1387,19 @@ function PreviewShellAppContent({
     },
     [executeHostPluginCommand],
   );
-  const handleIncomingImMessage = useCallback(
-    (message: ImMessage) => {
-      if (document.visibilityState === 'hidden') {
-        return;
+  const { handleIncomingImMessage } = useImNotifications({
+    backendRequest: imBackendRequest,
+    notificationApi,
+    activeProjectConfig: projectState.activeProjectConfig,
+    runtimeProjectId,
+    title,
+    onOpenChat: (target) => {
+      if (target) {
+        setMembersModalFocusTarget(target);
       }
-      const sender = message.sender?.trim();
-      const groupId = message.groupId?.trim();
-      const isGroupMessage = message.msgType === 'G';
-      if (!sender && !isGroupMessage) {
-        return;
-      }
-      const activeProjectTitle =
-        title ?? getProjectDisplayName(projectState.activeProjectConfig) ?? runtimeProjectId;
-      const notificationTitle = isGroupMessage
-        ? message.senderName?.trim() || activeProjectTitle || '项目群聊'
-        : message.senderName?.trim() || sender || '新消息';
-      const description = getImNotificationDescription(message);
-      const target: ChatTarget | undefined = isGroupMessage
-        ? groupId
-          ? {
-              type: 'group',
-              id: groupId,
-              title: activeProjectTitle || '项目群聊',
-            }
-          : undefined
-        : sender
-          ? {
-              type: 'private',
-              id: sender,
-              title: notificationTitle,
-            }
-          : undefined;
-      const key = `im-message-${message.msgId || `${message.msgType}-${sender || groupId || 'unknown'}-${message.sendTime || Date.now()}`}`;
-      notificationApi.open({
-        key,
-        message: notificationTitle,
-        description,
-        duration: 4.5,
-        placement: 'bottomRight',
-        onClick: () => {
-          if (target) {
-            setMembersModalFocusTarget(target);
-          }
-          setShowMembersModal(true);
-          notificationApi.destroy(key);
-        },
-      });
+      setShowMembersModal(true);
     },
-    [notificationApi, projectState.activeProjectConfig, runtimeProjectId, title],
-  );
+  });
   const { executeCommand: executeAppCommand } = useHostCommandPolicy({
     executeBaseCommand,
     interceptors: [
@@ -1544,9 +1492,9 @@ function PreviewShellAppContent({
           folderPath: 'figma-import',
           ...(locodeHostApplicationId || runtimeProjectId
             ? {
-                applicationId: locodeHostApplicationId || runtimeProjectId,
-                libraryId: locodeHostApplicationId || runtimeProjectId,
-              }
+              applicationId: locodeHostApplicationId || runtimeProjectId,
+              libraryId: locodeHostApplicationId || runtimeProjectId,
+            }
             : {}),
           ...(titleBarTopUnit ? { topUnit: titleBarTopUnit } : {}),
         });
@@ -1741,16 +1689,16 @@ function PreviewShellAppContent({
     ...(workspaceState.filesystemService ? { filesystem: workspaceState.filesystemService } : {}),
     ...(locodeDatabaseApiClient
       ? {
-          backend: {
-            ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
-            ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
-            ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
-            request: <T,>(
-              path: string,
-              requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
-            ) => locodeDatabaseApiClient.request<T>(path, requestOptions),
-          },
-        }
+        backend: {
+          ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+          ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
+          ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+          request: <T,>(
+            path: string,
+            requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+          ) => locodeDatabaseApiClient.request<T>(path, requestOptions),
+        },
+      }
       : {}),
   });
 
@@ -1929,9 +1877,9 @@ function PreviewShellAppContent({
         onOpenDocuments={onOpenDocuments}
         {...(isExplicitAdminEntry
           ? {
-              initialWorkbenchModeId: 'admin',
-              initialWorkbenchView,
-            }
+            initialWorkbenchModeId: 'admin',
+            initialWorkbenchView,
+          }
           : {})}
         sidebarProps={{
           contracts: activeComponentContracts,
@@ -2237,9 +2185,9 @@ function PreviewShellAppContent({
             onClose={
               showWelcomeOverride
                 ? () => {
-                    setShowWelcomeOverride(false);
-                    setWelcomeInitialMode(undefined);
-                  }
+                  setShowWelcomeOverride(false);
+                  setWelcomeInitialMode(undefined);
+                }
                 : undefined
             }
           />

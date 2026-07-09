@@ -646,9 +646,32 @@ export function MembersModal({
     await handleAddMember();
   }, [actionForm, handleAddMember, handleCreateGroup, memberDialogMode]);
 
+  const currentUserCode = pluginContext.backend?.userCode?.trim();
+  const isCurrentUserManager = React.useMemo(
+    () =>
+      Boolean(
+        currentUserCode &&
+        members.some(
+          (member) =>
+            member.userCode === currentUserCode && member.roleCode?.trim().toLowerCase() === 'manager',
+        ),
+      ),
+    [currentUserCode, members],
+  );
+
   const handleRemoveMember = React.useCallback(
     async (userCode: string) => {
-      if (!applicationId || !userCode || submitLockRef.current) {
+      const targetMember = members.find((member) => member.userCode === userCode);
+      const isTargetManager = targetMember?.roleCode?.trim().toLowerCase() === 'manager';
+      const isSelfTarget = Boolean(currentUserCode && userCode === currentUserCode);
+      if (
+        !applicationId ||
+        !userCode ||
+        submitLockRef.current ||
+        !isCurrentUserManager ||
+        isTargetManager ||
+        isSelfTarget
+      ) {
         return;
       }
       submitLockRef.current = true;
@@ -667,7 +690,16 @@ export function MembersModal({
         setSubmitting(false);
       }
     },
-    [applicationId, executeCommand, notifyError, notifySuccess, refreshMembers],
+    [
+      applicationId,
+      currentUserCode,
+      executeCommand,
+      isCurrentUserManager,
+      members,
+      notifyError,
+      notifySuccess,
+      refreshMembers,
+    ],
   );
 
   const clearActiveGroupIfNeeded = React.useCallback((groupId: string) => {
@@ -755,8 +787,6 @@ export function MembersModal({
     },
     [projectName],
   );
-
-  const currentUserCode = pluginContext.backend?.userCode?.trim();
 
   const openPrivateChat = React.useCallback(
     (member: Member) => {
@@ -871,16 +901,18 @@ export function MembersModal({
         ) : (
           filteredMembers.map((member, index) => {
             const name = getMemberName(member);
-            const canRemove = member.roleCode?.toLowerCase() !== 'manager';
+            const isManager = member.roleCode?.trim().toLowerCase() === 'manager';
             const description = getMemberDescription(member);
             const avatarToneClass = getMemberAvatarToneClass(member, index);
             const isSelf = Boolean(currentUserCode && member.userCode === currentUserCode);
+            const canRemove = isCurrentUserManager && !isManager && !isSelf;
             const isActivePrivateChat =
               activeChatTarget?.type === 'private' && activeChatTarget.id === member.userCode;
             const memberTooltip = (
               <div className="members__item-tooltip">
                 <div>{name}</div>
                 {description ? <div>{description}</div> : null}
+                {isManager ? <div>管理员</div> : null}
               </div>
             );
 
@@ -930,6 +962,10 @@ export function MembersModal({
                         />
                       </Popconfirm>
                     </Tooltip>
+                  ) : isManager ? (
+                    <Tag color="gold" className="members__tag">
+                      管理员
+                    </Tag>
                   ) : null}
                 </div>
               </div>
@@ -999,12 +1035,7 @@ export function MembersModal({
                     <span className="members__group-avatar">
                       <MessageCircle size={16} />
                     </span>
-                    <span className="members__group-content">
-                      <span className="members__group-title">{title}</span>
-                      <span className="members__group-description">
-                        {group.groupNotice?.trim() || group.groupId || '群聊会话'}
-                      </span>
-                    </span>
+                    <span className="members__group-content">{title}</span>
                   </button>
                 </Tooltip>
                 <div className="members__row-actions members__row-actions--group">
