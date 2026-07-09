@@ -25,6 +25,7 @@ function getActionCalls(execute: ReturnType<typeof vi.fn>): string[] {
 interface SetupViewOptions {
   serviceRows?: Record<string, unknown>[] | undefined;
   createLocalDatabaseData?: unknown;
+  tenantRole?: string | undefined;
 }
 
 function setupView(options: SetupViewOptions = {}) {
@@ -80,6 +81,9 @@ function setupView(options: SetupViewOptions = {}) {
     }
   });
   const pluginContext: PluginContext = { commands: { execute } };
+  const runtimeContext = {
+    tenantRole: options.tenantRole ?? 'tenantAdmin',
+  };
 
   const view = render(
     <AntdApp>
@@ -87,6 +91,7 @@ function setupView(options: SetupViewOptions = {}) {
         viewId="admin.myApplications"
         pageModule={pageModule!}
         pluginContext={pluginContext}
+        runtimeContext={runtimeContext}
       />
     </AntdApp>,
   );
@@ -222,5 +227,23 @@ describe('AdminApplicationView local database actions', () => {
 
     expect(row).not.toBeNull();
     expect(within(row!).getByLabelText('解除资源关联')).toBeInTheDocument();
+  });
+
+  it('hides the right detail panel for non-admin tenant roles', async () => {
+    setupView({ tenantRole: 'developer' });
+    await screen.findAllByText('Demo App');
+
+    expect(screen.queryByText('资源配置')).toBeNull();
+    expect(screen.queryByText('字典配置')).toBeNull();
+    expect(document.querySelector('.admin-detail-panel')).toBeNull();
+  });
+
+  it('keeps the right detail panel visible for tenant admin roles', async () => {
+    setupView({ tenantRole: 'tenantAdmin' });
+    await screen.findAllByText('Demo App');
+
+    expect(screen.getByText('资源配置')).toBeInTheDocument();
+    expect(screen.getByText('字典配置')).toBeInTheDocument();
+    expect(document.querySelector('.admin-detail-panel')).not.toBeNull();
   });
 });

@@ -3,7 +3,7 @@ export type { CreateImPluginContext } from './types';
 export { MembersModal } from './pc/Modal';
 export { MEMBER_COMMAND_IDS } from './host';
 
-export { ConnectionProvider, useConnection } from './core/connection-provider';
+export { ConnectionProvider, useConnection, useOptionalConnection } from './core/connection-provider';
 export { Api, createApi } from './core/api';
 export type { BackendRequest, SocketEvent } from './types';
 export { StompClient } from './core/stomp-client';

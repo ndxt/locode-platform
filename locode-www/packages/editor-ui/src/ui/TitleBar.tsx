@@ -1004,7 +1004,7 @@ export function TitleBar({
             )}
             {userName && (
               <span className="max-w-[180px] truncate text-[11px] text-text-secondary">
-                {userTenantRoleName ? `${userName} ⌈${userTenantRoleName}⌋` : userName}
+                {userTenantRoleName ? `${userName}「${userTenantRoleName}」` : userName}
               </span>
             )}
             {onLogout && (

@@ -119,6 +119,7 @@ import {
   canUseDesignerPanels as canUseDesignerPanelsForMode,
   getTabWorkbenchModeId,
 } from './workbench-mode';
+import type { AuxiliaryPanelContribution } from '@shenbi/editor-plugin-api';
 
 const TOOLBAR_FILE_TYPES = new Set<FileType>([
   'page',
@@ -130,6 +131,18 @@ const TOOLBAR_FILE_TYPES = new Set<FileType>([
   'react-page',
 ]);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
+const HIDDEN_ADMIN_AUXILIARY_PANEL_IDS = new Set(['locode-ai-agents']);
+
+export function resolveVisibleAuxiliaryPanels(
+  panels: readonly AuxiliaryPanelContribution[],
+  isAdminWorkbenchMode: boolean,
+): AuxiliaryPanelContribution[] {
+  return [...panels]
+    .filter(
+      (panel) => !(isAdminWorkbenchMode && HIDDEN_ADMIN_AUXILIARY_PANEL_IDS.has(panel.id)),
+    )
+    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+}
 
 export function isRuntimePreviewableFileType(fileType: FileType | undefined): boolean {
   return Boolean(fileType && (isPageSchemaFileType(fileType) || fileType === 'react-page'));
@@ -1641,12 +1654,10 @@ export function AppShell({
   const effectiveShowFileContextPanel = effectiveCanToggleFileContextPanel && showFileContextPanel;
   const effectiveShowInspector = canUseDesignerPanels && showInspector;
   const effectiveShowConsole = canUseDesignerPanels && showConsole;
+  const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
   const auxiliaryPanels = React.useMemo(
-    () =>
-      [...pluginContributes.auxiliaryPanels].sort(
-        (left, right) => (left.order ?? 0) - (right.order ?? 0),
-      ),
-    [pluginContributes.auxiliaryPanels],
+    () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, isAdminWorkbenchMode),
+    [isAdminWorkbenchMode, pluginContributes.auxiliaryPanels],
   );
   const activeAuxiliaryPanel = React.useMemo(
     () =>
@@ -3836,7 +3847,6 @@ export function AppShell({
     () => getAvailableInspectorTabs(resolvedInspectorTabs, inspectorAvailabilityContext).length > 0,
     [inspectorAvailabilityContext, inspectorTabAvailabilityVersion, resolvedInspectorTabs],
   );
-  const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
   const titleBarSwitcherVariant: TitleBarSwitcherVariant = isAdminWorkbenchMode
     ? 'tenant'
     : 'project';

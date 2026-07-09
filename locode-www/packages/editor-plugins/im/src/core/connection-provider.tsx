@@ -343,3 +343,7 @@ export function useConnection(): ConnectionContextValue {
   }
   return value;
 }
+
+export function useOptionalConnection(): ConnectionContextValue | undefined {
+  return React.useContext(ConnectionContext);
+}

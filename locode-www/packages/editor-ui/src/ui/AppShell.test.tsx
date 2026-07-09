@@ -1,5 +1,5 @@
 ﻿import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { AppShell as RawAppShell } from './AppShell';
+import { AppShell as RawAppShell, resolveVisibleAuxiliaryPanels } from './AppShell';
 import { SelectionOverlay } from './SelectionOverlay';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
@@ -3946,6 +3946,31 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(screen.queryByText('Assistant Agent Panel')).not.toBeInTheDocument();
     });
+  });
+
+  it('hides the locode AI agents auxiliary panel in admin workbench mode only', () => {
+    const panels = [
+      {
+        id: 'plugin-helper',
+        label: 'Plugin Helper',
+        order: 91,
+        render: () => <div>Plugin Helper Panel</div>,
+      },
+      {
+        id: 'locode-ai-agents',
+        label: 'AI Agents',
+        order: 90,
+        render: () => <div>AI Agents Panel</div>,
+      },
+    ];
+
+    expect(resolveVisibleAuxiliaryPanels(panels, false).map((panel) => panel.id)).toEqual([
+      'locode-ai-agents',
+      'plugin-helper',
+    ]);
+    expect(resolveVisibleAuxiliaryPanels(panels, true).map((panel) => panel.id)).toEqual([
+      'plugin-helper',
+    ]);
   });
 
   it('会在挂载时激活插件并在卸载时清理', () => {

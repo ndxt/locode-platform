@@ -53,6 +53,12 @@ import '../styles/admin-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
 const DEFAULT_PAGE_SIZE = 20;
+const APPLICATION_DETAIL_VISIBLE_ROLES = new Set([
+  'tenantOwner',
+  'tenantAdmin',
+  'orgAdmin',
+  'resourceAdmin',
+]);
 const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,
@@ -202,7 +208,11 @@ function resolveCreatedApplicationId(payload: unknown, fallbackApplicationId: st
   );
 }
 
-export function AdminApplicationView({ pageModule, pluginContext }: AdminApplicationViewProps) {
+export function AdminApplicationView({
+  pageModule,
+  pluginContext,
+  runtimeContext,
+}: AdminApplicationViewProps) {
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
@@ -245,6 +255,10 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     [applications, selectedId],
   );
   const selectedAppName = selectedApp?.appName || selectedApp?.applicationId || '';
+  const canViewApplicationDetails = useMemo(
+    () => APPLICATION_DETAIL_VISIBLE_ROLES.has((runtimeContext?.tenantRole ?? '').trim()),
+    [runtimeContext?.tenantRole],
+  );
   const databasePageModule = useMemo(() => getAdminPageModule('admin.resource.database'), []);
   const dictionaryPageModule = useMemo(() => getAdminPageModule('admin.resource.dictionary'), []);
 
@@ -378,14 +392,14 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   }, [filters, loadApplications, pagination]);
 
   useEffect(() => {
-    if (!selectedApp) {
+    if (!canViewApplicationDetails || !selectedApp) {
       setServiceRows([]);
       setDictionaryRows([]);
       setManagerDraft(null);
       return;
     }
     void loadResources(selectedApp);
-  }, [loadResources, selectedApp]);
+  }, [canViewApplicationDetails, loadResources, selectedApp]);
 
   const resetCreateModal = useCallback(() => {
     setCreateOpen(false);
@@ -685,7 +699,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         return;
       }
       notifySuccess(result.reason ?? '应用本地数据库创建成功。');
-      await loadResources(selectedApp);
+      if (canViewApplicationDetails) {
+        await loadResources(selectedApp);
+      }
     } finally {
       setLocalDatabaseCreating(false);
     }
@@ -719,7 +735,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       setPullOpen(false);
       setSelectedPullDatabases([]);
       setSelectedPullDictionary([]);
-      await loadResources(selectedApp);
+      if (canViewApplicationDetails) {
+        await loadResources(selectedApp);
+      }
     } finally {
       setResourceSaving(false);
     }
@@ -759,7 +777,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           return;
         }
         notifySuccess(result.reason ?? '解除成功。');
-        await loadResources(selectedApp);
+        if (canViewApplicationDetails) {
+          await loadResources(selectedApp);
+        }
       } finally {
         setResourceSaving(false);
       }
@@ -910,214 +930,218 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     [removeDispense],
   );
 
-  return (
-    <section className="admin-page admin-management-page">
-      <ResizableSplitPane>
-        <div className="admin-catalog-list">
-          <div className="admin-section-title">
-            <span>我的应用列表</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="新建应用">
+  const listPanel = (
+    <div className="admin-catalog-list">
+      <div className="admin-section-title">
+        <span>我的应用列表</span>
+        <div className="admin-menu-tools">
+          <Tooltip title="新建应用">
+            <Button
+              size="small"
+              aria-label="新建应用"
+              className="admin-icon-button"
+              onClick={() => {
+                createForm.resetFields();
+                setLogoUploadState({ fileList: [], uploading: false });
+                setCreateOpen(true);
+              }}
+            >
+              <Plus size={14} />
+            </Button>
+          </Tooltip>
+        </div>
+      </div>
+
+      <div className="admin-params-list">
+        <Input
+          allowClear
+          size="small"
+          placeholder="请输入应用名称"
+          value={draftFilters.appName}
+          onChange={(event) => setDraftFilters({ appName: getAdminInputEventValue(event) })}
+          onPressEnter={applyFilters}
+        />
+        <div className="admin-params__actions">
+          <Button size="small" type="primary" icon={<Search size={14} />} onClick={applyFilters}>
+            搜索
+          </Button>
+          <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
+            重置
+          </Button>
+        </div>
+      </div>
+
+      <AdminPaginatedBlock
+        paginationState={pagination}
+        total={total}
+        onPageChange={(nextPagination) => {
+          setPagination(nextPagination);
+          void loadApplications(filters, nextPagination);
+        }}
+      >
+        {(paginationConfig) => (
+          <Table
+            className="admin-table--compact"
+            size="small"
+            rowKey="applicationId"
+            columns={applicationTableColumns}
+            dataSource={applications}
+            loading={listLoading}
+            pagination={paginationConfig}
+            tableLayout="fixed"
+            scroll={{ y: '100%' }}
+            locale={{
+              emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+            }}
+            rowClassName={(record) =>
+              record.applicationId === selectedId ? 'admin-table__row--selected' : ''
+            }
+            onRow={(record) => ({
+              onClick: () => setSelectedId(record.applicationId),
+            })}
+          />
+        )}
+      </AdminPaginatedBlock>
+    </div>
+  );
+
+  const detailPanel = (
+    <div className="admin-detail-panel">
+      <div className="admin-detail-summary">
+        {selectedApp ? (
+          <div className="admin-detail-summary__line">
+            <span className="admin-detail-summary__title">{selectedAppName || '未命名应用'}</span>
+            <div className="admin-detail-summary__actions">
+              <AdminUsersBlock
+                size="small"
+                className="admin-detail-summary__manager"
+                placeholder="请选择项目经理"
+                allowClear={false}
+                popupMatchSelectWidth={false}
+                value={managerDraft?.projectManager ?? ''}
+                pageModule={pageModule}
+                pluginContext={pluginContext}
+                disabled={resourceLoading}
+                onChange={(nextValue) =>
+                  setManagerDraft((previous) => ({
+                    ...(previous ?? {}),
+                    projectManager: String(nextValue ?? ''),
+                  }))
+                }
+              />
+              <Tooltip title="更换项目经理">
                 <Button
                   size="small"
-                  aria-label="新建应用"
                   className="admin-icon-button"
-                  onClick={() => {
-                    createForm.resetFields();
-                    setLogoUploadState({ fileList: [], uploading: false });
-                    setCreateOpen(true);
-                  }}
+                  disabled={resourceSaving || resourceLoading}
+                  onClick={() => void saveManager()}
                 >
-                  <Plus size={14} />
+                  <UserRoundPen size={14} />
                 </Button>
               </Tooltip>
             </div>
           </div>
+        ) : (
+          <span className="admin-detail-summary__empty">暂无选中应用</span>
+        )}
+      </div>
 
-          <div className="admin-params-list">
-            <Input
-              allowClear
-              size="small"
-              placeholder="请输入应用名称"
-              value={draftFilters.appName}
-              onChange={(event) => setDraftFilters({ appName: getAdminInputEventValue(event) })}
-              onPressEnter={applyFilters}
-            />
-            <div className="admin-params__actions">
-              <Button
-                size="small"
-                type="primary"
-                icon={<Search size={14} />}
-                onClick={applyFilters}
-              >
-                搜索
-              </Button>
-              <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
-                重置
-              </Button>
-            </div>
-          </div>
-
-          <AdminPaginatedBlock
-            paginationState={pagination}
-            total={total}
-            onPageChange={(nextPagination) => {
-              setPagination(nextPagination);
-              void loadApplications(filters, nextPagination);
-            }}
-          >
-            {(paginationConfig) => (
-              <Table
-                className="admin-table--compact"
-                size="small"
-                rowKey="applicationId"
-                columns={applicationTableColumns}
-                dataSource={applications}
-                loading={listLoading}
-                pagination={paginationConfig}
-                tableLayout="fixed"
-                scroll={{ y: '100%' }}
-                locale={{
-                  emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
-                }}
-                rowClassName={(record) =>
-                  record.applicationId === selectedId ? 'admin-table__row--selected' : ''
-                }
-                onRow={(record) => ({
-                  onClick: () => setSelectedId(record.applicationId),
-                })}
-              />
-            )}
-          </AdminPaginatedBlock>
-        </div>
-
-        <div className="admin-detail-panel">
-          <div className="admin-detail-summary">
-            {selectedApp ? (
-              <div className="admin-detail-summary__line">
-                <span className="admin-detail-summary__title">
-                  {selectedAppName || '未命名应用'}
-                </span>
-                <div className="admin-detail-summary__actions">
-                  <AdminUsersBlock
+      {selectedApp ? (
+        <div className="app-resource-stack">
+          <div className="app-resource-section">
+            <div className="app-resource-section__header">
+              <span>资源配置</span>
+              <div className="app-resource-section__actions">
+                <Tooltip title="创建应用本地数据库">
+                  <Button
                     size="small"
-                    className="admin-detail-summary__manager"
-                    placeholder="请选择项目经理"
-                    allowClear={false}
-                    popupMatchSelectWidth={false}
-                    value={managerDraft?.projectManager ?? ''}
-                    pageModule={pageModule}
-                    pluginContext={pluginContext}
-                    disabled={resourceLoading}
-                    onChange={(nextValue) =>
-                      setManagerDraft((previous) => ({
-                        ...(previous ?? {}),
-                        projectManager: String(nextValue ?? ''),
-                      }))
-                    }
-                  />
-                  <Tooltip title="更换项目经理">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      disabled={resourceSaving || resourceLoading}
-                      onClick={() => void saveManager()}
-                    >
-                      <UserRoundPen size={14} />
-                    </Button>
-                  </Tooltip>
-                </div>
-              </div>
-            ) : (
-              <span className="admin-detail-summary__empty">暂无选中应用</span>
-            )}
-          </div>
-
-          {selectedApp ? (
-            <div className="app-resource-stack">
-              <div className="app-resource-section">
-                <div className="app-resource-section__header">
-                  <span>资源配置</span>
-                  <div className="app-resource-section__actions">
-                    <Tooltip title="创建应用本地数据库">
-                      <Button
-                        size="small"
-                        aria-label="创建应用本地数据库"
-                        className="admin-icon-button"
-                        disabled={resourceSaving || resourceLoading || localDatabaseCreating}
-                        loading={localDatabaseCreating}
-                        onClick={() => void createLocalDatabaseForSelectedApp()}
-                      >
-                        <Database size={14} />
-                      </Button>
-                    </Tooltip>
-                    <Tooltip title="引入资源">
-                      <Button
-                        size="small"
-                        aria-label="引入资源"
-                        className="admin-icon-button"
-                        disabled={resourceSaving || resourceLoading}
-                        onClick={() => void openPull('database')}
-                      >
-                        <HardDrive size={14} />
-                      </Button>
-                    </Tooltip>
-                  </div>
-                </div>
-                <Table
-                  className="admin-table--compact"
-                  size="small"
-                  rowKey="id"
-                  columns={serviceTableColumns}
-                  dataSource={serviceRows}
-                  loading={resourceLoading}
-                  pagination={false}
-                  tableLayout="fixed"
-                  scroll={{ y: '100%' }}
-                  locale={{
-                    emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联资源。',
-                  }}
-                />
-              </div>
-
-              <div className="app-resource-section">
-                <div className="app-resource-section__header">
-                  <span>字典配置</span>
-                  <div className="app-resource-section__actions">
-                    <Tooltip title="引入字典">
-                      <Button
-                        size="small"
-                        aria-label="引入字典"
-                        className="admin-icon-button"
-                        disabled={resourceSaving || resourceLoading}
-                        onClick={() => void openPull('dictionary')}
-                      >
-                        <BookA size={14} />
-                      </Button>
-                    </Tooltip>
-                  </div>
-                </div>
-                <Table
-                  className="admin-table--compact"
-                  size="small"
-                  rowKey="id"
-                  columns={dictionaryTableColumns}
-                  dataSource={dictionaryRows}
-                  loading={resourceLoading}
-                  pagination={false}
-                  tableLayout="fixed"
-                  scroll={{ y: '100%' }}
-                  locale={{
-                    emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联字典。',
-                  }}
-                />
+                    aria-label="创建应用本地数据库"
+                    className="admin-icon-button"
+                    disabled={resourceSaving || resourceLoading || localDatabaseCreating}
+                    loading={localDatabaseCreating}
+                    onClick={() => void createLocalDatabaseForSelectedApp()}
+                  >
+                    <Database size={14} />
+                  </Button>
+                </Tooltip>
+                <Tooltip title="引入资源">
+                  <Button
+                    size="small"
+                    aria-label="引入资源"
+                    className="admin-icon-button"
+                    disabled={resourceSaving || resourceLoading}
+                    onClick={() => void openPull('database')}
+                  >
+                    <HardDrive size={14} />
+                  </Button>
+                </Tooltip>
               </div>
             </div>
-          ) : (
-            <div className="admin-empty">请选择左侧应用。</div>
-          )}
+            <Table
+              className="admin-table--compact"
+              size="small"
+              rowKey="id"
+              columns={serviceTableColumns}
+              dataSource={serviceRows}
+              loading={resourceLoading}
+              pagination={false}
+              tableLayout="fixed"
+              scroll={{ y: '100%' }}
+              locale={{
+                emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联资源。',
+              }}
+            />
+          </div>
+
+          <div className="app-resource-section">
+            <div className="app-resource-section__header">
+              <span>字典配置</span>
+              <div className="app-resource-section__actions">
+                <Tooltip title="引入字典">
+                  <Button
+                    size="small"
+                    aria-label="引入字典"
+                    className="admin-icon-button"
+                    disabled={resourceSaving || resourceLoading}
+                    onClick={() => void openPull('dictionary')}
+                  >
+                    <BookA size={14} />
+                  </Button>
+                </Tooltip>
+              </div>
+            </div>
+            <Table
+              className="admin-table--compact"
+              size="small"
+              rowKey="id"
+              columns={dictionaryTableColumns}
+              dataSource={dictionaryRows}
+              loading={resourceLoading}
+              pagination={false}
+              tableLayout="fixed"
+              scroll={{ y: '100%' }}
+              locale={{
+                emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联字典。',
+              }}
+            />
+          </div>
         </div>
-      </ResizableSplitPane>
+      ) : (
+        <div className="admin-empty">请选择左侧应用。</div>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="admin-page admin-management-page">
+      {canViewApplicationDetails ? (
+        <ResizableSplitPane>
+          {listPanel}
+          {detailPanel}
+        </ResizableSplitPane>
+      ) : (
+        listPanel
+      )}
 
       <Modal
         title="新建应用"

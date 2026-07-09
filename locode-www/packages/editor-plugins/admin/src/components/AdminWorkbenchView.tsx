@@ -88,6 +88,7 @@ export function AdminWorkbenchView({
       viewId,
       pageModule,
       pluginContext,
+      runtimeContext,
     };
 
     if (viewId === 'admin.myApplications') {
