@@ -10,7 +10,11 @@ import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.im.po.ImGroupMember;
 import net.locode.platform.im.service.ImGroupManager;
 import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dao.UserUnitDao;
+import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.system.po.WorkGroup;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,9 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
+import java.util.*;
 
 @Service
 @Transactional
@@ -30,6 +32,12 @@ public class ImGroupManagerImpl implements ImGroupManager {
 
     @Autowired
     private ImGroupDao imGroupDao;
+
+    @Autowired
+    private WorkGroupDao workGroupDao;
+
+    @Autowired
+    private UserUnitDao userUnitDao;
 
     @Autowired
     private ImGroupMemberDao imGroupMemberDao;
@@ -61,7 +69,6 @@ public class ImGroupManagerImpl implements ImGroupManager {
 
         // 将创建人自动加入群组
         addGroupMember(group.getGroupId(), group.getCreator(), group.getCreator(), "O");
-
         return group;
     }
 
@@ -70,19 +77,16 @@ public class ImGroupManagerImpl implements ImGroupManager {
         if (group == null || StringUtils.isBlank(group.getGroupId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_info_required"));
         }
-
         ImGroup existingGroup = imGroupDao.getGroupById(group.getGroupId());
         if (existingGroup == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
-
         // 检查群组名称是否重复（排除自己）
         if (StringUtils.isNotBlank(group.getGroupName()) &&
             !group.getGroupName().equals(existingGroup.getGroupName()) &&
             imGroupDao.isGroupNameExists(group.getGroupName(), existingGroup.getTopUnit(), group.getGroupId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_name_exists"));
         }
-
         group.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         imGroupDao.updateGroup(group);
     }
@@ -92,12 +96,10 @@ public class ImGroupManagerImpl implements ImGroupManager {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(operator)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_groupid_operator_required"));
         }
-
         ImGroup group = imGroupDao.getGroupById(groupId);
         if (group == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
-
         // 工作组群不能删除
         if ("W".equals(group.getGroupType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_workgroup_cannot_delete"));
@@ -107,7 +109,6 @@ public class ImGroupManagerImpl implements ImGroupManager {
         if (!operator.equals(group.getCreator())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_delete"));
         }
-
         // 先删除所有群成员
         imGroupMemberDao.removeAllGroupMembers(groupId);
         // 再删除群组
@@ -119,28 +120,26 @@ public class ImGroupManagerImpl implements ImGroupManager {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(userCode)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_groupid_usercode_required"));
         }
-
         // 验证群组存在性
         ImGroup group = imGroupDao.getGroupById(groupId);
         if (group == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
-
+        if("W".equals(group.getGroupType()) || "U".equals(group.getGroupType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "内置的工作群组不能直接添加成员！");
+        }
         // 验证用户存在性
         UserInfo user = userInfoDao.getUserByCode(userCode);
         if (user == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_user_not_found"));
         }
-
         // 检查是否已经是群成员
         if (imGroupMemberDao.isGroupMember(groupId, userCode)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_user_already_member"));
         }
-
         if(!StringUtils.equalsAny(roleCode, "O", "M", "U")){
             roleCode = "U";
         }
-
         ImGroupMember member = new ImGroupMember();
         member.setGroupId(groupId);
         member.setUserCode(userCode);
@@ -241,19 +240,50 @@ public class ImGroupManagerImpl implements ImGroupManager {
     }
 
     @Override
-    public List<ImGroupMember> listGroupMembers(String groupId, PageDesc pageDesc) {
+    public List<ImGroupMember> listGroupMembers(String groupId) {
         if (StringUtils.isBlank(groupId)) {
             return new ArrayList<>();
         }
-        return imGroupMemberDao.listGroupMembers(groupId, pageDesc);
+        ImGroup group = imGroupDao.getGroupById(groupId);
+        if (group == null) {
+            return null;
+        }
+        if("W".equals(group.getGroupType())) {
+            List<WorkGroup>  members = workGroupDao.listGroupMember(groupId);
+            if(members==null || members.isEmpty()) return null;
+            List<ImGroupMember> imMembers = new ArrayList<>();
+            for(WorkGroup member:members){
+                imMembers.add(ImGroupMember.from(member));
+            }
+            return imMembers;
+        }
+        if("U".equals(group.getGroupType())) {
+            List<UserUnit> members = userUnitDao.listUnitUsersByUnitCode(groupId);
+            if(members==null || members.isEmpty()) return null;
+            List<ImGroupMember> imMembers = new ArrayList<>();
+            Set<String> userCodes = new HashSet<>();
+            for(UserUnit member : members){
+                if(userCodes.contains(member.getUserCode())) continue;
+                imMembers.add(ImGroupMember.from(member));
+                userCodes.add(member.getUserCode());
+            }
+            return imMembers;
+        }
+        return imGroupMemberDao.listGroupMembers(groupId);
     }
 
     @Override
-    public List<ImGroup> listUserGroups(String userCode, String topUnit, PageDesc pageDesc) {
+    public List<ImGroup> listUserGroups(String groupType, String topUnit,String userCode) {
         if (StringUtils.isBlank(userCode) || StringUtils.isBlank(topUnit)) {
             return new ArrayList<>();
         }
-        return imGroupDao.listGroupsByUser(userCode, topUnit, pageDesc);
+        if("W".equals(groupType)){
+            return imGroupDao.listWorkGroupsByUser(topUnit, userCode);
+        }
+        if("U".equals(groupType)) {
+            return imGroupDao.listUnitGroupsByUser(topUnit, userCode);
+        }
+        return imGroupDao.listGroupsByUser(topUnit, userCode);
     }
 
 
@@ -269,6 +299,16 @@ public class ImGroupManagerImpl implements ImGroupManager {
     public boolean isGroupMember(String groupId, String userCode) {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(userCode)) {
             return false;
+        }
+        ImGroup group = imGroupDao.getGroupById(groupId);
+        if (group == null) {
+            return false;
+        }
+        if("W".equals(group.getGroupType())) {
+            return workGroupDao.getMember(groupId, userCode) != null;
+        }
+        if("U".equals(group.getGroupType())) {
+            return userUnitDao.isInUnit(groupId, userCode);
         }
         return imGroupMemberDao.isGroupMember(groupId, userCode);
     }

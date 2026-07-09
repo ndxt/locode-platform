@@ -91,7 +91,11 @@
       "Bash(git rev-list *)",
       "Bash(git stash *)",
       "Bash(git check-ignore *)",
-      "Bash(git reset *)"
+      "Bash(git reset *)",
+      "Bash(ls apps/admin/.env*)",
+      "Bash(grep -n \"\\\\\"dev\\\\\"\\\\|\\\\\"build\\\\\"\\\\|preview\" apps/admin/package.json apps/preview/package.json apps/applications/package.json apps/locode-shell/package.json apps/im/package.json)",
+      "Bash(kill 93131 93135 93171 93200)",
+      "Bash(kill 5071 5075 5093)"
     ],
     "deny": [],
     "ask": []

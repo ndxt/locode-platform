@@ -45,9 +45,24 @@ public class ImGroupDao extends BaseDaoImpl<ImGroup, String> {
         Map<String, Object> filterMap = CollectionsOpt.createHashMap("topUnit", topUnit);
         return super.listObjectsByProperties(filterMap, pageDesc);
     }
+    public List<ImGroup> listWorkGroupsByUser(String topUnit,String userCode) {
+        String sql = "select a.* " +
+                " from f_im_group a join f_work_group b on a.GROUP_ID = b.GROUP_ID " +
+                " where a.is_deleted= 'F' and  a.TOP_UNIT = ? and b.user_code = ?";
+        return this.listObjectsBySql(sql, new Object[]{topUnit, userCode});
+    }
 
-    public List<ImGroup> listGroupsByUser(String userCode, String topUnit, PageDesc pageDesc) {
-        return this.listObjectsByProperties(Map.of("topUnit", topUnit, "userCode", userCode), pageDesc);
+    public List<ImGroup> listUnitGroupsByUser(String topUnit,String userCode) {
+        String sql = "select distinct a.* " +
+                " from f_im_group a join F_USER_UNIT b on a.GROUP_ID = b.UNIT_CODE " +
+                " where a.is_deleted= 'F' and  a.TOP_UNIT = ? and b.USER_CODE = ?";
+        return this.listObjectsBySql(sql, new Object[]{topUnit, userCode});
+    }
+    public List<ImGroup> listGroupsByUser(String topUnit,String userCode) {
+        String sql = "select a.* " +
+                " from f_im_group a join f_im_group_member b on a.GROUP_ID = b.GROUP_ID " +
+                " where a.is_deleted= 'F' and  a.TOP_UNIT = ? and b.USER_CODE = ?";
+        return this.listObjectsBySql(sql, new Object[]{topUnit, userCode});
     }
 
     public List<ImGroup> searchGroupsByName(String groupName, String topUnit, PageDesc pageDesc) {

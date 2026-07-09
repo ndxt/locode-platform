@@ -86,19 +86,18 @@ public interface ImGroupManager {
     /**
      * 获取群成员列表
      * @param groupId 群组ID
-     * @param pageDesc 分页信息
      * @return 群成员列表
      */
-    List<ImGroupMember> listGroupMembers(String groupId, PageDesc pageDesc);
+    List<ImGroupMember> listGroupMembers(String groupId);
 
     /**
      * 获取用户加入的群组列表
-     * @param userCode 用户代码
+     * @param groupType 群组类别
      * @param topUnit 租户代码
-     * @param pageDesc 分页信息
+     * @param userCode 用户代码
      * @return 群组列表
      */
-    List<ImGroup> listUserGroups(String userCode, String topUnit, PageDesc pageDesc);
+    List<ImGroup> listUserGroups(String groupType, String topUnit,String userCode);
 
 
     /**
