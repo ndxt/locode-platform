@@ -21,6 +21,7 @@ import {
   LogOut,
   Maximize2,
   MessageCircle,
+  MessageCircleMore,
   Minimize2,
   Search,
   Plus,
@@ -1033,7 +1034,7 @@ export function MembersModal({
                     onClick={() => openGroupChat(group)}
                   >
                     <span className="members__group-avatar">
-                      <MessageCircle size={16} />
+                      <MessageCircleMore size={16} />
                     </span>
                     <span className="members__group-content">{title}</span>
                   </button>

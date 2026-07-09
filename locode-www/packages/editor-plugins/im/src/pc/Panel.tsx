@@ -38,6 +38,17 @@ type ImFilePayload = {
   mime?: string | undefined;
 };
 
+const MEMBER_AVATAR_GRADIENTS = [
+  ['#1677ff', '#4096ff'],
+  ['#08979c', '#36cfc9'],
+  ['#722ed1', '#9254de'],
+  ['#c41d7f', '#eb2f96'],
+  ['#d48806', '#faad14'],
+  ['#389e0d', '#73d13d'],
+  ['#096dd9', '#13c2c2'],
+  ['#2f54eb', '#597ef7'],
+] as const;
+
 function getMemberName(members: Member[], userCode?: string): string {
   if (!userCode) {
     return '';
@@ -64,6 +75,28 @@ function getMemberAvatarToneClass(member: Member, index: number): string {
   return `members__avatar--${tones[toneIndex]}`;
 }
 
+function getAvatarLabel(name: string, fallback: string): string {
+  const source = name.trim() || fallback.trim();
+  return source ? source.slice(0, 1).toUpperCase() : '?';
+}
+
+function createMemberAvatarDataUrl(name: string, stableKey: string): string {
+  const toneIndex = getStableToneIndex(stableKey || name, 0);
+  const [startColor, endColor] = MEMBER_AVATAR_GRADIENTS[toneIndex] ?? MEMBER_AVATAR_GRADIENTS[0];
+  const label = getAvatarLabel(name, stableKey);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="60" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+<stop offset="0%" stop-color="${startColor}"/>
+<stop offset="100%" stop-color="${endColor}"/>
+</linearGradient>
+</defs>
+<circle cx="30" cy="30" r="32" fill="url(#g)"/>
+<text x="50%" y="70%" dominant-baseline="central" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="28">${label}</text>
+</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 function normalizeGroupMember(groupMember: GroupMember, members: Member[]): Member | undefined {
   const userCode = groupMember.userCode?.trim();
   if (!userCode) {
@@ -86,6 +119,10 @@ function toChatMessage(
   const sender = message.sender ?? '';
   const isSelf = sender && sender === input.currentUserCode;
   const createdAt = getMessageTimestamp(message);
+  const stableUserCode = (isSelf ? input.currentUserCode : sender) ?? '';
+  const displayName = isSelf
+    ? getMemberName(input.members, input.currentUserCode) || message.senderName?.trim() || '我'
+    : message.senderName?.trim() || getMemberName(input.members, sender) || sender || '成员';
   return {
     _id:
       message.msgId ||
@@ -100,7 +137,8 @@ function toChatMessage(
     hasTime: true,
     status: message.failed ? 'fail' : message.pending ? 'pending' : 'sent',
     user: {
-      name: isSelf ? '我' : message.senderName?.trim() || getMemberName(input.members, sender),
+      avatar: createMemberAvatarDataUrl(displayName, stableUserCode),
+      avatarAlt: displayName,
     },
   };
 }

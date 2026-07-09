@@ -103,6 +103,17 @@
   padding-left: 48px;
 }
 
+.chat-panel__chat .Message .Avatar {
+  border-radius: 50%;
+  overflow: hidden;
+  width: 30px;
+  height: 30px;
+}
+
+.chat-panel__chat .Message .Bubble {
+  padding: 0.5rem;
+}
+
 .chat-panel__chat .Message.left .Bubble {
   background: #dbeafe;
 }

@@ -41,6 +41,10 @@
 }
 
 .preview-im-notification .ant-notification-notice-icon {
-  margin-top: 2px;
   color: #52C41A;
+}
+
+.preview-im-notification .ant-notification-notice-title {
+  font-size: 14px;
+  font-weight: bold;
 }
