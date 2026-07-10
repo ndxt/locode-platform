@@ -181,7 +181,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
         }
 
         // 工作组群不能退出
-        if ("W".equals(group.getGroupType())) {
+        if ("W".equals(group.getGroupType()) || "U".equals(group.getGroupType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_workgroup_cannot_exit"));
         }
 
