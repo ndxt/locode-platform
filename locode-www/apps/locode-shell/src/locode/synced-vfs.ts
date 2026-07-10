@@ -1451,6 +1451,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private readonly orphanRepairDoneProjectIds = new Set<string>();
 
+  private readonly apiSwaggerDocCache = new Map<
+    string,
+    { lastUpdateTime?: string | undefined; hasSwaggerDoc: boolean }
+  >();
+
   constructor(private readonly options: LocodeSyncedVfsOptions) {
     this.baseVfs = options.baseVfs ?? new IndexedDBFileSystemAdapter();
     this.client = options.client ?? new LocodeApiClient();
@@ -1519,11 +1524,33 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           return node;
         }
         const link = await loadLocodeDraftLink(projectId, node.id).catch(() => undefined);
-        const remote = remoteRefs.get(link?.remoteId ?? node.id);
-        return hasSwaggerDocument(remote?.raw.extProps) ? { ...node, hasSwaggerDoc: true } : node;
+        const remoteId = link?.remoteId ?? node.id;
+        const remote = remoteRefs.get(remoteId);
+        const hasSwaggerDoc = await this.resolveApiNodeHasSwaggerDocument(remoteId, remote);
+        return hasSwaggerDoc ? { ...node, hasSwaggerDoc: true } : node;
       }),
     );
     return decorated;
+  }
+
+  private async resolveApiNodeHasSwaggerDocument(
+    remoteId: string,
+    remote?: RemoteDraftRef | undefined,
+  ): Promise<boolean> {
+    if (remote?.raw && hasOwnKey(remote.raw, 'extProps')) {
+      return hasSwaggerDocument(remote.raw.extProps);
+    }
+    const lastUpdateTime = remote?.lastUpdateTime;
+    const cached = this.apiSwaggerDocCache.get(remoteId);
+    if (cached && cached.lastUpdateTime === lastUpdateTime) {
+      return cached.hasSwaggerDoc;
+    }
+    const draft = await this.client
+      .request<Record<string, unknown>>(`/dde/info/draft/${remoteId}`)
+      .catch(() => undefined);
+    const hasSwaggerDoc = hasSwaggerDocument(draft?.extProps);
+    this.apiSwaggerDocCache.set(remoteId, { lastUpdateTime, hasSwaggerDoc });
+    return hasSwaggerDoc;
   }
 
   async refreshRemoteFileTree(projectId: string): Promise<LocodeRemoteFileTreeRefreshResult> {
