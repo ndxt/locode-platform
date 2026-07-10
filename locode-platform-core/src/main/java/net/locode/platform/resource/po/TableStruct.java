@@ -188,7 +188,7 @@ public class TableStruct {
             } else {
                 sbCreate.append("(64)");
             }
-        } else if ("number".equalsIgnoreCase(columnType) || "decimal".equalsIgnoreCase(columnType)) {
+        } else if ("number".equalsIgnoreCase(columnType) || "decimal".equalsIgnoreCase(columnType) || "numeric".equalsIgnoreCase(columnType)) {
             if (field.getMaxLength() > 0) {
                 sbCreate.append("(").append(field.getMaxLength());
             } else {
