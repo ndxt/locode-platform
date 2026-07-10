@@ -169,6 +169,8 @@ export interface PanelProps {
   groups: Group[];
   groupsLoaded?: boolean | undefined;
   activeTarget?: ChatTarget | undefined;
+  skipAutoLoadGroupId?: string | undefined;
   onGroupMemberSelect?: ((member: Member) => void) | undefined;
+  onGroupMemberRemove?: ((groupId: string, userCode: string) => Promise<void>) | undefined;
   onGroupUpdated?: ((group: Group) => void) | undefined;
 }

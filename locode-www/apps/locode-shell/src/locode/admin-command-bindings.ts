@@ -2416,6 +2416,26 @@ export function createLocodeAdminCommandBindings({
         },
       );
     },
+    [MEMBER_COMMAND_IDS.removeGroupMember]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const groupId = pickCommandString(p, 'groupId');
+      const userCode = pickCommandString(p, 'userCode');
+      if (!groupId || !userCode) {
+        throw new Error('缺少群组 ID 或成员账号');
+      }
+      return locodeDatabaseApiClient.request(
+        `/im/group/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userCode)}`,
+        {
+          method: 'DELETE',
+          query: {
+            topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
+            groupId,
+            userCode,
+          },
+        },
+      );
+    },
     ...((locodeDatabaseApi && locodeDatabaseCommandContext
       ? {
           'locode.database.listFieldTypeLabels': () =>
