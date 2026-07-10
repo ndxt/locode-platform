@@ -174,3 +174,57 @@ export interface PanelProps {
   onGroupMemberRemove?: ((groupId: string, userCode: string) => Promise<void>) | undefined;
   onGroupUpdated?: ((group: Group) => void) | undefined;
 }
+
+export interface UploadButtonProps {
+  disabled?: boolean | undefined;
+  onFilesSelected: (files: File[]) => void;
+  title?: string | undefined;
+}
+
+export interface LoadMessagesOptions {
+  silent?: boolean;
+  markRead?: boolean;
+}
+
+export interface ImFilePayload {
+  url?: string | undefined;
+  name?: string | undefined;
+  fileId?: string | undefined;
+  size?: number | undefined;
+  mime?: string | undefined;
+}
+
+export type GroupKindCode = 'W' | 'U' | 'G';
+
+export type DirectoryView =
+  | 'members'
+  | 'work-groups'
+  | 'organization-groups'
+  | 'group-chats';
+
+export interface AddMemberFormValues {
+  userCodes?: string[] | undefined;
+}
+
+export interface CreateGroupFormValues {
+  groupName?: string | undefined;
+  groupNotice?: string | undefined;
+  userCodes?: string[] | undefined;
+}
+
+export interface PropagationEvent {
+  preventDefault?: () => void;
+  stopPropagation?: () => void;
+}
+
+export interface FloatingDialogProps {
+  open: boolean;
+  title: React.ReactNode;
+  width: number;
+  height: number;
+  top?: number;
+  zIndex?: number;
+  className?: string | undefined;
+  children: React.ReactNode;
+  onClose: () => void;
+}

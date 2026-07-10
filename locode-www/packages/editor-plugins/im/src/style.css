@@ -359,6 +359,8 @@
 }
 
 .members__loading {
+  display: flex;
+  align-items: center;
   justify-content: center;
   flex: auto;
 }
@@ -430,9 +432,10 @@
 }
 
 .members-floating-dialog__body {
+  display: flex;
+  min-height: 0;
   flex: auto;
   overflow: hidden;
-  display: flex;
 }
 
 .members-modal__title {
@@ -448,6 +451,7 @@
 
 .members__layout {
   display: flex;
+  min-height: 0;
   flex: auto;
   min-width: 0;
 }
@@ -456,6 +460,7 @@
   display: flex;
   flex: 0 0 260px;
   max-width: 260px;
+  min-height: 0;
   min-width: 0;
   background: var(--members-sidebar-bg);
 }
@@ -507,6 +512,7 @@
 
 .members__pane {
   display: flex;
+  min-height: 0;
   min-width: 0;
   flex: 1;
   flex-direction: column;
@@ -653,7 +659,9 @@
 }
 
 .members__remove-button {
+  flex: 0 0 auto;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
@@ -664,6 +672,7 @@
 .chat-panel__members-row:hover .members__remove-button,
 .chat-panel__members-row:focus-within .members__remove-button {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .members__group-name {

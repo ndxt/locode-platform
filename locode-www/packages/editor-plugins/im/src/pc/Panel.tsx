@@ -15,28 +15,18 @@ import type {
   ChatTarget,
   Group,
   GroupMember,
+  ImFilePayload,
+  LoadMessagesOptions,
   Message,
   Member,
   PanelProps,
+  PropagationEvent,
   UploadedFile,
 } from '../types';
 import { UploadButton } from './Upload';
 import '../style.css';
 
-type LoadMessagesOptions = {
-  silent?: boolean;
-  markRead?: boolean;
-};
-
 const DISCONNECTED_REFRESH_INTERVAL = 30000;
-
-type ImFilePayload = {
-  url?: string | undefined;
-  name?: string | undefined;
-  fileId?: string | undefined;
-  size?: number | undefined;
-  mime?: string | undefined;
-};
 
 const MEMBER_AVATAR_GRADIENTS = [
   ['#1677ff', '#4096ff'],
@@ -270,11 +260,6 @@ function renderMessageContent(message: MessageProps) {
   return <Bubble content={text} />;
 }
 
-type PropagationEvent = {
-  preventDefault?: () => void;
-  stopPropagation?: () => void;
-};
-
 function stopEventPropagation(event?: PropagationEvent) {
   event?.preventDefault?.();
   event?.stopPropagation?.();
@@ -317,7 +302,6 @@ export function Panel({
     markGroupRead,
   } = useConnection();
   const [loading, setLoading] = React.useState(false);
-  const [groupLoading, setGroupLoading] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [dragActive, setDragActive] = React.useState(false);
   const [uploadingFileNames, setUploadingFileNames] = React.useState<string[]>([]);

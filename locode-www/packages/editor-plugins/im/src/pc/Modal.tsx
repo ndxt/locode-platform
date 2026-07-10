@@ -34,11 +34,17 @@ import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-
 import { createApi } from '../core/api';
 import { Panel } from './Panel';
 import type {
+  AddMemberFormValues,
   ChatTarget,
+  CreateGroupFormValues,
+  DirectoryView,
+  FloatingDialogProps,
   Group,
+  GroupKindCode,
   Member,
   MembersModalProps,
   MemberUserOption,
+  PropagationEvent,
 } from '../types';
 import { MEMBER_COMMAND_IDS } from '../host';
 import '../style.css';
@@ -46,17 +52,6 @@ import '../style.css';
 const LOCODE_ADMIN_USER_COMMAND_IDS = {
   list: 'locode.admin.user.list',
 } as const;
-
-type GroupKindCode = 'W' | 'U' | 'G';
-type DirectoryView = 'members' | 'work-groups' | 'organization-groups' | 'group-chats';
-type AddMemberFormValues = {
-  userCodes?: string[] | undefined;
-};
-type CreateGroupFormValues = {
-  groupName?: string | undefined;
-  groupNotice?: string | undefined;
-  userCodes?: string[] | undefined;
-};
 
 const GROUP_KIND_META: Record<
   GroupKindCode,
@@ -114,21 +109,18 @@ async function loadCachedCollection<T>(
   inflight: Map<string, Promise<T>>,
   cache: Map<string, { expiresAt: number; value: T }>,
   loader: () => Promise<T>,
-  options?: { force?: boolean },
 ): Promise<T> {
   const normalizedKey = key.trim();
   if (!normalizedKey) {
     return await loader();
   }
-  if (!options?.force) {
-    const cached = cache.get(normalizedKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.value;
-    }
-    const activeRequest = inflight.get(normalizedKey);
-    if (activeRequest) {
-      return await activeRequest;
-    }
+  const cached = cache.get(normalizedKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+  const activeRequest = inflight.get(normalizedKey);
+  if (activeRequest) {
+    return await activeRequest;
   }
   const request = loader()
     .then((result) => {
@@ -286,26 +278,9 @@ function getDirectoryViewByGroup(group: Group | undefined): Exclude<DirectoryVie
   return 'group-chats';
 }
 
-type PropagationEvent = {
-  preventDefault?: () => void;
-  stopPropagation?: () => void;
-};
-
 function stopEventPropagation(event?: PropagationEvent) {
   event?.preventDefault?.();
   event?.stopPropagation?.();
-}
-
-interface FloatingDialogProps {
-  open: boolean;
-  title: React.ReactNode;
-  width: number;
-  height: number;
-  top?: number;
-  zIndex?: number;
-  className?: string | undefined;
-  children: React.ReactNode;
-  onClose: () => void;
 }
 
 function FloatingDialog({
@@ -505,7 +480,7 @@ export function MembersModal({
   const loadGroups = React.useCallback(
     async (
       requestId: number,
-      options?: { groupType?: GroupKindCode; force?: boolean },
+      options?: { groupType?: GroupKindCode },
     ) => {
       const topUnit = pluginContext.backend?.topUnit?.trim();
       if (!api || !topUnit) {
@@ -620,11 +595,10 @@ export function MembersModal({
     await loadMembers(requestId);
   }, [loadMembers]);
 
-  const refreshGroups = React.useCallback(async (groupType?: GroupKindCode, force = true) => {
+  const refreshGroups = React.useCallback(async (groupType?: GroupKindCode) => {
     const requestId = groupRequestIdRef.current + 1;
     groupRequestIdRef.current = requestId;
     await loadGroups(requestId, {
-      force,
       ...(groupType ? { groupType } : {}),
     });
   }, [loadGroups]);
@@ -1308,7 +1282,6 @@ export function MembersModal({
         open={open}
         width={directoryView === 'members' ? 800 : 900}
         height={600}
-        className="members-modal"
         onClose={onClose}
       >
         {!applicationId ? (

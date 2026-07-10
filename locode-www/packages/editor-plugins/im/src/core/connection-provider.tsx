@@ -1,5 +1,5 @@
 import React from 'react';
-import { createApi, type Api } from './api';
+import { createApi } from './api';
 import { StompClient } from './stomp-client';
 import { getConversationKey, getMessageClientId, uniqueMessages } from './message-utils';
 import type {

@@ -4,7 +4,6 @@ import type {
   Group,
   GroupMember,
   Message,
-  Member,
   PageQuery,
   PageResult,
   UploadedFile,
