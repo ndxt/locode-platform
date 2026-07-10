@@ -1,0 +1,56 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildApplicationRuntimeEntryUrl } from './application-runtime-url';
+
+describe('buildApplicationRuntimeEntryUrl', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('uses the configured local applications origin in dev', () => {
+    vi.stubEnv('DEV', true);
+    vi.stubEnv('VITE_APPLICATIONS_ORIGIN', 'http://localhost:8888');
+
+    expect(buildApplicationRuntimeEntryUrl('app-1')).toBe(
+      'http://localhost:8888/applications/#/app/app-1',
+    );
+  });
+
+  it('uses the current origin in dev without configured origin', () => {
+    expect(
+      buildApplicationRuntimeEntryUrl('app-1', {
+        isLocalDev: true,
+        currentOrigin: 'http://localhost:5173',
+      }),
+    ).toBe('http://localhost:5173/applications/#/app/app-1');
+  });
+
+  it('uses the production applications path by default outside dev', () => {
+    expect(buildApplicationRuntimeEntryUrl('app-1', { isLocalDev: false })).toBe(
+      '/locode2/applications/#/app/app-1',
+    );
+  });
+
+  it('uses the configured public applications base outside dev', () => {
+    expect(
+      buildApplicationRuntimeEntryUrl('app-1', {
+        isLocalDev: false,
+        applicationsPublicBase: '/locode/v2/applications/',
+      }),
+    ).toBe('/locode/v2/applications/#/app/app-1');
+  });
+
+  it('encodes the application id route segment', () => {
+    expect(
+      buildApplicationRuntimeEntryUrl('app/with space', {
+        isLocalDev: false,
+        applicationsPublicBase: '/locode/v2/applications/',
+      }),
+    ).toBe('/locode/v2/applications/#/app/app%2Fwith%20space');
+  });
+
+  it('returns an empty string for an empty application id', () => {
+    expect(buildApplicationRuntimeEntryUrl('  ', { isLocalDev: false })).toBe('');
+  });
+});

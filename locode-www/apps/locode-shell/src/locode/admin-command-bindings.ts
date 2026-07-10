@@ -59,6 +59,7 @@ import {
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
+import { buildApplicationRuntimeEntryUrl } from './application-runtime-url';
 import type {
   LocodeExpressionCalculateInput,
   LocodeDatabaseResourceApi,
@@ -307,18 +308,15 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
     VITE_LOCODE_IDE_ORIGIN?: string;
     VITE_LOCODE_AGENT_PREFIX?: string;
     VITE_PREVIEW_PUBLIC_BASE?: string;
-    VITE_APPLICATIONS_PUBLIC_BASE?: string;
   };
 };
 
 type LocodePublicEnvKey =
   | 'VITE_LOCODE_IDE_ORIGIN'
   | 'VITE_LOCODE_AGENT_PREFIX'
-  | 'VITE_PREVIEW_PUBLIC_BASE'
-  | 'VITE_APPLICATIONS_PUBLIC_BASE';
+  | 'VITE_PREVIEW_PUBLIC_BASE';
 
 const DEFAULT_PRODUCTION_LOCODE2_IDE_PATH = '/locode2/';
-const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications/';
 const DEFAULT_LOCODE_API_PREFIX = '/locode2/api';
 const LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeModelOptions';
 const LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID = 'locode.agent.listKnowledgeBaseOptions';
@@ -497,14 +495,6 @@ function buildOpenIdeUrl(applicationId: string): string {
   const url = resolveLocodeIdeUrl();
   url.searchParams.set('id', normalizedApplicationId);
   return url.toString();
-}
-
-function buildApplicationPreviewUrl(applicationId: string): string {
-  const normalizedApplicationId = applicationId.trim();
-  if (!normalizedApplicationId) return '';
-  const configuredBase = readPublicEnv('VITE_APPLICATIONS_PUBLIC_BASE');
-  const base = normalizePublicBase(configuredBase, DEFAULT_APPLICATIONS_RUNTIME_PATH);
-  return `${base}#/app/${encodeURIComponent(normalizedApplicationId)}`;
 }
 
 export function createLocodeAdminCommandBindings({
@@ -1977,7 +1967,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
       return {
-        url: buildApplicationPreviewUrl(applicationId),
+        url: buildApplicationRuntimeEntryUrl(applicationId),
       };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openIde]: (payload: unknown) => {

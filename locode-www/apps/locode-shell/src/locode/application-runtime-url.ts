@@ -1,0 +1,72 @@
+const DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH = '/applications/';
+const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications/';
+
+type ImportMetaWithOptionalEnv = ImportMeta & {
+  env?: {
+    DEV?: boolean;
+    VITE_APPLICATIONS_ORIGIN?: string;
+    VITE_APPLICATIONS_PUBLIC_BASE?: string;
+  };
+};
+
+export interface BuildApplicationRuntimeEntryUrlOptions {
+  isLocalDev?: boolean | undefined;
+  applicationsOrigin?: string | undefined;
+  applicationsPublicBase?: string | undefined;
+  currentOrigin?: string | undefined;
+}
+
+function normalizePublicBase(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() || fallback;
+  const normalized =
+    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
+  return normalized.endsWith('/') ? normalized : `${normalized}/`;
+}
+
+function readApplicationsEnv(key: 'VITE_APPLICATIONS_ORIGIN' | 'VITE_APPLICATIONS_PUBLIC_BASE') {
+  return (
+    (import.meta as ImportMetaWithOptionalEnv).env?.[key] ??
+    (typeof process !== 'undefined' ? process.env?.[key] : undefined)
+  );
+}
+
+function resolveIsLocalDev(option: boolean | undefined): boolean {
+  if (option !== undefined) return option;
+  const processDev = typeof process !== 'undefined' ? process.env?.DEV : undefined;
+  if (processDev !== undefined) {
+    return processDev === 'true' || processDev === '1';
+  }
+  return (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
+}
+
+function resolveCurrentOrigin(option: string | undefined): string | undefined {
+  return option ?? (typeof window !== 'undefined' ? window.location.origin : undefined);
+}
+
+function resolveApplicationsRuntimeBase(options: BuildApplicationRuntimeEntryUrlOptions): string {
+  if (resolveIsLocalDev(options.isLocalDev)) {
+    const origin =
+      options.applicationsOrigin ?? readApplicationsEnv('VITE_APPLICATIONS_ORIGIN')?.trim();
+    if (origin) return new URL(DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH, origin).toString();
+
+    const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
+    if (currentOrigin) {
+      return new URL(DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH, currentOrigin).toString();
+    }
+    return normalizePublicBase(undefined, DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH);
+  }
+
+  const publicBase =
+    options.applicationsPublicBase ?? readApplicationsEnv('VITE_APPLICATIONS_PUBLIC_BASE');
+  return normalizePublicBase(publicBase, DEFAULT_APPLICATIONS_RUNTIME_PATH);
+}
+
+export function buildApplicationRuntimeEntryUrl(
+  applicationId: string,
+  options: BuildApplicationRuntimeEntryUrlOptions = {},
+): string {
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) return '';
+  const base = resolveApplicationsRuntimeBase(options);
+  return `${base}#/app/${encodeURIComponent(normalizedApplicationId)}`;
+}

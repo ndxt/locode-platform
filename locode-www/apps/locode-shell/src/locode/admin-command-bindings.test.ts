@@ -13,28 +13,29 @@ describe('createLocodeAdminCommandBindings', () => {
   });
 
   it('lists runtime agent model options for commandEnum setters', async () => {
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({
-            defaultProvider: 'openai',
-            defaultModel: 'gpt-4o',
-            providers: [
-              {
-                provider: 'openai',
-                models: ['gpt-4o', 'openai/custom:model'],
-                defaultModel: 'gpt-4o',
-              },
-              {
-                provider: 'anthropic',
-                models: ['claude-sonnet-4-20250514'],
-                defaultModel: 'claude-sonnet-4-20250514',
-              },
-            ],
-          }),
-          { headers: { 'content-type': 'application/json' } },
-        ),
-    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(
+        JSON.stringify({
+          defaultProvider: 'openai',
+          defaultModel: 'gpt-4o',
+          providers: [
+            {
+              provider: 'openai',
+              models: ['gpt-4o', 'openai/custom:model'],
+              defaultModel: 'gpt-4o',
+            },
+            {
+              provider: 'anthropic',
+              models: ['claude-sonnet-4-20250514'],
+              defaultModel: 'claude-sonnet-4-20250514',
+            },
+          ],
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('window', {
       location: {
@@ -75,18 +76,19 @@ describe('createLocodeAdminCommandBindings', () => {
   });
 
   it('lists runtime agent knowledge base options for commandEnum setters', async () => {
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({
-            options: [
-              { value: 'kb-hr', label: '人事制度', groupLabel: 'demo-app' },
-              { value: 'kb-finance', label: '财务制度' },
-            ],
-          }),
-          { headers: { 'content-type': 'application/json' } },
-        ),
-    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(
+        JSON.stringify({
+          options: [
+            { value: 'kb-hr', label: '人事制度', groupLabel: 'demo-app' },
+            { value: 'kb-finance', label: '财务制度' },
+          ],
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('window', {
       location: {
@@ -118,18 +120,19 @@ describe('createLocodeAdminCommandBindings', () => {
   });
 
   it('lists runtime agent tool set options for commandEnum setters', async () => {
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({
-            options: [
-              { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
-              { value: 'read-only-tools', label: '查询工具' },
-            ],
-          }),
-          { headers: { 'content-type': 'application/json' } },
-        ),
-    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(
+        JSON.stringify({
+          options: [
+            { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
+            { value: 'read-only-tools', label: '查询工具' },
+          ],
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('window', {
       location: {
@@ -390,7 +393,8 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
-  it('opens the application runtime entry under /locode2/applications/#/app/{applicationId}', async () => {
+  it('returns the application runtime entry URL from the preview command', async () => {
+    vi.stubEnv('DEV', false);
     const bindings = createLocodeAdminCommandBindings({
       locodeDatabaseApiClient: undefined,
       locodeDatabaseApi: undefined,
@@ -408,50 +412,6 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(result).toEqual({
       url: '/locode2/applications/#/app/app-1',
-    });
-  });
-
-  it('opens the application runtime entry under the configured cloud applications base', async () => {
-    vi.stubEnv('VITE_APPLICATIONS_PUBLIC_BASE', '/locode/v2/applications/');
-    const bindings = createLocodeAdminCommandBindings({
-      locodeDatabaseApiClient: undefined,
-      locodeDatabaseApi: undefined,
-      locodeFlowApi: undefined,
-      locodeFlowInstanceApi: undefined,
-      locodeDatabaseHost: undefined,
-      locodeDatabaseCommandContext: undefined,
-      locodeFlowCommandContext: undefined,
-    });
-    const preview = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.preview]!;
-
-    const result = await preview({
-      applicationId: 'app-1',
-    });
-
-    expect(result).toEqual({
-      url: '/locode/v2/applications/#/app/app-1',
-    });
-  });
-
-  it('encodes the application id route segment for the configured cloud applications base', async () => {
-    vi.stubEnv('VITE_APPLICATIONS_PUBLIC_BASE', '/locode/v2/applications/');
-    const bindings = createLocodeAdminCommandBindings({
-      locodeDatabaseApiClient: undefined,
-      locodeDatabaseApi: undefined,
-      locodeFlowApi: undefined,
-      locodeFlowInstanceApi: undefined,
-      locodeDatabaseHost: undefined,
-      locodeDatabaseCommandContext: undefined,
-      locodeFlowCommandContext: undefined,
-    });
-    const preview = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.preview]!;
-
-    const result = await preview({
-      applicationId: 'app/with space',
-    });
-
-    expect(result).toEqual({
-      url: '/locode/v2/applications/#/app/app%2Fwith%20space',
     });
   });
 
