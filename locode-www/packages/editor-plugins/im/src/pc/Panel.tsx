@@ -1,8 +1,8 @@
 import React from 'react';
 import Chat, { Bubble, FileCard, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
-import { Alert, Avatar, Button, Empty, Image, Input, Spin, Tooltip, Typography } from 'antd';
-import { Crown, FileText, Pencil, RadioTower, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
+import { Alert, App, Avatar, Button, Empty, Image, Input, Popconfirm, Spin, Tooltip, Typography, Tag } from 'antd';
+import { FileText, Pencil, RadioTower, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
 import { findProjectGroupInList } from '../core/api';
 import { useConnection } from '../core/connection-provider';
 import {
@@ -15,28 +15,18 @@ import type {
   ChatTarget,
   Group,
   GroupMember,
+  ImFilePayload,
+  LoadMessagesOptions,
   Message,
   Member,
   PanelProps,
+  PropagationEvent,
   UploadedFile,
 } from '../types';
 import { UploadButton } from './Upload';
 import '../style.css';
 
-type LoadMessagesOptions = {
-  silent?: boolean;
-  markRead?: boolean;
-};
-
 const DISCONNECTED_REFRESH_INTERVAL = 30000;
-
-type ImFilePayload = {
-  url?: string | undefined;
-  name?: string | undefined;
-  fileId?: string | undefined;
-  size?: number | undefined;
-  mime?: string | undefined;
-};
 
 const MEMBER_AVATAR_GRADIENTS = [
   ['#1677ff', '#4096ff'],
@@ -270,6 +260,19 @@ function renderMessageContent(message: MessageProps) {
   return <Bubble content={text} />;
 }
 
+function stopEventPropagation(event?: PropagationEvent) {
+  event?.preventDefault?.();
+  event?.stopPropagation?.();
+}
+
+function getGroupKindCode(group: Group | undefined): 'W' | 'U' | 'G' {
+  const code = group?.groupType?.trim().toUpperCase();
+  if (code === 'W' || code === 'U' || code === 'G') {
+    return code;
+  }
+  return 'G';
+}
+
 export function Panel({
   applicationId,
   topUnit,
@@ -279,9 +282,12 @@ export function Panel({
   groups,
   groupsLoaded,
   activeTarget,
+  skipAutoLoadGroupId,
   onGroupMemberSelect,
+  onGroupMemberRemove,
   onGroupUpdated,
 }: PanelProps) {
+  const { message: messageApi } = App.useApp();
   const {
     api,
     connected,
@@ -296,13 +302,15 @@ export function Panel({
     markGroupRead,
   } = useConnection();
   const [loading, setLoading] = React.useState(false);
-  const [groupLoading, setGroupLoading] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [dragActive, setDragActive] = React.useState(false);
   const [uploadingFileNames, setUploadingFileNames] = React.useState<string[]>([]);
   const [error, setError] = React.useState<string | undefined>(undefined);
   const [groupMembersLoading, setGroupMembersLoading] = React.useState(false);
-  const [groupMembers, setGroupMembers] = React.useState<Member[]>([]);
+  const [groupMemberRows, setGroupMemberRows] = React.useState<GroupMember[]>([]);
+  const [groupMemberRowsGroupId, setGroupMemberRowsGroupId] = React.useState<string | undefined>(
+    undefined,
+  );
   const [currentGroup, setCurrentGroup] = React.useState<Group | undefined>(undefined);
   const [groupNoticeDraft, setGroupNoticeDraft] = React.useState('');
   const [editingGroupNotice, setEditingGroupNotice] = React.useState(false);
@@ -334,6 +342,32 @@ export function Panel({
     }
     return undefined;
   }, [activeTarget, projectGroup, projectName]);
+  const resolvedTargetType = resolvedTarget?.type;
+  const resolvedTargetId = resolvedTarget?.id;
+  const shouldSkipInitialGroupMessageLoad = Boolean(
+    resolvedTargetType === 'group' &&
+    resolvedTargetId &&
+    skipAutoLoadGroupId === resolvedTargetId,
+  );
+  const activeGroup = React.useMemo(() => {
+    if (resolvedTargetType !== 'group' || !resolvedTargetId) {
+      return undefined;
+    }
+    return currentGroup?.groupId?.trim() === resolvedTargetId ? currentGroup : undefined;
+  }, [currentGroup, resolvedTargetId, resolvedTargetType]);
+  const visibleGroupMemberRows = React.useMemo(() => {
+    if (resolvedTargetType !== 'group' || !resolvedTargetId) {
+      return [];
+    }
+    return groupMemberRowsGroupId === resolvedTargetId ? groupMemberRows : [];
+  }, [groupMemberRows, groupMemberRowsGroupId, resolvedTargetId, resolvedTargetType]);
+  const groupMembers = React.useMemo(
+    () =>
+      visibleGroupMemberRows
+        .map((groupMember) => normalizeGroupMember(groupMember, members))
+        .filter((member): member is Member => Boolean(member)),
+    [members, visibleGroupMemberRows],
+  );
 
   const chatMessages = React.useMemo(
     () =>
@@ -342,9 +376,10 @@ export function Panel({
   );
 
   React.useEffect(() => {
-    if (!api || resolvedTarget?.type !== 'group') {
+    if (!api || resolvedTargetType !== 'group' || !resolvedTargetId) {
       setCurrentGroup(undefined);
-      setGroupMembers([]);
+      setGroupMemberRows([]);
+      setGroupMemberRowsGroupId(undefined);
       setGroupMembersLoading(false);
       setGroupNoticeDraft('');
       setEditingGroupNotice(false);
@@ -352,8 +387,16 @@ export function Panel({
       return;
     }
     let cancelled = false;
+    const groupId = resolvedTargetId;
+    setCurrentGroup(undefined);
+    setGroupMemberRows([]);
+    setGroupMemberRowsGroupId(undefined);
+    setGroupNoticeDraft('');
+    setEditingGroupNotice(false);
+    setSavingGroupNotice(false);
+    setGroupMembersLoading(true);
     api
-      .getGroup(resolvedTarget.id)
+      .getGroup(groupId)
       .then((group) => {
         if (cancelled) {
           return;
@@ -368,22 +411,19 @@ export function Panel({
           setGroupNoticeDraft('');
         }
       });
-    setGroupMembersLoading(true);
     api
-      .listGroupMembers(resolvedTarget.id)
+      .listGroupMembers(groupId)
       .then((result) => {
         if (cancelled) {
           return;
         }
-        setGroupMembers(
-          result
-            .map((groupMember) => normalizeGroupMember(groupMember, members))
-            .filter((member): member is Member => Boolean(member)),
-        );
+        setGroupMemberRows(result);
+        setGroupMemberRowsGroupId(groupId);
       })
       .catch(() => {
         if (!cancelled) {
-          setGroupMembers([]);
+          setGroupMemberRows([]);
+          setGroupMemberRowsGroupId(undefined);
         }
       })
       .finally(() => {
@@ -394,11 +434,11 @@ export function Panel({
     return () => {
       cancelled = true;
     };
-  }, [api, members, onGroupUpdated, resolvedTarget]);
+  }, [api, onGroupUpdated, resolvedTargetId, resolvedTargetType]);
 
   const loadMessages = React.useCallback(
     async (options: LoadMessagesOptions = {}) => {
-      if (!api || !resolvedTarget) {
+      if (!api || !resolvedTargetId || !resolvedTargetType) {
         return;
       }
       if (messageSyncingRef.current) {
@@ -412,17 +452,17 @@ export function Panel({
       }
       try {
         const result =
-          resolvedTarget.type === 'group'
-            ? await api.listGroupMessages(resolvedTarget.id)
-            : await api.listChatMessages(resolvedTarget.id);
+          resolvedTargetType === 'group'
+            ? await api.listGroupMessages(resolvedTargetId)
+            : await api.listChatMessages(resolvedTargetId);
         mergeMessages(result);
         if (options.markRead !== false) {
-          if (resolvedTarget.type === 'group') {
-            await api.markGroupRead(resolvedTarget.id);
-            markGroupRead(resolvedTarget.id);
+          if (resolvedTargetType === 'group') {
+            await api.markGroupRead(resolvedTargetId);
+            markGroupRead(resolvedTargetId);
           } else {
-            await api.markChatRead(resolvedTarget.id);
-            markChatRead(resolvedTarget.id);
+            await api.markChatRead(resolvedTargetId);
+            markChatRead(resolvedTargetId);
           }
         }
       } catch (err) {
@@ -436,15 +476,18 @@ export function Panel({
         }
       }
     },
-    [api, markChatRead, markGroupRead, mergeMessages, resolvedTarget],
+    [api, markChatRead, markGroupRead, mergeMessages, resolvedTargetId, resolvedTargetType],
   );
 
   React.useEffect(() => {
+    if (shouldSkipInitialGroupMessageLoad) {
+      return;
+    }
     void loadMessages();
-  }, [loadMessages]);
+  }, [loadMessages, shouldSkipInitialGroupMessageLoad]);
 
   React.useEffect(() => {
-    if (!api || !resolvedTarget || connected) {
+    if (!api || !resolvedTargetId || !resolvedTargetType || connected || shouldSkipInitialGroupMessageLoad) {
       return undefined;
     }
     const intervalId = window.setInterval(() => {
@@ -454,10 +497,10 @@ export function Panel({
       void loadMessages({ silent: true, markRead: false });
     }, DISCONNECTED_REFRESH_INTERVAL);
     return () => window.clearInterval(intervalId);
-  }, [api, connected, loadMessages, resolvedTarget]);
+  }, [api, connected, loadMessages, resolvedTargetId, resolvedTargetType, shouldSkipInitialGroupMessageLoad]);
 
   React.useEffect(() => {
-    if (!resolvedTarget) {
+    if (!resolvedTargetId || !resolvedTargetType) {
       return;
     }
     const latestMessage = messages[messages.length - 1];
@@ -465,21 +508,21 @@ export function Panel({
       return;
     }
     if (
-      resolvedTarget.type === 'group' &&
-      isGroupMessageForTarget(latestMessage, resolvedTarget.id)
+      resolvedTargetType === 'group' &&
+      isGroupMessageForTarget(latestMessage, resolvedTargetId)
     ) {
-      markGroupRead(resolvedTarget.id);
+      markGroupRead(resolvedTargetId);
     }
     if (
-      resolvedTarget.type === 'private' &&
-      isPrivateMessageForTarget(latestMessage, resolvedTarget.id, currentUserCode)
+      resolvedTargetType === 'private' &&
+      isPrivateMessageForTarget(latestMessage, resolvedTargetId, currentUserCode)
     ) {
-      markChatRead(resolvedTarget.id);
+      markChatRead(resolvedTargetId);
     }
-  }, [currentUserCode, markChatRead, markGroupRead, messages, resolvedTarget]);
+  }, [currentUserCode, markChatRead, markGroupRead, messages, resolvedTargetId, resolvedTargetType]);
 
   const visibleMessages = React.useMemo(() => {
-    if (!resolvedTarget) {
+    if (!resolvedTargetId || !resolvedTargetType) {
       return [];
     }
     return chatMessages.filter((message) => {
@@ -487,20 +530,20 @@ export function Panel({
       if (!raw) {
         return true;
       }
-      return resolvedTarget.type === 'group'
-        ? isGroupMessageForTarget(raw, resolvedTarget.id)
-        : isPrivateMessageForTarget(raw, resolvedTarget.id, currentUserCode);
+      return resolvedTargetType === 'group'
+        ? isGroupMessageForTarget(raw, resolvedTargetId)
+        : isPrivateMessageForTarget(raw, resolvedTargetId, currentUserCode);
     });
-  }, [chatMessages, currentUserCode, resolvedTarget]);
+  }, [chatMessages, currentUserCode, resolvedTargetId, resolvedTargetType]);
 
   React.useEffect(() => {
-    if (!resolvedTarget) {
+    if (!resolvedTargetId || !resolvedTargetType) {
       setActiveConversation(undefined);
       return;
     }
-    setActiveConversation(`${resolvedTarget.type === 'group' ? 'G' : 'C'}:${resolvedTarget.id}`);
+    setActiveConversation(`${resolvedTargetType === 'group' ? 'G' : 'C'}:${resolvedTargetId}`);
     return () => setActiveConversation(undefined);
-  }, [resolvedTarget, setActiveConversation]);
+  }, [resolvedTargetId, resolvedTargetType, setActiveConversation]);
 
   const handleSend = React.useCallback(
     (type: string, content: string) => {
@@ -634,25 +677,28 @@ export function Panel({
   const showGroupMembersPane = resolvedTarget?.type === 'group';
   const isGroupOwner = Boolean(
     currentUserCode &&
-    currentGroup?.creator?.trim() &&
-    currentGroup.creator.trim() === currentUserCode,
+    activeGroup?.creator?.trim() &&
+    activeGroup.creator.trim() === currentUserCode,
   );
-  const normalizedGroupNotice = currentGroup?.groupNotice?.trim() || '';
+  const normalizedGroupNotice = activeGroup?.groupNotice?.trim() || '';
   const isGroupNoticeChanged = groupNoticeDraft.trim() !== normalizedGroupNotice;
+  const activeGroupKindCode = getGroupKindCode(activeGroup);
+  const canManageGroupMembers = activeGroupKindCode !== 'W' && activeGroupKindCode !== 'U';
 
   const handleSaveGroupNotice = React.useCallback(async () => {
-    if (!api || !currentGroup?.groupId || !isGroupOwner || savingGroupNotice || !isGroupNoticeChanged) {
+    if (!api || !activeGroup?.groupId || !isGroupOwner || savingGroupNotice || !isGroupNoticeChanged) {
       return;
     }
+    const groupId = activeGroup.groupId;
     setSavingGroupNotice(true);
     setError(undefined);
     try {
       const nextGroup: Group = {
-        ...currentGroup,
+        ...activeGroup,
         groupNotice: groupNoticeDraft.trim(),
       };
-      await api.updateGroup(currentGroup.groupId, nextGroup);
-      const freshGroup = await api.getGroup(currentGroup.groupId);
+      await api.updateGroup(groupId, nextGroup);
+      const freshGroup = await api.getGroup(groupId);
       setCurrentGroup(freshGroup);
       setGroupNoticeDraft(freshGroup.groupNotice?.trim() || '');
       setEditingGroupNotice(false);
@@ -663,8 +709,8 @@ export function Panel({
       setSavingGroupNotice(false);
     }
   }, [
+    activeGroup,
     api,
-    currentGroup,
     groupNoticeDraft,
     isGroupNoticeChanged,
     isGroupOwner,
@@ -672,10 +718,31 @@ export function Panel({
     savingGroupNotice,
   ]);
 
+  const handleRemoveGroupMember = React.useCallback(
+    async (member: Member, event?: PropagationEvent) => {
+      stopEventPropagation(event);
+      const groupId = activeGroup?.groupId?.trim() || resolvedTargetId || '';
+      const userCode = member.userCode.trim();
+      if (!groupId || !userCode || !onGroupMemberRemove || !canManageGroupMembers) {
+        return;
+      }
+      try {
+        await onGroupMemberRemove(groupId, userCode);
+        setGroupMemberRows((currentRows) =>
+          currentRows.filter((groupMember) => groupMember.userCode?.trim() !== userCode),
+        );
+        void messageApi.success('删除成员成功');
+      } catch (reason) {
+        void messageApi.error(reason instanceof Error ? reason.message : '删除成员失败');
+      }
+    },
+    [activeGroup?.groupId, canManageGroupMembers, messageApi, onGroupMemberRemove, resolvedTargetId],
+  );
+
   if (!api) {
     return (
       <div className="chat-panel chat-panel--empty">
-        <Empty description="当前宿主未提供后端服务" />
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前宿主未提供后端服务" />
       </div>
     );
   }
@@ -683,7 +750,7 @@ export function Panel({
   if (!applicationId || !topUnit) {
     return (
       <div className="chat-panel chat-panel--empty">
-        <Empty description="缺少项目或租户上下文" />
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="缺少项目或租户上下文" />
       </div>
     );
   }
@@ -733,7 +800,7 @@ export function Panel({
         </div>
       ) : !resolvedTarget ? (
         <div className="chat-panel__empty">
-          <Empty description="请选择组员或群聊开始会话" />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择组员或群组开始会话" />
         </div>
       ) : (
         <div
@@ -844,45 +911,50 @@ export function Panel({
                 <div className="chat-panel__members-list">
                   {groupMembers.map((member, index) => {
                     const name = member.userName?.trim() || member.userCode;
-                    const description = member.authDesc?.trim() || member.userCode;
                     const isSelf = Boolean(
                       currentUserCode && member.userCode === currentUserCode,
                     );
                     const isOwner = Boolean(
-                      currentGroup?.creator?.trim() &&
-                      currentGroup.creator.trim() === member.userCode,
+                      activeGroup?.creator?.trim() &&
+                      activeGroup.creator.trim() === member.userCode,
+                    );
+                    const canRemoveMember = Boolean(
+                      canManageGroupMembers &&
+                      isGroupOwner &&
+                      onGroupMemberRemove &&
+                      !isOwner &&
+                      !isSelf,
                     );
                     return (
-                      <button
-                        key={member.userCode}
-                        type="button"
-                        className="chat-panel__members-item"
-                        onClick={() => onGroupMemberSelect?.(member)}
-                      >
+                      <div key={member.userCode} className="chat-panel__members-row" onClick={() => onGroupMemberSelect?.(member)}>
                         <Avatar
-                          size={30}
+                          size={20}
                           className={`members__avatar ${getMemberAvatarToneClass(member, index)}`}
                         >
                           {name.slice(0, 1)}
                         </Avatar>
-                        <span className="chat-panel__members-item-content">
-                          <span className="chat-panel__members-item-title">
-                            {name}
-                            {isOwner ? (
-                              <span className="chat-panel__members-item-owner">
-                                <Crown size={11} />
-                                群主
-                              </span>
-                            ) : null}
-                            {isSelf ? (
-                              <span className="chat-panel__members-item-self">我</span>
-                            ) : null}
-                          </span>
-                          <span className="chat-panel__members-item-description">
-                            {description}
-                          </span>
-                        </span>
-                      </button>
+                        <span className="chat-panel__members-name">{name}</span>
+                        {isSelf ? (<Tag color="blue">我</Tag>) : null}
+                        {isOwner ? (<Tag color="gold">群主</Tag>) : null}
+                        {canRemoveMember ? (
+                          <Tooltip title="删除成员">
+                            <Popconfirm
+                              title={`确认删除成员「${name}」吗？`}
+                              okButtonProps={{ danger: true }}
+                              onConfirm={(event) => void handleRemoveGroupMember(member, event)}
+                            >
+                              <Button
+                                type="text"
+                                size="small"
+                                danger
+                                icon={<X size={14} />}
+                                className="members__remove-button"
+                                onClick={(event) => stopEventPropagation(event)}
+                              />
+                            </Popconfirm>
+                          </Tooltip>
+                        ) : null}
+                      </div>
                     );
                   })}
                 </div>

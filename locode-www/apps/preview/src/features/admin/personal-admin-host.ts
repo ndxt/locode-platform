@@ -38,6 +38,8 @@ export const LOCODE_ADMIN_PERSONAL_COMMAND_IDS = {
   loginInfos: 'locode.admin.personal.loginInfos',
   cancelAutoLogin: 'locode.admin.personal.cancelAutoLogin',
   deleteLoginInfo: 'locode.admin.personal.deleteLoginInfo',
+  canCreateTenant: 'locode.admin.personal.canCreateTenant',
+  createTenant: 'locode.admin.personal.createTenant',
   listTenants: 'locode.admin.personal.listTenants',
   listAvailableTenants: 'locode.admin.personal.listAvailableTenants',
   quitTenant: 'locode.admin.personal.quitTenant',
@@ -64,12 +66,12 @@ function supportsPersonalAction(context: AdminHostAdapterContext): boolean {
       'loginInfos',
       'cancelAutoLogin',
       'deleteLoginInfo',
+      'canCreateTenant',
       'listTenants',
       'listAvailableTenants',
       'detail',
       'create',
       'update',
-      'configTenantQuota',
       'quitTenant',
       'cancelJoinTenant',
       'applyJoinTenant',
@@ -215,6 +217,17 @@ export function createLocodePersonalAdminHostAdapter({
           return { ok: true, reason: '操作成功', data: result };
         }
 
+        case 'canCreateTenant': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.canCreateTenant,
+            {
+              topUnit,
+              userCode,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
         case 'listTenants': {
           const params = buildListParams(topUnit, request);
           if (!params)
@@ -255,7 +268,7 @@ export function createLocodePersonalAdminHostAdapter({
 
         case 'create': {
           const result = await executeCommand(
-            LOCODE_ADMIN_TENANT_COMMAND_IDS.create,
+            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.createTenant,
             getRequestRecord(request.params),
           );
           return { ok: true, reason: '创建成功', data: result };

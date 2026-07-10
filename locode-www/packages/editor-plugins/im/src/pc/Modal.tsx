@@ -17,11 +17,12 @@ import {
 } from 'antd';
 import { createPortal } from 'react-dom';
 import {
-  CirclePile,
+  BriefcaseBusiness,
+  Building2,
   LogOut,
   Maximize2,
   MessageCircle,
-  MessageCircleMore,
+  MessagesSquare,
   Minimize2,
   Search,
   Plus,
@@ -33,11 +34,17 @@ import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-
 import { createApi } from '../core/api';
 import { Panel } from './Panel';
 import type {
+  AddMemberFormValues,
   ChatTarget,
+  CreateGroupFormValues,
+  DirectoryView,
+  FloatingDialogProps,
   Group,
+  GroupKindCode,
   Member,
   MembersModalProps,
   MemberUserOption,
+  PropagationEvent,
 } from '../types';
 import { MEMBER_COMMAND_IDS } from '../host';
 import '../style.css';
@@ -46,12 +53,38 @@ const LOCODE_ADMIN_USER_COMMAND_IDS = {
   list: 'locode.admin.user.list',
 } as const;
 
-type DirectoryView = 'members' | 'groups';
-type MemberDialogMode = 'add-member' | 'create-group';
-type ActionFormValues = {
-  groupName?: string | undefined;
-  userCodes?: string[] | undefined;
+const GROUP_KIND_META: Record<
+  GroupKindCode,
+  {
+    title: string;
+    searchPlaceholder: string;
+    emptyDescription: string;
+  }
+> = {
+  W: {
+    title: '工作组',
+    searchPlaceholder: '搜索工作组',
+    emptyDescription: '暂无工作组',
+  },
+  U: {
+    title: '组织架构',
+    searchPlaceholder: '搜索组织架构',
+    emptyDescription: '暂无组织架构群',
+  },
+  G: {
+    title: '群聊',
+    searchPlaceholder: '搜索群聊',
+    emptyDescription: '暂无群聊',
+  },
 };
+
+const GROUP_DIRECTORY_KIND_MAP: Record<Exclude<DirectoryView, 'members'>, GroupKindCode> = {
+  'work-groups': 'W',
+  'organization-groups': 'U',
+  'group-chats': 'G',
+};
+
+const ALL_GROUP_KIND_CODES: GroupKindCode[] = ['W', 'U', 'G'];
 
 const MEMBER_AVATAR_TONES = [
   'blue',
@@ -65,8 +98,6 @@ const MEMBER_AVATAR_TONES = [
 ] as const;
 
 const PROJECT_MEMBER_CACHE_TTL_MS = 1500;
-const projectMembersInflight = new Map<string, Promise<Member[]>>();
-const projectMembersCache = new Map<string, { expiresAt: number; value: Member[] }>();
 const projectMemberUsersInflight = new Map<string, Promise<MemberUserOption[]>>();
 const projectMemberUsersCache = new Map<
   string,
@@ -78,21 +109,18 @@ async function loadCachedCollection<T>(
   inflight: Map<string, Promise<T>>,
   cache: Map<string, { expiresAt: number; value: T }>,
   loader: () => Promise<T>,
-  options?: { force?: boolean },
 ): Promise<T> {
   const normalizedKey = key.trim();
   if (!normalizedKey) {
     return await loader();
   }
-  if (!options?.force) {
-    const cached = cache.get(normalizedKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.value;
-    }
-    const activeRequest = inflight.get(normalizedKey);
-    if (activeRequest) {
-      return await activeRequest;
-    }
+  const cached = cache.get(normalizedKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+  const activeRequest = inflight.get(normalizedKey);
+  if (activeRequest) {
+    return await activeRequest;
   }
   const request = loader()
     .then((result) => {
@@ -231,16 +259,28 @@ function getGroupTitle(group: Group, projectName?: string): string {
   return group.groupName?.trim() || projectName?.trim() || group.groupId || '群聊';
 }
 
-interface FloatingDialogProps {
-  open: boolean;
-  title: React.ReactNode;
-  width: number;
-  height: number;
-  top?: number;
-  zIndex?: number;
-  className?: string | undefined;
-  children: React.ReactNode;
-  onClose: () => void;
+function getGroupKindCode(group: Group | undefined): GroupKindCode {
+  const code = (group?.groupType || 'G').trim().toUpperCase();
+  if (code === 'W' || code === 'U' || code === 'G') {
+    return code;
+  }
+  return 'G';
+}
+
+function getDirectoryViewByGroup(group: Group | undefined): Exclude<DirectoryView, 'members'> {
+  const code = getGroupKindCode(group);
+  if (code === 'W') {
+    return 'work-groups';
+  }
+  if (code === 'U') {
+    return 'organization-groups';
+  }
+  return 'group-chats';
+}
+
+function stopEventPropagation(event?: PropagationEvent) {
+  event?.preventDefault?.();
+  event?.stopPropagation?.();
 }
 
 function FloatingDialog({
@@ -299,24 +339,12 @@ function FloatingDialog({
           <div className="members-floating-dialog__header">
             <div className="members-floating-dialog__title">{title}</div>
             <div className="members-floating-dialog__actions">
-              <Tooltip title={isMaximized ? '还原' : '最大化'}>
-                <button
-                  type="button"
-                  className="members-floating-dialog__control"
-                  aria-label={isMaximized ? '还原' : '最大化'}
-                  onClick={() => setIsMaximized((value) => !value)}
-                >
-                  {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                </button>
-              </Tooltip>
-              <button
-                type="button"
-                className="members-floating-dialog__control members-floating-dialog__close"
-                aria-label="关闭"
-                onClick={onClose}
-              >
-                <X size={18} />
-              </button>
+              <Button
+                type="text"
+                icon={isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                onClick={() => setIsMaximized((value) => !value)}
+              />
+              <Button type="text" icon={<X size={18} />} onClick={onClose} />
             </div>
           </div>
           <div className="members-floating-dialog__body">{children}</div>
@@ -350,22 +378,26 @@ export function MembersModal({
   const [members, setMembers] = React.useState<Member[]>([]);
   const [membersLoaded, setMembersLoaded] = React.useState(false);
   const [groups, setGroups] = React.useState<Group[]>([]);
-  const [groupsLoaded, setGroupsLoaded] = React.useState(false);
+  const [groupsLoaded, setGroupsLoaded] = React.useState(true);
   const [memberSearchText, setMemberSearchText] = React.useState('');
   const [groupSearchText, setGroupSearchText] = React.useState('');
-  const [isActionModalOpen, setIsActionModalOpen] = React.useState(false);
-  const [memberDialogMode, setMemberDialogMode] = React.useState<MemberDialogMode>('add-member');
+  const [isAddMemberModalOpen, setIsAddMemberModalOpen] = React.useState(false);
+  const [isCreateGroupModalOpen, setIsCreateGroupModalOpen] = React.useState(false);
   const [allUserOptions, setAllUserOptions] = React.useState<MemberUserOption[]>([]);
   const [activeChatTarget, setActiveChatTarget] = React.useState<ChatTarget | undefined>(undefined);
+  const [skipAutoLoadGroupId, setSkipAutoLoadGroupId] = React.useState<string | undefined>(undefined);
   const [directoryView, setDirectoryView] = React.useState<DirectoryView>('members');
   const memberRequestIdRef = React.useRef(0);
   const userOptionsRequestIdRef = React.useRef(0);
   const groupRequestIdRef = React.useRef(0);
   const memberItemRefs = React.useRef(new Map<string, HTMLDivElement | null>());
   const submitLockRef = React.useRef(false);
-  const [actionForm] = Form.useForm<ActionFormValues>();
-  const selectedUserCodes = Form.useWatch('userCodes', actionForm) ?? [];
-  const newGroupName = Form.useWatch('groupName', actionForm) ?? '';
+  const [addMemberForm] = Form.useForm<AddMemberFormValues>();
+  const [createGroupForm] = Form.useForm<CreateGroupFormValues>();
+  const selectedAddMemberUserCodes = Form.useWatch('userCodes', addMemberForm) ?? [];
+  const selectedCreateGroupUserCodes = Form.useWatch('userCodes', createGroupForm) ?? [];
+  const newGroupName = Form.useWatch('groupName', createGroupForm) ?? '';
+  const newGroupNotice = Form.useWatch('groupNotice', createGroupForm) ?? '';
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -424,17 +456,10 @@ export function MembersModal({
         setMembersLoaded(false);
       }
       try {
-        const result = await loadCachedCollection(
+        const response = await executeCommand<unknown>(MEMBER_COMMAND_IDS.list, {
           applicationId,
-          projectMembersInflight,
-          projectMembersCache,
-          async () => {
-            const response = await executeCommand<unknown>(MEMBER_COMMAND_IDS.list, {
-              applicationId,
-            });
-            return normalizeMemberRows(response);
-          },
-        );
+        });
+        const result = normalizeMemberRows(response);
         if (memberRequestIdRef.current === requestId) {
           setMembers(result);
         }
@@ -453,7 +478,10 @@ export function MembersModal({
   );
 
   const loadGroups = React.useCallback(
-    async (requestId: number) => {
+    async (
+      requestId: number,
+      options?: { groupType?: GroupKindCode },
+    ) => {
       const topUnit = pluginContext.backend?.topUnit?.trim();
       if (!api || !topUnit) {
         if (groupRequestIdRef.current === requestId) {
@@ -462,13 +490,30 @@ export function MembersModal({
         }
         return;
       }
+      const targetGroupTypes = options?.groupType ? [options.groupType] : ALL_GROUP_KIND_CODES;
       if (groupRequestIdRef.current === requestId) {
         setGroupsLoaded(false);
       }
       try {
-        const result = await api.getMyGroups(topUnit, { pageSize: -1 });
+        const result = (
+          await Promise.all(
+            targetGroupTypes.map(async (groupType) =>
+              await api.getMyGroups(topUnit, { pageSize: -1, groupType }),
+            ),
+          )
+        ).flat();
+        const normalizedGroups = normalizeGroupRows(result).map((group) => ({
+          ...group,
+          groupType: getGroupKindCode(group),
+        }));
         if (groupRequestIdRef.current === requestId) {
-          setGroups(normalizeGroupRows(result));
+          setGroups((currentGroups) => {
+            const requestedTypes = new Set(targetGroupTypes);
+            const remainingGroups = currentGroups.filter(
+              (group) => !requestedTypes.has(getGroupKindCode(group)),
+            );
+            return [...remainingGroups, ...normalizedGroups];
+          });
         }
       } catch (error) {
         if (groupRequestIdRef.current === requestId) {
@@ -522,26 +567,27 @@ export function MembersModal({
       memberRequestIdRef.current += 1;
       userOptionsRequestIdRef.current += 1;
       groupRequestIdRef.current += 1;
-      setIsActionModalOpen(false);
-      actionForm.resetFields();
+      setIsAddMemberModalOpen(false);
+      setIsCreateGroupModalOpen(false);
+      addMemberForm.resetFields();
+      createGroupForm.resetFields();
+      setGroups([]);
       setMemberSearchText('');
       setGroupSearchText('');
       setActiveChatTarget(undefined);
+      setSkipAutoLoadGroupId(undefined);
       setDirectoryView('members');
       setMembersLoaded(false);
-      setGroupsLoaded(false);
+      setGroupsLoaded(true);
       return;
     }
     const memberRequestId = memberRequestIdRef.current + 1;
     memberRequestIdRef.current = memberRequestId;
     const userOptionsRequestId = userOptionsRequestIdRef.current + 1;
     userOptionsRequestIdRef.current = userOptionsRequestId;
-    const groupRequestId = groupRequestIdRef.current + 1;
-    groupRequestIdRef.current = groupRequestId;
     void loadMembers(memberRequestId);
     void loadUserOptions(userOptionsRequestId);
-    void loadGroups(groupRequestId);
-  }, [actionForm, loadGroups, loadMembers, loadUserOptions, open]);
+  }, [addMemberForm, createGroupForm, loadGroups, loadMembers, loadUserOptions, open]);
 
   const refreshMembers = React.useCallback(async () => {
     const requestId = memberRequestIdRef.current + 1;
@@ -549,21 +595,47 @@ export function MembersModal({
     await loadMembers(requestId);
   }, [loadMembers]);
 
-  const refreshGroups = React.useCallback(async () => {
+  const refreshGroups = React.useCallback(async (groupType?: GroupKindCode) => {
     const requestId = groupRequestIdRef.current + 1;
     groupRequestIdRef.current = requestId;
-    await loadGroups(requestId);
+    await loadGroups(requestId, {
+      ...(groupType ? { groupType } : {}),
+    });
   }, [loadGroups]);
 
+  const activateMemberDirectory = React.useCallback(async () => {
+    if (directoryView === 'members') {
+      return;
+    }
+    setDirectoryView('members');
+    setSkipAutoLoadGroupId(undefined);
+    setActiveChatTarget((currentTarget) =>
+      currentTarget?.type === 'group' ? undefined : currentTarget,
+    );
+    await refreshMembers();
+  }, [directoryView, refreshMembers]);
+
+  const activateGroupDirectory = React.useCallback(
+    async (view: Exclude<DirectoryView, 'members'>) => {
+      if (directoryView === view) {
+        return;
+      }
+      setDirectoryView(view);
+      setSkipAutoLoadGroupId(undefined);
+      await refreshGroups(GROUP_DIRECTORY_KIND_MAP[view]);
+    },
+    [directoryView, refreshGroups],
+  );
+
   const handleAddMember = React.useCallback(async () => {
-    if (!applicationId || selectedUserCodes.length === 0 || submitLockRef.current) {
+    if (!applicationId || selectedAddMemberUserCodes.length === 0 || submitLockRef.current) {
       return;
     }
     submitLockRef.current = true;
     setSubmitting(true);
     try {
       await Promise.all(
-        selectedUserCodes.map(async (userCode) => {
+        selectedAddMemberUserCodes.map(async (userCode) => {
           await executeCommand(MEMBER_COMMAND_IDS.add, {
             applicationId,
             userCode,
@@ -572,8 +644,8 @@ export function MembersModal({
         }),
       );
       notifySuccess('添加成功');
-      actionForm.resetFields();
-      setIsActionModalOpen(false);
+      addMemberForm.resetFields();
+      setIsAddMemberModalOpen(false);
       await refreshMembers();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : '添加失败');
@@ -581,7 +653,15 @@ export function MembersModal({
       submitLockRef.current = false;
       setSubmitting(false);
     }
-  }, [applicationId, executeCommand, notifyError, notifySuccess, refreshMembers, selectedUserCodes]);
+  }, [
+    addMemberForm,
+    applicationId,
+    executeCommand,
+    notifyError,
+    notifySuccess,
+    refreshMembers,
+    selectedAddMemberUserCodes,
+  ]);
 
   const handleCreateGroup = React.useCallback(async () => {
     const topUnit = pluginContext.backend?.topUnit?.trim();
@@ -596,26 +676,33 @@ export function MembersModal({
       const group = await api.createGroup({
         topUnit,
         groupName: normalizedGroupName,
+        groupType: 'G',
+        groupNotice: newGroupNotice.trim() || undefined,
       });
       const groupId = group.groupId?.trim();
       if (!groupId) {
         throw new Error('创建群聊失败：缺少 groupId');
       }
       const memberCodes = Array.from(
-        new Set([...(currentUserCode ? [currentUserCode] : []), ...selectedUserCodes]),
+        new Set([...(currentUserCode ? [currentUserCode] : []), ...selectedCreateGroupUserCodes]),
       );
       if (memberCodes.length > 0) {
         await api.addGroupMembersBatch(groupId, memberCodes);
       }
+      const normalizedGroup: Group = {
+        ...group,
+        groupType: group.groupType?.trim() || 'G',
+      };
       notifySuccess('群聊创建成功');
-      actionForm.resetFields();
-      setIsActionModalOpen(false);
-      await refreshGroups();
-      setDirectoryView('groups');
+      createGroupForm.resetFields();
+      setIsCreateGroupModalOpen(false);
+      setSkipAutoLoadGroupId(groupId);
+      await refreshGroups('G');
+      setDirectoryView('group-chats');
       setActiveChatTarget({
         type: 'group',
         id: groupId,
-        title: getGroupTitle(group, projectName),
+        title: getGroupTitle(normalizedGroup, projectName),
       });
     } catch (error) {
       notifyError(error instanceof Error ? error.message : '创建群聊失败');
@@ -624,28 +711,34 @@ export function MembersModal({
       setSubmitting(false);
     }
   }, [
-    actionForm,
     api,
+    createGroupForm,
     newGroupName,
+    newGroupNotice,
     notifyError,
     notifySuccess,
     projectName,
     refreshGroups,
-    selectedUserCodes,
+    selectedCreateGroupUserCodes,
   ]);
 
-  const handleActionModalSubmit = React.useCallback(async () => {
+  const handleAddMemberModalSubmit = React.useCallback(async () => {
     try {
-      await actionForm.validateFields();
+      await addMemberForm.validateFields();
     } catch {
       return;
     }
-    if (memberDialogMode === 'create-group') {
-      await handleCreateGroup();
+    await handleAddMember();
+  }, [addMemberForm, handleAddMember]);
+
+  const handleCreateGroupModalSubmit = React.useCallback(async () => {
+    try {
+      await createGroupForm.validateFields();
+    } catch {
       return;
     }
-    await handleAddMember();
-  }, [actionForm, handleAddMember, handleCreateGroup, memberDialogMode]);
+    await handleCreateGroup();
+  }, [createGroupForm, handleCreateGroup]);
 
   const currentUserCode = pluginContext.backend?.userCode?.trim();
   const isCurrentUserManager = React.useMemo(
@@ -661,7 +754,8 @@ export function MembersModal({
   );
 
   const handleRemoveMember = React.useCallback(
-    async (userCode: string) => {
+    async (userCode: string, event?: PropagationEvent) => {
+      stopEventPropagation(event);
       const targetMember = members.find((member) => member.userCode === userCode);
       const isTargetManager = targetMember?.roleCode?.trim().toLowerCase() === 'manager';
       const isSelfTarget = Boolean(currentUserCode && userCode === currentUserCode);
@@ -703,6 +797,28 @@ export function MembersModal({
     ],
   );
 
+  const handleRemoveGroupMember = React.useCallback(
+    async (groupId: string, userCode: string, event?: PropagationEvent) => {
+      stopEventPropagation(event);
+      if (!groupId.trim() || !userCode.trim() || submitLockRef.current) {
+        return;
+      }
+      submitLockRef.current = true;
+      setSubmitting(true);
+      try {
+        await executeCommand(MEMBER_COMMAND_IDS.removeGroupMember, {
+          groupId,
+          userCode,
+          topUnit: pluginContext.backend?.topUnit,
+        });
+      } finally {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
+    },
+    [executeCommand, pluginContext.backend?.topUnit],
+  );
+
   const clearActiveGroupIfNeeded = React.useCallback((groupId: string) => {
     setActiveChatTarget((current) =>
       current?.type === 'group' && current.id === groupId ? undefined : current,
@@ -730,8 +846,15 @@ export function MembersModal({
   }, [projectName]);
 
   const handleDeleteGroup = React.useCallback(
-    async (groupId: string) => {
+    async (group: Group, event?: PropagationEvent) => {
+      stopEventPropagation(event);
+      const groupId = group.groupId?.trim();
+      const groupKindCode = getGroupKindCode(group);
       if (!api || !groupId || submitLockRef.current) {
+        return;
+      }
+      if (groupKindCode === 'W' || groupKindCode === 'U') {
+        notifyInfo(groupKindCode === 'W' ? '工作组不支持删除' : '组织架构不支持删除');
         return;
       }
       submitLockRef.current = true;
@@ -740,7 +863,7 @@ export function MembersModal({
         await api.deleteGroup(groupId);
         notifySuccess('群聊已删除');
         clearActiveGroupIfNeeded(groupId);
-        await refreshGroups();
+        await refreshGroups(groupKindCode);
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '删除群聊失败');
       } finally {
@@ -748,12 +871,18 @@ export function MembersModal({
         setSubmitting(false);
       }
     },
-    [api, clearActiveGroupIfNeeded, notifyError, notifySuccess, refreshGroups],
+    [api, clearActiveGroupIfNeeded, notifyError, notifyInfo, notifySuccess, refreshGroups],
   );
 
   const handleLeaveGroup = React.useCallback(
-    async (groupId: string) => {
+    async (group: Group, event?: PropagationEvent) => {
+      stopEventPropagation(event);
+      const groupId = group.groupId?.trim();
       if (!api || !groupId || submitLockRef.current) {
+        return;
+      }
+      if (getGroupKindCode(group) === 'W') {
+        notifyInfo('工作组群不支持退出');
         return;
       }
       submitLockRef.current = true;
@@ -762,7 +891,7 @@ export function MembersModal({
         await api.leaveGroup(groupId);
         notifySuccess('已退出群聊');
         clearActiveGroupIfNeeded(groupId);
-        await refreshGroups();
+        await refreshGroups(getGroupKindCode(group));
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '退出群聊失败');
       } finally {
@@ -770,12 +899,13 @@ export function MembersModal({
         setSubmitting(false);
       }
     },
-    [api, clearActiveGroupIfNeeded, notifyError, notifySuccess, refreshGroups],
+    [api, clearActiveGroupIfNeeded, notifyError, notifyInfo, notifySuccess, refreshGroups],
   );
 
   const openGroupChat = React.useCallback(
     (group?: Group) => {
-      setDirectoryView('groups');
+      setDirectoryView(getDirectoryViewByGroup(group));
+      setSkipAutoLoadGroupId(undefined);
       if (!group?.groupId) {
         setActiveChatTarget(undefined);
         return;
@@ -797,6 +927,7 @@ export function MembersModal({
       }
       const title = member.userName?.trim() || member.userCode;
       setDirectoryView('members');
+      setSkipAutoLoadGroupId(undefined);
       setActiveChatTarget({
         type: 'private',
         id: member.userCode,
@@ -813,17 +944,21 @@ export function MembersModal({
 
   const filteredGroups = React.useMemo(() => {
     const query = normalizeText(groupSearchText);
-    return groups.filter((group) => matchesGroupSearch(group, query));
-  }, [groupSearchText, groups]);
+    const targetKind =
+      directoryView === 'members' ? 'G' : GROUP_DIRECTORY_KIND_MAP[directoryView];
+    return groups.filter(
+      (group) => getGroupKindCode(group) === targetKind && matchesGroupSearch(group, query),
+    );
+  }, [directoryView, groupSearchText, groups]);
 
   React.useEffect(() => {
     if (!open || !focusTarget) {
       return;
     }
     if (focusTarget.type === 'group') {
-      setDirectoryView('groups');
-      setActiveChatTarget(focusTarget);
       const group = groups.find((item) => item.groupId === focusTarget.id);
+      setDirectoryView(getDirectoryViewByGroup(group));
+      setActiveChatTarget(focusTarget);
       if (group && !matchesGroupSearch(group, normalizeText(groupSearchText))) {
         setGroupSearchText('');
       }
@@ -848,13 +983,28 @@ export function MembersModal({
     item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [filteredMembers, focusTarget, open]);
 
-  const userOptions = React.useMemo(() => {
-    if (memberDialogMode === 'add-member') {
-      const currentMemberCodes = new Set(members.map((item) => item.userCode));
-      return allUserOptions.filter((option) => !currentMemberCodes.has(option.value));
-    }
-    return allUserOptions;
-  }, [allUserOptions, memberDialogMode, members]);
+  const addMemberUserOptions = React.useMemo(() => {
+    const currentMemberCodes = new Set(members.map((item) => item.userCode));
+    return allUserOptions.filter((option) => !currentMemberCodes.has(option.value));
+  }, [allUserOptions, members]);
+
+  const createGroupUserOptions = React.useMemo(
+    () =>
+      members
+        .map((member) => {
+          const userCode = member.userCode?.trim();
+          if (!userCode) {
+            return null;
+          }
+          const userName = member.userName?.trim();
+          return {
+            value: userCode,
+            label: userName ? `${userName} (${userCode})` : userCode,
+          };
+        })
+        .filter((option): option is MemberUserOption => Boolean(option)),
+    [members],
+  );
 
   const actionMenuItems = React.useMemo<NonNullable<MenuProps['items']>>(
     () => [
@@ -866,12 +1016,15 @@ export function MembersModal({
 
   const handleActionMenuClick = React.useCallback<NonNullable<MenuProps['onClick']>>(
     ({ key }) => {
-      const mode = key === 'create-group' ? 'create-group' : 'add-member';
-      setMemberDialogMode(mode);
-      actionForm.resetFields();
-      setIsActionModalOpen(true);
+      if (key === 'create-group') {
+        createGroupForm.resetFields();
+        setIsCreateGroupModalOpen(true);
+        return;
+      }
+      addMemberForm.resetFields();
+      setIsAddMemberModalOpen(true);
     },
-    [actionForm],
+    [addMemberForm, createGroupForm],
   );
 
   const memberDirectory = (
@@ -887,18 +1040,13 @@ export function MembersModal({
           onChange={(event) => setMemberSearchText(event.target.value)}
         />
         <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }}>
-          <Button
-            type="text"
-            size="small"
-            className="members__add-button"
-            icon={<Plus size={15} />}
-          />
+          <Button type="text" size="small" icon={<Plus size={15} />} />
         </Dropdown>
       </div>
 
       <div className="members__list">
         {filteredMembers.length === 0 ? (
-          <Empty className="members__empty" description="暂无项目组员" />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} className="members__empty" description="暂无项目组员" />
         ) : (
           filteredMembers.map((member, index) => {
             const name = getMemberName(member);
@@ -909,13 +1057,6 @@ export function MembersModal({
             const canRemove = isCurrentUserManager && !isManager && !isSelf;
             const isActivePrivateChat =
               activeChatTarget?.type === 'private' && activeChatTarget.id === member.userCode;
-            const memberTooltip = (
-              <div className="members__item-tooltip">
-                <div>{name}</div>
-                {description ? <div>{description}</div> : null}
-                {isManager ? <div>管理员</div> : null}
-              </div>
-            );
 
             return (
               <div
@@ -924,51 +1065,36 @@ export function MembersModal({
                   memberItemRefs.current.set(member.userCode, node);
                 }}
                 className={`members__list-item ${isActivePrivateChat ? 'members__list-item--active' : ''}`}
+                onClick={() => openPrivateChat(member)}
               >
-                <Tooltip title={memberTooltip} placement="left">
-                  <button
-                    type="button"
-                    className="members__member-main"
-                    onClick={() => openPrivateChat(member)}
-                  >
-                    <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
-                      {name.slice(0, 1)}
-                    </Avatar>
-                    <span className="members__member-content">
-                      <span className="members__title">
-                        <span className="members__name">{name}</span>
-                      </span>
-                      <span className="members__description">{description}</span>
-                    </span>
-                  </button>
-                </Tooltip>
-                <div className="members__row-actions">
-                  {isSelf ? (
-                    <Tag color="blue" className="members__tag members__tag--self">我</Tag>
-                  ) : null}
-                  {canRemove ? (
-                    <Tooltip title="删除成员">
-                      <Popconfirm
-                        title={`确认删除成员「${name}」吗？`}
-                        okButtonProps={{ danger: true, loading: submitting }}
-                        onConfirm={() => handleRemoveMember(member.userCode)}
-                      >
-                        <Button
-                          type="text"
-                          size="small"
-                          danger
-                          icon={<X size={14} />}
-                          loading={submitting}
-                          className="members__remove-button"
-                        />
-                      </Popconfirm>
-                    </Tooltip>
-                  ) : isManager ? (
-                    <Tag color="gold" className="members__tag">
-                      管理员
-                    </Tag>
-                  ) : null}
+                <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
+                  {name.slice(0, 1)}
+                </Avatar>
+                <div className="members__member-info">
+                  <span className="members__name">{name}</span>
+                  <span className="members__description">{description}</span>
                 </div>
+                {isSelf ? (<Tag color="blue">我</Tag>) : null}
+                {isManager ? (<Tag color="gold">管理员</Tag>) : null}
+                {canRemove ? (
+                  <Tooltip title="删除成员">
+                    <Popconfirm
+                      title={`确认删除成员「${name}」吗？`}
+                      okButtonProps={{ danger: true, loading: submitting }}
+                      onConfirm={(event) => handleRemoveMember(member.userCode, event)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        icon={<X size={14} />}
+                        loading={submitting}
+                        className="members__remove-button"
+                        onClick={(event) => stopEventPropagation(event)}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                ) : null}
               </div>
             );
           })
@@ -983,17 +1109,20 @@ export function MembersModal({
         <Input
           allowClear
           size="small"
-          placeholder="搜索群聊"
+          placeholder={
+            GROUP_KIND_META[
+              directoryView === 'members' ? 'G' : GROUP_DIRECTORY_KIND_MAP[directoryView]
+            ].searchPlaceholder
+          }
           prefix={<Search size={14} />}
           value={groupSearchText}
           className="members__search-input"
           onChange={(event) => setGroupSearchText(event.target.value)}
         />
-        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }} trigger={['click']}>
+        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }}>
           <Button
             type="text"
             size="small"
-            className="members__add-button"
             icon={<Plus size={15} />}
           />
         </Dropdown>
@@ -1002,10 +1131,19 @@ export function MembersModal({
         {!groupsLoaded ? (
           <Spin className="members__loading" />
         ) : filteredGroups.length === 0 ? (
-          <Empty className="members__empty" description="暂无群聊" />
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            className="members__empty"
+            description={
+              GROUP_KIND_META[
+                directoryView === 'members' ? 'G' : GROUP_DIRECTORY_KIND_MAP[directoryView]
+              ].emptyDescription
+            }
+          />
         ) : (
           filteredGroups.map((group) => {
             const title = getGroupTitle(group, projectName);
+            const groupKindCode = getGroupKindCode(group);
             const isActiveGroupChat =
               activeChatTarget?.type === 'group' && activeChatTarget.id === group.groupId;
             const isGroupCreator = Boolean(
@@ -1013,69 +1151,52 @@ export function MembersModal({
               group.creator?.trim() &&
               group.creator.trim() === currentUserCode,
             );
+            const canDeleteGroup = isGroupCreator && groupKindCode !== 'W' && groupKindCode !== 'U';
+            const canLeaveGroup = groupKindCode !== 'W';
             return (
               <div
                 key={group.groupId}
                 className={`members__group-item ${isActiveGroupChat ? 'members__group-item--active' : ''}`}
+                onClick={() => openGroupChat(group)}
               >
-                <Tooltip
-                  title={
-                    <div className="members__item-tooltip">
-                      <div>{title}</div>
-                      {group.groupNotice?.trim() ? <div>{group.groupNotice.trim()}</div> : null}
-                      {group.groupId ? <div>{group.groupId}</div> : null}
-                    </div>
-                  }
-                  placement="left"
-                >
-                  <button
-                    type="button"
-                    className="members__group-main"
-                    onClick={() => openGroupChat(group)}
-                  >
-                    <span className="members__group-avatar">
-                      <MessageCircleMore size={16} />
-                    </span>
-                    <span className="members__group-content">{title}</span>
-                  </button>
-                </Tooltip>
-                <div className="members__row-actions members__row-actions--group">
-                  {isGroupCreator ? (
-                    <Tooltip title="删除群聊">
-                      <Popconfirm
-                        title={`确认删除群聊「${title}」吗？`}
-                        okButtonProps={{ danger: true, loading: submitting }}
-                        onConfirm={() => void handleDeleteGroup(group.groupId || '')}
-                      >
-                        <Button
-                          type="text"
-                          size="small"
-                          danger
-                          icon={<X size={14} />}
-                          loading={submitting}
-                          className="members__remove-button members__remove-button--group"
-                        />
-                      </Popconfirm>
-                    </Tooltip>
-                  ) : (
-                    <Tooltip title="退出群聊">
-                      <Popconfirm
-                        title={`确认退出群聊「${title}」吗？`}
-                        okButtonProps={{ danger: true, loading: submitting }}
-                        onConfirm={() => void handleLeaveGroup(group.groupId || '')}
-                      >
-                        <Button
-                          type="text"
-                          size="small"
-                          danger
-                          icon={<LogOut size={14} />}
-                          loading={submitting}
-                          className="members__remove-button members__remove-button--group"
-                        />
-                      </Popconfirm>
-                    </Tooltip>
-                  )}
-                </div>
+                <span className="members__group-name">{title}</span>
+                {canDeleteGroup ? (
+                  <Tooltip title="删除群聊">
+                    <Popconfirm
+                      title={`确认删除群聊「${title}」吗？`}
+                      okButtonProps={{ danger: true, loading: submitting }}
+                      onConfirm={(event) => void handleDeleteGroup(group, event)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        icon={<X size={14} />}
+                        loading={submitting}
+                        className="members__remove-button"
+                        onClick={(event) => stopEventPropagation(event)}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                ) : canLeaveGroup ? (
+                  <Tooltip title="退出群聊">
+                    <Popconfirm
+                      title={`确认退出群聊「${title}」吗？`}
+                      okButtonProps={{ danger: true, loading: submitting }}
+                      onConfirm={(event) => void handleLeaveGroup(group, event)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        icon={<LogOut size={14} />}
+                        loading={submitting}
+                        className="members__remove-button"
+                        onClick={(event) => stopEventPropagation(event)}
+                      />
+                    </Popconfirm>
+                  </Tooltip>
+                ) : null}
               </div>
             );
           })
@@ -1086,30 +1207,42 @@ export function MembersModal({
 
   const leftPane = (
     <div className="members__pane-shell">
-      <div className="members__directory-rail" aria-label="项目沟通目录">
+      <div className="members__directory-rail">
         <Tooltip title="组员" placement="left">
-          <button
-            type="button"
+          <Button
             className={`members__directory-button ${directoryView === 'members' ? 'members__directory-button--active' : ''
               }`}
-            aria-label="组员"
             aria-pressed={directoryView === 'members'}
-            onClick={() => setDirectoryView('members')}
-          >
-            <Users size={17} />
-          </button>
+            icon={<Users size={17} />}
+            onClick={() => void activateMemberDirectory()}
+          />
         </Tooltip>
         <Tooltip title="群聊" placement="left">
-          <button
-            type="button"
-            className={`members__directory-button ${directoryView === 'groups' ? 'members__directory-button--active' : ''
+          <Button
+            className={`members__directory-button ${directoryView === 'group-chats' ? 'members__directory-button--active' : ''
               }`}
-            aria-label="群聊"
-            aria-pressed={directoryView === 'groups'}
-            onClick={() => setDirectoryView('groups')}
-          >
-            <CirclePile size={20} />
-          </button>
+            aria-pressed={directoryView === 'group-chats'}
+            icon={<MessagesSquare size={18} />}
+            onClick={() => void activateGroupDirectory('group-chats')}
+          />
+        </Tooltip>
+        <Tooltip title="工作组" placement="left">
+          <Button
+            className={`members__directory-button ${directoryView === 'work-groups' ? 'members__directory-button--active' : ''
+              }`}
+            aria-pressed={directoryView === 'work-groups'}
+            icon={<BriefcaseBusiness size={18} />}
+            onClick={() => void activateGroupDirectory('work-groups')}
+          />
+        </Tooltip>
+        <Tooltip title="组织架构" placement="left">
+          <Button
+            className={`members__directory-button ${directoryView === 'organization-groups' ? 'members__directory-button--active' : ''
+              }`}
+            aria-pressed={directoryView === 'organization-groups'}
+            icon={<Building2 size={18} />}
+            onClick={() => void activateGroupDirectory('organization-groups')}
+          />
         </Tooltip>
       </div>
       <div className="members__pane">
@@ -1128,7 +1261,9 @@ export function MembersModal({
       groups={groups}
       groupsLoaded={groupsLoaded}
       activeTarget={activeChatTarget}
+      skipAutoLoadGroupId={skipAutoLoadGroupId}
       onGroupMemberSelect={openPrivateChat}
+      onGroupMemberRemove={handleRemoveGroupMember}
       onGroupUpdated={handleGroupUpdated}
     />
   );
@@ -1145,13 +1280,12 @@ export function MembersModal({
       <FloatingDialog
         title={modalTitle}
         open={open}
-        width={directoryView === 'groups' ? 900 : 800}
+        width={directoryView === 'members' ? 800 : 900}
         height={600}
-        className="members-modal"
         onClose={onClose}
       >
         {!applicationId ? (
-          <Empty description="缺少当前项目上下文" />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="缺少当前项目上下文" />
         ) : loading || !membersLoaded ? (
           <Spin className="members__loading" />
         ) : (
@@ -1165,66 +1299,84 @@ export function MembersModal({
       <Modal
         centered
         mask={{ closable: false }}
-        title={memberDialogMode === 'create-group' ? '创建群聊' : '添加成员'}
-        open={open && isActionModalOpen}
+        title="添加成员"
+        open={open && isAddMemberModalOpen}
         onCancel={() => {
-          setIsActionModalOpen(false);
-          actionForm.resetFields();
+          setIsAddMemberModalOpen(false);
+          addMemberForm.resetFields();
         }}
-        onOk={() => void handleActionModalSubmit()}
+        onOk={() => void handleAddMemberModalSubmit()}
+        confirmLoading={submitting}
+        okButtonProps={{ disabled: selectedAddMemberUserCodes.length === 0 }}
+        destroyOnHidden
+      >
+        <Form
+          form={addMemberForm}
+          className="members-modal-form"
+          labelCol={{ span: 3 }}
+          initialValues={{ userCodes: [] }}
+        >
+          <Form.Item
+            label="成员"
+            name="userCodes"
+            rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
+          >
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              options={addMemberUserOptions}
+              optionFilterProp="label"
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        centered
+        mask={{ closable: false }}
+        title="创建群聊"
+        open={open && isCreateGroupModalOpen}
+        onCancel={() => {
+          setIsCreateGroupModalOpen(false);
+          createGroupForm.resetFields();
+        }}
+        onOk={() => void handleCreateGroupModalSubmit()}
         confirmLoading={submitting}
         okButtonProps={{
-          disabled:
-            memberDialogMode === 'create-group'
-              ? !newGroupName.trim() || selectedUserCodes.length === 0
-              : selectedUserCodes.length === 0,
+          disabled: !newGroupName.trim() || selectedCreateGroupUserCodes.length === 0,
         }}
         destroyOnHidden
       >
         <Form
-          form={actionForm}
+          form={createGroupForm}
           className="members-modal-form"
           labelCol={{ span: 4 }}
-          initialValues={{ groupName: '', userCodes: [] }}
+          initialValues={{ groupName: '', groupNotice: '', userCodes: [] }}
         >
-          {memberDialogMode === 'create-group' ? (
-            <>
-              <Form.Item
-                label="群名称"
-                name="groupName"
-                rules={[{ required: true, whitespace: true, message: '请输入群名称' }]}
-              >
-                <Input allowClear />
-              </Form.Item>
-              <Form.Item
-                label="成员"
-                name="userCodes"
-                rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
-              >
-                <Select
-                  mode="multiple"
-                  allowClear
-                  showSearch
-                  options={userOptions}
-                  optionFilterProp="label"
-                />
-              </Form.Item>
-            </>
-          ) : (
-            <Form.Item
-              label="成员"
-              name="userCodes"
-              rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
-            >
-              <Select
-                mode="multiple"
-                allowClear
-                showSearch
-                options={userOptions}
-                optionFilterProp="label"
-              />
-            </Form.Item>
-          )}
+          <Form.Item
+            label="群名称"
+            name="groupName"
+            rules={[{ required: true, whitespace: true, message: '请输入群名称' }]}
+          >
+            <Input allowClear />
+          </Form.Item>
+          <Form.Item
+            label="群成员"
+            name="userCodes"
+            rules={[{ required: true, type: 'array', min: 1, message: '请选择群成员' }]}
+          >
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              options={createGroupUserOptions}
+              optionFilterProp="label"
+            />
+          </Form.Item>
+          <Form.Item label="群公告" name="groupNotice">
+            <Input.TextArea allowClear rows={3} maxLength={200} showCount />
+          </Form.Item>
         </Form>
       </Modal>
     </>

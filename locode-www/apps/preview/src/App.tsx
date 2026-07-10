@@ -1393,12 +1393,12 @@ function PreviewShellAppContent({
     activeProjectConfig: projectState.activeProjectConfig,
     runtimeProjectId,
     title,
-    onOpenChat: (target) => {
+    onOpenChat: useCallback((target) => {
       if (target) {
         setMembersModalFocusTarget(target);
       }
       setShowMembersModal(true);
-    },
+    }, []),
   });
   const { executeCommand: executeAppCommand } = useHostCommandPolicy({
     executeBaseCommand,

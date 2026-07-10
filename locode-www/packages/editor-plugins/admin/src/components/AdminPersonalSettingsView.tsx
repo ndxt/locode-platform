@@ -9,7 +9,6 @@ import {
   Form,
   Image,
   Input,
-  InputNumber,
   Modal,
   Popconfirm,
   Radio,
@@ -69,7 +68,6 @@ dayjs.locale('zh-cn');
 
 const PERSONAL_TENANT_CACHE_TTL_MS = 1500;
 const LOCODE_TENANT_LIST_CHANGED_EVENT = 'locode:tenant-list-changed';
-const CREATE_TENANT_DEFAULT_LIMIT = 100;
 const personalTenantRowsCache = new Map<
   string,
   { rows: AdminPersonalTenantRow[]; expiresAt: number }
@@ -275,6 +273,7 @@ export function AdminPersonalSettingsView({
   const [tenantEditorMode, setTenantEditorMode] = useState<'create' | 'edit' | null>(null);
   const [tenantEditorSaving, setTenantEditorSaving] = useState(false);
   const [tenantEditorTenant, setTenantEditorTenant] = useState<AdminPersonalTenantRow | null>(null);
+  const [createTenantEntryLoading, setCreateTenantEntryLoading] = useState(false);
   const [transferTenant, setTransferTenant] = useState<AdminPersonalTenantRow | null>(null);
   const [transferTenantSaving, setTransferTenantSaving] = useState(false);
   const [blankOutTenant, setBlankOutTenant] = useState<AdminPersonalTenantRow | null>(null);
@@ -694,15 +693,31 @@ export function AdminPersonalSettingsView({
       tenantName: '',
       ownUser: profile.userCode ?? '',
       tenantDesc: '',
-      appNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-      serviceNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-      userNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-      unitNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-      fileSpaceLimit: CREATE_TENANT_DEFAULT_LIMIT,
     });
     setTenantEditorTenant(null);
     setTenantEditorMode('create');
   }, [profile.userCode, tenantForm]);
+
+  const handleCreateTenantEntryClick = useCallback(async () => {
+    if (createTenantEntryLoading) return;
+    setCreateTenantEntryLoading(true);
+    try {
+      const result = await invoke('canCreateTenant');
+      if (!result.ok) {
+        notifyError(result.reason ?? '创建租户权限校验失败。');
+        return;
+      }
+      if (!result.data) {
+        notifyWarning('当前用户不能创建租户。');
+        return;
+      }
+      openCreateTenant();
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '创建租户权限校验失败。');
+    } finally {
+      setCreateTenantEntryLoading(false);
+    }
+  }, [createTenantEntryLoading, invoke, notifyError, notifyWarning, openCreateTenant]);
 
   const loadTenantDetail = useCallback(
     async (tenant: AdminPersonalTenantRow): Promise<AdminPersonalTenantRow | null> => {
@@ -727,11 +742,6 @@ export function AdminPersonalSettingsView({
       tenantName: tenant.tenantName ?? '',
       ownUser: tenant.ownUser ?? profile.userCode ?? '',
       tenantDesc: tenant.tenantDesc || tenant.remarks || '',
-      appNumberLimit: tenant.appNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      serviceNumberLimit: tenant.serviceNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      userNumberLimit: tenant.userNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      unitNumberLimit: tenant.unitNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      fileSpaceLimit: tenant.fileSpaceLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
     }),
     [profile.userCode],
   );
@@ -778,11 +788,6 @@ export function AdminPersonalSettingsView({
       ownUser: ownerUser,
       tenantName: String(values.tenantName ?? '').trim(),
       tenantDesc: String(values.tenantDesc ?? '').trim(),
-      appNumberLimit: values.appNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      serviceNumberLimit: values.serviceNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      userNumberLimit: values.userNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      unitNumberLimit: values.unitNumberLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
-      fileSpaceLimit: values.fileSpaceLimit ?? CREATE_TENANT_DEFAULT_LIMIT,
     };
     setTenantEditorSaving(true);
     try {
@@ -792,15 +797,6 @@ export function AdminPersonalSettingsView({
         notifyError(result.reason ?? (mode === 'create' ? '创建租户失败。' : '修改租户失败。'));
         return;
       }
-
-      if (mode === 'edit') {
-        const quotaResult = await invoke('configTenantQuota', { record });
-        if (!quotaResult.ok) {
-          notifyError(quotaResult.reason ?? '资源配额保存失败。');
-          return;
-        }
-      }
-
       notifySuccess(result.reason ?? (mode === 'create' ? '创建租户成功。' : '修改成功。'));
       closeTenantEditor();
       setTenantMode('O');
@@ -1289,7 +1285,7 @@ export function AdminPersonalSettingsView({
                             <Button
                               size="small"
                               className="admin-icon-button admin-icon-button--danger"
-                              icon={<UserRoundX size={16} />}
+                              icon={<Trash2 size={16} />}
                               onClick={() => void openBlankOutTenant(item)}
                             />
                           </Tooltip>
@@ -1413,10 +1409,10 @@ export function AdminPersonalSettingsView({
               {tenantMode === 'O' ? (
                 <Card
                   className="personal-settings-page__tenant-item personal-settings-page__tenant-create-card"
-                  onClick={openCreateTenant}
+                  onClick={() => void handleCreateTenantEntryClick()}
                 >
                   <Plus size={18} />
-                  创建租户
+                  {createTenantEntryLoading ? '校验中...' : '创建租户'}
                 </Card>
               ) : null}
             </div>
@@ -1852,7 +1848,6 @@ export function AdminPersonalSettingsView({
         title={tenantEditorTitle}
         open={Boolean(tenantEditorMode)}
         centered
-        width={520}
         mask={{ closable: false }}
         forceRender
         destroyOnHidden
@@ -1863,15 +1858,8 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={tenantForm}
-          className="admin-modal-form admin-modal-form--two-column"
-          labelCol={{ span: 10 }}
-          initialValues={{
-            appNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-            serviceNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-            userNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-            unitNumberLimit: CREATE_TENANT_DEFAULT_LIMIT,
-            fileSpaceLimit: CREATE_TENANT_DEFAULT_LIMIT,
-          }}
+          className="admin-modal-form"
+          labelCol={{ span: 4 }}
         >
           <Form.Item name="ownUser" hidden>
             <Input />
@@ -1891,53 +1879,11 @@ export function AdminPersonalSettingsView({
           <Form.Item
             name="tenantName"
             label="租户名称"
-            labelCol={{ span: 5 }}
-            className="admin-modal-form__span-2"
             rules={[{ required: true, message: '请输入租户名称' }]}
           >
             <Input placeholder="请输入租户名称" maxLength={60} />
           </Form.Item>
-          <Form.Item
-            name="appNumberLimit"
-            label="应用数量"
-            rules={[{ required: true, message: '请输入应用数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="serviceNumberLimit"
-            label="数据库数量"
-            rules={[{ required: true, message: '请输入数据库数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="userNumberLimit"
-            label="用户数量"
-            rules={[{ required: true, message: '请输入用户数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="unitNumberLimit"
-            label="机构数量"
-            rules={[{ required: true, message: '请输入机构数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="fileSpaceLimit"
-            label="文件空间"
-            rules={[{ required: true, message: '请输入文件空间限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="tenantDesc"
-            label="描述"
-            labelCol={{ span: 5 }}
-            className="admin-modal-form__span-2"
-          >
+          <Form.Item name="tenantDesc" label="描述">
             <Input.TextArea rows={3} placeholder="请输入描述" maxLength={200} />
           </Form.Item>
         </Form>

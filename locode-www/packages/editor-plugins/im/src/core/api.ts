@@ -4,7 +4,6 @@ import type {
   Group,
   GroupMember,
   Message,
-  Member,
   PageQuery,
   PageResult,
   UploadedFile,
@@ -155,12 +154,14 @@ export class Api {
     return normalizePageResult<Conversation>(payload).objList;
   }
 
-  async getMyGroups(topUnit: string, query: PageQuery = {}): Promise<Group[]> {
+  async getMyGroups(
+    topUnit: string,
+    query: PageQuery & { groupType: string },
+  ): Promise<Group[]> {
     const payload = await this.request<unknown>('/im/group/my', {
       query: {
         topUnit,
-        pageSize: query.pageSize ?? -1,
-        currentPage: query.currentPage ?? 1,
+        groupType: query.groupType,
       },
     });
     return normalizePageResult<Group>(payload).objList;
@@ -180,6 +181,7 @@ export class Api {
   async createGroup(input: {
     topUnit: string;
     groupName: string;
+    groupType?: string | undefined;
     groupNotice?: string | undefined;
   }): Promise<Group> {
     return await this.request<Group>('/im/group', {

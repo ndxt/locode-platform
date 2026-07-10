@@ -1,12 +1,7 @@
 import React from 'react';
 import { Button, Tooltip, Upload, type UploadProps } from 'antd';
 import { Plus } from 'lucide-react';
-
-export interface UploadButtonProps {
-  disabled?: boolean | undefined;
-  onFilesSelected: (files: File[]) => void;
-  title?: string | undefined;
-}
+import type { UploadButtonProps } from '../types';
 
 export function UploadButton({ disabled, onFilesSelected, title }: UploadButtonProps) {
   const isDisabled = Boolean(disabled);

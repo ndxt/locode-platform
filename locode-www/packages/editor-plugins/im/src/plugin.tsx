@@ -1,4 +1,3 @@
-import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import { Users } from 'lucide-react';
 import { MEMBER_COMMAND_IDS } from './host';

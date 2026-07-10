@@ -662,4 +662,35 @@ describe('createLocodeAdminCommandBindings', () => {
       },
     });
   });
+
+  it('removes a group member through DELETE /im/group/{groupId}/members/{userCode}', async () => {
+    const request = vi.fn(async () => ({}));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: {
+        topUnit: 'tenant-a',
+      } as never,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[MEMBER_COMMAND_IDS.removeGroupMember]!({
+      groupId: 'group-1',
+      userCode: 'user-1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/im/group/group-1/members/user-1', {
+      method: 'DELETE',
+      query: {
+        topUnit: 'tenant-a',
+        groupId: 'group-1',
+        userCode: 'user-1',
+      },
+    });
+  });
 });

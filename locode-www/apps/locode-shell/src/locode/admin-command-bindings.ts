@@ -2229,6 +2229,17 @@ export function createLocodeAdminCommandBindings({
         method: 'DELETE',
       });
     },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.canCreateTenant]: () => {
+      if (!locodeDatabaseApiClient) return false;
+      return locodeDatabaseApiClient.request('/sys/person/canCreateTenant');
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.createTenant]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/createTenant', {
+        method: 'POST',
+        body: payload,
+      });
+    },
     [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.listTenants]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
@@ -2411,6 +2422,26 @@ export function createLocodeAdminCommandBindings({
           query: {
             topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
             groupId: applicationId,
+            userCode,
+          },
+        },
+      );
+    },
+    [MEMBER_COMMAND_IDS.removeGroupMember]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const groupId = pickCommandString(p, 'groupId');
+      const userCode = pickCommandString(p, 'userCode');
+      if (!groupId || !userCode) {
+        throw new Error('缺少群组 ID 或成员账号');
+      }
+      return locodeDatabaseApiClient.request(
+        `/im/group/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userCode)}`,
+        {
+          method: 'DELETE',
+          query: {
+            topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
+            groupId,
             userCode,
           },
         },
