@@ -54,7 +54,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                         || command == StompCommand.CONNECT
                         || command == StompCommand.DISCONNECT) {
                     Principal user = accessor.getUser();
-                    logger.error("IM WebSocket 入站帧: command={}, destination={}, user={}, sessionId={}, payloadLength={}",
+                    logger.info("IM WebSocket 入站帧: command={}, destination={}, user={}, sessionId={}, payloadLength={}",
                         command, accessor.getDestination(), user == null ? null : user.getName(),
                         accessor.getSessionId(), payloadLength(message.getPayload()));
                 }

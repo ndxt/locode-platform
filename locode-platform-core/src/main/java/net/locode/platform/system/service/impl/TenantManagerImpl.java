@@ -340,8 +340,8 @@ public class TenantManagerImpl implements TenantManager {
     @Override
     public void configureResources(TenantInfo tenantInfo) {
         tenantInfoDao.updateObject(new String[]{
-                "userNumberLimit","unitNumberLimit","databaseNumberLimit","appNumberLimit",
-                        "fileSpaceLimit","dataSpaceLimit", "useLimitTime"},
+                "userNumberLimit", "unitNumberLimit", "serviceNumberLimit", "appNumberLimit",
+                        "fileSpaceLimit", "dataSpaceLimit", "useLimitTime"},
                 tenantInfo );
     }
 

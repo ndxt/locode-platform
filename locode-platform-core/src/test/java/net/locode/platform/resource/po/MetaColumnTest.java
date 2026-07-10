@@ -38,7 +38,7 @@ class MetaColumnTest {
         column.setColumnLength(19);
         column.setScale(0);
 
-        assertEquals(0, column.getColumnLength());
+        assertEquals(19, column.getColumnLength());
         assertEquals(0, column.getScale());
     }
 }

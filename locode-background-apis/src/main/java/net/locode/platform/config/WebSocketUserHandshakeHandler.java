@@ -6,11 +6,11 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpRequest;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Component;
@@ -51,11 +51,11 @@ public class WebSocketUserHandshakeHandler extends DefaultHandshakeHandler {
                 resolution.sessionFound, resolution.sessionLookupError);
             return super.determineUser(request, wsHandler, attributes);
         }
-        logger.error("IM WebSocket 握手解析用户成功: path={}, userCode={}, source={}, hasHttpSession={}, "
+        /*logger.debug("IM WebSocket 握手解析用户成功: path={}, userCode={}, source={}, hasHttpSession={}, "
                 + "hasSessionHeader={}, hasAccessTokenHeader={}, hasAccessTokenQuery={}, sessionFound={}",
             safePath(request), userCode, resolution.source, resolution.hasHttpSession,
             resolution.hasSessionHeader, resolution.hasAccessTokenHeader, resolution.hasAccessTokenQuery,
-            resolution.sessionFound);
+            resolution.sessionFound);*/
         String principalName = userCode;
         return () -> principalName;
     }
