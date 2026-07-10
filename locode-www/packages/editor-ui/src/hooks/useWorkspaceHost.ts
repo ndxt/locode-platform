@@ -153,6 +153,7 @@ function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSN
       path: node.path,
       createdAt: node.updatedAt ?? 0,
       updatedAt: node.updatedAt ?? 0,
+      ...(node.hasSwaggerDoc ? { hasSwaggerDoc: true } : {}),
       sortOrder: index * 1000,
     };
     result.push(metadata);

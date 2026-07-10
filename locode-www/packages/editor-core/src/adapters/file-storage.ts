@@ -53,6 +53,7 @@ export interface FSNodeMetadata {
   updatedAt: number;
   size?: number | undefined;
   sortOrder?: number | undefined;
+  hasSwaggerDoc?: boolean | undefined;
 }
 
 export type FileContent = PageSchema | Record<string, unknown> | string;
@@ -64,6 +65,7 @@ export interface FSTreeNode {
   fileType?: FileType | undefined;
   path: string;
   updatedAt?: number | undefined;
+  hasSwaggerDoc?: boolean | undefined;
   children?: FSTreeNode[] | undefined;
 }
 

@@ -141,6 +141,84 @@ describe('LocodeBackendVfsAdapter', () => {
     );
   });
 
+  it('marks api tree nodes that already contain extProps.swagger', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/info/app-1') {
+        return {
+          applicationId: 'app-1',
+          appName: '测试应用',
+          topUnit: 'unit-1',
+        };
+      }
+      if (path === '/app/module/list/app-1') {
+        return [
+          {
+            moduleId: 'app-1_files',
+            applicationId: 'app-1',
+            moduleName: '内部文件模块（勿删）',
+          },
+          {
+            moduleId: 'app-1_flow',
+            applicationId: 'app-1',
+            moduleName: '内部流程模块（勿删）',
+          },
+          {
+            moduleId: 'app-1_db',
+            applicationId: 'app-1',
+            moduleName: '内部资源模块（勿删）',
+          },
+          {
+            moduleId: 'visible-module',
+            applicationId: 'app-1',
+            moduleName: '可见模块',
+          },
+        ];
+      }
+      if (path === '/page/info/draft/module/visible-module') {
+        return [];
+      }
+      if (path === '/dde/info/draft/module/visible-module') {
+        return [
+          {
+            optApiId: 'api-with-swagger',
+            applicationId: 'app-1',
+            moduleId: 'visible-module',
+            optName: '带文档接口',
+            extProps: {
+              swagger: {
+                openapi: '3.0.3',
+                spec: { openapi: '3.0.3', info: { title: '接口', version: '1.0.0' }, paths: {} },
+              },
+            },
+          },
+          {
+            optApiId: 'api-without-swagger',
+            applicationId: 'app-1',
+            moduleId: 'visible-module',
+            optName: '无文档接口',
+          },
+        ];
+      }
+      if (path === '/flow/define/module/visible-module/map') {
+        return [];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    vi.spyOn(LocodeApiClient.prototype, 'request').mockImplementation(
+      request as unknown as LocodeApiClient['request'],
+    );
+    const adapter = new LocodeBackendVfsAdapter({
+      source: 'locode',
+      projectId: 'app-1',
+      applicationId: 'app-1',
+    });
+
+    const tree = await adapter.listTree('app-1');
+
+    expect(tree.find((node) => node.id === 'api-with-swagger')?.hasSwaggerDoc).toBe(true);
+    expect(tree.find((node) => node.id === 'api-without-swagger')?.hasSwaggerDoc).toBeUndefined();
+  });
+
   it('creates page drafts with the requested file id', async () => {
     const request = vi.fn(
       async (path: string, options?: { method?: string; body?: Record<string, unknown> }) => {

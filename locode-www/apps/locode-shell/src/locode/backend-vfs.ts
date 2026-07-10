@@ -194,6 +194,12 @@ function parseJsonObject<T>(value: unknown, fallback: T): T {
   return fallback;
 }
 
+function hasSwaggerDocument(extProps: unknown): boolean {
+  const parsed = parseJsonObject<Record<string, unknown>>(extProps, {});
+  const swagger = parseJsonObject<Record<string, unknown>>(parsed.swagger, {});
+  return swagger.openapi === '3.0.3' || isRecord(swagger.spec);
+}
+
 function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
@@ -1005,6 +1011,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           path: `${modulePath}/${api.optName}.api.json`,
           createdAt: toTimestamp(api.createTime),
           updatedAt: toTimestamp(api.lastUpdateTime),
+          ...(hasSwaggerDocument(api.extProps) ? { hasSwaggerDoc: true } : {}),
           resourceType: 'api',
         });
       }

@@ -12,6 +12,16 @@ export interface LocodeGatewayDocument {
   [key: string]: unknown;
 }
 
+export interface GatewaySwaggerPayload {
+  openapi: '3.0.3';
+  source: 'locode-gateway';
+  generatedAt: string;
+  spec: Record<string, unknown>;
+  requestSchema: Record<string, unknown>;
+  responseSchema: Record<string, unknown>;
+  warnings?: string[];
+}
+
 const FRONTEND_TO_BACKEND_KIND: Record<string, string> = {
   end: 'results',
   'loop-start': 'cycle',
@@ -148,11 +158,100 @@ export function buildGatewaySchemaProps(document: LocodeGatewayDocument): Record
   };
 }
 
-export function buildGatewayExtProps(document: LocodeGatewayDocument): Record<string, unknown> {
+export function buildGatewayExtProps(
+  document: LocodeGatewayDocument,
+  extProps?: Record<string, unknown>,
+): Record<string, unknown> {
   return {
+    ...(extProps ?? {}),
     type: document.type,
     name: document.name,
     ...(document.params !== undefined ? { params: document.params } : {}),
+  };
+}
+
+export function buildGatewaySwaggerDocument(
+  document: LocodeGatewayDocument,
+  options: {
+    fileId: string;
+    name: string;
+    method: string;
+    path: string;
+    generatedAt?: string;
+  },
+): GatewaySwaggerPayload {
+  const warnings: string[] = [];
+  const method = normalizeHttpMethod(options.method) ?? 'GET';
+  const requestRoot = inferRequestRoot(method, firstString(document.meta, ['requestBodyType']));
+  const requestSchema = buildGatewayRequestSchema(document);
+  const responseSchema = buildGatewayResponseSchema(document);
+  if (!hasExplicitResponseSchema(document)) {
+    warnings.push('未配置 response 结构，Swagger 响应使用通用 object schema。');
+  }
+  const operation: Record<string, unknown> = {
+    operationId: options.fileId,
+    summary: options.name,
+    responses: {
+      '200': {
+        description: '成功',
+        content: {
+          'application/json': {
+            schema: responseSchema,
+          },
+        },
+      },
+    },
+  };
+  if (requestRoot === 'query') {
+    const properties = isRecord(requestSchema.properties) ? requestSchema.properties : {};
+    const required = Array.isArray(requestSchema.required) ? requestSchema.required : [];
+    operation.parameters = Object.entries(properties).map(([name, schema]) => ({
+      name,
+      in: 'query',
+      required: required.includes(name),
+      schema,
+    }));
+  } else {
+    operation.requestBody = {
+      required: true,
+      content: {
+        'application/json': {
+          schema: requestSchema,
+        },
+      },
+    };
+  }
+  const normalizedPath = normalizeRoutePath(options.path);
+  const spec = {
+    openapi: '3.0.3',
+    info: {
+      title: options.name,
+      version: '1.0.0',
+    },
+    paths: {
+      [normalizedPath]: {
+        [method.toLowerCase()]: operation,
+      },
+    },
+  };
+  return {
+    openapi: '3.0.3',
+    source: 'locode-gateway',
+    generatedAt: options.generatedAt ?? new Date().toISOString(),
+    spec,
+    requestSchema,
+    responseSchema,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
+}
+
+export function mergeGatewaySwaggerExtProps(
+  existingExtProps: Record<string, unknown> | undefined,
+  swagger: GatewaySwaggerPayload | Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    ...(existingExtProps ?? {}),
+    swagger,
   };
 }
 
@@ -168,6 +267,130 @@ function parseJsonLike(value: unknown): unknown {
   } catch {
     return {};
   }
+}
+
+function normalizeHttpMethod(value: unknown): string | undefined {
+  const normalized = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(normalized) ? normalized : undefined;
+}
+
+function normalizeRoutePath(value: string): string {
+  const trimmed = value.trim() || '/';
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
+function inferRequestRoot(method: string, requestBodyType: string | undefined): 'query' | 'body' {
+  if (method === 'GET' || method === 'DELETE') return 'query';
+  if (requestBodyType?.toLowerCase() === 'query') return 'query';
+  return 'body';
+}
+
+function buildGatewayRequestSchema(document: LocodeGatewayDocument): Record<string, unknown> {
+  const contextSchema = isRecord(document.contextSchema) ? document.contextSchema : {};
+  const explicitParams = isRecord(contextSchema.params) ? contextSchema.params : undefined;
+  if (explicitParams) {
+    return contextObjectPropertiesToOpenApi(explicitParams);
+  }
+  return inferObjectValueToOpenApi(isRecord(document.params) ? document.params : {});
+}
+
+function hasExplicitResponseSchema(document: LocodeGatewayDocument): boolean {
+  const contextSchema = isRecord(document.contextSchema) ? document.contextSchema : {};
+  return isRecord(contextSchema.response);
+}
+
+function buildGatewayResponseSchema(document: LocodeGatewayDocument): Record<string, unknown> {
+  const contextSchema = isRecord(document.contextSchema) ? document.contextSchema : {};
+  return isRecord(contextSchema.response)
+    ? contextValueSchemaToOpenApi(contextSchema.response)
+    : { type: 'object', additionalProperties: true };
+}
+
+function contextObjectPropertiesToOpenApi(
+  properties: Record<string, unknown>,
+): Record<string, unknown> {
+  const converted: Record<string, unknown> = {};
+  const required: string[] = [];
+  for (const [key, schema] of Object.entries(properties)) {
+    converted[key] = contextValueSchemaToOpenApi(schema);
+    if (isRecord(schema) && schema.required === true) required.push(key);
+  }
+  return {
+    type: 'object',
+    properties: converted,
+    ...(required.length > 0 ? { required } : {}),
+  };
+}
+
+function contextValueSchemaToOpenApi(schema: unknown): Record<string, unknown> {
+  if (!isRecord(schema)) return {};
+  const description = firstString(schema, ['description']);
+  const base = description ? { description } : {};
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    return { ...base, oneOf: schema.oneOf.map((item) => contextValueSchemaToOpenApi(item)) };
+  }
+  if (Array.isArray(schema.enum)) {
+    return { ...base, enum: schema.enum };
+  }
+  switch (schema.kind) {
+    case 'string':
+      return { type: 'string', ...base };
+    case 'number':
+      return { type: 'number', ...base };
+    case 'boolean':
+      return { type: 'boolean', ...base };
+    case 'array':
+      return {
+        type: 'array',
+        ...(isRecord(schema.items) ? { items: contextValueSchemaToOpenApi(schema.items) } : {}),
+        ...base,
+      };
+    case 'object':
+      return {
+        type: 'object',
+        ...(isRecord(schema.properties)
+          ? objectPropertiesSchemaToOpenApi(schema.properties)
+          : { additionalProperties: schema.allowUnknownChildren === true }),
+        ...base,
+      };
+    case 'any':
+    case 'void':
+    default:
+      return { ...base };
+  }
+}
+
+function objectPropertiesSchemaToOpenApi(properties: Record<string, unknown>) {
+  const converted: Record<string, unknown> = {};
+  const required: string[] = [];
+  for (const [key, schema] of Object.entries(properties)) {
+    converted[key] = contextValueSchemaToOpenApi(schema);
+    if (isRecord(schema) && schema.required === true) required.push(key);
+  }
+  return {
+    properties: converted,
+    ...(required.length > 0 ? { required } : {}),
+  };
+}
+
+function inferObjectValueToOpenApi(value: Record<string, unknown>): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, inferValueToOpenApi(item)]),
+    ),
+  };
+}
+
+function inferValueToOpenApi(value: unknown): Record<string, unknown> {
+  if (typeof value === 'string') return { type: 'string' };
+  if (typeof value === 'number') return { type: 'number' };
+  if (typeof value === 'boolean') return { type: 'boolean' };
+  if (Array.isArray(value)) {
+    return { type: 'array', items: value.length > 0 ? inferValueToOpenApi(value[0]) : {} };
+  }
+  if (isRecord(value)) return inferObjectValueToOpenApi(value);
+  return {};
 }
 
 function normalizeArray(value: unknown): unknown[] | undefined {

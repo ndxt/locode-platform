@@ -20,6 +20,8 @@ export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
   'mcp__locode_test__read_api_test_context';
 export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
 export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
+export const LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME = 'mcp__locode_swagger__read_api_context';
+export const LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME = 'mcp__locode_swagger__save_api_document';
 export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
   'mcp__locode_test__read_page_test_context';
 export const LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME = 'mcp__locode_test__validate_page_static';
@@ -364,6 +366,32 @@ export const LOCODE_ARTIFACT_TOOLS = [
         },
       },
       required: ['fileId', 'cases'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
+    description:
+      'Read one Locode Gateway API draft and derive OpenAPI 3.0 Swagger context from its route, method, params, and response schema. This tool is read-only and returns warnings when response schema falls back to object.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        path: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+    description:
+      'Generate and save OpenAPI 3.0 Swagger metadata for one Locode Gateway API draft into OptApiDraft.extProps.swagger, preserving existing extProps fields such as params.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+      },
+      required: ['fileId'],
       additionalProperties: false,
     },
   },

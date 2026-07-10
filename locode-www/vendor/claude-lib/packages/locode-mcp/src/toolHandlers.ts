@@ -41,6 +41,8 @@ import {
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MENU_VALIDATE_TOOL_NAME,
+  LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
+  LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
@@ -233,6 +235,20 @@ export async function executeLocodeArtifactTool(
         ? { replaceAiGenerated: parsed.replaceAiGenerated }
         : {}),
     });
+  }
+  if (name === LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.readApiSwaggerContext({
+      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+    });
+  }
+  if (name === LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
+      throw new Error('fileId is required.');
+    }
+    return await service.saveApiSwaggerDocument({ fileId: parsed.fileId.trim() });
   }
   if (name === LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

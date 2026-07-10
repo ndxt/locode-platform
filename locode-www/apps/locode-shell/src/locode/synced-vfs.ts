@@ -333,7 +333,10 @@ function nodeBaseName(path: string | undefined, fallback: string): string {
   return normalizedPath.split('/').filter(Boolean).pop() ?? fallback;
 }
 
-function relativeReactPageModulePath(pageDirectory: string, modulePath: string): string | undefined {
+function relativeReactPageModulePath(
+  pageDirectory: string,
+  modulePath: string,
+): string | undefined {
   const normalizedModulePath = normalizeNodePath(modulePath);
   if (pageDirectory && !normalizedModulePath.startsWith(`${pageDirectory}/`)) {
     return undefined;
@@ -575,6 +578,12 @@ function parseOptionalJsonRecord(value: unknown): Record<string, unknown> | unde
   } catch {
     return undefined;
   }
+}
+
+function hasSwaggerDocument(extProps: unknown): boolean {
+  const parsed = parseOptionalJsonRecord(extProps);
+  const swagger = parseOptionalJsonRecord(parsed?.swagger);
+  return swagger?.openapi === '3.0.3' || isRecord(swagger?.spec);
 }
 
 function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
@@ -1480,15 +1489,41 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         node.fileType !== 'db' ||
         !isLocodeDatabaseSnapshotFileName(node.name),
     );
-    const decoratedNodes = await Promise.all(
+    const dbDecoratedNodes = await Promise.all(
       visibleNodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
     );
+    const decoratedNodes = await this.decorateApiSwaggerNodes(projectId, dbDecoratedNodes);
     this.debug('listTree:done', {
       projectId,
       totalNodes: nodes.length,
       visibleNodes: decoratedNodes.length,
     });
     return decoratedNodes;
+  }
+
+  private async decorateApiSwaggerNodes(
+    projectId: string,
+    nodes: FSNodeMetadata[],
+  ): Promise<FSNodeMetadata[]> {
+    const apiNodes = nodes.filter((node) => node.type === 'file' && node.fileType === 'api');
+    if (apiNodes.length === 0) {
+      return nodes;
+    }
+    const remoteRefs = await this.fetchSharedRemoteDraftRefs().catch(() => undefined);
+    if (!remoteRefs) {
+      return nodes;
+    }
+    const decorated = await Promise.all(
+      nodes.map(async (node): Promise<FSNodeMetadata> => {
+        if (node.type !== 'file' || node.fileType !== 'api') {
+          return node;
+        }
+        const link = await loadLocodeDraftLink(projectId, node.id).catch(() => undefined);
+        const remote = remoteRefs.get(link?.remoteId ?? node.id);
+        return hasSwaggerDocument(remote?.raw.extProps) ? { ...node, hasSwaggerDoc: true } : node;
+      }),
+    );
+    return decorated;
   }
 
   async refreshRemoteFileTree(projectId: string): Promise<LocodeRemoteFileTreeRefreshResult> {
@@ -3284,7 +3319,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             localById,
           );
           if (moduleHydration.changed) {
-            localChanged = true;
             for (const hydratedId of moduleHydration.hydratedFileIds) {
               hydratedFileIds.add(hydratedId);
             }
@@ -3944,7 +3978,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           changed = true;
         }
         if (directory.type !== 'directory') {
-          directory = undefined;
+          parent = undefined;
           break;
         }
         parent = directory;
@@ -4136,19 +4170,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
+    const currentRemoteDraft =
+      existingLink?.syncStatus === 'synced'
+        ? await this.client.request<unknown>(`/dde/info/draft/${remoteId}`).catch(() => undefined)
+        : undefined;
     const schemaProps = gatewayDocument
       ? applyTestsToGatewaySchemaProps(
           buildGatewaySchemaProps(gatewayDocument),
           !hasOwnKey(gatewayDocument as unknown as Record<string, unknown>, 'tests') &&
             existingLink?.syncStatus === 'synced'
-            ? extractApiDraftTests(
-                await this.client
-                  .request<unknown>(`/dde/info/draft/${remoteId}`)
-                  .catch(() => undefined),
-              )
+            ? extractApiDraftTests(currentRemoteDraft)
             : undefined,
         )
       : undefined;
+    const existingExtProps = parseOptionalJsonRecord(
+      isRecord(currentRemoteDraft) ? currentRemoteDraft.extProps : undefined,
+    );
     const body: OptApiDraftPayload = {
       optApiId: remoteId,
       optName: getNodeName(node, content),
@@ -4157,7 +4194,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(topUnit ? { topUnit } : {}),
       dataOptDescJson: gatewayDocument ? gatewayDocumentToBackendFlow(gatewayDocument) : content,
       ...(schemaProps ? { schemaProps } : {}),
-      ...(gatewayDocument ? { extProps: buildGatewayExtProps(gatewayDocument) } : {}),
+      ...(gatewayDocument
+        ? { extProps: buildGatewayExtProps(gatewayDocument, existingExtProps) }
+        : {}),
       routeUrl: gatewayDocument ? getGatewayRouteUrl(gatewayDocument) : '/',
       taskType: gatewayDocument?.meta?.taskType ?? 'G',
       ...(gatewayDocument?.meta?.taskCron ? { taskCron: gatewayDocument.meta.taskCron } : {}),

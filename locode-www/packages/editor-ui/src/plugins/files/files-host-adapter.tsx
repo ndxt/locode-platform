@@ -1,4 +1,5 @@
 import React from 'react';
+import { Braces } from 'lucide-react';
 import {
   createFilesPlugin,
   FileExplorer,
@@ -46,6 +47,10 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleSyncSharedFileTree'
 >;
 
+type WorkspaceFilesHostSourceWithMeta = WorkspaceFilesHostSource & {
+  renderFileNodeMeta?: FileExplorerProps['renderNodeMeta'];
+};
+
 export interface FilesHostAdapter {
   explorerProps: FileExplorerProps;
   activeFileId?: string | undefined;
@@ -76,7 +81,7 @@ export interface CreateFilesHostCommandsPluginOptions {
 }
 
 export function createWorkspaceFilesHostAdapter(
-  workspace: WorkspaceFilesHostSource,
+  workspace: WorkspaceFilesHostSourceWithMeta,
   options?: {
     problemCountByFileId?: Record<string, number> | undefined;
   },
@@ -90,6 +95,7 @@ export function createWorkspaceFilesHostAdapter(
       activeFileId,
       dirtyFileIds: workspace.dirtyFileIds,
       savingFileIds: workspace.savingFileIds,
+      renderNodeMeta: workspace.renderFileNodeMeta ?? renderWorkspaceFileNodeMeta,
       ...(options?.problemCountByFileId
         ? { problemCountByFileId: options.problemCountByFileId }
         : {}),
@@ -138,6 +144,38 @@ export function createWorkspaceFilesHostAdapter(
       }
     },
   };
+}
+
+function renderWorkspaceFileNodeMeta(
+  node: Parameters<NonNullable<FileExplorerProps['renderNodeMeta']>>[0],
+) {
+  if (node.fileType !== 'api' || !node.hasSwaggerDoc) {
+    return null;
+  }
+  return <SwaggerFileBadge />;
+}
+
+function SwaggerFileBadge() {
+  return (
+    <span
+      title="已生成 Swagger 文档"
+      aria-label="已生成 Swagger 文档"
+      style={{
+        display: 'inline-flex',
+        width: 14,
+        height: 14,
+        flexShrink: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 7,
+        border: '1px solid #15803d',
+        background: '#86efac',
+        color: '#052e16',
+      }}
+    >
+      <Braces size={10} strokeWidth={2.4} />
+    </span>
+  );
 }
 
 function HostFileExplorer({ explorerProps }: { explorerProps: FileExplorerProps }) {

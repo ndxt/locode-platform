@@ -20,8 +20,10 @@ import {
   backendDraftToGatewayDocument,
   buildGatewayExtProps,
   buildGatewaySchemaProps,
+  buildGatewaySwaggerDocument,
   gatewayDocumentToBackendFlow,
   getGatewayRouteUrl,
+  mergeGatewaySwaggerExtProps,
   type LocodeGatewayDocument,
 } from './gatewayDraft.js';
 import { LocodeDatabaseService } from './databaseService.js';
@@ -57,6 +59,10 @@ import type {
   LocodeApiTestCasesSaveResult,
   LocodeApiTestContextInput,
   LocodeApiTestContextResult,
+  LocodeApiSwaggerContextInput,
+  LocodeApiSwaggerContextResult,
+  LocodeApiSwaggerSaveInput,
+  LocodeApiSwaggerSaveResult,
   LocodeApiTestStep,
   LocodePageStaticCheckCategory,
   LocodePageStaticValidationResult,
@@ -616,6 +622,107 @@ export class LocodeArtifactService {
         ref,
         api,
       }),
+    };
+  }
+
+  async readApiSwaggerContext(
+    input: LocodeApiSwaggerContextInput,
+  ): Promise<LocodeApiSwaggerContextResult> {
+    const ref = await this.resolveArtifactRef({
+      ...input,
+      fileType: 'api',
+    });
+    if (ref.fileType !== 'api') {
+      throw new Error('API swagger context only supports api drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const document = backendDraftToGatewayDocument(draft, {
+      id: ref.fileId,
+      name: ref.name,
+    });
+    const api = describeGatewayApi(ref, document);
+    const swagger = buildGatewaySwaggerDocument(document, {
+      fileId: ref.fileId,
+      name: ref.name,
+      method: api.method,
+      path: api.path,
+    });
+    const extProps = isRecord(draft) ? parseOptionalJsonObject(draft.extProps) : undefined;
+    return {
+      ref,
+      api,
+      requestRoot: inferApiRequestRoot(api.method, api.requestBodyType),
+      requestParams: extractGatewayRequestParams(document),
+      requestSchema: swagger.requestSchema,
+      responseSchema: swagger.responseSchema,
+      swagger: swagger as unknown as Record<string, unknown>,
+      ...(extProps && Object.prototype.hasOwnProperty.call(extProps, 'swagger')
+        ? { existingSwagger: extProps.swagger }
+        : {}),
+      warnings: swagger.warnings ?? [],
+    };
+  }
+
+  async saveApiSwaggerDocument(
+    input: LocodeApiSwaggerSaveInput,
+  ): Promise<LocodeApiSwaggerSaveResult> {
+    const fileId = normalizeString(input.fileId);
+    if (!fileId) throw new Error('fileId is required.');
+    const ref = await this.resolveArtifactRef({ fileId, fileType: 'api' });
+    if (ref.fileType !== 'api') {
+      throw new Error('Swagger can only be saved to api drafts.');
+    }
+    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const document = backendDraftToGatewayDocument(draft, {
+      id: ref.fileId,
+      name: ref.name,
+    });
+    const api = describeGatewayApi(ref, document);
+    const swagger = buildGatewaySwaggerDocument(document, {
+      fileId: ref.fileId,
+      name: ref.name,
+      method: api.method,
+      path: api.path,
+    });
+    const rawDraft = isRecord(draft) ? draft : {};
+    const extProps = parseOptionalJsonObject(rawDraft.extProps) ?? {};
+    const application = await this.getApplicationInfo();
+    const moduleId =
+      ref.moduleId ??
+      firstString(rawDraft, ['moduleId']) ??
+      storageModuleId(this.applicationId, 'api');
+    const result = await this.client.request('/dde/info/draft', {
+      method: 'PUT',
+      body: {
+        ...rawDraft,
+        optApiId: ref.fileId,
+        applicationId: this.applicationId,
+        moduleId,
+        optName: ref.name,
+        dataOptDescJson: gatewayDocumentToBackendFlow(document),
+        schemaProps: buildGatewaySchemaProps(document),
+        extProps: mergeGatewaySwaggerExtProps(buildGatewayExtProps(document, extProps), swagger),
+        routeUrl: getGatewayRouteUrl(document),
+        taskType: document.meta?.taskType ?? 'G',
+        taskCron: document.meta?.taskCron,
+        requestBodyType: document.meta?.requestBodyType,
+        optDesc: document.meta?.optDesc,
+        exitWhenError: document.meta?.exitWhenError,
+        logLevel: document.meta?.logLevel,
+        apiTag: document.meta?.apiTag,
+        fakeData: document.meta?.fakeData,
+        ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+        ...(application.appName ? { appName: application.appName } : {}),
+      },
+    });
+    return {
+      fileId: ref.fileId,
+      ...(ref.path ? { path: ref.path } : {}),
+      method: api.method,
+      routePath: api.path,
+      swagger: swagger as unknown as Record<string, unknown>,
+      warnings: swagger.warnings ?? [],
+      result,
     };
   }
 

@@ -4472,7 +4472,27 @@ export default function Page() {
   it('syncs backend-ready gateway payloads including dataOptDescJson, schemaProps, and extProps', async () => {
     const node = createApiNode();
     const baseVfs = createBaseVfs(node);
-    const client = { request: vi.fn(async () => ({ optApiId: 'remote-api-1' })) };
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path === '/dde/info/draft/remote-api-1') {
+          return {
+            optApiId: 'remote-api-1',
+            extProps: {
+              customFlag: true,
+              swagger: {
+                openapi: '3.0.3',
+                spec: {
+                  openapi: '3.0.3',
+                  info: { title: '旧文档', version: '1.0.0' },
+                  paths: {},
+                },
+              },
+            },
+          };
+        }
+        return { optApiId: 'remote-api-1' };
+      }),
+    };
     const content = createGatewaySchema('API 1');
     const draftDigest = createDraftDigest(node, content);
 
@@ -4531,6 +4551,10 @@ export default function Page() {
             }),
           }),
           extProps: expect.objectContaining({
+            customFlag: true,
+            swagger: expect.objectContaining({
+              openapi: '3.0.3',
+            }),
             params: {
               pageNo: 1,
             },

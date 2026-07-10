@@ -767,6 +767,44 @@ export interface LocodeApiTestContextResult {
   existingTests: LocodeApiTestCaseDraft[];
 }
 
+export interface LocodeApiSwaggerContextInput {
+  fileId?: string;
+  path?: string;
+}
+
+export interface LocodeApiSwaggerContextResult {
+  ref: LocodeArtifactRef;
+  api: {
+    fileId: string;
+    name: string;
+    method: string;
+    path: string;
+    taskType?: string;
+    requestBodyType?: string;
+  };
+  requestRoot: 'query' | 'body';
+  requestParams: Record<string, unknown>;
+  requestSchema: Record<string, unknown>;
+  responseSchema: Record<string, unknown>;
+  swagger: Record<string, unknown>;
+  existingSwagger?: unknown;
+  warnings: string[];
+}
+
+export interface LocodeApiSwaggerSaveInput {
+  fileId: string;
+}
+
+export interface LocodeApiSwaggerSaveResult {
+  fileId: string;
+  path?: string;
+  method: string;
+  routePath: string;
+  swagger: Record<string, unknown>;
+  warnings: string[];
+  result: unknown;
+}
+
 export interface LocodePageTestContextInput {
   fileId?: string;
   path?: string;
