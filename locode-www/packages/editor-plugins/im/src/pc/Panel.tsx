@@ -280,6 +280,14 @@ function stopEventPropagation(event?: PropagationEvent) {
   event?.stopPropagation?.();
 }
 
+function getGroupKindCode(group: Group | undefined): 'W' | 'U' | 'G' {
+  const code = group?.groupType?.trim().toUpperCase();
+  if (code === 'W' || code === 'U' || code === 'G') {
+    return code;
+  }
+  return 'G';
+}
+
 export function Panel({
   applicationId,
   topUnit,
@@ -690,6 +698,8 @@ export function Panel({
   );
   const normalizedGroupNotice = activeGroup?.groupNotice?.trim() || '';
   const isGroupNoticeChanged = groupNoticeDraft.trim() !== normalizedGroupNotice;
+  const activeGroupKindCode = getGroupKindCode(activeGroup);
+  const canManageGroupMembers = activeGroupKindCode !== 'W' && activeGroupKindCode !== 'U';
 
   const handleSaveGroupNotice = React.useCallback(async () => {
     if (!api || !activeGroup?.groupId || !isGroupOwner || savingGroupNotice || !isGroupNoticeChanged) {
@@ -729,7 +739,7 @@ export function Panel({
       stopEventPropagation(event);
       const groupId = activeGroup?.groupId?.trim() || resolvedTargetId || '';
       const userCode = member.userCode.trim();
-      if (!groupId || !userCode || !onGroupMemberRemove) {
+      if (!groupId || !userCode || !onGroupMemberRemove || !canManageGroupMembers) {
         return;
       }
       try {
@@ -742,7 +752,7 @@ export function Panel({
         void messageApi.error(reason instanceof Error ? reason.message : '删除成员失败');
       }
     },
-    [activeGroup?.groupId, messageApi, onGroupMemberRemove, resolvedTargetId],
+    [activeGroup?.groupId, canManageGroupMembers, messageApi, onGroupMemberRemove, resolvedTargetId],
   );
 
   if (!api) {
@@ -806,7 +816,7 @@ export function Panel({
         </div>
       ) : !resolvedTarget ? (
         <div className="chat-panel__empty">
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择组员或群聊开始会话" />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择组员或群组开始会话" />
         </div>
       ) : (
         <div
@@ -925,6 +935,7 @@ export function Panel({
                       activeGroup.creator.trim() === member.userCode,
                     );
                     const canRemoveMember = Boolean(
+                      canManageGroupMembers &&
                       isGroupOwner &&
                       onGroupMemberRemove &&
                       !isOwner &&

@@ -16,7 +16,7 @@
  *
  * 2. 应用详情区可见性（`canViewAdminApplicationDetail`）
  *    控制“我的应用列表”是否显示右侧应用详情区域，以及是否发送相关初始化请求。
- *    - 可见：`tenantOwner | tenantAdmin | orgAdmin | resourceAdmin`
+ *    - 可见：`tenantOwner | tenantAdmin | resourceAdmin`
  *    - 隐藏：其他所有租户角色
  *
  * 3. 资源/系统编辑能力（`canEditAdminSystemResources`）
@@ -46,7 +46,6 @@ import type { AdminNavigationGroup, AdminViewPermissionLevel } from './types';
 export const ADMIN_APP_DETAIL_VISIBLE_ROLES = new Set([
   'tenantOwner',
   'tenantAdmin',
-  'orgAdmin',
   'resourceAdmin',
 ]);
 

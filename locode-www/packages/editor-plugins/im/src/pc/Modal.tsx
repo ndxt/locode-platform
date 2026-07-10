@@ -1014,7 +1014,23 @@ export function MembersModal({
     return allUserOptions.filter((option) => !currentMemberCodes.has(option.value));
   }, [allUserOptions, members]);
 
-  const createGroupUserOptions = React.useMemo(() => allUserOptions, [allUserOptions]);
+  const createGroupUserOptions = React.useMemo(
+    () =>
+      members
+        .map((member) => {
+          const userCode = member.userCode?.trim();
+          if (!userCode) {
+            return null;
+          }
+          const userName = member.userName?.trim();
+          return {
+            value: userCode,
+            label: userName ? `${userName} (${userCode})` : userCode,
+          };
+        })
+        .filter((option): option is MemberUserOption => Boolean(option)),
+    [members],
+  );
 
   const actionMenuItems = React.useMemo<NonNullable<MenuProps['items']>>(
     () => [
@@ -1362,20 +1378,20 @@ export function MembersModal({
         <Form
           form={createGroupForm}
           className="members-modal-form"
-          labelCol={{ span: 5 }}
+          labelCol={{ span: 4 }}
           initialValues={{ groupName: '', groupNotice: '', userCodes: [] }}
         >
           <Form.Item
-            label="群聊名称"
+            label="群名称"
             name="groupName"
-            rules={[{ required: true, whitespace: true, message: '请输入群聊名称' }]}
+            rules={[{ required: true, whitespace: true, message: '请输入群名称' }]}
           >
             <Input allowClear />
           </Form.Item>
           <Form.Item
-            label="成员"
+            label="群成员"
             name="userCodes"
-            rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
+            rules={[{ required: true, type: 'array', min: 1, message: '请选择群成员' }]}
           >
             <Select
               mode="multiple"

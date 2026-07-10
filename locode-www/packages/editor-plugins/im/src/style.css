@@ -271,6 +271,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 5px;
+  min-height: 24px;
 }
 
 .chat-panel__notice-title {

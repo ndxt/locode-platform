@@ -33,6 +33,11 @@ export function ConnectionProvider({
   const [conversations, setConversations] = React.useState<Conversation[]>([]);
   const [totalUnread, setTotalUnread] = React.useState(0);
   const messagesRef = React.useRef<Message[]>([]);
+  const tokenProviderRef = React.useRef(tokenProvider);
+
+  React.useEffect(() => {
+    tokenProviderRef.current = tokenProvider;
+  }, [tokenProvider]);
 
   React.useEffect(() => {
     messagesRef.current = messages;
@@ -121,44 +126,51 @@ export function ConnectionProvider({
     activeConversationKeyRef.current = undefined;
   }, [resetKey]);
 
+  const handleSocketEvent = React.useEffectEvent((event: SocketEvent) => {
+    if (event.type === 'connected') {
+      setConnected(true);
+      setError(undefined);
+      void refreshConversations();
+      return;
+    }
+    if (event.type === 'disconnected') {
+      setConnected(false);
+      return;
+    }
+    if (event.type === 'error') {
+      setError(event.payload.content || '即时通讯服务异常');
+      return;
+    }
+    if (event.type !== 'message' && event.type !== 'receipt') {
+      return;
+    }
+    if (event.type === 'receipt' && event.payload.msgType === 'R') {
+      void refreshConversations();
+      return;
+    }
+    if (
+      event.type === 'message' &&
+      event.payload.msgType !== 'R' &&
+      event.payload.sender !== currentUserCode
+    ) {
+      onIncomingMessage?.(event.payload);
+    }
+    mergeMessages([event.payload]);
+  });
+
   React.useEffect(() => {
     if (!resolvedEnabled) {
       setConnected(false);
       return;
     }
 
-    const socket = new StompClient({ endpoint, tokenProvider });
+    const socket = new StompClient({
+      endpoint,
+      tokenProvider: () => tokenProviderRef.current?.(),
+    });
     socketRef.current = socket;
     const unsubscribe = socket.addListener((event: SocketEvent) => {
-      if (event.type === 'connected') {
-        setConnected(true);
-        setError(undefined);
-        void refreshConversations();
-        return;
-      }
-      if (event.type === 'disconnected') {
-        setConnected(false);
-        return;
-      }
-      if (event.type === 'error') {
-        setError(event.payload.content || '即时通讯服务异常');
-        return;
-      }
-      if (event.type !== 'message' && event.type !== 'receipt') {
-        return;
-      }
-      if (event.type === 'receipt' && event.payload.msgType === 'R') {
-        void refreshConversations();
-        return;
-      }
-      if (
-        event.type === 'message' &&
-        event.payload.msgType !== 'R' &&
-        event.payload.sender !== currentUserCode
-      ) {
-        onIncomingMessage?.(event.payload);
-      }
-      mergeMessages([event.payload]);
+      handleSocketEvent(event);
     });
     void socket.connect();
 
@@ -169,14 +181,9 @@ export function ConnectionProvider({
       setConnected(false);
     };
   }, [
-    currentUserCode,
     endpoint,
-    mergeMessages,
-    onIncomingMessage,
-    refreshConversations,
     resolvedEnabled,
     resetKey,
-    tokenProvider,
   ]);
 
   const setActiveConversation = React.useCallback((conversationKey?: string | undefined) => {
