@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Result, Spin, Typography } from 'antd';
+import { Alert, Result, Spin, Typography } from 'antd';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import {
   loadApplicationSwaggerGroups,
@@ -50,7 +50,9 @@ function getParameters(operation: Record<string, unknown>): Record<string, unkno
   return Array.isArray(operation.parameters) ? operation.parameters.filter(isRecord) : [];
 }
 
-function getResponses(operation: Record<string, unknown>): Array<[string, Record<string, unknown>]> {
+function getResponses(
+  operation: Record<string, unknown>,
+): Array<[string, Record<string, unknown>]> {
   return isRecord(operation.responses)
     ? Object.entries(operation.responses).filter(
         (entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]),
@@ -119,8 +121,15 @@ export function ApplicationSwaggerPage({
 
   if (!state.data || state.data.swaggerApiCount === 0) {
     return (
-      <main className="runtime-swagger-page runtime-swagger-page-centered">
-        <Result status="info" title="暂无 Swagger 文档" subTitle="当前应用还没有写入 Swagger 的接口" />
+      <main className="runtime-swagger-page runtime-swagger-page-empty">
+        {state.data ? <SwaggerWarnings data={state.data} /> : null}
+        <div className="runtime-swagger-empty-result">
+          <Result
+            status="info"
+            title="暂无 Swagger 文档"
+            subTitle="当前应用还没有写入 Swagger 的接口"
+          />
+        </div>
       </main>
     );
   }
@@ -132,11 +141,35 @@ export function ApplicationSwaggerPage({
           {applicationName ? `${applicationName} Swagger` : 'Swagger 文档'}
         </Typography.Title>
         <Typography.Text type="secondary">
-          已生成 {state.data.swaggerApiCount} / {state.data.totalApiCount} 个接口文档
+          {`已生成 ${state.data.swaggerApiCount} / ${state.data.totalApiCount} 个接口文档${
+            state.data.failedApiCount > 0 ? `，${state.data.failedApiCount} 个接口异常` : ''
+          }`}
         </Typography.Text>
       </div>
+      <SwaggerWarnings data={state.data} />
       <SwaggerDocument groups={state.data.groups} />
     </main>
+  );
+}
+
+function SwaggerWarnings({ data }: { data: ApplicationSwaggerLoadResult }) {
+  if (data.warnings.length === 0) {
+    return null;
+  }
+  return (
+    <Alert
+      className="runtime-swagger-warning"
+      description={
+        <ul className="runtime-swagger-warning-list">
+          {data.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      }
+      message={data.failedApiCount > 0 ? '部分 Swagger 文档加载失败' : 'Swagger 文档加载提示'}
+      showIcon
+      type="warning"
+    />
   );
 }
 

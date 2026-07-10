@@ -69,13 +69,13 @@ describe('buildApplicationSwaggerEntryUrl', () => {
     vi.stubEnv('VITE_APPLICATIONS_ORIGIN', 'http://localhost:8888');
 
     expect(buildApplicationSwaggerEntryUrl('app-1')).toBe(
-      'http://localhost:8888/applications/#/app/app-1/swagger',
+      'http://localhost:8888/applications/#/swagger/app-1',
     );
   });
 
   it('uses the production applications path by default outside dev', () => {
     expect(buildApplicationSwaggerEntryUrl('app-1', { isLocalDev: false })).toBe(
-      '/locode2/applications/#/app/app-1/swagger',
+      '/locode2/applications/#/swagger/app-1',
     );
   });
 
@@ -85,7 +85,7 @@ describe('buildApplicationSwaggerEntryUrl', () => {
         isLocalDev: false,
         applicationsPublicBase: '/locode/v2/applications/',
       }),
-    ).toBe('/locode/v2/applications/#/app/app%2Fwith%20space/swagger');
+    ).toBe('/locode/v2/applications/#/swagger/app%2Fwith%20space');
   });
 
   it('returns an empty string for an empty application id', () => {

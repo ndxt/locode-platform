@@ -211,6 +211,16 @@ function createPointerClientEvent(type: string, clientX: number): Event {
   return event;
 }
 
+function createEmptyFileTree(applicationId: string) {
+  return {
+    version: 1,
+    applicationId,
+    updatedAt: '2026-07-10T00:00:00.000Z',
+    nodes: [],
+    tombstones: [],
+  };
+}
+
 describe('applications App', () => {
   afterEach(() => {
     cleanup();
@@ -287,10 +297,65 @@ describe('applications App', () => {
     ]);
   });
 
-  it('recognizes the application swagger hash route', () => {
-    expect(parseRuntimeRouteContext('', '/', '#/app/app-1/swagger')).toMatchObject({
+  it('recognizes the canonical application swagger hash route', () => {
+    expect(parseRuntimeRouteContext('', '/', '#/swagger/app-1')).toEqual({
       applicationId: 'app-1',
       swaggerRoute: true,
+    });
+  });
+
+  it('marks the legacy application swagger hash route for replacement', () => {
+    expect(parseRuntimeRouteContext('', '/', '#/app/app-1/swagger')).toEqual({
+      applicationId: 'app-1',
+      swaggerRoute: true,
+      legacySwaggerRoute: true,
+    });
+  });
+
+  it('replaces the legacy application swagger hash route with the canonical route', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/swagger');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/swagger/app-from-page');
+    });
+  });
+
+  it('renders swagger with the user header and without application menus', async () => {
+    window.history.replaceState(null, '', '/applications/#/swagger/app-from-page');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+    mocks.locodeRequest.mockImplementation(async (path: string) => {
+      if (path === '/app/module/tableDesign/app-from-page_files') {
+        return { locodeIde: { fileTree: createEmptyFileTree('app-from-page') } };
+      }
+      if (path === '/dde/info/draft/module/app-from-page_files') {
+        return { list: [], totalRows: 0 };
+      }
+      throw new Error(`unexpected request: ${path}`);
+    });
+
+    renderHashApp();
+
+    expect(await screen.findByText('暂无 Swagger 文档')).toBeInTheDocument();
+    expect(screen.getByText('应用一 Swagger')).toBeInTheDocument();
+    expect(screen.getByText('User')).toBeInTheDocument();
+    expect(document.querySelector('.admin-sider')).not.toBeInTheDocument();
+    expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开应用外观设置' })).not.toBeInTheDocument();
+    expect(mocks.locodeRequest).not.toHaveBeenCalledWith('/app/module/list/app-from-page', {
+      query: { onlyMenu: true },
     });
   });
 

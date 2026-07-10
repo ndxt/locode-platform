@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { Result, Spin } from 'antd';
+import { Layout, Result, Spin } from 'antd';
 import {
   useLocation,
   useNavigate,
@@ -46,6 +46,7 @@ interface RuntimeRouteContext {
   token?: string;
   directPageRoute?: boolean;
   swaggerRoute?: boolean;
+  legacySwaggerRoute?: boolean;
 }
 
 interface PageLoadState {
@@ -130,6 +131,12 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
     const next = routeSegments[index + 1]?.trim();
     if (segment === 'swagger') {
       context.swaggerRoute = true;
+      if (sawApplicationSegment) {
+        context.legacySwaggerRoute = true;
+      } else if (next) {
+        context.applicationId = decodeURIComponent(next);
+        index += 1;
+      }
       continue;
     }
     if (!next) {
@@ -189,6 +196,11 @@ export function parseRuntimeRouteContext(
   const swaggerRoute = Boolean(
     pathContext.swaggerRoute || browserPathContext.swaggerRoute || hashContext.swaggerRoute,
   );
+  const legacySwaggerRoute = Boolean(
+    pathContext.legacySwaggerRoute ||
+    browserPathContext.legacySwaggerRoute ||
+    hashContext.legacySwaggerRoute,
+  );
 
   return {
     ...(pageId ? { pageId } : {}),
@@ -197,6 +209,7 @@ export function parseRuntimeRouteContext(
     ...(token ? { token } : {}),
     ...(directPageRoute ? { directPageRoute } : {}),
     ...(swaggerRoute ? { swaggerRoute } : {}),
+    ...(legacySwaggerRoute ? { legacySwaggerRoute } : {}),
   };
 }
 
@@ -279,6 +292,7 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
     ...(pathContext.swaggerRoute ? { swaggerRoute: true } : {}),
+    ...(pathContext.legacySwaggerRoute ? { legacySwaggerRoute: true } : {}),
   };
 }
 
@@ -474,6 +488,20 @@ export function App() {
     [location.hash, location.pathname, location.search],
   );
   const directPageRoute = routeContext.directPageRoute === true;
+
+  useEffect(() => {
+    if (!routeContext.legacySwaggerRoute || !routeContext.applicationId) {
+      return;
+    }
+    navigate(
+      {
+        pathname: `/swagger/${encodeURIComponent(routeContext.applicationId)}`,
+        search: location.search,
+        hash: '',
+      },
+      { replace: true },
+    );
+  }, [location.search, navigate, routeContext.applicationId, routeContext.legacySwaggerRoute]);
   const runtimePageParams = useMemo(
     () =>
       readRuntimePageParams(
@@ -979,19 +1007,21 @@ export function App() {
 
   if (routeContext.swaggerRoute && routeContext.applicationId) {
     return (
-      <ApplicationRuntimeLayout
-        applicationId={runtimeShellApplicationId}
-        applicationName={runtimeShellApplicationName}
-        logoFileId={runtimeShellLogoFileId}
-        currentPageId={runtimeShellPageId}
-        user={auth.state.user!}
-        onLogout={auth.logout}
-      >
-        <ApplicationSwaggerPage
-          applicationId={routeContext.applicationId}
-          applicationName={runtimeShellApplicationName}
+      <Layout className="runtime-swagger-shell">
+        <AdminHeader
+          title={
+            runtimeShellApplicationName ? `${runtimeShellApplicationName} Swagger` : 'Swagger 文档'
+          }
+          user={auth.state.user!}
+          onLogout={auth.logout}
         />
-      </ApplicationRuntimeLayout>
+        <Layout.Content className="runtime-swagger-shell-content">
+          <ApplicationSwaggerPage
+            applicationId={routeContext.applicationId}
+            applicationName={runtimeShellApplicationName}
+          />
+        </Layout.Content>
+      </Layout>
     );
   }
 

@@ -75,6 +75,8 @@ export function buildApplicationSwaggerEntryUrl(
   applicationId: string,
   options: BuildApplicationRuntimeEntryUrlOptions = {},
 ): string {
-  const runtimeUrl = buildApplicationRuntimeEntryUrl(applicationId, options);
-  return runtimeUrl ? `${runtimeUrl}/swagger` : '';
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) return '';
+  const base = resolveApplicationsRuntimeBase(options);
+  return `${base}#/swagger/${encodeURIComponent(normalizedApplicationId)}`;
 }

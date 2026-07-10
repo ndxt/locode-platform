@@ -1,5 +1,9 @@
+export interface ApplicationSwaggerRequestOptions {
+  query?: Record<string, unknown>;
+}
+
 export interface ApplicationSwaggerClient {
-  request<T = unknown>(path: string): Promise<T>;
+  request<T = unknown>(path: string, options?: ApplicationSwaggerRequestOptions): Promise<T>;
 }
 
 export interface OpenApiDocument {
@@ -32,6 +36,8 @@ export interface ApplicationSwaggerLoadResult {
   groups: ApplicationSwaggerGroup[];
   totalApiCount: number;
   swaggerApiCount: number;
+  failedApiCount: number;
+  warnings: string[];
 }
 
 interface FileTreeDirectoryNode {
@@ -54,8 +60,40 @@ interface FileTreeFileNode {
 
 type FileTreeNode = FileTreeDirectoryNode | FileTreeFileNode;
 
+interface FileTreeReadResult {
+  nodes: FileTreeNode[];
+  warnings: string[];
+}
+
+interface ApiDraftCandidate {
+  id: string;
+  name: string;
+  row: Record<string, unknown>;
+}
+
+interface ResolvedApiDraft {
+  candidate: ApiDraftCandidate;
+  draft?: Record<string, unknown>;
+  error?: string;
+}
+
+interface SwaggerExtractionResult {
+  spec?: OpenApiDocument;
+  invalid: boolean;
+}
+
+const API_DRAFT_PAGE_SIZE = 500;
+const API_DRAFT_MAX_PAGES = 20;
+const API_DETAIL_CONCURRENCY = 6;
+const UNCATEGORIZED_FOLDER = '未分类';
+const FILE_TREE_WARNING = '文件树读取失败，接口将归入“未分类”';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
 }
 
 function parseOptionalJsonRecord(value: unknown): Record<string, unknown> | undefined {
@@ -93,6 +131,10 @@ function firstNumber(value: Record<string, unknown>, keys: string[]): number | u
     }
   }
   return undefined;
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : String(error);
 }
 
 function getApplicationFileModuleId(applicationId: string): string {
@@ -146,25 +188,102 @@ function extractFileTreeFromPayload(payload: unknown): unknown {
   return locodeIde?.fileTree;
 }
 
+function extractFileTreeNodes(payload: unknown): { exists: boolean; nodes: FileTreeNode[] } {
+  const fileTree = extractFileTreeFromPayload(payload);
+  const raw = parseOptionalJsonRecord(fileTree);
+  return {
+    exists: Boolean(raw && Array.isArray(raw.nodes)),
+    nodes: normalizeFileTreeNodes(fileTree),
+  };
+}
+
 async function readSharedFileTreeNodes(
   client: ApplicationSwaggerClient,
   applicationId: string,
-): Promise<FileTreeNode[]> {
+): Promise<FileTreeReadResult> {
   const fileModuleId = getApplicationFileModuleId(applicationId);
-  const tableDesign = await client
-    .request<unknown>(`/app/module/tableDesign/${fileModuleId}`)
-    .catch(() => undefined);
-  const tableDesignNodes = normalizeFileTreeNodes(extractFileTreeFromPayload(tableDesign));
-  if (tableDesignNodes.length > 0) {
-    return tableDesignNodes;
+  let tableDesignFailed = false;
+  try {
+    const tableDesign = await client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
+    const tableDesignState = extractFileTreeNodes(tableDesign);
+    if (tableDesignState.exists) {
+      return { nodes: tableDesignState.nodes, warnings: [] };
+    }
+  } catch {
+    tableDesignFailed = true;
   }
 
-  const moduleInfo = await client
-    .request<unknown>(`/app/module/${fileModuleId}`)
-    .catch(() => undefined);
-  const moduleConfig = parseOptionalJsonRecord(parseOptionalJsonRecord(moduleInfo)?.moduleConfig);
-  const locodeIde = parseOptionalJsonRecord(moduleConfig?.locodeIde);
-  return normalizeFileTreeNodes(locodeIde?.fileTree);
+  let legacyModuleFailed = false;
+  try {
+    const moduleInfo = await client.request<unknown>(`/app/module/${fileModuleId}`);
+    const moduleConfig = parseOptionalJsonRecord(parseOptionalJsonRecord(moduleInfo)?.moduleConfig);
+    const legacyState = extractFileTreeNodes(moduleConfig);
+    if (legacyState.exists) {
+      return { nodes: legacyState.nodes, warnings: [] };
+    }
+  } catch {
+    legacyModuleFailed = true;
+  }
+
+  return {
+    nodes: [],
+    warnings: tableDesignFailed || legacyModuleFailed ? [FILE_TREE_WARNING] : [],
+  };
+}
+
+function extractRows(payload: unknown): Record<string, unknown>[] {
+  if (Array.isArray(payload)) {
+    return payload.filter(isRecord);
+  }
+  const raw = parseOptionalJsonRecord(payload);
+  if (!raw) return [];
+  for (const key of ['list', 'rows', 'content']) {
+    if (Array.isArray(raw[key])) {
+      return raw[key].filter(isRecord);
+    }
+  }
+  const data = parseOptionalJsonRecord(raw.data);
+  if (data) {
+    return extractRows(data);
+  }
+  return [];
+}
+
+function extractTotalRows(payload: unknown): number | undefined {
+  const raw = parseOptionalJsonRecord(payload);
+  if (!raw) return undefined;
+  const direct = firstNumber(raw, ['totalRows', 'total', 'totalElements']);
+  if (direct !== undefined) return direct;
+  const data = parseOptionalJsonRecord(raw.data);
+  return data ? extractTotalRows(data) : undefined;
+}
+
+async function readApplicationApiDraftRows(
+  client: ApplicationSwaggerClient,
+  applicationId: string,
+): Promise<Record<string, unknown>[]> {
+  const fileModuleId = getApplicationFileModuleId(applicationId);
+  const rows: Record<string, unknown>[] = [];
+  for (let pageNo = 1; pageNo <= API_DRAFT_MAX_PAGES; pageNo += 1) {
+    let payload: unknown;
+    try {
+      payload = await client.request<unknown>(`/dde/info/draft/module/${fileModuleId}`, {
+        query: { pageNo, pageSize: API_DRAFT_PAGE_SIZE },
+      });
+    } catch (error) {
+      throw new Error(`API 草稿列表读取失败：${getErrorMessage(error)}`, { cause: error });
+    }
+    const pageRows = extractRows(payload);
+    rows.push(...pageRows);
+    const totalRows = extractTotalRows(payload);
+    if (
+      (totalRows !== undefined && rows.length >= totalRows) ||
+      (totalRows === undefined && pageRows.length < API_DRAFT_PAGE_SIZE)
+    ) {
+      return rows;
+    }
+  }
+  throw new Error(`API 草稿列表超过 ${API_DRAFT_MAX_PAGES * API_DRAFT_PAGE_SIZE} 条读取上限`);
 }
 
 function compareNodes(left: FileTreeNode, right: FileTreeNode): number {
@@ -193,23 +312,84 @@ function getFolderPath(
     segments.unshift(parent.name);
     parentId = parent.parentId;
   }
-  return segments.join('/') || '未分类';
+  return segments.join('/') || UNCATEGORIZED_FOLDER;
 }
 
-function extractSwaggerSpec(draft: unknown): OpenApiDocument | undefined {
-  const raw = parseOptionalJsonRecord(draft);
-  const extProps = parseOptionalJsonRecord(raw?.extProps);
-  const swagger = parseOptionalJsonRecord(extProps?.swagger);
+function extractSwaggerSpec(extPropsValue: unknown): SwaggerExtractionResult {
+  const extProps = parseOptionalJsonRecord(extPropsValue);
+  if (!extProps) {
+    return { invalid: typeof extPropsValue === 'string' && Boolean(extPropsValue.trim()) };
+  }
+  if (!hasOwnKey(extProps, 'swagger')) {
+    return { invalid: false };
+  }
+  const swagger = parseOptionalJsonRecord(extProps.swagger);
   const spec = parseOptionalJsonRecord(swagger?.spec);
   if (spec?.openapi !== '3.0.3' || !isRecord(spec.info) || !isRecord(spec.paths)) {
-    return undefined;
+    return { invalid: true };
   }
-  return spec as unknown as OpenApiDocument;
+  return { spec: spec as unknown as OpenApiDocument, invalid: false };
 }
 
-function getDraftName(draft: unknown, fallback: string): string {
-  const raw = parseOptionalJsonRecord(draft);
-  return firstString(raw ?? {}, ['optName', 'apiName', 'name']) ?? fallback;
+function getDraftName(draft: Record<string, unknown>, fallback: string): string {
+  return firstString(draft, ['optName', 'apiName', 'name']) ?? fallback;
+}
+
+function normalizeApiDraftCandidates(rows: Record<string, unknown>[]): ApiDraftCandidate[] {
+  const seen = new Set<string>();
+  return rows.flatMap((row): ApiDraftCandidate[] => {
+    const id = firstString(row, ['optApiId']);
+    if (!id || seen.has(id)) return [];
+    seen.add(id);
+    return [{ id, name: firstString(row, ['optName', 'name']) ?? id, row }];
+  });
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  mapper: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workers = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async (): Promise<void> => {
+      while (nextIndex < items.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const item = items[index];
+        if (item !== undefined) {
+          results[index] = await mapper(item);
+        }
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
+}
+
+async function resolveApiDrafts(
+  client: ApplicationSwaggerClient,
+  candidates: ApiDraftCandidate[],
+): Promise<ResolvedApiDraft[]> {
+  return await mapWithConcurrency(candidates, API_DETAIL_CONCURRENCY, async (candidate) => {
+    if (hasOwnKey(candidate.row, 'extProps')) {
+      return { candidate, draft: candidate.row };
+    }
+    try {
+      const detail = await client.request<unknown>(`/dde/info/draft/${candidate.id}`);
+      if (!isRecord(detail)) {
+        return { candidate, error: '返回格式无效' };
+      }
+      return {
+        candidate,
+        draft: detail,
+      };
+    } catch (error) {
+      return { candidate, error: getErrorMessage(error) };
+    }
+  });
 }
 
 export async function loadApplicationSwaggerGroups(
@@ -218,34 +398,67 @@ export async function loadApplicationSwaggerGroups(
 ): Promise<ApplicationSwaggerLoadResult> {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) {
-    return { groups: [], totalApiCount: 0, swaggerApiCount: 0 };
+    return {
+      groups: [],
+      totalApiCount: 0,
+      swaggerApiCount: 0,
+      failedApiCount: 0,
+      warnings: [],
+    };
   }
 
-  const nodes = await readSharedFileTreeNodes(client, normalizedApplicationId);
+  const [fileTreeResult, draftRows] = await Promise.all([
+    readSharedFileTreeNodes(client, normalizedApplicationId),
+    readApplicationApiDraftRows(client, normalizedApplicationId),
+  ]);
   const directoryById = new Map(
-    nodes.flatMap((node) => (node.type === 'directory' ? [[node.id, node]] : [])),
+    fileTreeResult.nodes.flatMap((node) =>
+      node.type === 'directory' ? ([[node.id, node]] as const) : [],
+    ),
   );
-  const apiNodes = nodes
-    .filter((node): node is FileTreeFileNode => node.type === 'file' && node.fileType === 'api')
-    .sort(compareNodes);
+  const apiNodeByRemoteId = new Map(
+    fileTreeResult.nodes.flatMap((node) =>
+      node.type === 'file' && node.fileType === 'api' ? ([[node.remoteId, node]] as const) : [],
+    ),
+  );
+  const candidates = normalizeApiDraftCandidates(draftRows).sort((left, right) => {
+    const leftNode = apiNodeByRemoteId.get(left.id);
+    const rightNode = apiNodeByRemoteId.get(right.id);
+    if (leftNode && rightNode) return compareNodes(leftNode, rightNode);
+    if (leftNode || rightNode) return leftNode ? -1 : 1;
+    return left.name.localeCompare(right.name, 'zh-Hans-CN');
+  });
+  const resolvedDrafts = await resolveApiDrafts(client, candidates);
+  const warnings = [...fileTreeResult.warnings];
   const groupsByPath = new Map<string, ApplicationSwaggerApi[]>();
+  let failedApiCount = 0;
 
-  for (const node of apiNodes) {
-    const draft = await client
-      .request<unknown>(`/dde/info/draft/${node.remoteId}`)
-      .catch(() => undefined);
-    const spec = extractSwaggerSpec(draft);
-    if (!spec) {
+  for (const resolved of resolvedDrafts) {
+    const { candidate } = resolved;
+    if (resolved.error) {
+      failedApiCount += 1;
+      warnings.push(`接口“${candidate.name}”（${candidate.id}）详情读取失败：${resolved.error}`);
       continue;
     }
-    const folderPath = getFolderPath(node, directoryById);
+    const draft = resolved.draft ?? candidate.row;
+    const swagger = extractSwaggerSpec(draft.extProps);
+    if (swagger.invalid) {
+      failedApiCount += 1;
+      warnings.push(`接口“${candidate.name}”（${candidate.id}）的 Swagger 文档结构无效`);
+      continue;
+    }
+    if (!swagger.spec) {
+      continue;
+    }
+    const fileNode = apiNodeByRemoteId.get(candidate.id);
+    const folderPath = fileNode ? getFolderPath(fileNode, directoryById) : UNCATEGORIZED_FOLDER;
     groupsByPath.set(folderPath, [
       ...(groupsByPath.get(folderPath) ?? []),
       {
-        id: node.remoteId,
-        name: getDraftName(draft, node.name),
+        id: candidate.id,
+        name: getDraftName(draft, candidate.name),
         folderPath,
-        spec,
+        spec: swagger.spec,
       },
     ]);
   }
@@ -256,8 +469,10 @@ export async function loadApplicationSwaggerGroups(
 
   return {
     groups,
-    totalApiCount: apiNodes.length,
+    totalApiCount: candidates.length,
     swaggerApiCount: groups.reduce((sum, group) => sum + group.apis.length, 0),
+    failedApiCount,
+    warnings,
   };
 }
 

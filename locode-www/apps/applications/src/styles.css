@@ -56,10 +56,41 @@ body {
   background: #fff;
 }
 
+.runtime-swagger-shell {
+  height: 100vh;
+  min-width: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.runtime-swagger-shell-content {
+  height: calc(100vh - 64px);
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.runtime-swagger-shell .admin-header-title {
+  color: #1f2937;
+}
+
 .runtime-swagger-page-centered {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.runtime-swagger-page-empty {
+  display: flex;
+  flex-direction: column;
+}
+
+.runtime-swagger-empty-result {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
 }
 
 .runtime-swagger-spin {
@@ -73,6 +104,16 @@ body {
 
 .runtime-swagger-title.ant-typography {
   margin-bottom: 4px;
+}
+
+.runtime-swagger-warning {
+  width: min(1280px, calc(100% - 48px));
+  margin: 20px auto 0;
+}
+
+.runtime-swagger-warning-list {
+  margin: 0;
+  padding-left: 20px;
 }
 
 .runtime-swagger-doc {
