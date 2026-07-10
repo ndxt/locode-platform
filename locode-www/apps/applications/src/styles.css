@@ -48,6 +48,241 @@ body {
   max-height: none;
 }
 
+.runtime-swagger-page {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+}
+
+.runtime-swagger-page-centered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.runtime-swagger-spin {
+  min-height: 240px;
+}
+
+.runtime-swagger-summary {
+  width: min(1280px, calc(100% - 48px));
+  margin: 32px auto 0;
+}
+
+.runtime-swagger-title.ant-typography {
+  margin-bottom: 4px;
+}
+
+.runtime-swagger-doc {
+  width: min(1280px, calc(100% - 48px));
+  margin: 24px auto 48px;
+}
+
+.runtime-swagger-group {
+  border-top: 1px solid #d9e2ec;
+  padding: 20px 0;
+}
+
+.runtime-swagger-group-summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #1f2937;
+  font-size: 22px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.runtime-swagger-group-summary::-webkit-details-marker,
+.runtime-swagger-operation-summary::-webkit-details-marker {
+  display: none;
+}
+
+.runtime-swagger-group-summary::after {
+  content: '⌄';
+  color: #111827;
+  font-size: 20px;
+}
+
+.runtime-swagger-group[open] > .runtime-swagger-group-summary::after {
+  transform: rotate(180deg);
+}
+
+.runtime-swagger-group-count {
+  margin-left: auto;
+  margin-right: 16px;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.runtime-swagger-group-body {
+  margin-top: 16px;
+}
+
+.runtime-swagger-operation {
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.runtime-swagger-operation-summary {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 88px minmax(240px, 1fr) minmax(120px, 2fr) 24px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  list-style: none;
+}
+
+.runtime-swagger-operation-summary::after {
+  content: '⌄';
+  justify-self: center;
+  color: #111827;
+  font-size: 18px;
+}
+
+.runtime-swagger-operation[open] > .runtime-swagger-operation-summary::after {
+  transform: rotate(180deg);
+}
+
+.runtime-swagger-method {
+  border-radius: 3px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: center;
+}
+
+.runtime-swagger-operation-get {
+  border-color: #61affe;
+  background: rgba(97, 175, 254, 0.1);
+}
+
+.runtime-swagger-operation-get .runtime-swagger-method {
+  background: #61affe;
+}
+
+.runtime-swagger-operation-post {
+  border-color: #49cc90;
+  background: rgba(73, 204, 144, 0.1);
+}
+
+.runtime-swagger-operation-post .runtime-swagger-method {
+  background: #49cc90;
+}
+
+.runtime-swagger-operation-put {
+  border-color: #fca130;
+  background: rgba(252, 161, 48, 0.1);
+}
+
+.runtime-swagger-operation-put .runtime-swagger-method {
+  background: #fca130;
+}
+
+.runtime-swagger-operation-delete {
+  border-color: #f93e3e;
+  background: rgba(249, 62, 62, 0.1);
+}
+
+.runtime-swagger-operation-delete .runtime-swagger-method {
+  background: #f93e3e;
+}
+
+.runtime-swagger-operation-patch {
+  border-color: #50e3c2;
+  background: rgba(80, 227, 194, 0.1);
+}
+
+.runtime-swagger-operation-patch .runtime-swagger-method {
+  background: #50e3c2;
+}
+
+.runtime-swagger-path {
+  color: #1f2937;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.runtime-swagger-operation-title {
+  color: #374151;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtime-swagger-operation-detail {
+  border-top: 1px solid rgba(17, 24, 39, 0.08);
+  background: rgba(255, 255, 255, 0.72);
+  padding: 16px;
+}
+
+.runtime-swagger-operation-detail h4 {
+  margin: 0 0 12px;
+  color: #1f2937;
+  font-size: 14px;
+}
+
+.runtime-swagger-operation-detail section + section {
+  margin-top: 24px;
+}
+
+.runtime-swagger-muted {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.runtime-swagger-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 13px;
+}
+
+.runtime-swagger-table th,
+.runtime-swagger-table td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.runtime-swagger-table th {
+  color: #374151;
+  font-weight: 700;
+}
+
+.runtime-swagger-table code,
+.runtime-swagger-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+.runtime-swagger-code {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 4px;
+  background: #2f2f2f;
+  color: #f9fafb;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .runtime-page-shell {
   flex: 1 1 auto;
   height: 100%;

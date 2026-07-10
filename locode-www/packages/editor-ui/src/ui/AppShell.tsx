@@ -162,6 +162,7 @@ interface AppShellProps {
     | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
     | undefined;
   onExportProject?: (() => void | Promise<void>) | undefined;
+  onOpenSwaggerDocs?: (() => void) | undefined;
   onOpenCodexMcpSetup?: (() => void) | undefined;
   codexMcpStatus?: CodexMcpStatus | undefined;
   codexMcpConnected?: boolean | undefined;
@@ -763,6 +764,7 @@ export function AppShell({
   toolbarExtra,
   onImportProject,
   onExportProject,
+  onOpenSwaggerDocs,
   onOpenCodexMcpSetup,
   codexMcpStatus,
   codexMcpConnected = false,
@@ -3932,6 +3934,7 @@ export function AppShell({
         onOpenDocuments={handleOpenDocuments}
         onImportProject={onImportProject}
         onExportProject={onExportProject}
+        onOpenSwaggerDocs={onOpenSwaggerDocs}
         onOpenCodexMcpSetup={onOpenCodexMcpSetup}
         codexMcpStatus={codexMcpStatus}
         codexMcpConnected={codexMcpConnected}

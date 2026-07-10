@@ -47,6 +47,37 @@ describe('TitleBar', () => {
     expect(screen.getByText('张三「租户管理员」')).toBeInTheDocument();
   });
 
+  it('renders the swagger docs button only when a handler is provided', () => {
+    const onOpenSwaggerDocs = vi.fn();
+    const { rerender } = renderTitleBar({ onOpenSwaggerDocs });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Swagger 文档' }));
+
+    expect(onOpenSwaggerDocs).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TitleBar
+        theme="light"
+        onToggleTheme={vi.fn()}
+        locale="zh-CN"
+        onChangeLocale={vi.fn()}
+        showSidebar
+        onToggleSidebar={vi.fn()}
+        showInspector
+        onToggleInspector={vi.fn()}
+        showConsole={false}
+        onToggleConsole={vi.fn()}
+        showAssistantPanel={false}
+        onToggleAssistantPanel={vi.fn()}
+        isMaximized={false}
+        onToggleMaximize={vi.fn()}
+        title="考勤管理系统"
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Swagger 文档' })).toBeNull();
+  });
+
   it('offers project manager access without requiring cloud applications in the recent list', () => {
     const onOpenProjectManager = vi.fn();
     renderTitleBar({

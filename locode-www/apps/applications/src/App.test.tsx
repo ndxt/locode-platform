@@ -3,7 +3,7 @@ import { act } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { App } from './App';
+import { App, parseRuntimeRouteContext } from './App';
 import {
   APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
   DEFAULT_APPLICATION_LAYOUT_SETTINGS,
@@ -285,6 +285,13 @@ describe('applications App', () => {
         pageCode: 'page-2',
       },
     ]);
+  });
+
+  it('recognizes the application swagger hash route', () => {
+    expect(parseRuntimeRouteContext('', '/', '#/app/app-1/swagger')).toMatchObject({
+      applicationId: 'app-1',
+      swaggerRoute: true,
+    });
   });
 
   it('loads and renders a page by pageId with the authorized runtime fetcher', async () => {

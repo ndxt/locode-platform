@@ -142,6 +142,7 @@ import type { LocodeFlowCommandContext } from '../../locode-shell/src/locode/flo
 import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-resources';
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
+import { buildApplicationSwaggerEntryUrl } from '../../locode-shell/src/locode/application-runtime-url';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 
@@ -1121,6 +1122,18 @@ function PreviewShellAppContent({
     [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId],
   );
 
+  const handleOpenSwaggerDocs = useCallback(() => {
+    if (!runtimeProjectId) {
+      void messageApi.warning('当前项目缺少应用 ID，无法打开 Swagger 文档');
+      return;
+    }
+    const swaggerUrl = buildApplicationSwaggerEntryUrl(runtimeProjectId);
+    const opened = window.open(swaggerUrl, '_blank');
+    if (!opened) {
+      void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+    }
+  }, [messageApi, runtimeProjectId]);
+
   const gatewayLoader = useCallback(
     async (gatewayFileId: string) => {
       return (await vfs.readFile(runtimeProjectId, gatewayFileId)) as Record<string, unknown>;
@@ -1945,6 +1958,7 @@ function PreviewShellAppContent({
         onPinTab={workspaceState.handlePinTab}
         onRevealNodeInExplorer={workspaceState.handleRevealNodeInExplorer}
         onOpenRuntimePage={handleOpenRuntimePage}
+        onOpenSwaggerDocs={appMode === 'shell' ? handleOpenSwaggerDocs : undefined}
         onCanvasDocumentDirtyChange={useCallback(
           (fileId: string, dirty: boolean) => {
             void fileEditor.commands.execute('tab.syncState', { fileId, isDirty: dirty });

@@ -70,3 +70,11 @@ export function buildApplicationRuntimeEntryUrl(
   const base = resolveApplicationsRuntimeBase(options);
   return `${base}#/app/${encodeURIComponent(normalizedApplicationId)}`;
 }
+
+export function buildApplicationSwaggerEntryUrl(
+  applicationId: string,
+  options: BuildApplicationRuntimeEntryUrlOptions = {},
+): string {
+  const runtimeUrl = buildApplicationRuntimeEntryUrl(applicationId, options);
+  return runtimeUrl ? `${runtimeUrl}/swagger` : '';
+}

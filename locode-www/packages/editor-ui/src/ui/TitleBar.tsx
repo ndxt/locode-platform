@@ -23,6 +23,7 @@ import {
   PackageCheck,
   PackageOpen,
   PlugZap,
+  Braces,
   Skull,
   CircleHelp,
   Building2,
@@ -225,6 +226,8 @@ interface TitleBarProps {
     | undefined;
   /** Called when user exports the current project package */
   onExportProject?: (() => void | Promise<void>) | undefined;
+  /** Called when user opens the current application's Swagger docs */
+  onOpenSwaggerDocs?: (() => void) | undefined;
   /** Called when user clicks Codex MCP setup */
   onOpenCodexMcpSetup?: (() => void) | undefined;
   /** Detailed external Codex MCP connection/activity state */
@@ -285,6 +288,7 @@ export function TitleBar({
   onOpenDocuments,
   onImportProject,
   onExportProject,
+  onOpenSwaggerDocs,
   onOpenCodexMcpSetup,
   codexMcpStatus,
   codexMcpConnected = false,
@@ -799,6 +803,15 @@ export function TitleBar({
             className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
           >
             <PackageCheck size={16} />
+          </TooltipButton>
+        ) : null}
+        {onOpenSwaggerDocs ? (
+          <TooltipButton
+            label="Swagger 文档"
+            onClick={onOpenSwaggerDocs}
+            className="p-1.5 rounded transition-colors text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+          >
+            <Braces size={16} />
           </TooltipButton>
         ) : null}
         {onOpenCodexMcpSetup ? (

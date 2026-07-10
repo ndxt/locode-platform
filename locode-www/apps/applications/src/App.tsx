@@ -37,6 +37,7 @@ import {
 import { LoginPage } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import { buildRuntimePagePath, buildRuntimePageSearch } from './runtime/runtime-router';
+import { ApplicationSwaggerPage } from './swagger/ApplicationSwaggerPage';
 
 interface RuntimeRouteContext {
   pageId?: string;
@@ -44,6 +45,7 @@ interface RuntimeRouteContext {
   unit?: string;
   token?: string;
   directPageRoute?: boolean;
+  swaggerRoute?: boolean;
 }
 
 interface PageLoadState {
@@ -126,6 +128,10 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
   for (let index = 0; index < routeSegments.length; index += 1) {
     const segment = routeSegments[index];
     const next = routeSegments[index + 1]?.trim();
+    if (segment === 'swagger') {
+      context.swaggerRoute = true;
+      continue;
+    }
     if (!next) {
       continue;
     }
@@ -147,7 +153,7 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
   return context;
 }
 
-function parseRuntimeRouteContext(
+export function parseRuntimeRouteContext(
   search = window.location.search,
   pathname = window.location.pathname,
   hash = window.location.hash,
@@ -180,6 +186,9 @@ function parseRuntimeRouteContext(
       browserPathContext.directPageRoute ||
       hashContext.directPageRoute),
   );
+  const swaggerRoute = Boolean(
+    pathContext.swaggerRoute || browserPathContext.swaggerRoute || hashContext.swaggerRoute,
+  );
 
   return {
     ...(pageId ? { pageId } : {}),
@@ -187,6 +196,7 @@ function parseRuntimeRouteContext(
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
     ...(directPageRoute ? { directPageRoute } : {}),
+    ...(swaggerRoute ? { swaggerRoute } : {}),
   };
 }
 
@@ -268,6 +278,7 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
     ...(applicationId ? { applicationId } : {}),
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
+    ...(pathContext.swaggerRoute ? { swaggerRoute: true } : {}),
   };
 }
 
@@ -635,6 +646,10 @@ export function App() {
     if (auth.state.status !== 'authenticated') {
       return;
     }
+    if (routeContext.swaggerRoute) {
+      setLoadState({ loading: false });
+      return;
+    }
     if (!routeContext.pageId && !routeContext.applicationId) {
       return;
     }
@@ -731,6 +746,7 @@ export function App() {
     navigate,
     routeContext.applicationId,
     routeContext.pageId,
+    routeContext.swaggerRoute,
     routeContext.unit,
     runtimePageParams,
   ]);
@@ -958,6 +974,24 @@ export function App() {
           />
         </div>
       </>
+    );
+  }
+
+  if (routeContext.swaggerRoute && routeContext.applicationId) {
+    return (
+      <ApplicationRuntimeLayout
+        applicationId={runtimeShellApplicationId}
+        applicationName={runtimeShellApplicationName}
+        logoFileId={runtimeShellLogoFileId}
+        currentPageId={runtimeShellPageId}
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      >
+        <ApplicationSwaggerPage
+          applicationId={routeContext.applicationId}
+          applicationName={runtimeShellApplicationName}
+        />
+      </ApplicationRuntimeLayout>
     );
   }
 
