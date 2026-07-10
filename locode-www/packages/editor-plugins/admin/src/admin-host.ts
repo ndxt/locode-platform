@@ -82,6 +82,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'loginInfos',
   'cancelAutoLogin',
   'deleteLoginInfo',
+  'canCreateTenant',
   'listTenants',
   'listAvailableTenants',
   'quitTenant',

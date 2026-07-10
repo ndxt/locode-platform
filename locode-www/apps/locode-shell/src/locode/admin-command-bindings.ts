@@ -2229,6 +2229,17 @@ export function createLocodeAdminCommandBindings({
         method: 'DELETE',
       });
     },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.canCreateTenant]: () => {
+      if (!locodeDatabaseApiClient) return false;
+      return locodeDatabaseApiClient.request('/sys/person/canCreateTenant');
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.createTenant]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/createTenant', {
+        method: 'POST',
+        body: payload,
+      });
+    },
     [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.listTenants]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;

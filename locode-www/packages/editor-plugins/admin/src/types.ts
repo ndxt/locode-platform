@@ -134,6 +134,7 @@ export type AdminHostAction =
   | 'loginInfos'
   | 'cancelAutoLogin'
   | 'deleteLoginInfo'
+  | 'canCreateTenant'
   | 'listTenants'
   | 'listAvailableTenants'
   | 'quitTenant'

@@ -24,7 +24,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
-  UserRoundX,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -819,7 +818,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
-                      icon={<UserRoundX size={16} />}
+                      icon={<Trash2 size={16} />}
                       onClick={openBlankOut}
                       disabled={!hasTenant || tenantLoading || adminLoading}
                     />
