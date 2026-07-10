@@ -56,8 +56,8 @@ public class ImWebSocketController {
             return;
         }
         String sender = principal.getName();
-        logger.error("IM WebSocket 收到私聊消息: sender={}, receiver={}, msgType={}, contentType={}, contentLength={}",
-            sender, receiver, msgType(message), contentType(message), contentLength(message));
+        /*logger.debug("IM WebSocket 收到私聊消息: sender={}, receiver={}, msgType={}, contentType={}, contentLength={}",
+            sender, receiver, msgType(message), contentType(message), contentLength(message));*/
         if (StringUtils.isBlank(sender) || StringUtils.isBlank(receiver)) {
             logger.error("IM WebSocket 私聊消息发送者或接收者为空: sender={}, receiver={}", sender, receiver);
             sendError(sender, "发送者或接收者为空");
@@ -84,8 +84,8 @@ public class ImWebSocketController {
             return;
         }
         String sender = principal.getName();
-        logger.error("IM WebSocket 收到群聊消息: sender={}, groupId={}, msgType={}, contentType={}, contentLength={}",
-            sender, groupId, msgType(message), contentType(message), contentLength(message));
+        /*logger.debug("IM WebSocket 收到群聊消息: sender={}, groupId={}, msgType={}, contentType={}, contentLength={}",
+            sender, groupId, msgType(message), contentType(message), contentLength(message));*/
         if (StringUtils.isBlank(sender) || StringUtils.isBlank(groupId)) {
             logger.error("IM WebSocket 群聊消息发送者或群组ID为空: sender={}, groupId={}", sender, groupId);
             sendError(sender, "发送者或群组ID为空");
@@ -114,8 +114,8 @@ public class ImWebSocketController {
             return;
         }
         String reader = principal.getName();
-        logger.error("IM WebSocket 收到已读消息: reader={}, sender={}, groupId={}",
-            reader, readString(readInfo, "sender"), readString(readInfo, "groupId"));
+        /*logger.debug("IM WebSocket 收到已读消息: reader={}, sender={}, groupId={}",
+            reader, readString(readInfo, "sender"), readString(readInfo, "groupId"));*/
         ImMessage readNotification = new ImMessage();
         readNotification.setSender(readInfo.getString("sender"));
         readNotification.setReceiver(reader);
@@ -140,7 +140,7 @@ public class ImWebSocketController {
         onlineMessage.setSender(userCode);
         onlineMessage.setContent("用户上线");
         onlineMessage.setSendTime(new java.util.Date());
-        logger.error("IM WebSocket 用户上线: {}", userCode);
+        //logger.debug("IM WebSocket 用户上线: {}", userCode);
         return onlineMessage;
     }
 
@@ -161,7 +161,7 @@ public class ImWebSocketController {
         offlineMessage.setSender(userCode);
         offlineMessage.setContent("用户下线");
         offlineMessage.setSendTime(new java.util.Date());
-        logger.error("IM WebSocket 用户下线: {}", userCode);
+        //logger.debug("IM WebSocket 用户下线: {}", userCode);
         return offlineMessage;
     }
 
