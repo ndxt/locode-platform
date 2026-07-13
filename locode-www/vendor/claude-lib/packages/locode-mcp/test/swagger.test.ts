@@ -8,6 +8,7 @@ import {
   executeLocodeArtifactTool,
 } from '../src/index.js';
 import { buildGatewaySwaggerDocument, mergeGatewaySwaggerExtProps } from '../src/gatewayDraft.js';
+import { inferGatewaySwaggerSchemas } from '../src/gatewaySwaggerInference.js';
 
 test('Gateway swagger helper builds OpenAPI 3.0 from params and response schemas', () => {
   const payload = buildGatewaySwaggerDocument(
@@ -39,7 +40,12 @@ test('Gateway swagger helper builds OpenAPI 3.0 from params and response schemas
   assert.equal(payload.openapi, '3.0.3');
   assert.equal(payload.source, 'locode-gateway');
   assert.equal(payload.spec.openapi, '3.0.3');
-  assert.deepEqual(payload.spec.paths['/enterprise-entity/save']?.post?.requestBody, {
+  assert.equal(payload.spec.paths['/dde/run/api-save']?.post?.operationId, 'api-save');
+  assert.equal(
+    payload.spec.paths['/dde/run/api-save']?.post?.['x-locode-route-url'],
+    '/enterprise-entity/save',
+  );
+  assert.deepEqual(payload.spec.paths['/dde/run/api-save']?.post?.requestBody, {
     required: true,
     content: {
       'application/json': {
@@ -55,9 +61,8 @@ test('Gateway swagger helper builds OpenAPI 3.0 from params and response schemas
     },
   });
   assert.deepEqual(
-    payload.spec.paths['/enterprise-entity/save']?.post?.responses?.['200']?.content?.[
-      'application/json'
-    ]?.schema,
+    payload.spec.paths['/dde/run/api-save']?.post?.responses?.['200']?.content?.['application/json']
+      ?.schema,
     {
       type: 'object',
       properties: {
@@ -84,12 +89,225 @@ test('Gateway swagger helper falls back when response schema is missing', () => 
   );
 
   assert.deepEqual(payload.warnings, [
-    '未配置 response 结构，Swagger 响应使用通用 object schema。',
+    '响应字段结构未能推导，Swagger 使用通用 object 占位；接口运行不受影响，但文档无法展示返回字段。',
   ]);
   assert.deepEqual(
-    payload.spec.paths['/list']?.get?.responses?.['200']?.content?.['application/json']?.schema,
+    payload.spec.paths['/dde/run/api-list']?.get?.responses?.['200']?.content?.['application/json']
+      ?.schema,
     { type: 'object', additionalProperties: true },
   );
+});
+
+test('Gateway swagger inference builds metadata-backed list request and response fields', async () => {
+  const document = {
+    id: 'api-list',
+    name: '空白证入库查询',
+    type: 'api-gateway' as const,
+    meta: { routeUrl: '/blank-cert-stock/query', taskType: 'G' },
+    nodes: [
+      { id: 'start', kind: 'start', config: {} },
+      {
+        id: 'stock_query',
+        kind: 'query',
+        config: {
+          tableId: 'table-stock',
+          queryType: 'list',
+          queryParams: {
+            '(like)certNo_lk': { __type__: 'template', value: '${__request_params.certNo}' },
+          },
+          isReturnPageInfo: true,
+        },
+      },
+      {
+        id: 'end',
+        kind: 'end',
+        config: { resultType: 'data', returnData: { __type__: 'variable', value: 'stock_query' } },
+      },
+    ],
+    edges: [
+      { id: 'e1', source: 'start', target: 'stock_query' },
+      { id: 'e2', source: 'stock_query', target: 'end' },
+    ],
+  };
+  const inference = await inferGatewaySwaggerSchemas(document, {
+    resolveMetadataTable: async () => metadataTableContext(),
+  });
+  const payload = buildGatewaySwaggerDocument(document, {
+    fileId: 'api-list',
+    name: document.name,
+    method: 'GET',
+    path: '/blank-cert-stock/query',
+    inference,
+  });
+
+  assert.deepEqual(inference.requestSchema.properties?.certNo, {
+    type: 'string',
+    description: '证号',
+  });
+  assert.equal(inference.requestSchema.properties?.pageNo?.type, 'integer');
+  assert.equal(
+    inference.responseSchema.properties?.objList?.items?.properties?.stockId?.description,
+    '入库记录ID',
+  );
+  assert.equal(
+    payload.spec.paths['/dde/run/api-list']?.get?.parameters?.some(
+      (parameter: { name?: string }) => parameter.name === 'certNo',
+    ),
+    true,
+  );
+});
+
+test('Gateway swagger inference uses metadata fields for save and delete APIs', async () => {
+  const saveDocument = {
+    id: 'api-save',
+    name: '空白证入库保存',
+    type: 'api-gateway' as const,
+    meta: { taskType: 'P', requestBodyType: 'obj' },
+    nodes: [
+      {
+        id: 'save',
+        kind: 'update',
+        config: {
+          tableId: 'table-stock',
+          updateType: 'new',
+          data: { __type__: 'variable', value: '__request_body' },
+        },
+      },
+      {
+        id: 'end',
+        kind: 'end',
+        config: { returnData: { __type__: 'variable', value: 'save' } },
+      },
+    ],
+    edges: [{ id: 'e1', source: 'save', target: 'end' }],
+  };
+  const saveInference = await inferGatewaySwaggerSchemas(saveDocument, {
+    resolveMetadataTable: async () => metadataTableContext(),
+  });
+  assert.equal(saveInference.requestSchema.properties?.certNo?.description, '证号');
+  assert.equal(saveInference.requestSchema.required?.includes('certNo'), true);
+  assert.equal(saveInference.responseSchema.properties?.stockId?.type, 'string');
+
+  const deleteDocument = {
+    ...saveDocument,
+    id: 'api-delete',
+    name: '空白证入库删除',
+    nodes: [
+      {
+        id: 'remove',
+        kind: 'update',
+        config: {
+          tableId: 'table-stock',
+          updateType: 'delete',
+          data: { __type__: 'variable', value: '__request_body' },
+        },
+      },
+      {
+        id: 'end',
+        kind: 'end',
+        config: { returnData: { __type__: 'variable', value: 'remove' } },
+      },
+    ],
+  };
+  const deleteInference = await inferGatewaySwaggerSchemas(deleteDocument, {
+    resolveMetadataTable: async () => metadataTableContext(),
+  });
+  assert.deepEqual(Object.keys(deleteInference.requestSchema.properties ?? {}), ['stockId']);
+  assert.equal(deleteInference.responseSchema.properties?.deletedCount?.type, 'integer');
+});
+
+test('Gateway swagger inference parses SQL aliases and propagates assignment fields', async () => {
+  const document = {
+    id: 'api-sql',
+    name: '空白证统计',
+    type: 'api-gateway' as const,
+    meta: { taskType: 'G' },
+    nodes: [
+      {
+        id: 'sql',
+        kind: 'sql-query',
+        config: {
+          databaseId: 'db-1',
+          querySql:
+            'SELECT STOCK_ID, CERT_NO, COUNT(*) AS USE_COUNT FROM BLANK_CERT_STOCK WHERE CERT_NO = :certNo',
+          queryParams: {
+            certNo: { __type__: 'template', value: '${__request_params.certNo}' },
+          },
+          firstRowAsObject: true,
+        },
+      },
+      {
+        id: 'shape',
+        kind: 'assignment',
+        config: {
+          targetData: { __type__: 'leftValue', value: 'sql' },
+          assignType: 'property',
+          property: 'checked',
+          data: true,
+        },
+      },
+      {
+        id: 'end',
+        kind: 'end',
+        config: { returnData: { __type__: 'variable', value: 'shape' } },
+      },
+    ],
+    edges: [
+      { id: 'e1', source: 'sql', target: 'shape' },
+      { id: 'e2', source: 'shape', target: 'end' },
+    ],
+  };
+  const inference = await inferGatewaySwaggerSchemas(document, {
+    resolveMetadataTable: async () => metadataTableContext(),
+  });
+
+  assert.equal(inference.responseSchema.properties?.stockId?.description, '入库记录ID');
+  assert.equal(inference.responseSchema.properties?.useCount?.type, 'integer');
+  assert.equal(inference.responseSchema.properties?.checked?.type, 'boolean');
+});
+
+test('Gateway swagger inference supports file responses and multiple exits', async () => {
+  const fileDocument = {
+    id: 'api-export',
+    name: '导出',
+    type: 'api-gateway' as const,
+    nodes: [
+      { id: 'export_file', kind: 'excel-out', config: {} },
+      {
+        id: 'end_file',
+        kind: 'end',
+        config: {
+          resultType: 'file',
+          returnData: { __type__: 'variable', value: 'export_file' },
+        },
+      },
+    ],
+    edges: [{ id: 'e1', source: 'export_file', target: 'end_file' }],
+  };
+  const fileInference = await inferGatewaySwaggerSchemas(fileDocument);
+  assert.equal(fileInference.responseSchema.format, 'binary');
+  assert.equal(fileInference.responseContentType, 'application/octet-stream');
+
+  const multiExitDocument = {
+    ...fileDocument,
+    id: 'api-multi',
+    nodes: [
+      { id: 'data', kind: 'define-data', config: { jsonValue: { success: true } } },
+      {
+        id: 'end_ok',
+        kind: 'end',
+        config: { returnData: { __type__: 'variable', value: 'data' } },
+      },
+      {
+        id: 'end_file',
+        kind: 'end',
+        config: { resultType: 'file' },
+      },
+    ],
+    edges: [],
+  };
+  const multiExitInference = await inferGatewaySwaggerSchemas(multiExitDocument);
+  assert.equal(multiExitInference.responseSchema.oneOf?.length, 2);
 });
 
 test('Gateway swagger extProps merge preserves existing params and custom fields', () => {
@@ -221,6 +439,37 @@ function emptyFileTree(): Record<string, unknown> {
     updatedAt: '2026-07-10T00:00:00.000Z',
     nodes: [],
     tombstones: [],
+  };
+}
+
+function metadataTableContext() {
+  return {
+    tableId: 'table-stock',
+    tableName: 'BLANK_CERT_STOCK',
+    tableLabelName: '空白证入库',
+    columns: [
+      {
+        propertyName: 'stockId',
+        columnName: 'STOCK_ID',
+        fieldType: 'varchar',
+        fieldLabelName: '入库记录ID',
+        primaryKey: true,
+        notNull: true,
+      },
+      {
+        propertyName: 'certNo',
+        columnName: 'CERT_NO',
+        fieldType: 'varchar',
+        fieldLabelName: '证号',
+        notNull: true,
+      },
+      {
+        propertyName: 'stockCount',
+        columnName: 'STOCK_COUNT',
+        fieldType: 'integer',
+        fieldLabelName: '入库数量',
+      },
+    ],
   };
 }
 

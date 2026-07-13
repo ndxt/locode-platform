@@ -359,6 +359,39 @@ describe('applications App', () => {
     });
   });
 
+  it('persists swagger hash auth and removes token and unit from the address bar', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/#/swagger/app-from-page?token=swagger-token&unit=swagger-unit',
+    );
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'swagger-unit',
+      raw: {},
+    });
+    mocks.locodeRequest.mockImplementation(async (path: string) => {
+      if (path === '/app/module/tableDesign/app-from-page_files') {
+        return { locodeIde: { fileTree: createEmptyFileTree('app-from-page') } };
+      }
+      if (path === '/dde/info/draft/module/app-from-page_files') {
+        return { list: [], totalRows: 0 };
+      }
+      throw new Error(`unexpected request: ${path}`);
+    });
+
+    renderHashApp();
+
+    expect(await screen.findByText('暂无 Swagger 文档')).toBeInTheDocument();
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'swagger-token',
+      topUnit: 'swagger-unit',
+      applicationId: 'app-from-page',
+    });
+    expect(window.location.hash).toBe('#/swagger/app-from-page');
+  });
+
   it('loads and renders a page by pageId with the authorized runtime fetcher', async () => {
     window.history.replaceState(null, '', '/applications/?pageId=page-1');
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({

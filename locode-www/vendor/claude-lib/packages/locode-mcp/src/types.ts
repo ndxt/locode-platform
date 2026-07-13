@@ -789,6 +789,19 @@ export interface LocodeApiSwaggerContextResult {
   swagger: Record<string, unknown>;
   existingSwagger?: unknown;
   warnings: string[];
+  nodeSchemas: Record<string, Record<string, unknown>>;
+  schemaSources: Array<{
+    nodeId: string;
+    kind: string;
+    source: string;
+    tableId?: string;
+    tableName?: string;
+  }>;
+  unresolvedNodes: Array<{
+    nodeId: string;
+    kind: string;
+    reason: string;
+  }>;
 }
 
 export interface LocodeApiSwaggerSaveInput {

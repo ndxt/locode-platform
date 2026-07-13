@@ -5,9 +5,10 @@ import {
   loadApplicationSwaggerGroups,
 } from './application-swagger';
 
-function createSwaggerExtProps(title: string, path: string) {
+function createSwaggerExtProps(title: string, path: string, warnings: string[] = []) {
   return {
     swagger: {
+      ...(warnings.length > 0 ? { warnings } : {}),
       spec: {
         openapi: '3.0.3',
         info: { title, version: '1.0.0' },
@@ -67,7 +68,9 @@ describe('application swagger loader', () => {
             {
               optApiId: 'api-1',
               optName: '空白证入库查询',
-              extProps: createSwaggerExtProps('空白证入库查询', '/blank-cert/in/query'),
+              extProps: createSwaggerExtProps('空白证入库查询', '/blank-cert/in/query', [
+                '动态脚本结果未解析',
+              ]),
             },
             { optApiId: 'api-2', optName: '未生成 Swagger', extProps: {} },
           ],
@@ -85,6 +88,7 @@ describe('application swagger loader', () => {
     expect(result.groups).toHaveLength(1);
     expect(result.groups[0]?.folderPath).toBe('空白证管理');
     expect(result.groups[0]?.apis.map((api) => api.name)).toEqual(['空白证入库查询']);
+    expect(result.groups[0]?.apis[0]?.warnings).toEqual(['动态脚本结果未解析']);
     expect(result.totalApiCount).toBe(2);
     expect(result.swaggerApiCount).toBe(1);
     expect(result.failedApiCount).toBe(0);
@@ -303,6 +307,7 @@ describe('application swagger loader', () => {
             id: 'api-1',
             name: '空白证入库查询',
             folderPath: '空白证管理',
+            warnings: [],
             spec: {
               openapi: '3.0.3',
               info: { title: '空白证入库查询', version: '1.0.0' },

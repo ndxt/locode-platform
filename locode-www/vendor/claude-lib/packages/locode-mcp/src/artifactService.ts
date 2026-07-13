@@ -26,6 +26,7 @@ import {
   mergeGatewaySwaggerExtProps,
   type LocodeGatewayDocument,
 } from './gatewayDraft.js';
+import { inferGatewaySwaggerSchemas } from './gatewaySwaggerInference.js';
 import { LocodeDatabaseService } from './databaseService.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
@@ -641,11 +642,25 @@ export class LocodeArtifactService {
       name: ref.name,
     });
     const api = describeGatewayApi(ref, document);
+    const inference = await inferGatewaySwaggerSchemas(document, {
+      resolveMetadataTable: async (selector) => {
+        const context = await this.databaseService.findMetadataTableContext(selector);
+        return context
+          ? {
+              tableId: context.tableId,
+              tableName: context.tableName,
+              ...(context.tableLabelName ? { tableLabelName: context.tableLabelName } : {}),
+              columns: context.columns,
+            }
+          : undefined;
+      },
+    });
     const swagger = buildGatewaySwaggerDocument(document, {
       fileId: ref.fileId,
       name: ref.name,
       method: api.method,
       path: api.path,
+      inference,
     });
     const extProps = isRecord(draft) ? parseOptionalJsonObject(draft.extProps) : undefined;
     return {
@@ -660,6 +675,9 @@ export class LocodeArtifactService {
         ? { existingSwagger: extProps.swagger }
         : {}),
       warnings: swagger.warnings ?? [],
+      nodeSchemas: inference.nodeSchemas,
+      schemaSources: inference.schemaSources,
+      unresolvedNodes: inference.unresolvedNodes,
     };
   }
 
@@ -678,11 +696,25 @@ export class LocodeArtifactService {
       name: ref.name,
     });
     const api = describeGatewayApi(ref, document);
+    const inference = await inferGatewaySwaggerSchemas(document, {
+      resolveMetadataTable: async (selector) => {
+        const context = await this.databaseService.findMetadataTableContext(selector);
+        return context
+          ? {
+              tableId: context.tableId,
+              tableName: context.tableName,
+              ...(context.tableLabelName ? { tableLabelName: context.tableLabelName } : {}),
+              columns: context.columns,
+            }
+          : undefined;
+      },
+    });
     const swagger = buildGatewaySwaggerDocument(document, {
       fileId: ref.fileId,
       name: ref.name,
       method: api.method,
       path: api.path,
+      inference,
     });
     const rawDraft = isRecord(draft) ? draft : {};
     const extProps = parseOptionalJsonObject(rawDraft.extProps) ?? {};

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Result, Spin, Typography } from 'antd';
+import { Alert, Result, Segmented, Spin, Typography } from 'antd';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import {
   loadApplicationSwaggerGroups,
@@ -37,13 +37,26 @@ function getOperationSummary(api: ApplicationSwaggerApi, operation: Record<strin
     : api.name;
 }
 
-function getRequestBodySchema(operation: Record<string, unknown>): unknown {
+function getOperationId(api: ApplicationSwaggerApi, operation: Record<string, unknown>) {
+  return typeof operation.operationId === 'string' && operation.operationId.trim()
+    ? operation.operationId.trim()
+    : api.id;
+}
+
+function getOperationString(operation: Record<string, unknown>, key: string): string | undefined {
+  const value = operation[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function getRequestBodySchema(
+  operation: Record<string, unknown>,
+): Record<string, unknown> | undefined {
   const requestBody = isRecord(operation.requestBody) ? operation.requestBody : undefined;
   const content = isRecord(requestBody?.content) ? requestBody.content : undefined;
-  const jsonContent = isRecord(content?.['application/json'])
+  const preferred = isRecord(content?.['application/json'])
     ? content['application/json']
-    : undefined;
-  return isRecord(jsonContent?.schema) ? jsonContent.schema : undefined;
+    : Object.values(content ?? {}).find(isRecord);
+  return isRecord(preferred?.schema) ? preferred.schema : undefined;
 }
 
 function getParameters(operation: Record<string, unknown>): Record<string, unknown>[] {
@@ -62,6 +75,64 @@ function getResponses(
 
 function formatJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
+}
+
+function getSchemaExample(schema: Record<string, unknown>, depth = 0): unknown {
+  if (depth > 8) return {};
+  if (schema.example !== undefined) return schema.example;
+  if (schema.default !== undefined) return schema.default;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+  if (Array.isArray(schema.oneOf) && isRecord(schema.oneOf[0])) {
+    return getSchemaExample(schema.oneOf[0], depth + 1);
+  }
+  if (schema.type === 'array') {
+    return [isRecord(schema.items) ? getSchemaExample(schema.items, depth + 1) : {}];
+  }
+  if (schema.type === 'object' || isRecord(schema.properties)) {
+    const properties = isRecord(schema.properties) ? schema.properties : {};
+    return Object.fromEntries(
+      Object.entries(properties).map(([name, child]) => [
+        name,
+        isRecord(child) ? getSchemaExample(child, depth + 1) : null,
+      ]),
+    );
+  }
+  if (schema.format === 'binary') return '<binary>';
+  if (schema.format === 'date') return '2026-01-01';
+  if (schema.format === 'date-time') return '2026-01-01T00:00:00Z';
+  if (schema.type === 'integer' || schema.type === 'number') return 0;
+  if (schema.type === 'boolean') return true;
+  if (schema.type === 'string') return 'string';
+  return {};
+}
+
+function getOperationWarnings(
+  api: ApplicationSwaggerApi,
+  operation: Record<string, unknown>,
+): string[] {
+  const operationWarnings = Array.isArray(operation['x-locode-warnings'])
+    ? operation['x-locode-warnings'].filter(
+        (warning): warning is string => typeof warning === 'string' && Boolean(warning.trim()),
+      )
+    : [];
+  return [...new Set([...api.warnings, ...operationWarnings].map(formatInferenceWarning))];
+}
+
+function formatInferenceWarning(warning: string): string {
+  if (warning === '未配置 response 结构，Swagger 响应使用通用 object schema。') {
+    return '响应字段结构未能推导，当前文档使用通用 object 占位；接口运行不受影响，但无法展示返回字段。';
+  }
+  return warning;
+}
+
+function getResponseContent(
+  response: Record<string, unknown>,
+): Array<{ contentType: string; schema: Record<string, unknown> }> {
+  const content = isRecord(response.content) ? response.content : {};
+  return Object.entries(content).flatMap(([contentType, mediaType]) => {
+    if (!isRecord(mediaType) || !isRecord(mediaType.schema)) return [];
+    return [{ contentType, schema: mediaType.schema }];
+  });
 }
 
 export interface ApplicationSwaggerPageProps {
@@ -191,12 +262,14 @@ function SwaggerDocument({ groups }: { groups: ApplicationSwaggerGroup[] }) {
                 >
                   <summary className="runtime-swagger-operation-summary">
                     <span className="runtime-swagger-method">{method}</span>
-                    <code className="runtime-swagger-path">{path}</code>
                     <span className="runtime-swagger-operation-title">
                       {getOperationSummary(api, operation)}
                     </span>
+                    <code className="runtime-swagger-operation-id">
+                      {getOperationId(api, operation)}
+                    </code>
                   </summary>
-                  <SwaggerOperationDetail operation={operation} />
+                  <SwaggerOperationDetail api={api} path={path} operation={operation} />
                 </details>
               )),
             )}
@@ -207,13 +280,54 @@ function SwaggerDocument({ groups }: { groups: ApplicationSwaggerGroup[] }) {
   );
 }
 
-function SwaggerOperationDetail({ operation }: { operation: Record<string, unknown> }) {
+function SwaggerOperationDetail({
+  api,
+  path,
+  operation,
+}: {
+  api: ApplicationSwaggerApi;
+  path: string;
+  operation: Record<string, unknown>;
+}) {
   const parameters = getParameters(operation);
   const requestBodySchema = getRequestBodySchema(operation);
   const responses = getResponses(operation);
+  const warnings = getOperationWarnings(api, operation);
+  const businessRoute = getOperationString(operation, 'x-locode-route-url');
 
   return (
     <div className="runtime-swagger-operation-detail">
+      <dl className="runtime-swagger-operation-meta">
+        <div>
+          <dt>接口 ID</dt>
+          <dd>{getOperationId(api, operation)}</dd>
+        </div>
+        <div>
+          <dt>调用地址</dt>
+          <dd>{path}</dd>
+        </div>
+        {businessRoute ? (
+          <div>
+            <dt>业务路由</dt>
+            <dd>{businessRoute}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {warnings.length > 0 ? (
+        <Alert
+          className="runtime-swagger-operation-warning"
+          description={
+            <ul className="runtime-swagger-warning-list">
+              {warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          }
+          message="结构推导提示"
+          showIcon
+          type="warning"
+        />
+      ) : null}
       <section>
         <h4>Parameters</h4>
         {parameters.length > 0 ? (
@@ -247,7 +361,7 @@ function SwaggerOperationDetail({ operation }: { operation: Record<string, unkno
       <section>
         <h4>Request body</h4>
         {requestBodySchema ? (
-          <pre className="runtime-swagger-code">{formatJson(requestBodySchema)}</pre>
+          <SchemaPreview schema={requestBodySchema} />
         ) : (
           <p className="runtime-swagger-muted">No request body</p>
         )}
@@ -260,6 +374,7 @@ function SwaggerOperationDetail({ operation }: { operation: Record<string, unkno
             <tr>
               <th>Code</th>
               <th>Description</th>
+              <th>Content</th>
             </tr>
           </thead>
           <tbody>
@@ -267,11 +382,42 @@ function SwaggerOperationDetail({ operation }: { operation: Record<string, unkno
               <tr key={code}>
                 <td>{code}</td>
                 <td>{String(response.description ?? 'OK')}</td>
+                <td>
+                  {getResponseContent(response).map(({ contentType, schema }) => (
+                    <div key={contentType} className="runtime-swagger-response-content">
+                      <Typography.Text type="secondary">{contentType}</Typography.Text>
+                      <SchemaPreview schema={schema} />
+                    </div>
+                  ))}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </section>
+    </div>
+  );
+}
+
+function SchemaPreview({ schema }: { schema: Record<string, unknown> }) {
+  const [mode, setMode] = useState<'example' | 'schema'>('example');
+  return (
+    <div className="runtime-swagger-schema-preview">
+      <div className="runtime-swagger-schema-toolbar">
+        <Segmented
+          aria-label="结构显示模式"
+          options={[
+            { label: 'Example Value', value: 'example' },
+            { label: 'Schema', value: 'schema' },
+          ]}
+          size="small"
+          value={mode}
+          onChange={(value) => setMode(value as 'example' | 'schema')}
+        />
+      </div>
+      <pre className="runtime-swagger-code">
+        {formatJson(mode === 'example' ? getSchemaExample(schema) : schema)}
+      </pre>
     </div>
   );
 }

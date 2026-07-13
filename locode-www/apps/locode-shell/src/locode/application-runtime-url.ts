@@ -16,6 +16,11 @@ export interface BuildApplicationRuntimeEntryUrlOptions {
   currentOrigin?: string | undefined;
 }
 
+export interface BuildApplicationSwaggerEntryUrlOptions extends BuildApplicationRuntimeEntryUrlOptions {
+  token?: string | undefined;
+  unit?: string | undefined;
+}
+
 function normalizePublicBase(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() || fallback;
   const normalized =
@@ -73,10 +78,16 @@ export function buildApplicationRuntimeEntryUrl(
 
 export function buildApplicationSwaggerEntryUrl(
   applicationId: string,
-  options: BuildApplicationRuntimeEntryUrlOptions = {},
+  options: BuildApplicationSwaggerEntryUrlOptions = {},
 ): string {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
   const base = resolveApplicationsRuntimeBase(options);
-  return `${base}#/swagger/${encodeURIComponent(normalizedApplicationId)}`;
+  const params = new URLSearchParams();
+  const token = options.token?.trim();
+  const unit = options.unit?.trim();
+  if (token) params.set('token', token);
+  if (unit) params.set('unit', unit);
+  const search = params.size > 0 ? `?${params.toString()}` : '';
+  return `${base}#/swagger/${encodeURIComponent(normalizedApplicationId)}${search}`;
 }

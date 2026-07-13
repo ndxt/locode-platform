@@ -88,6 +88,26 @@ describe('buildApplicationSwaggerEntryUrl', () => {
     ).toBe('/locode/v2/applications/#/swagger/app%2Fwith%20space');
   });
 
+  it('keeps token and unit inside the hash query', () => {
+    expect(
+      buildApplicationSwaggerEntryUrl('app-1', {
+        isLocalDev: false,
+        token: 'token +/=',
+        unit: 'unit/1',
+      }),
+    ).toBe('/locode2/applications/#/swagger/app-1?token=token+%2B%2F%3D&unit=unit%2F1');
+  });
+
+  it('omits blank auth values', () => {
+    expect(
+      buildApplicationSwaggerEntryUrl('app-1', {
+        isLocalDev: false,
+        token: ' ',
+        unit: '',
+      }),
+    ).toBe('/locode2/applications/#/swagger/app-1');
+  });
+
   it('returns an empty string for an empty application id', () => {
     expect(buildApplicationSwaggerEntryUrl('  ', { isLocalDev: false })).toBe('');
   });

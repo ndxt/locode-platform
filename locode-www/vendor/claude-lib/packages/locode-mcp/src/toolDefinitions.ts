@@ -372,7 +372,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
     description:
-      'Read one Locode Gateway API draft and derive OpenAPI 3.0 Swagger context from its route, method, params, and response schema. This tool is read-only and returns warnings when response schema falls back to object.',
+      'Read one Locode Gateway API draft and derive OpenAPI 3.0 Swagger context from its route, Gateway nodes, request references, SQL projection, and database metadata. This read-only tool returns nodeSchemas, schemaSources, unresolvedNodes, and warnings for structures that cannot be inferred reliably.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -385,7 +385,7 @@ export const LOCODE_ARTIFACT_TOOLS = [
   {
     name: LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
     description:
-      'Generate and save OpenAPI 3.0 Swagger metadata for one Locode Gateway API draft into OptApiDraft.extProps.swagger, preserving existing extProps fields such as params.',
+      'After reviewing read_api_context, generate and save node- and metadata-aware OpenAPI 3.0 Swagger into OptApiDraft.extProps.swagger, preserving existing extProps fields such as params and never writing extProps.openapi.',
     inputSchema: {
       type: 'object',
       properties: {
