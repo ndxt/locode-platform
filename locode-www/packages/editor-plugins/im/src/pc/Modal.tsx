@@ -157,6 +157,17 @@ function getMemberAvatarToneClass(member: Member, index: number): string {
   return `members__avatar--${tone}`;
 }
 
+function getGroupAvatarToneClass(group: Group): string {
+  const groupKindCode = getGroupKindCode(group);
+  if (groupKindCode === 'W') {
+    return 'members__avatar--teal';
+  }
+  if (groupKindCode === 'U') {
+    return 'members__avatar--amber';
+  }
+  return 'members__avatar--violet';
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -257,6 +268,11 @@ function getMemberDescription(member: Member): string {
 
 function getGroupTitle(group: Group, projectName?: string): string {
   return group.groupName?.trim() || projectName?.trim() || group.groupId || '群聊';
+}
+
+function getDisplayInitial(value: string, fallback: string): string {
+  const normalized = value.trim();
+  return Array.from(normalized)[0] || fallback;
 }
 
 function getGroupKindCode(group: Group | undefined): GroupKindCode {
@@ -1068,7 +1084,7 @@ export function MembersModal({
                 onClick={() => openPrivateChat(member)}
               >
                 <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
-                  {name.slice(0, 1)}
+                  {getDisplayInitial(name, '成')}
                 </Avatar>
                 <div className="members__member-info">
                   <span className="members__name">{name}</span>
@@ -1144,6 +1160,7 @@ export function MembersModal({
           filteredGroups.map((group) => {
             const title = getGroupTitle(group, projectName);
             const groupKindCode = getGroupKindCode(group);
+            const avatarToneClass = getGroupAvatarToneClass(group);
             const isActiveGroupChat =
               activeChatTarget?.type === 'group' && activeChatTarget.id === group.groupId;
             const isGroupCreator = Boolean(
@@ -1159,6 +1176,12 @@ export function MembersModal({
                 className={`members__group-item ${isActiveGroupChat ? 'members__group-item--active' : ''}`}
                 onClick={() => openGroupChat(group)}
               >
+                <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
+                  {getDisplayInitial(
+                    title,
+                    groupKindCode === 'W' ? '工' : groupKindCode === 'U' ? '组' : '群',
+                  )}
+                </Avatar>
                 <span className="members__group-name">{title}</span>
                 {canDeleteGroup ? (
                   <Tooltip title="删除群聊">

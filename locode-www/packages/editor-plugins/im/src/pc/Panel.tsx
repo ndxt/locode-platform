@@ -558,6 +558,7 @@ export function Panel({
           : sendPrivateMessage(resolvedTarget.id, text, contentType);
       if (!sent) {
         setError('即时通讯未连接，消息暂未发送');
+        return;
       }
     },
     [resolvedTarget, sendGroupMessage, sendPrivateMessage],
@@ -664,6 +665,17 @@ export function Panel({
     void handleAttachmentFiles(droppedFiles);
   }, [connected, handleAttachmentFiles]);
 
+  const handlePastedImageSend = React.useCallback(
+    async (file: File) => {
+      if (!connected) {
+        setError('即时通讯未连接，图片暂未发送');
+        return;
+      }
+      await handleAttachmentFiles([file]);
+    },
+    [connected, handleAttachmentFiles],
+  );
+
   const uploadStatusText = React.useMemo(() => {
     if (!uploading || uploadingFileNames.length === 0) {
       return '';
@@ -673,7 +685,6 @@ export function Panel({
     }
     return `发送中：${uploadingFileNames[0]} 等 ${uploadingFileNames.length} 个文件`;
   }, [uploading, uploadingFileNames]);
-
   const showGroupMembersPane = resolvedTarget?.type === 'group';
   const isGroupOwner = Boolean(
     currentUserCode &&
@@ -838,6 +849,7 @@ export function Panel({
               renderMessageContent={renderMessageContent}
               placeholder={connected ? '输入消息' : '连接中...'}
               onSend={handleSend}
+              onImageSend={handlePastedImageSend}
               loadMoreText={loading ? '正在加载...' : '下拉刷新'}
               onRefresh={loadMessages}
             />

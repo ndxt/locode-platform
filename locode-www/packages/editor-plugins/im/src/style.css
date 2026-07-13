@@ -687,3 +687,7 @@
 .members-modal-form {
   width: 85%;
 }
+
+.SendConfirm.Modal {
+  z-index: 1100;
+}
