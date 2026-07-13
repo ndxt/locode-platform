@@ -157,8 +157,10 @@ export async function inferGatewaySwaggerSchemas(
     responseSchema = genericObjectSchema();
   }
 
-  for (const unresolved of unresolvedNodes) {
-    warnings.push(`节点 ${unresolved.nodeId}（${unresolved.kind}）：${unresolved.reason}`);
+  if (!hasExplicitResponseSchema && !responseContentType) {
+    for (const unresolved of unresolvedNodes) {
+      warnings.push(`节点 ${unresolved.nodeId}（${unresolved.kind}）：${unresolved.reason}`);
+    }
   }
 
   return {

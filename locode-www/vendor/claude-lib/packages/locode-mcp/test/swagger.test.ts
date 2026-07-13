@@ -74,6 +74,38 @@ test('Gateway swagger helper builds OpenAPI 3.0 from params and response schemas
   );
 });
 
+test('explicit response schema keeps unresolved node diagnostics out of Swagger warnings', async () => {
+  const inference = await inferGatewaySwaggerSchemas({
+    id: 'api-script-result',
+    name: '脚本结果接口',
+    type: 'api-gateway',
+    contextSchema: {
+      response: {
+        kind: 'object',
+        properties: {
+          success: { kind: 'boolean', required: true },
+        },
+      },
+    },
+    nodes: [
+      { id: 'start', kind: 'start', config: {} },
+      { id: 'script', kind: 'script', config: { scriptText: 'return { success: true };' } },
+      {
+        id: 'end',
+        kind: 'end',
+        config: { returnData: { __type__: 'variable', value: 'script' } },
+      },
+    ],
+    edges: [
+      { id: 'start-script', source: 'start', target: 'script' },
+      { id: 'script-end', source: 'script', target: 'end' },
+    ],
+  });
+
+  assert.equal(inference.unresolvedNodes.length, 1);
+  assert.deepEqual(inference.warnings, []);
+});
+
 test('Gateway swagger helper falls back when response schema is missing', () => {
   const payload = buildGatewaySwaggerDocument(
     {
@@ -272,6 +304,7 @@ test('Gateway swagger inference supports file responses and multiple exits', asy
     name: '导出',
     type: 'api-gateway' as const,
     nodes: [
+      { id: 'prepare', kind: 'script', config: { scriptText: 'return input;' } },
       { id: 'export_file', kind: 'excel-out', config: {} },
       {
         id: 'end_file',
@@ -282,11 +315,16 @@ test('Gateway swagger inference supports file responses and multiple exits', asy
         },
       },
     ],
-    edges: [{ id: 'e1', source: 'export_file', target: 'end_file' }],
+    edges: [
+      { id: 'e1', source: 'prepare', target: 'export_file' },
+      { id: 'e2', source: 'export_file', target: 'end_file' },
+    ],
   };
   const fileInference = await inferGatewaySwaggerSchemas(fileDocument);
   assert.equal(fileInference.responseSchema.format, 'binary');
   assert.equal(fileInference.responseContentType, 'application/octet-stream');
+  assert.equal(fileInference.unresolvedNodes.length, 1);
+  assert.deepEqual(fileInference.warnings, []);
 
   const multiExitDocument = {
     ...fileDocument,
