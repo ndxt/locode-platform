@@ -87,6 +87,29 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Override
     public UserInfo userLogin(LoginDto loginUser, HttpServletRequest request){
+        UserInfo userInfo = validatePasswordCredential(loginUser);
+
+        // 记录登录信息
+        UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
+                userBindInfoDao.getBindInfoByID(userInfo.getUserCode(), loginUser.getLoginSource());
+        LoginContext ctx = LoginContext.builder()
+                .loginSource(StringUtils.isBlank(loginUser.getLoginSource())?
+                        ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE : loginUser.getLoginSource())
+                .autoLogin(loginUser.getAutoLogin())
+                .topUnit(StringUtils.isBlank(loginUser.getTopUnit())?
+                        ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit())
+                .applicationId(loginUser.getApplicationId())
+                .methodCode(userBindInfo != null ? ConstValueRepo.USER_LOGIN_TYPE_DEVICE : ConstValueRepo.USER_LOGIN_TYPE_PWD)
+                .authLevel(userBindInfo != null ? 2 : 1)
+                .build();
+        return LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
+    }
+
+    /**
+     * 校验用户名/手机号/邮箱 + 密码凭证，返回校验通过的用户；不写 Session、不落登录记录。
+     * 供 {@link PasswordAuthenticationMethod} 复用，避免和 {@link #userLogin} 重复实现校验逻辑。
+     */
+    UserInfo validatePasswordCredential(LoginDto loginUser) {
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -117,21 +140,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                 I18nSupport.getMessage("error.611.password_expired"));
         }
-
-        // 记录登录信息
-        UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
-                userBindInfoDao.getBindInfoByID(userInfo.getUserCode(), loginUser.getLoginSource());
-        LoginContext ctx = LoginContext.builder()
-                .loginSource(StringUtils.isBlank(loginUser.getLoginSource())?
-                        ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE : loginUser.getLoginSource())
-                .autoLogin(loginUser.getAutoLogin())
-                .topUnit(StringUtils.isBlank(loginUser.getTopUnit())?
-                        ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit())
-                .applicationId(loginUser.getApplicationId())
-                .methodCode(userBindInfo != null ? ConstValueRepo.USER_LOGIN_TYPE_DEVICE : ConstValueRepo.USER_LOGIN_TYPE_PWD)
-                .authLevel(userBindInfo != null ? 2 : 1)
-                .build();
-        return LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
+        return userInfo;
     }
 
     @Override

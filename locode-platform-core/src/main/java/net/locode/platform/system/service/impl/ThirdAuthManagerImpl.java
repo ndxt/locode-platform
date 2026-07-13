@@ -696,15 +696,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     public UserInfo thirdPartyLogin(String platform, ThirdUserInfoDto thirdUser,
                                     String topUnit, String applicationId,
                                     HttpServletRequest httpRequest) {
-        // 查询绑定关系
-        UserBindInfo bindInfo = userBindInfoDao.getByBindId(platform, thirdUser.getOpenId());
-        if (bindInfo == null) {
-            return null;
-        }
-
-        // 查询用户信息
-        UserInfo userInfo = userInfoDao.getObjectById(bindInfo.getUserCode());
-        if (userInfo == null || "F".equals(userInfo.getUserStatus())) {
+        UserInfo userInfo = validateThirdPartyBinding(platform, thirdUser);
+        if (userInfo == null) {
             return null;
         }
 
@@ -718,6 +711,25 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                 .authLevel(1)
                 .build();
         return LoginSessionHelper.completeLogin(httpRequest, userInfo, ctx, sessionDataManager, loginInfoDao);
+    }
+
+    /**
+     * 校验第三方账号是否已绑定本地用户，返回绑定的用户；未绑定或用户已禁用返回 null。
+     * 不写 Session、不落登录记录。供 {@link ThirdPartyAuthenticationMethod} 复用。
+     */
+    UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUser) {
+        // 查询绑定关系
+        UserBindInfo bindInfo = userBindInfoDao.getByBindId(platform, thirdUser.getOpenId());
+        if (bindInfo == null) {
+            return null;
+        }
+
+        // 查询用户信息
+        UserInfo userInfo = userInfoDao.getObjectById(bindInfo.getUserCode());
+        if (userInfo == null || "F".equals(userInfo.getUserStatus())) {
+            return null;
+        }
+        return userInfo;
     }
 
     // ========== 扫码登录相关 ==========
