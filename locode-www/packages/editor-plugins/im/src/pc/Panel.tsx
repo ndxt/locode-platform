@@ -1131,6 +1131,7 @@ export function Panel({
                               title={`确认删除成员「${name}」吗？`}
                               okButtonProps={{ danger: true }}
                               onConfirm={(event) => void handleRemoveGroupMember(member, event)}
+                              onCancel={stopEventPropagation}
                             >
                               <Button
                                 type="text"

@@ -1120,6 +1120,7 @@ export function MembersModal({
                       title={`确认删除成员「${name}」吗？`}
                       okButtonProps={{ danger: true, loading: submitting }}
                       onConfirm={(event) => handleRemoveMember(member.userCode, event)}
+                      onCancel={stopEventPropagation}
                     >
                       <Button
                         type="text"
@@ -1214,6 +1215,7 @@ export function MembersModal({
                       title={`确认删除群聊「${title}」吗？`}
                       okButtonProps={{ danger: true, loading: submitting }}
                       onConfirm={(event) => void handleDeleteGroup(group, event)}
+                      onCancel={stopEventPropagation}
                     >
                       <Button
                         type="text"
