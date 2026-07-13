@@ -620,8 +620,11 @@ export function MembersModal({
     memberRequestIdRef.current = memberRequestId;
     const userOptionsRequestId = userOptionsRequestIdRef.current + 1;
     userOptionsRequestIdRef.current = userOptionsRequestId;
+    const groupRequestId = groupRequestIdRef.current + 1;
+    groupRequestIdRef.current = groupRequestId;
     void loadMembers(memberRequestId);
     void loadUserOptions(userOptionsRequestId);
+    void loadGroups(groupRequestId);
   }, [addMemberForm, createGroupForm, loadGroups, loadMembers, loadUserOptions, open]);
 
   const refreshMembers = React.useCallback(async () => {
