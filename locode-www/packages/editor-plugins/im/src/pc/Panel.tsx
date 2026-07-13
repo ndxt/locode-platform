@@ -1,8 +1,24 @@
 import React from 'react';
 import Chat, { Bubble, FileCard, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
-import { Alert, App, Avatar, Button, Empty, Image, Input, Popconfirm, Spin, Tooltip, Typography, Tag } from 'antd';
-import { FileText, Pencil, RadioTower, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
+import {
+  Alert,
+  App,
+  Avatar,
+  Button,
+  Empty,
+  Form,
+  Image,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Spin,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
+import { FileText, Pencil, UserPlus, RadioTower, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
 import { findProjectGroupInList } from '../core/api';
 import { useConnection } from '../core/connection-provider';
 import {
@@ -12,6 +28,7 @@ import {
   sortMessages,
 } from '../core/message-utils';
 import type {
+  AddMemberFormValues,
   ChatTarget,
   Group,
   GroupMember,
@@ -98,7 +115,9 @@ function normalizeGroupMember(groupMember: GroupMember, members: Member[]): Memb
     userName: matchedMember?.userName?.trim() || groupMember.groupAlias?.trim() || userCode,
     roleCode: groupMember.roleCode?.trim() || matchedMember?.roleCode,
     authDesc:
-      matchedMember?.authDesc?.trim() || groupMember.groupMemo?.trim() || groupMember.roleCode?.trim(),
+      matchedMember?.authDesc?.trim() ||
+      groupMember.groupMemo?.trim() ||
+      groupMember.roleCode?.trim(),
   };
 }
 
@@ -236,8 +255,7 @@ function renderMessageContent(message: MessageProps) {
     );
     const name =
       (typeof content.name === 'string' && content.name.trim()) || filePayload?.name || '文件';
-    const url =
-      (typeof content.url === 'string' && content.url.trim()) || filePayload?.url || '';
+    const url = (typeof content.url === 'string' && content.url.trim()) || filePayload?.url || '';
     return (
       <div className="chat-panel__file-message">
         <span className="chat-panel__file-icon">
@@ -250,7 +268,9 @@ function renderMessageContent(message: MessageProps) {
               打开文件
             </Typography.Link>
           ) : (
-            <span className="chat-panel__file-link chat-panel__file-link--disabled">文件不可预览</span>
+            <span className="chat-panel__file-link chat-panel__file-link--disabled">
+              文件不可预览
+            </span>
           )}
         </span>
       </div>
@@ -315,6 +335,10 @@ export function Panel({
   const [groupNoticeDraft, setGroupNoticeDraft] = React.useState('');
   const [editingGroupNotice, setEditingGroupNotice] = React.useState(false);
   const [savingGroupNotice, setSavingGroupNotice] = React.useState(false);
+  const [isAddGroupMemberModalOpen, setIsAddGroupMemberModalOpen] = React.useState(false);
+  const [addingGroupMembers, setAddingGroupMembers] = React.useState(false);
+  const [addGroupMemberForm] = Form.useForm<AddMemberFormValues>();
+  const selectedAddGroupMemberUserCodes = Form.useWatch('userCodes', addGroupMemberForm) ?? [];
   const messageSyncingRef = React.useRef(false);
   const dragDepthRef = React.useRef(0);
   const activeError = error ?? connectionError;
@@ -345,9 +369,7 @@ export function Panel({
   const resolvedTargetType = resolvedTarget?.type;
   const resolvedTargetId = resolvedTarget?.id;
   const shouldSkipInitialGroupMessageLoad = Boolean(
-    resolvedTargetType === 'group' &&
-    resolvedTargetId &&
-    skipAutoLoadGroupId === resolvedTargetId,
+    resolvedTargetType === 'group' && resolvedTargetId && skipAutoLoadGroupId === resolvedTargetId,
   );
   const activeGroup = React.useMemo(() => {
     if (resolvedTargetType !== 'group' || !resolvedTargetId) {
@@ -368,6 +390,33 @@ export function Panel({
         .filter((member): member is Member => Boolean(member)),
     [members, visibleGroupMemberRows],
   );
+  const availableGroupMemberOptions = React.useMemo(() => {
+    const currentGroupMemberCodes = new Set(
+      visibleGroupMemberRows
+        .map((groupMember) => groupMember.userCode?.trim())
+        .filter((userCode): userCode is string => Boolean(userCode)),
+    );
+    return members
+      .map((member) => {
+        const userCode = member.userCode?.trim();
+        if (!userCode || currentGroupMemberCodes.has(userCode)) {
+          return null;
+        }
+        const userName = member.userName?.trim();
+        return {
+          value: userCode,
+          label: userName ? `${userName} (${userCode})` : userCode,
+        };
+      })
+      .filter(
+        (
+          option,
+        ): option is {
+          value: string;
+          label: string;
+        } => Boolean(option),
+      );
+  }, [members, visibleGroupMemberRows]);
 
   const chatMessages = React.useMemo(
     () =>
@@ -487,7 +536,13 @@ export function Panel({
   }, [loadMessages, shouldSkipInitialGroupMessageLoad]);
 
   React.useEffect(() => {
-    if (!api || !resolvedTargetId || !resolvedTargetType || connected || shouldSkipInitialGroupMessageLoad) {
+    if (
+      !api ||
+      !resolvedTargetId ||
+      !resolvedTargetType ||
+      connected ||
+      shouldSkipInitialGroupMessageLoad
+    ) {
       return undefined;
     }
     const intervalId = window.setInterval(() => {
@@ -497,7 +552,14 @@ export function Panel({
       void loadMessages({ silent: true, markRead: false });
     }, DISCONNECTED_REFRESH_INTERVAL);
     return () => window.clearInterval(intervalId);
-  }, [api, connected, loadMessages, resolvedTargetId, resolvedTargetType, shouldSkipInitialGroupMessageLoad]);
+  }, [
+    api,
+    connected,
+    loadMessages,
+    resolvedTargetId,
+    resolvedTargetType,
+    shouldSkipInitialGroupMessageLoad,
+  ]);
 
   React.useEffect(() => {
     if (!resolvedTargetId || !resolvedTargetType) {
@@ -519,7 +581,14 @@ export function Panel({
     ) {
       markChatRead(resolvedTargetId);
     }
-  }, [currentUserCode, markChatRead, markGroupRead, messages, resolvedTargetId, resolvedTargetType]);
+  }, [
+    currentUserCode,
+    markChatRead,
+    markGroupRead,
+    messages,
+    resolvedTargetId,
+    resolvedTargetType,
+  ]);
 
   const visibleMessages = React.useMemo(() => {
     if (!resolvedTargetId || !resolvedTargetType) {
@@ -622,48 +691,60 @@ export function Panel({
     [api, applicationId, resolvedTarget, sendGroupMessage, sendPrivateMessage, topUnit],
   );
 
-  const handleDragEnter = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!connected) {
-      return;
-    }
-    dragDepthRef.current += 1;
-    setDragActive(true);
-  }, [connected]);
+  const handleDragEnter = React.useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!connected) {
+        return;
+      }
+      dragDepthRef.current += 1;
+      setDragActive(true);
+    },
+    [connected],
+  );
 
-  const handleDragOver = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!connected) {
-      return;
-    }
-    event.dataTransfer.dropEffect = 'copy';
-  }, [connected]);
+  const handleDragOver = React.useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!connected) {
+        return;
+      }
+      event.dataTransfer.dropEffect = 'copy';
+    },
+    [connected],
+  );
 
-  const handleDragLeave = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!connected) {
-      return;
-    }
-    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-    if (dragDepthRef.current === 0) {
+  const handleDragLeave = React.useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!connected) {
+        return;
+      }
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) {
+        setDragActive(false);
+      }
+    },
+    [connected],
+  );
+
+  const handleDrop = React.useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      dragDepthRef.current = 0;
       setDragActive(false);
-    }
-  }, [connected]);
-
-  const handleDrop = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    dragDepthRef.current = 0;
-    setDragActive(false);
-    if (!connected) {
-      return;
-    }
-    const droppedFiles = Array.from(event.dataTransfer.files ?? []);
-    void handleAttachmentFiles(droppedFiles);
-  }, [connected, handleAttachmentFiles]);
+      if (!connected) {
+        return;
+      }
+      const droppedFiles = Array.from(event.dataTransfer.files ?? []);
+      void handleAttachmentFiles(droppedFiles);
+    },
+    [connected, handleAttachmentFiles],
+  );
 
   const handlePastedImageSend = React.useCallback(
     async (file: File) => {
@@ -695,9 +776,22 @@ export function Panel({
   const isGroupNoticeChanged = groupNoticeDraft.trim() !== normalizedGroupNotice;
   const activeGroupKindCode = getGroupKindCode(activeGroup);
   const canManageGroupMembers = activeGroupKindCode !== 'W' && activeGroupKindCode !== 'U';
+  const canAddGroupMembers =
+    isGroupOwner && canManageGroupMembers && availableGroupMemberOptions.length > 0;
+
+  React.useEffect(() => {
+    setIsAddGroupMemberModalOpen(false);
+    addGroupMemberForm.resetFields();
+  }, [addGroupMemberForm, resolvedTargetId, resolvedTargetType]);
 
   const handleSaveGroupNotice = React.useCallback(async () => {
-    if (!api || !activeGroup?.groupId || !isGroupOwner || savingGroupNotice || !isGroupNoticeChanged) {
+    if (
+      !api ||
+      !activeGroup?.groupId ||
+      !isGroupOwner ||
+      savingGroupNotice ||
+      !isGroupNoticeChanged
+    ) {
       return;
     }
     const groupId = activeGroup.groupId;
@@ -747,8 +841,73 @@ export function Panel({
         void messageApi.error(reason instanceof Error ? reason.message : '删除成员失败');
       }
     },
-    [activeGroup?.groupId, canManageGroupMembers, messageApi, onGroupMemberRemove, resolvedTargetId],
+    [
+      activeGroup?.groupId,
+      canManageGroupMembers,
+      messageApi,
+      onGroupMemberRemove,
+      resolvedTargetId,
+    ],
   );
+
+  const openAddGroupMemberModal = React.useCallback(() => {
+    if (!isGroupOwner || !canManageGroupMembers) {
+      return;
+    }
+    addGroupMemberForm.resetFields();
+    setIsAddGroupMemberModalOpen(true);
+  }, [addGroupMemberForm, canManageGroupMembers, isGroupOwner]);
+
+  const handleAddGroupMembers = React.useCallback(async () => {
+    const groupId = activeGroup?.groupId?.trim() || resolvedTargetId || '';
+    const userCodes = Array.from(
+      new Set(selectedAddGroupMemberUserCodes.map((userCode) => userCode.trim()).filter(Boolean)),
+    );
+    if (
+      !api ||
+      !groupId ||
+      !isGroupOwner ||
+      !canManageGroupMembers ||
+      userCodes.length === 0 ||
+      addingGroupMembers
+    ) {
+      return;
+    }
+    setAddingGroupMembers(true);
+    setError(undefined);
+    try {
+      await api.addGroupMembersBatch(groupId, userCodes);
+      const refreshedMembers = await api.listGroupMembers(groupId);
+      setGroupMemberRows(refreshedMembers);
+      setGroupMemberRowsGroupId(groupId);
+      setIsAddGroupMemberModalOpen(false);
+      addGroupMemberForm.resetFields();
+      void messageApi.success('添加成员成功');
+    } catch (reason) {
+      void messageApi.error(reason instanceof Error ? reason.message : '添加成员失败');
+    } finally {
+      setAddingGroupMembers(false);
+    }
+  }, [
+    activeGroup?.groupId,
+    addGroupMemberForm,
+    addingGroupMembers,
+    api,
+    canManageGroupMembers,
+    isGroupOwner,
+    messageApi,
+    resolvedTargetId,
+    selectedAddGroupMemberUserCodes,
+  ]);
+
+  const handleAddGroupMembersModalSubmit = React.useCallback(async () => {
+    try {
+      await addGroupMemberForm.validateFields();
+    } catch {
+      return;
+    }
+    await handleAddGroupMembers();
+  }, [addGroupMemberForm, handleAddGroupMembers]);
 
   if (!api) {
     return (
@@ -903,12 +1062,28 @@ export function Panel({
                     onChange={(event) => setGroupNoticeDraft(event.target.value)}
                   />
                 ) : (
-                  <div className={`chat-panel__notice-content ${normalizedGroupNotice ? '' : 'chat-panel__notice-content--empty'}`}>
+                  <div
+                    className={`chat-panel__notice-content ${normalizedGroupNotice ? '' : 'chat-panel__notice-content--empty'}`}
+                  >
                     {normalizedGroupNotice || (isGroupOwner ? '点击编辑填写群公告' : '暂无群公告')}
                   </div>
                 )}
               </div>
-              <div className="chat-panel__members-header">群成员</div>
+              <div className="chat-panel__members-header">
+                <span>群成员</span>
+                {isGroupOwner && canManageGroupMembers ? (
+                  <Tooltip title={canAddGroupMembers ? '添加成员' : '暂无可添加成员'}>
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<UserPlus size={14} />}
+                      aria-label="添加成员"
+                      disabled={!canAddGroupMembers}
+                      onClick={openAddGroupMemberModal}
+                    />
+                  </Tooltip>
+                ) : null}
+              </div>
               {groupMembersLoading ? (
                 <div className="chat-panel__members-loading">
                   <Spin size="small" />
@@ -923,9 +1098,7 @@ export function Panel({
                 <div className="chat-panel__members-list">
                   {groupMembers.map((member, index) => {
                     const name = member.userName?.trim() || member.userCode;
-                    const isSelf = Boolean(
-                      currentUserCode && member.userCode === currentUserCode,
-                    );
+                    const isSelf = Boolean(currentUserCode && member.userCode === currentUserCode);
                     const isOwner = Boolean(
                       activeGroup?.creator?.trim() &&
                       activeGroup.creator.trim() === member.userCode,
@@ -938,7 +1111,11 @@ export function Panel({
                       !isSelf,
                     );
                     return (
-                      <div key={member.userCode} className="chat-panel__members-row" onClick={() => onGroupMemberSelect?.(member)}>
+                      <div
+                        key={member.userCode}
+                        className="chat-panel__members-row"
+                        onClick={() => onGroupMemberSelect?.(member)}
+                      >
                         <Avatar
                           size={20}
                           className={`members__avatar ${getMemberAvatarToneClass(member, index)}`}
@@ -946,8 +1123,8 @@ export function Panel({
                           {name.slice(0, 1)}
                         </Avatar>
                         <span className="chat-panel__members-name">{name}</span>
-                        {isSelf ? (<Tag color="blue">我</Tag>) : null}
-                        {isOwner ? (<Tag color="gold">群主</Tag>) : null}
+                        {isSelf ? <Tag color="blue">我</Tag> : null}
+                        {isOwner ? <Tag color="gold">群主</Tag> : null}
                         {canRemoveMember ? (
                           <Tooltip title="删除成员">
                             <Popconfirm
@@ -975,6 +1152,42 @@ export function Panel({
           ) : null}
         </div>
       )}
+      <Modal
+        centered
+        mask={{ closable: false }}
+        title={`添加成员${activeGroup?.groupName?.trim() || resolvedTarget?.title ? ` - ${activeGroup?.groupName?.trim() || resolvedTarget?.title}` : ''}`}
+        open={isAddGroupMemberModalOpen}
+        onCancel={() => {
+          setIsAddGroupMemberModalOpen(false);
+          addGroupMemberForm.resetFields();
+        }}
+        onOk={() => void handleAddGroupMembersModalSubmit()}
+        confirmLoading={addingGroupMembers}
+        okButtonProps={{ disabled: selectedAddGroupMemberUserCodes.length === 0 }}
+        destroyOnHidden
+      >
+        <Form
+          form={addGroupMemberForm}
+          className="members-modal-form"
+          labelCol={{ span: 3 }}
+          initialValues={{ userCodes: [] }}
+        >
+          <Form.Item
+            label="成员"
+            name="userCodes"
+            rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
+          >
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              options={availableGroupMemberOptions}
+              optionFilterProp="label"
+              placeholder="请选择成员"
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 }

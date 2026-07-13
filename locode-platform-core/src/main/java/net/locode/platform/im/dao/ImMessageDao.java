@@ -57,9 +57,10 @@ public class ImMessageDao extends BaseDaoImpl<ImMessage, String> {
             new Object[]{sender, receiver, receiver, sender}, pageDesc);
     }
 
-    public List<ImMessage> listGroupMessages(String groupId, PageDesc pageDesc) {
+    public List<ImMessage> listGroupMessages(String groupId, String receiver, PageDesc pageDesc) {
         Map<String, Object> filterMap = CollectionsOpt.createHashMap(
             "groupId", groupId,
+            "receiver", receiver,
             "msgType", "G"
         );
         return super.listObjectsByProperties(filterMap, pageDesc);

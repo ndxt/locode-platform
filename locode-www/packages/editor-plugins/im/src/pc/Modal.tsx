@@ -3,7 +3,6 @@ import {
   App,
   Avatar,
   Button,
-  Dropdown,
   Empty,
   Form,
   Input,
@@ -13,7 +12,6 @@ import {
   Spin,
   Tag,
   Tooltip,
-  type MenuProps,
 } from 'antd';
 import { createPortal } from 'react-dom';
 import {
@@ -22,10 +20,11 @@ import {
   LogOut,
   Maximize2,
   MessageCircle,
+  MessageCirclePlus,
   MessagesSquare,
   Minimize2,
   Search,
-  Plus,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -408,12 +407,32 @@ export function MembersModal({
   const groupRequestIdRef = React.useRef(0);
   const memberItemRefs = React.useRef(new Map<string, HTMLDivElement | null>());
   const submitLockRef = React.useRef(false);
+  const membersRef = React.useRef<Member[]>([]);
+  const groupsRef = React.useRef<Group[]>([]);
+  const memberSearchTextRef = React.useRef('');
+  const groupSearchTextRef = React.useRef('');
   const [addMemberForm] = Form.useForm<AddMemberFormValues>();
   const [createGroupForm] = Form.useForm<CreateGroupFormValues>();
   const selectedAddMemberUserCodes = Form.useWatch('userCodes', addMemberForm) ?? [];
   const selectedCreateGroupUserCodes = Form.useWatch('userCodes', createGroupForm) ?? [];
   const newGroupName = Form.useWatch('groupName', createGroupForm) ?? '';
   const newGroupNotice = Form.useWatch('groupNotice', createGroupForm) ?? '';
+
+  React.useEffect(() => {
+    membersRef.current = members;
+  }, [members]);
+
+  React.useEffect(() => {
+    groupsRef.current = groups;
+  }, [groups]);
+
+  React.useEffect(() => {
+    memberSearchTextRef.current = memberSearchText;
+  }, [memberSearchText]);
+
+  React.useEffect(() => {
+    groupSearchTextRef.current = groupSearchText;
+  }, [groupSearchText]);
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -967,26 +986,35 @@ export function MembersModal({
     );
   }, [directoryView, groupSearchText, groups]);
 
-  React.useEffect(() => {
-    if (!open || !focusTarget) {
+  const syncFocusTarget = React.useCallback((target: ChatTarget | undefined) => {
+    if (!target) {
       return;
     }
-    if (focusTarget.type === 'group') {
-      const group = groups.find((item) => item.groupId === focusTarget.id);
+    if (target.type === 'group') {
+      const group = groupsRef.current.find((item) => item.groupId === target.id);
       setDirectoryView(getDirectoryViewByGroup(group));
-      setActiveChatTarget(focusTarget);
-      if (group && !matchesGroupSearch(group, normalizeText(groupSearchText))) {
+      setActiveChatTarget(target);
+      if (group && !matchesGroupSearch(group, normalizeText(groupSearchTextRef.current))) {
         setGroupSearchText('');
       }
       return;
     }
     setDirectoryView('members');
-    setActiveChatTarget(focusTarget);
-    const member = members.find((item) => item.userCode === focusTarget.id);
-    if (member && !matchesMemberSearch(member, normalizeText(memberSearchText))) {
+    setActiveChatTarget(target);
+    const member = membersRef.current.find((item) => item.userCode === target.id);
+    if (member && !matchesMemberSearch(member, normalizeText(memberSearchTextRef.current))) {
       setMemberSearchText('');
     }
-  }, [focusTarget, groupSearchText, groups, memberSearchText, members, open]);
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) {
+      return;
+    }
+    // Only react to external target changes. Avoid re-applying this on list refreshes,
+    // otherwise manual directory switches can be overwritten by async updates.
+    syncFocusTarget(focusTarget);
+  }, [focusTarget, open, syncFocusTarget]);
 
   React.useEffect(() => {
     if (!open || focusTarget?.type !== 'private') {
@@ -1022,26 +1050,15 @@ export function MembersModal({
     [members],
   );
 
-  const actionMenuItems = React.useMemo<NonNullable<MenuProps['items']>>(
-    () => [
-      { key: 'add-member', label: '添加成员' },
-      { key: 'create-group', label: '创建群聊' },
-    ],
-    [],
-  );
+  const openAddMemberModal = React.useCallback(() => {
+    addMemberForm.resetFields();
+    setIsAddMemberModalOpen(true);
+  }, [addMemberForm]);
 
-  const handleActionMenuClick = React.useCallback<NonNullable<MenuProps['onClick']>>(
-    ({ key }) => {
-      if (key === 'create-group') {
-        createGroupForm.resetFields();
-        setIsCreateGroupModalOpen(true);
-        return;
-      }
-      addMemberForm.resetFields();
-      setIsAddMemberModalOpen(true);
-    },
-    [addMemberForm, createGroupForm],
-  );
+  const openCreateGroupModal = React.useCallback(() => {
+    createGroupForm.resetFields();
+    setIsCreateGroupModalOpen(true);
+  }, [createGroupForm]);
 
   const memberDirectory = (
     <>
@@ -1055,9 +1072,14 @@ export function MembersModal({
           className="members__search-input"
           onChange={(event) => setMemberSearchText(event.target.value)}
         />
-        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }}>
-          <Button type="text" size="small" icon={<Plus size={15} />} />
-        </Dropdown>
+        <Tooltip title="添加成员">
+          <Button
+            type="text"
+            size="small"
+            icon={<UserPlus size={14} />}
+            onClick={openAddMemberModal}
+          />
+        </Tooltip>
       </div>
 
       <div className="members__list">
@@ -1135,13 +1157,16 @@ export function MembersModal({
           className="members__search-input"
           onChange={(event) => setGroupSearchText(event.target.value)}
         />
-        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }}>
-          <Button
-            type="text"
-            size="small"
-            icon={<Plus size={15} />}
-          />
-        </Dropdown>
+        {directoryView === 'group-chats' ? (
+          <Tooltip title="创建群聊">
+            <Button
+              type="text"
+              size="small"
+              icon={<MessageCirclePlus size={14} />}
+              onClick={openCreateGroupModal}
+            />
+          </Tooltip>
+        ) : null}
       </div>
       <div className="members__group-list">
         {!groupsLoaded ? (

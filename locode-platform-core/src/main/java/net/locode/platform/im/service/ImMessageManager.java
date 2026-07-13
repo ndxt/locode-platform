@@ -84,10 +84,11 @@ public interface ImMessageManager {
     /**
      * 获取群聊消息列表
      * @param groupId 群组ID
+     * @param receiver 当前接收人
      * @param pageDesc 分页信息
      * @return 消息列表
      */
-    List<ImMessage> listGroupMessages(String groupId, PageDesc pageDesc);
+    List<ImMessage> listGroupMessages(String groupId, String receiver, PageDesc pageDesc);
 
     /**
      * 获取未读消息列表
