@@ -3,7 +3,6 @@ import {
   App,
   Avatar,
   Button,
-  Dropdown,
   Empty,
   Form,
   Input,
@@ -13,7 +12,6 @@ import {
   Spin,
   Tag,
   Tooltip,
-  type MenuProps,
 } from 'antd';
 import { createPortal } from 'react-dom';
 import {
@@ -22,10 +20,11 @@ import {
   LogOut,
   Maximize2,
   MessageCircle,
+  MessageCirclePlus,
   MessagesSquare,
   Minimize2,
   Search,
-  Plus,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -157,6 +156,17 @@ function getMemberAvatarToneClass(member: Member, index: number): string {
   return `members__avatar--${tone}`;
 }
 
+function getGroupAvatarToneClass(group: Group): string {
+  const groupKindCode = getGroupKindCode(group);
+  if (groupKindCode === 'W') {
+    return 'members__avatar--teal';
+  }
+  if (groupKindCode === 'U') {
+    return 'members__avatar--amber';
+  }
+  return 'members__avatar--violet';
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -257,6 +267,11 @@ function getMemberDescription(member: Member): string {
 
 function getGroupTitle(group: Group, projectName?: string): string {
   return group.groupName?.trim() || projectName?.trim() || group.groupId || '群聊';
+}
+
+function getDisplayInitial(value: string, fallback: string): string {
+  const normalized = value.trim();
+  return Array.from(normalized)[0] || fallback;
 }
 
 function getGroupKindCode(group: Group | undefined): GroupKindCode {
@@ -392,12 +407,32 @@ export function MembersModal({
   const groupRequestIdRef = React.useRef(0);
   const memberItemRefs = React.useRef(new Map<string, HTMLDivElement | null>());
   const submitLockRef = React.useRef(false);
+  const membersRef = React.useRef<Member[]>([]);
+  const groupsRef = React.useRef<Group[]>([]);
+  const memberSearchTextRef = React.useRef('');
+  const groupSearchTextRef = React.useRef('');
   const [addMemberForm] = Form.useForm<AddMemberFormValues>();
   const [createGroupForm] = Form.useForm<CreateGroupFormValues>();
   const selectedAddMemberUserCodes = Form.useWatch('userCodes', addMemberForm) ?? [];
   const selectedCreateGroupUserCodes = Form.useWatch('userCodes', createGroupForm) ?? [];
   const newGroupName = Form.useWatch('groupName', createGroupForm) ?? '';
   const newGroupNotice = Form.useWatch('groupNotice', createGroupForm) ?? '';
+
+  React.useEffect(() => {
+    membersRef.current = members;
+  }, [members]);
+
+  React.useEffect(() => {
+    groupsRef.current = groups;
+  }, [groups]);
+
+  React.useEffect(() => {
+    memberSearchTextRef.current = memberSearchText;
+  }, [memberSearchText]);
+
+  React.useEffect(() => {
+    groupSearchTextRef.current = groupSearchText;
+  }, [groupSearchText]);
 
   const notifyError = React.useCallback(
     (message: string) => {
@@ -951,26 +986,35 @@ export function MembersModal({
     );
   }, [directoryView, groupSearchText, groups]);
 
-  React.useEffect(() => {
-    if (!open || !focusTarget) {
+  const syncFocusTarget = React.useCallback((target: ChatTarget | undefined) => {
+    if (!target) {
       return;
     }
-    if (focusTarget.type === 'group') {
-      const group = groups.find((item) => item.groupId === focusTarget.id);
+    if (target.type === 'group') {
+      const group = groupsRef.current.find((item) => item.groupId === target.id);
       setDirectoryView(getDirectoryViewByGroup(group));
-      setActiveChatTarget(focusTarget);
-      if (group && !matchesGroupSearch(group, normalizeText(groupSearchText))) {
+      setActiveChatTarget(target);
+      if (group && !matchesGroupSearch(group, normalizeText(groupSearchTextRef.current))) {
         setGroupSearchText('');
       }
       return;
     }
     setDirectoryView('members');
-    setActiveChatTarget(focusTarget);
-    const member = members.find((item) => item.userCode === focusTarget.id);
-    if (member && !matchesMemberSearch(member, normalizeText(memberSearchText))) {
+    setActiveChatTarget(target);
+    const member = membersRef.current.find((item) => item.userCode === target.id);
+    if (member && !matchesMemberSearch(member, normalizeText(memberSearchTextRef.current))) {
       setMemberSearchText('');
     }
-  }, [focusTarget, groupSearchText, groups, memberSearchText, members, open]);
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) {
+      return;
+    }
+    // Only react to external target changes. Avoid re-applying this on list refreshes,
+    // otherwise manual directory switches can be overwritten by async updates.
+    syncFocusTarget(focusTarget);
+  }, [focusTarget, open, syncFocusTarget]);
 
   React.useEffect(() => {
     if (!open || focusTarget?.type !== 'private') {
@@ -1006,26 +1050,15 @@ export function MembersModal({
     [members],
   );
 
-  const actionMenuItems = React.useMemo<NonNullable<MenuProps['items']>>(
-    () => [
-      { key: 'add-member', label: '添加成员' },
-      { key: 'create-group', label: '创建群聊' },
-    ],
-    [],
-  );
+  const openAddMemberModal = React.useCallback(() => {
+    addMemberForm.resetFields();
+    setIsAddMemberModalOpen(true);
+  }, [addMemberForm]);
 
-  const handleActionMenuClick = React.useCallback<NonNullable<MenuProps['onClick']>>(
-    ({ key }) => {
-      if (key === 'create-group') {
-        createGroupForm.resetFields();
-        setIsCreateGroupModalOpen(true);
-        return;
-      }
-      addMemberForm.resetFields();
-      setIsAddMemberModalOpen(true);
-    },
-    [addMemberForm, createGroupForm],
-  );
+  const openCreateGroupModal = React.useCallback(() => {
+    createGroupForm.resetFields();
+    setIsCreateGroupModalOpen(true);
+  }, [createGroupForm]);
 
   const memberDirectory = (
     <>
@@ -1039,9 +1072,14 @@ export function MembersModal({
           className="members__search-input"
           onChange={(event) => setMemberSearchText(event.target.value)}
         />
-        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }}>
-          <Button type="text" size="small" icon={<Plus size={15} />} />
-        </Dropdown>
+        <Tooltip title="添加成员">
+          <Button
+            type="text"
+            size="small"
+            icon={<UserPlus size={14} />}
+            onClick={openAddMemberModal}
+          />
+        </Tooltip>
       </div>
 
       <div className="members__list">
@@ -1068,7 +1106,7 @@ export function MembersModal({
                 onClick={() => openPrivateChat(member)}
               >
                 <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
-                  {name.slice(0, 1)}
+                  {getDisplayInitial(name, '成')}
                 </Avatar>
                 <div className="members__member-info">
                   <span className="members__name">{name}</span>
@@ -1119,13 +1157,16 @@ export function MembersModal({
           className="members__search-input"
           onChange={(event) => setGroupSearchText(event.target.value)}
         />
-        <Dropdown menu={{ items: actionMenuItems, onClick: handleActionMenuClick }}>
-          <Button
-            type="text"
-            size="small"
-            icon={<Plus size={15} />}
-          />
-        </Dropdown>
+        {directoryView === 'group-chats' ? (
+          <Tooltip title="创建群聊">
+            <Button
+              type="text"
+              size="small"
+              icon={<MessageCirclePlus size={14} />}
+              onClick={openCreateGroupModal}
+            />
+          </Tooltip>
+        ) : null}
       </div>
       <div className="members__group-list">
         {!groupsLoaded ? (
@@ -1144,6 +1185,7 @@ export function MembersModal({
           filteredGroups.map((group) => {
             const title = getGroupTitle(group, projectName);
             const groupKindCode = getGroupKindCode(group);
+            const avatarToneClass = getGroupAvatarToneClass(group);
             const isActiveGroupChat =
               activeChatTarget?.type === 'group' && activeChatTarget.id === group.groupId;
             const isGroupCreator = Boolean(
@@ -1159,6 +1201,12 @@ export function MembersModal({
                 className={`members__group-item ${isActiveGroupChat ? 'members__group-item--active' : ''}`}
                 onClick={() => openGroupChat(group)}
               >
+                <Avatar size={30} className={`members__avatar ${avatarToneClass}`}>
+                  {getDisplayInitial(
+                    title,
+                    groupKindCode === 'W' ? '工' : groupKindCode === 'U' ? '组' : '群',
+                  )}
+                </Avatar>
                 <span className="members__group-name">{title}</span>
                 {canDeleteGroup ? (
                   <Tooltip title="删除群聊">

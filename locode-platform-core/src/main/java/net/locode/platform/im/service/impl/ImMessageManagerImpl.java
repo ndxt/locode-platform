@@ -276,11 +276,11 @@ public class ImMessageManagerImpl implements ImMessageManager {
     }
 
     @Override
-    public List<ImMessage> listGroupMessages(String groupId, PageDesc pageDesc) {
-        if (StringUtils.isBlank(groupId)) {
+    public List<ImMessage> listGroupMessages(String groupId, String receiver, PageDesc pageDesc) {
+        if (StringUtils.isBlank(groupId) || StringUtils.isBlank(receiver)) {
             return new ArrayList<>();
         }
-        return imMessageDao.listGroupMessages(groupId, pageDesc);
+        return imMessageDao.listGroupMessages(groupId, receiver, pageDesc);
     }
 
     @Override
