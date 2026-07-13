@@ -15,7 +15,8 @@ import net.locode.platform.system.dao.*;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.EnterpriseUserManager;
-import net.locode.platform.system.utils.LoginUtil;
+import net.locode.platform.system.utils.LoginContext;
+import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -405,13 +406,15 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             }
             userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         }
-        LoginInfo logInfo = LoginUtil.createLoginInfo(request, userInfo,
-                loginInfo.getLoginSource(), loginInfo.getAutoLogin(), topUnit, loginInfo.getApplicationId());
-        logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE); // 企业认证
-        logInfo.setAuthLevel(1);
-        sessionDataManager.setSessionData(request, userInfo, logInfo);
-        loginInfoDao.saveLoginInfo(logInfo);
-        return userInfo;
+        LoginContext ctx = LoginContext.builder()
+                .loginSource(loginInfo.getLoginSource())
+                .autoLogin(loginInfo.getAutoLogin())
+                .topUnit(topUnit)
+                .applicationId(loginInfo.getApplicationId())
+                .methodCode(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE)
+                .authLevel(1)
+                .build();
+        return LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
     }
 
     private Map<String, String> fetchUserLdapInfoByAdmin(TenantUserDirectory directory, String loginName) {

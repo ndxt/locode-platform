@@ -27,7 +27,8 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
-import net.locode.platform.system.utils.LoginUtil;
+import net.locode.platform.system.utils.LoginContext;
+import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -120,24 +121,17 @@ public class UserAuthManagerImpl implements UserAuthManager {
         // 记录登录信息
         UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
                 userBindInfoDao.getBindInfoByID(userInfo.getUserCode(), loginUser.getLoginSource());
-        LoginInfo loginInfo = LoginUtil.createLoginInfo(request, userInfo,
-                StringUtils.isBlank(loginUser.getLoginSource())?
-                        ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE :loginUser.getLoginSource(),
-                loginUser.getAutoLogin(),
-                StringUtils.isBlank(loginUser.getTopUnit())?
-                        ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit(),
-                loginUser.getApplicationId());
-        if(userBindInfo != null){
-            loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_DEVICE);
-            loginInfo.setAuthLevel(2);
-        }else{
-            loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_PWD);
-            loginInfo.setAuthLevel(1);
-        }
-        // 保存 session 数据
-        sessionDataManager.setSessionData(request, userInfo, loginInfo);
-        loginInfoDao.saveLoginInfo(loginInfo);
-        return userInfo;
+        LoginContext ctx = LoginContext.builder()
+                .loginSource(StringUtils.isBlank(loginUser.getLoginSource())?
+                        ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE : loginUser.getLoginSource())
+                .autoLogin(loginUser.getAutoLogin())
+                .topUnit(StringUtils.isBlank(loginUser.getTopUnit())?
+                        ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit())
+                .applicationId(loginUser.getApplicationId())
+                .methodCode(userBindInfo != null ? ConstValueRepo.USER_LOGIN_TYPE_DEVICE : ConstValueRepo.USER_LOGIN_TYPE_PWD)
+                .authLevel(userBindInfo != null ? 2 : 1)
+                .build();
+        return LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
     }
 
     @Override
@@ -152,7 +146,6 @@ public class UserAuthManagerImpl implements UserAuthManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.user_not_exist"));
         }
-        loginInfo.setAuthLevel(1);
         if(StringUtils.isNotBlank(loginUser.getTopUnit())) {
             loginInfo.setTopUnit(loginUser.getTopUnit());
         }
@@ -162,10 +155,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
         loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_AUTO_LOGIN);
         loginInfo.setAuthLevel(1);
-        // 保存 session 数据
-        sessionDataManager.setSessionData(request, userInfo, loginInfo);
-        loginInfoDao.updateLoginInfo(loginInfo);
-        return userInfo;
+        return LoginSessionHelper.completeAutoLogin(request, userInfo, loginInfo, sessionDataManager, loginInfoDao);
     }
 
     @Override
