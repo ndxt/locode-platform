@@ -1,6 +1,6 @@
 ---
 name: locode-api
-description: Creates, reviews, and validates Locode api-gateway JSON files when Codex needs Gateway API documents, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.
+description: Creates, reviews, validates, and documents Locode api-gateway JSON files when Codex needs Gateway API documents, Swagger generation, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.
 ---
 
 # Locode API
@@ -56,6 +56,28 @@ document ids in model text.
     `mcp__locode_gateway__run` with a representative request to validate runtime input/output.
 16. Use complete examples only as final comparison anchors.
 17. Validate according to the Environment Rule.
+
+## Swagger Workflow
+
+When generating or refreshing Swagger for an existing Gateway API:
+
+1. Call `mcp__locode_context__get` first to confirm the current application and permissions.
+2. Call `mcp__locode_swagger__read_api_context` for the target API before saving anything.
+3. Review `requestSchema`, `responseSchema`, `nodeSchemas`, `schemaSources`, `unresolvedNodes`, and
+   `warnings`. For `query` and `update` nodes, the context must include database metadata resolved
+   from the node `tableId`; public fields use metadata `propertyName`, type, description, primary
+   key, and required status.
+4. Treat a metadata-backed request or response with `properties: {}` as incomplete. Do not call it
+   generated merely because the outer schema has `type: "object"`; fix metadata resolution or
+   retain a clear warning explaining why fields cannot be inferred.
+5. Confirm list responses use `objList` and `pageDesc.pageNo/pageSize/totalRows`, detail responses
+   use one metadata object, SQL results preserve parsed aliases, and file endpoints use a binary
+   response schema.
+6. Call `mcp__locode_swagger__save_api_document` only after reviewing the inferred context. The
+   tool writes only `OptApiDraft.extProps.swagger`, preserves `extProps.params` and all custom
+   fields, and must never write `extProps.openapi`.
+7. Do not execute save, delete, approval, stock, or other side-effectful APIs to guess response
+   fields. Unsupported scripts, dynamic SQL, and remote calls remain explicit warnings.
 
 ## Task Router
 

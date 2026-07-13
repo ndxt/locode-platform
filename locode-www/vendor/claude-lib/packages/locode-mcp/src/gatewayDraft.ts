@@ -1,4 +1,5 @@
 import { firstString, isRecord } from './utils.js';
+import type { GatewaySwaggerInferenceResult } from './gatewaySwaggerInference.js';
 
 export interface LocodeGatewayDocument {
   id: string;
@@ -178,24 +179,39 @@ export function buildGatewaySwaggerDocument(
     method: string;
     path: string;
     generatedAt?: string;
+    inference?: GatewaySwaggerInferenceResult;
   },
 ): GatewaySwaggerPayload {
-  const warnings: string[] = [];
+  const warnings: string[] = [...(options.inference?.warnings ?? [])];
   const method = normalizeHttpMethod(options.method) ?? 'GET';
   const requestRoot = inferRequestRoot(method, firstString(document.meta, ['requestBodyType']));
-  const requestSchema = buildGatewayRequestSchema(document);
-  const responseSchema = buildGatewayResponseSchema(document);
-  if (!hasExplicitResponseSchema(document)) {
-    warnings.push('未配置 response 结构，Swagger 响应使用通用 object schema。');
+  const requestSchema = hasExplicitRequestSchema(document)
+    ? buildGatewayRequestSchema(document)
+    : (options.inference?.requestSchema ?? buildGatewayRequestSchema(document));
+  const responseSchema = hasExplicitResponseSchema(document)
+    ? buildGatewayResponseSchema(document)
+    : (options.inference?.responseSchema ?? buildGatewayResponseSchema(document));
+  if (!hasExplicitResponseSchema(document) && !hasMeaningfulOpenApiSchema(responseSchema)) {
+    warnings.push(
+      '响应字段结构未能推导，Swagger 使用通用 object 占位；接口运行不受影响，但文档无法展示返回字段。',
+    );
   }
+  const responseContentType = options.inference?.responseContentType ?? 'application/json';
+  const normalizedWarnings = [...new Set(warnings)];
   const operation: Record<string, unknown> = {
     operationId: options.fileId,
     summary: options.name,
+    'x-locode-file-id': options.fileId,
+    'x-locode-route-url': normalizeRoutePath(options.path),
+    ...(normalizedWarnings.length > 0 ? { 'x-locode-warnings': normalizedWarnings } : {}),
     responses: {
       '200': {
         description: '成功',
+        ...(options.inference?.responseHeaders
+          ? { headers: options.inference.responseHeaders }
+          : {}),
         content: {
-          'application/json': {
+          [responseContentType]: {
             schema: responseSchema,
           },
         },
@@ -221,7 +237,7 @@ export function buildGatewaySwaggerDocument(
       },
     };
   }
-  const normalizedPath = normalizeRoutePath(options.path);
+  const normalizedPath = `/dde/run/${encodeURIComponent(options.fileId)}`;
   const spec = {
     openapi: '3.0.3',
     info: {
@@ -241,7 +257,7 @@ export function buildGatewaySwaggerDocument(
     spec,
     requestSchema,
     responseSchema,
-    ...(warnings.length > 0 ? { warnings } : {}),
+    ...(normalizedWarnings.length > 0 ? { warnings: normalizedWarnings } : {}),
   };
 }
 
@@ -294,6 +310,11 @@ function buildGatewayRequestSchema(document: LocodeGatewayDocument): Record<stri
   return inferObjectValueToOpenApi(isRecord(document.params) ? document.params : {});
 }
 
+function hasExplicitRequestSchema(document: LocodeGatewayDocument): boolean {
+  const contextSchema = isRecord(document.contextSchema) ? document.contextSchema : {};
+  return isRecord(contextSchema.params);
+}
+
 function hasExplicitResponseSchema(document: LocodeGatewayDocument): boolean {
   const contextSchema = isRecord(document.contextSchema) ? document.contextSchema : {};
   return isRecord(contextSchema.response);
@@ -304,6 +325,13 @@ function buildGatewayResponseSchema(document: LocodeGatewayDocument): Record<str
   return isRecord(contextSchema.response)
     ? contextValueSchemaToOpenApi(contextSchema.response)
     : { type: 'object', additionalProperties: true };
+}
+
+function hasMeaningfulOpenApiSchema(schema: Record<string, unknown>): boolean {
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) return true;
+  if (schema.type === 'array' && isRecord(schema.items)) return true;
+  if (schema.format === 'binary') return true;
+  return isRecord(schema.properties) && Object.keys(schema.properties).length > 0;
 }
 
 function contextObjectPropertiesToOpenApi(

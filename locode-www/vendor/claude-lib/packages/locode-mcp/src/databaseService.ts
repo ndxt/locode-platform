@@ -37,6 +37,11 @@ import {
 } from './utils.js';
 
 export class LocodeDatabaseService {
+  private readonly metadataTableContextCache = new Map<
+    string,
+    Promise<NonNullable<LocodeDatabaseReadContextResult['tableContext']> | undefined>
+  >();
+
   constructor(
     private readonly options: {
       applicationId: string;
@@ -98,6 +103,40 @@ export class LocodeDatabaseService {
       ...(tableContext ? { tableContext } : {}),
       issues,
     };
+  }
+
+  async findMetadataTableContext(
+    input: LocodeDatabaseReadContextInput,
+  ): Promise<NonNullable<LocodeDatabaseReadContextResult['tableContext']> | undefined> {
+    if (!hasTableSelector(input)) return undefined;
+    const cacheKey = JSON.stringify({
+      resourceId: normalizeString(input.resourceId),
+      tableId: normalizeString(input.tableId),
+      tableName: normalizeString(input.tableName),
+      tableKey: normalizeString(input.tableKey),
+    });
+    const cached = this.metadataTableContextCache.get(cacheKey);
+    if (cached) return await cached;
+    const pending = (async () => {
+      const resources = await this.listResources();
+      const availableResources = [...resources.boundResources, ...resources.referenceableResources];
+      const orderedResources = input.resourceId
+        ? availableResources.filter((resource) => resource.serviceId === input.resourceId)
+        : availableResources;
+      for (const resource of orderedResources) {
+        const tables = await this.readMetadataTables(resource.serviceId);
+        const table = selectTable(tables, input);
+        if (table) return await this.readMetadataTableContext(table);
+      }
+      return undefined;
+    })();
+    this.metadataTableContextCache.set(cacheKey, pending);
+    try {
+      return await pending;
+    } catch (error) {
+      this.metadataTableContextCache.delete(cacheKey);
+      throw error;
+    }
   }
 
   async readTableData(

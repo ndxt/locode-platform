@@ -25,6 +25,7 @@ export interface ApplicationSwaggerApi {
   name: string;
   folderPath: string;
   spec: OpenApiDocument;
+  warnings: string[];
 }
 
 export interface ApplicationSwaggerGroup {
@@ -80,6 +81,7 @@ interface ResolvedApiDraft {
 interface SwaggerExtractionResult {
   spec?: OpenApiDocument;
   invalid: boolean;
+  warnings: string[];
 }
 
 const API_DRAFT_PAGE_SIZE = 500;
@@ -318,17 +320,25 @@ function getFolderPath(
 function extractSwaggerSpec(extPropsValue: unknown): SwaggerExtractionResult {
   const extProps = parseOptionalJsonRecord(extPropsValue);
   if (!extProps) {
-    return { invalid: typeof extPropsValue === 'string' && Boolean(extPropsValue.trim()) };
+    return {
+      invalid: typeof extPropsValue === 'string' && Boolean(extPropsValue.trim()),
+      warnings: [],
+    };
   }
   if (!hasOwnKey(extProps, 'swagger')) {
-    return { invalid: false };
+    return { invalid: false, warnings: [] };
   }
   const swagger = parseOptionalJsonRecord(extProps.swagger);
   const spec = parseOptionalJsonRecord(swagger?.spec);
+  const swaggerWarnings = Array.isArray(swagger?.warnings)
+    ? swagger.warnings.filter(
+        (warning): warning is string => typeof warning === 'string' && Boolean(warning.trim()),
+      )
+    : [];
   if (spec?.openapi !== '3.0.3' || !isRecord(spec.info) || !isRecord(spec.paths)) {
-    return { invalid: true };
+    return { invalid: true, warnings: swaggerWarnings };
   }
-  return { spec: spec as unknown as OpenApiDocument, invalid: false };
+  return { spec: spec as unknown as OpenApiDocument, invalid: false, warnings: swaggerWarnings };
 }
 
 function getDraftName(draft: Record<string, unknown>, fallback: string): string {
@@ -459,6 +469,7 @@ export async function loadApplicationSwaggerGroups(
         name: getDraftName(draft, candidate.name),
         folderPath,
         spec: swagger.spec,
+        warnings: swagger.warnings,
       },
     ]);
   }

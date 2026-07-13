@@ -175,7 +175,7 @@ body {
 .runtime-swagger-operation-summary {
   cursor: pointer;
   display: grid;
-  grid-template-columns: 88px minmax(240px, 1fr) minmax(120px, 2fr) 24px;
+  grid-template-columns: 88px minmax(180px, 2fr) minmax(120px, 1fr) 24px;
   gap: 12px;
   align-items: center;
   padding: 8px;
@@ -247,18 +247,19 @@ body {
   background: #50e3c2;
 }
 
-.runtime-swagger-path {
-  color: #1f2937;
-  font-size: 14px;
-  font-weight: 700;
+.runtime-swagger-operation-id {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .runtime-swagger-operation-title {
-  color: #374151;
-  font-size: 13px;
+  color: #1f2937;
+  font-size: 14px;
+  font-weight: 600;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -269,6 +270,35 @@ body {
   border-top: 1px solid rgba(17, 24, 39, 0.08);
   background: rgba(255, 255, 255, 0.72);
   padding: 16px;
+}
+
+.runtime-swagger-operation-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+}
+
+.runtime-swagger-operation-meta > div {
+  min-width: 0;
+}
+
+.runtime-swagger-operation-meta dt {
+  margin-bottom: 4px;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.runtime-swagger-operation-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #1f2937;
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 13px;
+}
+
+.runtime-swagger-operation-warning {
+  margin-bottom: 20px;
 }
 
 .runtime-swagger-operation-detail h4 {
@@ -307,9 +337,145 @@ body {
   font-weight: 700;
 }
 
+.runtime-swagger-parameter-table {
+  table-layout: fixed;
+}
+
+.runtime-swagger-parameter-name-column {
+  width: 18%;
+}
+
+.runtime-swagger-parameter-location-column {
+  width: 12%;
+}
+
+.runtime-swagger-parameter-type-column {
+  width: 16%;
+}
+
+.runtime-swagger-parameter-required-column {
+  width: 10%;
+}
+
+.runtime-swagger-parameter-name {
+  color: #111827;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.runtime-swagger-parameter-type {
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.runtime-swagger-parameter-required {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.runtime-swagger-parameter-required-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.runtime-swagger-parameter-required.is-required {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.runtime-swagger-parameter-required.is-required .runtime-swagger-parameter-required-dot {
+  background: #d92d20;
+}
+
+.runtime-swagger-parameter-required.is-optional {
+  color: #64748b;
+}
+
+.runtime-swagger-parameter-description {
+  color: #334155;
+  line-height: 1.5;
+}
+
+.runtime-swagger-parameter-description.is-empty {
+  color: #94a3b8;
+}
+
+.runtime-swagger-parameter-constraints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.runtime-swagger-parameter-constraints strong {
+  color: #475569;
+  font-weight: 600;
+}
+
 .runtime-swagger-table code,
 .runtime-swagger-code {
   font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+.runtime-swagger-schema-preview {
+  min-width: 280px;
+}
+
+.runtime-swagger-schema-toolbar {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 8px;
+}
+
+.runtime-swagger-response-content + .runtime-swagger-response-content {
+  margin-top: 16px;
+}
+
+.runtime-swagger-response-content > .ant-typography {
+  display: block;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 760px) {
+  .runtime-swagger-operation-summary {
+    grid-template-columns: 72px minmax(0, 1fr) 24px;
+  }
+
+  .runtime-swagger-operation-title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .runtime-swagger-operation-id {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .runtime-swagger-operation-summary::after {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+
+  .runtime-swagger-operation-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .runtime-swagger-table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  .runtime-swagger-parameter-table {
+    min-width: 760px;
+  }
 }
 
 .runtime-swagger-code {
