@@ -1,9 +1,13 @@
--- 初始化用户 admin， 密码 ABC#lOCODE
+-- 初始化用户 admin， 密码 abc@LOCO1 通过 framework.app.psw-encrypt-type 指定加密方式，默认 BCrypt
+-- BCrypt:$2a$10$LrVkQvUp1r0z5L9D4TvFL.RAJR4cQky7Y5Q3BPBQ/fzouKknIUp3a
+-- SM3_SALT:vYQi9r5G61v-94yKfeb5bi-96AGq3l3-mHraUUM__7A
+-- SM3:maMTbxAQJcljw9jzYygweyi2lKw412uReQFQx46DkFg
+-- Sha1_SALT:4S4rROm5fkIZXEjSH0oGqxDhK3A
 -- use locodetest;
 
 INSERT INTO f_user_info
 (user_code, USER_NAME, LOGIN_NAME, ENGLISH_NAME, USER_TYPE, USER_STATUS, USER_PIN, user_sex, AVATAR_IMAGE, USER_BIRTHDAY, PHONE_NUMBER, PWD_Expired_Time, email_id, ID_CARD_NO, USER_WORD, USER_TAG, USER_ORDER, USER_DESC, creator, CREATE_TIME, last_updator, last_update_time)
-VALUES('U0000000', '平台管理员', 'admin', 'admin', 'M', 'T', 'i52yx6PRMveNe6oDRTq0I721-sI', 'M', NULL, NULL, '13030303300', '2099-12-31', NULL, NULL, NULL, NULL, 1000, '平台唯一管理员', NULL, '2025-11-12 00:00:00', NULL, '2025-11-12 00:00:00');
+VALUES('U0000000', '平台管理员', 'admin', 'admin', 'M', 'T', '$2a$10$LrVkQvUp1r0z5L9D4TvFL.RAJR4cQky7Y5Q3BPBQ/fzouKknIUp3a', 'M', NULL, NULL, '13030303300', '2099-12-31', NULL, NULL, NULL, NULL, 1000, '平台唯一管理员', NULL, '2025-11-12 00:00:00', NULL, '2025-11-12 00:00:00');
 
 -- 初始化租户
 INSERT INTO f_tenant_info
