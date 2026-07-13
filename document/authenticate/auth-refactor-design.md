@@ -13,7 +13,7 @@
    - `completeQrCodeLogin` 甚至没有走 `LoginUtil.createLoginInfo`，是第三份手写的 `LoginInfo` 构建代码；
    - `authLevel` 字段目前只会被写成 1 或 2，`ConstValueRepo` 里为 USB-Key(`K`)/生物识别(`B`) 预留的登录类型从未真正对应过认证强度，`authLevel` 字段本身也没有任何下游消费者（仅在 `AuthController.getClientInfo` 里展示），是一个"占位但未生效"的设计。
 
-   这意味着**每新增一种认证方式，都要在多处手写一份几乎相同又容易出错的胶水代码**——这正是需求一（USBKey/生物识别/实名认证）要解决的根本矛盾。
+   这意味着**每新增一种认证方式，都要在多处手写一份几乎相同又容易出错的胶水代码**——这正是需求一（USBKey/生物识别）要解决的根本矛盾。
 
 2. **第三方平台适配是三处平行的 `switch`**（`ThirdAuthManagerImpl` 中 `buildAuthUrl` / `fetchThirdUserInfo` / `getPlatformName`），新增一个平台必须同时改三处，没有任何接口隔离，也没法单独写单测。这是需求二（SSO 接入更多平台）要解决的扩展性问题。
 
@@ -28,11 +28,11 @@
 3. **优先复用已有表结构和机制**，减少迁移面：
    - `TenantUserDirectory.extProps`（已有的 `JSONObject` 通用扩展字段）用来承载 OIDC/SAML/CAS 等新协议的配置，不需要新建"身份源"表；
    - `ThirdAuthState` 表（已有的 OAuth state/二维码状态机）复用为企业 SSO 的 state/nonce 存储；
-   - 新增表全部是新增（USBKey/生物识别凭证、实名认证记录、API 客户端），不对现有表做破坏性 `ALTER`。
+   - 新增表全部是新增（USBKey/生物识别凭证、API 客户端），不对现有表做破坏性 `ALTER`。
 4. **不引入重型框架**：延续 `auth-framework-analysis.md` 已有结论——不引入 Spring Security/Shiro 全家桶。必要处只引入单一职责的小库（如 `nimbus-jose-jwt` 做 JWT 签发/校验），这一点分析文档里已经作为 P2 待办列出，本次刚好把它纳入统一设计。
 5. **每个阶段独立可发布、独立可回滚**，新能力都通过配置开关（`enabled: false` 默认关闭）控制，不与现有登录路径强耦合，出问题可单独关闭而不影响其他路径。
 
-## 三、需求一：认证方式扩展框架（USBKey / 生物识别 / 实名认证）
+## 三、需求一：认证方式扩展框架（USBKey / 生物识别）
 
 ### 3.1 关键发现：扩展"插槽"其实已经预留，但从未真正打通
 
@@ -79,7 +79,7 @@ public class LoginContext {
 
 ### 3.3 认证方式插件接口：`AuthenticationMethod`
 
-新增统一接口，每种认证方式（密码、LDAP、第三方 OAuth、USBKey、生物识别、实名认证）实现一个：
+新增统一接口，每种认证方式（密码、LDAP、第三方 OAuth、USBKey、生物识别）实现一个：
 
 ```java
 // net.locode.platform.framework.certification.AuthenticationMethod
@@ -91,7 +91,7 @@ public interface AuthenticationMethod<C, R> {
 ```
 
 - `C` 是凭证类型（密码登录是 `LoginDto`，USBKey 是签名挑战应答，生物识别是活体校验结果的回调 token）；
-- `R` 统一为 `AuthenticatedPrincipal { UserInfo userInfo; Map<String,Object> claims; }`，`claims` 用来携带方式特有的附加信息（比如实名认证核验通过的身份证号掩码），不强行塞进 `UserInfo`；
+- `R` 统一为 `AuthenticatedPrincipal { UserInfo userInfo; Map<String,Object> claims; }`，`claims` 用来携带方式特有的附加信息，不强行塞进 `UserInfo`；
 - 每个实现只关心"怎么证明这是谁"，**不关心 Session 怎么写**——写 Session 统一交给 3.2 节的 `LoginSessionHelper`，从而保证新认证方式天然不会绕过并发登录检查、Session 固定攻击防护等已有安全机制。
 
 现有三条路径按这个接口重新包一层（不改变内部实现，只是把已有逻辑套进统一形状），新增两条按接口新写：
@@ -103,7 +103,6 @@ public interface AuthenticationMethod<C, R> {
 | `T` | 第三方 OAuth | `ThirdPartyAuthenticationMethod`（包装现有 `ThirdAuthManagerImpl.thirdPartyLogin`） | 现有能力包装 |
 | `K` | USBKey/UKey | `UsbKeyAuthenticationMethod`（新增） | 需求一新增 |
 | `B` | 生物识别 | `BiometricAuthenticationMethod`（新增） | 需求一新增 |
-| — | 实名认证 | 见 3.5（不是登录方式，是身份核验，见下方说明） | 需求一新增 |
 
 **为什么现有三条路径"包装"而不是"重写"**：`UserAuthManagerImpl`/`EnterpriseUserManagerImpl`/`ThirdAuthManagerImpl` 各自的 Controller、DTO、异常码已经在生产上跑了很久，前端也已经按现有接口契约对接。包装意味着新建的 `PasswordAuthenticationMethod` 只是把这几个 Manager 的核心校验逻辑抽出来复用，Manager 本身、Controller 接口路径、请求/响应结构完全不动——这是本次重构"低风险"承诺的核心手段：不做一次性大迁移，而是在现有实现之上新长出一层薄的统一编排，旧代码原地继续跑。
 
@@ -138,25 +137,6 @@ public interface BiometricVerifyProvider {
 ```
 
 新增表：`F_USER_UKEY_INFO`（如果 UKey 场景需要比 `UserBindInfo` 更多元数据，比如证书有效期、吊销状态，则单独建表；如果只是"一个序列号对应一个用户"，直接复用 `UserBindInfo` 即可，不建议一开始就建表，等真实需求明确再拆）。**本方案默认先复用 `UserBindInfo`，只有当元数据确实超出 `bindId` 单字段能表达时才拆分新表**——这是"最小变更面"原则的体现。
-
-### 3.5 实名认证：不是登录方式，是身份属性
-
-需要澄清一个容易混淆的点：USBKey/生物识别是"登录时如何证明是你"（认证方式），而实名认证是"这个账号对应的自然人身份是否经过核验"（身份属性），二者正交，不应该合并成同一个抽象。实名认证的落地方式：
-
-1. 新增 `UserInfo` 的核验状态字段（通过 `extProps` 风格的扩展表 `F_USER_REALNAME_INFO` 承载，不直接改 `UserInfo` 表结构——`UserInfo` 目前没有任何 `JSONObject` 扩展列，新增专表比给核心表加列风险更低、更好审计）：
-   ```sql
-   CREATE TABLE F_USER_REALNAME_INFO (
-       USER_CODE VARCHAR(32) PRIMARY KEY,
-       REAL_NAME VARCHAR(64),                 -- 建议加密存储或仅存掩码+核验服务侧引用
-       ID_CARD_NO_MASK VARCHAR(32),           -- 掩码展示用，不存明文（UserInfo.idCardNo 现状已有明文字段，属历史债务，本次不处理，见"不做事项"）
-       VERIFY_PROVIDER VARCHAR(32),           -- 核验服务商
-       VERIFY_STATUS VARCHAR(8),              -- P待核验/S成功/F失败
-       VERIFY_TIME DATETIME,
-       VERIFY_REF VARCHAR(128)                -- 核验服务商返回的核验单号，用于留痕追溯
-   );
-   ```
-2. 实名核验通过后**不改变登录流程**，只是给 `UserPowerInfo`/业务逻辑提供一个可查询的"是否已实名"标志。需要强制实名才能登录/才能使用某功能的场景，用现有 `CertificateFilter` 机制之外新增一个轻量判断（例如在需要强制实名的 Controller 方法里显式调用 `RealnameAuthManager.assertVerified(userCode)`），不需要也不应该塞进 `AuthenticationMethod` 体系。
-3. 核验服务商同样走策略接口 `RealnameVerifyProvider`（结构与 `BiometricVerifyProvider` 一致），对接实名认证 API（如支付宝实名认证、公安身份核验接口）。
 
 ## 四、需求二：第三方单点登录（SSO）接入框架
 
