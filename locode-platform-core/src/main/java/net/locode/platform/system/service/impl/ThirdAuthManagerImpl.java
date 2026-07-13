@@ -9,19 +9,19 @@ import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.config.ThirdAuthProperties;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.ThirdAuthStateDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.*;
-import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.ThirdAuthState;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.ThirdAuthManager;
-import net.locode.platform.system.utils.LoginUtil;
+import net.locode.platform.system.utils.LoginContext;
+import net.locode.platform.system.utils.LoginSessionHelper;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -696,6 +696,28 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     public UserInfo thirdPartyLogin(String platform, ThirdUserInfoDto thirdUser,
                                     String topUnit, String applicationId,
                                     HttpServletRequest httpRequest) {
+        UserInfo userInfo = validateThirdPartyBinding(platform, thirdUser);
+        if (userInfo == null) {
+            return null;
+        }
+
+        // 创建登录信息
+        LoginContext ctx = LoginContext.builder()
+                .loginSource(thirdUser.getPlatform())
+                .autoLogin(false)
+                .topUnit(topUnit)
+                .applicationId(applicationId)
+                .methodCode(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP)
+                .authLevel(1)
+                .build();
+        return LoginSessionHelper.completeLogin(httpRequest, userInfo, ctx, sessionDataManager, loginInfoDao);
+    }
+
+    /**
+     * 校验第三方账号是否已绑定本地用户，返回绑定的用户；未绑定或用户已禁用返回 null。
+     * 不写 Session、不落登录记录。供 {@link ThirdPartyAuthenticationMethod} 复用。
+     */
+    UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUser) {
         // 查询绑定关系
         UserBindInfo bindInfo = userBindInfoDao.getByBindId(platform, thirdUser.getOpenId());
         if (bindInfo == null) {
@@ -707,15 +729,6 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         if (userInfo == null || "F".equals(userInfo.getUserStatus())) {
             return null;
         }
-
-        // 创建登录信息
-        LoginInfo loginInfo = LoginUtil.createLoginInfo(httpRequest, userInfo,
-                thirdUser.getPlatform(), false, topUnit, applicationId);
-        loginInfo.setLoginType("T"); // 第三方登录
-        loginInfo.setAuthLevel(1);
-        // 设置Session
-        sessionDataManager.setSessionData(httpRequest, userInfo, loginInfo);
-        loginInfoDao.saveLoginInfo(loginInfo);
         return userInfo;
     }
 
@@ -877,20 +890,17 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 创建登录信息
-        LoginInfo loginInfo = new LoginInfo();
-        loginInfo.setUserCode(userInfo.getUserCode());
-        loginInfo.setLoginSource("WEB");
-        loginInfo.setLoginType("T"); // 扫码登录也算第三方登录
-        loginInfo.setAuthLevel(2); // 设备认证级别
-        loginInfo.setAutoLogin(false);
-        loginInfo.setLoginIp(WebOptUtils.getRequestAddr(httpRequest));
-        loginInfo.setTopUnit(state.getTopUnit());
-        loginInfo.setApplicationId(state.getApplicationId());
-        // 设置Session
-        sessionDataManager.setSessionData(httpRequest, userInfo, loginInfo);
-        loginInfoDao.saveLoginInfo(loginInfo);
+        LoginContext ctx = LoginContext.builder()
+                .loginSource("WEB")
+                .autoLogin(false)
+                .topUnit(state.getTopUnit())
+                .applicationId(state.getApplicationId())
+                .methodCode(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP) // 扫码登录也算第三方登录
+                .authLevel(2) // 设备认证级别
+                .build();
+        UserInfo loggedInUser = LoginSessionHelper.completeLogin(httpRequest, userInfo, ctx, sessionDataManager, loginInfoDao);
         // 删除已使用的state
         thirdAuthStateDao.deleteObjectById(qrToken);
-        return userInfo;
+        return loggedInUser;
     }
 }

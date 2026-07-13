@@ -15,8 +15,10 @@ import net.locode.platform.system.dao.*;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.EnterpriseUserManager;
-import net.locode.platform.system.utils.LoginUtil;
+import net.locode.platform.system.utils.LoginContext;
+import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -384,6 +386,25 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
 
     @Override
     public UserInfo enterpriseLogin(LoginDto loginInfo, HttpServletRequest request) {
+        Pair<UserInfo, String> validated = validateLdapCredential(loginInfo);
+        UserInfo userInfo = validated.getLeft();
+        String topUnit = validated.getRight();
+        LoginContext ctx = LoginContext.builder()
+                .loginSource(loginInfo.getLoginSource())
+                .autoLogin(loginInfo.getAutoLogin())
+                .topUnit(topUnit)
+                .applicationId(loginInfo.getApplicationId())
+                .methodCode(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE)
+                .authLevel(1)
+                .build();
+        return LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
+    }
+
+    /**
+     * 校验 LDAP 目录凭证（含目录不存在时的 JIT 建号），返回校验通过的用户及其所属租户；
+     * 不写 Session、不落登录记录。供 {@link LdapAuthenticationMethod} 复用。
+     */
+    Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo) {
         TenantUserDirectory directory = tenantUserDirectoryDao.getObjectById(loginInfo.getDirectoryId());
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl())){
             throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, I18nSupport.getMessage("error.604.ldap_directory_not_found"));
@@ -405,13 +426,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             }
             userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         }
-        LoginInfo logInfo = LoginUtil.createLoginInfo(request, userInfo,
-                loginInfo.getLoginSource(), loginInfo.getAutoLogin(), topUnit, loginInfo.getApplicationId());
-        logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE); // 企业认证
-        logInfo.setAuthLevel(1);
-        sessionDataManager.setSessionData(request, userInfo, logInfo);
-        loginInfoDao.saveLoginInfo(logInfo);
-        return userInfo;
+        return Pair.of(userInfo, topUnit);
     }
 
     private Map<String, String> fetchUserLdapInfoByAdmin(TenantUserDirectory directory, String loginName) {
