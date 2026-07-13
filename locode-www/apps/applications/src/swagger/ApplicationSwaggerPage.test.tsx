@@ -41,6 +41,25 @@ describe('ApplicationSwaggerPage', () => {
                       operationId: 'api-1',
                       summary: '空白证入库查询',
                       'x-locode-route-url': '/blank-cert/in/query',
+                      parameters: [
+                        {
+                          name: 'startDate',
+                          in: 'query',
+                          required: false,
+                          schema: { type: 'string', description: '开始日期' },
+                        },
+                        {
+                          name: 'pageNo',
+                          in: 'query',
+                          required: true,
+                          schema: {
+                            type: 'number',
+                            description: '页码',
+                            default: 1,
+                            example: 2,
+                          },
+                        },
+                      ],
                       requestBody: {
                         content: {
                           'application/json': {
@@ -102,6 +121,20 @@ describe('ApplicationSwaggerPage', () => {
     expect(screen.getByText('/dde/run/api-1')).toBeInTheDocument();
     expect(screen.getByText('/blank-cert/in/query')).toBeInTheDocument();
     expect(screen.getByText('脚本节点无法可靠静态分析')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '参数名' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '说明' })).toBeInTheDocument();
+    const startDateRow = screen.getByText('startDate').closest('tr');
+    expect(startDateRow).not.toBeNull();
+    expect(startDateRow).toHaveTextContent('查询参数');
+    expect(startDateRow).toHaveTextContent('string');
+    expect(startDateRow).toHaveTextContent('可选');
+    expect(startDateRow).toHaveTextContent('开始日期');
+    expect(startDateRow).not.toHaveTextContent('"type"');
+    const pageNoRow = screen.getByText('pageNo').closest('tr');
+    expect(pageNoRow).not.toBeNull();
+    expect(pageNoRow).toHaveTextContent('必填');
+    expect(pageNoRow).toHaveTextContent('默认值：1');
+    expect(pageNoRow).toHaveTextContent('示例：2');
     expect(
       screen.getByText(
         '响应字段结构未能推导，当前文档使用通用 object 占位；接口运行不受影响，但无法展示返回字段。',

@@ -337,6 +337,89 @@ body {
   font-weight: 700;
 }
 
+.runtime-swagger-parameter-table {
+  table-layout: fixed;
+}
+
+.runtime-swagger-parameter-name-column {
+  width: 18%;
+}
+
+.runtime-swagger-parameter-location-column {
+  width: 12%;
+}
+
+.runtime-swagger-parameter-type-column {
+  width: 16%;
+}
+
+.runtime-swagger-parameter-required-column {
+  width: 10%;
+}
+
+.runtime-swagger-parameter-name {
+  color: #111827;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.runtime-swagger-parameter-type {
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.runtime-swagger-parameter-required {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.runtime-swagger-parameter-required-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.runtime-swagger-parameter-required.is-required {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.runtime-swagger-parameter-required.is-required .runtime-swagger-parameter-required-dot {
+  background: #d92d20;
+}
+
+.runtime-swagger-parameter-required.is-optional {
+  color: #64748b;
+}
+
+.runtime-swagger-parameter-description {
+  color: #334155;
+  line-height: 1.5;
+}
+
+.runtime-swagger-parameter-description.is-empty {
+  color: #94a3b8;
+}
+
+.runtime-swagger-parameter-constraints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.runtime-swagger-parameter-constraints strong {
+  color: #475569;
+  font-weight: 600;
+}
+
 .runtime-swagger-table code,
 .runtime-swagger-code {
   font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
@@ -388,6 +471,10 @@ body {
   .runtime-swagger-table {
     display: block;
     overflow-x: auto;
+  }
+
+  .runtime-swagger-parameter-table {
+    min-width: 760px;
   }
 }
 
