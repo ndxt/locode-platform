@@ -13,6 +13,7 @@ import net.locode.platform.framework.notification.MessageSender;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.system.service.CachedDataSupplier;
+import net.locode.platform.system.service.ThirdAuthCleanupTask;
 import net.locode.platform.workflow.service.FlowTimedTask;
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.Scheduler;
@@ -37,6 +38,7 @@ import java.util.Random;
  * 2. 账号登录失败锁定初始化（CheckFailLogs 接线）
  * 3. 注册消息发送器和操作日志写入器
  * 4. 创建工作流引擎定时任务
+ * 5. 创建第三方认证过期状态清理任务
  */
 @Component
 public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefreshedEvent> {
@@ -68,6 +70,10 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
     private FlowTimedTask flowTimedTask;
 
     @Autowired
+    @Qualifier("thirdAuthCleanupTask")
+    private ThirdAuthCleanupTask thirdAuthCleanupTask;
+
+    @Autowired
     private SchedulerFactoryBean schedulerFactoryBean;
 
     @Override
@@ -75,7 +81,7 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
         initFramework();
         initCheckFailLogs();
         registerMessageSenders();
-        initFlowTimedTask();
+        initTimedTasks();
     }
 
     /**
@@ -128,27 +134,62 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
     }
 
     /**
+     * 统一注册并启动 JavaBean 定时任务。
+     */
+    private void initTimedTasks() {
+        Scheduler scheduler = schedulerFactoryBean.getScheduler();
+        QuartzJobUtils.registerJobType("bean", JavaBeanJob.class);
+        initFlowTimedTask(scheduler);
+        initThirdAuthCleanupTask(scheduler);
+        try {
+            scheduler.start();
+            logger.info("定时任务调度器启动完成");
+        } catch (SchedulerException e) {
+            logger.error("start scheduler error: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
      * 创建工作流引擎定时任务
      * cron 表达式：每天 8:00-19:00，每 10 分钟执行一次，随机起始分钟和秒，避免多实例同时执行
      */
-    private void initFlowTimedTask() {
+    private void initFlowTimedTask(Scheduler scheduler) {
         try {
             Random random = new Random();
             int second = random.nextInt(60);
             int minute = random.nextInt(9) + 1;
             String cronExpression = second + " " + minute + "/10 8-19 * * ? *";
 
-            Scheduler scheduler = schedulerFactoryBean.getScheduler();
-            QuartzJobUtils.registerJobType("bean", JavaBeanJob.class);
             QuartzJobUtils.createOrReplaceCronJob(scheduler, "flowTaskJob",
                     "default", "bean", cronExpression,
                     CollectionsOpt.createHashMap("bean", flowTimedTask,
                             "beanName", "flowTimedTask",
                             "methodName", "doFlowTimerJob"));
-            scheduler.start();
-            logger.info("工作流定时任务启动完成 : {}", cronExpression);
+            logger.info("工作流定时任务注册完成 : {}", cronExpression);
         } catch (SchedulerException e) {
             logger.error("create flowTaskJob error: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 创建第三方认证过期状态清理任务。
+     * cron 表达式：每小时执行一次，随机起始分钟和秒，避免多实例同时执行。
+     */
+    private void initThirdAuthCleanupTask(Scheduler scheduler) {
+        try {
+            Random random = new Random();
+            int second = random.nextInt(60);
+            int minute = random.nextInt(60);
+            String cronExpression = second + " " + minute + " * * * ? *";
+
+            QuartzJobUtils.createOrReplaceCronJob(scheduler, "thirdAuthCleanupJob",
+                    "default", "bean", cronExpression,
+                    CollectionsOpt.createHashMap("bean", thirdAuthCleanupTask,
+                            "beanName", "thirdAuthCleanupTask",
+                            "methodName", "cleanExpiredStates"));
+            logger.info("第三方认证过期状态清理任务注册完成 : {}", cronExpression);
+        } catch (SchedulerException e) {
+            logger.error("create thirdAuthCleanupJob error: {}", e.getMessage(), e);
         }
     }
 }

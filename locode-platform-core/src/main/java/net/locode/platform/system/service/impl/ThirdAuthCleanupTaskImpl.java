@@ -1,6 +1,7 @@
-package net.locode.platform.system.auth;
+package net.locode.platform.system.service.impl;
 
 import net.locode.platform.system.dao.ThirdAuthStateDao;
+import net.locode.platform.system.service.ThirdAuthCleanupTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,28 +9,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 第三方认证状态清理定时任务
- * 用于清理过期的认证状态记录
- *
- * 使用方式：
- * 1. 在定时任务调度器中配置调用 cleanExpiredStates() 方法
- * 2. 建议每小时执行一次
+ * 第三方认证过期状态清理任务实现。
  */
 @Component("thirdAuthCleanupTask")
 @Transactional
-public class ThirdAuthCleanupTask {
+public class ThirdAuthCleanupTaskImpl implements ThirdAuthCleanupTask {
 
-    private static final Logger logger = LoggerFactory.getLogger(ThirdAuthCleanupTask.class);
+    private static final Logger logger = LoggerFactory.getLogger(ThirdAuthCleanupTaskImpl.class);
 
     @Autowired
     private ThirdAuthStateDao thirdAuthStateDao;
 
-    /**
-     * 清理过期的认证状态记录
-     * 建议每小时执行一次
-     *
-     * @return 清理的记录数
-     */
+    @Override
     public int cleanExpiredStates() {
         try {
             int count = thirdAuthStateDao.cleanExpiredStates();

@@ -72,7 +72,8 @@ CREATE TABLE F_THIRD_AUTH_STATE (
 |------|------|------|
 | ThirdAuthManager | system/service/ | 第三方认证服务接口 |
 | ThirdAuthManagerImpl | system/service/impl/ | 第三方认证服务实现 |
-| ThirdAuthCleanupTask | system/service/impl/ | 过期状态清理定时任务 |
+| ThirdAuthCleanupTask | system/service/ | 过期状态清理定时任务接口 |
+| ThirdAuthCleanupTaskImpl | system/service/impl/ | 过期状态清理定时任务实现 |
 
 ### 3.5 Controller 类
 
@@ -578,7 +579,8 @@ fs:
 
 1. ~~**实现各平台API调用**~~ - ✅ 已完成
 
-2. ~~**定时清理过期状态**~~ - ✅ 已完成，创建了 `ThirdAuthCleanupTask` 定时任务类
+2. ~~**定时清理过期状态**~~ - ✅ 已完成，由 `ServiceBeanPostProcessor`
+   通过 Quartz 每小时调用 `ThirdAuthCleanupTask.cleanExpiredStates()`
 
 3. **申请第三方平台应用** - 根据上述指南到各平台申请应用，获取 app-id 和 app-secret
 
@@ -648,4 +650,3 @@ third:
 | CONFIRMED | 已确认 |
 | EXPIRED | 已过期 |
 | CANCELLED | 已取消 |
-
