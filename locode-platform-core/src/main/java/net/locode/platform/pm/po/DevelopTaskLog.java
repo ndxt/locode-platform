@@ -15,6 +15,8 @@ import java.util.Date;
 @Schema(title = "开发工作日志表")
 public class DevelopTaskLog {
 
+    public static final String LOG_TYPE_ISSUE_COMMENT = "M";
+
     @Id
     @Column(name = "LOG_ID")
     @Schema(title = "任务日志编号", description = "任务日志编号")
@@ -33,7 +35,7 @@ public class DevelopTaskLog {
     private String logContent;
 
     @Column(name = "LOG_TYPE")
-    @Schema(title = "日志类型 日志类型，M:备注，R:日志", description = "日志类型 日志类型，M:备注，R:日志")
+    @Schema(title = "日志类型", description = "M:备注/Issue 评论，R:工作日志")
     private String logType;
 
     @Column(name = "LOG_TIME")

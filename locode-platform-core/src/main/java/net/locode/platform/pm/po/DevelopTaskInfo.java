@@ -5,7 +5,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.util.Date;
 
@@ -15,10 +17,20 @@ import java.util.Date;
 @Schema(title = "研发任务信息")
 public class DevelopTaskInfo {
 
+    public static final String ISSUE_STATE_OPEN = "O";
+    public static final String ISSUE_STATE_CLOSED = "C";
+    public static final String ISSUE_CLASS_BUG = "B";
+    public static final String ISSUE_CLASS_FEATURE = "F";
+    public static final String ISSUE_CLASS_TASK = "T";
+
     @Id
     @Column(name = "TASK_ID")
     @Schema(title = "任务编号", description = "任务编号")
     private String taskId;
+
+    @Column(name = "ISSUE_NO")
+    @Schema(title = "Issue 编号", description = "同一应用内连续编号，页面显示为 #编号")
+    private Long issueNo;
 
     @Column(name = "TASK_TITLE")
     @Schema(title = "任务标题", description = "任务标题")
@@ -29,11 +41,13 @@ public class DevelopTaskInfo {
     private String taskContent;
 
     @Column(name = "TASK_OFFICER")
-    @Schema(title = "任务分配人", description = "任务分配人")
+    @DictionaryMap(value = "userCode", fieldName = "taskOfficerName")
+    @Schema(title = "负责人", description = "Issue 的唯一负责人")
     private String taskOfficer;
 
     @Column(name = "TASK_REPORTER")
-    @Schema(title = "任务报告人", description = "任务报告人")
+    @DictionaryMap(value = "userCode", fieldName = "taskReporterName")
+    @Schema(title = "创建人", description = "Issue 创建人")
     private String taskReporter;
 
     @Column(name = "ASSIGN_TIME")
@@ -69,7 +83,7 @@ public class DevelopTaskInfo {
     private String optMethod;
 
     @Column(name = "TASK_STATE")
-    @Schema(title = "任务状态 A:未开始 B:处理中 C:已完成 D:已关闭", description = "任务状态 A:未开始 B:处理中 C:已完成 D:已关闭")
+    @Schema(title = "Issue 状态", description = "O:Open，C:Closed")
     private String taskState;
 
     @Column(name = "ESTIMATE_WORKLOAD")
@@ -77,10 +91,40 @@ public class DevelopTaskInfo {
     private Long estimateWorkload;
 
     @Column(name = "TASK_CLASS")
-    @Schema(title = "任务类别 A:任务 B:问题", description = "任务类别 A:任务 B:问题")
+    @Schema(title = "Issue 类型", description = "B:Bug，F:功能，T:任务")
     private String taskClass;
 
     @Column(name = "TASK_PRIORITY")
     @Schema(title = "优先级 A:细微 B:次要 C:一般 D:严重 E:致命", description = "优先级 A:细微 B:次要 C:一般 D:严重 E:致命")
     private String taskPriority;
+
+    @Column(name = "ISSUE_LABELS")
+    @Schema(title = "自由标签", description = "以英文逗号分隔保存的自由标签，不支持标签内包含逗号")
+    private String issueLabels;
+
+    @Column(name = "CREATE_TIME")
+    @Schema(title = "创建时间")
+    private Date createTime;
+
+    @Column(name = "LAST_UPDATE_TIME")
+    @Schema(title = "最后修改时间")
+    private Date lastUpdateTime;
+
+    @Column(name = "LAST_UPDATOR")
+    @DictionaryMap(value = "userCode", fieldName = "lastUpdatorName")
+    @Schema(title = "最后修改人")
+    private String lastUpdator;
+
+    @Column(name = "CLOSE_TIME")
+    @Schema(title = "关闭时间")
+    private Date closeTime;
+
+    @Column(name = "CLOSED_BY")
+    @DictionaryMap(value = "userCode", fieldName = "closedByName")
+    @Schema(title = "关闭人")
+    private String closedBy;
+
+    @Transient
+    @Schema(title = "评论数", description = "M 类型任务日志的数量")
+    private Integer commentCount;
 }
