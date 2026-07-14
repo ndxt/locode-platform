@@ -1,6 +1,8 @@
 package net.locode.platform.config;
 
+import net.locode.platform.framework.certification.JwtTokenService;
 import net.locode.platform.framework.filter.CsrfFilter;
+import net.locode.platform.framework.filter.JwtAuthenticationFilter;
 import net.locode.platform.framework.filter.RateLimitFilter;
 import net.locode.platform.framework.filter.SecurityHeadersFilter;
 import net.locode.platform.framework.filter.XssFilter;
@@ -19,9 +21,10 @@ import org.springframework.web.filter.FormContentFilter;
  * 注册顺序（Filter 执行顺序由 order 决定）：
  * 0. CsrfFilter             — CSRF 来源校验（最先执行，最早拦截非法跨站请求）
  * 1. SecurityHeadersFilter  — 添加安全响应头
- * 2. XssFilter              — XSS 防护
- * 3. RateLimitFilter         — 请求速率限制
- * 4. FormContentFilter       — PUT 表单内容处理
+ * 2. JwtAuthenticationFilter— M2M Bearer JWT 身份解析
+ * 3. XssFilter              — XSS 防护
+ * 4. RateLimitFilter        — 请求速率限制
+ * 5. FormContentFilter      — PUT 表单内容处理
  * <p>
  * 注意：CharacterEncodingFilter 和 HiddenHttpMethodFilter 已由 Spring Boot 自动配置，
  * 无需手动注册。
@@ -67,6 +70,22 @@ public class FilterConfig {
     }
 
     /**
+     * M2M Bearer JWT 身份解析（仅当 auth.m2m.enabled=true 时注册）。
+     */
+    @Bean
+    @ConditionalOnProperty(name = "auth.m2m.enabled", havingValue = "true")
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilter(
+            JwtTokenService jwtTokenService, AuthProperties authProperties) {
+        FilterRegistrationBean<JwtAuthenticationFilter> bean = new FilterRegistrationBean<>();
+        bean.setFilter(new JwtAuthenticationFilter(
+                jwtTokenService, authProperties.getM2m().getResourcePathPrefix()));
+        bean.addUrlPatterns("/*");
+        bean.setOrder(2);
+        bean.setAsyncSupported(true);
+        return bean;
+    }
+
+    /**
      * XSS 防护过滤器（仅当 framework.xss.enabled=true 时注册）
      */
     @Bean
@@ -76,7 +95,7 @@ public class FilterConfig {
         FilterRegistrationBean<XssFilter> bean = new FilterRegistrationBean<>();
         bean.setFilter(new XssFilter(xssConfig.getExcludePaths()));
         bean.addUrlPatterns("/*");
-        bean.setOrder(2);
+        bean.setOrder(3);
         bean.setAsyncSupported(true);
         return bean;
     }
@@ -92,7 +111,7 @@ public class FilterConfig {
         bean.setFilter(new RateLimitFilter(rlConfig.getDefaultLimit(),
                 rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), cacheRedisTemplate));
         bean.addUrlPatterns("/*");
-        bean.setOrder(3);
+        bean.setOrder(4);
         bean.setAsyncSupported(true);
         return bean;
     }
@@ -106,7 +125,7 @@ public class FilterConfig {
         bean.setFilter(new FormContentFilter());
         bean.setAsyncSupported(true);
         bean.addUrlPatterns("/*");
-        bean.setOrder(4);
+        bean.setOrder(5);
         return bean;
     }
 }

@@ -19,12 +19,12 @@
 
 3. **平台完全没有"服务于第三方调用者"的机制**。DDE 网关（`DoApiController.judgePower`）虽然有一套独立于 `@CertificateFilter` 的基于角色的鉴权逻辑，但判断"当前是谁"仍然只认 `SessionDataUtils.getSessionUser(request)`，即只认交互式 HTTP Session（Cookie 或 `x-auth-token`）。外部系统如果没有登录 Session，唯一的路径是把接口标注成 `anonymous`——这不是"认证"，是"放弃认证"。这是需求三要从零建设的部分。
 
-**好消息**：认证（Authentication，"你是谁"）与授权（Authorization，"你能做什么"）在现有代码里已经很干净地分离——`CertificateFilterAspect` / `SecurityMetadata` / `judgePower` 全部只依赖 `SessionDataUtils.getSessionUser(request)` 拿到的 `UserInfo`，与"这个 `UserInfo` 是通过密码、LDAP、第三方 OAuth 还是将来的 USBKey 登录得到的"完全无关。**这条边界是本次重构能做到低风险的关键——本方案只重构"如何产出一个已认证的 UserInfo 并写入上下文"这一步，完全不触碰授权模型（角色、租户、`CertificateFilter` 枚举值、`judgePower`）。**
+**好消息**：认证（Authentication，"你是谁"）与授权（Authorization，"你能做什么"）在现有代码里已有清晰边界。密码、LDAP、第三方 OAuth、USBKey 和企业 SSO 都只需产出同一种 `UserInfo`，下游 `CertificateFilterAspect` / `SecurityMetadata` / `judgePower` 无需感知认证方式。P7 的 API Client 是一个有意保留的例外：它不是数据库用户，没有用户角色记录，因此 DDE 网关在 `judgePower` 入口直接校验 JWT 中签名保护的租户、应用和单一绑定角色，避免把机器身份伪装成真实用户后查询不存在的用户角色。
 
 ## 二、总体设计原则
 
 1. **认证内核统一、认证方式插件化**：引入 `AuthenticationMethod` 抽象把三条现有路径"收编"到同一个编排器（Strangler Fig 模式），对外的 Controller 方法签名、返回结构、错误码全部不变，纯内部重构。
-2. **只重构认证，不触碰授权**：`CertificateFilter`、`SecurityMetadata`、`judgePower`、角色模型（`GROUP_ROLE_*`/`ROLE_CODE_*`）保持原样。新认证方式落地的目标始终是"产出一个 `UserInfo` 并写入 `SessionDataUtils` 能读到的上下文"，下游鉴权代码零改动。
+2. **交互式认证不触碰授权，机器身份显式隔离**：面向人的新认证方式仍统一产出 `UserInfo`，保持 `CertificateFilter`、`SecurityMetadata` 和角色模型不变；M2M API Client 使用请求作用域身份，并仅在 DDE 网关的 `judgePower` 入口增加租户/应用/绑定角色校验，不进入普通用户角色查询路径。
 3. **优先复用已有表结构和机制**，减少迁移面：
    - `TenantUserDirectory.extProps`（已有的 `JSONObject` 通用扩展字段）用来承载 OIDC/SAML/CAS 等新协议的配置，不需要新建"身份源"表；
    - `ThirdAuthState` 表（已有的 OAuth state/二维码状态机）复用为企业 SSO 的 state/nonce 存储；
@@ -292,7 +292,7 @@ SSO 登录成功后，`methodCode` 复用 `ConstValueRepo.USER_LOGIN_TYPE_ENTERP
 
 ### 5.1 先厘清问题：这是"平台反过来当 IdP/资源服务器"，不是既有功能的重构
 
-调研已经确认：当前代码里**没有任何机制**让一个没有交互式登录 Session 的外部系统调用平台 API——DDE 网关的 `judgePower` 鉴权虽然独立于 `@CertificateFilter`，但"当前是谁"仍然只能来自 `SessionDataUtils.getSessionUser(request)`，也就是仍然要求先有 Cookie/`x-auth-token` Session。唯一的"逃生舱"是把接口标成 `ROLE_CODE_ANONYMOUS`，这是放弃认证而不是提供认证。所以本节是**新建能力**，不是重构——但新建的落点必须严格对齐现有认证/授权分层，否则会绕开 `SecurityMetadata`/`judgePower` 已有的角色体系，重新制造一套平行的权限逻辑（这是要极力避免的反模式）。
+P7 实施前的调研确认：代码里**没有任何机制**让一个没有交互式登录 Session 的外部系统调用平台 API——DDE 网关的 `judgePower` 虽然独立于 `@CertificateFilter`，但"当前是谁"只能来自 Cookie/`x-auth-token` Session。唯一的"逃生舱"是把接口标注成 `ROLE_CODE_ANONYMOUS`，这是放弃认证而不是提供认证。P7 因此新增了机器身份能力，并继续复用 DDE API 已配置的角色要求，不改变普通用户的角色和租户模型。
 
 第三方系统调用平台 API 有两类场景，需要两种不同的凭证机制：
 
@@ -317,31 +317,38 @@ CREATE TABLE F_API_CLIENT (
 );
 ```
 
-关键设计决策：**`ApiClient` 不是一种新的用户类型，而是映射到一个既有角色（`BOUND_ROLE_CODE`）**。这样 `judgePower` 完全不需要改动——它已经会拿"当前身份对应的角色列表"去跟 `OptApiInfo` 需要的角色做交集，只要认证阶段把 `ApiClient` 解析出的角色正确地放进 `SecurityMetadata` 能识别的结构即可。具体接入点：
+关键设计决策：**`ApiClient` 不是数据库用户，而是绑定到一个 DDE 角色代码（`BOUND_ROLE_CODE`）的机器身份**。不能让 `SecurityMetadata.getUserRolesByTopUnit()` 用 `apiclient:*` 去查用户角色表，否则既查不到真实角色，也会模糊机器身份与用户身份的边界。P7 在 `DoApiController.judgePower` 开头增加独立分支，直接比较签名声明中的 `topUnit`、`aud/applicationId`、`roleCode` 与当前 `OptApiInfo` 的租户、应用和所需角色；普通 Session 用户仍走原有逻辑。
 
 ```
 1. POST /sys/auth/oauth/token
-   Body: grant_type=client_credentials, client_id=xxx, client_secret=xxx
-   → 校验 client_secret（复用 PasswordEncoder），生成 JWT：
-     { sub: clientId, aud: applicationId, topUnit, roleCode: BOUND_ROLE_CODE, exp: now+2h }
-   → 用 nimbus-jose-jwt 签名（HS256 或 RS256，建议 RS256 便于未来把校验能力下放到网关层）
+   Content-Type: application/x-www-form-urlencoded
+   Body: grant_type=client_credentials&client_id=xxx&client_secret=xxx
+   → 检查客户端状态，用当前 PasswordEncoder 校验 client_secret
+   → 用 nimbus-jose-jwt + HS256 生成 JWT：
+     { iss, sub: "apiclient:"+clientId, aud: applicationId, iat, exp, jti,
+       clientId, clientName, topUnit, roleCode: BOUND_ROLE_CODE }
+   → 成功/失败使用 OAuth2 标准字段，不经过平台通用响应包装，并返回 no-store/no-cache
 
-2. 第三方系统调用网关: GET /dde/gateway/{applicationId}/xxx
+2. 第三方系统调用网关: GET /dde/gateway/{routeUrl}
    Header: Authorization: Bearer {jwt}
 
-3. 新增 JwtAuthenticationFilter（Servlet Filter，order 排在现有 CsrfFilter(0)/SecurityHeadersFilter(1) 之后，
-   XssFilter(2) 之前或之后均可，建议排在 order=1.5 的位置，即插入 SecurityHeadersFilter 和 XssFilter 之间）：
-   - 若请求带 Authorization: Bearer，校验 JWT 签名/过期时间
-   - 校验通过后，构造一个"虚拟" UserInfo（userCode = "apiclient:" + clientId 前缀区分，避免和真实用户 userCode 撞码）
-     和等价的角色上下文，写入与 SessionDataUtils 相同的请求作用域（不写 HttpSession，只写 request attribute，
-     因为 M2M 调用不应该产生有状态 Session）
-   - CertificateFilterAspect / judgePower 读取用户身份的地方需要"顺便"改成优先读请求作用域再回退到 Session
-     ——这是本节唯一需要touch鉴权代码的地方，但改动是纯增量的兼容性扩展（新增一个身份来源，不改变原有 Session 来源的行为）
+3. JwtAuthenticationFilter（Servlet Filter，order=2，位于 SecurityHeadersFilter 之后）：
+   - 只接受 `auth.m2m.resource-path-prefix`（默认 `/dde/gateway`）下的 Bearer 身份；Bearer 出现在其他路径时直接 403，不回落到浏览器 Session；
+   - 固定校验 HS256 签名、issuer、过期时间、签发时间、唯一 audience 和 `sub=apiclient:{clientId}`；
+   - 校验通过后把 `ApiClientPrincipal` 放入 request attribute，不写 `HttpSession`；
+   - `SessionDataUtils.getSessionUser()` 优先读取请求作用域，仅为需要身份数据的 DDE 执行上下文生成 `apiclient:*` 虚拟 `UserInfo`；
+   - `judgePower` 检测到 API Client 后直接做租户、应用和角色判定，不调用普通用户的 `SecurityMetadata.getUserRolesByTopUnit()`。
 ```
 
 **为什么选 JWT 而不是复用 Session 体系**：M2M 调用是无状态、高频、通常没有浏览器参与的场景，用 Session（依赖 Cookie 或需要客户端自己维护 `x-auth-token`）会强迫第三方系统先"登录"再拿 Session，语义上不匹配"客户端凭证"这种标准 OAuth2 语义，也会把机器调用和真实用户挤在同一个 Session 存储和并发登录限制策略里。JWT 无状态、有标准的签发/校验/过期机制，也是 `auth-framework-analysis.md` 里 P2 阶段本就规划好的方向（"考虑 JWT 作为 API Token 补充"），本次刚好落地。
 
-**关于 `SessionDataUtils`/`CertificateFilterAspect` 改动范围的风险控制**：把"当前身份来源"从"只认 Session"扩展为"Session 优先，JWT 兜底"，只需要修改 `SessionDataUtils.getSessionUser`（或在其内部之前插入一层新的 `ApiClientContextHolder.getCurrentPrincipal()` 判断）这一个方法内部，`CertificateFilterAspect`、`judgePower`、所有 Controller 都不需要感知这个变化，因为它们统一通过这一个方法拿身份。这是当初"认证与授权分离"这个设计良好边界带来的直接收益。
+**鉴权语义**：API Client 必须同时匹配当前 API 的 `topUnit`、`applicationId` 和角色要求。API 要求 `anonymous` 或 `logged` 时可视为已满足；要求具体角色时必须包含 `BOUND_ROLE_CODE`；API 未配置任何角色时拒绝 M2M，因为机器身份不应借用"开发人员"的用户角色兜底。同一请求同时带 Bearer 和 Session 时，明确的 Bearer 身份优先，避免失败的机器凭证意外借用用户 Session 放行。
+
+**配置与运维约束**：
+
+- 默认 `auth.m2m.enabled=false`；开启前用安全随机源生成至少 32 字节密钥，Base64 后通过 `LOCODE_M2M_JWT_SIGNING_KEY` 注入，不把真实密钥提交到 YAML；
+- `CLIENT_SECRET_HASH` 必须由当前部署的 `PasswordEncoder` 生成：构造 `UserInfo`，令 `userCode=clientId`，再调用 `encodePassword(userInfo, clientSecret)`；带 salt 的 SHA1/SM3 配置会使用 `clientId` 作 salt，不能直接存明文或与当前编码器不匹配的 hash；
+- token 签发时检查 `F_API_CLIENT.STATUS=T`。P7 是无状态 JWT，暂无 token 吊销列表；禁用客户端不会立即使已签发 token 失效，最迟在 `access-token-seconds`（默认 7200 秒）后失效。如需紧急全量失效可轮换签名密钥；精确吊销留给真实需求触发的后续阶段。
 
 ### 5.3 代表用户场景：平台作为 OAuth2 Authorization Server
 
@@ -358,14 +365,14 @@ CREATE TABLE F_API_CLIENT (
    judgePower 按这个 userCode 在对应租户下的真实角色做鉴权（不是 5.2 节里映射到固定角色，而是这个用户本来就有的角色）
 ```
 
-这一部分协议复杂度和工作量明显高于 5.2 节的 client_credentials，**建议作为独立的、需求明确后再启动的阶段**（见路线图文档的 P8），不与本次三个需求的前两个绑定在一起交付。5.2 节的 JWT 基础设施（签发、校验、`JwtAuthenticationFilter`）在 5.3 节可以直接复用，只是多一个 `authorization_code` 授权类型和一个用户同意页面，边际成本可控。
+这一部分协议复杂度和工作量明显高于 5.2 节的 client_credentials，**建议作为独立的、需求明确后再启动的阶段**（见路线图文档的 P8）。P8 可复用 Nimbus 依赖、签名密钥管理和 Bearer 解析框架，但不能直接把当前固定为 `apiclient:*` 的令牌模型当成用户令牌；届时还需要引入主体类型、scope、redirect URI 严格校验、授权码一次性消费、用户同意和 refresh token/吊销策略。
 
 ### 5.4 与现有安全基线的衔接
 
-- `RateLimitFilter` 现有的分级限流需要为 `/sys/auth/oauth/token` 端点新增一个限流档位（防止暴力破解 `client_secret`），复用现有 Redis 滑动窗口实现，不需要新机制；
-- `CsrfFilter` 的白名单排除路径（`csrf.exclude-paths`）需要把 `/sys/auth/oauth/token`、`/dde/gateway/**` 在携带合法 `Authorization: Bearer` 时纳入豁免逻辑——注意现有 `CsrfFilter` 的豁免设计本身就是"来源缺失放行（非浏览器客户端）"，M2M 调用天然没有 `Origin`/`Referer`，理论上已经能通过，只需要针对性补充测试用例确认，不一定需要改代码；
+- `RateLimitFilter` 已将 `/sys/auth/oauth/token` 纳入登录限流档位，防止暴力破解 `client_secret`，复用现有 Redis 滑动窗口；
+- `CsrfFilter` 对没有 `Origin`/`Referer` 的非浏览器请求本就放行，定向测试已确认 M2M token 请求无需新增豁免路径；如服务端客户端人为携带 `Origin`，仍必须符合已有来源白名单；
 - `client_secret` 存储和校验复用 `PasswordEncoder`（已支持 BCrypt/SM3），不新增密钥管理体系；
-- JWT 签名密钥的管理：初期用配置文件里的对称密钥（HS256）即可满足内部/可信第三方场景；如果未来需要把 JWT 校验能力下放到独立网关或允许第三方独立校验签名，再升级成 RS256 非对称签名并暴露 JWKS 端点（`/.well-known/jwks.json`），这是标准 OIDC/OAuth2 Authorization Server 的惯例做法，为后续升级预留空间但本次不强制实现。
+- JWT 签名密钥的管理：P7 用环境变量注入的对称密钥（HS256）满足内部/可信第三方场景；如果未来需要把 JWT 校验能力下放到独立网关或允许第三方独立校验签名，再升级成 RS256 非对称签名并暴露 JWKS 端点（`/.well-known/jwks.json`）。
 
 ## 六、整体架构示意
 
@@ -386,21 +393,21 @@ CREATE TABLE F_API_CLIENT (
                                          ▼
                           ┌─────────────────────────────────────┐
                           │        SessionDataUtils                │
-                          │  getSessionUser()  ← 新增 JWT 兜底分支  │  ← 需求三 落点（唯一改动点）
+                          │  getSessionUser(): request 身份优先  │  ← P7 无状态身份桥接
                           └──────────────┬────────────────────────┘
-                                         │ 授权层完全不变
+                                         │
                                          ▼
                           ┌─────────────────────────────────────┐
-                          │ CertificateFilterAspect / judgePower  │
-                          │       SecurityMetadata（角色/租户）    │
+                          │ 用户: CertificateFilter/SecurityMetadata │
+                          │ M2M: judgePower 校验租户/应用/角色   │
                           └─────────────────────────────────────┘
 ```
 
-三个需求分别在三个不同的层面动手，且都汇聚到同一个既有的"身份读取"收口点（`SessionDataUtils.getSessionUser`），这保证了改动始终是增量叠加，而不是三条互相打架的并行分支。
+面向人的认证方式继续汇聚到 `SessionDataUtils.getSessionUser`；M2M 在同一身份读取口提供 DDE 执行上下文所需的虚拟用户信息，但在 `judgePower` 保持机器身份的独立授权分支。这样既复用执行上下文，又不混淆用户角色与 API Client 绑定角色。
 
 ## 七、明确不做的事项（避免范围蔓延）
 
 1. **不引入 Spring Security / Shiro**：沿用 `auth-framework-analysis.md` 的既有结论，本次三个需求都可以在自研框架上以适配器/策略模式满足，不构成"必须换框架"的理由。
 2. **不改动 `UserInfo.idCardNo` 现状明文存储的历史债务**：这是本次需求之外的独立安全问题，不在本次范围内一并处理，避免把认证框架重构和数据加密治理两个话题混在一个变更里。
-3. **不重新设计角色/租户模型**：`GROUP_ROLE_*`、`ROLE_CODE_*`、`topUnit` 的语义和现有 `CertificateFilter`/`judgePower` 鉴权逻辑保持不变，所有新认证方式和新身份来源最终都收敛成"一个能被现有角色体系识别的身份"。
+3. **不重新设计角色/租户模型**：`GROUP_ROLE_*`、`ROLE_CODE_*`、`topUnit` 的语义保持不变。面向人的认证方式继续走现有用户角色体系；M2M 仅在 DDE 网关把单一绑定角色与 API 的现有角色要求比较，不新建权限模型。
 4. **SAML2、平台作为完整 Authorization Server（5.3 节）默认不在本轮实施范围**，仅在设计上预留接口，等真实客户需求出现再启动，避免过度设计。

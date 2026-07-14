@@ -210,6 +210,13 @@ auth:
     callback-base-url:        # 如 https://platform.example.com/apis ；留空则从请求推导
     state-expire-seconds: 300
     default-redirect-uri: /
+  # 机器对机器认证（默认关闭）
+  m2m:
+    enabled: false
+    issuer: locode
+    signing-key-base64: ${LOCODE_M2M_JWT_SIGNING_KEY:}
+    access-token-seconds: 7200
+    resource-path-prefix: /dde/gateway
   # 消费级第三方账号绑定与登录
   third-party:
     # 微信配置

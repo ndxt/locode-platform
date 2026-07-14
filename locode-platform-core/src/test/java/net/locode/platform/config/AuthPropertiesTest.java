@@ -31,6 +31,11 @@ class AuthPropertiesTest {
         values.put("auth.sso.callback-base-url", "https://platform.example.com/apis");
         values.put("auth.sso.state-expire-seconds", 600);
         values.put("auth.sso.default-redirect-uri", "/home");
+        values.put("auth.m2m.enabled", true);
+        values.put("auth.m2m.issuer", "locode-test");
+        values.put("auth.m2m.signing-key-base64", "dGVzdC1zaWduaW5nLWtleQ==");
+        values.put("auth.m2m.access-token-seconds", 1800);
+        values.put("auth.m2m.resource-path-prefix", "/dde/gateway");
         values.put("auth.third-party.wx.enabled", true);
         values.put("auth.third-party.wx.app-id", "wx-app-id");
         values.put("auth.third-party.qrcode.expire-minutes", 8);
@@ -48,6 +53,10 @@ class AuthPropertiesTest {
         Assertions.assertEquals("https://platform.example.com/apis", properties.getSso().getCallbackBaseUrl());
         Assertions.assertEquals(600, properties.getSso().getStateExpireSeconds());
         Assertions.assertEquals("/home", properties.getSso().getDefaultRedirectUri());
+        Assertions.assertTrue(properties.getM2m().isEnabled());
+        Assertions.assertEquals("locode-test", properties.getM2m().getIssuer());
+        Assertions.assertEquals(1800, properties.getM2m().getAccessTokenSeconds());
+        Assertions.assertEquals("/dde/gateway", properties.getM2m().getResourcePathPrefix());
         Assertions.assertTrue(properties.getThirdParty().getWx().isEnabled());
         Assertions.assertEquals("wx-app-id", properties.getThirdParty().getWx().getAppId());
         Assertions.assertEquals(8, properties.getThirdParty().getQrcode().getExpireMinutes());
@@ -64,6 +73,17 @@ class AuthPropertiesTest {
         ConditionContext context = new TestConditionContext(environment);
 
         boolean matches = new OnUsbKeyEnabledCondition().matches(context, null);
+
+        Assertions.assertTrue(matches);
+    }
+
+    @Test
+    void m2mConditionUsesUnifiedPrefix() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("auth.m2m.enabled", "true");
+        ConditionContext context = new TestConditionContext(environment);
+
+        boolean matches = new OnM2mEnabledCondition().matches(context, null);
 
         Assertions.assertTrue(matches);
     }

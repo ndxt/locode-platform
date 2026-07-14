@@ -3,6 +3,7 @@ package net.locode.platform.framework.session;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.LoginInfo;
@@ -21,6 +22,10 @@ public abstract class SessionDataUtils {
     public static UserInfo getSessionUser(HttpServletRequest request){
         if(request==null)
             return null;
+        var apiClientPrincipal = ApiClientAuthenticationContext.getPrincipal(request);
+        if(apiClientPrincipal != null){
+            return apiClientPrincipal.toUserInfo();
+        }
         Object user = request.getSession().getAttribute("userInfo");
         if(user instanceof UserInfo userInfo){
             return userInfo;
@@ -30,6 +35,8 @@ public abstract class SessionDataUtils {
 
     public static LoginInfo getSessionLoginInfo(HttpServletRequest request){
         if(request==null)
+            return null;
+        if(ApiClientAuthenticationContext.getPrincipal(request) != null)
             return null;
         Object loginObj = request.getSession().getAttribute("loginInfo");
         if(loginObj instanceof LoginInfo loginInfo){

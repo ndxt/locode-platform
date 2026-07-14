@@ -2,7 +2,7 @@
 
 > 架构设计见《auth-refactor-design.md》。本文同时记录已完成现状和后续触发条件，作为真实需求出现时的后端研发路线。
 
-**当前基线（2026-07-14）**：P0、P1、P2、P4、P5 已完成；P3、P6、P8 仅在明确需求出现时启动；P7 开始实施，`F_API_CLIENT` 表已由数据库端建立，后端代码待开发。当前目标是保持可扩展基础，不提前实现未确定的厂商协议或前端功能。
+**当前基线（2026-07-14）**：P0、P1、P2、P4、P5、P7 已完成；P3、P6、P8 仅在明确需求出现时启动。P7 已在后端提供默认关闭的 M2M client_credentials + JWT 能力，不包含客户端管理前端、代表用户授权、refresh token 和 token 精确吊销。
 
 ## 分阶段总览
 
@@ -15,10 +15,10 @@
 | P4 | **已完成** | SSO 协议适配器抽象 + CAS 打样 | 需求二（框架部分） | 中 | 无（CAS 手写） |
 | P5 | **已完成** | OIDC/OAuth2 通用授权码打样 | 需求二 | 中 | 无（复用 `RestTemplate`） |
 | P6 | **需求触发** | SAML2 适配器 | 需求二 | 中高 | `java-saml` |
-| P7 | **开始实施（表已建）** | JWT 基础设施 + M2M client_credentials | 需求三 | 中高 | `nimbus-jose-jwt` |
+| P7 | **已完成** | JWT 基础设施 + M2M client_credentials | 需求三 | 中高 | `nimbus-jose-jwt` 10.5 |
 | P8 | **需求触发** | 平台作为 Authorization Server | 需求三 | 高 | 复用 P7 依赖 |
 
-**后续原则**：基础阶段已能证明认证方式和 SSO 协议的插件化路径。之后不按编号连续开发，而是按真实客户的认证方式、IdP 协议和对外 API 需求分别触发 P3/P6/P7/P8。
+**后续原则**：基础阶段已能证明认证方式、SSO 协议和 M2M 身份的扩展路径。之后不按编号连续开发，而是按真实客户的认证方式、IdP 协议和代表用户授权需求分别触发 P3/P6/P8。
 
 ---
 
@@ -145,25 +145,31 @@
 
 ---
 
-## P7：JWT 基础设施 + M2M client_credentials（开始实施）
+## P7：JWT 基础设施 + M2M client_credentials（已完成）
 
-**范围**：
-- 引入并精确锁定 `nimbus-jose-jwt` 版本；P5 未引入 Nimbus 依赖，因此本阶段是首次引入；
-- 复用已建立的 `F_API_CLIENT` 表；
-- 新增 `JwtIssuer`/`JwtValidator` 工具类；
-- 新增端点 `POST /sys/auth/oauth/token`（仅支持 `grant_type=client_credentials`）；
-- 新增 `JwtAuthenticationFilter`（Servlet Filter），在 `FilterConfig` 里注册，`order` 建议插在 `SecurityHeadersFilter(1)` 和 `XssFilter(2)` 之间；
-- 改造 `SessionDataUtils.getSessionUser`（或其内部实现），新增"若请求作用域已有 JWT 解析出的身份，优先使用；否则回退到 Session"的逻辑——**这是整个重构里唯一一处需要 touch 现有鉴权代码读取路径的改动，必须单独、仔细地做回归测试**；
-- `RateLimitFilter` 为 `/sys/auth/oauth/token` 新增限流档位；
-- 复核 `CsrfFilter` 豁免规则是否已自然覆盖 M2M 调用（见设计文档 5.4 节），必要时补充豁免路径配置。
+**实际交付**：
 
-**回归验证点（本阶段风险最高，验证要最充分）**：
-- **现有所有基于 Session 的接口鉴权行为必须零回归**——写一组测试专门验证"没有携带 `Authorization: Bearer` 的请求，`getSessionUser` 行为与改造前完全一致"；
-- 新增 JWT 路径的测试：签名校验失败、过期、`aud`/`topUnit` 不匹配、`BOUND_ROLE_CODE` 对应的角色鉴权是否正确接入 `judgePower`；
-- 安全测试：确认 JWT 无法被用来伪造成任意 `userCode`（`sub` 必须是 `apiclient:` 前缀 + `clientId`，与真实用户 `userCode` 空间隔离，防止 `judgePower`/`SecurityMetadata` 里任何按 `userCode` 精确匹配的逻辑被冒用）；
-- 限流、CSRF 豁免的针对性测试。
+- 精确锁定 `com.nimbusds:nimbus-jose-jwt:10.5`，新增 `JwtTokenService`，用 HS256 签发/校验 JWT；Base64 密钥解码后必须至少 32 字节，issuer 不得为空，有效期必须大于 0；
+- 复用 `F_API_CLIENT`，新增 `ApiClient`/`ApiClientDao`/`ApiClientManager`；只有 `STATUS=T` 且密钥正确的客户端才能换取 token；
+- 新增 `POST /sys/auth/oauth/token`，仅支持 form 格式的 `grant_type=client_credentials` + `client_id` + `client_secret`；成功返回 `access_token/token_type/expires_in`，错误返回 `error/error_description`，不进入平台通用响应包装，并禁止 token 响应缓存；
+- 新增 `JwtAuthenticationFilter`，在 `FilterConfig` 中以 order=2 注册，后续 XSS/限流/Form Filter 顺延；只允许 Bearer 身份访问 `auth.m2m.resource-path-prefix`（默认 `/dde/gateway`）；
+- JWT 中使用 `sub=apiclient:{clientId}` 隔离真实用户，并签名保护 `aud/applicationId`、`topUnit`、`roleCode`；校验后的 `ApiClientPrincipal` 只写 request attribute，不创建/改写 `HttpSession`；
+- `SessionDataUtils` 优先使用显式 Bearer 身份，但 `DoApiController.judgePower` 不把虚拟 API Client 当成数据库用户查角色，而是直接校验租户、应用和 `BOUND_ROLE_CODE`；这是对旧设计中“`judgePower` 无需改动”假设的有意修正；
+- `/sys/auth/oauth/token` 复用登录限流档位。`CsrfFilter` 对无 `Origin/Referer` 的服务端请求已自然放行，不需要额外豁免路径；
+- 修复 `DefaultPasswordEncoder.checkPassword()` 在 BCrypt 配置下重新编码导致永远不匹配的旧问题，SHA1/SM3 等现有算法的校验语义保持不变。
 
-**回滚方式**：`JwtAuthenticationFilter` 可通过配置开关整体禁用（不注册该 Filter Bean），`getSessionUser` 的新增分支在 Filter 未启用时也不会被触发（因为请求作用域不会有 JWT 身份），等价于完全回退到改造前行为。数据库新表不影响其它功能，可保留。
+**运维前置**：
+
+1. 使用安全随机源生成至少 32 字节密钥，Base64 编码后设置 `LOCODE_M2M_JWT_SIGNING_KEY`；
+2. 配置 `auth.m2m.enabled=true`，按需设置 issuer、token 有效期和资源路径；
+3. `CLIENT_SECRET_HASH` 必须用当前系统 `PasswordEncoder` 生成，其中用于编码的临时 `UserInfo.userCode` 必须等于 `clientId`；
+4. 为客户端填写与目标 DDE API 一致的 `TOP_UNIT`、`APPLICATION_ID` 和 `BOUND_ROLE_CODE`。
+
+**已验证**：P7 定向测试 27 条全部通过，覆盖配置绑定/开关、密钥长度、签名篡改、issuer、过期、路径限制、Bearer 错误响应、请求作用域优先级、Session 兼容、租户/应用/角色边界、客户端密钥、OAuth 响应字段、限流和 CSRF 服务端请求。
+
+**已知边界**：客户端状态只在签发 token 时检查；已签发 JWT 在过期前不会因 `STATUS=F` 而精确吊销。P7 不提供 client CRUD 管理端点/前端、scope、refresh token、RS256/JWKS 和代表用户的 token。
+
+**回滚方式**：保持 `auth.m2m.enabled=false` 即不注册 token 端点、JWT 服务和 Filter。`SessionDataUtils`/`judgePower` 新分支没有 request attribute 时不会触发，普通 Session 请求等价于改造前行为；`F_API_CLIENT` 可保留。
 
 ---
 
@@ -185,7 +191,8 @@
 - [ ] `request.changeSessionId()` 触发时机不变（防 Session 固定攻击）
 - [ ] 登出后 `LoginInfo` 自动登录关闭
 - [ ] `CertificateFilter` 各 `groupRole` 分支（anonymous/logged/tenantMember/tenantAdmin 等）鉴权结果不变
-- [ ] DDE 网关 `judgePower`（anonymous/logged/角色交集三种分支）鉴权结果不变
+- [ ] DDE 网关 Session 用户的 `judgePower`（anonymous/logged/角色交集三种分支）鉴权结果不变
+- [ ] M2M 的租户、应用、绑定角色三重边界和 Bearer 路径限制通过回归
 - [ ] 新增/修改的配置项都有默认值且默认关闭新功能（不因为升级配置文件缺失新 key 导致启动失败或新功能意外开启）
 
 ## 当前里程碑和后续触发关系
@@ -193,7 +200,7 @@
 ```
 P0✓ ── P1✓ ─┬─ P2✓ ─── P3（需求触发）
              ├─ P4✓ ── P5✓ ─── P6（需求触发）
-             └─ P7（开始实施） ── P8（需求触发）
+             └─ P7✓ ── P8（需求触发）
 ```
 
-P0/P1 的地基已完成。P3/P6/P8 继续保持需求触发；P7 按本文下一步开发。SSO 方向则继续保持 D0，等真实客户协议确定后再启动 D1/D2。
+P0/P1/P2/P4/P5/P7 已完成。P3/P6/P8 继续保持需求触发；SSO 方向继续保持 D0，等真实客户协议确定后再启动 D1/D2。

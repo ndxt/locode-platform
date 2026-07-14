@@ -39,6 +39,7 @@
         <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
         <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
+        <nimbus-jose-jwt.version>10.5</nimbus-jose-jwt.version>
 
         <ucanaccess.version>5.0.1</ucanaccess.version>
         <ojdbc6.version>11.2.0.4</ojdbc6.version>

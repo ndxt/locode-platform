@@ -95,9 +95,12 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
 
     @Override
     public boolean checkPassword(UserInfo userInfo, String password){
-        return StringUtils.equals(
-                userInfo.getUserPin(),
-                encodePassword(userInfo, password));
+        return switch (pswEncryptType) {
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3 -> checkPasswordUsSM3(userInfo, password);
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3_SALT -> checkPasswordUsSM3CodeAsSalt(userInfo, password);
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_BCRYPT -> checkPasswordUsBCrypt(userInfo, password);
+            default -> checkPasswordUsShaCodeAsSalt(userInfo, password);
+        };
     }
 
 }

@@ -34,6 +34,9 @@ public class AuthProperties {
     /** 消费级第三方账号绑定（微信/钉钉/QQ/飞书） */
     private ThirdParty thirdParty = new ThirdParty();
 
+    /** 机器对机器（M2M）认证 */
+    private M2m m2m = new M2m();
+
     /**
      * USBKey 认证配置。enabled=false 时不注册 USBKey 相关 Bean。
      */
@@ -72,6 +75,27 @@ public class AuthProperties {
 
         /** 登录成功后默认回跳地址（state 中未带 redirect 时使用） */
         private String defaultRedirectUri = "/";
+    }
+
+    /**
+     * M2M client_credentials 和 JWT 配置。enabled=false 时不注册签发端点和 Bearer 过滤器。
+     */
+    @Data
+    public static class M2m {
+        /** 是否启用 M2M 认证，默认关闭 */
+        private boolean enabled = false;
+
+        /** JWT issuer */
+        private String issuer = "locode";
+
+        /** HS256 签名密钥（Base64），解码后至少 32 字节 */
+        private String signingKeyBase64;
+
+        /** access token 有效期（秒） */
+        private int accessTokenSeconds = 7200;
+
+        /** API Client 允许访问的 DDE 网关路径前缀 */
+        private String resourcePathPrefix = "/dde/gateway";
     }
 
     /**

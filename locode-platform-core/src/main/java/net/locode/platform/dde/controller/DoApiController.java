@@ -16,6 +16,8 @@ import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.impl.OptApiInfoCache;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
+import net.locode.platform.framework.certification.ApiClientAuthorization;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.ResponseData;
@@ -23,6 +25,7 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dto.ApiClientPrincipal;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -61,6 +64,15 @@ public abstract class DoApiController extends BaseController {
 
     protected void judgePower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud, HttpServletRequest request){
         List<String> needRoles = SecurityMetadata.getApiRoleList(optApiInfo.getOptApiId());
+        var apiClientPrincipal = ApiClientAuthenticationContext.getPrincipal(request);
+        if(apiClientPrincipal != null){
+            if(ApiClientAuthorization.isAllowed(apiClientPrincipal, topUnit,
+                    optApiInfo.getApplicationId(), needRoles)){
+                return;
+            }
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    getI18nMessage("dde.403.api_client_forbidden", request));
+        }
         if (needRoles==null || needRoles.isEmpty() ){
             // 没有配置角色，后面如果严格就抛无权限 ，只有开发人员可以调用
             if(ud != null)  {
@@ -239,7 +251,13 @@ public abstract class DoApiController extends BaseController {
             }
         }
 
-        params.put(ConstValueRepo.SecurityContextTokenName, request.getSession().getId());
+        var apiClientPrincipal = ApiClientAuthenticationContext.getPrincipal(request);
+        if(apiClientPrincipal != null) {
+            params.put(ConstValueRepo.SecurityContextTokenName,
+                    ApiClientPrincipal.USER_CODE_PREFIX + apiClientPrincipal.getClientId());
+        } else {
+            params.put(ConstValueRepo.SecurityContextTokenName, request.getSession().getId());
+        }
         params.put(ConstValueRepo.REQUEST_LOCAL_LANG, WebOptUtils.getCurrentLang(request));
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);
         if(urlParams != null && !urlParams.isEmpty()) {
