@@ -3,8 +3,8 @@ package net.locode.platform.system.service.impl;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.config.AuthProperties;
 import net.locode.platform.config.OnUsbKeyEnabledCondition;
-import net.locode.platform.config.UsbKeyProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
@@ -42,7 +42,7 @@ import java.util.Base64;
  * UKey 绑定信息复用 {@link UserBindInfo}（infoType=UK）：bindId 存 UKey 设备/证书序列号，
  * publicKey 存 Base64 公钥。签名算法走配置，不在每条绑定中存储。
  * <p>
- * 仅当 framework.auth.usbkey.enabled=true 时注册。
+ * 仅当 auth.usbkey.enabled=true 时注册。
  */
 @Service("usbKeyManager")
 @Conditional(OnUsbKeyEnabledCondition.class)
@@ -71,7 +71,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
     private LoginInfoDao loginInfoDao;
 
     @Autowired
-    private UsbKeyProperties usbKeyProperties;
+    private AuthProperties authProperties;
 
     @Autowired
     @Qualifier("cacheRedisTemplate")
@@ -93,7 +93,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
 
         cacheRedisTemplate.opsForValue().set(
                 CHALLENGE_KEY_PREFIX + userInfo.getUserCode(), nonce,
-                Duration.ofSeconds(Math.max(1, usbKeyProperties.getChallengeExpireSeconds())));
+                Duration.ofSeconds(Math.max(1, authProperties.getUsbkey().getChallengeExpireSeconds())));
         return nonce;
     }
 
@@ -128,7 +128,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
         }
 
         boolean valid = UsbKeySignatureUtils.verify(
-                usbKeyProperties.getDefaultAlgorithm(), bindInfo.getPublicKey(),
+                authProperties.getUsbkey().getDefaultAlgorithm(), bindInfo.getPublicKey(),
                 storedNonce.getBytes(StandardCharsets.UTF_8), credential.getSignature());
         if (!valid) {
             throw new ObjectException(I18nSupport.getMessage("error.611.usbkey_signature_invalid"));
@@ -145,7 +145,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
                 .topUnit(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
                 .applicationId(null)
                 .methodCode(ConstValueRepo.USER_LOGIN_TYPE_USB_KEY)
-                .authLevel(usbKeyProperties.getAuthLevel())
+                .authLevel(authProperties.getUsbkey().getAuthLevel())
                 .build();
         return LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
     }

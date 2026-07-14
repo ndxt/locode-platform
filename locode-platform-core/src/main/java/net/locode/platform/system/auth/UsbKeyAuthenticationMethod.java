@@ -1,7 +1,7 @@
 package net.locode.platform.system.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.config.UsbKeyProperties;
+import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.certification.AuthenticatedPrincipal;
 import net.locode.platform.framework.certification.AuthenticationMethod;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * 校验失败时抛出 {@code ObjectException}（挑战码过期、未绑定、签名错误等），
  * 与 USBKey 登录接口的既有异常约定一致。
  * <p>
- * 仅当 framework.auth.usbkey.enabled=true 时注册。
+ * 仅当 auth.usbkey.enabled=true 时注册。
  */
 @Component
 @Conditional(OnUsbKeyEnabledCondition.class)
@@ -29,7 +29,7 @@ public class UsbKeyAuthenticationMethod implements AuthenticationMethod<UsbKeyLo
     private UsbKeyManager usbKeyManager;
 
     @Autowired
-    private UsbKeyProperties usbKeyProperties;
+    private AuthProperties authProperties;
 
     @Override
     public String methodCode() {
@@ -38,7 +38,7 @@ public class UsbKeyAuthenticationMethod implements AuthenticationMethod<UsbKeyLo
 
     @Override
     public int authLevel() {
-        return usbKeyProperties.getAuthLevel();
+        return authProperties.getUsbkey().getAuthLevel();
     }
 
     @Override

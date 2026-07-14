@@ -5,7 +5,7 @@ import lombok.Data;
 
 /**
  * 绑定 USBKey 的请求：由已登录用户提交自己 UKey 的公钥等信息完成绑定。
- * 签名算法不在绑定层存储，统一走配置 framework.auth.usbkey.default-algorithm。
+ * 签名算法不在绑定层存储，统一走配置 auth.usbkey.default-algorithm。
  */
 @Data
 @Schema(name = "USBKey绑定请求")

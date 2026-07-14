@@ -1,0 +1,152 @@
+package net.locode.platform.config;
+
+import lombok.Data;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+/**
+ * 认证相关配置的统一入口，对应 application.yaml 顶层 {@code auth} 配置块。
+ * 把原本散落的三个配置类（USBKey / SSO / 第三方消费级账号）整合到一处，
+ * 形态参考 {@link ApplicationProperties}（顶层类 + 内部静态类）。
+ *
+ * <pre>
+ * auth:
+ *   usbkey:        # USBKey 挑战-应答登录
+ *   sso:           # 企业单点登录（CAS/OIDC/SAML2，按租户用户目录启用）
+ *   third-party:   # 消费级第三方账号绑定（微信/钉钉/QQ/飞书 + 扫码登录）
+ * </pre>
+ */
+@Data
+@Component
+@ConfigurationProperties(AuthProperties.PREFIX)
+public class AuthProperties {
+
+    public static final String PREFIX = "auth";
+
+    /** USBKey 认证 */
+    private UsbKey usbkey = new UsbKey();
+
+    /** 企业单点登录（SSO） */
+    private Sso sso = new Sso();
+
+    /** 消费级第三方账号绑定（微信/钉钉/QQ/飞书） */
+    private ThirdParty thirdParty = new ThirdParty();
+
+    /**
+     * USBKey 认证配置。enabled=false 时不注册 USBKey 相关 Bean。
+     */
+    @Data
+    public static class UsbKey {
+        /** 是否启用 USBKey 认证，默认关闭 */
+        private boolean enabled = false;
+
+        /** 挑战码有效期（秒），默认 60 秒 */
+        private int challengeExpireSeconds = 60;
+
+        /** 认证强度，写入 LoginInfo.authLevel，数值越大代表凭证强度越高 */
+        private int authLevel = 3;
+
+        /**
+         * 默认签名算法（java.security.Signature 算法名），如 SHA256withRSA、SHA256withECDSA。
+         * 一个部署内 UKey 通常统一算法，故走配置而非每条绑定存储。SM2 需 BouncyCastle，未接入。
+         */
+        private String defaultAlgorithm = "SHA256withRSA";
+    }
+
+    /**
+     * 单点登录(SSO)配置。协议特定的配置在各租户用户目录(TenantUserDirectory)的 extProps 中。
+     */
+    @Data
+    public static class Sso {
+        /**
+         * 平台回调地址前缀，用于构造 CAS service / OIDC redirect_uri。
+         * 反向代理部署下必须显式配置（如 https://platform.example.com/apis）；
+         * 留空时从 authUrl 请求自动推导（scheme+host+port+contextPath）。
+         */
+        private String callbackBaseUrl;
+
+        /** state 有效期（秒），用于回调后找回前端回跳地址，默认 300 秒 */
+        private int stateExpireSeconds = 300;
+
+        /** 登录成功后默认回跳地址（state 中未带 redirect 时使用） */
+        private String defaultRedirectUri = "/";
+    }
+
+    /**
+     * 消费级第三方账号配置：微信/钉钉/QQ/飞书的扫码登录与账号绑定。
+     * 与企业级 SSO（{@link Sso}）的区别见 document/authenticate/auth-refactor-design.md 4.1.1 节。
+     */
+    @Data
+    public static class ThirdParty {
+        private PlatformConfig wx;       // 微信
+        private PlatformConfig dd;       // 钉钉
+        private PlatformConfig qq;       // QQ
+        private PlatformConfig fs;       // 飞书
+        private QrCodeConfig qrcode;     // 扫码登录
+        private SecurityConfig security; // 安全
+
+        /** 第三方平台配置 */
+        @Data
+        public static class PlatformConfig {
+            private boolean enabled = false;
+            private String appId;
+            private String appSecret;
+            private String redirectUri;
+            private String scope;
+        }
+
+        /** 扫码登录配置 */
+        @Data
+        public static class QrCodeConfig {
+            private String baseUrl;
+            private int expireMinutes = 3;
+        }
+
+        /** 安全配置 */
+        @Data
+        public static class SecurityConfig {
+            private int stateExpireMinutes = 5;
+            private List<String> redirectUriWhitelist;
+            private boolean validateRedirectUri = false;
+        }
+
+        /** 获取指定平台的配置 */
+        public PlatformConfig getPlatformConfig(String platform) {
+            return switch (platform) {
+                case "WX" -> wx;
+                case "DD" -> dd;
+                case "QQ" -> qq;
+                case "FS" -> fs;
+                default -> null;
+            };
+        }
+
+        /** 检查平台是否启用 */
+        public boolean isPlatformEnabled(String platform) {
+            PlatformConfig config = getPlatformConfig(platform);
+            return config != null && config.isEnabled();
+        }
+
+        /** 验证重定向 URI 是否在白名单中（前缀匹配） */
+        public boolean isValidRedirectUri(String redirectUri) {
+            if (security == null || !security.isValidateRedirectUri()) {
+                return true;
+            }
+            if (redirectUri == null || redirectUri.isBlank()) {
+                return true;
+            }
+            List<String> whitelist = security.getRedirectUriWhitelist();
+            if (whitelist == null || whitelist.isEmpty()) {
+                return true;
+            }
+            for (String allowed : whitelist) {
+                if (redirectUri.startsWith(allowed)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+}

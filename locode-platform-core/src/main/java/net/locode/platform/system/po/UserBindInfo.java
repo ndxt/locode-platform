@@ -31,7 +31,7 @@ public class UserBindInfo {
 
     /**
      * USBKey（infoType=UK）绑定时存放 UKey 公钥（Base64 编码的 X.509 SubjectPublicKeyInfo）。
-     * 其它 infoType 此列为空。签名算法走配置 framework.auth.usbkey.default-algorithm，不在此存储。
+     * 其它 infoType 此列为空。签名算法走配置 auth.usbkey.default-algorithm，不在此存储。
      */
     @Column(name = "PUBLIC_KEY", length = 1024)
     @Schema(title = "公钥", description = "仅 UK 类型使用：Base64 编码的 X.509 SubjectPublicKeyInfo")
@@ -41,4 +41,3 @@ public class UserBindInfo {
     @Schema(title = "绑定时间")
     private Date bindTime;
 }
-

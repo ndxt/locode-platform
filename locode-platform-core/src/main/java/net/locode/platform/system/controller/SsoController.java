@@ -23,7 +23,7 @@ import java.io.IOException;
  *
  * <p><b>部署注意：</b>
  * <ul>
- *   <li>反向代理部署下必须配置 {@code framework.auth.sso.callback-base-url}（外网地址），
+ *   <li>反向代理部署下必须配置 {@code auth.sso.callback-base-url}（外网地址），
  *       因为 CAS 等协议的票据绑定回调地址(service/redirect_uri)，发起登录与回调校验时必须完全一致，
  *       从内网请求推导会拿到错误地址导致票据校验失败。</li>
  *   <li>{@code /sys/sso/callback/{directoryId}} 需在 IdP（如 CAS 服务端）注册为合法 service/回调地址，

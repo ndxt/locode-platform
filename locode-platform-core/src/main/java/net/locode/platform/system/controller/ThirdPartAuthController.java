@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import net.locode.platform.config.ThirdAuthProperties;
+import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -38,7 +38,7 @@ public class ThirdPartAuthController extends BaseController {
     private ThirdAuthManager thirdAuthManager;
 
     @Autowired
-    private ThirdAuthProperties thirdAuthProperties;
+    private AuthProperties authProperties;
 
     // ========== OAuth 授权相关 ==========
 
@@ -84,7 +84,7 @@ public class ThirdPartAuthController extends BaseController {
         }
 
         // 验证重定向URI是否在白名单中（防止开放重定向攻击）
-        if (!thirdAuthProperties.isValidRedirectUri(redirectUri)) {
+        if (!authProperties.getThirdParty().isValidRedirectUri(redirectUri)) {
             logger.warn("重定向URI不在白名单中: {}", redirectUri);
             redirectUri = "/";
         }

@@ -55,19 +55,6 @@ framework:
     log-dir: ${framework.app.home}/logs
     psw-encrypt-type: Sha1_SALT
     psw-validity-period: 180
-  # USBKey 认证（默认关闭；开启前需先执行 F_USER_BIND_INFO 增加 PUBLIC_KEY 列的 DDL）
-  auth:
-    usbkey:
-      enabled: false
-      challenge-expire-seconds: 60
-      auth-level: 3
-      default-algorithm: SHA256withRSA
-    # 单点登录(SSO)：按租户用户目录(directoryType=CAS/OIDC/SAML2)启用，协议配置见各目录的 extProps。
-    # 反向代理部署下必须配置 callback-base-url（CAS 票据绑定 service，回调地址必须稳定且与 IdP 注册一致）。
-    sso:
-      callback-base-url:        # 如 https://platform.example.com/apis ；留空则从请求推导
-      state-expire-seconds: 300
-      default-redirect-uri: /
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
@@ -209,9 +196,22 @@ framework:
       app-number-limit: 2
       file-space-limit: 5000000000
 
-# 第三方认证配置
-third:
-  auth:
+# 认证配置
+auth:
+  # USBKey 认证（默认关闭；开启前需先执行 F_USER_BIND_INFO 增加 PUBLIC_KEY 列的 DDL）
+  usbkey:
+    enabled: false
+    challenge-expire-seconds: 60
+    auth-level: 3
+    default-algorithm: SHA256withRSA
+  # 单点登录(SSO)：按租户用户目录(directoryType=CAS/OIDC/SAML2)启用，协议配置见各目录的 extProps。
+  # 反向代理部署下必须配置 callback-base-url（CAS 票据绑定 service，回调地址必须稳定且与 IdP 注册一致）。
+  sso:
+    callback-base-url:        # 如 https://platform.example.com/apis ；留空则从请求推导
+    state-expire-seconds: 300
+    default-redirect-uri: /
+  # 消费级第三方账号绑定与登录
+  third-party:
     # 微信配置
     wx:
       enabled: false
@@ -244,3 +244,8 @@ third:
     qrcode:
       base-url: https://your-domain.com/apis/sys/third/qrcode/scan
       expire-minutes: 3
+    # 第三方授权回调安全配置
+    security:
+      state-expire-minutes: 5
+      validate-redirect-uri: false
+      redirect-uri-whitelist: []

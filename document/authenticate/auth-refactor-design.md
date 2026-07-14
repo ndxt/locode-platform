@@ -113,7 +113,7 @@ public interface AuthenticationMethod<C, R> {
 - `infoType = "UK"`：`bindId` 存 UKey 的设备/证书序列号（给人看的标识）；
 - `infoType = "BM"`：`bindId` 存生物识别服务商返回的模板 ID（**绝不在本地存原始生物特征数据**，这是强制要求——生物特征属于敏感个人信息，本地只存第三方核验服务返回的不可逆模板引用）。
 
-由于 UKey 验签需要实际的公钥材料（超出 `bindId` 单字段的承载），给 `F_USER_BIND_INFO` **新增一个可空列 `PUBLIC_KEY`**（`VARCHAR(1024)`，仅 `infoType=UK` 的行使用，其它类型该列为 NULL）。签名算法不放表里、走配置 `framework.auth.usbkey.default-algorithm`（一个部署内 UKey 通常统一算法）。这是"复用既有绑定表 + 一个可空列"的取舍，而非新建独立表——理由是：`UserBindInfo` 已是平台唯一的绑定登记表，统一在此能保持"列出用户所有绑定""绑定/解绑"等能力的一致性，避免两套并行的绑定管理；可空列对该多用途绑定表是可接受的多态形态。若将来 UKey 需要证书有效期、吊销状态、一人多把等元数据，再拆独立表也为时不晚（从 `UserBindInfo` 拆出比反向合并容易）。
+由于 UKey 验签需要实际的公钥材料（超出 `bindId` 单字段的承载），给 `F_USER_BIND_INFO` **新增一个可空列 `PUBLIC_KEY`**（`VARCHAR(1024)`，仅 `infoType=UK` 的行使用，其它类型该列为 NULL）。签名算法不放表里、走配置 `auth.usbkey.default-algorithm`（一个部署内 UKey 通常统一算法）。这是"复用既有绑定表 + 一个可空列"的取舍，而非新建独立表——理由是：`UserBindInfo` 已是平台唯一的绑定登记表，统一在此能保持"列出用户所有绑定""绑定/解绑"等能力的一致性，避免两套并行的绑定管理；可空列对该多用途绑定表是可接受的多态形态。若将来 UKey 需要证书有效期、吊销状态、一人多把等元数据，再拆独立表也为时不晚（从 `UserBindInfo` 拆出比反向合并容易）。
 
 > 公钥尺寸参考（Base64 编码的 X.509 SubjectPublicKeyInfo）：RSA 2048 ≈ 392 字符、RSA 4096 ≈ 736 字符、EC P-256 ≈ 124 字符、SM2 ≈ 120–160 字符，`VARCHAR(1024)` 覆盖到 RSA 4096 且预留余量。用 `VARCHAR(1024)` 而非 `TEXT`，是为了在 MySQL/PostgreSQL/Oracle/达梦/人大金仓等多种数据库上类型语义一致（多数据库部署考量）。
 
@@ -141,7 +141,7 @@ public interface BiometricVerifyProvider {
 }
 ```
 
-启用开关：USBKey 通过配置 `framework.auth.usbkey.enabled`（默认 `false`）控制，未开启时不注册任何相关 Bean（`UsbKeyManager`/`UsbKeyAuthenticationMethod`/`UsbKeyController`），零运行时影响。由于 `locode-platform-core` 不依赖 `spring-boot-autoconfigure`，无法用 `@ConditionalOnProperty`，改用 spring-context 的自定义 `Condition` 等价实现。
+启用开关：USBKey 通过配置 `auth.usbkey.enabled`（默认 `false`）控制，未开启时不注册任何相关 Bean（`UsbKeyManager`/`UsbKeyAuthenticationMethod`/`UsbKeyController`），零运行时影响。由于 `locode-platform-core` 不依赖 `spring-boot-autoconfigure`，无法用 `@ConditionalOnProperty`，改用 spring-context 的自定义 `Condition` 等价实现。
 
 ## 四、需求二：第三方单点登录（SSO）接入框架
 

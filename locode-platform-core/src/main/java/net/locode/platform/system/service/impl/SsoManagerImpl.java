@@ -7,7 +7,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.config.SsoProperties;
+import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
@@ -74,7 +74,7 @@ public class SsoManagerImpl implements SsoManager {
     private LoginInfoDao loginInfoDao;
 
     @Autowired
-    private SsoProperties ssoProperties;
+    private AuthProperties authProperties;
 
     @Autowired
     @Qualifier("cacheRedisTemplate")
@@ -101,7 +101,7 @@ public class SsoManagerImpl implements SsoManager {
         String state = UuidOpt.getUuidAsString22();
         cacheRedisTemplate.opsForValue().set(STATE_KEY_PREFIX + state,
                 StringUtils.defaultString(frontRedirectUri),
-                Duration.ofSeconds(Math.max(1, ssoProperties.getStateExpireSeconds())));
+                Duration.ofSeconds(Math.max(1, authProperties.getSso().getStateExpireSeconds())));
 
         String callbackServiceUrl = callbackBaseUrl + CALLBACK_PATH + directoryId + "?state=" + state;
         return adapter.buildAuthUrl(extProps(directory), callbackServiceUrl, state);
@@ -140,7 +140,7 @@ public class SsoManagerImpl implements SsoManager {
         // 取出并消费 state，拿到前端回跳地址
         String frontRedirectUri = StringUtils.isBlank(state) ? null
                 : cacheRedisTemplate.opsForValue().getAndDelete(STATE_KEY_PREFIX + state);
-        return StringUtils.defaultIfBlank(frontRedirectUri, ssoProperties.getDefaultRedirectUri());
+        return StringUtils.defaultIfBlank(frontRedirectUri, authProperties.getSso().getDefaultRedirectUri());
     }
 
     private TenantUserDirectory loadDirectory(String directoryId) {
@@ -164,8 +164,8 @@ public class SsoManagerImpl implements SsoManager {
     }
 
     private String resolveCallbackBaseUrl(HttpServletRequest request) {
-        if (StringUtils.isNotBlank(ssoProperties.getCallbackBaseUrl())) {
-            return StringUtils.removeEnd(ssoProperties.getCallbackBaseUrl(), "/");
+        if (StringUtils.isNotBlank(authProperties.getSso().getCallbackBaseUrl())) {
+            return StringUtils.removeEnd(authProperties.getSso().getCallbackBaseUrl(), "/");
         }
         // 配置缺失时从请求推导（反向代理部署下需配置 callbackBaseUrl 或开启 forwarded-headers）
         String scheme = StringUtils.defaultIfBlank(request.getHeader("X-Forwarded-Proto"), request.getScheme());

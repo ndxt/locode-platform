@@ -84,7 +84,7 @@ CREATE TABLE F_THIRD_AUTH_STATE (
 
 | 文件 | 路径 | 用途 |
 |------|------|------|
-| ThirdAuthProperties | config/ | 第三方认证配置 |
+| AuthProperties.ThirdParty | config/ | 统一认证配置中的第三方账号配置 |
 
 ### 3.7 修改的文件
 
@@ -289,15 +289,15 @@ Web端：
 
 ### 6.1 配置类
 
-配置类位于 `net.locode.platform.config.ThirdAuthProperties`，使用 `@ConfigurationProperties` 注解绑定配置。
+配置统一由 `net.locode.platform.config.AuthProperties` 管理，第三方账号配置对应其 `ThirdParty` 内部类和 `auth.third-party` 配置块。
 
 ### 6.2 配置项
 
 在 `application.yaml` 中添加第三方平台配置：
 
 ```yaml
-third:
-  auth:
+auth:
+  third-party:
     # 微信配置
     wx:
       enabled: false                    # 是否启用
@@ -334,6 +334,12 @@ third:
     qrcode:
       base-url: https://your-domain.com/apis/sys/third/qrcode/scan
       expire-minutes: 3                 # 二维码过期时间（分钟）
+
+    # 第三方授权回调安全配置
+    security:
+      state-expire-minutes: 5
+      validate-redirect-uri: false
+      redirect-uri-whitelist: []
 ```
 
 ### 6.3 环境变量

@@ -64,7 +64,7 @@
 - 新增 Controller 端点：`POST /sys/auth/usbkey/challenge`、`POST /sys/auth/usbkey/login`；
 - 新增 Redis key 前缀 `authchallenge:{userCode}`（复用现有 cache-redis，不新增基础设施）；
 - 绑定管理接口（用户在已登录状态下上传 UKey 公钥/证书完成绑定）——可参考 `ThirdPartAuthController` 的 `/bind`/`/unbind`/`/bindList` 三个端点模式新增一组 `/sys/auth/usbkey/bind` 等价端点。
-- 默认通过配置开关 `framework.auth.usbkey.enabled=false` 关闭，避免未接入真实 UKey SDK/驱动前误暴露端点。
+- 默认通过配置开关 `auth.usbkey.enabled=false` 关闭，避免未接入真实 UKey SDK/驱动前误暴露端点。
 
 **依赖**：签名验证用 JDK 自带 `java.security.Signature`（RSA/ECDSA 均可，取决于 UKey 厂商证书类型），不需要额外三方库。若目标 UKey 走国密 SM2 证书，复用现有已经在项目里的国密支持（`DefaultPasswordEncoder` 已经用到国密库，具体依赖以现有 `pom.xml` 里已引入的国密库为准，避免引入第二套国密实现）。
 
@@ -73,7 +73,7 @@
 - 验证 `judgePower`/`CertificateFilter` 对通过 USBKey 登录产生的 `UserInfo` 鉴权结果与密码登录一致（因为下游读的是同一个 `UserInfo`，理论上零差异，但建议补一条端到端测试固化这个假设）；
 - 确认默认关闭时现有登录流程零影响（功能开关本身的回归测试）。
 
-**回滚方式**：关闭 `framework.auth.usbkey.enabled` 配置即可下线，无需代码回滚；如需彻底移除，删除新增类和端点，`UserBindInfo` 里遗留的 `"UK"` 数据行不影响其它 `infoType` 的查询逻辑（`getBindInfoByID` 按 `infoType` 精确匹配）。
+**回滚方式**：关闭 `auth.usbkey.enabled` 配置即可下线，无需代码回滚；如需彻底移除，删除新增类和端点，`UserBindInfo` 里遗留的 `"UK"` 数据行不影响其它 `infoType` 的查询逻辑（`getBindInfoByID` 按 `infoType` 精确匹配）。
 
 ---
 

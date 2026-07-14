@@ -7,7 +7,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.config.ThirdAuthProperties;
+import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
@@ -68,10 +68,15 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     private LoginInfoDao loginInfoDao;
 
     @Autowired
-    private ThirdAuthProperties thirdAuthProperties;
+    private AuthProperties authProperties;
 
     @Autowired
     private SessionDataManager sessionDataManager;
+
+    /** 便捷访问第三方账号配置块 */
+    private AuthProperties.ThirdParty thirdParty() {
+        return authProperties.getThirdParty();
+    }
 
     private RestTemplate restTemplate;
 
@@ -87,9 +92,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
      * 获取State过期时间（分钟）
      */
     private int getStateExpireMinutes() {
-        if (thirdAuthProperties.getSecurity() != null
-            && thirdAuthProperties.getSecurity().getStateExpireMinutes() > 0) {
-            return thirdAuthProperties.getSecurity().getStateExpireMinutes();
+        if (thirdParty().getSecurity() != null
+            && thirdParty().getSecurity().getStateExpireMinutes() > 0) {
+            return thirdParty().getSecurity().getStateExpireMinutes();
         }
         return DEFAULT_STATE_EXPIRE_MINUTES;
     }
@@ -132,7 +137,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     }
 
     private String buildAuthUrl(String platform, String state, String clientType) {
-        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getPlatformConfig(platform);
+        AuthProperties.ThirdParty.PlatformConfig config = thirdParty().getPlatformConfig(platform);
         if (config == null || !config.isEnabled() || StringUtils.isBlank(config.getAppId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.platform_login_not_configured", getPlatformName(platform)));
@@ -332,7 +337,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
      * 2. 用access_token和openid获取用户信息
      */
     private ThirdUserInfoDto fetchWxUserInfo(String code) {
-        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getWx();
+        AuthProperties.ThirdParty.PlatformConfig config = thirdParty().getWx();
         if (config == null || !config.isEnabled()) {
             logger.error("微信配置未启用");
             return null;
@@ -387,7 +392,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
      * 2. 用user_access_token获取用户信息
      */
     private ThirdUserInfoDto fetchDdUserInfo(String code) {
-        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getDd();
+        AuthProperties.ThirdParty.PlatformConfig config = thirdParty().getDd();
         if (config == null || !config.isEnabled()) {
             logger.error("钉钉配置未启用");
             return null;
@@ -456,7 +461,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
      * 3. 用access_token和openid获取用户信息
      */
     private ThirdUserInfoDto fetchQqUserInfo(String code) {
-        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getQq();
+        AuthProperties.ThirdParty.PlatformConfig config = thirdParty().getQq();
         if (config == null || !config.isEnabled()) {
             logger.error("QQ配置未启用");
             return null;
@@ -532,7 +537,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
      * 2. 用user_access_token获取用户信息
      */
     private ThirdUserInfoDto fetchFsUserInfo(String code) {
-        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getFs();
+        AuthProperties.ThirdParty.PlatformConfig config = thirdParty().getFs();
         if (config == null || !config.isEnabled()) {
             logger.error("飞书配置未启用");
             return null;
@@ -606,7 +611,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     /**
      * 获取飞书应用的app_access_token
      */
-    private String getFsAppAccessToken(ThirdAuthProperties.PlatformConfig config) {
+    private String getFsAppAccessToken(AuthProperties.ThirdParty.PlatformConfig config) {
         String url = "https://open.feishu.cn/open-apis/auth/v3/app_access_token/internal";
 
         HttpHeaders headers = new HttpHeaders();
@@ -740,8 +745,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
         // 获取二维码过期时间配置
         int expireMinutes = 3;
-        if (thirdAuthProperties.getQrcode() != null && thirdAuthProperties.getQrcode().getExpireMinutes() > 0) {
-            expireMinutes = thirdAuthProperties.getQrcode().getExpireMinutes();
+        if (thirdParty().getQrcode() != null && thirdParty().getQrcode().getExpireMinutes() > 0) {
+            expireMinutes = thirdParty().getQrcode().getExpireMinutes();
         }
 
         // 创建扫码状态
@@ -756,7 +761,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         thirdAuthStateDao.saveNewObject(state);
 
         // 构建二维码内容
-        String qrCodeBaseUrl = thirdAuthProperties.getQrcode() != null ? thirdAuthProperties.getQrcode().getBaseUrl() : null;
+        String qrCodeBaseUrl = thirdParty().getQrcode() != null ? thirdParty().getQrcode().getBaseUrl() : null;
         String qrContent = StringUtils.isNotBlank(qrCodeBaseUrl)
             ? qrCodeBaseUrl + "?token=" + qrToken
             : "locode://scan-login?token=" + qrToken;

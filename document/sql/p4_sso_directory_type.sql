@@ -27,7 +27,39 @@
 --   SAML2: { "idpEntityId", "idpSsoUrl", "idpCertificate" }（后续）
 --
 -- 注意事项：
--- 1. 平台回调地址 /sys/sso/callback/{directoryId} 必须在 CAS 服务端注册为合法 service，
---    否则票据校验会失败。
--- 2. 反向代理部署下需在 application.yaml 配置 framework.auth.sso.callback-base-url
---    （外网地址），因为 CAS 票据绑定的 service 必须在发起登录与回调校验时完全一致。
+-- 1. 平台回调地址 /sys/sso/callback/{directoryId} 必须在 IdP（CAS 服务端/OIDC 等）注册为合法
+--    service/redirect_uri，否则票据校验会被 IdP 拒绝。
+-- 2. 反向代理部署下需在 application.yaml 配置 auth.sso.callback-base-url
+--    （外网地址），因为 CAS 票据绑定的 service、OIDC 的 redirect_uri 必须在发起登录与
+--    回调校验时完全一致。
+
+-- ===========================================================================
+-- P5: OIDC / 通用 OAuth2 目录示例（directoryType = OIDC）
+-- ===========================================================================
+-- OidcProtocolAdapter 走标准"授权码 → access_token → userinfo"流程，端点和字段映射全部
+-- 走 extProps 配置，一套实现覆盖标准 OIDC IdP（Azure AD/Keycloak/Auth0/Google）以及
+-- 企业微信/钉钉的"企业登录"（OAuth2 风格，字段名不同，靠配置差异适配）。
+--
+-- 标准 OIDC IdP 示例：
+--   INSERT INTO f_tenant_user_directory
+--     (directory_id, directory_name, top_unit, directory_type, can_login, ext_props,
+--      default_user_role, last_update_time)
+--   VALUES (
+--     'dir-oidc-keycloak', '公司统一登录(Keycloak)', '<租户代码>', 'OIDC', 1,
+--     '{
+--        "authorizationEndpoint":"https://idp.example.com/realms/corp/protocol/openid-connect/auth",
+--        "tokenEndpoint":"https://idp.example.com/realms/corp/protocol/openid-connect/token",
+--        "userInfoEndpoint":"https://idp.example.com/realms/corp/protocol/openid-connect/userinfo",
+--        "clientId":"<clientId>","clientSecret":"<clientSecret>",
+--        "scope":"openid profile email"
+--      }',
+--     '<默认角色代码>', CURRENT_TIMESTAMP
+--   );
+--   字段映射缺省取 OIDC 标准(sub/preferred_username/name/email/phone_number)，无需配置。
+--
+-- 企业微信/钉钉等"企业登录"示例（仅字段名不同，端点换成厂商的）：
+--   ext_props 中增加字段映射覆盖，例如企业微信风格：
+--     "subjectField":"userid","usernameField":"userid","displayNameField":"name"
+--
+-- 说明：P5 通过 userinfo 端点取身份（HTTPS），不解析 id_token；纯 OIDC 的 id_token/JWKS
+-- 验签留待 P7 引入 nimbus-jose-jwt 后增强。client_secret 以表单字段提交。

@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * USBKey（UKey）认证接口：挑战码下发、UKey 登录、绑定管理。
- * 仅当 framework.auth.usbkey.enabled=true 时注册（条件注解），未开启时这些端点不存在。
+ * 仅当 auth.usbkey.enabled=true 时注册（条件注解），未开启时这些端点不存在。
  */
 @Tag(name = "USBKey认证接口", description = "USBKey 挑战-应答登录与绑定管理")
 @Controller
