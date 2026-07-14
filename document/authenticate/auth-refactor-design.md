@@ -108,21 +108,26 @@ public interface AuthenticationMethod<C, R> {
 
 ### 3.4 USBKey / 生物识别怎么接入
 
-两者的共性是：都需要**预先绑定**（用户在受信任的会话里把一个 UKey 序列号/公钥或一份生物特征模板与账号关联），登录时再做一次"挑战-应答"或"活体核验回调"。这和现有 `UserBindInfo`（`F_USER_BIND_INFO`：`userCode` + `infoType` + `bindId`）的语义高度重合——`infoType` 已经在文档注释里写了 "PC 电脑，CP 手机" 这类设备绑定用途，USBKey/生物识别的绑定信息完全可以复用这张表，只是新增两个 `infoType` 取值：
+两者的共性是：都需要**预先绑定**（用户在受信任的会话里把一个 UKey 序列号/公钥或一份生物特征模板与账号关联），登录时再做一次"挑战-应答"或"活体核验回调"。USBKey/生物识别的绑定信息复用现有 `UserBindInfo`（`F_USER_BIND_INFO`：`userCode` + `infoType` + `bindId` + `bindTime`）——这张表的语义本就是"用户绑定信息，绑定客户端设备 和 第三方认证账号"，USBKey 本质是一种设备绑定，`infoType` 增加两个取值即可：
 
-- `infoType = "UK"`：`bindId` 存 UKey 的证书序列号或设备公钥指纹；
+- `infoType = "UK"`：`bindId` 存 UKey 的设备/证书序列号（给人看的标识）；
 - `infoType = "BM"`：`bindId` 存生物识别服务商返回的模板 ID（**绝不在本地存原始生物特征数据**，这是强制要求——生物特征属于敏感个人信息，本地只存第三方核验服务返回的不可逆模板引用）。
+
+由于 UKey 验签需要实际的公钥材料（超出 `bindId` 单字段的承载），给 `F_USER_BIND_INFO` **新增一个可空列 `PUBLIC_KEY`**（`VARCHAR(1024)`，仅 `infoType=UK` 的行使用，其它类型该列为 NULL）。签名算法不放表里、走配置 `framework.auth.usbkey.default-algorithm`（一个部署内 UKey 通常统一算法）。这是"复用既有绑定表 + 一个可空列"的取舍，而非新建独立表——理由是：`UserBindInfo` 已是平台唯一的绑定登记表，统一在此能保持"列出用户所有绑定""绑定/解绑"等能力的一致性，避免两套并行的绑定管理；可空列对该多用途绑定表是可接受的多态形态。若将来 UKey 需要证书有效期、吊销状态、一人多把等元数据，再拆独立表也为时不晚（从 `UserBindInfo` 拆出比反向合并容易）。
+
+> 公钥尺寸参考（Base64 编码的 X.509 SubjectPublicKeyInfo）：RSA 2048 ≈ 392 字符、RSA 4096 ≈ 736 字符、EC P-256 ≈ 124 字符、SM2 ≈ 120–160 字符，`VARCHAR(1024)` 覆盖到 RSA 4096 且预留余量。用 `VARCHAR(1024)` 而非 `TEXT`，是为了在 MySQL/PostgreSQL/Oracle/达梦/人大金仓等多种数据库上类型语义一致（多数据库部署考量）。
 
 登录时序（USBKey 为例，生物识别把"签名挑战"换成"调用第三方活体核验 SDK/API"即可，流程形状一致）：
 
 ```
 1. 前端请求挑战码：POST /sys/auth/usbkey/challenge?userCode=xxx
-   → 后端生成随机 nonce，存 Redis（key: authchallenge:{userCode}，TTL 60s），返回 nonce
+   → 后端生成随机 nonce，存 Redis（key: usbkey:challenge:{userCode}，TTL 60s），返回 nonce
 2. USBKey 客户端用设备私钥对 nonce 签名，前端提交：
    POST /sys/auth/usbkey/login { userCode, nonce, signature }
 3. UsbKeyAuthenticationMethod.authenticate():
-   - 查 UserBindInfo(userCode, "UK") 拿到已绑定的证书/公钥
-   - 用公钥验签 signature 是否为 nonce 的合法签名
+   - 解析 userCode（支持 loginName/手机号/邮箱），原子取出并删除挑战码（防重放）
+   - 查 UserBindInfo(userCode, "UK") 拿到 bindId 中的序列号与 PUBLIC_KEY 中的公钥
+   - 用公钥验签 signature 是否为 nonce 的合法签名（算法取自配置）
    - 校验通过 → 返回 AuthenticatedPrincipal，methodCode="K", authLevel=3
 4. LoginSessionHelper.completeLogin(...) 写 Session（与其它认证方式完全一致）
 ```
@@ -136,7 +141,7 @@ public interface BiometricVerifyProvider {
 }
 ```
 
-新增表：`F_USER_UKEY_INFO`（如果 UKey 场景需要比 `UserBindInfo` 更多元数据，比如证书有效期、吊销状态，则单独建表；如果只是"一个序列号对应一个用户"，直接复用 `UserBindInfo` 即可，不建议一开始就建表，等真实需求明确再拆）。**本方案默认先复用 `UserBindInfo`，只有当元数据确实超出 `bindId` 单字段能表达时才拆分新表**——这是"最小变更面"原则的体现。
+启用开关：USBKey 通过配置 `framework.auth.usbkey.enabled`（默认 `false`）控制，未开启时不注册任何相关 Bean（`UsbKeyManager`/`UsbKeyAuthenticationMethod`/`UsbKeyController`），零运行时影响。由于 `locode-platform-core` 不依赖 `spring-boot-autoconfigure`，无法用 `@ConditionalOnProperty`，改用 spring-context 的自定义 `Condition` 等价实现。
 
 ## 四、需求二：第三方单点登录（SSO）接入框架
 
@@ -144,8 +149,33 @@ public interface BiometricVerifyProvider {
 
 现有 `ThirdAuthManagerImpl` 只针对**消费级账号打通**（微信/QQ/钉钉/飞书扫码登录+账号绑定），核心特征是"先有本地账号，第三方账号是附加登录方式"。企业级单点登录（SSO）的语义不同：**第三方 IdP（Identity Provider）是身份的权威来源**，登录时可能需要 Just-In-Time 建立本地账号（类似现有 LDAP 的 `createUserFromLdap` 逻辑），并且协议是标准化的（OAuth2/OIDC、SAML2、CAS），不是像微信/钉钉那样各自定义的私有协议。
 
+#### 4.1.1 `ThirdAuthManager`（消费级账号绑定）与 SSO 适配器（企业身份联邦）的区别
+
+两者是**不同层面**的东西，差在两条正交的轴上，不是同一维度，且可以共存：
+
+| 维度 | `ThirdAuthManager`（消费级账号打通） | SSO 适配器（P4 CAS / P5 OIDC） |
+|---|---|---|
+| **① 配置范围 / 谁来配** | 平台级（`application.yaml` 配 appid/secret），**用户自助**把个人账号绑到自己的平台账号 | **租户级**（每租户一个 `TenantUserDirectory`，directoryType=CAS/OIDC），租户管理员配企业 IdP |
+| **② 身份权威 / 建号模型** | 平台账号是**主体**，第三方账号是**附加登录方式**；平台账号必须先存在，绑定后才能用它登录；**不建号** | 企业 IdP 是**身份权威**，平台账号由 IdP 派生——首次登录 **JIT 建号**并入租户（`userWord = topUnit:协议:subject`） |
+
+据此澄清几个容易混淆的点：
+
+- **`ThirdAuthManager` = 个人身份绑定**：用户已登录状态下，把个人微信/钉钉账号挂上去当一种登录方式。不碰组织架构、不建号、纯自助。准确。
+- **SSO 适配器 ≠ "组织架构设置"**：它确实会 touches 组织架构（JIT 建号时把用户放进租户根 + 默认角色），但本质是**企业身份联邦**——身份来源/权威从平台转移到企业 IdP。组织架构（部门/岗位）的批量同步是 LDAP 同步（`synchroniseUserDirectory`）的职责，OIDC 一般不带这些，不要混为一谈。
+- **两者可共存**：一个平台完全可以同时提供"企业员工用企业微信 SSO 登录（JIT 建号入租户）"+"用户额外绑定个人微信（附加登录方式）"，服务不同诉求，不互斥、不冗余。
+
+**企业微信/钉钉的特殊性**：同一厂商在两套里都出现，但角色完全不同——
+
+| | 消费级/个人模式（`ThirdAuthManager`） | 企业模式（SSO 适配器） |
+|---|---|---|
+| 用途 | 拿用户**个人 openid**，绑到平台账号 | 企业作为 IdP，员工用**企业身份**登录 |
+| 协议 | 各厂私有 OAuth 变体（`snsapi_userinfo`、`userAccessToken`…），逐个手写 | 标准 OAuth2/OIDC |
+| 建号 | 不建号，只绑 | JIT 建号 |
+
+> 协议纯度提醒（影响 P5 范围）：**纯 OIDC**（带 `id_token`、`.well-known/openid-configuration`、JWKS）的是 Azure AD/Entra、Keycloak、Auth0、Google、Okta；企业微信/钉钉的"企业登录"是 **OAuth2 风格**（授权码换 token 再换 userinfo），但**不是经典 OIDC**（无 ID Token/JWKS）。因此 P5 倾向做一个**通用 `OAuth2ProtocolAdapter`**（授权码 → token → userinfo 标准流程），既覆盖纯 OIDC，也能容纳企业微信/钉钉这类（端点和字段名靠 `extProps` 配置差异），与 CAS/OAuth2 适配器形状一致，比窄义 OIDC 通用得多。
+
 主流 SSO 协议三分天下：
-- **OIDC (OpenID Connect)**：基于 OAuth2 的身份层，是目前企业 SSO 的主流选择（Azure AD/Entra ID、Okta、Auth0、Keycloak、企业微信/钉钉的"扫码登录第三方系统"模式都支持或首选 OIDC）；
+- **OIDC (OpenID Connect)**：基于 OAuth2 的身份层，是目前企业 SSO 的主流选择（Azure AD/Entra ID、Okta、Auth0、Keycloak 等标准 OIDC IdP；企业微信/钉钉的"企业登录"是 OAuth2 风格、非经典 OIDC，详见 4.1.1 协议纯度提醒）；
 - **SAML 2.0**：传统企业 IdP（ADFS、部分 Okta/OneLogin 部署）仍大量使用，基于 XML + 数字签名，协议复杂度明显高于 OIDC；
 - **CAS**：国内高校/部分传统企业机构常见的轻量 SSO 协议。
 

@@ -35,7 +35,7 @@ public class TenantUserDirectory {
     private String topUnit;
 
     @Column(name = "directory_type")
-    @Schema(title = "目录类型", description = "目录类型， 目前仅支持 LDAP")
+    @Schema(title = "目录类型", description = "目录类型：LDAP / CAS / OIDC / SAML2。CAS/OIDC/SAML2 为企业单点登录，协议配置见 extProps")
     private String directoryType;
 
     @Column(name = "can_login")

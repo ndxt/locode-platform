@@ -1,0 +1,33 @@
+-- P4: SSO 单点登录 —— 租户用户目录 directoryType 取值扩展
+--
+-- 说明：F_TENANT_USER_DIRECTORY.DIRECTORY_TYPE 本身是字符串列，本次仅扩展取值语义，
+-- 不需要 ALTER TABLE 改结构。新增合法取值：
+--   LDAP  —— 企业 LDAP 目录（原有）
+--   CAS   —— CAS 单点登录（P4 打样）
+--   OIDC  —— OpenID Connect（P5）
+--   SAML2 —— SAML 2.0（后续）
+--
+-- 创建一个 CAS 类型的目录示例（各数据库通用）：
+--   INSERT INTO f_tenant_user_directory
+--     (directory_id, directory_name, top_unit, directory_type, can_login,
+--      directory_url, ext_props, default_rank, default_station, default_user_role,
+--      last_update_time)
+--   VALUES (
+--     'dir-cas-demo', '公司统一登录(CAS)', '<租户代码>', 'CAS', 1,
+--     NULL,                                  -- CAS 不用 directory_url，配置走 ext_props
+--     '{"casServerUrl":"https://cas.example.com/cas"}',
+--     NULL, NULL, '<默认角色代码>',
+--     CURRENT_TIMESTAMP
+--   );
+--
+-- 配置说明（extProps，JSON）：
+--   CAS:   { "casServerUrl": "https://cas.example.com/cas" }
+--          可选属性名由 CAS 服务端约定（mail/email、displayName/cn、mobile/phoneNumber 等）
+--   OIDC:  { "issuer", "clientId", "clientSecret", "authorizationEndpoint", "tokenEndpoint", "userInfoEndpoint", "jwkSetUri" }（P5 实现）
+--   SAML2: { "idpEntityId", "idpSsoUrl", "idpCertificate" }（后续）
+--
+-- 注意事项：
+-- 1. 平台回调地址 /sys/sso/callback/{directoryId} 必须在 CAS 服务端注册为合法 service，
+--    否则票据校验会失败。
+-- 2. 反向代理部署下需在 application.yaml 配置 framework.auth.sso.callback-base-url
+--    （外网地址），因为 CAS 票据绑定的 service 必须在发起登录与回调校验时完全一致。

@@ -34,6 +34,12 @@ public abstract class ConstValueRepo {
     //用户绑定信息(F_USER_BIND_INFO)的 infoType 取值
     public static final String USER_BIND_INFO_TYPE_USB_KEY = "UK"; // USBKey
 
+    //租户用户目录(F_TENANT_USER_DIRECTORY)的 directoryType 取值
+    public static final String DIRECTORY_TYPE_LDAP = "LDAP";
+    public static final String DIRECTORY_TYPE_CAS = "CAS";   // CAS 单点登录（P4 打样）
+    public static final String DIRECTORY_TYPE_OIDC = "OIDC"; // OIDC（P5）
+    public static final String DIRECTORY_TYPE_SAML2 = "SAML2"; // SAML 2.0（后续）
+
     public static final String AJAX_CHECK_CAPTCHA_RESULT = "ajaxCheckCaptchaResult";
     public static final String SESSION_ID_TOKEN     = "x-auth-token";
     public static final String SecurityContextTokenName = "accessToken";

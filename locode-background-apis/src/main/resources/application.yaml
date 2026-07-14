@@ -62,6 +62,12 @@ framework:
       challenge-expire-seconds: 60
       auth-level: 3
       default-algorithm: SHA256withRSA
+    # 单点登录(SSO)：按租户用户目录(directoryType=CAS/OIDC/SAML2)启用，协议配置见各目录的 extProps。
+    # 反向代理部署下必须配置 callback-base-url（CAS 票据绑定 service，回调地址必须稳定且与 IdP 注册一致）。
+    sso:
+      callback-base-url:        # 如 https://platform.example.com/apis ；留空则从请求推导
+      state-expire-seconds: 300
+      default-redirect-uri: /
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
