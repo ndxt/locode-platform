@@ -55,6 +55,13 @@ framework:
     log-dir: ${framework.app.home}/logs
     psw-encrypt-type: Sha1_SALT
     psw-validity-period: 180
+  # USBKey 认证（默认关闭；开启前需先执行 F_USER_BIND_INFO 增加 PUBLIC_KEY 列的 DDL）
+  auth:
+    usbkey:
+      enabled: false
+      challenge-expire-seconds: 60
+      auth-level: 3
+      default-algorithm: SHA256withRSA
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true

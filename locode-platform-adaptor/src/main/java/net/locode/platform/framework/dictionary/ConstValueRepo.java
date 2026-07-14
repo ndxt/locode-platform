@@ -31,6 +31,9 @@ public abstract class ConstValueRepo {
     /** 自动登录 A */
     public static final String USER_LOGIN_TYPE_AUTO_LOGIN= "A";
 
+    //用户绑定信息(F_USER_BIND_INFO)的 infoType 取值
+    public static final String USER_BIND_INFO_TYPE_USB_KEY = "UK"; // USBKey
+
     public static final String AJAX_CHECK_CAPTCHA_RESULT = "ajaxCheckCaptchaResult";
     public static final String SESSION_ID_TOKEN     = "x-auth-token";
     public static final String SecurityContextTokenName = "accessToken";

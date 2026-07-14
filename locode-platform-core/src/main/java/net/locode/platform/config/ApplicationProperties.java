@@ -222,6 +222,7 @@ public class ApplicationProperties {
                 "/sys/auth/checkCaptcha",
                 "/sys/auth/sendVerifyCode",
                 "/sys/auth/beginSlide",
+                "/sys/auth/usbkey/", // USBKey 挑战/登录：无有效 session 的公开接口
                 "/sys/third/"
         );
     }
