@@ -2,9 +2,16 @@ package net.locode.platform.system.service.impl;
 
 import net.locode.platform.framework.certification.AuthenticatedPrincipal;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.system.auth.LdapAuthenticationMethod;
+import net.locode.platform.system.auth.PasswordAuthenticationMethod;
+import net.locode.platform.system.auth.ThirdPartyAuthenticationMethod;
 import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.dto.ThirdPartyLoginCredential;
 import net.locode.platform.system.dto.ThirdUserInfoDto;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.EnterpriseUserManager;
+import net.locode.platform.system.service.ThirdAuthManager;
+import net.locode.platform.system.service.UserAuthManager;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -24,16 +31,16 @@ class AuthenticationMethodWrappersTest {
         UserInfo expected = new UserInfo();
         expected.setUserCode("U0001");
 
-        UserAuthManagerImpl delegate = new UserAuthManagerImpl() {
+        UserAuthManager delegate = new UserAuthManagerImpl() {
             @Override
-            UserInfo validatePasswordCredential(LoginDto loginUser) {
+            public UserInfo validatePasswordCredential(LoginDto loginUser) {
                 assertSame(loginUserDto, loginUser);
                 return expected;
             }
         };
 
         PasswordAuthenticationMethod method = new PasswordAuthenticationMethod();
-        ReflectionTestUtils.setField(method, "userAuthManagerImpl", delegate);
+        ReflectionTestUtils.setField(method, "userAuthManager", delegate);
 
         assertEquals(ConstValueRepo.USER_LOGIN_TYPE_PWD, method.methodCode());
         assertEquals(1, method.authLevel());
@@ -50,16 +57,16 @@ class AuthenticationMethodWrappersTest {
         expected.setUserCode("U0002");
         LoginDto credential = new LoginDto();
 
-        EnterpriseUserManagerImpl delegate = new EnterpriseUserManagerImpl() {
+        EnterpriseUserManager delegate = new EnterpriseUserManagerImpl() {
             @Override
-            Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo) {
+            public Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo) {
                 assertSame(credential, loginInfo);
                 return Pair.of(expected, "tenantA");
             }
         };
 
         LdapAuthenticationMethod method = new LdapAuthenticationMethod();
-        ReflectionTestUtils.setField(method, "enterpriseUserManagerImpl", delegate);
+        ReflectionTestUtils.setField(method, "enterpriseUserManager", delegate);
 
         assertEquals(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE, method.methodCode());
         assertEquals(1, method.authLevel());
@@ -76,9 +83,9 @@ class AuthenticationMethodWrappersTest {
         ThirdUserInfoDto thirdUser = new ThirdUserInfoDto();
         thirdUser.setOpenId("openid-1");
 
-        ThirdAuthManagerImpl delegate = new ThirdAuthManagerImpl() {
+        ThirdAuthManager delegate = new ThirdAuthManagerImpl() {
             @Override
-            UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUserInfoDto) {
+            public UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUserInfoDto) {
                 assertEquals("WX", platform);
                 assertSame(thirdUser, thirdUserInfoDto);
                 return expected;
@@ -86,7 +93,7 @@ class AuthenticationMethodWrappersTest {
         };
 
         ThirdPartyAuthenticationMethod method = new ThirdPartyAuthenticationMethod();
-        ReflectionTestUtils.setField(method, "thirdAuthManagerImpl", delegate);
+        ReflectionTestUtils.setField(method, "thirdAuthManager", delegate);
 
         assertEquals(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP, method.methodCode());
         assertEquals(1, method.authLevel());

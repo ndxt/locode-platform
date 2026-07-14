@@ -19,15 +19,16 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.framework.utils.DataValidateUtils;
+import net.locode.platform.system.auth.PasswordAuthenticationMethod;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dto.LoginContext;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
-import net.locode.platform.system.utils.LoginContext;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,7 +110,8 @@ public class UserAuthManagerImpl implements UserAuthManager {
      * 校验用户名/手机号/邮箱 + 密码凭证，返回校验通过的用户；不写 Session、不落登录记录。
      * 供 {@link PasswordAuthenticationMethod} 复用，避免和 {@link #userLogin} 重复实现校验逻辑。
      */
-    UserInfo validatePasswordCredential(LoginDto loginUser) {
+    @Override
+    public UserInfo validatePasswordCredential(LoginDto loginUser) {
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,

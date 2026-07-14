@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.TenantUserDirectory;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -28,4 +29,6 @@ public interface EnterpriseUserManager {
     int synchroniseUserDirectory(TenantUserDirectory userDirectory);
 
     UserInfo enterpriseLogin(LoginDto loginInfo, HttpServletRequest request);
+
+    Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo);
 }

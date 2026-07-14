@@ -1,6 +1,6 @@
-package net.locode.platform.system.service.impl;
+package net.locode.platform.system.dto;
 
-import net.locode.platform.system.dto.ThirdUserInfoDto;
+import net.locode.platform.system.auth.ThirdPartyAuthenticationMethod;
 
 /**
  * {@link ThirdPartyAuthenticationMethod} 的凭证：已经通过 OAuth 回调换出的第三方用户信息，

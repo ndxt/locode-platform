@@ -3,6 +3,7 @@ package net.locode.platform.system.utils;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.system.dao.LoginInfoDao;
+import net.locode.platform.system.dto.LoginContext;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Test;

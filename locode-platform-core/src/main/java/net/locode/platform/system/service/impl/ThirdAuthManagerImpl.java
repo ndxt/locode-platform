@@ -11,6 +11,7 @@ import net.locode.platform.config.ThirdAuthProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
+import net.locode.platform.system.auth.ThirdPartyAuthenticationMethod;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.ThirdAuthStateDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
@@ -20,7 +21,6 @@ import net.locode.platform.system.po.ThirdAuthState;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.ThirdAuthManager;
-import net.locode.platform.system.utils.LoginContext;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
@@ -700,7 +700,6 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         if (userInfo == null) {
             return null;
         }
-
         // 创建登录信息
         LoginContext ctx = LoginContext.builder()
                 .loginSource(thirdUser.getPlatform())
@@ -717,7 +716,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
      * 校验第三方账号是否已绑定本地用户，返回绑定的用户；未绑定或用户已禁用返回 null。
      * 不写 Session、不落登录记录。供 {@link ThirdPartyAuthenticationMethod} 复用。
      */
-    UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUser) {
+    @Override
+    public UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUser) {
         // 查询绑定关系
         UserBindInfo bindInfo = userBindInfoDao.getByBindId(platform, thirdUser.getOpenId());
         if (bindInfo == null) {

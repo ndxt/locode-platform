@@ -11,11 +11,12 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
+import net.locode.platform.system.auth.LdapAuthenticationMethod;
 import net.locode.platform.system.dao.*;
+import net.locode.platform.system.dto.LoginContext;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.EnterpriseUserManager;
-import net.locode.platform.system.utils.LoginContext;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -404,7 +405,8 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
      * 校验 LDAP 目录凭证（含目录不存在时的 JIT 建号），返回校验通过的用户及其所属租户；
      * 不写 Session、不落登录记录。供 {@link LdapAuthenticationMethod} 复用。
      */
-    Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo) {
+    @Override
+    public Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo) {
         TenantUserDirectory directory = tenantUserDirectoryDao.getObjectById(loginInfo.getDirectoryId());
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl())){
             throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, I18nSupport.getMessage("error.604.ldap_directory_not_found"));

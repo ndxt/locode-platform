@@ -1,6 +1,7 @@
 package net.locode.platform.system.service;
 
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.system.auth.ThirdPartyAuthenticationMethod;
 import net.locode.platform.system.dto.*;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -117,4 +118,10 @@ public interface ThirdAuthManager {
      * @return 用户信息
      */
     UserInfo completeQrCodeLogin(String qrToken, HttpServletRequest httpRequest);
+
+    /**
+     * 校验第三方账号是否已绑定本地用户，返回绑定的用户；未绑定或用户已禁用返回 null。
+     * 不写 Session、不落登录记录。供 {@link ThirdPartyAuthenticationMethod} 复用。
+     */
+    UserInfo validateThirdPartyBinding(String platform, ThirdUserInfoDto thirdUser);
 }

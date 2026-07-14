@@ -1,9 +1,10 @@
-package net.locode.platform.system.utils;
+package net.locode.platform.system.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import net.locode.platform.system.utils.LoginSessionHelper;
 
 /**
  * 登录收尾时需要的上下文参数，配合 {@link LoginSessionHelper} 使用。

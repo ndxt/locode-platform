@@ -1,4 +1,4 @@
-package net.locode.platform.system.service.impl;
+package net.locode.platform.system.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.AuthenticatedPrincipal;
@@ -6,6 +6,8 @@ import net.locode.platform.framework.certification.AuthenticationMethod;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.UserAuthManager;
+import net.locode.platform.system.service.impl.UserAuthManagerImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +20,7 @@ import org.springframework.stereotype.Component;
 public class PasswordAuthenticationMethod implements AuthenticationMethod<LoginDto> {
 
     @Autowired
-    private UserAuthManagerImpl userAuthManagerImpl;
+    private UserAuthManager userAuthManager;
 
     @Override
     public String methodCode() {
@@ -34,7 +36,7 @@ public class PasswordAuthenticationMethod implements AuthenticationMethod<LoginD
 
     @Override
     public AuthenticatedPrincipal authenticate(LoginDto credential, HttpServletRequest request) {
-        UserInfo userInfo = userAuthManagerImpl.validatePasswordCredential(credential);
+        UserInfo userInfo = userAuthManager.validatePasswordCredential(credential);
         return new AuthenticatedPrincipal(userInfo);
     }
 }

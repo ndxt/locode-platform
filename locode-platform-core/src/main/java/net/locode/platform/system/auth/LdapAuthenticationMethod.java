@@ -1,4 +1,4 @@
-package net.locode.platform.system.service.impl;
+package net.locode.platform.system.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.AuthenticatedPrincipal;
@@ -6,6 +6,8 @@ import net.locode.platform.framework.certification.AuthenticationMethod;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.EnterpriseUserManager;
+import net.locode.platform.system.service.impl.EnterpriseUserManagerImpl;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -23,7 +25,7 @@ public class LdapAuthenticationMethod implements AuthenticationMethod<LoginDto> 
     private static final String CLAIM_TOP_UNIT = "topUnit";
 
     @Autowired
-    private EnterpriseUserManagerImpl enterpriseUserManagerImpl;
+    private EnterpriseUserManager enterpriseUserManager;
 
     @Override
     public String methodCode() {
@@ -37,7 +39,7 @@ public class LdapAuthenticationMethod implements AuthenticationMethod<LoginDto> 
 
     @Override
     public AuthenticatedPrincipal authenticate(LoginDto credential, HttpServletRequest request) {
-        Pair<UserInfo, String> validated = enterpriseUserManagerImpl.validateLdapCredential(credential);
+        Pair<UserInfo, String> validated = enterpriseUserManager.validateLdapCredential(credential);
         return new AuthenticatedPrincipal(validated.getLeft(), Map.of(CLAIM_TOP_UNIT, validated.getRight()));
     }
 }

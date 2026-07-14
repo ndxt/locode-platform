@@ -1,10 +1,13 @@
-package net.locode.platform.system.service.impl;
+package net.locode.platform.system.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.AuthenticatedPrincipal;
 import net.locode.platform.framework.certification.AuthenticationMethod;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.system.dto.ThirdPartyLoginCredential;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.ThirdAuthManager;
+import net.locode.platform.system.service.impl.ThirdAuthManagerImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +23,7 @@ import org.springframework.stereotype.Component;
 public class ThirdPartyAuthenticationMethod implements AuthenticationMethod<ThirdPartyLoginCredential> {
 
     @Autowired
-    private ThirdAuthManagerImpl thirdAuthManagerImpl;
+    private ThirdAuthManager thirdAuthManager;
 
     @Override
     public String methodCode() {
@@ -34,7 +37,7 @@ public class ThirdPartyAuthenticationMethod implements AuthenticationMethod<Thir
 
     @Override
     public AuthenticatedPrincipal authenticate(ThirdPartyLoginCredential credential, HttpServletRequest request) {
-        UserInfo userInfo = thirdAuthManagerImpl.validateThirdPartyBinding(
+        UserInfo userInfo = thirdAuthManager.validateThirdPartyBinding(
                 credential.getPlatform(), credential.getThirdUserInfo());
         return new AuthenticatedPrincipal(userInfo);
     }

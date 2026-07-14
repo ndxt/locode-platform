@@ -1,4 +1,4 @@
-package net.locode.platform.system.service.impl;
+package net.locode.platform.system.auth;
 
 import net.locode.platform.system.dao.ThirdAuthStateDao;
 import org.slf4j.Logger;

@@ -15,11 +15,11 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.LoginInfoDao;
-import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.dto.LoginContext;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
-import net.locode.platform.system.utils.LoginUtil;
+import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -127,12 +127,15 @@ public class SessionDataOperation implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found2", new Object[]{userId}, dataOptContext.getLocale()));
         }
         if(request != null) {
-            LoginInfo loginInfo = LoginUtil.createLoginInfo(request, userInfo,
-                    "API", false, dataOptContext.fetchTopUnit(), dataOptContext.getOptApiInfo().getApplicationId());
-            loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP); // 第三方登录
-            loginInfo.setAuthLevel(1);
-            sessionDataManager.setSessionData(request, userInfo, loginInfo);
-            loginInfoDao.saveLoginInfo(loginInfo);
+            LoginContext ctx = LoginContext.builder()
+                    .loginSource("API")
+                    .autoLogin(false)
+                    .topUnit(dataOptContext.fetchTopUnit())
+                    .applicationId(dataOptContext.getOptApiInfo().getApplicationId())
+                    .methodCode(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP)
+                    .authLevel(1)
+                    .build();
+            LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
         }
         logger.debug("User logged in: {}", userInfo.getUserCode());
         return BizOptUtil.createResponseSuccessData(1);
