@@ -147,7 +147,7 @@ public interface BiometricVerifyProvider {
 
 ### 4.1 现状与目标的差距
 
-现有 `ThirdAuthManagerImpl` 只针对**消费级账号打通**（微信/QQ/钉钉/飞书扫码登录+账号绑定），核心特征是"先有本地账号，第三方账号是附加登录方式"。企业级单点登录（SSO）的语义不同：**第三方 IdP（Identity Provider）是身份的权威来源**，登录时可能需要 Just-In-Time 建立本地账号（类似现有 LDAP 的 `createUserFromLdap` 逻辑），并且协议是标准化的（OAuth2/OIDC、SAML2、CAS），不是像微信/钉钉那样各自定义的私有协议。
+现有 `ThirdAuthManagerImpl` 只针对**消费级账号打通**（微信/QQ/钉钉/飞书扫码登录+账号绑定），核心特征是"先有本地账号，第三方账号是附加登录方式"。企业级单点登录（SSO）的语义不同：**企业 IdP（Identity Provider）是身份的权威来源**，登录时可能需要 Just-In-Time 建立本地账号（类似现有 LDAP 的 `createUserFromLdap` 逻辑）。这里必须同时区分"协议实现"和"某个租户的身份源实例"，否则容易误把 CAS 服务器地址、企业 ID 等租户配置做成全局单例配置。
 
 #### 4.1.1 `ThirdAuthManager`（消费级账号绑定）与 SSO 适配器（企业身份联邦）的区别
 
@@ -155,8 +155,8 @@ public interface BiometricVerifyProvider {
 
 | 维度 | `ThirdAuthManager`（消费级账号打通） | SSO 适配器（P4 CAS / P5 OIDC） |
 |---|---|---|
-| **① 配置范围 / 谁来配** | 平台级（`application.yaml` 配 appid/secret），**用户自助**把个人账号绑到自己的平台账号 | **租户级**（每租户一个 `TenantUserDirectory`，directoryType=CAS/OIDC），租户管理员配企业 IdP |
-| **② 身份权威 / 建号模型** | 平台账号是**主体**，第三方账号是**附加登录方式**；平台账号必须先存在，绑定后才能用它登录；**不建号** | 企业 IdP 是**身份权威**，平台账号由 IdP 派生——首次登录 **JIT 建号**并入租户（`userWord = topUnit:协议:subject`） |
+| **① 配置范围 / 谁来配** | 平台级（`application.yaml` 配 appid/secret），**用户自助**把个人账号绑到自己的平台账号 | **租户级**（一般每租户一个 `TenantUserDirectory`；如有多个则协议类型不同），租户管理员配置自己的 IdP 实例 |
+| **② 身份权威 / 建号模型** | 平台账号是**主体**，第三方账号是**附加登录方式**；平台账号必须先存在，绑定后才能用它登录；**不建号** | 企业 IdP 是**身份权威**，平台账号由 IdP 派生——首次登录 **JIT 建号**并入租户 |
 
 据此澄清几个容易混淆的点：
 
@@ -169,10 +169,10 @@ public interface BiometricVerifyProvider {
 | | 消费级/个人模式（`ThirdAuthManager`） | 企业模式（SSO 适配器） |
 |---|---|---|
 | 用途 | 拿用户**个人 openid**，绑到平台账号 | 企业作为 IdP，员工用**企业身份**登录 |
-| 协议 | 各厂私有 OAuth 变体（`snsapi_userinfo`、`userAccessToken`…），逐个手写 | 标准 OAuth2/OIDC |
+| 协议 | 各厂私有 OAuth 变体（`snsapi_userinfo`、`userAccessToken`…），逐个手写 | 标准 CAS/OIDC/SAML2，或企业微信/钉钉的厂商企业登录 API |
 | 建号 | 不建号，只绑 | JIT 建号 |
 
-> 协议纯度提醒（影响 P5 范围）：**纯 OIDC**（带 `id_token`、`.well-known/openid-configuration`、JWKS）的是 Azure AD/Entra、Keycloak、Auth0、Google、Okta；企业微信/钉钉的"企业登录"是 **OAuth2 风格**（授权码换 token 再换 userinfo），但**不是经典 OIDC**（无 ID Token/JWKS）。因此 P5 倾向做一个**通用 `OAuth2ProtocolAdapter`**（授权码 → token → userinfo 标准流程），既覆盖纯 OIDC，也能容纳企业微信/钉钉这类（端点和字段名靠 `extProps` 配置差异），与 CAS/OAuth2 适配器形状一致，比窄义 OIDC 通用得多。
+> 协议纯度提醒：P5 已实现的 `OidcProtocolAdapter` 是"表单方式用授权码换 `access_token` + Bearer 调用 userinfo"的通用流程。它可覆盖标准 OIDC/OAuth2 身份源，但只有在企业微信/钉钉的实际接口也符合这个 token 交换和 userinfo 调用形状时，才能仅靠端点与字段映射配置接入。若厂商要求不同的签名、JSON 请求体、`corpId/agentId` 换取企业 token，就应增加独立的 `WeComProtocolAdapter` / `DingTalkProtocolAdapter`，不能把"字段可配"等同于"协议已兼容"。
 
 主流 SSO 协议三分天下：
 - **OIDC (OpenID Connect)**：基于 OAuth2 的身份层，是目前企业 SSO 的主流选择（Azure AD/Entra ID、Okta、Auth0、Keycloak 等标准 OIDC IdP；企业微信/钉钉的"企业登录"是 OAuth2 风格、非经典 OIDC，详见 4.1.1 协议纯度提醒）；
@@ -183,18 +183,34 @@ public interface BiometricVerifyProvider {
 
 ### 4.2 设计：协议适配器 + 租户级身份源配置
 
-#### 4.2.1 协议适配器接口
+#### 4.2.1 两层模型：适配器是协议，目录记录是实例
+
+`SsoProtocolAdapter` 是**无租户状态的协议实现**，一个 CAS 适配器 Bean 可以服务任意数量的 CAS 服务器。`TenantUserDirectory` 是**归属某个租户的身份源实例**，每行通过 `directoryType` 选择适配器，通过 `directoryUrl/extProps` 保存该企业自己的服务地址、企业 ID、客户端 ID 和属性映射。
+
+| 租户 | `directoryType` | 身份源实例配置 | 路由结果 |
+|---|---|---|---|
+| 企业 A | `LDAP` | `directoryUrl=ldap://a.example` + A 的属性映射 | 现有 LDAP 逻辑 |
+| 企业 B | `WECOM`（按需新增） | `corpId/agentId/credentialRef` | `WeComProtocolAdapter` |
+| 企业 C | `DINGTALK`（按需新增） | `corpId/appKey/credentialRef` | `DingTalkProtocolAdapter` |
+| 企业 D | `CAS` | `casServerUrl=https://cas.d.example/cas` | 同一 `CasProtocolAdapter` |
+| 企业 E | `CAS` | `casServerUrl=https://cas.e.example/cas` | 同一 `CasProtocolAdapter` |
+
+因此，两个企业都用 CAS 但服务器不同，**不需要创建两个 CAS 适配器，也不需要在 `application.yaml` 中列出两套 CAS 配置**；只需两个租户各有一条 `TenantUserDirectory` 记录。本方案主要解决**不同租户之间的身份源差异**；一个租户通常只有一个企业目录，少数存在多个目录时也应使用不同协议类型。不考虑同一租户多个同协议服务的场景。
+
+`auth.sso.callback-base-url` 的含义需要特别澄清：它是**本平台对外提供的回调服务地址前缀**（例如 `https://platform.example.com/apis`），`SsoManagerImpl` 会用它构造 `/sys/sso/callback/{directoryId}`。同一平台部署共用一个对外地址，因此放在 `application.yaml` 的全局 `auth.sso` 下是正确的。它**不是 CAS 服务器地址**；各企业的 `casServerUrl`、OIDC 端点、企业 ID 和客户端凭据仍保存在该租户的 `TenantUserDirectory.extProps` 中。现有配置文件结构无需因多租户 IdP 而调整。
+
+#### 4.2.2 协议适配器接口
 
 ```java
-// net.locode.platform.system.service.sso.SsoProtocolAdapter
+// net.locode.platform.system.sso.SsoProtocolAdapter
 public interface SsoProtocolAdapter {
-    String protocol();  // "OIDC" / "SAML2" / "CAS"
+    String protocol();  // "CAS" / "OIDC" / 未来的 "WECOM" / "DINGTALK" / "SAML2"
 
-    // 生成跳转到 IdP 的登录 URL（OIDC/CAS）或 AuthnRequest（SAML2 会返回一个需要表单自动提交的 HTML/URL）
-    String buildAuthUrl(SsoIdentityProvider idp, String state, String frontRedirectUri);
+    String buildAuthUrl(JSONObject protocolConfig, String callbackServiceUrl, String state);
 
-    // 处理 IdP 回调，统一解析出标准化的用户属性
-    SsoUserPrincipal handleCallback(SsoIdentityProvider idp, HttpServletRequest request);
+    SsoUserPrincipal handleCallback(JSONObject protocolConfig,
+                                    String callbackServiceUrl,
+                                    HttpServletRequest request);
 }
 ```
 
@@ -210,28 +226,63 @@ public class SsoUserPrincipal {
 }
 ```
 
-三个初始实现：`OidcProtocolAdapter`（基于标准 Authorization Code 流程，用 JDK `HttpClient` 或已有 `RestTemplate` 即可，核心是 JWT 校验——这里与需求三共享同一个 JWT 校验能力，见 5.3 节的"能力复用"）、`Saml2ProtocolAdapter`（需要引入 SAML 库，见下方依赖说明）、`CasProtocolAdapter`（协议最简单，基于 CAS 官方 `cas-client-core` 或手写 ticket 校验，工作量最小，建议第一个落地打样）。
+当前已有 `CasProtocolAdapter` 和 `OidcProtocolAdapter`。`SsoManagerImpl` 启动时将 Spring 注入的适配器按 `protocol()` 建立索引；每次请求先用 `directoryId` 读取目录记录，再用 `directoryType` 选择适配器，最后把该行 `extProps` 传给适配器。适配器不缓存某个租户的配置，所以不同租户的同协议实例不会相互污染。
 
-#### 4.2.2 身份源配置：复用 `TenantUserDirectory`，而不是新建表
+#### 4.2.3 身份源配置：复用 `TenantUserDirectory`，而不是新建表
 
-企业 SSO 天然是"每个租户对接自己的 IdP"，这与现有 `TenantUserDirectory`（租户级用户目录，目前只支持 LDAP）的语义完全一致，只是 `directoryType` 需要从只支持 `"LDAP"` 扩展为 `"LDAP"/"OIDC"/"SAML2"/"CAS"`，协议特定的配置（OIDC 的 `clientId`/`clientSecret`/`issuer`/`authorizationEndpoint`，SAML2 的 `idpEntityId`/`idpSsoUrl`/`idpCertificate`，CAS 的 `casServerUrl`）全部塞进已有的 `extProps`（`JSONObject`，本来就是为了这种可变结构预留的字段）。
+企业 SSO 天然是"每个租户对接自己的 IdP"，这与现有 `TenantUserDirectory` 的语义一致。`directoryType` 区分 `LDAP/OIDC/CAS/SAML2` 及未来的厂商类型，协议特定的可变配置放入 `extProps`。表中 `directoryId` 是实例唯一标识，`topUnit` 是租户边界。本轮重点是让不同 `topUnit` 可以选择不同协议和配置，也可以同选 CAS 但分别配置不同服务器。一个租户一般只有一个企业目录；如业务上存在多个，本轮仅支持它们为不同协议类型，不设计同协议重复目录。
 
 **不新建"身份源"表的理由**：`TenantUserDirectory` 已经承担"租户级、可登录、可同步用户、按目录类型区分协议"的职责，SSO 身份源在业务语义上就是"另一种用户目录"，新建一张几乎同构的表只会造成两套并行的租户身份源管理界面/API，增加维护面。这是本方案里"最大化复用现有表结构"原则的典型应用。
 
-`EnterpriseUserManagerImpl` 需要做的改动：
-- `directoryType` 从当前隐含的"只处理 LDAP"改为按类型分发：LDAP 走现有 `authenticateUserByLdap`，其它类型走对应的 `SsoProtocolAdapter`；
-- Controller 层（`LdapUserController`，考虑到职责已经超出"LDAP"，重构阶段建议增加 `/sys/sso/callback/{directoryId}` 等新端点专门处理 SSO 回调，`LdapUserController` 原有的 LDAP 专属端点不变，避免破坏现有前端调用）；
-- JIT 建号逻辑（`createUserFromLdap`）已经存在，SSO 场景直接复用同一套"按目录的 `defaultRank`/`defaultStation`/`defaultUserRole` 配置新建本地用户"逻辑，只是数据源从 LDAP 属性换成 `SsoUserPrincipal.rawAttributes`。
+当前 CAS 配置只需 `casServerUrl`。标准 OIDC 需 `authorizationEndpoint/tokenEndpoint/userInfoEndpoint/clientId/clientSecret`及可选字段映射。企业微信/钉钉可以继续用同一张表存放 `corpId/agentId/appKey` 等配置，但是否能复用 `OidcProtocolAdapter` 必须以目标厂商的实际 HTTP 协议为准。
 
-#### 4.2.3 登录收尾同样接入 `LoginSessionHelper`
+**密钥例外**：`clientSecret/corpSecret/appSecret` 不应以明文随 `extProps` 通过通用目录查询接口返回。打样阶段可先保持表结构不变，生产接入前至少要实现"写入加密，运行时解密，查询时脱敏"；如果平台后续有统一密钥管理，则 `extProps` 只保存 `credentialRef`。
+
+#### 4.2.4 当前能力边界
+
+| 场景 | 当前后端能力 | 是否需要新的通用架构 |
+|---|---|---|
+| 不同企业各用不同 LDAP 服务器/属性映射 | 已支持 | 不需要 |
+| 两个企业都用 CAS，CAS URL 不同 | P4 后端路由和逐目录 `extProps` 已支持 | 不需要，只需管理与集成验证 |
+| 一个企业 CAS，另一个标准 OIDC | P4/P5 后端已能按 `directoryType` 路由 | 不需要，但 OIDC 上线前应补强验签 |
+| 一个企业企业微信，另一个钉钉 | 数据模型可容纳；厂商协议兼容性未确认 | 不改通用架构，有真实需求时逐个加厂商适配器 |
+
+"P4/P5 后端已支持"指后端的协议抽象、按租户目录路由、回调和 JIT 建号链路已建立。本轮只评估和建设后端支持能力，登录页和租户配置界面不纳入开发范围。
+
+#### 4.2.5 登录收尾同样接入 `LoginSessionHelper`
 
 SSO 登录成功后，`methodCode` 复用 `ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE`("E")——从用户侧看，"企业 IdP 登录"和"LDAP 登录"是同一类事情（由租户管理的企业身份源代替本地密码），没有必要新增登录类型常量，这也符合"最小化改动面"的原则。`authLevel` 沿用 1（等价于密码强度，除非未来需要按 IdP 返回的 AMR/ACR 声明动态调整，那是更细粒度的增强，本次不做）。
 
-### 4.3 依赖引入评估
+### 4.3 生产化缺口与安全约束
+
+在任何真实企业开启 CAS/OIDC/厂商 SSO 前，需要根据实际范围处理以下项目：
+
+1. **安全的目录发现接口**：公开登录页只需 `directoryId/directoryName/directoryType/topUnit`，不能直接返回包含 `userPwd/extProps` 的 `TenantUserDirectory` PO。
+2. **配置校验与连通性测试**：按 `directoryType` 校验必填键，限制 IdP URL 协议/主机，并提供只对租户管理员开放的"测试配置"能力，同时防范 SSRF。
+3. **密钥保护**：客户端密钥写入加密、返回脱敏、日志不输出 token 响应；管理员不重新输入密钥时，更新目录不应把原密钥清空。
+4. **state 与回调绑定**：一次性消费、绑定 `directoryId`、限制前端回跳地址，不接受任意外部 redirect。
+5. **OIDC 身份验证强度**：当目标 IdP 提供 `id_token` 时，校验 issuer/audience/nonce/exp 和 JWKS 签名；仅在明确的 OAuth2 userinfo 场景下依赖 HTTPS + access token。
+6. **后端接口契约**：保持 `/sys/sso/authUrl/{directoryId}` 和 `/sys/sso/callback/{directoryId}` 协议无关，并为调用方提供不含密钥的可登录目录摘要数据；本轮不开发前端页面。
+
+### 4.4 按需触发的研发路径与成本收益
+
+以下为基于当前代码的粗粒度人天估算，不包含企业 IdP 申请、网络开通、客户联调等不可控等待时间；用于决策分级，不是排期承诺。
+
+| 层级 | 启动条件 | 工作内容 | 粗估成本 | 主要收益 |
+|---|---|---|---:|---|
+| D0：保持现状 | 暂无明确 SSO 客户 | 仅保留本设计和 P4/P5 打样代码 | 0 | 不为低概率场景继续投入 |
+| D1：CAS/标准 OIDC 后端可交付化 | 出现首个明确 CAS 或标准 OIDC 项目 | 目录 DTO 脱敏、密钥保护、配置校验/测试、state 绑定、OIDC 验签、后端集成测试 | 约 5–9 人天 | 一次补齐后可复用于多个租户的同协议或不同协议实例 |
+| D2：企业微信/钉钉后端适配 | 有确定厂商、版本和企业接口模式 | 先做协议差异验证；无法复用 OIDC 时新增一个厂商适配器、配置校验和集成测试 | 每个厂商约 3–6 人天，另加联调 | 满足明确客户；适配器可复用于后续同厂商租户 |
+| D3：SAML2 | 明确客户只提供 SAML2 | 引入协议库、签名/证书轮换、元数据和联调 | 约 8–15 人天 | 覆盖传统企业 IdP，无明确客户时收益低 |
+
+**建议决策**：目前停在 D0。你提出的"不同企业选不同协议、两个企业同用 CAS 但服务器不同"已能由当前两层模型表达，不需要再改全局配置或增加新表。等首个真实 SSO 客户确定协议后启动 D1；企业微信/钉钉只做客户实际要用的那一个 D2 适配；SAML2 仍保持明确客户触发。所有本轮估算都只包含后端工作。
+
+### 4.5 依赖引入评估
 
 | 协议 | 建议依赖 | 备注 |
 |---|---|---|
-| OIDC | 不引入完整 Spring Security OAuth2 Client，只引入 `com.nimbusds:oauth2-oidc-sdk`（Nimbus 官方 OIDC SDK，标准的 Authorization Code + JWT 校验实现） | 与需求三的 JWT 校验能力共享同一底层库（Nimbus 系），减少依赖种类 |
+| OIDC/OAuth2 | P5 打样已用现有 `RestTemplate`，无新依赖；D1 做严格 `id_token`/JWKS 验证时再引入 Nimbus 系库 | 可与需求三的 JWT 能力共享底层库 |
+| 企业微信/钉钉 | 先用现有 HTTP/JSON 能力；仅在厂商 SDK 明显降低签名或回调验证风险时引入 | 必须锁定 SDK 版本并审核传递依赖，不为未确定需求预引入 |
 | SAML2 | `com.onelogin:java-saml`（轻量，专注 SP 侧 SAML2，不像 OpenSAML 那样重） | SAML2 需求出现频率通常低于 OIDC，建议放到后续阶段，视是否有明确客户需求再引入 |
 | CAS | 手写（协议本身只是"重定向带 ticket → 服务端拿 ticket 换用户名"，几十行 HTTP 调用即可，没必要引入客户端库） | 建议作为第一个协议适配器打样，验证 `SsoProtocolAdapter` 抽象是否合理 |
 
@@ -353,4 +404,3 @@ CREATE TABLE F_API_CLIENT (
 2. **不改动 `UserInfo.idCardNo` 现状明文存储的历史债务**：这是本次需求之外的独立安全问题，不在本次范围内一并处理，避免把认证框架重构和数据加密治理两个话题混在一个变更里。
 3. **不重新设计角色/租户模型**：`GROUP_ROLE_*`、`ROLE_CODE_*`、`topUnit` 的语义和现有 `CertificateFilter`/`judgePower` 鉴权逻辑保持不变，所有新认证方式和新身份来源最终都收敛成"一个能被现有角色体系识别的身份"。
 4. **SAML2、平台作为完整 Authorization Server（5.3 节）默认不在本轮实施范围**，仅在设计上预留接口，等真实客户需求出现再启动，避免过度设计。
-

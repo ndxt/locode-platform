@@ -1,33 +1,36 @@
 # 认证框架重构 —— 分阶段实施计划
 
-> 架构设计见《auth-refactor-design.md》。本文只关注"怎么分批、低风险地落地"，每个阶段给出范围、交付物、回归验证点、回滚方式。
+> 架构设计见《auth-refactor-design.md》。本文同时记录已完成现状和后续触发条件，作为真实需求出现时的后端研发路线。
+
+**当前基线（2026-07-14）**：P0、P1、P2、P4、P5 已完成；P3、P6、P8 仅在明确需求出现时启动；P7 开始实施，`F_API_CLIENT` 表已由数据库端建立，后端代码待开发。当前目标是保持可扩展基础，不提前实现未确定的厂商协议或前端功能。
 
 ## 分阶段总览
 
-| 阶段 | 目标 | 对应需求 | 风险等级 | 是否需要新依赖 |
-|---|---|---|---|---|
-| P0 | 抽取登录收尾逻辑，修复已发现的代码漂移 | 为需求一、二打基础 | 低（纯内部重构，行为保持） | 无 |
-| P1 | `AuthenticationMethod` 抽象 + 包装现有三条登录路径 | 需求一（框架部分） | 低（不改外部契约） | 无 |
-| P2 | USBKey 认证方式落地（打样，验证抽象） | 需求一 | 中 | 无（签名验证用 JDK 自带） |
-| P3 | 生物识别登录（复用 P2 的 Provider 模式） | 需求一 | 中 | 视选定厂商 SDK |
-| P4 | SSO 协议适配器抽象 + CAS 打样 | 需求二（框架部分） | 中 | 无（CAS 手写） |
-| P5 | OIDC 适配器落地 | 需求二 | 中 | `oauth2-oidc-sdk` |
-| P6 | SAML2 适配器（视需求触发） | 需求二 | 中高 | `java-saml` |
-| P7 | JWT 基础设施 + M2M client_credentials | 需求三 | 中高（新增对外攻击面） | `nimbus-jose-jwt` |
-| P8 | 平台作为 Authorization Server（代表用户场景，视需求触发） | 需求三 | 高 | 复用 P7 依赖 |
+| 阶段 | 状态 | 目标 | 对应需求 | 风险等级 | 新依赖 |
+|---|---|---|---|---|---|
+| P0 | **已完成** | 抽取登录收尾逻辑，修复代码漂移 | 为需求一、二打基础 | 低 | 无 |
+| P1 | **已完成** | `AuthenticationMethod` 抽象 + 包装现有三条登录路径 | 需求一（框架部分） | 低 | 无 |
+| P2 | **已完成** | USBKey 认证打样，验证抽象 | 需求一 | 中 | 无（JDK 签名验证） |
+| P3 | **需求触发** | 生物识别登录 | 需求一 | 中 | 视选定厂商 SDK |
+| P4 | **已完成** | SSO 协议适配器抽象 + CAS 打样 | 需求二（框架部分） | 中 | 无（CAS 手写） |
+| P5 | **已完成** | OIDC/OAuth2 通用授权码打样 | 需求二 | 中 | 无（复用 `RestTemplate`） |
+| P6 | **需求触发** | SAML2 适配器 | 需求二 | 中高 | `java-saml` |
+| P7 | **开始实施（表已建）** | JWT 基础设施 + M2M client_credentials | 需求三 | 中高 | `nimbus-jose-jwt` |
+| P8 | **需求触发** | 平台作为 Authorization Server | 需求三 | 高 | 复用 P7 依赖 |
 
-**建议执行顺序**：P0 → P1 必须先做（是后面所有阶段的地基）。P2~P3、P4~P6、P7~P8 三组内部有顺序依赖，但三组之间彼此独立，可以按业务优先级并行排期（比如客户明确要 SSO 但暂不需要 USBKey，可以先做 P4/P5，把 P2/P3 往后放）。
+**后续原则**：基础阶段已能证明认证方式和 SSO 协议的插件化路径。之后不按编号连续开发，而是按真实客户的认证方式、IdP 协议和对外 API 需求分别触发 P3/P6/P7/P8。
 
 ---
 
-## P0：抽取登录收尾逻辑（地基，必须先做）
+## P0：抽取登录收尾逻辑（已完成）
 
-**范围**：新增 `LoginSessionHelper` + `LoginContext`（设计文档 3.2 节），改造 5 个调用点：
+**实际交付**：新增 `LoginSessionHelper` + `LoginContext`（设计文档 3.2 节），统一 6 个登录收尾调用点：
 - `UserAuthManagerImpl.userLogin`
 - `UserAuthManagerImpl.userAutoLogin`
 - `EnterpriseUserManagerImpl.enterpriseLogin`
 - `ThirdAuthManagerImpl.thirdPartyLogin`
 - `ThirdAuthManagerImpl.completeQrCodeLogin`
+- `SessionDataOperation` 中的程序化登录
 
 同时修正两个已发现的代码异味（顺手修，不额外增加范围）：
 - `thirdPartyLogin` 里 `loginInfo.setLoginType("T")` 字符串字面量 → `ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP`；
@@ -44,7 +47,7 @@
 
 ---
 
-## P1：`AuthenticationMethod` 抽象
+## P1：`AuthenticationMethod` 抽象（已完成）
 
 **范围**：新增接口 `AuthenticationMethod<C,R>`、`AuthenticatedPrincipal`，把 P0 之后的三条现有路径（密码/LDAP/第三方）分别包一层 `PasswordAuthenticationMethod`/`LdapAuthenticationMethod`/`ThirdPartyAuthenticationMethod`。
 
@@ -56,14 +59,14 @@
 
 ---
 
-## P2：USBKey 认证方式（打样）
+## P2：USBKey 认证方式（已完成）
 
-**范围**：
+**实际交付**：
 - 新增 `UsbKeyAuthenticationMethod implements AuthenticationMethod`；
-- `UserBindInfo` 新增 `infoType="UK"` 用法（不改表结构，纯新增数据语义）；
+- 复用 `UserBindInfo`，新增 `infoType="UK"` 语义，并在 `F_USER_BIND_INFO` 增加可空的 `PUBLIC_KEY VARCHAR(1024)` 列；
 - 新增 Controller 端点：`POST /sys/auth/usbkey/challenge`、`POST /sys/auth/usbkey/login`；
-- 新增 Redis key 前缀 `authchallenge:{userCode}`（复用现有 cache-redis，不新增基础设施）；
-- 绑定管理接口（用户在已登录状态下上传 UKey 公钥/证书完成绑定）——可参考 `ThirdPartAuthController` 的 `/bind`/`/unbind`/`/bindList` 三个端点模式新增一组 `/sys/auth/usbkey/bind` 等价端点。
+- 新增 Redis key 前缀 `usbkey:challenge:{userCode}`，用 `getAndDelete` 原子消费挑战码防重放；
+- 新增 `/bind`/`/unbind`/`/bindInfo` 绑定管理端点；
 - 默认通过配置开关 `auth.usbkey.enabled=false` 关闭，避免未接入真实 UKey SDK/驱动前误暴露端点。
 
 **依赖**：签名验证用 JDK 自带 `java.security.Signature`（RSA/ECDSA 均可，取决于 UKey 厂商证书类型），不需要额外三方库。若目标 UKey 走国密 SM2 证书，复用现有已经在项目里的国密支持（`DefaultPasswordEncoder` 已经用到国密库，具体依赖以现有 `pom.xml` 里已引入的国密库为准，避免引入第二套国密实现）。
@@ -77,7 +80,7 @@
 
 ---
 
-## P3：生物识别登录
+## P3：生物识别登录（需求触发）
 
 **范围**：
 - `BiometricVerifyProvider` 接口 + 至少一个真实厂商实现（厂商选型取决于业务需求，需要用户/采购确认后再开始编码，避免对接一个后续不用的 SDK）；
@@ -94,32 +97,45 @@
 
 ---
 
-## P4：SSO 协议适配器抽象 + CAS 打样
+## P4：SSO 协议适配器抽象 + CAS 打样（已完成）
 
-**范围**：
+**实际交付**：
 - 新增 `SsoProtocolAdapter` 接口、`SsoUserPrincipal`；
-- `TenantUserDirectory.directoryType` 支持新增值（当前只有 LDAP，需求二要求扩展为 LDAP/OIDC/SAML2/CAS，本阶段先加 CAS）；
-- `EnterpriseUserManagerImpl` 按 `directoryType` 分发到 LDAP 校验或 SSO 适配器（新增 `if/switch` 分支，不改动 LDAP 分支现有代码）；
+- `TenantUserDirectory.directoryType` 扩展 `LDAP/CAS/OIDC/SAML2` 取值语义，租户 IdP 配置放在各自的 `extProps`；
+- 新增 `SsoManagerImpl`，按 `directoryId` 读取租户目录，再按 `directoryType` 选择无状态适配器；
 - 新增 `CasProtocolAdapter`（手写 ticket 校验，几十行 HTTP 调用）；
-- 新增端点 `GET /sys/sso/authUrl/{directoryId}`、`GET /sys/sso/callback/{directoryId}`（新增 Controller 或在现有 `LdapUserController` 基础上新增方法，建议新增独立 `SsoController` 避免 `LdapUserController` 职责继续膨胀）。
+- 新增独立 `SsoController` 及 `GET /sys/sso/authUrl/{directoryId}`、`GET /sys/sso/callback/{directoryId}`；
+- SSO 登录通过 `LoginSessionHelper` 统一收尾，首次登录按目录默认角色/岗位/职务 JIT 建号。
+
+**多租户配置边界**：`auth.sso.callback-base-url` 是本平台对外回调地址前缀，放在全局配置中是正确的；每个租户自己的 `casServerUrl`、OIDC 端点和企业凭据保存在 `TenantUserDirectory.extProps`。不同租户可使用不同协议，或同用 CAS 但配置不同服务器。一个租户通常只有一个企业目录；如存在多个，本轮只考虑不同协议类型，不考虑同协议重复目录。
 
 **为什么选 CAS 打样而不是 OIDC**：CAS 协议最简单（重定向带 ticket、服务端换用户信息，无需处理 JWT/签名），用来验证 `SsoProtocolAdapter` 抽象是否好用、`TenantUserDirectory.extProps` 是否够表达协议配置，比一开始就啃 OIDC 的 Authorization Code + JWKS 校验风险更低、反馈更快。
 
 **回归验证点**：
-- 现有 LDAP 登录、LDAP 目录管理（CRUD、同步）功能零回归（这是本阶段唯一的"老功能不能坏"验证点，因为改动点在 `EnterpriseUserManagerImpl` 内部新增分支）；
-- 新增 CAS 登录端到端测试（需要一个测试用的 CAS Server，可用开源 `apereo/cas-overlay-template` 起一个本地测试实例）。
+- 现有 LDAP 登录、LDAP 目录管理（CRUD、同步）功能零回归，SSO 由独立 `SsoManagerImpl`/`SsoController` 承载，不改 LDAP 登录调用链；
+- 已有 CAS 响应解析、URL 构造和 SSO 用户稳定标识单元测试；真实 CAS Server 端到端联调放到首个客户触发的 D1 阶段。
 
 **回滚方式**：`directoryType` 新增值不影响现有 `"LDAP"` 记录；代码层面新增分支可整体回退，LDAP 分支不受影响。
 
 ---
 
-## P5：OIDC 适配器
+## P5：OIDC/OAuth2 适配器（已完成）
 
-**范围**：引入 `com.nimbusds:oauth2-oidc-sdk`，新增 `OidcProtocolAdapter`。**新增依赖需要走一次安全依赖评估**（检查 CVE 历史、版本锁定策略——遵循项目现有约定，精确锁版本号，不用版本区间）。
+**实际交付**：新增 `OidcProtocolAdapter`，用现有 `RestTemplate` 实现"授权码 → access token → userinfo"流程，端点、scope 和用户字段映射全部由租户目录 `extProps` 提供，未引入新依赖。`SsoManagerImpl` 无需修改即能按 `directoryType=OIDC` 自动路由。
 
-**回归验证点**：同 P4，另外需要验证 JWT/JWKS 校验逻辑本身的正确性（建议用一个真实的免费 OIDC 测试 IdP，如 Auth0 免费额度或本地 Keycloak 容器，做一次完整的端到端登录验证，不要只靠 mock）。
+**能力边界**：当前打样适用于 token 表单交换和 Bearer userinfo 调用形状兼容的 OIDC/OAuth2 IdP，未做 `id_token`/JWKS 严格验签。企业微信/钉钉只在实际协议兼容时才能纯配置接入；否则等真实客户需求出现后新增独立厂商适配器。
 
-**回滚方式**：同 P4。移除依赖前需确认没有其它模块间接用到（预期不会，因为是新引入的单一用途库）。
+**回归验证点**：已有授权 URL、token 响应和标准/自定义字段映射单元测试。JWT/JWKS 验签和真实 Keycloak/Auth0 等 IdP 端到端回归属于 D1 生产化阶段，不属于 P5 打样已完成范围。
+
+**回滚方式**：禁用/删除 `directoryType=OIDC` 的租户目录即可停用；适配器本身不影响 LDAP/CAS 路径。
+
+### P5 之后的 SSO 后端研发触发路径
+
+- **D0（当前）**：保留 P4/P5 打样和本技术规范，无明确客户时不继续投入。
+- **D1（首个 CAS/标准 OIDC 客户触发）**：补齐目录 DTO 脱敏、密钥保护、配置校验/连通性测试、state 与 `directoryId` 绑定、OIDC 验签和真实 IdP 后端回归，粗估 5–9 人天。
+- **D2（企业微信/钉钉客户触发）**：先核对厂商协议，无法复用 `OidcProtocolAdapter` 时新增独立适配器和后端集成测试，每个厂商粗估 3–6 人天，另加客户联调。
+
+以上路径只包含后端支持能力，前端不在当前范围内。
 
 ---
 
@@ -129,11 +145,11 @@
 
 ---
 
-## P7：JWT 基础设施 + M2M client_credentials
+## P7：JWT 基础设施 + M2M client_credentials（开始实施）
 
 **范围**：
-- 引入 `nimbus-jose-jwt`（如果 P5 已经引入了 `oauth2-oidc-sdk`，这个依赖通常已经作为其传递依赖存在，需要核实版本冲突问题，理论上可以只维护一个 Nimbus 系版本）；
-- 新增表 `F_API_CLIENT`；
+- 引入并精确锁定 `nimbus-jose-jwt` 版本；P5 未引入 Nimbus 依赖，因此本阶段是首次引入；
+- 复用已建立的 `F_API_CLIENT` 表；
 - 新增 `JwtIssuer`/`JwtValidator` 工具类；
 - 新增端点 `POST /sys/auth/oauth/token`（仅支持 `grant_type=client_credentials`）；
 - 新增 `JwtAuthenticationFilter`（Servlet Filter），在 `FilterConfig` 里注册，`order` 建议插在 `SecurityHeadersFilter(1)` 和 `XssFilter(2)` 之间；
@@ -172,14 +188,12 @@
 - [ ] DDE 网关 `judgePower`（anonymous/logged/角色交集三种分支）鉴权结果不变
 - [ ] 新增/修改的配置项都有默认值且默认关闭新功能（不因为升级配置文件缺失新 key 导致启动失败或新功能意外开启）
 
-## 里程碑建议（时间线交给排期，这里只给顺序和依赖关系）
+## 当前里程碑和后续触发关系
 
 ```
-P0 ─┬─ P1 ─┬─ P2 ─── P3
-    │      │
-    │      └─ P4 ─┬─ P5 ─── P6（触发式）
-    │             │
-    └─────────────┴─ P7 ─── P8（触发式）
+P0✓ ── P1✓ ─┬─ P2✓ ─── P3（需求触发）
+             ├─ P4✓ ── P5✓ ─── P6（需求触发）
+             └─ P7（开始实施） ── P8（需求触发）
 ```
 
-P0/P1 是唯一的强制前置阶段；P2/P3、P4~P6、P7/P8 三条线在 P1 完成后即可并行推进，具体先做哪条线，取决于业务侧优先级（先接哪个客户的 SSO、先满足哪个客户的强认证要求、是否已有第三方系统等待接入 API）。
+P0/P1 的地基已完成。P3/P6/P8 继续保持需求触发；P7 按本文下一步开发。SSO 方向则继续保持 D0，等真实客户协议确定后再启动 D1/D2。
