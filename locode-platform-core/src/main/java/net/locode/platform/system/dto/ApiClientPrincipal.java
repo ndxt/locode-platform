@@ -16,7 +16,7 @@ public class ApiClientPrincipal implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    public static final String USER_CODE_PREFIX = "apiclient:";
+    public static final String USER_CODE_PREFIX = "m2mApi:";
 
     private String clientId;
     private String clientName;

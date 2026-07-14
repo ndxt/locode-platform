@@ -140,7 +140,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
     public UserInfo usbKeyLogin(UsbKeyLoginCredential credential, HttpServletRequest request) {
         UserInfo userInfo = validateUsbKeyCredential(credential);
         LoginContext ctx = LoginContext.builder()
-                .loginSource("USBKEY")
+                .loginSource("USB_KEY")
                 .autoLogin(false)
                 .topUnit(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
                 .applicationId(null)

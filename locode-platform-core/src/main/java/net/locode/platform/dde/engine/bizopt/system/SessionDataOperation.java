@@ -128,7 +128,7 @@ public class SessionDataOperation implements BizOperation {
         }
         if(request != null) {
             LoginContext ctx = LoginContext.builder()
-                    .loginSource("API")
+                    .loginSource("API_COM")
                     .autoLogin(false)
                     .topUnit(dataOptContext.fetchTopUnit())
                     .applicationId(dataOptContext.getOptApiInfo().getApplicationId())
