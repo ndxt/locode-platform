@@ -7,7 +7,7 @@
 
 结合源码逐条核对后，当前框架能满足现有需求，但存在三个结构性问题，直接决定了本次重构的切入点：
 
-1. **登录流程"重复三次"而不共享编排逻辑**。本地密码登录（`UserAuthManagerImpl.userLogin`）、企业 LDAP 登录（`EnterpriseUserManagerImpl.enterpriseLogin`）、第三方账号登录（`ThirdAuthManagerImpl.thirdPartyLogin` / `completeQrCodeLogin`）三处各自手写"构建 `LoginInfo` → `sessionDataManager.setSessionData` → `loginInfoDao.saveLoginInfo`"的尾部逻辑，并已经出现实现漂移：
+1. **登录流程"重复三次"而不共享编排逻辑**。本地密码登录（`UserAuthManagerImpl.userLogin`）、企业 LDAP 登录（现为 `LdapUserManagerImpl.enterpriseLogin`）、第三方账号登录（`ThirdAuthManagerImpl.thirdPartyLogin` / `completeQrCodeLogin`）三处各自手写"构建 `LoginInfo` → `sessionDataManager.setSessionData` → `loginInfoDao.saveLoginInfo`"的尾部逻辑，并已经出现实现漂移：
    - `LoginUtil.createLoginInfo` 默认把 `loginType` 写死成 `ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE`("E")，四个调用方都要自己再覆盖一次，容易漏改；
    - `ThirdAuthManagerImpl.thirdPartyLogin` 直接用字符串字面量 `"T"` 而不是常量；
    - `completeQrCodeLogin` 甚至没有走 `LoginUtil.createLoginInfo`，是第三份手写的 `LoginInfo` 构建代码；
@@ -75,7 +75,7 @@ public class LoginContext {
 }
 ```
 
-`UserAuthManagerImpl.userLogin/userAutoLogin`、`EnterpriseUserManagerImpl.enterpriseLogin`、`ThirdAuthManagerImpl.thirdPartyLogin/completeQrCodeLogin` 五处调用点，把各自构建 `LoginInfo` 之后的三行代码替换成 `LoginSessionHelper.completeLogin(...)` 即可，方法签名、Controller、返回结构完全不变，可以作为一个独立、极低风险的 PR 先行落地并回归测试。
+`UserAuthManagerImpl.userLogin/userAutoLogin`、`LdapUserManagerImpl.enterpriseLogin`、`ThirdAuthManagerImpl.thirdPartyLogin/completeQrCodeLogin` 五处调用点，把各自构建 `LoginInfo` 之后的三行代码替换成 `LoginSessionHelper.completeLogin(...)` 即可，方法签名、Controller、返回结构完全不变，可以作为一个独立、极低风险的 PR 先行落地并回归测试。
 
 ### 3.3 认证方式插件接口：`AuthenticationMethod`
 
@@ -83,10 +83,10 @@ public class LoginContext {
 
 ```java
 // net.locode.platform.framework.certification.AuthenticationMethod
-public interface AuthenticationMethod<C, R> {
+public interface AuthenticationMethod<C> {
     String methodCode();          // 对应 ConstValueRepo.USER_LOGIN_TYPE_*
     int authLevel();              // 认证强度，供未来"敏感操作需要 authLevel>=N"之类的策略使用
-    R authenticate(C credential, HttpServletRequest request);  // 校验凭证，返回已认证的用户标识
+    AuthenticatedPrincipal authenticate(C credential, HttpServletRequest request); // 校验凭证
 }
 ```
 
@@ -99,12 +99,12 @@ public interface AuthenticationMethod<C, R> {
 | methodCode | 认证方式 | 实现类 | 状态 |
 |---|---|---|---|
 | `P` | 用户名密码 | `PasswordAuthenticationMethod`（包装现有 `UserAuthManagerImpl.userLogin` 核心逻辑） | 现有能力包装 |
-| `E` | 企业 LDAP | `LdapAuthenticationMethod`（包装现有 `EnterpriseUserManagerImpl.enterpriseLogin`） | 现有能力包装 |
+| `E` | 企业 LDAP | `LdapAuthenticationMethod`（包装现有 `LdapUserManagerImpl.validateLdapCredential`） | 现有能力包装 |
 | `T` | 第三方 OAuth | `ThirdPartyAuthenticationMethod`（包装现有 `ThirdAuthManagerImpl.thirdPartyLogin`） | 现有能力包装 |
 | `K` | USBKey/UKey | `UsbKeyAuthenticationMethod`（新增） | 需求一新增 |
 | `B` | 生物识别 | `BiometricAuthenticationMethod`（新增） | 需求一新增 |
 
-**为什么现有三条路径"包装"而不是"重写"**：`UserAuthManagerImpl`/`EnterpriseUserManagerImpl`/`ThirdAuthManagerImpl` 各自的 Controller、DTO、异常码已经在生产上跑了很久，前端也已经按现有接口契约对接。包装意味着新建的 `PasswordAuthenticationMethod` 只是把这几个 Manager 的核心校验逻辑抽出来复用，Manager 本身、Controller 接口路径、请求/响应结构完全不动——这是本次重构"低风险"承诺的核心手段：不做一次性大迁移，而是在现有实现之上新长出一层薄的统一编排，旧代码原地继续跑。
+**为什么现有三条路径"包装"而不是"重写"**：`UserAuthManagerImpl`/`LdapUserManagerImpl`/`ThirdAuthManagerImpl` 各自的 Controller、DTO、异常码已经在生产上跑了很久，前端也已经按现有接口契约对接。包装意味着 `AuthenticationMethod` 只复用这些 Manager 的核心校验逻辑，不改变已经投入使用的登录契约。
 
 ### 3.4 USBKey / 生物识别怎么接入
 
@@ -234,6 +234,10 @@ public class SsoUserPrincipal {
 
 **不新建"身份源"表的理由**：`TenantUserDirectory` 已经承担"租户级、可登录、可同步用户、按目录类型区分协议"的职责，SSO 身份源在业务语义上就是"另一种用户目录"，新建一张几乎同构的表只会造成两套并行的租户身份源管理界面/API，增加维护面。这是本方案里"最大化复用现有表结构"原则的典型应用。
 
+**目录维护与协议实现必须分层**：`TenantUserDirectoryManager` / `TenantUserDirectoryController` 只负责目录记录的 CRUD、租户边界校验和安全的登录选项发现，不包含任何 LDAP 代码；`LdapUserManager` / `LdapUserController` 只负责 LDAP 凭证校验、JIT 建号和用户机构同步。CAS/OIDC 继续由 `SsoManager` / `SsoController` 负责。这样以后增加企业微信、钉钉等目录类型时，只需复用通用目录维护层并增加协议适配器，不会把非 LDAP 配置继续堆入 LDAP 类。
+
+新目录维护接口统一使用 `/sys/user-directory/*`。考虑到 LDAP 前端已经部署，后端暂时保留原 `/sys/ldap` 下的 CRUD、`list/{topUnit}`、`listCanLogin` 兼容映射；`/sys/ldap/login` 和 `/sys/ldap/sync/{directoryId}` 本身就是 LDAP 专属接口，不迁移。登录目录发现接口按 `directoryType` 过滤，例如 `/sys/user-directory/listCanLogin/LDAP`。现有前端已改用新目录维护路径，旧映射应在确认测试、生产环境前端均完成升级后再单独移除。
+
 当前 CAS 配置只需 `casServerUrl`。标准 OIDC 需 `authorizationEndpoint/tokenEndpoint/userInfoEndpoint/clientId/clientSecret`及可选字段映射。企业微信/钉钉可以继续用同一张表存放 `corpId/agentId/appKey` 等配置，但是否能复用 `OidcProtocolAdapter` 必须以目标厂商的实际 HTTP 协议为准。
 
 **密钥例外**：`clientSecret/corpSecret/appSecret` 不应以明文随 `extProps` 通过通用目录查询接口返回。打样阶段可先保持表结构不变，生产接入前至少要实现"写入加密，运行时解密，查询时脱敏"；如果平台后续有统一密钥管理，则 `extProps` 只保存 `credentialRef`。
@@ -247,7 +251,7 @@ public class SsoUserPrincipal {
 | 一个企业 CAS，另一个标准 OIDC | P4/P5 后端已能按 `directoryType` 路由 | 不需要，但 OIDC 上线前应补强验签 |
 | 一个企业企业微信，另一个钉钉 | 数据模型可容纳；厂商协议兼容性未确认 | 不改通用架构，有真实需求时逐个加厂商适配器 |
 
-"P4/P5 后端已支持"指后端的协议抽象、按租户目录路由、回调和 JIT 建号链路已建立。本轮只评估和建设后端支持能力，登录页和租户配置界面不纳入开发范围。
+"P4/P5 后端已支持"指后端的协议抽象、按租户目录路由、回调和 JIT 建号链路已建立。现有 LDAP 登录页和目录管理页仅迁移接口路径；CAS/OIDC 登录分流和租户配置界面仍不纳入当前开发范围。
 
 #### 4.2.5 登录收尾同样接入 `LoginSessionHelper`
 
@@ -257,7 +261,7 @@ SSO 登录成功后，`methodCode` 复用 `ConstValueRepo.USER_LOGIN_TYPE_ENTERP
 
 在任何真实企业开启 CAS/OIDC/厂商 SSO 前，需要根据实际范围处理以下项目：
 
-1. **安全的目录发现接口**：公开登录页只需 `directoryId/directoryName/directoryType/topUnit`，不能直接返回包含 `userPwd/extProps` 的 `TenantUserDirectory` PO。
+1. **安全的目录发现接口（基线已完成）**：`/sys/user-directory/listCanLogin/{directoryType}` 及兼容路由只返回目录标识、名称、租户码、类型和登录开关，不再返回包含 `userPwd/extProps` 的 `TenantUserDirectory` PO。
 2. **配置校验与连通性测试**：按 `directoryType` 校验必填键，限制 IdP URL 协议/主机，并提供只对租户管理员开放的"测试配置"能力，同时防范 SSRF。
 3. **密钥保护**：客户端密钥写入加密、返回脱敏、日志不输出 token 响应；管理员不重新输入密钥时，更新目录不应把原密钥清空。
 4. **state 与回调绑定**：一次性消费、绑定 `directoryId`、限制前端回跳地址，不接受任意外部 redirect。

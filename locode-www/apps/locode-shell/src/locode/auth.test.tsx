@@ -84,7 +84,7 @@ describe('useLocodeAuth', () => {
       if (url.includes('/sys/auth/currentUser')) {
         return new Response(JSON.stringify({ code: 401, message: '未登录' }), { status: 401 });
       }
-      if (url.includes('/sys/ldap/listCanLogin')) {
+      if (url.includes('/sys/user-directory/listCanLogin')) {
         return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
       }
       return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
@@ -187,7 +187,7 @@ describe('useLocodeAuth', () => {
       if (url.includes('/sys/auth/loginInfo')) {
         return new Response(JSON.stringify({ code: 302, message: '未登录' }), { status: 200 });
       }
-      if (url.includes('/sys/ldap/listCanLogin')) {
+      if (url.includes('/sys/user-directory/listCanLogin')) {
         return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
       }
       return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
@@ -349,7 +349,7 @@ describe('useLocodeAuth', () => {
           status: 200,
         });
       }
-      if (url.includes('/sys/ldap/listCanLogin')) {
+      if (url.includes('/sys/user-directory/listCanLogin')) {
         return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
       }
       return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
@@ -535,7 +535,9 @@ describe('useLocodeAuth', () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/sys/auth/logout')) {
-        return Promise.resolve(new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }));
+        return Promise.resolve(
+          new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }),
+        );
       }
       if (url.includes('/sys/auth/captcha')) {
         captchaCallCount += 1;

@@ -5,7 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * SSO 协议适配器：把每种企业单点登录协议（OIDC/CAS/SAML2）的差异收敛到统一接口，
- * 使 EnterpriseUserManager/SsoController 无需感知具体协议。
+ * 使 SsoManager/SsoController 无需感知具体协议。
  * <p>
  * 协议特定的配置从 {@link net.locode.platform.system.po.TenantUserDirectory#getExtProps()} 取出
  * （JSONObject），由各实现自行解释（如 CAS 的 casServerUrl、OIDC 的 issuer/clientId）。

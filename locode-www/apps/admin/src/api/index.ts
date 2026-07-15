@@ -12,6 +12,7 @@ const personal = '/apis/sys/person';
 const power = '/apis/sys/power';
 const log = '/apis/sys/log';
 const ldap = '/apis/sys/ldap';
+const userDirectory = '/apis/sys/user-directory';
 const calendar = '/apis/sys/calendar';
 const mobile = '/apis/app/apk';
 const library = '/apis/file/info/library';
@@ -186,15 +187,20 @@ export const logApi = {
 };
 
 export const ldapApi = {
-  list: (params: ApiParams = {}) =>
-    http.get(`${ldap}/list/${value(params, 'topUnit')}`, { params }),
-  listCanLogin: () => http.get(`${ldap}/listCanLogin`),
   login: (data: ApiParams = {}) => http.post(`${ldap}/login`, data),
-  add: (data: ApiParams = {}) => http.post(ldap, data),
   sync: (data: LdapSyncData) => http.post(`${ldap}/sync/${data.id}`, data),
-  get: (params: ApiParams = {}) => http.get(`${ldap}/${value(params, 'catalogCode')}`, { params }),
-  set: (data: ApiParams = {}) => http.put(ldap, data),
-  remove: (id = '') => http.delete(`${ldap}/${id}`),
+};
+
+export const userDirectoryApi = {
+  list: (params: ApiParams = {}) =>
+    http.get(`${userDirectory}/list/${value(params, 'topUnit')}`, { params }),
+  listCanLogin: (directoryType = 'LDAP') =>
+    http.get(`${userDirectory}/listCanLogin/${encodeURIComponent(directoryType)}`),
+  add: (data: ApiParams = {}) => http.post(userDirectory, data),
+  get: (params: ApiParams = {}) =>
+    http.get(`${userDirectory}/${value(params, 'catalogCode')}`, { params }),
+  set: (data: ApiParams = {}) => http.put(userDirectory, data),
+  remove: (id = '') => http.delete(`${userDirectory}/${id}`),
 };
 
 export const calendarApi = {

@@ -1,7 +1,7 @@
 import { EditOutlined } from '@ant-design/icons';
 import { Button, message } from 'antd';
 import { useRef, useState } from 'react';
-import { ldapApi } from '@/api';
+import { userDirectoryApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
 import { setSyncLdapItems } from '../form_items';
 import type { SetSyncLdapProps } from '../types';
@@ -38,7 +38,9 @@ export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
         }
       }
 
-      const response = row ? await ldapApi.set(payload) : await ldapApi.add(payload);
+      const response = row
+        ? await userDirectoryApi.set(payload)
+        : await userDirectoryApi.add(payload);
       const result = response?.data as { code?: number; message?: string } | undefined;
       if (result?.code === 0) {
         message.success('保存成功');
@@ -53,8 +55,8 @@ export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
   };
 
   const handleClose = async (): Promise<void> => {
-  setLoading(false);
-  formRef.current?.reset();
+    setLoading(false);
+    formRef.current?.reset();
   };
 
   return (

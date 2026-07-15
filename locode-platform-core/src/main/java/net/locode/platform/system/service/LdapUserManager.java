@@ -6,21 +6,8 @@ import net.locode.platform.system.po.TenantUserDirectory;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.List;
+public interface LdapUserManager {
 
-public interface EnterpriseUserManager {
-
-    List<TenantUserDirectory> listTenantUserDirectory(String topUnit);
-
-    List<TenantUserDirectory> listLoginUserDirectory();
-
-    TenantUserDirectory getTenantUserDirectoryById(String directoryId);
-
-    void saveTenantUserDirectory(TenantUserDirectory userDirectory);
-
-    void updateTenantUserDirectory(TenantUserDirectory userDirectory);
-
-    void deleteTenantUserDirectoryById(String directoryId);
     /**
      * 同步用户目录， 同步用户和机构
      * @param userDirectory 目录ID

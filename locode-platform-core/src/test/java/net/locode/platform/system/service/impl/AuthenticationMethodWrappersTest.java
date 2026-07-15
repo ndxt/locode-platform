@@ -9,7 +9,7 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.ThirdPartyLoginCredential;
 import net.locode.platform.system.dto.ThirdUserInfoDto;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.service.EnterpriseUserManager;
+import net.locode.platform.system.service.LdapUserManager;
 import net.locode.platform.system.service.ThirdAuthManager;
 import net.locode.platform.system.service.UserAuthManager;
 import org.apache.commons.lang3.tuple.Pair;
@@ -52,12 +52,12 @@ class AuthenticationMethodWrappersTest {
     private static final LoginDto loginUserDto = new LoginDto();
 
     @Test
-    void ldapAuthenticationMethod_reportsEnterpriseCodeAndLevelOne_andDelegatesToEnterpriseUserManager() {
+    void ldapAuthenticationMethod_reportsEnterpriseCodeAndLevelOne_andDelegatesToLdapUserManager() {
         UserInfo expected = new UserInfo();
         expected.setUserCode("U0002");
         LoginDto credential = new LoginDto();
 
-        EnterpriseUserManager delegate = new EnterpriseUserManagerImpl() {
+        LdapUserManager delegate = new LdapUserManagerImpl() {
             @Override
             public Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo) {
                 assertSame(credential, loginInfo);
@@ -66,7 +66,7 @@ class AuthenticationMethodWrappersTest {
         };
 
         LdapAuthenticationMethod method = new LdapAuthenticationMethod();
-        ReflectionTestUtils.setField(method, "enterpriseUserManager", delegate);
+        ReflectionTestUtils.setField(method, "ldapUserManager", delegate);
 
         assertEquals(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE, method.methodCode());
         assertEquals(1, method.authLevel());

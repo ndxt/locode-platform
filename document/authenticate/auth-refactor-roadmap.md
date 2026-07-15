@@ -2,7 +2,7 @@
 
 > 架构设计见《auth-refactor-design.md》。本文同时记录已完成现状和后续触发条件，作为真实需求出现时的后端研发路线。
 
-**当前基线（2026-07-14）**：P0、P1、P2、P4、P5、P7 已完成；P3、P6、P8 仅在明确需求出现时启动。P7 已在后端提供默认关闭的 M2M client_credentials + JWT 能力，不包含客户端管理前端、代表用户授权、refresh token 和 token 精确吊销。
+**当前基线（2026-07-14）**：P0、P1、P2、P4、P5、P7 已完成；P3、P6、P8 仅在明确需求出现时启动。目录维护与 LDAP 协议实现已完成职责拆分，后端保留已部署前端所需的旧路径兼容映射。P7 已在后端提供默认关闭的 M2M client_credentials + JWT 能力，不包含客户端管理前端、代表用户授权、refresh token 和 token 精确吊销。
 
 ## 分阶段总览
 
@@ -27,7 +27,7 @@
 **实际交付**：新增 `LoginSessionHelper` + `LoginContext`（设计文档 3.2 节），统一 6 个登录收尾调用点：
 - `UserAuthManagerImpl.userLogin`
 - `UserAuthManagerImpl.userAutoLogin`
-- `EnterpriseUserManagerImpl.enterpriseLogin`
+- `LdapUserManagerImpl.enterpriseLogin`
 - `ThirdAuthManagerImpl.thirdPartyLogin`
 - `ThirdAuthManagerImpl.completeQrCodeLogin`
 - `SessionDataOperation` 中的程序化登录
@@ -49,13 +49,23 @@
 
 ## P1：`AuthenticationMethod` 抽象（已完成）
 
-**范围**：新增接口 `AuthenticationMethod<C,R>`、`AuthenticatedPrincipal`，把 P0 之后的三条现有路径（密码/LDAP/第三方）分别包一层 `PasswordAuthenticationMethod`/`LdapAuthenticationMethod`/`ThirdPartyAuthenticationMethod`。
+**范围**：新增接口 `AuthenticationMethod<C>`、`AuthenticatedPrincipal`，把 P0 之后的三条现有路径（密码/LDAP/第三方）分别包一层 `PasswordAuthenticationMethod`/`LdapAuthenticationMethod`/`ThirdPartyAuthenticationMethod`。
 
-**关键约束**：这一步*只做包装*，`UserAuthManagerImpl`/`EnterpriseUserManagerImpl`/`ThirdAuthManagerImpl` 内部实现不删除、不搬家，`AuthenticationMethod` 实现类内部直接调用这三个 Manager 现有的私有校验逻辑（可能需要把校验逻辑从 `private` 提升为 package-private 或抽出一个小方法，但方法内容不变）。**不要求 Controller 改成统一调用 `AuthenticationMethod`**——三个 Controller 继续调用各自的 Manager，`AuthenticationMethod` 包装层此阶段的价值在于"提供统一形状供 P2 起的新认证方式对齐"，而不是立即替换现有调用链路。这样即使 P1 完成后发现抽象设计不合适，回滚成本也极低（删掉包装类即可，不影响任何已在跑的登录路径）。
+**关键约束**：这一步*只做包装*，`UserAuthManagerImpl`/`LdapUserManagerImpl`/`ThirdAuthManagerImpl` 的校验流程不重写。**不要求 Controller 改成统一调用 `AuthenticationMethod`**——三个 Controller 继续调用各自的 Manager，包装层用于让后续认证方式具备统一形状。
 
 **回归验证点**：新增的包装类需要单元测试覆盖，验证包装前后行为一致（`methodCode()`/`authLevel()` 返回值与之前硬编码的值一致）。不需要额外的端到端回归，因为没有改动任何调用链路。
 
 **回滚方式**：删除新增类文件，无其它影响。
+
+### P1 后续整理：用户目录与 LDAP 职责拆分（已完成）
+
+- 通用目录维护：`TenantUserDirectoryManager` / `TenantUserDirectoryManagerImpl`、`TenantUserDirectoryController`，新路径为 `/sys/user-directory/*`；
+- LDAP 专属能力：`LdapUserManager` / `LdapUserManagerImpl`、`LdapUserController`，只保留 `/sys/ldap/login` 和 `/sys/ldap/sync/{directoryId}`；
+- 公开的可登录目录发现使用 SQL JSON 投影，并按 `directoryType` 过滤，不返回 `userPwd`、`extProps` 等敏感配置；
+- 更新目录时先按 `directoryId` 读取持久化记录，再以持久化 `topUnit` 做租户管理员校验，并禁止修改目录所属租户；
+- LDAP 登录/同步拒绝非 LDAP 目录，按登录名查询 LDAP 用户时改用 JNDI 参数化过滤器，避免 LDAP filter 注入；
+- 为兼容已部署前端，目录 Controller 同时保留旧 `/sys/ldap` CRUD/查询映射；现有前端调用已迁移到 `/sys/user-directory`，旧映射待所有环境升级后再移除；
+- LDAP 登录、LDAP 同步路由保持不变，避免认证链路发布时发生破坏性变更。
 
 ---
 

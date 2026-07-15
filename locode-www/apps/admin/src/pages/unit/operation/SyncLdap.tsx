@@ -1,7 +1,7 @@
 import { DeleteOutlined, LoadingOutlined, SyncOutlined } from '@ant-design/icons';
 import { Button, Popconfirm, Tooltip, message } from 'antd';
 import { useState } from 'react';
-import { ldapApi } from '@/api';
+import { ldapApi, userDirectoryApi } from '@/api';
 import { Modal, Table } from '@/components';
 import SetSyncLdap from './SetSyncLdap';
 import { systemSyncLdapColumns } from '../columns';
@@ -15,7 +15,7 @@ export default function SyncLdap({ topUnit }: SyncLdapProps) {
   const load = async (): Promise<void> => {
     if (!topUnit) return;
     setLoading(true);
-    const response = await ldapApi.list({ topUnit });
+    const response = await userDirectoryApi.list({ topUnit });
     const payload = response?.data as
       | {
           code?: number;
@@ -43,7 +43,7 @@ export default function SyncLdap({ topUnit }: SyncLdapProps) {
   };
 
   const remove = async (directoryId: string): Promise<void> => {
-    const response = await ldapApi.remove(directoryId);
+    const response = await userDirectoryApi.remove(directoryId);
     const payload = response?.data as { code?: number; message?: string } | undefined;
     if (payload?.code === 0) {
       message.success('删除成功');
@@ -73,12 +73,7 @@ export default function SyncLdap({ topUnit }: SyncLdapProps) {
   };
 
   return (
-    <Modal
-      title="同步用户和机构"
-      width={700}
-      footer={null}
-      after={afterOpen}
-    >
+    <Modal title="同步用户和机构" width={700} footer={null} after={afterOpen}>
       <Button key="trigger" className="orange">
         同步用户和机构
       </Button>

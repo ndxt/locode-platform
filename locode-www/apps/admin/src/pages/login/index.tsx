@@ -1,7 +1,7 @@
 import { message, Tabs } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authApi, ldapApi } from '@/api';
+import { authApi, ldapApi, userDirectoryApi } from '@/api';
 import { type CaptchaRef, type ModalRef, Captcha, Form } from '@/components';
 import { useStore } from '@/store';
 import { delCache, getCache, setCache, getDeviceFingerprint, getSecret, setSecret } from '@/utils';
@@ -71,15 +71,20 @@ export default function LoginPage() {
   const reloadUser = useStore((state) => state.reloadUser);
 
   useEffect(() => {
-    ldapApi
+    userDirectoryApi
       .listCanLogin()
       .then((response) => {
         const payload = response?.data as LdapDirectoryListPayload | undefined;
         if (payload?.code === 0 && Array.isArray(payload.data)) {
-          const options = payload.data.map((item) => ({
-            label: String(item.directoryName ?? item.name ?? ''),
-            value: String(item.directoryId ?? item.id ?? ''),
-          }));
+          const options = payload.data
+            .filter((item) => {
+              const directoryType = String(item.directoryType ?? 'LDAP');
+              return directoryType.toUpperCase() === 'LDAP';
+            })
+            .map((item) => ({
+              label: String(item.directoryName ?? item.name ?? ''),
+              value: String(item.directoryId ?? item.id ?? ''),
+            }));
           setDirectoryOptions(options.filter((item) => item.value));
 
           const savedDirectoryId = getCache<string>('lastDirectoryId');
@@ -116,11 +121,11 @@ export default function LoginPage() {
     () =>
       mode === 'enterprise'
         ? enterpriseLoginItems({
-          loading,
-          onChangeName,
-          captchaNode: <Captcha ref={captchaRef} />,
-          directoryOptions,
-        })
+            loading,
+            onChangeName,
+            captchaNode: <Captcha ref={captchaRef} />,
+            directoryOptions,
+          })
         : loginItems({ loading, onChangeName, captchaNode: <Captcha ref={captchaRef} /> }),
     [directoryOptions, loading, mode],
   );
@@ -203,4 +208,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

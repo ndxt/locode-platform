@@ -1207,14 +1207,14 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return { objList: [] };
       const p = payload as Record<string, unknown>;
       const topUnit = databaseHostTopUnit || String(p.topUnit ?? '');
-      return locodeDatabaseApiClient.request(`/sys/ldap/list/${topUnit}`, {
+      return locodeDatabaseApiClient.request(`/sys/user-directory/list/${topUnit}`, {
         query: { ...p, topUnit },
       });
     },
     [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.createLdapDirectory]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request('/sys/ldap', {
+      return locodeDatabaseApiClient.request('/sys/user-directory', {
         method: 'POST',
         body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
       });
@@ -1222,7 +1222,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.updateLdapDirectory]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request('/sys/ldap', {
+      return locodeDatabaseApiClient.request('/sys/user-directory', {
         method: 'PUT',
         body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
       });
@@ -1230,7 +1230,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.deleteLdapDirectory]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/ldap/${p.directoryId ?? ''}`, {
+      return locodeDatabaseApiClient.request(`/sys/user-directory/${p.directoryId ?? ''}`, {
         method: 'DELETE',
       });
     },

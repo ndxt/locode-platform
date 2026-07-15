@@ -16,7 +16,7 @@ import net.locode.platform.system.dao.*;
 import net.locode.platform.system.dto.LoginContext;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
-import net.locode.platform.system.service.EnterpriseUserManager;
+import net.locode.platform.system.service.LdapUserManager;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -40,8 +40,8 @@ import java.util.*;
 
 @Service
 @Transactional
-public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
-    private static final Logger logger = LoggerFactory.getLogger(EnterpriseUserManagerImpl.class);
+public class LdapUserManagerImpl implements LdapUserManager {
+    private static final Logger logger = LoggerFactory.getLogger(LdapUserManagerImpl.class);
     @Autowired
     private TenantUserDirectoryDao tenantUserDirectoryDao;
 
@@ -62,36 +62,6 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
 
     @Autowired
     private SessionDataManager sessionDataManager;
-
-    @Override
-    public List<TenantUserDirectory> listTenantUserDirectory(String topUnit) {
-        return tenantUserDirectoryDao.listTenantUserDirectory(topUnit);
-    }
-
-    @Override
-    public List<TenantUserDirectory> listLoginUserDirectory() {
-        return tenantUserDirectoryDao.listLoginUserDirectory();
-    }
-
-    @Override
-    public TenantUserDirectory getTenantUserDirectoryById(String directoryId) {
-        return tenantUserDirectoryDao.getObjectById(directoryId);
-    }
-
-    @Override
-    public void saveTenantUserDirectory(TenantUserDirectory userDirectory) {
-        tenantUserDirectoryDao.saveNewObject(userDirectory);
-    }
-
-    @Override
-    public void updateTenantUserDirectory(TenantUserDirectory userDirectory) {
-        tenantUserDirectoryDao.updateObject(userDirectory);
-    }
-
-    @Override
-    public void deleteTenantUserDirectoryById(String directoryId) {
-        tenantUserDirectoryDao.deleteObjectById(directoryId);
-    }
 
     private void setUserFieldValue(UserInfo userInfo, Map<String, String> userMap) {
         for (Map.Entry<String, String> ent : userMap.entrySet()) {
@@ -127,7 +97,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
 
     @Override
     public int synchroniseUserDirectory(TenantUserDirectory directory) {
-        if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl()) ){
+        if (!isLdapDirectory(directory) || StringUtils.isBlank(directory.getDirectoryUrl())) {
             return -2;
         }
         String topUnit = directory.getTopUnit();
@@ -408,7 +378,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
     @Override
     public Pair<UserInfo, String> validateLdapCredential(LoginDto loginInfo) {
         TenantUserDirectory directory = tenantUserDirectoryDao.getObjectById(loginInfo.getDirectoryId());
-        if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl())){
+        if (!isLdapDirectory(directory) || StringUtils.isBlank(directory.getDirectoryUrl())) {
             throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, I18nSupport.getMessage("error.604.ldap_directory_not_found"));
         }
 
@@ -452,8 +422,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             SearchControls searchCtls = new SearchControls();
             searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
             searchCtls.setReturningAttributes(allFieldNames);
-            String searchFilterWithLogin = "(&" + userSearchFilter + "(sAMAccountName=" + loginName + "))";
-            NamingEnumeration<SearchResult> answer = ctx.search(userSearchBase, searchFilterWithLogin, searchCtls);
+            String searchFilterWithLogin = "(&" + userSearchFilter + "(sAMAccountName={0}))";
+            NamingEnumeration<SearchResult> answer = ctx.search(userSearchBase, searchFilterWithLogin,
+                    new Object[]{loginName}, searchCtls);
             if (answer.hasMoreElements()) {
                 SearchResult sr = answer.next();
                 Attributes attr = sr.getAttributes();
@@ -479,6 +450,12 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             closeLdapContext(ctx);
         }
         return null;
+    }
+
+    private boolean isLdapDirectory(TenantUserDirectory directory) {
+        return directory != null
+                && (StringUtils.isBlank(directory.getDirectoryType())
+                || StringUtils.equalsIgnoreCase("LDAP", directory.getDirectoryType()));
     }
 
     private UserInfo createUserFromLdap(TenantUserDirectory directory, Map<String, String> ldapUserInfo,
