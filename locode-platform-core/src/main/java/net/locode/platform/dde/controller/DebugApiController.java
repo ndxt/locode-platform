@@ -1,32 +1,26 @@
 package net.locode.platform.dde.controller;
 
-import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.compiler.ObjectTranslate;
-import com.centit.support.compiler.VariableFormula;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.dde.utils.ConstantValue;
-import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.framework.certification.CertificateFilter;
-import net.locode.platform.framework.controller.WrapUpResponseBody;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 
 /**
- * 调试时接口，调试DDE数据处理引擎
+ * DDE 草稿执行接口，执行草稿中的数据处理流程
  * @author codefan@sina.com
  */
-@Tag(name = "调试时接口", description = "调试DDE数据处理引擎")
+@Tag(name = "DDE草稿执行接口", description = "执行DDE草稿数据处理流程")
 @Controller
-@RequestMapping("/dde/debug")
+@RequestMapping("/dde/runDraft")
 public class DebugApiController extends DoApiController {
 
     @GetMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿(debug)：执行GET方法")
+    @Operation(summary = "草稿(draft)：执行GET方法")
     public void runGetDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_GET,
@@ -34,7 +28,7 @@ public class DebugApiController extends DoApiController {
     }
 
     @PostMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿(debug)：执行POST方法")
+    @Operation(summary = "草稿(draft)：执行POST方法")
     public void runPostDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                          HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_POST,
@@ -42,7 +36,7 @@ public class DebugApiController extends DoApiController {
     }
 
     @PutMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿(debug)：执行PUT方法")
+    @Operation(summary = "草稿(draft)：执行PUT方法")
     public void runPutDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_PUT,
@@ -50,23 +44,11 @@ public class DebugApiController extends DoApiController {
     }
 
     @DeleteMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿(debug)：执行DELETE方法")
+    @Operation(summary = "草稿(draft)：执行DELETE方法")
     public void runDelDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_DELETE,
                 null, request, response);
-    }
-
-    @PostMapping(value = "/testFormula")
-    @Operation(summary = "测试表达式")
-    @WrapUpResponseBody
-    @CertificateFilter
-    public Object testFormula(@RequestBody JSONObject jsonObject) {
-        VariableFormula variableFormula = new VariableFormula();
-        variableFormula.setExtendFuncMap(DataSetOptUtil.extendFuncs);
-        variableFormula.setTrans( new ObjectTranslate(jsonObject.get("params")));
-        variableFormula.setFormula(jsonObject.containsKey("formula")?jsonObject.getString("formula"):"");
-        return variableFormula.calcFormula();
     }
 
 }

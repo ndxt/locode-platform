@@ -746,7 +746,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     const startedAt = Date.now();
     const method = (options?.method || 'POST').toUpperCase();
     const isRunMode = options?.mode === 'run';
-    const path = `/dde/${isRunMode ? 'run' : 'debug'}/${fileId}`;
+    const path = `/dde/${isRunMode ? 'run' : 'runDraft'}/${fileId}`;
     const query = this.withDebugTargetNode(
       options?.query ?? options?.params ?? this.extractQuery(request),
       isRunMode ? undefined : options?.runTargetNodeId,
@@ -784,7 +784,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     const method = (options?.method || 'POST').toUpperCase();
     const queryParams = options?.query ?? options?.params ?? this.extractQuery(request);
     const body = this.extractBody(request);
-    return await this.client.request('/dde/debug/session/start', {
+    return await this.client.request('/dde/debug/start', {
       method: 'POST',
       body: {
         optApiId: fileId,
@@ -806,14 +806,14 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     sessionId: string,
     command: PluginDebugCommandRequest,
   ): Promise<PluginDebugSessionState> {
-    return await this.client.request(`/dde/debug/session/${sessionId}/command`, {
+    return await this.client.request(`/dde/debug/${sessionId}/command`, {
       method: 'POST',
       body: command,
     });
   }
 
   async stopDebugSession(_projectId: string, sessionId: string): Promise<PluginDebugSessionState> {
-    return await this.client.request(`/dde/debug/session/${sessionId}`, {
+    return await this.client.request(`/dde/debug/${sessionId}`, {
       method: 'DELETE',
     });
   }

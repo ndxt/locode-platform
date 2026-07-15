@@ -167,7 +167,7 @@ export interface ShenbiContextValue {
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   /** 加载 Gateway 文档的加载器，嵌套页面（Model）需继承此配置以支持 callGateway 动作 */
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
-  /** 执行 Gateway 文件的执行器，宿主可接到后端 /dde/debug|run 接口 */
+  /** 执行 Gateway 文件的执行器，宿主可接到后端 /dde/runDraft|run 接口 */
   gatewayExecutor?: GatewayExecutor | undefined;
   /** 下载 Gateway 文件返回的文件流，宿主需处理鉴权并返回 object URL */
   gatewayDownloader?: GatewayDownloader | undefined;

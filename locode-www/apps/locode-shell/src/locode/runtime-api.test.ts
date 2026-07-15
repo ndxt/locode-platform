@@ -158,7 +158,7 @@ describe('locode runtime page loader', () => {
       structure: {
         methods: {
           query: {
-            body: [{ type: 'fetch', url: '/dde/debug/api-1' }],
+            body: [{ type: 'fetch', url: '/dde/runDraft/api-1' }],
           },
         },
         lifecycle: {
@@ -173,7 +173,7 @@ describe('locode runtime page loader', () => {
       body: [{ id: 'root', component: 'Container' }],
       methods: {
         query: {
-          body: [{ type: 'fetch', url: '/dde/debug/api-1' }],
+          body: [{ type: 'fetch', url: '/dde/runDraft/api-1' }],
         },
       },
       lifecycle: {

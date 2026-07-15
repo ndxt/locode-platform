@@ -71,7 +71,7 @@
 
 - **根除漂移**：编排算子今天有"Java 实现 / 前端 TS 契约 / markdown 文档 / fixtures"四份真相，无自动对账。让后端可查询 + CI 对账，是减少"AI 生成的参数后端不认"这类错误的根本手段。
 - **生成-校验闭环**：AI 生成的最大价值损耗在"看起来对、跑起来错"。SKILL.md 里大段 `Hard Rules`（如 api skill 的端口 id 表、`script` 用 `output` 不是 `result`）正是缺乏机器校验时的"用文字打补丁"。把校验前移到提交前，能把这些规则从"提示词负担"变成"接口返回的错误"。
-- **复用已有资产**：后端已具备 `DataOptStep` 图解析、`validateRolesExp`、`checkFormula`、`/dde/debug` 等基础，多数校验是"包装暴露"而非从零实现，工作量可控。
+- **复用已有资产**：后端已具备 `DataOptStep` 图解析、`validateRolesExp`、`checkFormula`、`/dde/runDraft` 等基础，多数校验是"包装暴露"而非从零实现，工作量可控。
 - **渐进、不破坏**：全部新增为只读/校验接口，不改运行时执行路径；MCP 工具增量添加，技能库向后兼容。
 
 ## 四、预期收益

@@ -4630,7 +4630,7 @@ export default function Page() {
     );
   });
 
-  it('executes remote gateway debug requests through backend /dde/debug endpoints', async () => {
+  it('executes remote gateway draft requests through backend /dde/runDraft endpoints', async () => {
     const node = createApiNode();
     const gatewayContent = createGatewaySchema('API 1');
     const baseVfs = createBaseVfs(node);
@@ -4660,7 +4660,7 @@ export default function Page() {
     });
 
     expect(client.request).toHaveBeenCalledWith(
-      '/dde/debug/remote-api-1',
+      '/dde/runDraft/remote-api-1',
       expect.objectContaining({
         method: 'POST',
         query: { pageNo: 1 },
@@ -4703,7 +4703,7 @@ export default function Page() {
     );
 
     expect(client.request).toHaveBeenCalledWith(
-      '/dde/debug/remote-api-1',
+      '/dde/runDraft/remote-api-1',
       expect.objectContaining({
         method: 'POST',
         query: { pageNo: 1, debugId: 'data2' },
@@ -4719,13 +4719,13 @@ export default function Page() {
     baseVfs.readFile = vi.fn(async () => gatewayContent);
     const client = {
       request: vi.fn(async (path: string) => {
-        if (path === '/dde/debug/session/start') {
+        if (path === '/dde/debug/start') {
           return { sessionId: 'debug-1', status: 'paused' };
         }
-        if (path === '/dde/debug/session/debug-1/command') {
+        if (path === '/dde/debug/debug-1/command') {
           return { sessionId: 'debug-1', status: 'paused', stepNo: 1 };
         }
-        if (path === '/dde/debug/session/debug-1') {
+        if (path === '/dde/debug/debug-1') {
           return { sessionId: 'debug-1', status: 'stopped' };
         }
         throw new Error(`Unexpected request: ${path}`);
@@ -4765,7 +4765,7 @@ export default function Page() {
 
     expect(client.request).toHaveBeenNthCalledWith(
       1,
-      '/dde/debug/session/start',
+      '/dde/debug/start',
       expect.objectContaining({
         method: 'POST',
         body: expect.objectContaining({
@@ -4780,7 +4780,7 @@ export default function Page() {
     );
     expect(client.request).toHaveBeenNthCalledWith(
       2,
-      '/dde/debug/session/debug-1/command',
+      '/dde/debug/debug-1/command',
       expect.objectContaining({
         method: 'POST',
         body: { command: 'stepInto' },
@@ -4788,7 +4788,7 @@ export default function Page() {
     );
     expect(client.request).toHaveBeenNthCalledWith(
       3,
-      '/dde/debug/session/debug-1',
+      '/dde/debug/debug-1',
       expect.objectContaining({ method: 'DELETE' }),
     );
   });

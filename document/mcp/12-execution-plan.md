@@ -475,7 +475,7 @@
 
 **实现位置**：`FlowDefineController` 增加 `GET /flow/define/checkRoleFormula`，调用 `SysUserFilterEngine.validateRolesExp()` / `SysUnitFilterEngine.validateUnitsExp()`。
 
-**验证**：用 fixtures 与已知错误样例做正反测试；确保校验只读、无副作用（与 `/dde/debug` 区分，debug 会执行）。
+**验证**：用 fixtures 与已知错误样例做正反测试；确保校验只读、无副作用（与 `/dde/runDraft` 区分，runDraft 会执行草稿）。
 
 ---
 
@@ -517,11 +517,11 @@
 ### P5.1 表达式生成闭环
 
 **现有资产**：
-- `POST /dde/debug/testFormula`（已存在）：接受 `{formula, params}` JSON，调用 `VariableFormula.calcFormula()` 返回求值结果
+- `POST /dde/run/testFormula`（已存在）：接受 `{formula, params}` JSON，调用 `VariableFormula.calcFormula()` 返回求值结果
 - `GET /dde/meta/functions`（P1.4 新增）：完整函数目录
 
 **增强措施**：
-- [ ] 在 MCP 工具层新增 `mcp__locode_meta__test_formula`，包装 `POST /dde/debug/testFormula`，让 AI 生成表达式后能即时验证求值。
+- [ ] 在 MCP 工具层新增 `mcp__locode_meta__test_formula`，包装 `POST /dde/run/testFormula`，让 AI 生成表达式后能即时验证求值。
 - [ ] 在技能库 `funcDesc.md` / `functionUsage.md` 中增加"从 `GET /dde/meta/functions` 拉取最新目录"的说明，停止手动维护函数列表。
 
 **已知 EmbedFunc 函数的补充文档**（`funcDesc.md` 难以覆盖的细节）：
@@ -568,7 +568,7 @@
 
 - **vendored 代码**：`vendor/claude-lib/**` 改动需先定维护策略。
 - **鉴权**：所有 meta 接口虽只读，仍须按租户/应用隔离，避免泄露算子/字段/角色清单给越权用户。
-- **校验 ≠ 执行**：P2 校验必须无副作用，明确与 `/dde/debug`（会执行草稿）区分。
+- **校验 ≠ 执行**：P2 校验必须无副作用，明确与 `/dde/runDraft`（会执行草稿）区分。
 - **范围控制**：未实现的 `ApproveFlowEngine`/`RuleFlowEngine` 重构不纳入本方案，本方案针对当前 `F_FLOW_*` 引擎与 DDE 引擎。
 
 ## 建议起步顺序

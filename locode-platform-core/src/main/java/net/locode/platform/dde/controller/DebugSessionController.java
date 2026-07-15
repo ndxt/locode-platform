@@ -28,7 +28,7 @@ import java.util.Map;
 
 @Tag(name = "DDE调试会话接口", description = "DDE草稿单步调试会话")
 @Controller
-@RequestMapping("/dde/debug/session")
+@RequestMapping("/dde/debug")
 public class DebugSessionController extends DoApiController {
 
     @Autowired

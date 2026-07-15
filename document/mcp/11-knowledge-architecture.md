@@ -92,6 +92,6 @@
 
 ## 现有可复用资产（降低实施成本）
 
-- 后端：`DataOptStep` 图解析、`OptNodeParamUtil` 参数解析、`validateRolesExp`/`validateUnitsExp`、`VariableFormula.checkFormula`、`/dde/debug` 草稿调试、`EmbedFunc` 函数注册表。
+- 后端：`DataOptStep` 图解析、`OptNodeParamUtil` 参数解析、`validateRolesExp`/`validateUnitsExp`、`VariableFormula.checkFormula`、`/dde/runDraft` 草稿执行、`EmbedFunc` 函数注册表。
 - 前端：`packages/schema/contracts/gateway` 完整的节点契约（props/ports/enum/default）、`generate-*-refs.mjs` 生成器、`validate-*.mjs` 校验脚本。
 - MCP：`locode-mcp` 的 stage/commit/validate/diff 管线、`locode-bridge` 的工具注册模式。

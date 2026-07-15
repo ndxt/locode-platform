@@ -1,10 +1,16 @@
 package net.locode.platform.dde.controller;
 
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.compiler.ObjectTranslate;
+import com.centit.support.compiler.VariableFormula;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -48,6 +54,18 @@ public class RunApiController extends DoApiController {
                                    HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_DELETE,
             null, request, response);
+    }
+
+    @PostMapping(value = "/testFormula")
+    @Operation(summary = "测试表达式")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public Object testFormula(@RequestBody JSONObject jsonObject) {
+        VariableFormula variableFormula = new VariableFormula();
+        variableFormula.setExtendFuncMap(DataSetOptUtil.extendFuncs);
+        variableFormula.setTrans( new ObjectTranslate(jsonObject.get("params")));
+        variableFormula.setFormula(jsonObject.containsKey("formula")?jsonObject.getString("formula"):"");
+        return variableFormula.calcFormula();
     }
 
 }
