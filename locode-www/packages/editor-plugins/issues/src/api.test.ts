@@ -31,6 +31,7 @@ describe('Issue API normalization', () => {
       taskPriority: 'A' as const,
       taskOfficer: 'u1',
       labels: ['bug', 'need-review'],
+      issueTemplateId: 'bug' as const,
       lastUpdateTime: '2026-01-01T00:00:00Z',
     };
 
@@ -41,6 +42,7 @@ describe('Issue API normalization', () => {
       applicationId: 'app-a',
       issueLabels: 'bug,need-review',
       taskOfficer: 'u1',
+      issueTemplateId: 'bug',
     });
     expect(requests[0]?.options?.body).not.toHaveProperty('labels');
     expect(requests[0]?.options?.body).not.toHaveProperty('lastUpdateTime');

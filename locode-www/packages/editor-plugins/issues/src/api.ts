@@ -91,6 +91,7 @@ export const createIssue = (context: PluginContext, draft: IssueDraft) => {
       taskClass: draft.taskClass,
       taskPriority: draft.taskPriority,
       taskOfficer: draft.taskOfficer,
+      issueTemplateId: draft.issueTemplateId,
       deadlineTime: draft.deadlineTime,
       moduleId: draft.moduleId,
       optMethod: draft.optMethod,

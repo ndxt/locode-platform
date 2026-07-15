@@ -25,6 +25,7 @@ describe('applications Issue integration', () => {
     );
     expect(url.origin).toBe('https://ide.example.com');
     expect(url.searchParams.get('issueAction')).toBe('create');
+    expect(url.searchParams.get('issueTemplateId')).toBe('bug');
     expect(url.searchParams.get('issueResourceId')).toBe('page-1');
     expect(url.searchParams.has('token')).toBe(false);
   });

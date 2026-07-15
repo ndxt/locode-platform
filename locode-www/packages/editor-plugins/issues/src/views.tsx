@@ -18,11 +18,14 @@ import {
 } from 'antd';
 import {
   BarChart3,
+  Bug,
   CalendarClock,
   CheckCircle2,
   CircleDot,
   ClipboardList,
   ListFilter,
+  FileText,
+  Lightbulb,
   MessageSquare,
   PanelLeftOpen,
   Plus,
@@ -30,6 +33,7 @@ import {
   RotateCcw,
   Search,
   UserRound,
+  Wrench,
 } from 'lucide-react';
 import {
   getPluginCommandAccess,
@@ -66,13 +70,26 @@ import {
 import { appendIssueQueryToken } from './query';
 import { IssueSaveRegistry } from './save-registry';
 import { IssueStore, useIssueStore } from './store';
+import {
+  createIssueComposeDraft,
+  createIssueTemplateMarkdown,
+  getMissingTemplateFields,
+  hasIssueTemplateContent,
+  isIssueTemplateId,
+  isStandardIssueTemplateId,
+  ISSUE_COMPOSE_DRAFT_VERSION,
+  ISSUE_TEMPLATES,
+  restoreIssueComposeDraft,
+} from './templates';
 import type {
   IssueCapabilities,
   IssueClass,
+  IssueComposeDraft,
   IssueDraft,
   IssuePriority,
   IssueRecord,
   IssueState,
+  IssueTemplateId,
 } from './types';
 
 const LazyIssueTrendChart = React.lazy(() =>
@@ -817,27 +834,56 @@ function IssueEditor({
     typeof tab.params?.issueResourceId === 'string' ? tab.params.issueResourceId : undefined;
   const resourceName =
     typeof tab.params?.issueResourceName === 'string' ? tab.params.issueResourceName : '当前资源';
-  const linkedContent =
-    resourceType && resourceId
-      ? `\n\n关联资源：${createResourceMarker(resourceType, resourceId, resourceName)}`
-      : '';
+  const linkedResource =
+    resourceType && resourceId ? createResourceMarker(resourceType, resourceId, resourceName) : '';
+  const requestedTemplateId = isIssueTemplateId(tab.params?.issueTemplateId)
+    ? tab.params.issueTemplateId
+    : resourceType && resourceId
+      ? 'bug'
+      : undefined;
   const defaultDraft = issue
     ? issueToDraft(issue)
-    : { ...EMPTY_DRAFT, taskContent: linkedContent.trim() };
-  const [draft, setDraft] = useState<IssueDraft>(defaultDraft);
+    : {
+        ...EMPTY_DRAFT,
+        ...(requestedTemplateId ? { issueTemplateId: requestedTemplateId } : {}),
+        ...(isStandardIssueTemplateId(requestedTemplateId)
+          ? {
+              taskClass: ISSUE_TEMPLATES[requestedTemplateId].taskClass,
+              labels: [ISSUE_TEMPLATES[requestedTemplateId].systemLabel],
+            }
+          : {}),
+        ...(requestedTemplateId === 'blank' && linkedResource
+          ? { taskContent: `## 关联资源\n${linkedResource}` }
+          : {}),
+      };
+  const defaultComposeDraft = createIssueComposeDraft(defaultDraft, requestedTemplateId, {
+    ...(linkedResource ? { relatedResources: linkedResource } : {}),
+  });
+  const [draft, setDraft] = useState<IssueDraft>(defaultComposeDraft.issueDraft);
+  const [templateId, setTemplateId] = useState<IssueTemplateId | undefined>(requestedTemplateId);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const initialRef = useRef(JSON.stringify(defaultDraft));
+  const [submitted, setSubmitted] = useState(false);
+  const initialRef = useRef(JSON.stringify(issue ? defaultDraft : defaultComposeDraft));
   const draftKey = `${context.backend?.applicationId ?? 'unknown'}:${context.backend?.userCode ?? 'unknown'}:${tab.fileId}`;
 
   useEffect(() => {
     void store.loadBootstrap(context);
     let disposed = false;
-    void storageAccess.persistence?.getJSON<IssueDraft>('issues.drafts', draftKey).then((saved) => {
+    void storageAccess.persistence?.getJSON<unknown>('issues.drafts', draftKey).then((saved) => {
       if (disposed) return;
-      const value = saved ?? defaultDraft;
-      setDraft(value);
-      initialRef.current = JSON.stringify(defaultDraft);
+      if (issue) {
+        const value = saved && typeof saved === 'object' ? (saved as IssueDraft) : defaultDraft;
+        setDraft(value);
+        initialRef.current = JSON.stringify(defaultDraft);
+      } else {
+        const value = restoreIssueComposeDraft(saved, defaultComposeDraft, {
+          preferFallbackTemplate: Boolean(requestedTemplateId),
+        });
+        setDraft(value.issueDraft);
+        setTemplateId(value.templateId);
+        initialRef.current = JSON.stringify(defaultComposeDraft);
+      }
       setReady(true);
     });
     if (!storageAccess.persistence) setReady(true);
@@ -846,12 +892,95 @@ function IssueEditor({
     };
   }, []);
 
-  const dirty = ready && JSON.stringify(draft) !== initialRef.current;
+  const persistedDraft: IssueDraft | IssueComposeDraft = issue
+    ? draft
+    : {
+        version: ISSUE_COMPOSE_DRAFT_VERSION,
+        ...(templateId ? { templateId } : {}),
+        templateVersion: isStandardIssueTemplateId(templateId)
+          ? ISSUE_TEMPLATES[templateId].version
+          : 1,
+        issueDraft: draft,
+      };
+  const persistedDraftJson = JSON.stringify(persistedDraft);
+  const dirty = ready && persistedDraftJson !== initialRef.current;
   useEffect(() => {
     if (!ready) return;
     void commandAccess.execute('tab.syncState', { fileId: tab.fileId, isDirty: dirty });
-    if (dirty) void storageAccess.persistence?.setJSON('issues.drafts', draftKey, draft);
-  }, [commandAccess, draft, draftKey, dirty, ready, storageAccess.persistence, tab.fileId]);
+    if (dirty)
+      void storageAccess.persistence?.setJSON(
+        'issues.drafts',
+        draftKey,
+        JSON.parse(persistedDraftJson),
+      );
+  }, [
+    commandAccess,
+    draftKey,
+    dirty,
+    persistedDraftJson,
+    ready,
+    storageAccess.persistence,
+    tab.fileId,
+  ]);
+
+  const selectTemplate = useCallback(
+    async (nextTemplateId: IssueTemplateId) => {
+      if (
+        templateId &&
+        templateId !== nextTemplateId &&
+        hasIssueTemplateContent(draft, templateId)
+      ) {
+        const confirmed =
+          (await feedbackAccess.dialogs?.confirm?.(
+            '更换模板会清空已填写的正文内容，标题和右侧属性将保留。确认继续吗？',
+          )) ?? true;
+        if (!confirmed) return;
+      }
+      const previousSystemLabels = new Set(['bug', 'feature', 'task']);
+      const nextTemplate = isStandardIssueTemplateId(nextTemplateId)
+        ? ISSUE_TEMPLATES[nextTemplateId]
+        : undefined;
+      setTemplateId(nextTemplateId);
+      setSubmitted(false);
+      setDraft((current) => ({
+        ...current,
+        issueTemplateId: nextTemplateId,
+        taskClass: nextTemplate?.taskClass ?? current.taskClass,
+        labels: [
+          ...(nextTemplate ? [nextTemplate.systemLabel] : []),
+          ...current.labels.filter((label) => !previousSystemLabels.has(label.toLowerCase())),
+        ],
+        taskContent: isStandardIssueTemplateId(nextTemplateId)
+          ? createIssueTemplateMarkdown(nextTemplateId, {
+              ...(linkedResource ? { relatedResources: linkedResource } : {}),
+            })
+          : linkedResource
+            ? `## 关联资源\n\n${linkedResource}`
+            : '',
+      }));
+    },
+    [draft, feedbackAccess.dialogs, linkedResource, templateId],
+  );
+
+  const returnToTemplateChooser = useCallback(async () => {
+    if (hasIssueTemplateContent(draft, templateId)) {
+      const confirmed =
+        (await feedbackAccess.dialogs?.confirm?.(
+          '更换模板会清空已填写的正文内容，标题和右侧属性将保留。确认继续吗？',
+        )) ?? true;
+      if (!confirmed) return;
+    }
+    setTemplateId(undefined);
+    setSubmitted(false);
+    setDraft((current) => ({
+      ...current,
+      issueTemplateId: undefined,
+      taskContent: '',
+      labels: current.labels.filter(
+        (label) => !['bug', 'feature', 'task'].includes(label.toLowerCase()),
+      ),
+    }));
+  }, [draft, feedbackAccess.dialogs, templateId]);
 
   const discard = useCallback(async () => {
     if (dirty) {
@@ -877,7 +1006,17 @@ function IssueEditor({
   ]);
 
   const save = useCallback(async () => {
-    if (!draft.taskTitle.trim() || saving) return;
+    if (!draft.taskTitle.trim() || saving || (!issue && !templateId)) return;
+    setSubmitted(true);
+    if (!issue && isStandardIssueTemplateId(templateId)) {
+      const missingFields = getMissingTemplateFields(templateId, draft.taskContent);
+      if (missingFields.length > 0) {
+        feedbackAccess.notifications?.error?.(
+          `请先填写必填项：${missingFields.map((field) => field.label).join('、')}`,
+        );
+        return;
+      }
+    }
     setSaving(true);
     try {
       if (issue?.lastUpdateTime) {
@@ -889,10 +1028,25 @@ function IssueEditor({
           if (!overwrite) return;
         }
       }
-      const normalizedDraft = {
+      const template = isStandardIssueTemplateId(templateId)
+        ? ISSUE_TEMPLATES[templateId]
+        : undefined;
+      const normalizedDraft: IssueDraft = {
         ...draft,
         taskTitle: draft.taskTitle.trim(),
         taskContent: canonicalizeIssueMarkdown(draft.taskContent),
+        ...(!issue && templateId ? { issueTemplateId: templateId } : {}),
+        ...(template
+          ? {
+              taskClass: template.taskClass,
+              labels: [
+                template.systemLabel,
+                ...draft.labels.filter(
+                  (label) => label.toLowerCase() !== template.systemLabel.toLowerCase(),
+                ),
+              ],
+            }
+          : {}),
       };
       let saved: IssueRecord;
       if (issue) {
@@ -942,6 +1096,7 @@ function IssueEditor({
     storageAccess.persistence,
     store,
     tab.fileId,
+    templateId,
   ]);
 
   useEffect(() => saveRegistry.register(save), [save, saveRegistry]);
@@ -953,22 +1108,86 @@ function IssueEditor({
     );
   const deadlineValue =
     draft.deadlineTime && dayjs(draft.deadlineTime).isValid() ? dayjs(draft.deadlineTime) : null;
+  const activeTemplate = isStandardIssueTemplateId(templateId)
+    ? ISSUE_TEMPLATES[templateId]
+    : undefined;
+  const missingTemplateFields =
+    submitted && activeTemplate
+      ? getMissingTemplateFields(activeTemplate.id, draft.taskContent)
+      : [];
+  const canSave = Boolean(draft.taskTitle.trim() && (issue || templateId));
+
+  if (!issue && !templateId) {
+    const templateCards = Object.values(ISSUE_TEMPLATES);
+    const templateIcons = {
+      bug: <Bug size={22} />,
+      feature: <Lightbulb size={22} />,
+      task: <Wrench size={22} />,
+    };
+    return (
+      <main className="issues-page issues-template-page">
+        <header className="issues-page__header">
+          <div>
+            <h1>新建 Issue</h1>
+            <p>选择合适的模板，让问题描述更完整、更容易被处理</p>
+          </div>
+          <Button onClick={() => void discard()}>放弃</Button>
+        </header>
+        <section className="issues-template-chooser" aria-label="Issue 模板选择">
+          {templateCards.map((template) => (
+            <button
+              key={template.id}
+              type="button"
+              className={`issues-template-card is-${template.id}`}
+              onClick={() => void selectTemplate(template.id)}
+            >
+              <span className="issues-template-card__icon">{templateIcons[template.id]}</span>
+              <span className="issues-template-card__body">
+                <strong>{template.name}</strong>
+                <span>{template.summary}</span>
+                <small>{template.scenario}</small>
+              </span>
+              <span className="issues-template-card__action">使用此模板</span>
+            </button>
+          ))}
+          {snapshot.capabilities?.canCreateBlank ? (
+            <button
+              type="button"
+              className="issues-template-card is-blank"
+              onClick={() => void selectTemplate('blank')}
+            >
+              <span className="issues-template-card__icon">
+                <FileText size={22} />
+              </span>
+              <span className="issues-template-card__body">
+                <strong>空白 Issue</strong>
+                <span>不使用结构化字段，自由编写 Markdown</span>
+                <small>仅适合无法归类的特殊事项，由管理角色使用。</small>
+              </span>
+              <span className="issues-template-card__action">创建空白 Issue</span>
+            </button>
+          ) : null}
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="issues-page issues-editor-page">
       <header className="issues-page__header">
         <div>
-          <h1>{issue ? `编辑 #${issue.issueNo}` : '新建 Issue'}</h1>
-          <p>支持 Markdown、图片上传以及 @页面 / @接口 引用</p>
+          <h1>
+            {issue ? `编辑 #${issue.issueNo}` : (activeTemplate?.composeTitle ?? '新建 Issue')}
+          </h1>
+          <p>
+            {activeTemplate
+              ? `${activeTemplate.name} · 请按固定章节填写，正文任意位置均可粘贴图片和使用 @页面 / @接口`
+              : '支持 Markdown、图片上传以及 @页面 / @接口 引用'}
+          </p>
         </div>
         <Space>
           <Button onClick={() => void discard()}>放弃</Button>
-          <Button
-            type="primary"
-            loading={saving}
-            disabled={!draft.taskTitle.trim()}
-            onClick={() => void save()}
-          >
+          <Button type="primary" loading={saving} disabled={!canSave} onClick={() => void save()}>
             保存 <span className="issues-save-hint">Ctrl/⌘ S</span>
           </Button>
         </Space>
@@ -985,34 +1204,51 @@ function IssueEditor({
               setDraft((current) => ({ ...current, taskTitle: event.target.value }))
             }
           />
-          <VditorContent
-            value={materializeIssueMarkdown(draft.taskContent, context)}
-            height="calc(100vh - 275px)"
-            minHeight={420}
-            onChange={(value) =>
-              setDraft((current) => ({ ...current, taskContent: canonicalizeIssueMarkdown(value) }))
-            }
-            options={{
-              hint: {
-                delay: 150,
-                extend: [{ key: '@', hint: createResourceHint(context, resourceId) }],
-              },
-            }}
-            upload={{
-              folderPath: 'static/issues',
-              accept: 'image/png,image/jpeg,image/webp,image/gif',
-              allowedMimeTypes: IMAGE_TYPES,
-              maxFileSize: 10 * 1024 * 1024,
-              backend: context.backend,
-              commandExecutor: (commandId, payload) => commandAccess.execute(commandId, payload),
-              resolveUrl: getVditorPreviewUrl,
-            }}
-          />
+          {missingTemplateFields.length > 0 ? (
+            <Alert
+              type="error"
+              showIcon
+              message={`请完善必填章节：${missingTemplateFields.map((field) => field.label).join('、')}`}
+            />
+          ) : linkedResource ? (
+            <Alert type="info" showIcon message={`已关联当前资源：${resourceName}`} />
+          ) : null}
+          <div className="issues-editor-vditor">
+            <VditorContent
+              value={materializeIssueMarkdown(draft.taskContent, context)}
+              className="issues-editor-vditor__content"
+              height="100%"
+              minHeight={360}
+              onChange={(value) =>
+                setDraft((current) => ({
+                  ...current,
+                  taskContent: canonicalizeIssueMarkdown(value),
+                }))
+              }
+              options={{
+                hint: {
+                  delay: 150,
+                  extend: [{ key: '@', hint: createResourceHint(context, resourceId) }],
+                },
+              }}
+              upload={{
+                folderPath: 'static/issues',
+                accept: 'image/png,image/jpeg,image/webp,image/gif',
+                allowedMimeTypes: IMAGE_TYPES,
+                maxFileSize: 10 * 1024 * 1024,
+                backend: context.backend,
+                commandExecutor: (commandId, payload) => commandAccess.execute(commandId, payload),
+                resolveUrl: getVditorPreviewUrl,
+              }}
+            />
+          </div>
         </section>
         <aside className="issues-editor-aside">
+          {!issue ? <Button onClick={() => void returnToTemplateChooser()}>更换模板</Button> : null}
           <label>类型</label>
           <Select
             value={draft.taskClass}
+            disabled={Boolean(activeTemplate)}
             onChange={(taskClass) => setDraft((current) => ({ ...current, taskClass }))}
             options={Object.entries(TYPE_TEXT).map(([value, label]) => ({ value, label }))}
           />
@@ -1047,7 +1283,19 @@ function IssueEditor({
             onChange={(labels) =>
               setDraft((current) => ({
                 ...current,
-                labels: [...new Set(labels.map((label) => label.trim()).filter(Boolean))],
+                labels: [
+                  ...(activeTemplate ? [activeTemplate.systemLabel] : []),
+                  ...new Set(
+                    labels
+                      .map((label) => label.trim())
+                      .filter(
+                        (label) =>
+                          Boolean(label) &&
+                          (!activeTemplate ||
+                            label.toLowerCase() !== activeTemplate.systemLabel.toLowerCase()),
+                      ),
+                  ),
+                ],
               }))
             }
             options={snapshot.labelSuggestions.map((label) => ({ value: label, label }))}

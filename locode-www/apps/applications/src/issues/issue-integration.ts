@@ -8,6 +8,7 @@ export interface RuntimeIssueCapabilities {
   canAssign: boolean;
   canManageLabels: boolean;
   canChangeState: boolean;
+  canCreateBlank: boolean;
 }
 
 export interface IssueFeedbackTarget {
@@ -64,6 +65,7 @@ export function buildIssueFeedbackUrl(target: IssueFeedbackTarget, targetOrigin:
   const url = resolveIdeBaseUrl(targetOrigin);
   url.searchParams.set('id', target.applicationId);
   url.searchParams.set('issueAction', 'create');
+  url.searchParams.set('issueTemplateId', 'bug');
   url.searchParams.set('issueResourceType', 'page');
   url.searchParams.set('issueResourceId', target.pageId);
   url.searchParams.set('issueResourceName', target.pageName);
@@ -103,7 +105,10 @@ export function openIssueFeedback(target: IssueFeedbackTarget, sourceIdeOrigin?:
   const targetOrigin = resolveTrustedIdeOrigin(sourceIdeOrigin);
   if (
     isTrustedIdeSource(sourceIdeOrigin, targetOrigin) &&
-    postToTrustedOpener({ type: 'locode:create-issue', ...target }, targetOrigin)
+    postToTrustedOpener(
+      { type: 'locode:create-issue', issueTemplateId: 'bug', ...target },
+      targetOrigin,
+    )
   )
     return;
   window.open(buildIssueFeedbackUrl(target, targetOrigin), '_blank', 'noopener');

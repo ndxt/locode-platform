@@ -51,6 +51,8 @@ class DevelopTaskManagerImplTest {
     void createIssueInitializesIssueFieldsAndNormalizesLabels() {
         DevelopTaskInfo issue = issue("修复保存问题");
         issue.setTaskClass(DevelopTaskInfo.ISSUE_CLASS_BUG);
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        issue.setTaskContent(bugContent());
         issue.setTaskOfficer("developer01");
         issue.setIssueLabels("bug, need-review,bug");
         when(optFlowNoInfoManager.assignNextLsh("app-a", "PM_ISSUE")).thenReturn(42L);
@@ -64,6 +66,7 @@ class DevelopTaskManagerImplTest {
         assertEquals(DevelopTaskInfo.ISSUE_CLASS_BUG, created.getTaskClass());
         assertEquals("C", created.getTaskPriority());
         assertEquals("bug,need-review", created.getIssueLabels());
+        assertTrue(created.getTaskContent().startsWith("<!-- locode-issue-template:bug@2 -->"));
         assertEquals("reporter01", created.getTaskReporter());
         assertEquals("reporter01", created.getLastUpdator());
         assertNotNull(created.getAssignTime());
@@ -84,6 +87,77 @@ class DevelopTaskManagerImplTest {
         assertEquals(8L, created.getIssueNo());
         verify(optFlowNoInfoManager, times(2)).assignNextLsh("app-a", "PM_ISSUE");
         verify(developTaskInfoDao, times(2)).saveIssue(issue);
+    }
+
+    @Test
+    void structuredTemplateOverridesTypeAddsSystemLabelAndValidatesRequiredSections() {
+        DevelopTaskInfo issue = issue("功能模板");
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE);
+        issue.setTaskClass(DevelopTaskInfo.ISSUE_CLASS_BUG);
+        issue.setIssueLabels("need-review");
+        issue.setTaskContent("<!-- locode-issue-template:bug@99 -->\n\n"
+            + "## 背景与问题\n旧流程效率低\n\n"
+            + "## 目标与价值\n提升处理效率\n\n"
+            + "## 需求说明\n增加批量处理\n\n"
+            + "## 验收标准\n可以批量提交");
+        when(optFlowNoInfoManager.assignNextLsh("app-a", "PM_ISSUE")).thenReturn(9L);
+
+        DevelopTaskInfo created = developTaskManager.createIssue(issue, user("reporter01"));
+
+        assertEquals(DevelopTaskInfo.ISSUE_CLASS_FEATURE, created.getTaskClass());
+        assertEquals("feature,need-review", created.getIssueLabels());
+        assertTrue(created.getTaskContent().startsWith("<!-- locode-issue-template:feature@1 -->"));
+        assertFalse(created.getTaskContent().contains("bug@99"));
+
+        DevelopTaskInfo invalid = issue("缺少验收标准");
+        invalid.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_TASK);
+        invalid.setTaskContent("## 任务目标\n完成改造\n\n## 工作内容\n开发\n\n## 交付物\n代码");
+        ObjectException error = assertThrows(ObjectException.class,
+            () -> developTaskManager.createIssue(invalid, user("reporter01")));
+        assertTrue(error.getMessage().contains("验收标准"));
+
+        DevelopTaskInfo unknown = issue("未知模板");
+        unknown.setIssueTemplateId("custom");
+        assertThrows(ObjectException.class,
+            () -> developTaskManager.createIssue(unknown, user("reporter01")));
+    }
+
+    @Test
+    void bugTemplateRejectsHintsAndEmptyStepScaffoldsButAcceptsLegacyExpectedHeading() {
+        DevelopTaskInfo empty = issue("空 Bug 模板");
+        empty.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        empty.setTaskContent("<!-- locode-issue-template:bug@2 -->\n\n"
+            + "## 问题描述\n保存后列表为空\n\n"
+            + "## 复现步骤\n1.\n2.\n3.\n\n"
+            + "## 预期结果\n列表显示新数据\n\n"
+            + "## 实际结果\n列表仍为空");
+
+        ObjectException error = assertThrows(ObjectException.class,
+            () -> developTaskManager.createIssue(empty, user("reporter01")));
+        assertTrue(error.getMessage().contains("复现步骤"));
+
+        DevelopTaskInfo commentsOnly = issue("只有提示注释");
+        commentsOnly.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        commentsOnly.setTaskContent("## 问题描述\n<!-- 请描述问题 -->\n\n"
+            + "## 复现步骤\n1. 点击保存\n\n"
+            + "## 预期结果\n保存成功\n\n"
+            + "## 实际结果\n提示失败");
+        ObjectException commentError = assertThrows(ObjectException.class,
+            () -> developTaskManager.createIssue(commentsOnly, user("reporter01")));
+        assertTrue(commentError.getMessage().contains("问题描述"));
+        verifyNoInteractions(optFlowNoInfoManager);
+
+        DevelopTaskInfo legacyHeading = issue("兼容旧标题");
+        legacyHeading.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        legacyHeading.setTaskContent("## 问题描述\n保存失败\n\n"
+            + "## 复现步骤\n1. 点击保存\n\n"
+            + "## 期望结果\n保存成功\n\n"
+            + "## 实际结果\n提示失败");
+        when(optFlowNoInfoManager.assignNextLsh("app-a", "PM_ISSUE")).thenReturn(10L);
+
+        DevelopTaskInfo created = developTaskManager.createIssue(legacyHeading, user("reporter01"));
+
+        assertTrue(created.getTaskContent().startsWith("<!-- locode-issue-template:bug@2 -->"));
     }
 
     @Test
@@ -269,7 +343,15 @@ class DevelopTaskManagerImplTest {
         issue.setTopUnit("tenant-a");
         issue.setApplicationId("app-a");
         issue.setTaskTitle(title);
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BLANK);
         return issue;
+    }
+
+    private static String bugContent() {
+        return "## 问题描述\n保存失败\n\n"
+            + "## 复现步骤\n点击保存\n\n"
+            + "## 期望结果\n保存成功\n\n"
+            + "## 实际结果\n提示失败";
     }
 
     private static UserInfo user(String userCode) {

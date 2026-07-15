@@ -1,6 +1,8 @@
 export type IssueState = 'O' | 'C';
 export type IssueClass = 'B' | 'F' | 'T';
 export type IssuePriority = 'A' | 'B' | 'C' | 'D' | 'E';
+export type IssueTemplateId = 'bug' | 'feature' | 'task' | 'blank';
+export type StandardIssueTemplateId = Exclude<IssueTemplateId, 'blank'>;
 
 export interface IssueRecord {
   taskId: string;
@@ -41,6 +43,7 @@ export interface IssueCapabilities {
   canAssign: boolean;
   canManageLabels: boolean;
   canChangeState: boolean;
+  canCreateBlank: boolean;
 }
 
 export interface IssueCounts {
@@ -101,6 +104,16 @@ export interface IssueDraft {
   moduleId?: string | undefined;
   optMethod?: string | undefined;
   lastUpdateTime?: string | undefined;
+  issueTemplateId?: IssueTemplateId | undefined;
+}
+
+export type IssueTemplateAnswers = Record<string, string>;
+
+export interface IssueComposeDraft {
+  version: 2;
+  templateId?: IssueTemplateId | undefined;
+  templateVersion: number;
+  issueDraft: IssueDraft;
 }
 
 export interface CreateIssuesPluginOptions {

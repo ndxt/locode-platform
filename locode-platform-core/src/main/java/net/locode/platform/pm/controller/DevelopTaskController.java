@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -61,15 +62,28 @@ public class DevelopTaskController extends BaseController {
     @WrapUpResponseBody
     public DevelopTaskInfo createIssue(@RequestBody DevelopTaskInfo issue, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        if (issue == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 内容不能为空");
+        }
         ApplicationInfo application = resolveApplication(issue.getApplicationId(), issue.getTopUnit());
         assertProjectMember(application, currentUser);
         issue.setApplicationId(application.getApplicationId());
         issue.setTopUnit(application.getTopUnit());
-        if (!canManageIssues(application, currentUser)) {
-            if (StringUtils.isNotBlank(issue.getTaskOfficer()) || StringUtils.isNotBlank(issue.getIssueLabels())) {
+        String templateId = normalizeTemplateId(issue.getIssueTemplateId());
+        issue.setIssueTemplateId(templateId);
+        boolean canManage = canManageIssues(application, currentUser);
+        if (DevelopTaskInfo.ISSUE_TEMPLATE_BLANK.equals(templateId) && !canManage) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "只有项目开发者、项目经理或租户管理员可以创建空白 Issue");
+        }
+        if (!canManage) {
+            if (StringUtils.isNotBlank(issue.getTaskOfficer())) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    "普通项目成员创建 Issue 时不能设置负责人或标签");
+                    "普通项目成员创建 Issue 时不能设置负责人");
             }
+            assertOnlySystemLabel(issue.getIssueLabels(), templateId);
+            // 标准模板的系统标签由服务端统一添加，普通成员不能借此设置自由标签。
+            issue.setIssueLabels(null);
         } else {
             assertAssigneeIsProjectMember(application, issue.getTaskOfficer());
         }
@@ -153,6 +167,7 @@ public class DevelopTaskController extends BaseController {
         result.put("canAssign", canManage);
         result.put("canManageLabels", canManage);
         result.put("canChangeState", canManage);
+        result.put("canCreateBlank", canManage);
         return result;
     }
 
@@ -339,6 +354,37 @@ public class DevelopTaskController extends BaseController {
         WorkGroup member = workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode());
         return member != null && Strings.CS.equalsAny(member.getRoleCode(),
             ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER, ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
+    }
+
+    private String normalizeTemplateId(String templateId) {
+        String normalized = StringUtils.lowerCase(StringUtils.trim(templateId), Locale.ROOT);
+        if (!StringUtils.equalsAny(normalized,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BUG,
+                DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE,
+                DevelopTaskInfo.ISSUE_TEMPLATE_TASK,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BLANK)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "Issue 模板只能为 bug、feature、task 或 blank");
+        }
+        return normalized;
+    }
+
+    private void assertOnlySystemLabel(String labels, String templateId) {
+        if (StringUtils.isBlank(labels)) {
+            return;
+        }
+        String systemLabel = switch (templateId) {
+            case DevelopTaskInfo.ISSUE_TEMPLATE_BUG -> "bug";
+            case DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE -> "feature";
+            case DevelopTaskInfo.ISSUE_TEMPLATE_TASK -> "task";
+            default -> null;
+        };
+        for (String label : labels.split(",")) {
+            if (!StringUtils.equalsIgnoreCase(StringUtils.trim(label), systemLabel)) {
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    "普通项目成员创建 Issue 时不能设置自由标签");
+            }
+        }
     }
 
     private boolean isTenantAdmin(ApplicationInfo application, UserInfo currentUser) {

@@ -111,6 +111,54 @@ class DevelopTaskControllerTest {
     }
 
     @Test
+    void ordinaryMemberMustUseStandardTemplateAndCannotAddFreeLabels() {
+        ApplicationInfo application = application();
+        DevelopTaskInfo issue = issue();
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        issue.setIssueLabels("bug");
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
+        when(workGroupManager.getMember("app-a", "member01"))
+            .thenReturn(member("member01", "projectMember"));
+        when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
+        when(developTaskManager.createIssue(same(issue), any(UserInfo.class))).thenAnswer(invocation -> issue);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class);
+             MockedStatic<WebOptUtils> web = mockStatic(WebOptUtils.class);
+             MockedStatic<OperationLogCenter> operationLog = mockStatic(OperationLogCenter.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("member01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "member01")).thenReturn(false);
+            web.when(() -> WebOptUtils.getRequestAddr(request)).thenReturn("127.0.0.1");
+
+            controller.createIssue(issue, request);
+
+            assertNull(issue.getIssueLabels());
+            verify(developTaskManager).createIssue(issue, user("member01"));
+        }
+
+        DevelopTaskInfo blank = issue();
+        blank.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BLANK);
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("member01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "member01")).thenReturn(false);
+
+            assertThrows(ObjectException.class, () -> controller.createIssue(blank, request));
+        }
+
+        DevelopTaskInfo customLabel = issue();
+        customLabel.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_TASK);
+        customLabel.setIssueLabels("task,custom");
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("member01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "member01")).thenReturn(false);
+
+            assertThrows(ObjectException.class, () -> controller.createIssue(customLabel, request));
+        }
+    }
+
+    @Test
     void listMineUsesCurrentUserAndAllDoesNotAddStateFilter() {
         ApplicationInfo application = application();
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
@@ -236,6 +284,7 @@ class DevelopTaskControllerTest {
             assertFalse(capabilities.getBooleanValue("canAssign"));
             assertFalse(capabilities.getBooleanValue("canManageLabels"));
             assertFalse(capabilities.getBooleanValue("canChangeState"));
+            assertFalse(capabilities.getBooleanValue("canCreateBlank"));
         }
     }
 
@@ -257,6 +306,7 @@ class DevelopTaskControllerTest {
             assertTrue(capabilities.getBooleanValue("canAssign"));
             assertTrue(capabilities.getBooleanValue("canManageLabels"));
             assertTrue(capabilities.getBooleanValue("canChangeState"));
+            assertTrue(capabilities.getBooleanValue("canCreateBlank"));
         }
     }
 
@@ -277,6 +327,7 @@ class DevelopTaskControllerTest {
             assertTrue(capabilities.getBooleanValue("canAssign"));
             assertTrue(capabilities.getBooleanValue("canManageLabels"));
             assertTrue(capabilities.getBooleanValue("canChangeState"));
+            assertTrue(capabilities.getBooleanValue("canCreateBlank"));
         }
     }
 
@@ -343,6 +394,7 @@ class DevelopTaskControllerTest {
         issue.setTopUnit("tenant-a");
         issue.setTaskTitle("Issue 标题");
         issue.setTaskState(DevelopTaskInfo.ISSUE_STATE_OPEN);
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BLANK);
         return issue;
     }
 

@@ -18,6 +18,10 @@ public class DevelopTaskInfo {
     public static final String ISSUE_CLASS_BUG = "B";
     public static final String ISSUE_CLASS_FEATURE = "F";
     public static final String ISSUE_CLASS_TASK = "T";
+    public static final String ISSUE_TEMPLATE_BUG = "bug";
+    public static final String ISSUE_TEMPLATE_FEATURE = "feature";
+    public static final String ISSUE_TEMPLATE_TASK = "task";
+    public static final String ISSUE_TEMPLATE_BLANK = "blank";
 
     @Id
     @Column(name = "TASK_ID")
@@ -123,4 +127,8 @@ public class DevelopTaskInfo {
     @Transient
     @Schema(title = "评论数", description = "M 类型任务日志的数量")
     private Integer commentCount;
+
+    @Transient
+    @Schema(title = "Issue 模板", description = "创建时使用：bug、feature、task 或 blank，不落库")
+    private String issueTemplateId;
 }

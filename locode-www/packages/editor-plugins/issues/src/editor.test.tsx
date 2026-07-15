@@ -1,14 +1,47 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
 import { IssueSaveRegistry } from './save-registry';
 import { IssueStore } from './store';
+import { serializeIssueTemplate } from './templates';
 import type { IssueDraft, IssueRecord } from './types';
 import { IssueComposeView, IssueDetailView } from './views';
 
+Object.defineProperty(globalThis, 'ResizeObserver', {
+  configurable: true,
+  value: class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+});
+
+Object.defineProperty(window, 'matchMedia', {
+  configurable: true,
+  value: vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })),
+});
+
+afterEach(() => {
+  cleanup();
+  vditorCapture.value = '';
+  vditorCapture.onChange = undefined;
+  vditorCapture.upload = undefined;
+});
+
 const vditorCapture = vi.hoisted(() => ({
+  value: '',
+  onChange: undefined as ((value: string) => void) | undefined,
   upload: undefined as
     | {
         folderPath?: string;
@@ -20,7 +53,13 @@ const vditorCapture = vi.hoisted(() => ({
 }));
 
 vi.mock('@shenbi/vditor-tools', () => ({
-  VditorContent: (props: typeof vditorCapture & { upload?: typeof vditorCapture.upload }) => {
+  VditorContent: (props: {
+    value?: string;
+    onChange?: (value: string) => void;
+    upload?: typeof vditorCapture.upload;
+  }) => {
+    vditorCapture.value = props.value ?? '';
+    vditorCapture.onChange = props.onChange;
     vditorCapture.upload = props.upload;
     return null;
   },
@@ -48,6 +87,167 @@ function bootstrapResponse(path: string) {
 }
 
 describe('Issue editor integration', () => {
+  it('hides the blank template from ordinary members', async () => {
+    const context: PluginContext = {
+      commands: { execute: vi.fn(async () => undefined) },
+      backend: {
+        applicationId: 'app-a',
+        userCode: 'member01',
+        request: async (path) => bootstrapResponse(path) as never,
+      },
+    };
+
+    render(
+      <IssueComposeView
+        context={context}
+        tab={{
+          fileId: 'workbench:issues.compose:ordinary',
+          fileName: '新建 Issue',
+          viewId: 'issues.compose',
+          instanceId: 'ordinary',
+        }}
+        store={new IssueStore()}
+        saveRegistry={new IssueSaveRegistry()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: /Bug 报告/ })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /空白 Issue/ })).toBeNull());
+  });
+
+  it('uses a structured Bug template and submits normalized Markdown', async () => {
+    const requests: Array<{ path: string; options?: Record<string, unknown> }> = [];
+    const execute = vi.fn(async () => undefined);
+    const context: PluginContext = {
+      commands: { execute },
+      backend: {
+        applicationId: 'app-a',
+        userCode: 'manager01',
+        request: async (path, options) => {
+          requests.push({ path, options: options as Record<string, unknown> });
+          const bootstrap = bootstrapResponse(path);
+          if (path.endsWith('/capabilities')) {
+            return {
+              ...(bootstrap as object),
+              canCreateBlank: true,
+            } as never;
+          }
+          if (bootstrap !== undefined) return bootstrap as never;
+          if (path === '/pm/issues' && options?.method === 'POST') {
+            return {
+              taskId: 'task-created',
+              issueNo: 18,
+              taskTitle: '保存后列表为空',
+              taskState: 'O',
+              taskClass: 'B',
+              taskPriority: 'C',
+              taskReporter: 'manager01',
+            } as never;
+          }
+          if (path === '/pm/issues') return { objList: [], pageDesc: { totalRows: 0 } } as never;
+          return [] as never;
+        },
+      },
+    };
+
+    render(
+      <IssueComposeView
+        context={context}
+        tab={{
+          fileId: 'workbench:issues.compose:new',
+          fileName: '新建 Issue',
+          viewId: 'issues.compose',
+          instanceId: 'new',
+        }}
+        store={new IssueStore()}
+        saveRegistry={new IssueSaveRegistry()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: /空白 Issue/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Bug 报告/ }));
+    fireEvent.change(screen.getByPlaceholderText('Issue 标题'), {
+      target: { value: '保存后列表为空' },
+    });
+    act(() => {
+      vditorCapture.onChange?.(
+        serializeIssueTemplate('bug', {
+          problem: '保存后没有数据',
+          steps: '1. 点击保存',
+          expected: '显示数据',
+          actual: '列表为空',
+        }),
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: /保存/ }));
+
+    await waitFor(() =>
+      expect(requests).toContainEqual(
+        expect.objectContaining({
+          path: '/pm/issues',
+          options: expect.objectContaining({
+            method: 'POST',
+            body: expect.objectContaining({
+              issueTemplateId: 'bug',
+              taskClass: 'B',
+              issueLabels: 'bug',
+              taskContent: expect.stringContaining('<!-- locode-issue-template:bug@2 -->'),
+            }),
+          }),
+        }),
+      ),
+    );
+  });
+
+  it('opens application feedback as a Bug and rejects the untouched Markdown scaffold', async () => {
+    const requests: Array<{ path: string; options?: Record<string, unknown> }> = [];
+    const context: PluginContext = {
+      commands: { execute: vi.fn(async () => undefined) },
+      backend: {
+        applicationId: 'app-a',
+        userCode: 'member01',
+        request: async (path, options) => {
+          requests.push({ path, options: options as Record<string, unknown> });
+          return bootstrapResponse(path) as never;
+        },
+      },
+    };
+
+    render(
+      <IssueComposeView
+        context={context}
+        tab={{
+          fileId: 'workbench:issues.compose:feedback',
+          fileName: '新建 Issue',
+          viewId: 'issues.compose',
+          instanceId: 'feedback',
+          params: {
+            issueTemplateId: 'bug',
+            issueResourceType: 'page',
+            issueResourceId: 'page-1',
+            issueResourceName: '订单列表',
+          },
+        }}
+        store={new IssueStore()}
+        saveRegistry={new IssueSaveRegistry()}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: '新建 Bug' })).toBeTruthy();
+    expect(vditorCapture.value).toContain('<!-- locode-issue-template:bug@2 -->');
+    expect(vditorCapture.value).toContain('## 复现步骤');
+    expect(vditorCapture.value).toContain('#locode-resource/page/page-1');
+    fireEvent.change(screen.getByPlaceholderText('Issue 标题'), {
+      target: { value: '列表展示异常' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /保存/ }));
+
+    expect(await screen.findByText(/请完善必填章节/)).toBeTruthy();
+    expect(
+      requests.some(({ path, options }) => path === '/pm/issues' && options?.method === 'POST'),
+    ).toBe(false);
+  });
+
   it('restores a draft, marks the workbench tab dirty and explicitly discards it', async () => {
     const savedDraft: IssueDraft = {
       taskTitle: '恢复的草稿',

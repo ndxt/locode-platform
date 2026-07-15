@@ -21,6 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -30,6 +33,14 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
     private static final int MAX_LABEL_COUNT = 20;
     private static final int MAX_LABEL_LENGTH = 64;
     private static final int MAX_LABELS_LENGTH = 500;
+    private static final int ISSUE_TEMPLATE_VERSION = 1;
+    private static final int BUG_TEMPLATE_VERSION = 2;
+    private static final Pattern TEMPLATE_MARKER_PATTERN = Pattern.compile(
+        "(?m)^\\s*<!--\\s*locode-issue-template:[^>]+-->\\s*");
+    private static final Pattern TEMPLATE_COMMENT_PATTERN = Pattern.compile(
+        "<!--[\\s\\S]*?-->");
+    private static final Pattern EMPTY_TEMPLATE_LIST_ITEM_PATTERN = Pattern.compile(
+        "(?m)^\\s*(?:\\d+[.)、]|[-*+]\\s*(?:\\[[ xX]?\\])?)\\s*(?:\\.{3}|…)?\\s*$");
 
     @Autowired
     private DevelopTaskInfoDao developTaskInfoDao;
@@ -46,6 +57,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用编号不能为空");
         }
         validateTitle(issue.getTaskTitle());
+        normalizeIssueTemplate(issue);
 
         Date now = DatetimeOpt.currentUtilDate();
         issue.setTaskId(UuidOpt.getUuidAsString22());
@@ -358,6 +370,91 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 类型只能为 B、F 或 T");
         }
         return taskClass;
+    }
+
+    private void normalizeIssueTemplate(DevelopTaskInfo issue) {
+        String templateId = StringUtils.lowerCase(StringUtils.trim(issue.getIssueTemplateId()));
+        if (!StringUtils.equalsAny(templateId,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BUG,
+                DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE,
+                DevelopTaskInfo.ISSUE_TEMPLATE_TASK,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BLANK)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "Issue 模板只能为 bug、feature、task 或 blank");
+        }
+        issue.setIssueTemplateId(templateId);
+        if (DevelopTaskInfo.ISSUE_TEMPLATE_BLANK.equals(templateId)) {
+            return;
+        }
+
+        String taskClass;
+        String systemLabel;
+        int templateVersion = ISSUE_TEMPLATE_VERSION;
+        String[][] requiredSections;
+        switch (templateId) {
+            case DevelopTaskInfo.ISSUE_TEMPLATE_BUG -> {
+                taskClass = DevelopTaskInfo.ISSUE_CLASS_BUG;
+                systemLabel = "bug";
+                templateVersion = BUG_TEMPLATE_VERSION;
+                requiredSections = new String[][]{
+                    {"问题描述"}, {"复现步骤"}, {"预期结果", "期望结果"}, {"实际结果"}
+                };
+            }
+            case DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE -> {
+                taskClass = DevelopTaskInfo.ISSUE_CLASS_FEATURE;
+                systemLabel = "feature";
+                requiredSections = new String[][]{
+                    {"背景与问题"}, {"目标与价值"}, {"需求说明"}, {"验收标准"}
+                };
+            }
+            case DevelopTaskInfo.ISSUE_TEMPLATE_TASK -> {
+                taskClass = DevelopTaskInfo.ISSUE_CLASS_TASK;
+                systemLabel = "task";
+                requiredSections = new String[][]{
+                    {"任务目标"}, {"工作内容"}, {"交付物"}, {"验收标准"}
+                };
+            }
+            default -> throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未知 Issue 模板");
+        }
+
+        String content = StringUtils.defaultString(issue.getTaskContent());
+        for (String[] sectionNames : requiredSections) {
+            String sectionContent = findTemplateSection(content, sectionNames);
+            if (!hasMeaningfulTemplateContent(sectionContent)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "Issue 模板必填项不能为空：" + sectionNames[0]);
+            }
+        }
+
+        String contentWithoutMarker = TEMPLATE_MARKER_PATTERN.matcher(content).replaceAll("").trim();
+        issue.setTaskContent("<!-- locode-issue-template:" + templateId + "@" + templateVersion
+            + " -->\n\n" + contentWithoutMarker);
+        issue.setTaskClass(taskClass);
+        List<String> labels = new ArrayList<>();
+        labels.add(systemLabel);
+        if (StringUtils.isNotBlank(issue.getIssueLabels())) {
+            labels.addAll(Arrays.asList(issue.getIssueLabels().split(",")));
+        }
+        issue.setIssueLabels(normalizeLabels(labels));
+    }
+
+    private String findTemplateSection(String content, String[] sectionNames) {
+        String sectionPattern = Arrays.stream(sectionNames)
+            .map(Pattern::quote)
+            .collect(Collectors.joining("|"));
+        Matcher matcher = Pattern.compile(
+            "(?ms)^##\\s*(?:" + sectionPattern + ")\\s*\\R(.*?)(?=^##\\s+|\\z)")
+            .matcher(content);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    private boolean hasMeaningfulTemplateContent(String content) {
+        if (StringUtils.isBlank(content)) {
+            return false;
+        }
+        String normalized = TEMPLATE_COMMENT_PATTERN.matcher(content).replaceAll("");
+        normalized = EMPTY_TEMPLATE_LIST_ITEM_PATTERN.matcher(normalized).replaceAll("");
+        return StringUtils.isNotBlank(normalized);
     }
 
     private String normalizePriority(String priority) {

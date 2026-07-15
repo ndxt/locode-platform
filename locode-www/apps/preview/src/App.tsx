@@ -588,12 +588,20 @@ function PreviewShellAppContent({
     const issueResourceType = params.get('issueResourceType');
     const issueResourceId = params.get('issueResourceId');
     const issueResourceName = params.get('issueResourceName');
+    const issueTemplateId = params.get('issueTemplateId');
     return {
       viewId: 'issues.compose',
       instanceId: 'new',
       label: '新建 Issue',
       preview: false,
       params: {
+        issueTemplateId:
+          issueTemplateId === 'bug' ||
+          issueTemplateId === 'feature' ||
+          issueTemplateId === 'task' ||
+          issueTemplateId === 'blank'
+            ? issueTemplateId
+            : 'bug',
         ...(issueResourceType === 'page' || issueResourceType === 'api'
           ? { issueResourceType }
           : {}),
@@ -1836,6 +1844,7 @@ function PreviewShellAppContent({
     for (const key of [
       'issueAction',
       'issueTaskId',
+      'issueTemplateId',
       'issueResourceType',
       'issueResourceId',
       'issueResourceName',
@@ -1868,6 +1877,7 @@ function PreviewShellAppContent({
           label: '新建 Issue',
           preview: false,
           params: {
+            issueTemplateId: 'bug',
             issueResourceType: 'page',
             issueResourceId: event.data.pageId,
             ...(typeof event.data.pageName === 'string'
