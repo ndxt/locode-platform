@@ -155,25 +155,25 @@
         <dependency>
             <groupId>com.aliyun</groupId>
             <artifactId>alibabacloud-dysmsapi20170525</artifactId>
-            <version>4.0.8</version>
+            <version>${alibabacloud-dysmsapi.version}</version>
         </dependency>
         <!-- 移动推送 -->
         <dependency>
             <groupId>com.aliyun</groupId>
             <artifactId>alibabacloud-push20160801</artifactId>
-            <version>2.0.4</version>
+            <version>${alibabacloud-push.version}</version>
         </dependency>
         <!-- 机器翻译 -->
         <dependency>
             <groupId>com.aliyun</groupId>
             <artifactId>alibabacloud-alimt20190107</artifactId>
-            <version>1.0.0</version>
+            <version>${alibabacloud-alimt.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.python</groupId>
             <artifactId>jython-standalone</artifactId>
-            <version>2.7.3</version>
+            <version>${jython.version}</version>
         </dependency>
 
         <dependency>
@@ -222,14 +222,14 @@
         <dependency>
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>
-            <version>7.4.0.202509020913-r</version>
+            <version>${jgit.version}</version>
         </dependency>
 
         <!-- HTML 解析：jsoup(CSS选择器)，用于 htmlParse 组件 -->
         <dependency>
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>
-            <version>1.22.2</version>
+            <version>${jsoup.version}</version>
         </dependency>
 
         <!-- Caffeine：框架缓存（CodeRepositoryCache / SecurityMetadata / MetaDataCache / RouteMetadata 等），版本由 Spring Boot BOM 管理 -->

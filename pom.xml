@@ -36,10 +36,17 @@
         <elasticsearch.version>7.17.29</elasticsearch.version>
         <aspectjweaver.version>1.9.24</aspectjweaver.version>
         <graaljs.version>25.0.1</graaljs.version>
+        <jython.version>2.7.3</jython.version>
+        <jgit.version>7.4.0.202509020913-r</jgit.version>
+        <jsoup.version>1.22.2</jsoup.version>
         <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
         <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
         <nimbus-jose-jwt.version>10.5</nimbus-jose-jwt.version>
+
+        <alibabacloud-dysmsapi.version>4.0.8</alibabacloud-dysmsapi.version>
+        <alibabacloud-push.version>2.0.4</alibabacloud-push.version>
+        <alibabacloud-alimt.version>1.0.0</alibabacloud-alimt.version>
 
         <ucanaccess.version>5.0.1</ucanaccess.version>
         <ojdbc6.version>11.2.0.4</ojdbc6.version>
