@@ -60,10 +60,8 @@ public class DevelopTaskController extends BaseController {
     @WrapUpResponseBody
     public DevelopTaskInfo createIssue(@RequestBody DevelopTaskInfo issue, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo application = resolveApplication(issue == null ? null : issue.getApplicationId(),
-            issue == null ? null : issue.getTopUnit());
+        ApplicationInfo application = resolveApplication(issue.getApplicationId(), issue.getTopUnit());
         assertProjectMember(application, currentUser);
-
         issue.setApplicationId(application.getApplicationId());
         issue.setTopUnit(application.getTopUnit());
         if (!canManageIssues(application, currentUser)) {
