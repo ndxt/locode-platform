@@ -113,7 +113,7 @@ public interface AuthenticationMethod<C> {
 - `infoType = "UK"`：`bindId` 存 UKey 的设备/证书序列号（给人看的标识）；
 - `infoType = "BM"`：`bindId` 存生物识别服务商返回的模板 ID（**绝不在本地存原始生物特征数据**，这是强制要求——生物特征属于敏感个人信息，本地只存第三方核验服务返回的不可逆模板引用）。
 
-由于 UKey 验签需要实际的公钥材料（超出 `bindId` 单字段的承载），给 `F_USER_BIND_INFO` **新增一个可空列 `PUBLIC_KEY`**（`VARCHAR(1024)`，仅 `infoType=UK` 的行使用，其它类型该列为 NULL）。签名算法不放表里、走配置 `auth.usbkey.default-algorithm`（一个部署内 UKey 通常统一算法）。这是"复用既有绑定表 + 一个可空列"的取舍，而非新建独立表——理由是：`UserBindInfo` 已是平台唯一的绑定登记表，统一在此能保持"列出用户所有绑定""绑定/解绑"等能力的一致性，避免两套并行的绑定管理；可空列对该多用途绑定表是可接受的多态形态。若将来 UKey 需要证书有效期、吊销状态、一人多把等元数据，再拆独立表也为时不晚（从 `UserBindInfo` 拆出比反向合并容易）。
+由于 UKey 验签需要实际的公钥材料（超出 `bindId` 单字段的承载），给 `F_USER_BIND_INFO` **新增一个可空列 `PUBLIC_KEY`**（`VARCHAR(1024)`，仅 `infoType=UK` 的行使用，其它类型该列为 NULL）。签名算法不放表里、走配置 `auth.usb-key.default-algorithm`（一个部署内 UKey 通常统一算法）。这是"复用既有绑定表 + 一个可空列"的取舍，而非新建独立表——理由是：`UserBindInfo` 已是平台唯一的绑定登记表，统一在此能保持"列出用户所有绑定""绑定/解绑"等能力的一致性，避免两套并行的绑定管理；可空列对该多用途绑定表是可接受的多态形态。若将来 UKey 需要证书有效期、吊销状态、一人多把等元数据，再拆独立表也为时不晚（从 `UserBindInfo` 拆出比反向合并容易）。
 
 > 公钥尺寸参考（Base64 编码的 X.509 SubjectPublicKeyInfo）：RSA 2048 ≈ 392 字符、RSA 4096 ≈ 736 字符、EC P-256 ≈ 124 字符、SM2 ≈ 120–160 字符，`VARCHAR(1024)` 覆盖到 RSA 4096 且预留余量。用 `VARCHAR(1024)` 而非 `TEXT`，是为了在 MySQL/PostgreSQL/Oracle/达梦/人大金仓等多种数据库上类型语义一致（多数据库部署考量）。
 
@@ -141,7 +141,7 @@ public interface BiometricVerifyProvider {
 }
 ```
 
-启用开关：USBKey 通过配置 `auth.usbkey.enabled`（默认 `false`）控制，未开启时不注册任何相关 Bean（`UsbKeyManager`/`UsbKeyAuthenticationMethod`/`UsbKeyController`），零运行时影响。由于 `locode-platform-core` 不依赖 `spring-boot-autoconfigure`，无法用 `@ConditionalOnProperty`，改用 spring-context 的自定义 `Condition` 等价实现。
+启用开关：USBKey 通过配置 `auth.usb-key.enabled`（默认 `false`）控制，未开启时不注册任何相关 Bean（`UsbKeyManager`/`UsbKeyAuthenticationMethod`/`UsbKeyController`），零运行时影响。由于 `locode-platform-core` 不依赖 `spring-boot-autoconfigure`，无法用 `@ConditionalOnProperty`，改用 spring-context 的自定义 `Condition` 等价实现。
 
 ## 四、需求二：第三方单点登录（SSO）接入框架
 
@@ -321,7 +321,7 @@ CREATE TABLE F_API_CLIENT (
 );
 ```
 
-关键设计决策：**`ApiClient` 不是数据库用户，而是绑定到一个 DDE 角色代码（`BOUND_ROLE_CODE`）的机器身份**。不能让 `SecurityMetadata.getUserRolesByTopUnit()` 用 `apiclient:*` 去查用户角色表，否则既查不到真实角色，也会模糊机器身份与用户身份的边界。P7 在 `DoApiController.judgePower` 开头增加独立分支，直接比较签名声明中的 `topUnit`、`aud/applicationId`、`roleCode` 与当前 `OptApiInfo` 的租户、应用和所需角色；普通 Session 用户仍走原有逻辑。
+关键设计决策：**`ApiClient` 不是数据库用户，而是绑定到一个 DDE 角色代码（`BOUND_ROLE_CODE`）的机器身份**。不能让 `SecurityMetadata.getUserRolesByTopUnit()` 用 `m2mApi:*` 去查用户角色表，否则既查不到真实角色，也会模糊机器身份与用户身份的边界。P7 在 `DoApiController.judgePower` 开头增加独立分支，直接比较签名声明中的 `topUnit`、`aud/applicationId`、`roleCode` 与当前 `OptApiInfo` 的租户、应用和所需角色；普通 Session 用户仍走原有逻辑。
 
 ```
 1. POST /sys/auth/oauth/token
@@ -329,7 +329,7 @@ CREATE TABLE F_API_CLIENT (
    Body: grant_type=client_credentials&client_id=xxx&client_secret=xxx
    → 检查客户端状态，用当前 PasswordEncoder 校验 client_secret
    → 用 nimbus-jose-jwt + HS256 生成 JWT：
-     { iss, sub: "apiclient:"+clientId, aud: applicationId, iat, exp, jti,
+     { iss, sub: "m2mApi:"+clientId, aud: applicationId, iat, exp, jti,
        clientId, clientName, topUnit, roleCode: BOUND_ROLE_CODE }
    → 成功/失败使用 OAuth2 标准字段，不经过平台通用响应包装，并返回 no-store/no-cache
 
@@ -338,9 +338,9 @@ CREATE TABLE F_API_CLIENT (
 
 3. JwtAuthenticationFilter（Servlet Filter，order=2，位于 SecurityHeadersFilter 之后）：
    - 只接受 `auth.m2m.resource-path-prefix`（默认 `/dde/gateway`）下的 Bearer 身份；Bearer 出现在其他路径时直接 403，不回落到浏览器 Session；
-   - 固定校验 HS256 签名、issuer、过期时间、签发时间、唯一 audience 和 `sub=apiclient:{clientId}`；
+   - 固定校验 HS256 签名、issuer、过期时间、签发时间、唯一 audience 和 `sub=m2mApi:{clientId}`；
    - 校验通过后把 `ApiClientPrincipal` 放入 request attribute，不写 `HttpSession`；
-   - `SessionDataUtils.getSessionUser()` 优先读取请求作用域，仅为需要身份数据的 DDE 执行上下文生成 `apiclient:*` 虚拟 `UserInfo`；
+   - `SessionDataUtils.getSessionUser()` 优先读取请求作用域，仅为需要身份数据的 DDE 执行上下文生成 `m2mApi:*` 虚拟 `UserInfo`；
    - `judgePower` 检测到 API Client 后直接做租户、应用和角色判定，不调用普通用户的 `SecurityMetadata.getUserRolesByTopUnit()`。
 ```
 
@@ -369,7 +369,7 @@ CREATE TABLE F_API_CLIENT (
    judgePower 按这个 userCode 在对应租户下的真实角色做鉴权（不是 5.2 节里映射到固定角色，而是这个用户本来就有的角色）
 ```
 
-这一部分协议复杂度和工作量明显高于 5.2 节的 client_credentials，**建议作为独立的、需求明确后再启动的阶段**（见路线图文档的 P8）。P8 可复用 Nimbus 依赖、签名密钥管理和 Bearer 解析框架，但不能直接把当前固定为 `apiclient:*` 的令牌模型当成用户令牌；届时还需要引入主体类型、scope、redirect URI 严格校验、授权码一次性消费、用户同意和 refresh token/吊销策略。
+这一部分协议复杂度明显高于 5.2 节的 client_credentials，**建议作为独立的、需求明确后再启动的阶段**（见路线图文档的 P8）。P8 可复用 Nimbus 依赖、签名密钥管理和 Bearer 解析框架，但不能直接把当前固定为 `m2mApi:*` 的令牌模型当成用户令牌；届时还需要引入主体类型、scope、redirect URI 严格校验、授权码一次性消费、用户同意和 refresh token/吊销策略。
 
 ### 5.4 与现有安全基线的衔接
 

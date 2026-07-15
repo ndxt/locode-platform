@@ -42,7 +42,7 @@ import java.util.Base64;
  * UKey 绑定信息复用 {@link UserBindInfo}（infoType=UK）：bindId 存 UKey 设备/证书序列号，
  * publicKey 存 Base64 公钥。签名算法走配置，不在每条绑定中存储。
  * <p>
- * 仅当 auth.usbkey.enabled=true 时注册。
+ * 仅当 auth.usb-key.enabled=true 时注册。
  */
 @Service("usbKeyManager")
 @Conditional(OnUsbKeyEnabledCondition.class)
@@ -93,7 +93,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
 
         cacheRedisTemplate.opsForValue().set(
                 CHALLENGE_KEY_PREFIX + userInfo.getUserCode(), nonce,
-                Duration.ofSeconds(Math.max(1, authProperties.getUsbkey().getChallengeExpireSeconds())));
+                Duration.ofSeconds(Math.max(1, authProperties.getUsbKey().getChallengeExpireSeconds())));
         return nonce;
     }
 
@@ -111,8 +111,9 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
         }
 
         String userCode = userInfo.getUserCode();
-        // 原子取出并删除挑战码，防止重放
-        String storedNonce = cacheRedisTemplate.opsForValue().getAndDelete(CHALLENGE_KEY_PREFIX + userCode);
+        // 先读取而不消费，避免错误签名或未绑定用户可以消耗合法挑战码。
+        String challengeKey = CHALLENGE_KEY_PREFIX + userCode;
+        String storedNonce = cacheRedisTemplate.opsForValue().get(challengeKey);
         if (StringUtils.isBlank(storedNonce)) {
             throw new ObjectException(I18nSupport.getMessage("error.611.usbkey_challenge_expired"));
         }
@@ -128,10 +129,15 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
         }
 
         boolean valid = UsbKeySignatureUtils.verify(
-                authProperties.getUsbkey().getDefaultAlgorithm(), bindInfo.getPublicKey(),
+                authProperties.getUsbKey().getDefaultAlgorithm(), bindInfo.getPublicKey(),
                 storedNonce.getBytes(StandardCharsets.UTF_8), credential.getSignature());
         if (!valid) {
             throw new ObjectException(I18nSupport.getMessage("error.611.usbkey_signature_invalid"));
+        }
+        // 验签成功后再原子消费；并发请求中只有一个请求能取到挑战码。
+        String consumedNonce = cacheRedisTemplate.opsForValue().getAndDelete(challengeKey);
+        if (!StringUtils.equals(storedNonce, consumedNonce)) {
+            throw new ObjectException(I18nSupport.getMessage("error.611.usbkey_challenge_expired"));
         }
         return userInfo;
     }
@@ -145,7 +151,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
                 .topUnit(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
                 .applicationId(null)
                 .methodCode(ConstValueRepo.USER_LOGIN_TYPE_USB_KEY)
-                .authLevel(authProperties.getUsbkey().getAuthLevel())
+                .authLevel(authProperties.getUsbKey().getAuthLevel())
                 .build();
         return LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
     }

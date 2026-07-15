@@ -9,12 +9,17 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.BeanUtils;
 import org.springframework.session.FindByIndexNameSessionRepository;
 
 public abstract class SessionDataUtils {
 
     public static void setSessionUser(HttpServletRequest request, UserInfo userInfo){
-        request.getSession().setAttribute("userInfo", userInfo);
+        UserInfo sessionUser = new UserInfo();
+        BeanUtils.copyProperties(userInfo, sessionUser);
+        sessionUser.setUserPin(null);
+        sessionUser.setIdCardNo(null);
+        request.getSession().setAttribute("userInfo", sessionUser);
         request.getSession().setAttribute(
                 FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, userInfo.getUserCode());
     }

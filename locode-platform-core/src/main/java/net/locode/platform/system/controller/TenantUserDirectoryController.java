@@ -1,6 +1,8 @@
 package net.locode.platform.system.controller;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 租户用户目录维护接口，与 LDAP、CAS、OIDC 等具体协议无关。
@@ -80,6 +83,11 @@ public class TenantUserDirectoryController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不允许修改用户目录所属租户");
         }
         directory.setTopUnit(persisted.getTopUnit());
+        // 密钥字段不通过查询接口回传；更新时未提交密钥表示保留原值，避免前端编辑普通字段时清空凭据。
+        if (StringUtils.isBlank(directory.getUserPwd())) {
+            directory.setUserPwd(persisted.getUserPwd());
+        }
+        directory.setExtProps(mergeSensitiveExtProps(persisted.getExtProps(), directory.getExtProps()));
         directory.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         directory.setLastUpdator(currentUser.getUserCode());
         tenantUserDirectoryManager.updateTenantUserDirectory(directory);
@@ -89,9 +97,11 @@ public class TenantUserDirectoryController extends BaseController {
     @GetMapping("/list/{topUnit}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
-    public List<TenantUserDirectory> listDirectory(
+    public List<JSONObject> listDirectory(
             @Parameter(description = "租户代码") @PathVariable String topUnit) {
-        return tenantUserDirectoryManager.listTenantUserDirectory(topUnit);
+        return tenantUserDirectoryManager.listTenantUserDirectory(topUnit).stream()
+                .map(this::toSafeDirectory)
+                .toList();
     }
 
     @Operation(summary = "查询系统中支持登录的用户目录")
@@ -108,4 +118,37 @@ public class TenantUserDirectoryController extends BaseController {
         }
         return directory;
     }
+
+    private JSONObject toSafeDirectory(TenantUserDirectory directory) {
+        JSONObject json = (JSONObject) JSON.toJSON(directory);
+        json.remove("userPwd");
+        JSONObject extProps = json.getJSONObject("extProps");
+        if (extProps != null) {
+            removeSensitiveExtProps(extProps);
+        }
+        return json;
+    }
+
+    private JSONObject mergeSensitiveExtProps(JSONObject persisted, JSONObject submitted) {
+        JSONObject result = submitted == null ? new JSONObject() : submitted;
+        if (persisted == null) {
+            return result;
+        }
+        for (String key : SENSITIVE_EXT_PROP_KEYS) {
+            if (persisted.containsKey(key)
+                    && (!result.containsKey(key) || StringUtils.isBlank(result.getString(key)))) {
+                result.put(key, persisted.get(key));
+            }
+        }
+        return result;
+    }
+
+    private void removeSensitiveExtProps(JSONObject extProps) {
+        for (String key : SENSITIVE_EXT_PROP_KEYS) {
+            extProps.remove(key);
+        }
+    }
+
+    private static final Set<String> SENSITIVE_EXT_PROP_KEYS = Set.of(
+            "clientSecret", "appSecret", "corpSecret", "client_secret", "app_secret", "secret");
 }

@@ -109,7 +109,8 @@ public class FilterConfig {
         ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
         FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>();
         bean.setFilter(new RateLimitFilter(rlConfig.getDefaultLimit(),
-                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), cacheRedisTemplate));
+                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), cacheRedisTemplate,
+                rlConfig.isTrustForwardedHeaders()));
         bean.addUrlPatterns("/*");
         bean.setOrder(4);
         bean.setAsyncSupported(true);

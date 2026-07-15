@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * 校验失败时抛出 {@code ObjectException}（挑战码过期、未绑定、签名错误等），
  * 与 USBKey 登录接口的既有异常约定一致。
  * <p>
- * 仅当 auth.usbkey.enabled=true 时注册。
+ * 仅当 auth.usb-key.enabled=true 时注册。
  */
 @Component
 @Conditional(OnUsbKeyEnabledCondition.class)
@@ -38,7 +38,7 @@ public class UsbKeyAuthenticationMethod implements AuthenticationMethod<UsbKeyLo
 
     @Override
     public int authLevel() {
-        return authProperties.getUsbkey().getAuthLevel();
+        return authProperties.getUsbKey().getAuthLevel();
     }
 
     @Override

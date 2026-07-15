@@ -54,7 +54,7 @@ public class ThirdPartAuthController extends BaseController {
             UserInfo userInfo = SessionDataUtils.assertGetSessionUser(httpRequest);
             userCode = userInfo.getUserCode();
         }
-        return thirdAuthManager.generateAuthUrl(request, userCode);
+        return thirdAuthManager.generateAuthUrl(request, userCode, httpRequest);
     }
 
     @Operation(summary = "第三方授权回调", description = "处理第三方平台的OAuth回调")
@@ -123,7 +123,7 @@ public class ThirdPartAuthController extends BaseController {
             @RequestBody BindThirdAccountDto bindDto,
             HttpServletRequest httpRequest) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(httpRequest);
-        thirdAuthManager.bindThirdAccount(userInfo.getUserCode(), bindDto);
+        thirdAuthManager.bindThirdAccount(userInfo.getUserCode(), bindDto, httpRequest);
         return ResponseData.makeSuccessResponse("绑定成功");
     }
 
@@ -151,16 +151,17 @@ public class ThirdPartAuthController extends BaseController {
     @Operation(summary = "生成扫码登录二维码", description = "生成用于扫码登录的二维码信息")
     @PostMapping("/qrcode/generate")
     @WrapUpResponseBody
-    public QrCodeLoginDto generateQrCode() {
-        return thirdAuthManager.generateQrCode();
+    public QrCodeLoginDto generateQrCode(HttpServletRequest httpRequest) {
+        return thirdAuthManager.generateQrCode(httpRequest);
     }
 
     @Operation(summary = "查询扫码状态", description = "轮询查询扫码登录的状态")
     @GetMapping("/qrcode/status")
     @WrapUpResponseBody
     public QrCodeLoginDto checkQrCodeStatus(
-            @Parameter(description = "二维码令牌") @RequestParam String qrToken) {
-        return thirdAuthManager.checkQrCodeStatus(qrToken);
+            @Parameter(description = "二维码令牌") @RequestParam String qrToken,
+            HttpServletRequest httpRequest) {
+        return thirdAuthManager.checkQrCodeStatus(qrToken, httpRequest);
     }
 
     @Operation(summary = "扫描二维码", description = "移动端扫描二维码，标记为已扫描状态")
@@ -197,8 +198,9 @@ public class ThirdPartAuthController extends BaseController {
     @PostMapping("/qrcode/cancel")
     @WrapUpResponseBody
     public ResponseData cancelQrCodeLogin(
-            @Parameter(description = "二维码令牌") @RequestParam String qrToken) {
-        boolean success = thirdAuthManager.cancelQrCodeLogin(qrToken);
+            @Parameter(description = "二维码令牌") @RequestParam String qrToken,
+            HttpServletRequest httpRequest) {
+        boolean success = thirdAuthManager.cancelQrCodeLogin(qrToken, httpRequest);
         if (success) {
             return ResponseData.makeSuccessResponse("已取消");
         } else {

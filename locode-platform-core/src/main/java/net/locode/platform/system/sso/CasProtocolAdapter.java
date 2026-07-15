@@ -85,8 +85,7 @@ public class CasProtocolAdapter implements SsoProtocolAdapter {
         if (StringUtils.isBlank(casServerUrl)) {
             throw new ObjectException(I18nSupport.getMessage("error.611.sso_cas_server_url_missing"));
         }
-        // 去掉末尾斜杠，保证拼路径一致
-        return StringUtils.removeEnd(casServerUrl, "/");
+        return SsoUrlValidator.requireEndpoint(protocolConfig, "casServerUrl");
     }
 
     /**

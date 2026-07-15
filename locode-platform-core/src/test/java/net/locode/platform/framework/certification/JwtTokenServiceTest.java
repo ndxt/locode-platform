@@ -57,7 +57,7 @@ public class JwtTokenServiceTest {
         Date now = new Date();
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer("locode-test")
-                .subject("apiclient:client-1")
+                .subject("m2mApi:client-1")
                 .audience("app-1")
                 .issueTime(new Date(now.getTime() - 120_000L))
                 .expirationTime(new Date(now.getTime() - 60_000L))

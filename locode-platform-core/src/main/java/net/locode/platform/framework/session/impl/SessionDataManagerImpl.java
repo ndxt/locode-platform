@@ -88,7 +88,7 @@ public class SessionDataManagerImpl implements SessionDataManager {
         checkConcurrentLogin(userCode, request.getSession().getId(), loginInfo.getLoginSource());
         // 2. 防止 session 固定攻击：登录成功后轮换 session ID
         request.changeSessionId();
-        // 3. 写入 userInfo 和 Redis 索引
+        // 3. SessionDataUtils 统一写入敏感字段已脱敏的 userInfo 副本。
         SessionDataUtils.setSessionUser(request, userInfo);
         // 4. 写入 loginInfo（使用轮换后的新 session ID）
         loginInfo.setAccessToken(request.getSession().getId());

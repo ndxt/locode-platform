@@ -608,8 +608,8 @@ fs:
 ### 10.2 安全配置示例
 
 ```yaml
-third:
-  auth:
+auth:
+  third-party:
     security:
       state-expire-minutes: 5              # State 过期时间（分钟）
       validate-redirect-uri: true          # 是否验证重定向 URI

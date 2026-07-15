@@ -24,10 +24,10 @@ class AuthPropertiesTest {
     @Test
     void bindAllAuthenticationSections() {
         Map<String, Object> values = new LinkedHashMap<>();
-        values.put("auth.usbkey.enabled", true);
-        values.put("auth.usbkey.challenge-expire-seconds", 90);
-        values.put("auth.usbkey.auth-level", 4);
-        values.put("auth.usbkey.default-algorithm", "SHA256withECDSA");
+        values.put("auth.usb-key.enabled", true);
+        values.put("auth.usb-key.challenge-expire-seconds", 90);
+        values.put("auth.usb-key.auth-level", 4);
+        values.put("auth.usb-key.default-algorithm", "SHA256withECDSA");
         values.put("auth.sso.callback-base-url", "https://platform.example.com/apis");
         values.put("auth.sso.state-expire-seconds", 600);
         values.put("auth.sso.default-redirect-uri", "/home");
@@ -46,10 +46,10 @@ class AuthPropertiesTest {
                 ConfigurationPropertySources.from(new MapPropertySource("auth-test", values)));
         AuthProperties properties = binder.bind(AuthProperties.PREFIX, Bindable.of(AuthProperties.class)).get();
 
-        Assertions.assertTrue(properties.getUsbkey().isEnabled());
-        Assertions.assertEquals(90, properties.getUsbkey().getChallengeExpireSeconds());
-        Assertions.assertEquals(4, properties.getUsbkey().getAuthLevel());
-        Assertions.assertEquals("SHA256withECDSA", properties.getUsbkey().getDefaultAlgorithm());
+        Assertions.assertTrue(properties.getUsbKey().isEnabled());
+        Assertions.assertEquals(90, properties.getUsbKey().getChallengeExpireSeconds());
+        Assertions.assertEquals(4, properties.getUsbKey().getAuthLevel());
+        Assertions.assertEquals("SHA256withECDSA", properties.getUsbKey().getDefaultAlgorithm());
         Assertions.assertEquals("https://platform.example.com/apis", properties.getSso().getCallbackBaseUrl());
         Assertions.assertEquals(600, properties.getSso().getStateExpireSeconds());
         Assertions.assertEquals("/home", properties.getSso().getDefaultRedirectUri());
@@ -69,7 +69,7 @@ class AuthPropertiesTest {
     @Test
     void usbKeyConditionUsesUnifiedPrefix() {
         MockEnvironment environment = new MockEnvironment()
-                .withProperty("auth.usbkey.enabled", "true");
+                .withProperty("auth.usb-key.enabled", "true");
         ConditionContext context = new TestConditionContext(environment);
 
         boolean matches = new OnUsbKeyEnabledCondition().matches(context, null);

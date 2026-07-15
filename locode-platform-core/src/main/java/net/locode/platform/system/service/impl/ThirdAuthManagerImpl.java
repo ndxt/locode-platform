@@ -100,7 +100,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     }
 
     @Override
-    public String generateAuthUrl(ThirdAuthRequestDto request, String userCode) {
+    public String generateAuthUrl(ThirdAuthRequestDto request, String userCode, HttpServletRequest httpRequest) {
         // 验证平台类型
         String platform = request.getPlatform();
         if (!SUPPORTED_PLATFORMS.contains(platform)) {
@@ -112,6 +112,11 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         if ("BIND".equals(request.getAction()) && StringUtils.isBlank(userCode)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.bind_requires_login"));
+        }
+        if (StringUtils.isNotBlank(request.getFrontRedirectUri())
+                && !thirdParty().isValidRedirectUri(request.getFrontRedirectUri())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "重定向地址不在允许范围内");
         }
 
         // 生成state参数并保存
@@ -125,6 +130,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         state.setRedirectUri(request.getFrontRedirectUri());
         state.setTopUnit(request.getTopUnit());
         state.setApplicationId(request.getApplicationId());
+        state.setSessionId(httpRequest.getSession(true).getId());
         state.setAuthStatus("P");
         state.setCreateTime(DatetimeOpt.currentUtilDate());
         // 使用配置的过期时间，如果未配置则使用默认值
@@ -206,6 +212,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 验证state
+        if (StringUtils.isBlank(callback.getState())) {
+            return ThirdAuthResultDto.error("UNKNOWN", "ERROR", "授权状态不能为空");
+        }
         ThirdAuthState state = thirdAuthStateDao.getValidState(callback.getState());
         if (state == null) {
             return ThirdAuthResultDto.error("UNKNOWN", "ERROR", "授权已过期或无效");
@@ -221,18 +230,26 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         if (!platform.equals(state.getAuthType())) {
             return ThirdAuthResultDto.error(state.getAuthAction(), "ERROR", "平台类型不匹配");
         }
+        if (StringUtils.isBlank(state.getSessionId())
+                || httpRequest == null
+                || httpRequest.getSession(false) == null
+                || !StringUtils.equals(state.getSessionId(), httpRequest.getSession(false).getId())) {
+            return ThirdAuthResultDto.error(state.getAuthAction(), "ERROR", "授权状态无效，请重新发起授权");
+        }
 
         try {
             // 获取第三方用户信息
             ThirdUserInfoDto thirdUser = fetchThirdUserInfo(platform, callback.getCode());
             if (thirdUser == null || StringUtils.isBlank(thirdUser.getOpenId())) {
-                thirdAuthStateDao.updateStatus(state.getStateId(), "F");
+                thirdAuthStateDao.updateStatusFrom(state.getStateId(), "P", "F");
                 return ThirdAuthResultDto.error(state.getAuthAction(), "ERROR", "获取第三方用户信息失败");
             }
 
             // 保存第三方用户信息到state，标记为已使用
-            thirdAuthStateDao.updateStateWithThirdUser(state.getStateId(), "C",
-                thirdUser.getOpenId(), JSON.toJSONString(thirdUser));
+            if (thirdAuthStateDao.updateStateWithThirdUser(state.getStateId(), "C",
+                    thirdUser.getOpenId(), JSON.toJSONString(thirdUser)) != 1) {
+                return ThirdAuthResultDto.error(state.getAuthAction(), "ERROR", "授权状态已被使用，请重新发起授权");
+            }
 
             // 根据操作类型处理
             if ("BIND".equals(state.getAuthAction())) {
@@ -242,7 +259,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
             }
         } catch (Exception e) {
             logger.error("处理OAuth回调失败", e);
-            thirdAuthStateDao.updateStatus(state.getStateId(), "F");
+            thirdAuthStateDao.updateStatusFrom(state.getStateId(), "P", "F");
             return ThirdAuthResultDto.error(state.getAuthAction(), "ERROR", "处理授权回调失败: " + e.getMessage());
         }
     }
@@ -311,7 +328,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
      * 根据不同平台调用对应的API获取用户信息
      */
     private ThirdUserInfoDto fetchThirdUserInfo(String platform, String code) {
-        logger.info("获取第三方用户信息, platform={}, code={}", platform, code);
+        // authorization code 属于一次性凭证，不写入日志。
+        logger.info("获取第三方用户信息, platform={}", platform);
         try {
             return switch (platform) {
                 case "WX" -> fetchWxUserInfo(code);
@@ -635,12 +653,18 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     }
 
     @Override
-    public boolean bindThirdAccount(String userCode, BindThirdAccountDto bindDto) {
+    public boolean bindThirdAccount(String userCode, BindThirdAccountDto bindDto, HttpServletRequest httpRequest) {
         // 验证临时令牌
         ThirdAuthState state = thirdAuthStateDao.getValidState(bindDto.getTempToken());
         if (state == null || !"C".equals(state.getAuthStatus())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.temp_token_invalid"));
+        }
+        if (httpRequest == null || httpRequest.getSession(false) == null
+                || StringUtils.isBlank(state.getSessionId())
+                || !StringUtils.equals(state.getSessionId(), httpRequest.getSession(false).getId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.temp_token_invalid"));
         }
 
         // 验证平台类型
@@ -665,7 +689,10 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         userBindInfoDao.mergeObject(bindInfo);
 
         // 标记state为已使用
-        thirdAuthStateDao.updateStatus(state.getStateId(), "U");
+        if (thirdAuthStateDao.updateStatusFrom(state.getStateId(), "C", "U") != 1) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.temp_token_invalid"));
+        }
 
         logger.info("用户通过临时令牌绑定第三方账号成功, userCode={}, platform={}, thirdUserId={}",
             userCode, state.getAuthType(), state.getThirdUserId());
@@ -740,7 +767,10 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     // ========== 扫码登录相关 ==========
 
     @Override
-    public QrCodeLoginDto generateQrCode() {
+    public QrCodeLoginDto generateQrCode(HttpServletRequest httpRequest) {
+        if (thirdParty().getQrcode() == null || !thirdParty().getQrcode().isEnabled()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "扫码登录未启用");
+        }
         String qrToken = UuidOpt.getUuidAsString22();
 
         // 获取二维码过期时间配置
@@ -756,6 +786,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         state.setAuthAction("LOGIN");
         state.setAuthStatus("P"); // 待扫描
         state.setClientType("WEB");
+        state.setSessionId(httpRequest.getSession(true).getId());
         state.setCreateTime(DatetimeOpt.currentUtilDate());
         state.setExpireTime(DatetimeOpt.addMinutes(DatetimeOpt.currentUtilDate(), expireMinutes));
         thirdAuthStateDao.saveNewObject(state);
@@ -775,7 +806,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     }
 
     @Override
-    public QrCodeLoginDto checkQrCodeStatus(String qrToken) {
+    public QrCodeLoginDto checkQrCodeStatus(String qrToken, HttpServletRequest httpRequest) {
         ThirdAuthState state = thirdAuthStateDao.getObjectById(qrToken);
         if (state == null) {
             QrCodeLoginDto dto = new QrCodeLoginDto();
@@ -786,6 +817,12 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
         // 检查是否过期
         if (state.getExpireTime().before(DatetimeOpt.currentUtilDate())) {
+            QrCodeLoginDto dto = new QrCodeLoginDto();
+            dto.setQrToken(qrToken);
+            dto.setStatus("EXPIRED");
+            return dto;
+        }
+        if (!isQrBrowserSession(state, httpRequest)) {
             QrCodeLoginDto dto = new QrCodeLoginDto();
             dto.setQrToken(qrToken);
             dto.setStatus("EXPIRED");
@@ -843,8 +880,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 更新为已扫描状态
-        thirdAuthStateDao.updateScanStatus(qrToken, "S", userCode);
-        return true;
+        return thirdAuthStateDao.updateScanStatus(qrToken, "S", userCode) == 1;
     }
 
     @Override
@@ -865,26 +901,36 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 更新为已确认状态
-        thirdAuthStateDao.updateStatus(qrToken, "C");
-        return true;
+        return thirdAuthStateDao.updateStatusFrom(qrToken, "S", "C") == 1;
     }
 
     @Override
-    public boolean cancelQrCodeLogin(String qrToken) {
+    public boolean cancelQrCodeLogin(String qrToken, HttpServletRequest httpRequest) {
         ThirdAuthState state = thirdAuthStateDao.getValidState(qrToken);
         if (state == null || !"SCAN".equals(state.getAuthType())) {
             return false;
         }
+        if (!isQrBrowserSession(state, httpRequest)) {
+            return false;
+        }
 
         // 更新为已取消状态
-        thirdAuthStateDao.updateStatus(qrToken, "F");
-        return true;
+        return thirdAuthStateDao.updateStatusFrom(qrToken, "P", "F") == 1
+                || thirdAuthStateDao.updateStatusFrom(qrToken, "S", "F") == 1;
     }
 
     @Override
     public UserInfo completeQrCodeLogin(String qrToken, HttpServletRequest httpRequest) {
         ThirdAuthState state = thirdAuthStateDao.getObjectById(qrToken);
         if (state == null || !"SCAN".equals(state.getAuthType()) || !"C".equals(state.getAuthStatus())) {
+            return null;
+        }
+        if (!isQrBrowserSession(state, httpRequest)) {
+            return null;
+        }
+
+        // 先原子消费已确认状态，避免并发 complete 创建多个 Session。
+        if (thirdAuthStateDao.updateStatusFrom(qrToken, "C", "U") != 1) {
             return null;
         }
 
@@ -904,8 +950,13 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                 .authLevel(2) // 设备认证级别
                 .build();
         UserInfo loggedInUser = LoginSessionHelper.completeLogin(httpRequest, userInfo, ctx, sessionDataManager, loginInfoDao);
-        // 删除已使用的state
-        thirdAuthStateDao.deleteObjectById(qrToken);
         return loggedInUser;
+    }
+
+    private boolean isQrBrowserSession(ThirdAuthState state, HttpServletRequest request) {
+        return request != null
+                && request.getSession(false) != null
+                && StringUtils.isNotBlank(state.getSessionId())
+                && StringUtils.equals(state.getSessionId(), request.getSession(false).getId());
     }
 }

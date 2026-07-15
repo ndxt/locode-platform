@@ -42,6 +42,9 @@ import java.util.*;
 @Transactional
 public class LdapUserManagerImpl implements LdapUserManager {
     private static final Logger logger = LoggerFactory.getLogger(LdapUserManagerImpl.class);
+    private static final String LDAP_CONNECT_TIMEOUT = "com.sun.jndi.ldap.connect.timeout";
+    private static final String LDAP_READ_TIMEOUT = "com.sun.jndi.ldap.read.timeout";
+    private static final String LDAP_TIMEOUT_MILLIS = "5000";
     @Autowired
     private TenantUserDirectoryDao tenantUserDirectoryDao;
 
@@ -125,7 +128,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
 
     private Map<String, UnitInfo> synchroniseUnits(LdapContext ctx, TenantUserDirectory directory,
                                                    String topUnit, Date now) throws NamingException {
-        JSONObject searchParams = directory.getExtProps();
+        JSONObject searchParams = directory.getExtProps() == null ? new JSONObject() : directory.getExtProps();
         String unitSearchBase = StringBaseOpt.castObjectToString(searchParams.getString("unitSearchBase"),
                 "CN=Users,DC=com");
         String unitSearchFilter = StringBaseOpt.castObjectToString(searchParams.getString("unitSearchFilter"),
@@ -155,7 +158,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
 
     private void synchroniseUsers(LdapContext ctx, TenantUserDirectory directory, String topUnit,
                                   Date now, Map<String, UnitInfo> allUnits) throws NamingException {
-        JSONObject searchParams = directory.getExtProps();
+        JSONObject searchParams = directory.getExtProps() == null ? new JSONObject() : directory.getExtProps();
         String userSearchBase = StringBaseOpt.castObjectToString(searchParams.getString("userSearchBase"),
                 "CN=Users,DC=com");
         String userSearchFilter = StringBaseOpt.castObjectToString(searchParams.getString("userSearchFilter"),
@@ -309,6 +312,8 @@ public class LdapUserManagerImpl implements LdapUserManager {
         env.put(Context.SECURITY_PRINCIPAL, userURI);
         env.put(Context.SECURITY_CREDENTIALS, password);
         env.put(Context.PROVIDER_URL, directory.getDirectoryUrl());
+        env.put(LDAP_CONNECT_TIMEOUT, LDAP_TIMEOUT_MILLIS);
+        env.put(LDAP_READ_TIMEOUT, LDAP_TIMEOUT_MILLIS);
         return env;
     }
 
@@ -406,7 +411,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
         try {
             Properties env = createUserEnv(directory, directory.getUserName(), directory.fetchUserPassword());
             ctx = new InitialLdapContext(env, null);
-            JSONObject searchParams = directory.getExtProps();
+            JSONObject searchParams = directory.getExtProps() == null ? new JSONObject() : directory.getExtProps();
             String userSearchBase = StringBaseOpt.castObjectToString(searchParams.getString("userSearchBase"),
                     "CN=Users,DC=com");
             String userSearchFilter = StringBaseOpt.castObjectToString(searchParams.getString("userSearchFilter"),
@@ -422,7 +427,8 @@ public class LdapUserManagerImpl implements LdapUserManager {
             SearchControls searchCtls = new SearchControls();
             searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
             searchCtls.setReturningAttributes(allFieldNames);
-            String searchFilterWithLogin = "(&" + userSearchFilter + "(sAMAccountName={0}))";
+            String loginAttribute = resolveLoginAttribute(userFields);
+            String searchFilterWithLogin = "(&" + userSearchFilter + "(" + loginAttribute + "={0}))";
             NamingEnumeration<SearchResult> answer = ctx.search(userSearchBase, searchFilterWithLogin,
                     new Object[]{loginName}, searchCtls);
             if (answer.hasMoreElements()) {
@@ -456,6 +462,17 @@ public class LdapUserManagerImpl implements LdapUserManager {
         return directory != null
                 && (StringUtils.isBlank(directory.getDirectoryType())
                 || StringUtils.equalsIgnoreCase("LDAP", directory.getDirectoryType()));
+    }
+
+    private String resolveLoginAttribute(Map<String, Object> userFields) {
+        Object configured = userFields == null ? null : userFields.get("loginName");
+        String attribute = StringBaseOpt.castObjectToString(configured, "sAMAccountName");
+        // LDAP 属性名来自租户管理员配置，限制为普通属性标识符，避免把配置拼入过滤器语法。
+        if (!attribute.matches("[A-Za-z][A-Za-z0-9-]*")) {
+            throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND,
+                    I18nSupport.getMessage("error.604.ldap_config_invalid"));
+        }
+        return attribute;
     }
 
     private UserInfo createUserFromLdap(TenantUserDirectory directory, Map<String, String> ldapUserInfo,

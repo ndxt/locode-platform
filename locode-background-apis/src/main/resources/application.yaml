@@ -78,7 +78,7 @@ framework:
     cookie-fist: false
     cookie-path: /
     cookie-http-only: true
-    cookie-secure: false        # 生产环境建议设为 true（需要 HTTPS）
+    cookie-secure: ${LOCODE_COOKIE_SECURE:true} # HTTP 本地开发可显式设为 false
     cookie-same-site: Lax       # Strict / Lax / None
     web-max-concurrent-login: -1        # -1=不限制，N=最多N个并发session
     mobile-max-concurrent-login: 1     # -1=不限制，N=最多N个并发session
@@ -124,15 +124,14 @@ framework:
   # CSRF 防护（来源校验，作为 SameSite=Lax 的第二道防线）
   # 合法来源白名单复用 cors.allowed-origins，此处仅配置豁免来源校验的写操作接口
   csrf:
-    enabled: false           # 默认关闭，用于等保测试时打开
+    enabled: ${LOCODE_CSRF_ENABLED:true}
     exclude-paths:           # 豁免的公开写接口（无有效 session，CSRF 攻击无意义）
       - /sys/auth/login
-      - /sys/auth/autoLogin
-      - /sys/auth/logout
       - /sys/auth/checkCaptcha
       - /sys/auth/sendVerifyCode
       - /sys/auth/beginSlide
-      - /sys/third/
+      - /sys/auth/usbkey/challenge
+      - /sys/auth/usbkey/login
   # 安全响应头
   security-headers:
     enabled: true
@@ -152,7 +151,7 @@ framework:
       - /apis/pm/help
   # 请求速率限制
   rate-limit:
-    enabled: false
+    enabled: ${LOCODE_RATE_LIMIT_ENABLED:true}
     default-limit: 100      # 每分钟默认请求限制
     login-limit: 10         # 登录接口每分钟限制
     sms-limit: 1            # 短信接口每分钟限制
@@ -249,10 +248,14 @@ auth:
       scope:
     # 扫码登录配置
     qrcode:
+      enabled: false
       base-url: https://your-domain.com/apis/sys/third/qrcode/scan
       expire-minutes: 3
     # 第三方授权回调安全配置
     security:
       state-expire-minutes: 5
-      validate-redirect-uri: false
-      redirect-uri-whitelist: []
+      validate-redirect-uri: true
+      # 生产环境请替换为实际前端 origin；仅允许同源/白名单地址回跳
+      redirect-uri-whitelist:
+        - https://your-domain.com/
+        - https://cloud.centit.com/

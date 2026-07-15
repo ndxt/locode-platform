@@ -19,7 +19,7 @@ class SessionDataUtilsM2mTest {
 
         UserInfo current = SessionDataUtils.getSessionUser(request);
 
-        Assertions.assertEquals("apiclient:client-1", current.getUserCode());
+        Assertions.assertEquals("m2mApi:client-1", current.getUserCode());
         Assertions.assertEquals("user-1",
                 ((UserInfo) request.getSession().getAttribute("userInfo")).getUserCode());
     }
@@ -39,7 +39,7 @@ class SessionDataUtilsM2mTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         ApiClientAuthenticationContext.setPrincipal(request, JwtTokenServiceTest.principal());
 
-        Assertions.assertEquals("apiclient:client-1",
+        Assertions.assertEquals("m2mApi:client-1",
                 SessionDataUtils.getSessionUserCode(request));
         Assertions.assertNull(SessionDataUtils.getSessionLoginInfo(request));
         Assertions.assertNull(request.getSession(false));

@@ -3,6 +3,15 @@ package net.locode.platform.system.sso;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.nimbusds.jose.JWSVerifier;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.I18nSupport;
@@ -22,6 +31,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Date;
 
 /**
  * 通用 OAuth2 / OIDC 协议适配器：标准的"授权码 → access_token → userinfo"流程。
@@ -81,14 +91,16 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
 
     @Override
     public String buildAuthUrl(JSONObject protocolConfig, String callbackServiceUrl, String state) {
-        String authorizationEndpoint = requireConfig(protocolConfig, "authorizationEndpoint");
+        String authorizationEndpoint = SsoUrlValidator.requireEndpoint(protocolConfig, "authorizationEndpoint");
         String clientId = requireConfig(protocolConfig, "clientId");
         String scope = StringUtils.defaultIfBlank(protocolConfig.getString("scope"), DEFAULT_SCOPE);
 
         return authorizationEndpoint
                 + "?response_type=code"
                 + "&client_id=" + URLEncoder.encode(clientId, StandardCharsets.UTF_8)
-                + "&redirect_uri=" + URLEncoder.encode(callbackServiceUrl, StandardCharsets.UTF_8)
+                // state 已作为 OAuth 参数单独传递，redirect_uri 必须保持稳定，
+                // 否则严格 IdP 会因回调地址与注册值不一致而拒绝请求。
+                + "&redirect_uri=" + URLEncoder.encode(stripState(callbackServiceUrl), StandardCharsets.UTF_8)
                 + "&scope=" + URLEncoder.encode(scope, StandardCharsets.UTF_8)
                 + "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8);
     }
@@ -106,13 +118,15 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
             throw new ObjectException(I18nSupport.getMessage("error.611.sso_oidc_code_missing"));
         }
 
-        String accessToken = exchangeCodeForToken(protocolConfig, code, callbackServiceUrl);
+        String state = request.getParameter("state");
+        String accessToken = exchangeCodeForToken(protocolConfig, code, callbackServiceUrl, state);
         String userInfoJson = fetchUserInfo(protocolConfig, accessToken);
         return parseUserInfo(userInfoJson, protocolConfig);
     }
 
-    private String exchangeCodeForToken(JSONObject protocolConfig, String code, String callbackServiceUrl) {
-        String tokenEndpoint = requireConfig(protocolConfig, "tokenEndpoint");
+    private String exchangeCodeForToken(JSONObject protocolConfig, String code, String callbackServiceUrl,
+                                       String state) {
+        String tokenEndpoint = SsoUrlValidator.requireEndpoint(protocolConfig, "tokenEndpoint");
         String clientId = requireConfig(protocolConfig, "clientId");
         String clientSecret = requireConfig(protocolConfig, "clientSecret");
 
@@ -121,7 +135,7 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "authorization_code");
         form.add("code", code);
-        form.add("redirect_uri", callbackServiceUrl);
+        form.add("redirect_uri", stripState(callbackServiceUrl));
         form.add("client_id", clientId);
         form.add("client_secret", clientSecret);
 
@@ -132,9 +146,10 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
             if (StringUtils.isBlank(body)) {
                 throw new ObjectException(I18nSupport.getMessage("error.611.sso_oidc_token_failed"));
             }
+            validateIdTokenIfPresent(body, protocolConfig, state);
             String accessToken = extractAccessToken(body);
             if (StringUtils.isBlank(accessToken)) {
-                logger.error("OIDC token 响应中无 access_token: {}", body);
+                logger.error("OIDC token 响应中无 access_token");
                 throw new ObjectException(I18nSupport.getMessage("error.611.sso_oidc_token_failed"));
             }
             return accessToken;
@@ -147,7 +162,7 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
     }
 
     private String fetchUserInfo(JSONObject protocolConfig, String accessToken) {
-        String userInfoEndpoint = requireConfig(protocolConfig, "userInfoEndpoint");
+        String userInfoEndpoint = SsoUrlValidator.requireEndpoint(protocolConfig, "userInfoEndpoint");
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(accessToken);
         try {
@@ -172,6 +187,55 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
             throw new ObjectException(I18nSupport.getMessage("error.611.sso_oidc_config_missing", key));
         }
         return value;
+    }
+
+    private void validateIdTokenIfPresent(String tokenJson, JSONObject protocolConfig, String state) {
+        JSONObject json = JSON.parseObject(tokenJson);
+        String idToken = json.getString("id_token");
+        boolean required = protocolConfig == null
+                || !Boolean.FALSE.equals(protocolConfig.getBoolean("requireIdToken"));
+        if (StringUtils.isBlank(idToken)) {
+            if (required) {
+                throw new ObjectException(I18nSupport.getMessage("error.611.sso_oidc_token_failed"));
+            }
+            return;
+        }
+        try {
+            String jwksUri = SsoUrlValidator.requireEndpoint(protocolConfig, "jwksUri");
+            String issuer = requireConfig(protocolConfig, "issuer");
+            SignedJWT jwt = SignedJWT.parse(idToken);
+            String keyId = jwt.getHeader().getKeyID();
+            String jwksJson = restTemplate.getForObject(jwksUri, String.class);
+            JWKSet jwkSet = JWKSet.parse(jwksJson);
+            JWK jwk = StringUtils.isBlank(keyId) ? null : jwkSet.getKeyByKeyId(keyId);
+            if (jwk == null) {
+                throw new IllegalArgumentException("OIDC signing key not found");
+            }
+            JWSVerifier verifier;
+            if (jwk instanceof RSAKey rsaKey) {
+                verifier = new RSASSAVerifier(rsaKey.toRSAPublicKey());
+            } else if (jwk instanceof ECKey ecKey) {
+                verifier = new ECDSAVerifier(ecKey.toECPublicKey());
+            } else {
+                throw new IllegalArgumentException("Unsupported OIDC signing key");
+            }
+            if (!jwt.verify(verifier)) {
+                throw new IllegalArgumentException("OIDC id_token signature invalid");
+            }
+            JWTClaimsSet claims = jwt.getJWTClaimsSet();
+            Date now = new Date();
+            if (!StringUtils.equals(issuer, claims.getIssuer())
+                    || !claims.getAudience().contains(requireConfig(protocolConfig, "clientId"))
+                    || claims.getExpirationTime() == null
+                    || !claims.getExpirationTime().after(now)
+                    || (StringUtils.isNotBlank(state)
+                    && !StringUtils.equals(state, claims.getStringClaim("nonce")))) {
+                throw new IllegalArgumentException("OIDC id_token claims invalid");
+            }
+        } catch (Exception e) {
+            logger.warn("OIDC id_token 校验失败");
+            throw new ObjectException(I18nSupport.getMessage("error.611.sso_oidc_token_failed"));
+        }
     }
 
     /**
@@ -222,5 +286,16 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
             }
         }
         return null;
+    }
+
+    private static String stripState(String callbackServiceUrl) {
+        if (callbackServiceUrl == null) {
+            return null;
+        }
+        int stateIndex = callbackServiceUrl.indexOf("?state=");
+        if (stateIndex >= 0) {
+            return callbackServiceUrl.substring(0, stateIndex);
+        }
+        return callbackServiceUrl;
     }
 }

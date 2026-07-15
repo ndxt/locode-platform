@@ -1,9 +1,12 @@
 package net.locode.platform.config;
 
 import lombok.Data;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.List;
 
 /**
@@ -124,6 +127,7 @@ public class AuthProperties {
         /** 扫码登录配置 */
         @Data
         public static class QrCodeConfig {
+            private boolean enabled = false;
             private String baseUrl;
             private int expireMinutes = 3;
         }
@@ -132,8 +136,8 @@ public class AuthProperties {
         @Data
         public static class SecurityConfig {
             private int stateExpireMinutes = 5;
-            private List<String> redirectUriWhitelist;
-            private boolean validateRedirectUri = false;
+            private List<String> redirectUriWhitelist = List.of();
+            private boolean validateRedirectUri = true;
         }
 
         /** 获取指定平台的配置 */
@@ -153,24 +157,63 @@ public class AuthProperties {
             return config != null && config.isEnabled();
         }
 
-        /** 验证重定向 URI 是否在白名单中（前缀匹配） */
+        /**
+         * 验证重定向 URI。站内相对路径始终允许；绝对 URI 必须显式开启校验，
+         * 并匹配白名单中的 scheme/host/port 和路径边界。
+         */
         public boolean isValidRedirectUri(String redirectUri) {
-            if (security == null || !security.isValidateRedirectUri()) {
+            if (redirectUri == null || redirectUri.isBlank()) {
+                return false;
+            }
+            String value = redirectUri.trim();
+            if (value.startsWith("/") && !value.startsWith("//")
+                    && value.indexOf('\\') < 0
+                    && value.chars().noneMatch(Character::isISOControl)) {
                 return true;
             }
-            if (redirectUri == null || redirectUri.isBlank()) {
-                return true;
+            if (security == null || !security.isValidateRedirectUri()) {
+                return false;
             }
             List<String> whitelist = security.getRedirectUriWhitelist();
             if (whitelist == null || whitelist.isEmpty()) {
-                return true;
+                return false;
             }
             for (String allowed : whitelist) {
-                if (redirectUri.startsWith(allowed)) {
+                if (matchesAllowedUri(value, allowed)) {
                     return true;
                 }
             }
             return false;
+        }
+
+        private boolean matchesAllowedUri(String redirectUri, String allowed) {
+            if (allowed == null || allowed.isBlank()) {
+                return false;
+            }
+            try {
+                URI actual = new URI(redirectUri);
+                URI expected = new URI(allowed.trim());
+                if (!actual.isAbsolute() || !expected.isAbsolute()
+                        || actual.getUserInfo() != null || expected.getUserInfo() != null
+                        || !equalsIgnoreCase(actual.getScheme(), expected.getScheme())
+                        || !equalsIgnoreCase(actual.getHost(), expected.getHost())
+                        || actual.getPort() != expected.getPort()) {
+                    return false;
+                }
+                String expectedPath = StringUtils.defaultString(expected.getPath(), "/");
+                String actualPath = StringUtils.defaultString(actual.getPath(), "/");
+                if ("/".equals(expectedPath)) {
+                    return true;
+                }
+                return actualPath.equals(expectedPath)
+                        || (expectedPath.endsWith("/") && actualPath.startsWith(expectedPath));
+            } catch (URISyntaxException e) {
+                return false;
+            }
+        }
+
+        private boolean equalsIgnoreCase(String left, String right) {
+            return left != null && right != null && left.equalsIgnoreCase(right);
         }
     }
 }

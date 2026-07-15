@@ -35,6 +35,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -97,10 +99,16 @@ public class SsoManagerImpl implements SsoManager {
         TenantUserDirectory directory = loadDirectory(directoryId);
         SsoProtocolAdapter adapter = requireAdapter(directory.getDirectoryType());
         String callbackBaseUrl = resolveCallbackBaseUrl(request);
+        String safeRedirectUri = validateFrontRedirectUri(frontRedirectUri);
 
         String state = UuidOpt.getUuidAsString22();
+        JSONObject statePayload = new JSONObject();
+        statePayload.put("directoryId", directoryId);
+        statePayload.put("sessionId", request.getSession(true).getId());
+        statePayload.put("redirectUri", safeRedirectUri);
+        statePayload.put("createdAt", System.currentTimeMillis());
         cacheRedisTemplate.opsForValue().set(STATE_KEY_PREFIX + state,
-                StringUtils.defaultString(frontRedirectUri),
+                statePayload.toJSONString(),
                 Duration.ofSeconds(Math.max(1, authProperties.getSso().getStateExpireSeconds())));
 
         String callbackServiceUrl = callbackBaseUrl + CALLBACK_PATH + directoryId + "?state=" + state;
@@ -113,6 +121,26 @@ public class SsoManagerImpl implements SsoManager {
         SsoProtocolAdapter adapter = requireAdapter(directory.getDirectoryType());
 
         String state = request.getParameter("state");
+        if (StringUtils.isBlank(state)) {
+            throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
+        }
+        String stateValue = cacheRedisTemplate.opsForValue().getAndDelete(STATE_KEY_PREFIX + state);
+        JSONObject statePayload;
+        try {
+            statePayload = StringUtils.isBlank(stateValue) ? null : JSONObject.parseObject(stateValue);
+        } catch (Exception e) {
+            statePayload = null;
+        }
+        if (statePayload == null
+                || !StringUtils.equals(directoryId, statePayload.getString("directoryId"))) {
+            throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
+        }
+        String initiatingSessionId = statePayload.getString("sessionId");
+        if (StringUtils.isBlank(initiatingSessionId)
+                || request.getSession(false) == null
+                || !StringUtils.equals(initiatingSessionId, request.getSession(false).getId())) {
+            throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
+        }
         String callbackBaseUrl = resolveCallbackBaseUrl(request);
         // 与 generateAuthUrl 用同一公式构造，保证 CAS 票据绑定的 service 精确匹配
         String callbackServiceUrl = callbackBaseUrl + CALLBACK_PATH + directoryId + "?state=" + state;
@@ -137,10 +165,8 @@ public class SsoManagerImpl implements SsoManager {
                 .build();
         LoginSessionHelper.completeLogin(request, userInfo, ctx, sessionDataManager, loginInfoDao);
 
-        // 取出并消费 state，拿到前端回跳地址
-        String frontRedirectUri = StringUtils.isBlank(state) ? null
-                : cacheRedisTemplate.opsForValue().getAndDelete(STATE_KEY_PREFIX + state);
-        return StringUtils.defaultIfBlank(frontRedirectUri, authProperties.getSso().getDefaultRedirectUri());
+        String defaultRedirectUri = validateFrontRedirectUri(authProperties.getSso().getDefaultRedirectUri());
+        return StringUtils.defaultIfBlank(statePayload.getString("redirectUri"), defaultRedirectUri);
     }
 
     private TenantUserDirectory loadDirectory(String directoryId) {
@@ -165,10 +191,25 @@ public class SsoManagerImpl implements SsoManager {
 
     private String resolveCallbackBaseUrl(HttpServletRequest request) {
         if (StringUtils.isNotBlank(authProperties.getSso().getCallbackBaseUrl())) {
-            return StringUtils.removeEnd(authProperties.getSso().getCallbackBaseUrl(), "/");
+            String configured = StringUtils.removeEnd(authProperties.getSso().getCallbackBaseUrl().trim(), "/");
+            try {
+                URI uri = new URI(configured);
+                if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null
+                        || uri.getFragment() != null
+                        || !("http".equalsIgnoreCase(uri.getScheme())
+                        || "https".equalsIgnoreCase(uri.getScheme()))) {
+                    throw new URISyntaxException(configured, "invalid callback base URL");
+                }
+            } catch (URISyntaxException e) {
+                throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
+            }
+            return configured;
         }
         // 配置缺失时从请求推导（反向代理部署下需配置 callbackBaseUrl 或开启 forwarded-headers）
         String scheme = StringUtils.defaultIfBlank(request.getHeader("X-Forwarded-Proto"), request.getScheme());
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
+        }
         int port = request.getServerPort();
         StringBuilder sb = new StringBuilder()
                 .append(scheme).append("://").append(request.getServerName());
@@ -177,6 +218,23 @@ public class SsoManagerImpl implements SsoManager {
         }
         sb.append(request.getContextPath());
         return sb.toString();
+    }
+
+    /**
+     * SSO 回跳地址默认只允许站内相对路径，避免 state 被利用为开放重定向。
+     * 如确需跨域前端，应在网关层提供固定映射，而不是把任意绝对 URL 放入 state。
+     */
+    private String validateFrontRedirectUri(String redirectUri) {
+        if (StringUtils.isBlank(redirectUri)) {
+            return null;
+        }
+        String value = redirectUri.trim();
+        if (value.startsWith("/") && !value.startsWith("//")
+                && value.indexOf('\\') < 0
+                && value.chars().noneMatch(Character::isISOControl)) {
+            return value;
+        }
+        throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
     }
 
     /** SSO 用户在本地的稳定标识，避免与 LDAP/本地用户冲突 */

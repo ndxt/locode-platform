@@ -89,6 +89,8 @@ public class UserAuthManagerImpl implements UserAuthManager {
     @Override
     public UserInfo userLogin(LoginDto loginUser, HttpServletRequest request){
         UserInfo userInfo = validatePasswordCredential(loginUser);
+        String topUnit = StringUtils.isBlank(loginUser.getTopUnit())
+                ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit();
 
         // 记录登录信息
         UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
@@ -97,8 +99,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
                 .loginSource(StringUtils.isBlank(loginUser.getLoginSource())?
                         ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE : loginUser.getLoginSource())
                 .autoLogin(loginUser.getAutoLogin())
-                .topUnit(StringUtils.isBlank(loginUser.getTopUnit())?
-                        ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit())
+                .topUnit(topUnit)
                 .applicationId(loginUser.getApplicationId())
                 .methodCode(userBindInfo != null ? ConstValueRepo.USER_LOGIN_TYPE_DEVICE : ConstValueRepo.USER_LOGIN_TYPE_PWD)
                 .authLevel(userBindInfo != null ? 2 : 1)
@@ -152,7 +153,10 @@ public class UserAuthManagerImpl implements UserAuthManager {
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                 I18nSupport.getMessage("error.611.autologin_error"));
         }
-        UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
+        // 自动登录凭证已经通过 userCode + accessToken 校验；必须以凭证中的
+        // userCode 取用户，不能再信任客户端提交的 username，否则有效 token
+        // 持有者可以把另一个用户写入当前 Session。
+        UserInfo userInfo = userInfoDao.getObjectById(loginInfo.getUserCode());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.user_not_exist"));
