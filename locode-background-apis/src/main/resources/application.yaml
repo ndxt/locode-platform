@@ -199,7 +199,7 @@ framework:
 # 认证配置
 auth:
   # USBKey 认证（默认关闭；开启前需先执行 F_USER_BIND_INFO 增加 PUBLIC_KEY 列的 DDL）
-  usbkey:
+  usb-key:
     enabled: false
     challenge-expire-seconds: 60
     auth-level: 3

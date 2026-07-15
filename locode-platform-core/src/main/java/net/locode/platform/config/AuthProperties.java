@@ -13,7 +13,7 @@ import java.util.List;
  *
  * <pre>
  * auth:
- *   usbkey:        # USBKey 挑战-应答登录
+ *   usb-key:        # USBKey 挑战-应答登录
  *   sso:           # 企业单点登录（CAS/OIDC/SAML2，按租户用户目录启用）
  *   third-party:   # 消费级第三方账号绑定（微信/钉钉/QQ/飞书 + 扫码登录）
  * </pre>
@@ -26,7 +26,7 @@ public class AuthProperties {
     public static final String PREFIX = "auth";
 
     /** USBKey 认证 */
-    private UsbKey usbkey = new UsbKey();
+    private UsbKey usbKey = new UsbKey();
 
     /** 企业单点登录（SSO） */
     private Sso sso = new Sso();
