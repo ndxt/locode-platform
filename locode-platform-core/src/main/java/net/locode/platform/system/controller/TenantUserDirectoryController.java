@@ -27,11 +27,11 @@ import java.util.List;
 /**
  * 租户用户目录维护接口，与 LDAP、CAS、OIDC 等具体协议无关。
  *
- * <p>{@code /sys/ldap} 下的目录维护路由为兼容已部署前端而保留，新调用应使用
- * {@code /sys/user-directory}。</p>
+ * <p>目录维护和登录目录发现统一使用 {@code /sys/user-directory}；LDAP 登录和同步
+ * 仍由 {@code /sys/ldap} 专属接口负责。</p>
  */
 @Tag(name = "租户用户目录接口", description = "维护租户的 LDAP、CAS、OIDC 等用户目录")
-@RequestMapping({"/sys/user-directory", "/sys/ldap"})
+@RequestMapping("/sys/user-directory")
 @Controller
 public class TenantUserDirectoryController extends BaseController {
 

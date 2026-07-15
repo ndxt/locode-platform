@@ -236,7 +236,7 @@ public class SsoUserPrincipal {
 
 **目录维护与协议实现必须分层**：`TenantUserDirectoryManager` / `TenantUserDirectoryController` 只负责目录记录的 CRUD、租户边界校验和安全的登录选项发现，不包含任何 LDAP 代码；`LdapUserManager` / `LdapUserController` 只负责 LDAP 凭证校验、JIT 建号和用户机构同步。CAS/OIDC 继续由 `SsoManager` / `SsoController` 负责。这样以后增加企业微信、钉钉等目录类型时，只需复用通用目录维护层并增加协议适配器，不会把非 LDAP 配置继续堆入 LDAP 类。
 
-新目录维护接口统一使用 `/sys/user-directory/*`。考虑到 LDAP 前端已经部署，后端暂时保留原 `/sys/ldap` 下的 CRUD、`list/{topUnit}`、`listCanLogin` 兼容映射；`/sys/ldap/login` 和 `/sys/ldap/sync/{directoryId}` 本身就是 LDAP 专属接口，不迁移。登录目录发现接口按 `directoryType` 过滤，例如 `/sys/user-directory/listCanLogin/LDAP`。现有前端已改用新目录维护路径，旧映射应在确认测试、生产环境前端均完成升级后再单独移除。
+新目录维护接口统一使用 `/sys/user-directory/*`；`/sys/ldap/login` 和 `/sys/ldap/sync/{directoryId}` 本身就是 LDAP 专属接口。登录目录发现接口按 `directoryType` 过滤，例如 `/sys/user-directory/listCanLogin/LDAP`。目录维护和登录目录发现前端调用均使用新路径，不再保留旧目录 URL。
 
 当前 CAS 配置只需 `casServerUrl`。标准 OIDC 需 `authorizationEndpoint/tokenEndpoint/userInfoEndpoint/clientId/clientSecret`及可选字段映射。企业微信/钉钉可以继续用同一张表存放 `corpId/agentId/appKey` 等配置，但是否能复用 `OidcProtocolAdapter` 必须以目标厂商的实际 HTTP 协议为准。
 
@@ -261,7 +261,7 @@ SSO 登录成功后，`methodCode` 复用 `ConstValueRepo.USER_LOGIN_TYPE_ENTERP
 
 在任何真实企业开启 CAS/OIDC/厂商 SSO 前，需要根据实际范围处理以下项目：
 
-1. **安全的目录发现接口（基线已完成）**：`/sys/user-directory/listCanLogin/{directoryType}` 及兼容路由只返回目录标识、名称、租户码、类型和登录开关，不再返回包含 `userPwd/extProps` 的 `TenantUserDirectory` PO。
+1. **安全的目录发现接口（基线已完成）**：`/sys/user-directory/listCanLogin/{directoryType}` 只返回目录标识、名称、租户码、类型和登录开关，不再返回包含 `userPwd/extProps` 的 `TenantUserDirectory` PO。
 2. **配置校验与连通性测试**：按 `directoryType` 校验必填键，限制 IdP URL 协议/主机，并提供只对租户管理员开放的"测试配置"能力，同时防范 SSRF。
 3. **密钥保护**：客户端密钥写入加密、返回脱敏、日志不输出 token 响应；管理员不重新输入密钥时，更新目录不应把原密钥清空。
 4. **state 与回调绑定**：一次性消费、绑定 `directoryId`、限制前端回跳地址，不接受任意外部 redirect。

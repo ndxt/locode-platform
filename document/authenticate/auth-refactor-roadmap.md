@@ -2,7 +2,7 @@
 
 > 架构设计见《auth-refactor-design.md》。本文同时记录已完成现状和后续触发条件，作为真实需求出现时的后端研发路线。
 
-**当前基线（2026-07-14）**：P0、P1、P2、P4、P5、P7 已完成；P3、P6、P8 仅在明确需求出现时启动。目录维护与 LDAP 协议实现已完成职责拆分，后端保留已部署前端所需的旧路径兼容映射。P7 已在后端提供默认关闭的 M2M client_credentials + JWT 能力，不包含客户端管理前端、代表用户授权、refresh token 和 token 精确吊销。
+**当前基线（2026-07-14）**：P0、P1、P2、P4、P5、P7 已完成；P3、P6、P8 仅在明确需求出现时启动。目录维护与 LDAP 协议实现已完成职责拆分，目录相关前端已统一使用 `/sys/user-directory`，LDAP 登录和同步仍使用 `/sys/ldap` 专属接口。P7 已在后端提供默认关闭的 M2M client_credentials + JWT 能力，不包含客户端管理前端、代表用户授权、refresh token 和 token 精确吊销。
 
 ## 分阶段总览
 
@@ -64,7 +64,7 @@
 - 公开的可登录目录发现使用 SQL JSON 投影，并按 `directoryType` 过滤，不返回 `userPwd`、`extProps` 等敏感配置；
 - 更新目录时先按 `directoryId` 读取持久化记录，再以持久化 `topUnit` 做租户管理员校验，并禁止修改目录所属租户；
 - LDAP 登录/同步拒绝非 LDAP 目录，按登录名查询 LDAP 用户时改用 JNDI 参数化过滤器，避免 LDAP filter 注入；
-- 为兼容已部署前端，目录 Controller 同时保留旧 `/sys/ldap` CRUD/查询映射；现有前端调用已迁移到 `/sys/user-directory`，旧映射待所有环境升级后再移除；
+- 目录维护、租户目录列表和登录目录发现统一使用 `/sys/user-directory`；
 - LDAP 登录、LDAP 同步路由保持不变，避免认证链路发布时发生破坏性变更。
 
 ---
