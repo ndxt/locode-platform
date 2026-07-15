@@ -26,6 +26,7 @@ class ApiClientManagerImplTest {
 
         Assertions.assertNotNull(response.getAccessToken());
         Assertions.assertEquals("Bearer", response.getTokenType());
+        Assertions.assertEquals(600, response.getExpiresIn());
         ApiClientPrincipal principal = JwtTokenServiceTest.createService("locode-test")
                 .validateToken(response.getAccessToken());
         Assertions.assertEquals(apiClient.getClientId(), principal.getClientId());

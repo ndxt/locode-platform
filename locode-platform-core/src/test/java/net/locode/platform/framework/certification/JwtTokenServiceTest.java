@@ -20,12 +20,13 @@ public class JwtTokenServiceTest {
     private static final String SIGNING_KEY = "0123456789abcdef0123456789abcdef";
 
     @Test
-    void issueAndValidateToken() {
+    void issueAndValidateToken() throws Exception {
         JwtTokenService service = createService("locode-test");
         ApiClientPrincipal source = principal();
 
         String token = service.issueToken(source);
         ApiClientPrincipal validated = service.validateToken(token);
+        Assertions.assertTrue(SignedJWT.parse(token).getJWTClaimsSet().getExpirationTime().after(new Date()));
 
         Assertions.assertEquals(source.getClientId(), validated.getClientId());
         Assertions.assertEquals(source.getApplicationId(), validated.getApplicationId());

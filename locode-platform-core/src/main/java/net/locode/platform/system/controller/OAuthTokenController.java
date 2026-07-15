@@ -32,7 +32,9 @@ public class OAuthTokenController extends BaseController {
     @Autowired
     private ApiClientManager apiClientManager;
 
-    @Operation(summary = "签发M2M访问令牌")
+    @Operation(summary = "签发M2M访问令牌",
+            description = "仅支持 client_credentials。响应中的 expires_in 为秒数，" +
+                    "令牌过期后使用相同客户端凭证再次调用本接口即可重新签发；不签发 refresh_token。")
     @PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
