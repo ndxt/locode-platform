@@ -10,17 +10,21 @@ describe('createLocodeVditorUpload', () => {
       }
       return { fileId: 'file-a', fileName: 'shot.png' };
     });
-    const upload = createLocodeVditorUpload({
-      commandExecutor: execute,
-      folderPath: 'static/issues',
-      accept: 'image/png',
-      allowedMimeTypes: ['image/png'],
-      maxFileSize: 10 * 1024 * 1024,
-      resolveUrl: (file) => `#locode-file/${file.fileId}`,
-    });
+    const insertUploadedContent = vi.fn();
+    const upload = createLocodeVditorUpload(
+      {
+        commandExecutor: execute,
+        folderPath: 'static/issues',
+        accept: 'image/png',
+        allowedMimeTypes: ['image/png'],
+        maxFileSize: 10 * 1024 * 1024,
+        resolveUrl: (file) => `#locode-file/${file.fileId}`,
+      },
+      insertUploadedContent,
+    );
     const file = new File(['image'], 'shot.png', { type: 'image/png' });
 
-    const response = JSON.parse(await upload.handler([file])) as Record<string, unknown>;
+    const response = await upload.handler([file]);
 
     expect(upload.accept).toBe('image/png');
     expect(execute).toHaveBeenCalledWith(
@@ -31,10 +35,8 @@ describe('createLocodeVditorUpload', () => {
         folderPath: 'static/issues',
       }),
     );
-    expect(response).toMatchObject({
-      code: 0,
-      data: { succMap: { 'shot.png': '#locode-file/file-a' } },
-    });
+    expect(response).toBeNull();
+    expect(insertUploadedContent).toHaveBeenCalledWith('![shot.png](#locode-file/file-a)\n');
   });
 
   it('rejects unsupported and oversized files before upload', async () => {
@@ -46,11 +48,11 @@ describe('createLocodeVditorUpload', () => {
       maxFileSize: 2,
       onError,
     });
-    const response = JSON.parse(
-      await upload.handler([new File(['too large'], 'payload.txt', { type: 'text/plain' })]),
-    ) as { code: number };
+    const response = await upload.handler([
+      new File(['too large'], 'payload.txt', { type: 'text/plain' }),
+    ]);
 
-    expect(response.code).toBe(1);
+    expect(response).toBeNull();
     expect(execute).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalled();
   });

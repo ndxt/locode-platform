@@ -14,6 +14,7 @@ const vditorCapture = vi.hoisted(() => ({
         folderPath?: string;
         maxFileSize?: number;
         allowedMimeTypes?: string[];
+        resolveUrl?: (file: { fileId?: string }) => string;
       }
     | undefined,
 }));
@@ -101,6 +102,9 @@ describe('Issue editor integration', () => {
       maxFileSize: 10 * 1024 * 1024,
       allowedMimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
     });
+    expect(vditorCapture.upload?.resolveUrl?.({ fileId: 'file-a' })).toBe(
+      '/apis/locode/file/download/preview/file-a',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /放\s*弃/ }));
 

@@ -39,7 +39,7 @@ import {
   type SidebarTabRenderContext,
   type WorkbenchViewRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { VditorContent, VditorPreview } from '@shenbi/vditor-tools';
+import { getVditorPreviewUrl, VditorContent, VditorPreview } from '@shenbi/vditor-tools';
 import dayjs from 'dayjs';
 import {
   addComment,
@@ -658,7 +658,7 @@ export function IssueDetailView({
                   backend: context.backend,
                   commandExecutor: (commandId, payload) =>
                     getPluginCommandAccess(context).execute(commandId, payload),
-                  resolveUrl: (file) => (file.fileId ? `#locode-file/${file.fileId}` : ''),
+                  resolveUrl: getVditorPreviewUrl,
                 }}
               />
               <div className="issues-editor-actions">
@@ -1005,7 +1005,7 @@ function IssueEditor({
               maxFileSize: 10 * 1024 * 1024,
               backend: context.backend,
               commandExecutor: (commandId, payload) => commandAccess.execute(commandId, payload),
-              resolveUrl: (file) => (file.fileId ? `#locode-file/${file.fileId}` : ''),
+              resolveUrl: getVditorPreviewUrl,
             }}
           />
         </section>

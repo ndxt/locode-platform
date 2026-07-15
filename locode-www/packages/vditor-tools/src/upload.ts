@@ -8,6 +8,16 @@ const LOCODE_PROJECT_FILE_COMMAND_IDS = {
   loadLibrary: 'locode.projectFiles.loadLibrary',
   upload: 'locode.projectFiles.upload',
 } as const;
+const IMAGE_FILE_EXTENSION_RE = /\.(?:apng|bmp|gif|ico|cur|jpe?g|jfif|pjp|pjpeg|png|svg|webp)$/i;
+
+interface ParsedVditorUploadResponse {
+  code?: number;
+  msg?: string;
+  data?: {
+    errFiles?: string[];
+    succMap?: Record<string, string>;
+  };
+}
 
 type ImportMetaWithEnv = ImportMeta & {
   env?: {
@@ -172,6 +182,24 @@ function buildVditorUploadError(fileNames: string[], errorMessage: string): stri
   });
 }
 
+function escapeMarkdownLabel(value: string): string {
+  return value.replace(/([\\[\]])/g, '\\$1');
+}
+
+function buildUploadedMarkdown(response: ParsedVditorUploadResponse): string {
+  const entries = Object.entries(response.data?.succMap ?? {});
+  if (entries.length === 0) {
+    return '';
+  }
+
+  return `${entries
+    .map(([fileName, url]) => {
+      const label = escapeMarkdownLabel(fileName);
+      return IMAGE_FILE_EXTENSION_RE.test(fileName) ? `![${label}](${url})` : `[${label}](${url})`;
+    })
+    .join('\n')}\n`;
+}
+
 export function getVditorPreviewUrl(file: VditorUploadFile): string {
   const explicitUrl = pickString(file, ['previewUrl', 'fileUrl', 'url']);
   if (explicitUrl) {
@@ -296,7 +324,10 @@ async function uploadWithProjectFileCommand(
   };
 }
 
-export function createLocodeVditorUpload(options: LocodeVditorUploadOptions = {}) {
+export function createLocodeVditorUpload(
+  options: LocodeVditorUploadOptions = {},
+  insertUploadedContent?: (markdown: string) => void,
+) {
   return {
     accept:
       options.accept ??
@@ -313,17 +344,26 @@ export function createLocodeVditorUpload(options: LocodeVditorUploadOptions = {}
               files: await Promise.all(files.map((file) => uploadOneFile(file, options))),
             });
         const uploadResponse = normalizeVditorUploadResponse(fileNames, raw, options.resolveUrl);
-        const parsedResponse = JSON.parse(uploadResponse) as { code?: number; msg?: string };
+        const parsedResponse = JSON.parse(uploadResponse) as ParsedVditorUploadResponse;
 
         if (parsedResponse.code !== 0 && parsedResponse.msg) {
           notifyUploadError(parsedResponse.msg, options, raw);
+          return null;
         }
 
-        return uploadResponse;
+        const markdown = buildUploadedMarkdown(parsedResponse);
+        if (!markdown) {
+          const errorMessage = '上传失败，后台未返回文件地址。';
+          notifyUploadError(errorMessage, options, raw);
+          return null;
+        }
+
+        insertUploadedContent?.(markdown);
+        return null;
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : '上传失败。';
         notifyUploadError(errorMessage, options);
-        return buildVditorUploadError(fileNames, errorMessage);
+        return null;
       }
     },
   };
