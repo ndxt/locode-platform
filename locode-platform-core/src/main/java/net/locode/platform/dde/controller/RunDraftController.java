@@ -17,7 +17,7 @@ import java.io.IOException;
 @Tag(name = "DDE草稿执行接口", description = "执行DDE草稿数据处理流程")
 @Controller
 @RequestMapping("/dde/runDraft")
-public class DebugApiController extends DoApiController {
+public class RunDraftController extends DoApiController {
 
     @GetMapping(value = "/{optApiId}")
     @Operation(summary = "草稿(draft)：执行GET方法")

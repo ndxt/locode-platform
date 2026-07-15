@@ -34,9 +34,14 @@ public class DdeDebugSessionManager {
         this.bizOptFlow = bizOptFlow;
     }
 
-    public DdeDebugSessionState start(IOptApiInfo optApiInfo, DataOptContext baseContext, DdeDebugStartRequest request) {
+    public DdeDebugSessionState start(IOptApiInfo optApiInfo, DataOptContext baseContext,
+                                      String ownerUserCode, DdeDebugStartRequest request) {
         if (optApiInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug api not found");
+        }
+        if (StringUtils.isBlank(ownerUserCode)) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "debug session owner is required");
         }
         cleanupExpiredSessions();
         DdeDebugStartRequest safeRequest = request == null ? new DdeDebugStartRequest() : request;
@@ -44,6 +49,7 @@ public class DdeDebugSessionManager {
         DebugSessionRecord record = new DebugSessionRecord();
         record.sessionId = UUID.randomUUID().toString();
         record.optApiInfo = optApiInfo;
+        record.ownerUserCode = ownerUserCode;
         record.baseContext = baseContext == null ? new DataOptContext(java.util.Locale.getDefault()) : baseContext;
         record.breakpoints = normalizeBreakpoints(safeRequest.getBreakpoints());
         record.startedAt = now;
@@ -59,15 +65,16 @@ public class DdeDebugSessionManager {
         return execute(record, "start", firstTargetNodeId, firstBreakStepNo);
     }
 
-    public DdeDebugSessionState command(String sessionId, DdeDebugCommandRequest request) {
-        DebugSessionRecord record = requireSession(sessionId);
+    public DdeDebugSessionState command(String sessionId, String ownerUserCode,
+                                        DdeDebugCommandRequest request) {
+        DebugSessionRecord record = requireLiveOwnedSession(sessionId, ownerUserCode);
         DdeDebugCommandRequest safeRequest = request == null ? new DdeDebugCommandRequest() : request;
         String command = StringUtils.defaultIfBlank(safeRequest.getCommand(), DdeDebugCommandRequest.COMMAND_CONTINUE);
         if (safeRequest.getBreakpoints() != null && !safeRequest.getBreakpoints().isEmpty()) {
             record.breakpoints = normalizeBreakpoints(safeRequest.getBreakpoints());
         }
         if (DdeDebugCommandRequest.COMMAND_STOP.equals(command)) {
-            return stop(sessionId);
+            return stop(sessionId, ownerUserCode);
         }
         if (DdeDebugCommandRequest.COMMAND_STEP_INTO.equals(command)
             || DdeDebugCommandRequest.COMMAND_STEP_OVER.equals(command)) {
@@ -79,11 +86,8 @@ public class DdeDebugSessionManager {
         return execute(record, command, resolveContinueTarget(record, safeRequest), safeRequest.getBreakStepNo());
     }
 
-    public DdeDebugSessionState get(String sessionId) {
-        DebugSessionRecord record = sessions.get(sessionId);
-        if (record == null) {
-            return null;
-        }
+    public DdeDebugSessionState get(String sessionId, String ownerUserCode) {
+        DebugSessionRecord record = requireOwnedSession(sessionId, ownerUserCode);
         if (isExpired(record)) {
             sessions.remove(sessionId);
             DdeDebugSessionState expired = baseState(record);
@@ -94,10 +98,11 @@ public class DdeDebugSessionManager {
         return record.state;
     }
 
-    public DdeDebugSessionState stop(String sessionId) {
-        DebugSessionRecord record = sessions.remove(sessionId);
-        if (record == null) {
-            return null;
+    public DdeDebugSessionState stop(String sessionId, String ownerUserCode) {
+        DebugSessionRecord record = requireLiveOwnedSession(sessionId, ownerUserCode);
+        if (!sessions.remove(sessionId, record)) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    "debug session not found: " + sessionId);
         }
         DdeDebugSessionState state = record.state == null ? baseState(record) : record.state;
         long now = System.currentTimeMillis();
@@ -106,6 +111,10 @@ public class DdeDebugSessionManager {
         state.setControls(Collections.emptyList());
         addTrace(state, DdeDebugCommandRequest.COMMAND_STOP);
         return state;
+    }
+
+    public IOptApiInfo getOptApiInfo(String sessionId, String ownerUserCode) {
+        return requireOwnedSession(sessionId, ownerUserCode).optApiInfo;
     }
 
     public void setTtlMillis(long ttlMillis) {
@@ -235,13 +244,21 @@ public class DdeDebugSessionManager {
         return null;
     }
 
-    private DebugSessionRecord requireSession(String sessionId) {
+    private DebugSessionRecord requireOwnedSession(String sessionId, String ownerUserCode) {
         DebugSessionRecord record = sessions.get(sessionId);
-        if (record == null || isExpired(record)) {
-            if (record != null) {
-                sessions.remove(sessionId);
-            }
+        if (record == null || StringUtils.isBlank(ownerUserCode)
+                || !StringUtils.equals(record.ownerUserCode, ownerUserCode)) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug session not found: " + sessionId);
+        }
+        return record;
+    }
+
+    private DebugSessionRecord requireLiveOwnedSession(String sessionId, String ownerUserCode) {
+        DebugSessionRecord record = requireOwnedSession(sessionId, ownerUserCode);
+        if (isExpired(record)) {
+            sessions.remove(sessionId, record);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    "debug session not found: " + sessionId);
         }
         return record;
     }
@@ -302,6 +319,7 @@ public class DdeDebugSessionManager {
     private static class DebugSessionRecord {
         private String sessionId;
         private IOptApiInfo optApiInfo;
+        private String ownerUserCode;
         private DataOptContext baseContext;
         private Set<String> breakpoints = new LinkedHashSet<>();
         private DdeDebugSessionState state;

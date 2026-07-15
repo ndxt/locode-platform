@@ -11,6 +11,8 @@ import net.locode.platform.dde.debug.DdeDebugStartRequest;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -55,24 +57,28 @@ public class DebugSessionController extends DoApiController {
         }
 
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
-        judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        judgeDebugSessionPower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
         DataOptContext context = makeSessionDataOptContext(userDetails, optApiInfo, startRequest, request);
-        return debugSessionManager.start(optApiInfo, context, startRequest);
+        return debugSessionManager.start(optApiInfo, context, userDetails.getUserCode(), startRequest);
     }
 
     @PostMapping("/{sessionId}/command")
     @Operation(summary = "发送DDE草稿调试命令")
     @WrapUpResponseBody
     public DdeDebugSessionState sendDebugCommand(@PathVariable String sessionId,
-                                                 @RequestBody DdeDebugCommandRequest commandRequest) {
-        return debugSessionManager.command(sessionId, commandRequest);
+                                                 @RequestBody DdeDebugCommandRequest commandRequest,
+                                                 HttpServletRequest request) {
+        UserInfo userDetails = authorizeDebugSession(sessionId, request);
+        return debugSessionManager.command(sessionId, userDetails.getUserCode(), commandRequest);
     }
 
     @GetMapping("/{sessionId}")
     @Operation(summary = "查询DDE草稿调试会话")
     @WrapUpResponseBody
-    public DdeDebugSessionState getDebugSession(@PathVariable String sessionId) {
-        DdeDebugSessionState state = debugSessionManager.get(sessionId);
+    public DdeDebugSessionState getDebugSession(@PathVariable String sessionId,
+                                                HttpServletRequest request) {
+        UserInfo userDetails = authorizeDebugSession(sessionId, request);
+        DdeDebugSessionState state = debugSessionManager.get(sessionId, userDetails.getUserCode());
         if (state == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug session not found: " + sessionId);
         }
@@ -82,12 +88,43 @@ public class DebugSessionController extends DoApiController {
     @DeleteMapping("/{sessionId}")
     @Operation(summary = "停止DDE草稿调试会话")
     @WrapUpResponseBody
-    public DdeDebugSessionState stopDebugSession(@PathVariable String sessionId) {
-        DdeDebugSessionState state = debugSessionManager.stop(sessionId);
+    public DdeDebugSessionState stopDebugSession(@PathVariable String sessionId,
+                                                 HttpServletRequest request) {
+        UserInfo userDetails = authorizeDebugSession(sessionId, request);
+        DdeDebugSessionState state = debugSessionManager.stop(sessionId, userDetails.getUserCode());
         if (state == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug session not found: " + sessionId);
         }
         return state;
+    }
+
+    private UserInfo authorizeDebugSession(String sessionId, HttpServletRequest request) {
+        UserInfo userDetails = SessionDataUtils.getSessionUser(request);
+        assertDebugSessionUser(userDetails, request);
+        IOptApiInfo optApiInfo = debugSessionManager.getOptApiInfo(sessionId, userDetails.getUserCode());
+        judgeDebugSessionPower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        return userDetails;
+    }
+
+    /**
+     * 调试会话的权限判断。调试会话不使用 API 配置角色，只允许应用开发人员或租户管理员。
+     */
+    private void judgeDebugSessionPower(String topUnit, IOptApiInfo optApiInfo,
+                                        UserInfo userDetails, HttpServletRequest request) {
+        assertDebugSessionUser(userDetails, request);
+        SecurityMetadata.assertAdminOrDeveloper(
+            topUnit, optApiInfo.getApplicationId(), userDetails.getUserCode());
+    }
+
+    private void assertDebugSessionUser(UserInfo userDetails, HttpServletRequest request) {
+        if (ApiClientAuthenticationContext.getPrincipal(request) != null) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    getI18nMessage("dde.403.api_client_not_supported", request));
+        }
+        if (userDetails == null) {
+            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
+                    getI18nMessage(ResponseData.ERROR_NOT_LOGIN_MSG, request));
+        }
     }
 
     private DataOptContext makeSessionDataOptContext(UserInfo userDetails,

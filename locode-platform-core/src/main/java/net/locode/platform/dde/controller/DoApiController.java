@@ -73,6 +73,25 @@ public abstract class DoApiController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     getI18nMessage("dde.403.api_client_forbidden", request));
         }
+        judgeUserPower(topUnit, optApiInfo, ud, request, needRoles);
+    }
+
+    /**
+     * 草稿 API 的权限判断。不接受 M2M API Client 身份，其他用户仍按 API 配置的角色、
+     * 匿名/登录角色规则判断。
+     */
+    protected void judgeDraftPower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud,
+                                   HttpServletRequest request) {
+        if (ApiClientAuthenticationContext.getPrincipal(request) != null) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    getI18nMessage("dde.403.api_client_not_supported", request));
+        }
+        judgeUserPower(topUnit, optApiInfo, ud, request,
+                SecurityMetadata.getApiRoleList(optApiInfo.getOptApiId()));
+    }
+
+    private void judgeUserPower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud,
+                                HttpServletRequest request, List<String> needRoles) {
         if (needRoles==null || needRoles.isEmpty() ){
             // 没有配置角色，后面如果严格就抛无权限 ，只有开发人员可以调用
             if(ud != null)  {
@@ -319,8 +338,12 @@ public abstract class DoApiController extends BaseController {
                     getI18nMessage("dde.405.api_is_disable", request, errorApi));
         }
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
-        //权限判断
-        judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        //权限判断：正式接口/Fake 使用通用角色权限，草稿执行拒绝 M2M Client。
+        if (ConstantValue.RUN_TYPE_DEBUG.equals(runType)) {
+            judgeDraftPower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        } else {
+            judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
+        }
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
                 optApiInfo, runType, taskType, urlParams, request);
         if(optApiInfo.isAsyncRun() && applicationTaskExecutor != null){

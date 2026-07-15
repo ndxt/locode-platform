@@ -242,7 +242,7 @@ public class VersionedCache<K, V> {
 - 所有 Controller 子类（RunApiController/ApiRouteController/ApiFakeController）注入它，删除各自 `optApiCachedMap` 字段——**解决多实例**。
 - 统一 `DoApiController.returnObject` 与 `ApiFakeController.returnFakeData` 的重复填充逻辑。
 - **主动 evict**：不更新 publish_time 的写操作（如 `updateApiDocument` 改 fakeData/EXT_PROPS）后调 `optApiInfoCache.evict(apiId)`；更新 publish_time 的（publish/recycle/recover/delete）由版本号自动刷新。
-- DebugApiController 的 draft 不缓存（设计取舍，保持）。
+- RunDraftController 的 draft 不缓存（设计取舍，保持）。
 
 ### 5.6 extendedCodeRepo（裸 Map）—— 模式 B + 补 evict
 
