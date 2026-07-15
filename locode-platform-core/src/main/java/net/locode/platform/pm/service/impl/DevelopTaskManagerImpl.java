@@ -1,5 +1,6 @@
 package net.locode.platform.pm.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
@@ -190,6 +191,34 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
     }
 
     @Override
+    public JSONObject getIssueStats(String topUnit, String applicationId, String taskState,
+                                    int days, String currentUserCode) {
+        String normalizedState = normalizeStatsState(taskState);
+        if (days != 7 && days != 30 && days != 90) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "统计天数只能为 7、30 或 90");
+        }
+
+        JSONObject result = new JSONObject();
+        JSONObject totals = countIssues(topUnit, applicationId);
+        totals.put("unassignedCount",
+            developTaskInfoDao.countUnassignedIssues(topUnit, applicationId, normalizedState));
+        totals.put("mineCount",
+            developTaskInfoDao.countAssignedIssues(topUnit, applicationId, normalizedState, currentUserCode));
+        result.put("totals", totals);
+        result.put("trend", buildTrend(topUnit, applicationId, days));
+        result.put("byType", normalizeStatsRows(
+            developTaskInfoDao.groupIssueStats(topUnit, applicationId, normalizedState, "taskClass"), "T"));
+        result.put("byPriority", normalizeStatsRows(
+            developTaskInfoDao.groupIssueStats(topUnit, applicationId, normalizedState, "taskPriority"), "C"));
+        result.put("byAssignee", normalizeStatsRows(
+            developTaskInfoDao.groupIssueStats(topUnit, applicationId, normalizedState, "taskOfficer"), "__unassigned__"));
+        result.put("byLabel", buildLabelStats(topUnit, applicationId, normalizedState));
+        result.put("taskState", normalizedState == null ? "all" : normalizedState);
+        result.put("days", days);
+        return result;
+    }
+
+    @Override
     public List<String> listLabelSuggestions(String topUnit, String applicationId) {
         Set<String> labels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (String rawLabels : developTaskInfoDao.listIssueLabelStrings(topUnit, applicationId)) {
@@ -201,6 +230,100 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
             }
         }
         return new ArrayList<>(labels);
+    }
+
+    private String normalizeStatsState(String taskState) {
+        if (StringUtils.isBlank(taskState) || "all".equalsIgnoreCase(taskState)) {
+            return null;
+        }
+        if (!StringUtils.equalsAny(taskState, DevelopTaskInfo.ISSUE_STATE_OPEN,
+                DevelopTaskInfo.ISSUE_STATE_CLOSED)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "统计状态只能为 O、C 或 all");
+        }
+        return taskState;
+    }
+
+    private JSONArray normalizeStatsRows(JSONArray rows, String emptyKey) {
+        JSONArray normalized = new JSONArray();
+        if (rows == null) {
+            return normalized;
+        }
+        for (Object value : rows) {
+            JSONObject row = JSONObject.from(value);
+            JSONObject item = new JSONObject();
+            item.put("key", StringUtils.defaultIfBlank(row.getString("statKey"), emptyKey));
+            item.put("value", row.getLongValue("statValue"));
+            normalized.add(item);
+        }
+        return normalized;
+    }
+
+    private JSONArray buildLabelStats(String topUnit, String applicationId, String taskState) {
+        Map<String, Long> counts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String rawLabels : developTaskInfoDao.listIssueLabelStrings(topUnit, applicationId, taskState)) {
+            Set<String> issueLabels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            for (String label : rawLabels.split(",")) {
+                String normalized = StringUtils.trimToNull(label);
+                if (normalized != null) {
+                    issueLabels.add(normalized);
+                }
+            }
+            for (String label : issueLabels) {
+                counts.merge(label, 1L, Long::sum);
+            }
+        }
+        JSONArray result = new JSONArray();
+        counts.entrySet().stream()
+            .sorted((left, right) -> Long.compare(right.getValue(), left.getValue()))
+            .forEach(entry -> {
+                JSONObject item = new JSONObject();
+                item.put("key", entry.getKey());
+                item.put("value", entry.getValue());
+                result.add(item);
+            });
+        return result;
+    }
+
+    private JSONArray buildTrend(String topUnit, String applicationId, int days) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        calendar.add(Calendar.DAY_OF_MONTH, -(days - 1));
+        Date since = calendar.getTime();
+
+        Map<String, JSONObject> trend = new LinkedHashMap<>();
+        Calendar cursor = (Calendar) calendar.clone();
+        for (int index = 0; index < days; index++) {
+            String date = String.format("%1$tY-%1$tm-%1$td", cursor.getTime());
+            JSONObject item = new JSONObject();
+            item.put("date", date);
+            item.put("created", 0L);
+            item.put("closed", 0L);
+            trend.put(date, item);
+            cursor.add(Calendar.DAY_OF_MONTH, 1);
+        }
+        mergeTrendRows(trend, developTaskInfoDao.listIssueTrend(topUnit, applicationId, since, false), "created");
+        mergeTrendRows(trend, developTaskInfoDao.listIssueTrend(topUnit, applicationId, since, true), "closed");
+        return new JSONArray(trend.values());
+    }
+
+    private void mergeTrendRows(Map<String, JSONObject> trend, JSONArray rows, String fieldName) {
+        if (rows == null) {
+            return;
+        }
+        for (Object value : rows) {
+            JSONObject row = JSONObject.from(value);
+            String date = row.getString("statDate");
+            if (date != null && date.length() >= 10) {
+                date = date.substring(0, 10);
+            }
+            JSONObject item = trend.get(date);
+            if (item != null) {
+                item.put(fieldName, row.getLongValue("statValue"));
+            }
+        }
     }
 
     private DevelopTaskInfo requireIssue(String taskId) {

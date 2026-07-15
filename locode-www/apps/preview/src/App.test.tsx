@@ -235,6 +235,8 @@ vi.mock('antd', async (importOriginal) => {
     }
     return [formRef.current];
   };
+  (Form as any).useWatch = (name: string, form: ReturnType<typeof createMockFormStore>) =>
+    form?.getFieldValue?.(name);
 
   const FormItem = (props: any) => {
     const ctx = useContext(FormContext);
@@ -360,6 +362,7 @@ vi.mock('antd', async (importOriginal) => {
     notification: notificationMock,
     modal: Modal,
   });
+  (notificationMock as any).useNotification = () => [notificationMock, null];
 
   const resolveRowKey = (rowKey: any, record: Record<string, any>, index: number) => {
     if (typeof rowKey === 'function') {

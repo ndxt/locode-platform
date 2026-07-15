@@ -11,6 +11,7 @@ import net.locode.platform.pm.po.DevelopTaskInfo;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +38,7 @@ public class DevelopTaskInfoDao extends BaseDaoImpl<DevelopTaskInfo, String> {
            [ :taskClass | and t.TASK_CLASS = :taskClass ]
            [ :taskPriority | and t.TASK_PRIORITY = :taskPriority ]
            [ :taskOfficer | and t.TASK_OFFICER = :taskOfficer ]
+           [ :unassigned | and (t.TASK_OFFICER is null or t.TASK_OFFICER = '') ]
            [ :taskReporter | and t.TASK_REPORTER = :taskReporter ]
            [ :issueNo | and t.ISSUE_NO = :issueNo ]
            [ :label | and FIND_IN_SET(:label, t.ISSUE_LABELS) > 0 ]
@@ -93,11 +95,89 @@ public class DevelopTaskInfoDao extends BaseDaoImpl<DevelopTaskInfo, String> {
             new Object[]{topUnit, applicationId, taskState}), 0L);
     }
 
+    public long countUnassignedIssues(String topUnit, String applicationId, String taskState) {
+        String stateSql = taskState == null ? "" : " and TASK_STATE = ?";
+        List<Object> params = new ArrayList<>();
+        params.add(topUnit);
+        params.add(applicationId);
+        if (taskState != null) {
+            params.add(taskState);
+        }
+        return NumberBaseOpt.castObjectToLong(DatabaseOptUtils.getScalarObjectQuery(this,
+            "select count(1) from f_develop_task_info where TOP_UNIT = ? and APPLICATION_ID = ?" +
+                " and (TASK_OFFICER is null or TASK_OFFICER = '')" + stateSql,
+            params.toArray()), 0L);
+    }
+
+    public long countAssignedIssues(String topUnit, String applicationId, String taskState, String userCode) {
+        String stateSql = taskState == null ? "" : " and TASK_STATE = ?";
+        List<Object> params = new ArrayList<>();
+        params.add(topUnit);
+        params.add(applicationId);
+        params.add(userCode);
+        if (taskState != null) {
+            params.add(taskState);
+        }
+        return NumberBaseOpt.castObjectToLong(DatabaseOptUtils.getScalarObjectQuery(this,
+            "select count(1) from f_develop_task_info where TOP_UNIT = ? and APPLICATION_ID = ?" +
+                " and TASK_OFFICER = ?" + stateSql, params.toArray()), 0L);
+    }
+
+    public JSONArray groupIssueStats(String topUnit, String applicationId, String taskState,
+                                     String fieldName) {
+        String safeField = switch (fieldName) {
+            case "taskClass" -> "TASK_CLASS";
+            case "taskPriority" -> "TASK_PRIORITY";
+            case "taskOfficer" -> "TASK_OFFICER";
+            default -> throw new IllegalArgumentException("不支持的 Issue 统计字段");
+        };
+        String stateSql = taskState == null ? "" : " and TASK_STATE = ?";
+        List<Object> params = new ArrayList<>();
+        params.add(topUnit);
+        params.add(applicationId);
+        if (taskState != null) {
+            params.add(taskState);
+        }
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+            "select " + safeField + " as statKey, count(1) as statValue" +
+                " from f_develop_task_info where TOP_UNIT = ? and APPLICATION_ID = ?" + stateSql +
+                " group by " + safeField + " order by statValue desc",
+            params.toArray());
+    }
+
+    public JSONArray listIssueTrend(String topUnit, String applicationId, Date since, boolean closed) {
+        String dateField = closed ? "CLOSE_TIME" : "CREATE_TIME";
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+            "select date(" + dateField + ") as statDate, count(1) as statValue" +
+                " from f_develop_task_info where TOP_UNIT = ? and APPLICATION_ID = ?" +
+                " and " + dateField + " >= ? group by date(" + dateField + ") order by statDate",
+            new Object[]{topUnit, applicationId, since});
+    }
+
+    public List<String> listIssueLabelStrings(String topUnit, String applicationId, String taskState) {
+        String stateSql = taskState == null ? "" : " and TASK_STATE = ?";
+        List<Object> params = new ArrayList<>();
+        params.add(topUnit);
+        params.add(applicationId);
+        if (taskState != null) {
+            params.add(taskState);
+        }
+        List<Object[]> rows = DatabaseOptUtils.listObjectsBySql(this,
+            "select ISSUE_LABELS from f_develop_task_info where TOP_UNIT = ? and APPLICATION_ID = ? " +
+                "and ISSUE_LABELS is not null and ISSUE_LABELS <> ''" + stateSql,
+            params.toArray());
+        return collectLabelStrings(rows);
+    }
+
     public List<String> listIssueLabelStrings(String topUnit, String applicationId) {
         List<Object[]> rows = DatabaseOptUtils.listObjectsBySql(this,
             "select ISSUE_LABELS from f_develop_task_info where TOP_UNIT = ? and APPLICATION_ID = ? " +
                 "and ISSUE_LABELS is not null and ISSUE_LABELS <> ''",
             new Object[]{topUnit, applicationId});
+        return collectLabelStrings(rows);
+    }
+
+    private List<String> collectLabelStrings(List<Object[]> rows) {
         List<String> labels = new ArrayList<>();
         if (rows != null) {
             for (Object[] row : rows) {

@@ -16,7 +16,11 @@ import {
   Upload,
 } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
+import {
+  getPluginCommandAccess,
+  getPluginFeedbackAccess,
+  getPluginStorageAccess,
+} from '@shenbi/editor-plugin-api';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { MonacoDialog } from '@shenbi/monaco-tools';
 import {
@@ -422,6 +426,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     string | undefined
   >();
   const commandAccess = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
+  const storageAccess = React.useMemo(() => getPluginStorageAccess(pluginContext), [pluginContext]);
   const feedbackAccess = React.useMemo(
     () => getPluginFeedbackAccess(pluginContext),
     [pluginContext],
@@ -625,7 +630,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const loginPageOptions = React.useMemo(() => {
     const currentValue = formValues.loginPage.trim();
     const pageOptions =
-      pluginContext.filesystem
+      storageAccess.filesystem
         ?.queryFileOptions?.('page')
         .map((option) => {
           const fileId = option.rawValue.trim();
@@ -647,7 +652,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       nextOptions.push({ value: currentValue, label: currentValue });
     }
     return dedupeSelectOptions(nextOptions);
-  }, [formValues.loginPage, pluginContext.filesystem]);
+  }, [formValues.loginPage, storageAccess.filesystem]);
 
   const copyApplicationId = React.useCallback(async () => {
     const currentApplicationId = form.getFieldValue('applicationId') || applicationId;

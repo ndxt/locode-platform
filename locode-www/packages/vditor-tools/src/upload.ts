@@ -77,6 +77,22 @@ function resolveUploadContext(options: LocodeVditorUploadOptions, library?: unkn
   };
 }
 
+function resolveFolderPath(options: LocodeVditorUploadOptions): string {
+  return pickOptionString(options.folderPath) || STATIC_FOLDER_PATH;
+}
+
+function validateUploadFiles(files: File[], options: LocodeVditorUploadOptions): void {
+  const allowedMimeTypes = options.allowedMimeTypes?.filter(Boolean) ?? [];
+  for (const file of files) {
+    if (options.maxFileSize && file.size > options.maxFileSize) {
+      throw new Error(`${file.name} 超过 ${Math.ceil(options.maxFileSize / 1024 / 1024)}MB 限制。`);
+    }
+    if (allowedMimeTypes.length > 0 && !allowedMimeTypes.includes(file.type)) {
+      throw new Error(`${file.name} 的文件类型不受支持。`);
+    }
+  }
+}
+
 function collectUploadFiles(value: unknown): VditorUploadFile[] {
   if (Array.isArray(value)) {
     return value.filter(isPlainRecord) as VditorUploadFile[];
@@ -216,7 +232,7 @@ async function uploadOneFile(
   const data = {
     ...options.extraData,
     ...uploadContext,
-    folderPath: STATIC_FOLDER_PATH,
+    folderPath: resolveFolderPath(options),
     fileName: file.name,
   };
 
@@ -267,7 +283,7 @@ async function uploadWithProjectFileCommand(
       commandExecutor(LOCODE_PROJECT_FILE_COMMAND_IDS.upload, {
         file,
         fileName: file.name,
-        folderPath: STATIC_FOLDER_PATH,
+        folderPath: resolveFolderPath(options),
         applicationId: uploadContext.applicationId,
         libraryId: uploadContext.libraryId,
         ...(uploadContext.topUnit ? { topUnit: uploadContext.topUnit } : {}),
@@ -282,12 +298,15 @@ async function uploadWithProjectFileCommand(
 
 export function createLocodeVditorUpload(options: LocodeVditorUploadOptions = {}) {
   return {
-    accept: 'image/*,.md,.markdown,.txt,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar',
+    accept:
+      options.accept ??
+      'image/*,.md,.markdown,.txt,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar',
     multiple: true,
     handler: async (files: File[]) => {
       const fileNames = files.map((file) => file.name);
 
       try {
+        validateUploadFiles(files, options);
         const raw = options.uploadHandler
           ? await options.uploadHandler(files)
           : ((await uploadWithProjectFileCommand(files, options)) ?? {

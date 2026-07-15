@@ -1,5 +1,6 @@
 package net.locode.platform.pm.controller;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,10 +9,13 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.pm.dto.IssueStateRequest;
 import net.locode.platform.pm.po.DevelopTaskInfo;
+import net.locode.platform.pm.po.DevelopTaskLog;
 import net.locode.platform.pm.service.DevelopTaskManager;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
@@ -120,7 +124,8 @@ class DevelopTaskControllerTest {
             security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "member01")).thenReturn(false);
 
             PageQueryResult<DevelopTaskInfo> result = controller.listIssues("app-a", null, "all", "B", "D",
-                "bug", "other-user", "reporter01", 9L, "保存", true, new PageDesc(1, 20), request);
+                "bug", "other-user", "reporter01", 9L, "保存", true, false,
+                new PageDesc(1, 20), request);
 
             assertEquals(1, result.getObjList().size());
             ArgumentCaptor<Map<String, Object>> filterCaptor = ArgumentCaptor.forClass(Map.class);
@@ -187,6 +192,141 @@ class DevelopTaskControllerTest {
             assertSame(existing, updated);
             verify(developTaskManager).updateIssue("task-1", updateRequest, user("reporter01"));
         }
+    }
+
+    @Test
+    void capabilitiesReflectProjectDeveloperRole() {
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(workGroupManager.getMember("app-a", "developer01"))
+            .thenReturn(member("developer01", "developer"));
+        when(workGroupManager.getMember("tenant-a", "developer01")).thenReturn(null);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("developer01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "developer01")).thenReturn(false);
+
+            JSONObject capabilities = controller.getIssueCapabilities("app-a", null, request);
+
+            assertTrue(capabilities.getBooleanValue("canCreate"));
+            assertTrue(capabilities.getBooleanValue("canComment"));
+            assertTrue(capabilities.getBooleanValue("canEditAny"));
+            assertTrue(capabilities.getBooleanValue("canAssign"));
+            assertEquals("developer", capabilities.getString("projectRole"));
+        }
+    }
+
+    @Test
+    void capabilitiesRestrictOrdinaryProjectMember() {
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(workGroupManager.getMember("app-a", "member01"))
+            .thenReturn(member("member01", "projectMember"));
+        when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("member01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "member01")).thenReturn(false);
+
+            JSONObject capabilities = controller.getIssueCapabilities("app-a", null, request);
+
+            assertTrue(capabilities.getBooleanValue("canCreate"));
+            assertTrue(capabilities.getBooleanValue("canComment"));
+            assertFalse(capabilities.getBooleanValue("canEditAny"));
+            assertFalse(capabilities.getBooleanValue("canAssign"));
+            assertFalse(capabilities.getBooleanValue("canManageLabels"));
+            assertFalse(capabilities.getBooleanValue("canChangeState"));
+        }
+    }
+
+    @Test
+    void capabilitiesAllowProjectManager() {
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(workGroupManager.getMember("app-a", "manager01"))
+            .thenReturn(member("manager01", ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER));
+        when(workGroupManager.getMember("tenant-a", "manager01")).thenReturn(null);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("manager01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "manager01")).thenReturn(false);
+
+            JSONObject capabilities = controller.getIssueCapabilities("app-a", null, request);
+
+            assertTrue(capabilities.getBooleanValue("canEditAny"));
+            assertTrue(capabilities.getBooleanValue("canAssign"));
+            assertTrue(capabilities.getBooleanValue("canManageLabels"));
+            assertTrue(capabilities.getBooleanValue("canChangeState"));
+        }
+    }
+
+    @Test
+    void capabilitiesAllowTenantAdminWithoutProjectMembership() {
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(workGroupManager.getMember("app-a", "admin01")).thenReturn(null);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("admin01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "admin01")).thenReturn(true);
+
+            JSONObject capabilities = controller.getIssueCapabilities("app-a", null, request);
+
+            assertEquals(ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, capabilities.getString("projectRole"));
+            assertTrue(capabilities.getBooleanValue("canEditAny"));
+            assertTrue(capabilities.getBooleanValue("canAssign"));
+            assertTrue(capabilities.getBooleanValue("canManageLabels"));
+            assertTrue(capabilities.getBooleanValue("canChangeState"));
+        }
+    }
+
+    @Test
+    void nonMemberCannotReadCapabilitiesOrStats() {
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(workGroupManager.getMember("app-a", "outsider")).thenReturn(null);
+        when(workGroupManager.getMember("tenant-a", "outsider")).thenReturn(null);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("outsider"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "outsider")).thenReturn(false);
+
+            assertThrows(ObjectException.class,
+                () -> controller.getIssueCapabilities("app-a", null, request));
+            assertThrows(ObjectException.class,
+                () -> controller.getIssueStats("app-a", null, "O", 30, request));
+            verify(developTaskManager, never()).getIssueStats(anyString(), anyString(), anyString(), anyInt(), anyString());
+        }
+    }
+
+    @Test
+    void statsAreScopedToResolvedApplicationAndCurrentUser() {
+        JSONObject expected = new JSONObject();
+        expected.put("days", 30);
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(workGroupManager.getMember("app-a", "member01"))
+            .thenReturn(member("member01", "projectMember"));
+        when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
+        when(developTaskManager.getIssueStats("tenant-a", "app-a", "O", 30, "member01"))
+            .thenReturn(expected);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("member01"));
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "member01")).thenReturn(false);
+
+            assertSame(expected, controller.getIssueStats("app-a", null, "O", 30, request));
+        }
+    }
+
+    @Test
+    void commentUserCodeMapsToUserNameDictionaryField() throws NoSuchFieldException {
+        DictionaryMap dictionaryMap = DevelopTaskLog.class.getDeclaredField("userCode")
+            .getAnnotation(DictionaryMap.class);
+
+        assertNotNull(dictionaryMap);
+        assertArrayEquals(new String[]{"userCode"}, dictionaryMap.value());
+        assertArrayEquals(new String[]{"userName"}, dictionaryMap.fieldName());
     }
 
     private static ApplicationInfo application() {

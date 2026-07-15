@@ -1264,13 +1264,13 @@ function registerVFSCommands(
               ? createDefaultReactPageContent(args.name)
               : fileType === 'react-page-module'
                 ? 'export {};\n'
-              : fileType === 'api'
-                ? createDefaultApiContent(args.name)
-                : fileType === 'flow'
-                  ? createDefaultFlowContent(args.name)
-                  : fileType === 'menu'
-                    ? createDefaultMenuContent(args.name)
-                    : createDefaultPageFileContent(fileType, args.name);
+                : fileType === 'api'
+                  ? createDefaultApiContent(args.name)
+                  : fileType === 'flow'
+                    ? createDefaultFlowContent(args.name)
+                    : fileType === 'menu'
+                      ? createDefaultMenuContent(args.name)
+                      : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
@@ -1989,7 +1989,20 @@ function registerTabCommands(
     async execute(_currentState, args) {
       const incomingFileId = extractFileIdFromArgs(args);
       const existingTab = tabManager.getTab(incomingFileId);
-      if (!existingTab || !isFileTabState(existingTab)) {
+      if (!existingTab) {
+        return { synced: false };
+      }
+      if (isWorkbenchTabState(existingTab)) {
+        if (!isRecord(args) || typeof args.isDirty !== 'boolean') {
+          return { synced: false };
+        }
+        tabManager.updateTab(incomingFileId, { isDirty: args.isDirty });
+        if (existingTab.isDirty !== args.isDirty) {
+          eventBus.emit('tab:dirtyChanged', { fileId: incomingFileId, isDirty: args.isDirty });
+        }
+        return { synced: true };
+      }
+      if (!isFileTabState(existingTab)) {
         return { synced: false };
       }
       const {

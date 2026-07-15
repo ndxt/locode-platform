@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.util.Date;
 
@@ -47,6 +48,7 @@ public class DevelopTaskLog {
     private String topUnit;
 
     @Column(name = "USER_CODE")
+    @DictionaryMap(value = "userCode", fieldName = "userName")
     @Schema(title = "操作用户", description = "操作用户")
     private String userCode;
 

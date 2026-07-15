@@ -41,6 +41,9 @@ export interface LocodeVditorUploadOptions {
   applicationId?: string | undefined;
   libraryId?: string | undefined;
   folderPath?: string | undefined;
+  accept?: string | undefined;
+  allowedMimeTypes?: string[] | undefined;
+  maxFileSize?: number | undefined;
   fieldName?: string | undefined;
   withCredentials?: boolean | undefined;
   headers?: Record<string, string> | undefined;
@@ -55,6 +58,15 @@ export interface LocodeVditorUploadOptions {
   uploadHandler?: VditorUploadHandler | undefined;
   onError?: ((message: string, raw?: VditorUploadResult) => void) | undefined;
   resolveUrl?: ((file: VditorUploadFile, raw: VditorUploadResult) => string) | undefined;
+}
+
+export interface VditorPreviewProps {
+  value: string;
+  className?: string | undefined;
+  style?: CSSProperties | undefined;
+  theme?: VditorTheme | undefined;
+  onLinkClick?: ((href: string, event: MouseEvent) => void) | undefined;
+  onRenderError?: ((error: unknown) => void) | undefined;
 }
 
 export interface VditorContentProps {

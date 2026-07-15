@@ -138,9 +138,7 @@ export function resolveVisibleAuxiliaryPanels(
   isAdminWorkbenchMode: boolean,
 ): AuxiliaryPanelContribution[] {
   return [...panels]
-    .filter(
-      (panel) => !(isAdminWorkbenchMode && HIDDEN_ADMIN_AUXILIARY_PANEL_IDS.has(panel.id)),
-    )
+    .filter((panel) => !(isAdminWorkbenchMode && HIDDEN_ADMIN_AUXILIARY_PANEL_IDS.has(panel.id)))
     .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
 }
 
@@ -289,6 +287,8 @@ interface AppShellProps {
     | {
         viewId: string;
         label?: string | undefined;
+        instanceId?: string | undefined;
+        preview?: boolean | undefined;
         params?: Record<string, unknown> | undefined;
       }
     | undefined;
@@ -2294,6 +2294,10 @@ export function AppShell({
     void resolvedPluginContext.commands?.execute('workbench.openView', {
       viewId: initialWorkbenchView.viewId,
       label: initialWorkbenchView.label ?? view.label ?? initialWorkbenchView.viewId,
+      ...(initialWorkbenchView.instanceId ? { instanceId: initialWorkbenchView.instanceId } : {}),
+      ...(typeof initialWorkbenchView.preview === 'boolean'
+        ? { preview: initialWorkbenchView.preview }
+        : {}),
       ...(initialWorkbenchView.params ? { params: initialWorkbenchView.params } : {}),
     });
   }, [

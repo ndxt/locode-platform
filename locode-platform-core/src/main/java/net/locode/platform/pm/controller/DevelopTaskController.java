@@ -93,6 +93,7 @@ public class DevelopTaskController extends BaseController {
             @RequestParam(required = false) Long issueNo,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Boolean mine,
+            @RequestParam(required = false) Boolean unassigned,
             PageDesc pageDesc, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo application = resolveApplication(applicationId, topUnit);
@@ -105,6 +106,10 @@ public class DevelopTaskController extends BaseController {
         putFilter(filter, "taskPriority", taskPriority);
         putFilter(filter, "label", label);
         putFilter(filter, "taskOfficer", Boolean.TRUE.equals(mine) ? currentUser.getUserCode() : assignee);
+        if (Boolean.TRUE.equals(unassigned)) {
+            filter.remove("taskOfficer");
+            filter.put("unassigned", true);
+        }
         putFilter(filter, "taskReporter", reporter);
         if (issueNo != null) {
             filter.put("issueNo", issueNo);
@@ -124,6 +129,47 @@ public class DevelopTaskController extends BaseController {
         ApplicationInfo application = resolveApplication(applicationId, topUnit);
         assertProjectMember(application, currentUser);
         return developTaskManager.countIssues(application.getTopUnit(), application.getApplicationId());
+    }
+
+    @Operation(summary = "获取当前用户的 Issue 权限能力")
+    @GetMapping("/capabilities")
+    @WrapUpResponseBody
+    public JSONObject getIssueCapabilities(
+            @Parameter(description = "应用编号", required = true) @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        assertProjectMember(application, currentUser);
+        WorkGroup projectMember = workGroupManager.getMember(
+            application.getApplicationId(), currentUser.getUserCode());
+        boolean canManage = canManageIssues(application, currentUser);
+        JSONObject result = new JSONObject();
+        result.put("userCode", currentUser.getUserCode());
+        result.put("projectRole", projectMember == null ? ConstValueRepo.GROUP_ROLE_TENANT_ADMIN
+            : projectMember.getRoleCode());
+        result.put("canCreate", true);
+        result.put("canComment", true);
+        result.put("canEditAny", canManage);
+        result.put("canAssign", canManage);
+        result.put("canManageLabels", canManage);
+        result.put("canChangeState", canManage);
+        return result;
+    }
+
+    @Operation(summary = "获取 Issue 统计")
+    @GetMapping("/stats")
+    @WrapUpResponseBody
+    public JSONObject getIssueStats(
+            @Parameter(description = "应用编号", required = true) @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit,
+            @RequestParam(required = false, defaultValue = DevelopTaskInfo.ISSUE_STATE_OPEN) String taskState,
+            @RequestParam(required = false, defaultValue = "30") int days,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        assertProjectMember(application, currentUser);
+        return developTaskManager.getIssueStats(application.getTopUnit(), application.getApplicationId(),
+            taskState, days, currentUser.getUserCode());
     }
 
     @Operation(summary = "获取标签建议", description = "从当前应用已有 Issue 标签中拆分、去重后返回")

@@ -1,5 +1,6 @@
 package net.locode.platform.pm.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.foundation.service.OptFlowNoInfoManager;
@@ -212,6 +213,54 @@ class DevelopTaskManagerImplTest {
         assertEquals(5L, counts.getLongValue("totalCount"));
         assertEquals(List.of("bug", "frontend", "review"),
             developTaskManager.listLabelSuggestions("tenant-a", "app-a"));
+    }
+
+    @Test
+    void statsAggregateExistingTaskFieldsAndCsvLabels() {
+        when(developTaskInfoDao.countIssues("tenant-a", "app-a", DevelopTaskInfo.ISSUE_STATE_OPEN)).thenReturn(4L);
+        when(developTaskInfoDao.countIssues("tenant-a", "app-a", DevelopTaskInfo.ISSUE_STATE_CLOSED)).thenReturn(2L);
+        when(developTaskInfoDao.countUnassignedIssues("tenant-a", "app-a", "O")).thenReturn(2L);
+        when(developTaskInfoDao.countAssignedIssues("tenant-a", "app-a", "O", "developer01")).thenReturn(1L);
+        when(developTaskInfoDao.groupIssueStats("tenant-a", "app-a", "O", "taskClass"))
+            .thenReturn(statsRows("B", 3));
+        when(developTaskInfoDao.groupIssueStats("tenant-a", "app-a", "O", "taskPriority"))
+            .thenReturn(statsRows("A", 2));
+        when(developTaskInfoDao.groupIssueStats("tenant-a", "app-a", "O", "taskOfficer"))
+            .thenReturn(statsRows(null, 2));
+        when(developTaskInfoDao.listIssueLabelStrings("tenant-a", "app-a", "O"))
+            .thenReturn(List.of("bug,need-review", "Bug", "frontend,need-review"));
+        when(developTaskInfoDao.listIssueTrend(eq("tenant-a"), eq("app-a"), any(Date.class), anyBoolean()))
+            .thenReturn(new JSONArray());
+
+        JSONObject stats = developTaskManager.getIssueStats(
+            "tenant-a", "app-a", "O", 30, "developer01");
+
+        assertEquals(6L, stats.getJSONObject("totals").getLongValue("totalCount"));
+        assertEquals(2L, stats.getJSONObject("totals").getLongValue("unassignedCount"));
+        assertEquals(1L, stats.getJSONObject("totals").getLongValue("mineCount"));
+        assertEquals("B", stats.getJSONArray("byType").getJSONObject(0).getString("key"));
+        assertEquals("__unassigned__",
+            stats.getJSONArray("byAssignee").getJSONObject(0).getString("key"));
+        assertEquals(2L, stats.getJSONArray("byLabel").getJSONObject(0).getLongValue("value"));
+        assertEquals(30, stats.getJSONArray("trend").size());
+    }
+
+    @Test
+    void statsRejectUnsupportedStateAndTimeRange() {
+        assertThrows(ObjectException.class,
+            () -> developTaskManager.getIssueStats("tenant-a", "app-a", "X", 30, "u1"));
+        assertThrows(ObjectException.class,
+            () -> developTaskManager.getIssueStats("tenant-a", "app-a", "O", 14, "u1"));
+        verifyNoInteractions(developTaskInfoDao);
+    }
+
+    private static JSONArray statsRows(String key, long value) {
+        JSONObject row = new JSONObject();
+        row.put("statKey", key);
+        row.put("statValue", value);
+        JSONArray rows = new JSONArray();
+        rows.add(row);
+        return rows;
     }
 
     private static DevelopTaskInfo issue(String title) {

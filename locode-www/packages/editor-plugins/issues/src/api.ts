@@ -1,0 +1,187 @@
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type {
+  IssueCapabilities,
+  IssueComment,
+  IssueCounts,
+  IssueDraft,
+  IssueListFilter,
+  IssueMember,
+  IssuePage,
+  IssueRecord,
+  IssueStats,
+} from './types';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function unwrap<T>(value: T): T {
+  if (!isRecord(value)) return value;
+  if (
+    'data' in value &&
+    value.data !== undefined &&
+    (value.code !== undefined || value.success !== undefined)
+  ) {
+    return value.data as T;
+  }
+  return value;
+}
+
+function numberValue(...values: unknown[]): number {
+  for (const value of values) {
+    const number = Number(value);
+    if (Number.isFinite(number)) return number;
+  }
+  return 0;
+}
+
+function request<T>(
+  context: PluginContext,
+  path: string,
+  options?: Parameters<NonNullable<PluginContext['backend']>['request']>[1],
+): Promise<T> {
+  if (!context.backend?.request || !context.backend.applicationId) {
+    return Promise.reject(new Error('当前项目尚未连接 Issue 后台。'));
+  }
+  return context.backend.request<T>(path, options).then(unwrap);
+}
+
+function appQuery(context: PluginContext): Record<string, unknown> {
+  return {
+    applicationId: context.backend?.applicationId,
+    ...(context.backend?.topUnit ? { topUnit: context.backend.topUnit } : {}),
+  };
+}
+
+export function normalizeIssuePage(value: unknown): IssuePage {
+  const root = unwrap(value);
+  if (Array.isArray(root)) return { rows: root as IssueRecord[], total: root.length };
+  if (!isRecord(root)) return { rows: [], total: 0 };
+  const rows = (
+    Array.isArray(root.objList) ? root.objList : Array.isArray(root.rows) ? root.rows : []
+  ) as IssueRecord[];
+  const pageDesc = isRecord(root.pageDesc) ? root.pageDesc : {};
+  return {
+    rows,
+    total: numberValue(pageDesc.totalRows, pageDesc.total, root.total, rows.length),
+  };
+}
+
+export async function listIssues(
+  context: PluginContext,
+  filter: IssueListFilter,
+  pageNo: number,
+  pageSize: number,
+): Promise<IssuePage> {
+  const value = await request<unknown>(context, '/pm/issues', {
+    query: { ...appQuery(context), ...filter, pageNo, pageSize },
+  });
+  return normalizeIssuePage(value);
+}
+
+export const getIssue = (context: PluginContext, taskId: string) =>
+  request<IssueRecord>(context, `/pm/issues/${encodeURIComponent(taskId)}`);
+
+export const createIssue = (context: PluginContext, draft: IssueDraft) => {
+  return request<IssueRecord>(context, '/pm/issues', {
+    method: 'POST',
+    body: {
+      taskTitle: draft.taskTitle,
+      taskContent: draft.taskContent,
+      taskClass: draft.taskClass,
+      taskPriority: draft.taskPriority,
+      taskOfficer: draft.taskOfficer,
+      deadlineTime: draft.deadlineTime,
+      moduleId: draft.moduleId,
+      optMethod: draft.optMethod,
+      applicationId: context.backend?.applicationId,
+      topUnit: context.backend?.topUnit,
+      issueLabels: draft.labels.join(','),
+    },
+  });
+};
+
+export const updateIssue = (context: PluginContext, taskId: string, draft: IssueDraft) => {
+  return request<IssueRecord>(context, `/pm/issues/${encodeURIComponent(taskId)}`, {
+    method: 'PUT',
+    body: {
+      taskTitle: draft.taskTitle,
+      taskContent: draft.taskContent,
+      taskClass: draft.taskClass,
+      taskPriority: draft.taskPriority,
+      deadlineTime: draft.deadlineTime,
+      moduleId: draft.moduleId,
+      optMethod: draft.optMethod,
+    },
+  });
+};
+
+export const updateLabels = (context: PluginContext, taskId: string, labels: string[]) =>
+  request<IssueRecord>(context, `/pm/issues/${encodeURIComponent(taskId)}/labels`, {
+    method: 'PUT',
+    body: { labels },
+  });
+
+export const updateAssignee = (context: PluginContext, taskId: string, userCode?: string) =>
+  request<IssueRecord>(context, `/pm/issues/${encodeURIComponent(taskId)}/assignee`, {
+    method: 'PUT',
+    body: { userCode: userCode || null },
+  });
+
+export const updateState = (context: PluginContext, taskId: string, taskState: 'O' | 'C') =>
+  request<IssueRecord>(context, `/pm/issues/${encodeURIComponent(taskId)}/state`, {
+    method: 'PUT',
+    body: { taskState },
+  });
+
+export async function listComments(
+  context: PluginContext,
+  taskId: string,
+): Promise<IssueComment[]> {
+  const value = await request<unknown>(
+    context,
+    `/pm/issues/${encodeURIComponent(taskId)}/comments`,
+    {
+      query: { pageNo: 1, pageSize: 200 },
+    },
+  );
+  return normalizeIssuePage(value).rows as unknown as IssueComment[];
+}
+
+export const addComment = (context: PluginContext, taskId: string, content: string) =>
+  request<IssueComment>(context, `/pm/issues/${encodeURIComponent(taskId)}/comments`, {
+    method: 'POST',
+    body: { content },
+  });
+
+export const getCounts = (context: PluginContext) =>
+  request<IssueCounts>(context, '/pm/issues/counts', { query: appQuery(context) });
+
+export const getCapabilities = (context: PluginContext) =>
+  request<IssueCapabilities>(context, '/pm/issues/capabilities', { query: appQuery(context) });
+
+export const getStats = (context: PluginContext, taskState: string, days: number) =>
+  request<IssueStats>(context, '/pm/issues/stats', {
+    query: { ...appQuery(context), taskState, days },
+  });
+
+export const getLabelSuggestions = (context: PluginContext) =>
+  request<string[]>(context, '/pm/issues/label-suggestions', { query: appQuery(context) });
+
+export async function getMembers(context: PluginContext): Promise<IssueMember[]> {
+  const applicationId = context.backend?.applicationId ?? '';
+  const value = await request<unknown>(context, `/sys/group/${encodeURIComponent(applicationId)}`, {
+    query: { pageNo: 1, pageSize: 1000 },
+  });
+  const root = unwrap(value);
+  if (Array.isArray(root)) return root as IssueMember[];
+  if (isRecord(root)) {
+    const rows = Array.isArray(root.objList)
+      ? root.objList
+      : Array.isArray(root.rows)
+        ? root.rows
+        : [];
+    return rows as IssueMember[];
+  }
+  return [];
+}

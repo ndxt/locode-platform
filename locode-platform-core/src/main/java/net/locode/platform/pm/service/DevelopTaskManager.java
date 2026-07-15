@@ -34,5 +34,8 @@ public interface DevelopTaskManager {
 
     JSONObject countIssues(String topUnit, String applicationId);
 
+    JSONObject getIssueStats(String topUnit, String applicationId, String taskState,
+                             int days, String currentUserCode);
+
     List<String> listLabelSuggestions(String topUnit, String applicationId);
 }
