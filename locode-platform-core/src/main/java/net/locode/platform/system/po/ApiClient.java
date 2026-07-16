@@ -1,11 +1,10 @@
 package net.locode.platform.system.po;
 
+import com.alibaba.fastjson2.annotation.JSONField;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
+import lombok.ToString;
 
 import java.util.Date;
 
@@ -24,7 +23,9 @@ public class ApiClient{
     private String clientId;
 
     @Column(name = "CLIENT_SECRET_HASH")
-    @Schema(title = "客户端密钥哈希")
+    @Schema(hidden = true)
+    @JSONField(serialize = false)
+    @ToString.Exclude
     private String clientSecretHash;
 
     @Column(name = "APPLICATION_ID")
@@ -39,6 +40,10 @@ public class ApiClient{
     @Schema(title = "客户端名称")
     private String clientName;
 
+    @Column(name = "CLIENT_DESC")
+    @Schema(title = "客户端说明")
+    private String clientDesc;
+
     @Column(name = "BOUND_ROLE_CODE")
     @Schema(title = "绑定角色代码")
     private String boundRoleCode;
@@ -52,4 +57,10 @@ public class ApiClient{
 
     @Column(name = "LAST_UPDATE_TIME")
     private Date lastUpdateTime;
+
+    @Transient
+    @Schema(title = "客户端密钥", accessMode = Schema.AccessMode.WRITE_ONLY)
+    @JSONField(serialize = false)
+    @ToString.Exclude
+    private String clientSecret;
 }

@@ -317,6 +317,7 @@ CREATE TABLE F_API_CLIENT (
     APPLICATION_ID VARCHAR(32) NOT NULL,        -- 归属应用，决定这个客户端能访问哪些 OptApiInfo（沿用现有应用边界）
     TOP_UNIT VARCHAR(32) NOT NULL,
     CLIENT_NAME VARCHAR(64),
+    CLIENT_DESC VARCHAR(500),                    -- 客户端说明
     BOUND_ROLE_CODE VARCHAR(32) NOT NULL,       -- 该客户端等价于哪个角色，直接接入现有 RolePower/judgePower 体系
     STATUS VARCHAR(8) DEFAULT 'T',              -- T有效/F禁用
     CREATE_TIME DATETIME,

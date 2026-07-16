@@ -291,7 +291,7 @@ Could not initialize inline Byte Buddy mock maker
 1. **OIDC 文档与代码存在历史表述不一致**：路线图旧段落仍写“未做 `id_token`/JWKS 严格验签”，但当前代码已实现默认 `id_token` 校验。后续应统一路线图、设计文档和配置示例，以代码行为为准。
 2. **SSO 生产化验证不足**：尚未完成真实 CAS、Keycloak、Azure/Entra、Auth0 等 IdP 的端到端联调。需要验证反向代理、回调 URL、证书/JWKS 轮换、异常响应和时钟偏差。
 3. **敏感配置保护仍需加强**：`clientSecret` 等字段已脱敏和保留原值，但生产环境仍需确认数据库加密、日志脱敏、备份访问控制和密钥轮换方案。
-4. **M2M 客户端管理缺失**：没有统一的 API Client CRUD、密钥生成/轮换、审计和管理界面；目前需要人工维护 `F_API_CLIENT`。
+4. **M2M 客户端管理仍需生产化完善**：后端已提供租户管理员 API Client CRUD，创建时会编码客户端密钥；仍缺少密钥轮换和管理界面。
 5. **数据库发布流程是手工的**：USBKey、第三方绑定唯一约束和 API Client 表结构需要在部署流水线中版本化、可回滚、可审计。
 6. **全量测试环境问题**：CI 必须解决 Mockito/Byte Buddy agent attach，否则每次认证改动都无法获得可靠的全量回归结论。
 
