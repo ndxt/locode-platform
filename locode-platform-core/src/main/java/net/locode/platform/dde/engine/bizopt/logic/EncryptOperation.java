@@ -112,32 +112,22 @@ public class EncryptOperation  implements BizOperation {
     }
 
     private byte[] encryptData(byte[] plainBytes, String algorithm, String password) throws Exception {
-        byte[] cipherText;
-        switch (algorithm) {
-            case "SM4":
-                cipherText = SM4Util.encryptEcbPadding(password.getBytes(StandardCharsets.UTF_8), plainBytes);
-                break;
-            case "AES_CBC": {
+        return switch (algorithm) {
+            case "SM4" ->
+                SM4Util.encryptEcbPadding(password.getBytes(StandardCharsets.UTF_8), plainBytes);
+            case "AES_CBC" -> {
                 Pair<byte[], byte[]> keyAndIv = SecurityOptUtils.makeCbcKey(password, "AES");
-                cipherText = AESSecurityUtils.encryptAsCBCType(plainBytes,
+                yield AESSecurityUtils.encryptAsCBCType(plainBytes,
                         keyAndIv.getKey(), keyAndIv.getValue());
             }
-            break;
-            case "SM4_CBC": {
+            case "SM4_CBC" -> {
                 Pair<byte[], byte[]> keyAndIv = SecurityOptUtils.makeCbcKey(password, "SM4");
-                cipherText = SM4Util.encryptAsCBCType(plainBytes,
+                yield SM4Util.encryptAsCBCType(plainBytes,
                         keyAndIv.getKey(), keyAndIv.getValue());
             }
-            break;
-            case "SM2":
-                cipherText = SM2Util.encryptUsePublicKey(plainBytes, password);
-                break;
-            case "AES":
-            default:
-                cipherText = AESSecurityUtils.encrypt(plainBytes, password);
-                break;
-        }
-        return cipherText;
+            case "SM2" -> SM2Util.encryptUsePublicKey(plainBytes, password);
+            default -> AESSecurityUtils.encrypt(plainBytes, password);
+        };
     }
 
     private Pair<Integer, Object> encodeBytes(byte[] bytes, String encodeType) {

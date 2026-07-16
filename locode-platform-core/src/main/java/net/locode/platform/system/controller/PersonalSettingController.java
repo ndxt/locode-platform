@@ -241,32 +241,25 @@ public class PersonalSettingController extends BaseController {
         JSONObject result = new JSONObject();
         for(String detail: details){
             switch (detail){
-                case "userInfo":
-                    result.put("userInfo", userInfo);
-                    break;
-                case "loginInfo":
+                case "userInfo" -> result.put("userInfo", userInfo);
+                case "loginInfo" ->
                     result.put("loginInfo", SessionDataUtils.getSessionLoginInfo(request));
-                    break;
-                case "appSet":
-                    result.put("appSet", personalSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId));
-                    break;
-                case "appApis":
-                    result.put("appApis", userAuthManager.listUserOptPowers(userInfo.getUserCode(), applicationId));
-                    break;
-                case "appModules":
-                    result.put("appModules", userAuthManager.listUserOptModules(userInfo.getUserCode(), applicationId));
-                    break;
-                case "tenantList":
+                case "appSet" ->
+                    result.put("appSet",
+                        personalSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId));
+                case "appApis" ->
+                    result.put("appApis",
+                        userAuthManager.listUserOptPowers(userInfo.getUserCode(), applicationId));
+                case "appModules" ->
+                    result.put("appModules",
+                        userAuthManager.listUserOptModules(userInfo.getUserCode(), applicationId));
+                case "tenantList" ->
                     result.put("tenantList", tenantManager.listUserTenants(userInfo.getUserCode()));
-                    break;
-                case "tenant":
-                    result.put("tenant", tenantManager.getTenant(topUnit));
-                    break;
-                case "userPowers":
-                    result.put("userPowers", SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode()));
-                    break;
-                default:
-                    break;
+                case "tenant" -> result.put("tenant", tenantManager.getTenant(topUnit));
+                case "userPowers" ->
+                    result.put("userPowers",
+                        SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode()));
+                default -> { }
             }
         }
         return result;

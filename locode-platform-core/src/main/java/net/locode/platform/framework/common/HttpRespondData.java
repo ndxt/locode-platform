@@ -195,18 +195,10 @@ public class HttpRespondData implements ToResponseData {
             boolean hasCode = false, hasMessage = false, hasData = false, hasExt = false;
             for (String sKey : resJson.keySet()) {
                 switch (sKey) {
-                    case ResponseData.RES_CODE_FILED:
-                        hasCode = true;
-                        break;
-                    case ResponseData.RES_MSG_FILED:
-                        hasMessage = true;
-                        break;
-                    case ResponseData.RES_DATA_FILED:
-                        hasData = true;
-                        break;
-                    default:
-                        hasExt = true;
-                        break;
+                    case ResponseData.RES_CODE_FILED -> hasCode = true;
+                    case ResponseData.RES_MSG_FILED -> hasMessage = true;
+                    case ResponseData.RES_DATA_FILED -> hasData = true;
+                    default -> hasExt = true;
                 }
             }
 

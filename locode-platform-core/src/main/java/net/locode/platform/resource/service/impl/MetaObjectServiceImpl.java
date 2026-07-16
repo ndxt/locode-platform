@@ -65,37 +65,21 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
             if (fieldValue != null) {
                 switch (col.getFieldType()) {
-                    case FieldType.DATE:
-                        /*object.put(col.getPropertyName(), DatetimeOpt.castObjectToSqlDate(fieldValue));
-                        break;*/
-                    case FieldType.DATETIME:
-                      /*  object.put(fieldName, DatetimeOpt.castObjectToDate(fieldValue));
-                        break;*/
-                    case FieldType.TIMESTAMP:
+                    case FieldType.DATE, FieldType.DATETIME, FieldType.TIMESTAMP ->
                         object.put(fieldName, DatetimeOpt.castObjectToSqlTimestamp(fieldValue));
-                        break;
-                    case FieldType.INTEGER:
-                    case FieldType.LONG:
+                    case FieldType.INTEGER, FieldType.LONG ->
                         object.put(fieldName, NumberBaseOpt.castObjectToLong(fieldValue));
-                        break;
-                    case FieldType.MONEY:
+                    case FieldType.MONEY ->
                         object.put(fieldName, NumberBaseOpt.castObjectToBigDecimal(fieldValue));
-                        break;
-                    case FieldType.FLOAT:
-                    case FieldType.DOUBLE:
+                    case FieldType.FLOAT, FieldType.DOUBLE ->
                         object.put(fieldName, NumberBaseOpt.castObjectToDouble(fieldValue));
-                        break;
-                    case FieldType.STRING:
-                    case FieldType.TEXT:
+                    case FieldType.STRING, FieldType.TEXT ->
                         object.put(fieldName, StringBaseOpt.castObjectToString(fieldValue));
-                        break;
-                    case FieldType.BOOLEAN:
+                    case FieldType.BOOLEAN ->
                         object.put(fieldName,
                             BooleanBaseOpt.castObjectToBoolean(fieldValue, false) ?
                                 BooleanBaseOpt.ONE_CHAR_TRUE : BooleanBaseOpt.ONE_CHAR_FALSE);
-                        break;
-                    default:
-                        break;
+                    default -> { }
 
                 }
             }

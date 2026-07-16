@@ -81,18 +81,13 @@ public final class ToolNameResolver {
         if (taskType == null) {
             return "call";
         }
-        switch (taskType.toUpperCase()) {
-            case "G":
-                return "get";
-            case "P":
-                return "create";
-            case "U":
-                return "update";
-            case "D":
-                return "delete";
-            default:
-                return "call";
-        }
+        return switch (taskType.toUpperCase()) {
+            case "G" -> "get";
+            case "P" -> "create";
+            case "U" -> "update";
+            case "D" -> "delete";
+            default -> "call";
+        };
     }
 
     private static String deriveSubject(String routeUrl, String optName) {

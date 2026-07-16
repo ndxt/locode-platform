@@ -177,17 +177,12 @@ public final class McpToolBuilder {
     }
 
     private static String mapType(String type) {
-        switch (type) {
-            case "number":
-                return "number";
-            case "integer":
-                return "integer";
-            case "boolean":
-                return "boolean";
-            case "string":
-            default:
-                return "string";
-        }
+        return switch (type) {
+            case "number" -> "number";
+            case "integer" -> "integer";
+            case "boolean" -> "boolean";
+            default -> "string";
+        };
     }
 
     /** outputSchema：首个 2xx response 的 schema；无则不输出 */
@@ -226,28 +221,29 @@ public final class McpToolBuilder {
             a.put("title", apiRow.getString("optName"));
         }
         switch (taskType.toUpperCase()) {
-            case "G":
+            case "G" -> {
                 a.put("readOnlyHint", true);
                 a.put("destructiveHint", false);
                 a.put("idempotentHint", true);
-                break;
-            case "P":
+            }
+            case "P" -> {
                 a.put("readOnlyHint", false);
                 a.put("destructiveHint", false);
                 a.put("idempotentHint", false);
-                break;
-            case "U":
+            }
+            case "U" -> {
                 a.put("readOnlyHint", false);
                 a.put("destructiveHint", false);
                 a.put("idempotentHint", true);
-                break;
-            case "D":
+            }
+            case "D" -> {
                 a.put("readOnlyHint", false);
                 a.put("destructiveHint", true);
                 a.put("idempotentHint", true);
-                break;
-            default:
+            }
+            default -> {
                 return null;
+            }
         }
         a.put("openWorldHint", false);
         return a;

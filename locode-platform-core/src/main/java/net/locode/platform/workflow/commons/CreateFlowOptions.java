@@ -118,29 +118,21 @@ public class CreateFlowOptions extends FlowOptParamOptions {
         for(Map.Entry<String, Object> entry : optParams.entrySet()){
             switch (entry.getKey()) {
                 //这部分需要重构到  FlowOptParamOptions 类中
-                case "moduleId":
+                case "moduleId" ->
                     this.setModuleId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "flowVersion":
+                case "flowVersion" ->
                     this.setFlowVersion(NumberBaseOpt.castObjectToInteger(entry.getValue()));
-                    break;
-                case "parentNodeInstId":
+                case "parentNodeInstId" ->
                     this.setParentNodeInstId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "parentFlowInstId":
+                case "parentFlowInstId" ->
                     this.setParentFlowInstId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "flowGroupId":
+                case "flowGroupId" ->
                     this.setFlowGroupId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "timeLimitStr":
+                case "timeLimitStr" ->
                     this.setTimeLimitStr(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "skipFirstNode":
+                case "skipFirstNode" ->
                     this.setSkipFirstNode(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
-                    break;
-                default:
-                    break;
+                default -> { }
             }
         }
         super.loadFromMap(optParams);

@@ -113,42 +113,42 @@ public final class CodeRepositoryCache {
 
     private static void innerEvictCache(String cacheName, String mapKey){
         switch (cacheName){
-            case "UserInfo":
+            case "UserInfo" -> {
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.userInfoRepo.evictIdentifiedCache(mapKey);
                 }else{
                     CodeRepositoryCache.userInfoRepo.evictCache();
                 }
-                break;
-            case "UnitInfo":
+            }
+            case "UnitInfo" -> {
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.unitInfoRepo.evictIdentifiedCache(mapKey);
                 }else{
                     CodeRepositoryCache.unitInfoRepo.evictCache();
                 }
-                break;
-            case "UserUnit":
+            }
+            case "UserUnit" -> {
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.userUnitsMap.evictIdentifiedCache(mapKey);
                 }else{
                     CodeRepositoryCache.userUnitsMap.evictCache();
                 }
-                break;
+            }
 
-            case "RoleUser":
+            case "RoleUser" -> {
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.roleUsersRepo.evictIdentifiedCache(mapKey);
                 }else{
                     CodeRepositoryCache.roleUsersRepo.evictCache();
                 }
-                break;
-            case "DataDictionary":
+            }
+            case "DataDictionary" -> {
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.dictionaryRepo.evictIdentifiedCache(mapKey);;
                 }else{
                     CodeRepositoryCache.dictionaryRepo.evictCache();
                 }
-                break;
+            }
         }
     }
 

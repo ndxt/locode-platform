@@ -74,20 +74,12 @@ public class RedisWriteOperation implements BizOperation {
             commands.set(redisKey, JSON.toJSONString(writeData));
             //按分
             switch (expireTimeUnit){
-                case "S":
-                    commands.expire(redisKey, expireTime);
-                    break;
-                case "M":
-                    commands.expire(redisKey, expireTime * 60);
-                    break;
+                case "S" -> commands.expire(redisKey, expireTime);
+                case "M" -> commands.expire(redisKey, expireTime * 60);
                     //按小时
-                case "H":
-                    commands.expire(redisKey, expireTime * 3600);
-                    break;
+                case "H" -> commands.expire(redisKey, expireTime * 3600);
                     //按天
-                case "D":
-                    commands.expire(redisKey, expireTime * 24 * 3600);
-                    break;
+                case "D" -> commands.expire(redisKey, expireTime * 24 * 3600);
             }
             return BizOptUtil.createResponseSuccessData(1);
         }

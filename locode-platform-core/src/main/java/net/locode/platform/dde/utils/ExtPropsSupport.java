@@ -59,21 +59,17 @@ public final class ExtPropsSupport {
         if (StringUtils.isBlank(type)) {
             type = "string";
         }
-        switch (type) {
-            case "number":
-            case "integer":
-                return NumberBaseOpt.castObjectToNumber(value);
-            case "boolean":
-                return BooleanBaseOpt.castObjectToBoolean(value);
-            case "string":
+        return switch (type) {
+            case "number", "integer" -> NumberBaseOpt.castObjectToNumber(value);
+            case "boolean" -> BooleanBaseOpt.castObjectToBoolean(value);
+            case "string" -> {
                 if ("date".equals(format) || "date-time".equals(format)) {
-                    return DatetimeOpt.castObjectToDate(value);
+                    yield DatetimeOpt.castObjectToDate(value);
                 }
-                return value;
-            case "array":
-            default:
-                return value;
-        }
+                yield value;
+            }
+            default -> value;
+        };
     }
 
     /**

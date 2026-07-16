@@ -155,16 +155,11 @@ public class HtmlParseOperation implements BizOperation {
         if (type == null) {
             type = "text";
         }
-        switch (type) {
-            case "html":
-                return el.html();
-            case "outerHtml":
-                return el.outerHtml();
-            case "attr":
-                return el.attr(field.getString("attr"));
-            case "text":
-            default:
-                return el.text();
-        }
+        return switch (type) {
+            case "html" -> el.html();
+            case "outerHtml" -> el.outerHtml();
+            case "attr" -> el.attr(field.getString("attr"));
+            default -> el.text();
+        };
     }
 }

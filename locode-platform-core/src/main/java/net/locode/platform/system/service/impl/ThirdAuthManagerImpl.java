@@ -152,31 +152,27 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
         try {
             String encodedRedirectUri = URLEncoder.encode(config.getRedirectUri(), StandardCharsets.UTF_8);
-            switch (platform) {
-                case "WX":
+            return switch (platform) {
+                case "WX" -> {
                     String wxScope = "APP".equals(clientType) ? "snsapi_login" : StringUtils.defaultIfBlank(config.getScope(), "snsapi_userinfo");
                     String wxAuthUrl = "APP".equals(clientType)
                         ? "https://open.weixin.qq.com/connect/qrconnect"
                         : "https://open.weixin.qq.com/connect/oauth2/authorize";
-                    return String.format("%s?appid=%s&redirect_uri=%s&response_type=code&scope=%s&state=%s#wechat_redirect",
+                    yield String.format("%s?appid=%s&redirect_uri=%s&response_type=code&scope=%s&state=%s#wechat_redirect",
                         wxAuthUrl, config.getAppId(), encodedRedirectUri, wxScope, state);
-
-                case "DD":
-                    return String.format("https://login.dingtalk.com/oauth2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=%s&state=%s&prompt=consent",
+                }
+                case "DD" ->
+                    String.format("https://login.dingtalk.com/oauth2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=%s&state=%s&prompt=consent",
                         config.getAppId(), encodedRedirectUri, StringUtils.defaultIfBlank(config.getScope(), "openid"), state);
-
-                case "QQ":
-                    return String.format("https://graph.qq.com/oauth2.0/authorize?client_id=%s&redirect_uri=%s&response_type=code&scope=%s&state=%s",
+                case "QQ" ->
+                    String.format("https://graph.qq.com/oauth2.0/authorize?client_id=%s&redirect_uri=%s&response_type=code&scope=%s&state=%s",
                         config.getAppId(), encodedRedirectUri, StringUtils.defaultIfBlank(config.getScope(), "get_user_info"), state);
-
-                case "FS":
-                    return String.format("https://open.feishu.cn/open-apis/authen/v1/authorize?app_id=%s&redirect_uri=%s&state=%s",
+                case "FS" ->
+                    String.format("https://open.feishu.cn/open-apis/authen/v1/authorize?app_id=%s&redirect_uri=%s&state=%s",
                         config.getAppId(), encodedRedirectUri, state);
-
-                default:
-                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                I18nSupport.getMessage("error.611.unsupported_platform", platform));
-            }
+                default -> throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.unsupported_platform", platform));
+            };
         } catch (ObjectException e) {
             throw e;
         } catch (Exception e) {
@@ -835,10 +831,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         dto.setExpireTime(state.getExpireTime().getTime());
 
         switch (state.getAuthStatus()) {
-            case "P":
+            case "P" ->
                 dto.setStatus("PENDING");
-                break;
-            case "S":
+            case "S" -> {
                 dto.setStatus("SCANNED");
                 // 获取扫码用户名称
                 if (StringUtils.isNotBlank(state.getUserCode())) {
@@ -847,8 +842,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                         dto.setScannedUserName(user.getUserName());
                     }
                 }
-                break;
-            case "C":
+            }
+            case "C" -> {
                 dto.setStatus("CONFIRMED");
                 // 获取用户信息
                 if (StringUtils.isNotBlank(state.getUserCode())) {
@@ -857,11 +852,10 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                         dto.setUserInfo(UserInfoUtil.toJsonWithoutSensitive(user));
                     }
                 }
-                break;
-            case "F":
+            }
+            case "F" ->
                 dto.setStatus("CANCELLED");
-                break;
-            default:
+            default ->
                 dto.setStatus("EXPIRED");
         }
 

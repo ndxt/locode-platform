@@ -217,8 +217,7 @@ public class HttpServiceOperation implements BizOperation {
         String respondType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "respondType", "json");
         HttpRespondData respond = null;
         switch (method) {
-            case "post":
-            case "put":
+            case "post", "put" -> {
                 if(ConstantValue.MULTIPART_REQUEST_TYPE.equals(bodyType)){
                     FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
                     Object requestBody = OptNodeParamUtil.getParam(bizOptNode, varTrans, "body");
@@ -293,8 +292,8 @@ public class HttpServiceOperation implements BizOperation {
                         }
                     }
                 }
-                break;
-            case "get":
+            }
+            case "get" -> {
                 saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, null);
                 if("file".equals(respondType)){
                     FileDataSet fileDataSet = fetchFileDataSetByUrl(httpExecutorContext, requestServerAddress, requestParams);
@@ -305,14 +304,15 @@ public class HttpServiceOperation implements BizOperation {
                 if (respond.getCode() != ResponseData.RESULT_OK && respond.getCode() != ResponseData.HTTP_OK) {
                     return BizOptUtil.createResponseData(0, 1, respond.getCode(), respond.getMessage());
                 }
-                break;
-            case "delete":
+            }
+            case "delete" -> {
                 saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, null);
                 respond = stringToRespondData(HttpExecutor.simpleDelete(httpExecutorContext, requestServerAddress, requestParams), respondType);
-                break;
-            default:
+            }
+            default -> {
                 return BizOptUtil.createResponseData(0, 1, 500,
                         messageSource.getMessage("dde.611.invalid_request", null, dataOptContext.getLocale()));
+            }
         }
         if (respond != null) {
             Object dataSet;

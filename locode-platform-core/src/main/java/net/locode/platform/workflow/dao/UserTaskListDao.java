@@ -253,26 +253,22 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
      */
     @Transactional
     public List<UserTask> listUserCompletedTask(Map<String, Object> filter, PageDesc pageDesc) {
-        String sql;//= userCompleteTaskBaseSql;
         DBType dbType = DatabaseOptUtils.doGetDBType(this);
-        switch (dbType){
-            case Oracle:
-                sql = userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlOracle12c + ") " + userCompleteTaskBaseSqlPart2;
-                break;
-            case Oscar:
-            case DM:
-                sql = userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlChinese + ") " + userCompleteTaskBaseSqlPart2;
-                break;
-            case MySql:
-                sql = userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlMySql + ") " + userCompleteTaskBaseSqlPart2;
-                break;
-            case PostgreSql:
-                sql = userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlPG + ") " + userCompleteTaskBaseSqlPart2;
-                break;
-            default:
-                sql = userCompleteTaskBaseSqlPart1 + " V_FLOW_INST_STATE " + userCompleteTaskBaseSqlPart2;
-                break;
-        }
+        String sql = switch (dbType){
+            case Oracle ->
+                userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlOracle12c + ") "
+                    + userCompleteTaskBaseSqlPart2;
+            case Oscar, DM ->
+                userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlChinese + ") "
+                    + userCompleteTaskBaseSqlPart2;
+            case MySql ->
+                userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlMySql + ") "
+                    + userCompleteTaskBaseSqlPart2;
+            case PostgreSql ->
+                userCompleteTaskBaseSqlPart1 + " (" + flowInstStateSqlPG + ") "
+                    + userCompleteTaskBaseSqlPart2;
+            default -> userCompleteTaskBaseSqlPart1 + " V_FLOW_INST_STATE " + userCompleteTaskBaseSqlPart2;
+        };
         QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(sql, filter);
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);

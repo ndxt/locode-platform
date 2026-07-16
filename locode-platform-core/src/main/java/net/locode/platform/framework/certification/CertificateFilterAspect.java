@@ -88,33 +88,33 @@ public class CertificateFilterAspect {
         }
         String userGroupRole;
         switch (filterInfo.groupRole()){
-            case ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN:
-            case ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN:
-            case ConstValueRepo.GROUP_ROLE_TENANT_ADMIN: //租户管理员, 兼容租户所有人
+            case ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN,
+                 ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN,
+                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN -> { //租户管理员, 兼容租户所有人
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(), topUnit);
                 if(filterInfo.groupRole().equals(userGroupRole)
                         || ConstValueRepo.GROUP_ROLE_TENANT_OWNER.equals(userGroupRole)
                         || ConstValueRepo.GROUP_ROLE_TENANT_ADMIN.equals(userGroupRole)){
                     return;
                 }
-                break;
+            }
 
-            case ConstValueRepo.GROUP_ROLE_TENANT_OWNER:
+            case ConstValueRepo.GROUP_ROLE_TENANT_OWNER -> {
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(), topUnit);
                 if(filterInfo.groupRole().equals(userGroupRole)){
                     return;
                 }
-                break;
+            }
 
-            case ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER:
+            case ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER -> {
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(),
                         attainCallArgs(joinPoint, filterInfo.projectId()));
                 if(filterInfo.groupRole().equals(userGroupRole)){
                     return;
                 }
-                break;
+            }
 
-            case ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP: //项目开发人员, 兼容项目管理员
+            case ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP -> { //项目开发人员, 兼容项目管理员
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(),
                         attainCallArgs(joinPoint, filterInfo.projectId()));
                 if(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(userGroupRole)
@@ -127,31 +127,30 @@ public class CertificateFilterAspect {
                         || ConstValueRepo.GROUP_ROLE_TENANT_ADMIN.equals(userGroupRole)){
                     return;
                 }*/
-                break;
+            }
 
-            case ConstValueRepo.GROUP_ROLE_TENANT_MEMBER:
+            case ConstValueRepo.GROUP_ROLE_TENANT_MEMBER -> {
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(), topUnit);
                 if(StringUtils.isNotBlank(userGroupRole)){
                     return;
                 }
-                break;
+            }
 
-            case ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER:
+            case ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER -> {
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(),
                         attainCallArgs(joinPoint, filterInfo.projectId()));
                 if(StringUtils.isNotBlank(userGroupRole)){
                     return;
                 }
-                break;
+            }
 
-            case ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER: {
+            case ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER -> {
                 UserPowerInfo userPowerInfo = SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());
                 if(userPowerInfo!=null && userPowerInfo.getUserGroupRoles() != null
                          && !userPowerInfo.getUserGroupRoles().isEmpty()){
                     return;
                 }
             }
-            break;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                 makeMessage(topUnit, filterInfo));

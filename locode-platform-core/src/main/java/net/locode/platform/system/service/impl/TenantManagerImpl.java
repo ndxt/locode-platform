@@ -355,34 +355,30 @@ public class TenantManagerImpl implements TenantManager {
                     I18nSupport.getMessage("error.604.tenant_not_found", topUnit));
         }
         switch (resourceType){
-            case "A":{
+            case "A" -> {
                 if(tenantInfo.getAppNumberLimit() <= applicationInfoDao.countApplicationByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_app_limit_reached", tenantInfo.getAppNumberLimit()));
                 }
             }
-            break;
-            case "S":{
+            case "S" -> {
                 if(tenantInfo.getServiceNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_db_limit_reached", tenantInfo.getServiceNumberLimit()));
                 }
             }
-            break;
-            case "U":{
+            case "U" -> {
                 if(tenantInfo.getUserNumberLimit() <= userUnitDao.countUserByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_user_limit_reached", tenantInfo.getUserNumberLimit()));
                 }
             }
-            break;
-            case "D":{
+            case "D" -> {
                 if(tenantInfo.getUnitNumberLimit() <= unitInfoDao.countUnitByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.tenant_unit_limit_reached", tenantInfo.getUnitNumberLimit()));
                 }
             }
-            break;
         }
     }
 

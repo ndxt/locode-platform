@@ -113,18 +113,13 @@ public final class ApiDocAssembler {
         if (taskType == null) {
             return null;
         }
-        switch (taskType.toUpperCase()) {
-            case "G":
-                return "GET";
-            case "P":
-                return "POST";
-            case "U":
-                return "PUT";
-            case "D":
-                return "DELETE";
-            default:
-                return null;
-        }
+        return switch (taskType.toUpperCase()) {
+            case "G" -> "GET";
+            case "P" -> "POST";
+            case "U" -> "PUT";
+            case "D" -> "DELETE";
+            default -> null;
+        };
     }
 
     /**

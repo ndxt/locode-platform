@@ -261,31 +261,25 @@ public class FlowOptParamOptions {
         for(Map.Entry<String, Object> entry : optParams.entrySet()){
             switch (entry.getKey()) {
                 //这部分需要重构到  FlowOptParamOptions 类中
-                case "lockOptUser":
+                case "lockOptUser" ->
                     this.setLockOptUser(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
-                    break;
-                case "workUserCode":
+                case "workUserCode" ->
                     this.setWorkUserCode(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "nodeUnits": {
+                case "nodeUnits" -> {
                     Map<String, String> nodeUnits = CollectionsOpt.objectMapToStringMap(
                             CollectionsOpt.objectToMap(entry.getValue()));
                     this.setNodeUnits(nodeUnits);
                 }
-                break;
-                case "debugMode":
+                case "debugMode" ->
                     this.setDebugMode(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
-                break;
-                case "nodeOptUsers": {
+                case "nodeOptUsers" -> {
                     Map<String, Set<String>> nodeOptUsers = CollectionsOpt.translateMapType(
                             CollectionsOpt.objectToMap(entry.getValue()),
                             StringBaseOpt::objectToString,
                             StringBaseOpt::objectToStringSet);
                     this.setNodeOptUsers(nodeOptUsers);
                 }
-                break;
-                default:
-                    break;
+                default -> { }
             }
         }
     }

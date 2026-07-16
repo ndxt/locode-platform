@@ -114,13 +114,12 @@ public class MetaDataController extends BaseController {
         DataService dataService = metaDataCache.getDataService(tableInfo.getServiceId());
         String topUnit = dataService.getTopUnit();
         String lang = WebOptUtils.getCurrentLang(request);
-        switch (col.getReferenceType()) {
-            case "1":
-                return CodeRepositoryUtil.getLabelValueMap(topUnit, col.getReferenceData(), lang, true);
-            case "2":
-                return CollectionsOpt.objectMapToStringMap(CollectionsOpt.objectToMap(
-                    JSON.parse(col.getReferenceData())));
-            case "3":
+        return switch (col.getReferenceType()) {
+            case "1" -> CodeRepositoryUtil.getLabelValueMap(
+                topUnit, col.getReferenceData(), lang, true);
+            case "2" -> CollectionsOpt.objectMapToStringMap(CollectionsOpt.objectToMap(
+                JSON.parse(col.getReferenceData())));
+            case "3" -> {
                 Map<String, Object> searchColumn = collectRequestParameters(request);
                 try (Connection conn = AbstractDBConnectPools.getDbcpConnect(dataService)) {
                     QueryAndNamedParams qAp = QueryUtils.translateQuery(col.getReferenceData(), searchColumn);
@@ -134,29 +133,29 @@ public class MetaDataController extends BaseController {
                                     StringBaseOpt.objectToString(objs[1]));
                             }
                         }
-                        return stringMap;
+                        yield stringMap;
                     }
                 } catch (SQLException | IOException e) {
                     throw new ObjectException(col, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
                 }
-                return null;
-            case "Y": {
+                yield null;
+            }
+            case "Y" -> {
                 Map<String, String> stringMap = new HashMap<>(120);
                 for (int i = 1; i < 100; i++) {
                     stringMap.put(String.valueOf(1950 + i), String.valueOf(1950 + i));
                 }
-                return stringMap;
+                yield stringMap;
             }
-            case "M": {
+            case "M" -> {
                 Map<String, String> stringMap = new HashMap<>(100);
                 for (int i = 1; i < 13; i++) {
                     stringMap.put(String.valueOf(i), String.valueOf(i));
                 }
-                return stringMap;
+                yield stringMap;
             }
-            default:
-                return null;
-        }
+            default -> null;
+        };
     }
 
     @Operation(summary = "获取数据库原表列表（不含字段）")

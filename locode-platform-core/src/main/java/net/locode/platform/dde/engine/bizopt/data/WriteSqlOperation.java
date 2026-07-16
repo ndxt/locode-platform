@@ -198,40 +198,25 @@ public class WriteSqlOperation implements BizOperation {
             Object fieldValue = object.get(col.getPropertyName());
             if (fieldValue != null) {
                 switch (col.getFieldType()) {
-                    case FieldType.DATE:
-                    case FieldType.DATETIME:
+                    case FieldType.DATE, FieldType.DATETIME ->
                         object.put(col.getPropertyName(), DatetimeOpt.castObjectToDate(fieldValue));
-                        break;
-                    case FieldType.TIMESTAMP:
+                    case FieldType.TIMESTAMP ->
                         object.put(col.getPropertyName(), DatetimeOpt.castObjectToSqlTimestamp(fieldValue));
-                        break;
-                    case FieldType.INTEGER:
-                    case FieldType.LONG:
+                    case FieldType.INTEGER, FieldType.LONG ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToLong(fieldValue));
-                        break;
-                    case FieldType.MONEY:
+                    case FieldType.MONEY ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToBigDecimal(fieldValue));
-                        break;
-                    case FieldType.FLOAT:
-                    case FieldType.DOUBLE:
-                    case FieldType.NUMBER:
+                    case FieldType.FLOAT, FieldType.DOUBLE, FieldType.NUMBER ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToNumber(fieldValue));
-                        break;
-                    case FieldType.STRING:
-                    case FieldType.TEXT:
+                    case FieldType.STRING, FieldType.TEXT ->
                         object.put(col.getPropertyName(), StringBaseOpt.castObjectToString(fieldValue));
-                        break;
-                    case FieldType.BOOLEAN:
+                    case FieldType.BOOLEAN ->
                         object.put(col.getPropertyName(),
                                 BooleanBaseOpt.castObjectToBoolean(fieldValue, false) ?
                                         BooleanBaseOpt.ONE_CHAR_TRUE : BooleanBaseOpt.ONE_CHAR_FALSE);
-                        break;
-                    case FieldType.BYTE_ARRAY:
-                    case FieldType.FILE:
+                    case FieldType.BYTE_ARRAY, FieldType.FILE ->
                         object.put(col.getPropertyName(), ByteBaseOpt.castObjectToBytes(fieldValue));
-                        break;
-                    default:
-                        break;
+                    default -> { }
                 }
             }
         }

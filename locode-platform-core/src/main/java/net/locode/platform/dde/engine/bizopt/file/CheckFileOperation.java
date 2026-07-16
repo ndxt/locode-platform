@@ -83,26 +83,22 @@ public class CheckFileOperation implements BizOperation {
         try {
             FileCheckResult checkResult;
             switch (checkType) {
-                case "fileSize":
+                case "fileSize" ->
                     checkResult = checkFileSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
-                    break;
-                case "xmlSchema":
+                case "xmlSchema" ->
                     checkResult = checkXMLSchema(bizOptNode, varTrans, fileDataSet, dataOptContext);
-                    break;
-                case "imageSize":
+                case "imageSize" ->
                     checkResult = checkImageSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
-                    break;
-                case "txtTemplate":
+                case "txtTemplate" ->
                     checkResult = checkTxtTemplate(bizOptNode, varTrans, fileDataSet, dataOptContext);
-                    break;
-                case "readability":
+                case "readability" ->
                     checkResult = checkReadability(fileDataSet, dataOptContext);
-                    break;
-                default:
+                default -> {
                     logger.error("Unknown check type: {}", checkType);
                     return BizOptUtil.createResponseData(0, 1,
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.unknown_check_type", new String[]{checkType}, dataOptContext.getLocale()));
+                }
             }
             bizModel.putDataSet(bizOptNode.getId(), checkResult);
             return checkResult.toResponseData();
