@@ -32,7 +32,7 @@ import java.util.List;
 @Controller
 @RequestMapping("/sys/m2m")
 @Conditional(OnM2mEnabledCondition.class)
-public class M2MTokenController extends BaseController {
+public class M2MClientController extends BaseController {
 
     private static final String CLIENT_CREDENTIALS = "client_credentials";
 
@@ -40,7 +40,7 @@ public class M2MTokenController extends BaseController {
     private ApiClientManager apiClientManager;
 
     @Operation(summary = "新建API客户端", description = "客户端密钥仅用于本次创建，服务端只保存其哈希值")
-    @PostMapping("/clients")
+    @PostMapping("/client")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "createRequest.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     @RecordOperationLog(content = "创建API客户端：{createRequest.clientName}", module = "m2mClient",
@@ -51,7 +51,7 @@ public class M2MTokenController extends BaseController {
     }
 
     @Operation(summary = "修改API客户端", description = "只能修改客户端名称、状态和说明")
-    @PutMapping("/clients")
+    @PutMapping("/client")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "updateRequest.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     @RecordOperationLog(content = "修改API客户端：{updateRequest.clientId}", module = "m2mClient",
@@ -62,7 +62,7 @@ public class M2MTokenController extends BaseController {
     }
 
     @Operation(summary = "删除API客户端")
-    @DeleteMapping("/clients/{topUnit}/{clientId}")
+    @DeleteMapping("/client/{topUnit}/{clientId}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     @RecordOperationLog(content = "删除API客户端：{clientId}", module = "m2mClient",

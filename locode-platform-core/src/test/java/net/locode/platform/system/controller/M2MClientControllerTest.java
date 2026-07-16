@@ -17,7 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
-class M2MTokenControllerTest {
+class M2MClientControllerTest {
 
     @Test
     void clientMaintenanceRequiresTenantAdmin() throws NoSuchMethodException {
@@ -29,7 +29,7 @@ class M2MTokenControllerTest {
 
     @Test
     void returnStandardTokenFieldNames() {
-        M2MTokenController controller = controller((grantType, clientId, clientSecret) -> {
+        M2MClientController controller = controller((grantType, clientId, clientSecret) -> {
             OAuthTokenResponse response = new OAuthTokenResponse();
             response.setAccessToken("token-value");
             response.setExpiresIn(3600);
@@ -48,7 +48,7 @@ class M2MTokenControllerTest {
 
     @Test
     void returnRfcErrorForUnsupportedGrantAndInvalidClient() {
-        M2MTokenController unsupportedController = controller((grantType, clientId, clientSecret) -> null);
+        M2MClientController unsupportedController = controller((grantType, clientId, clientSecret) -> null);
 
         ResponseEntity<?> unsupported = unsupportedController.token("password", "client-1", "secret");
 
@@ -56,7 +56,7 @@ class M2MTokenControllerTest {
         Assertions.assertEquals("unsupported_grant_type",
                 ((OAuthErrorResponse) unsupported.getBody()).getError());
 
-        M2MTokenController invalidClientController = controller((grantType, clientId, clientSecret) -> {
+        M2MClientController invalidClientController = controller((grantType, clientId, clientSecret) -> {
             throw new ObjectException(ResponseData.ERROR_UNAUTHORIZED, "invalid");
         });
 
@@ -70,7 +70,7 @@ class M2MTokenControllerTest {
 
     @Test
     void returnInvalidRequestWhenGrantTypeIsMissing() {
-        M2MTokenController controller = controller((grantType, clientId, clientSecret) -> null);
+        M2MClientController controller = controller((grantType, clientId, clientSecret) -> null);
 
         ResponseEntity<?> response = controller.token(null, "client-1", "secret");
 
@@ -79,8 +79,8 @@ class M2MTokenControllerTest {
                 ((OAuthErrorResponse) response.getBody()).getError());
     }
 
-    private static M2MTokenController controller(TokenIssuer tokenIssuer) {
-        M2MTokenController controller = new M2MTokenController();
+    private static M2MClientController controller(TokenIssuer tokenIssuer) {
+        M2MClientController controller = new M2MClientController();
         ApiClientManager manager = new ApiClientManager() {
             @Override
             public ApiClient createApiClient( ApiClient createRequest) {
@@ -114,7 +114,7 @@ class M2MTokenControllerTest {
 
     private static void assertTenantAdmin(String topUnit, String methodName, Class<?>... parameterTypes)
             throws NoSuchMethodException {
-        CertificateFilter filter = M2MTokenController.class
+        CertificateFilter filter = M2MClientController.class
                 .getDeclaredMethod(methodName, parameterTypes)
                 .getAnnotation(CertificateFilter.class);
         Assertions.assertNotNull(filter);
