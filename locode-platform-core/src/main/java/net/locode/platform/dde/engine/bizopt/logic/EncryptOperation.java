@@ -14,7 +14,6 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.*;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.codec.binary.Base64;
-import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -23,6 +22,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -137,8 +137,8 @@ public class EncryptOperation  implements BizOperation {
                 yield new MutablePair<>(base64String.length(), base64String);
             }
             case "hex" -> {
-                String HexString = String.valueOf(Hex.encodeHex(bytes));
-                yield new MutablePair<>(HexString.length(), HexString);
+                String hexString = HexFormat.of().formatHex(bytes);
+                yield new MutablePair<>(hexString.length(), hexString);
             }
             default -> new MutablePair<>(bytes.length, bytes);
         };

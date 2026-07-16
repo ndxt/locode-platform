@@ -34,7 +34,6 @@ import javax.imageio.stream.ImageInputStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
@@ -269,13 +268,7 @@ public class CheckFileOperation implements BizOperation {
     }
 
     private static byte[] readAllBytes(InputStream is) throws Exception {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[4096];
-        int n;
-        while ((n = is.read(buf)) != -1) {
-            bos.write(buf, 0, n);
-        }
-        return bos.toByteArray();
+        return is.readAllBytes();
     }
 
     private static FileCheckResult checkPdfReadability(byte[] data, String fileName) {

@@ -11,7 +11,6 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
-import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.CronTrigger;
 import org.quartz.Scheduler;
@@ -25,12 +24,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.quartz.SchedulerFactoryBean;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -200,14 +197,9 @@ public class TaskSchedulers {
         String taskMd5 = "";
         try {
             MessageDigest md5 = MessageDigest.getInstance("MD5");
-            byte[] buffer = new byte[8192];
-            int length;
-            InputStream is = new ByteArrayInputStream(stringBuffer.toString().getBytes());
-            while ((length = is.read(buffer)) != -1) {
-                md5.update(buffer, 0, length);
-            }
-            taskMd5 = new String(Hex.encodeHex(md5.digest()));
-        } catch (NoSuchAlgorithmException | IOException e) {
+            md5.update(stringBuffer.toString().getBytes());
+            taskMd5 = HexFormat.of().formatHex(md5.digest());
+        } catch (NoSuchAlgorithmException e) {
             logger.error(e.getMessage(), e);
         }
         if (taskMd5.equals(staticTaskMd5)) {
