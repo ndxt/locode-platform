@@ -603,6 +603,10 @@ export function App() {
   const runtimeShellLogoFileId =
     loadState.application?.logoFileId ?? applicationPreload.application?.logoFileId;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
+  const [currentMenuName, setCurrentMenuName] = useState<string>();
+  const handleCurrentMenuNameChange = useCallback((menuName: string | undefined) => {
+    setCurrentMenuName(menuName);
+  }, []);
   const [issueCapabilities, setIssueCapabilities] = useState<RuntimeIssueCapabilities>();
   const fileLoader = useCallback(
     async (fileId: string): Promise<PageSchema> => {
@@ -671,11 +675,14 @@ export function App() {
   }, [directPageRoute, routeContext.applicationId]);
 
   useEffect(() => {
-    document.title =
-      directPageRoute && loadState.page?.name
-        ? loadState.page.name
-        : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
-  }, [directPageRoute, loadState.page?.name, runtimeShellApplicationName]);
+    if (directPageRoute && loadState.page?.name) {
+      document.title = loadState.page.name;
+      return;
+    }
+    document.title = currentMenuName
+      ? `${runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE} - ${currentMenuName}`
+      : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
+  }, [currentMenuName, directPageRoute, loadState.page?.name, runtimeShellApplicationName]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !runtimeShellApplicationId) {
@@ -1282,6 +1289,7 @@ export function App() {
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
+          onCurrentMenuNameChange={handleCurrentMenuNameChange}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1302,6 +1310,7 @@ export function App() {
             applicationName={runtimeShellApplicationName}
             logoFileId={runtimeShellLogoFileId}
             currentPageId={runtimeShellPageId}
+            onCurrentMenuNameChange={handleCurrentMenuNameChange}
             user={auth.state.user!}
             onLogout={auth.logout}
           >
@@ -1320,6 +1329,7 @@ export function App() {
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
+          onCurrentMenuNameChange={handleCurrentMenuNameChange}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1342,6 +1352,7 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1365,6 +1376,7 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1386,6 +1398,7 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1404,6 +1417,7 @@ export function App() {
       applicationName={runtimeShellApplicationName}
       logoFileId={runtimeShellLogoFileId}
       currentPageId={runtimeShellPageId}
+      onCurrentMenuNameChange={handleCurrentMenuNameChange}
       user={auth.state.user!}
       onLogout={auth.logout}
     >
