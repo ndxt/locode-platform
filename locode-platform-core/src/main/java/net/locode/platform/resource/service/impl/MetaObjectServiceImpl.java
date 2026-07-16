@@ -310,9 +310,9 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                     //ja = DictionaryMapUtils.mapJsonArray(ja, fetchDictionaryMapColumns(subTableInfo));
                     if (withChildrenDeep > 1 && ja != null) {
                         for (Object subObject : ja) {
-                            if (subObject instanceof Map<?,?>) {
+                            if (subObject instanceof Map<?, ?> subMap) {
                                 //noinspection unchecked
-                                fetchObjectReferences(conn, (Map<String, Object>) subObject,
+                                fetchObjectReferences(conn, (Map<String, Object>) subMap,
                                     subTableInfo, withChildrenDeep - 1);
                             }
                         }
@@ -620,15 +620,16 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                             List<Map<String, Object>> subTable = null;
                             Map<String, Object> ref = md.fetchChildFk(mainObj);
 
-                            if (subObjects instanceof List) {
-                                subTable = (List<Map<String, Object>>) subObjects;
+                            if (subObjects instanceof List<?> subObjectsList) {
+                                subTable = (List<Map<String, Object>>) subObjectsList;
                                 for (Map<String, Object> subObj : subTable) {
                                     subObj.putAll(ref);
                                 }
-                            } else if (subObjects instanceof Map) {
+                            } else if (subObjects instanceof Map<?, ?> subObjectsMap) {
                                 subTable = new ArrayList<>(2);
-                                ((Map<String, Object>) subObjects).putAll(ref);
-                                subTable.add((Map<String, Object>) subObjects);
+                                Map<String, Object> subObjectMap = (Map<String, Object>) subObjectsMap;
+                                subObjectMap.putAll(ref);
+                                subTable.add(subObjectMap);
                             }
 
                             //List<MetaRelation> mdchilds = relTableInfo.getRelations();
@@ -1034,8 +1035,8 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     private static void setDictionaryColumns(List<DictionaryMapColumn> dictionaryMapColumns, MetaColumn mc, boolean isExpression) {
         if (mc.getReferenceData().startsWith("{")) {
             Object jsonObject = JSON.parse(mc.getReferenceData());
-            if (jsonObject instanceof JSONObject) {
-                for (Map.Entry<String, Object> ent : ((JSONObject) jsonObject).entrySet()) {
+            if (jsonObject instanceof JSONObject json) {
+                for (Map.Entry<String, Object> ent : json.entrySet()) {
                     DictionaryMapColumn dictionaryMapColumn = new DictionaryMapColumn(
                         mc.getPropertyName(),
                         ent.getKey(),

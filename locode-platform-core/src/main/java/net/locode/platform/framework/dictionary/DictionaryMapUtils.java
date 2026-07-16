@@ -147,18 +147,17 @@ public final class DictionaryMapUtils {
             return objectToJSON(topUnit, obj, fieldDictionaryMaps);
         }
         Object json = JSON.toJSON(obj);
-        if(json instanceof JSONObject){
+        if(json instanceof JSONObject jsonObject){
             JSONObject newJsonObj = new JSONObject();
-            JSONObject jsonObj = (JSONObject)json;
             for(String fieldName : fields ){
-                newJsonObj.put(fieldName, jsonObj.get(fieldName));
+                newJsonObj.put(fieldName, jsonObject.get(fieldName));
             }
             if(fieldDictionaryMaps==null || fieldDictionaryMaps.isEmpty())
                 return newJsonObj;
 
             for(DictionaryMapColumn col:fieldDictionaryMaps){
                 newJsonObj.put(col.getMapFieldName(),
-                    mapDictionaryValue(topUnit, col, jsonObj.get(col.getFieldName())));
+                    mapDictionaryValue(topUnit, col, jsonObject.get(col.getFieldName())));
             }
             return newJsonObj;
         }
@@ -216,26 +215,23 @@ public final class DictionaryMapUtils {
         Map<String,Object> jsonObject = mapJsonObject(topUnit, jsonObj, object.getClass() );
 
         for(Map.Entry<String, Object> entry : jsonObject.entrySet()){
-            if(entry.getValue() instanceof JSONObject){
+            if(entry.getValue() instanceof JSONObject entryJson){
                 Object fieldValue = ReflectionOpt.getFieldValue(object, entry.getKey());
                 if(fieldValue != null){
-                    mapJsonObjectCascade(topUnit, (JSONObject)entry.getValue(),fieldValue);
+                    mapJsonObjectCascade(topUnit, entryJson, fieldValue);
                 }
-            }else if(entry.getValue() instanceof JSONArray){
+            }else if(entry.getValue() instanceof JSONArray jsonArray){
                 Object fieldValue = ReflectionOpt.getFieldValue(object, entry.getKey());
-                if(fieldValue instanceof List){
-                    JSONArray jsonArray = (JSONArray) entry.getValue();
+                if(fieldValue instanceof List<?> fieldList){
                     for(int i=0; i< jsonArray.size(); i++ ){
-                        if(jsonArray.get(i) instanceof  JSONObject) {
-                            mapJsonObjectCascade(topUnit, (JSONObject) jsonArray.get(i),
-                                    ((List) fieldValue).get(i));
+                        if(jsonArray.get(i) instanceof JSONObject itemJson) {
+                            mapJsonObjectCascade(topUnit, itemJson, fieldList.get(i));
                         }
                     }
-                }else if(fieldValue instanceof Set){
+                }else if(fieldValue instanceof Set<?> fieldSet){
                     // Set 因为是无序的所有只能情况重新转换，这个应该会影响性能
-                    JSONArray jsonArray = (JSONArray) entry.getValue();
                     jsonArray.clear();
-                    for(Object listItem : (Set)fieldValue ){
+                    for(Object listItem : fieldSet ){
                         jsonArray.add(objectToJSONCascade(topUnit, listItem));
                     }
                 }
@@ -256,8 +252,8 @@ public final class DictionaryMapUtils {
         if(obj==null)
             return null;
         Object json = JSON.toJSON(obj);
-        if(json instanceof JSONObject) {
-            return mapJsonObjectCascade(topUnit, (JSONObject)json, obj);
+        if(json instanceof JSONObject jsonObject) {
+            return mapJsonObjectCascade(topUnit, jsonObject, obj);
         }
         return json;
     }
@@ -467,8 +463,8 @@ public final class DictionaryMapUtils {
         if(fieldDictionaryMaps==null || fieldDictionaryMaps.isEmpty())
             return objs;
         for(Object obj : objs){
-            if(obj instanceof Map) {
-                Map<String,Object> jsonObj = (Map<String,Object>)obj;
+            if(obj instanceof Map<?, ?> jsonMap) {
+                Map<String,Object> jsonObj = (Map<String,Object>) jsonMap;
                 for (DictionaryMapColumn col : fieldDictionaryMaps) {
                     if (jsonObj.get(col.getFieldName()) != null) {
                         jsonObj.put(col.getMapFieldName(),

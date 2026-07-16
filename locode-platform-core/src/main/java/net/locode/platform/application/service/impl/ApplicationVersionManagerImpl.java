@@ -854,14 +854,14 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             return strValue;
         }
 
-        if (value instanceof JSONObject) {
-            return replaceIdsInJsonObject((JSONObject) value,
+        if (value instanceof JSONObject jsonObject) {
+            return replaceIdsInJsonObject(jsonObject,
                     moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
         }
 
-        if (value instanceof JSONArray) {
+        if (value instanceof JSONArray jsonArray) {
             JSONArray resultArray = new JSONArray();
-            for (Object item : (JSONArray) value) {
+            for (Object item : jsonArray) {
                 resultArray.add(replaceIdsInJsonValue(item,
                         moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap));
             }

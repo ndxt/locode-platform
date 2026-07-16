@@ -124,11 +124,11 @@ public class TableStruct {
         tableInfo.setTableType(this.tableType);
         if(metadataJson!=null) {
             Object columns = metadataJson.get("columns");
-            if (columns instanceof List) {
-                for (Object col : (List<Object>) columns) {
-                    if (col instanceof Map) {
+            if (columns instanceof List<?> columnList) {
+                for (Object col : columnList) {
+                    if (col instanceof Map<?, ?> columnMap) {
                         MetaColumn column = new MetaColumn();
-                        Map<String, Object> colMap = (Map<String, Object>) col;
+                        Map<String, Object> colMap = (Map<String, Object>) columnMap;
                         column.setColumnName(StringBaseOpt.castObjectToString(colMap.get("columnName")));
                         column.setFieldLabelName(StringBaseOpt.castObjectToString(colMap.get("fieldLabelName")));
                         column.setColumnComment(StringBaseOpt.castObjectToString(colMap.get("columnComment")));

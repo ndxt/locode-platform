@@ -102,8 +102,7 @@ public abstract class InnerUserUnitFilterCompileEngine {
             if(variableTranslate != null){
                 Object obj = ecc.getVarTrans().getVarValue(w);
                 if(obj != null){
-                    if(obj instanceof Collection){
-                        Collection<?> objects = (Collection<?>) obj;
+                    if(obj instanceof Collection<?> objects){
                         if(objects.isEmpty()){
                             return null;
                         }
@@ -171,10 +170,10 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 ecc.setCanAcceptOpt(true);
                 w = ecc.getAWord();
                 Object objTiers = mapVariable(ecc, w);
-                if (objTiers instanceof Integer) {
-                    units = SysUnitFilterEngine.parentUnits(ecc, units, (Integer) objTiers);
-                } else if (objTiers instanceof String) {
-                    units = SysUnitFilterEngine.parentUnits(ecc, units, (String) objTiers);
+                if (objTiers instanceof Integer integerTiers) {
+                    units = SysUnitFilterEngine.parentUnits(ecc, units, integerTiers);
+                } else if (objTiers instanceof String stringTiers) {
+                    units = SysUnitFilterEngine.parentUnits(ecc, units, stringTiers);
                 } else {
                     ecc.setLastErrMsg(w + " is unexpected, expect number ; calcSimpleUnit - . ");
                     return null;
@@ -182,10 +181,10 @@ public abstract class InnerUserUnitFilterCompileEngine {
             }else if ("+".equals(w)) {
                 w = ecc.getAWord();
                 Object objTiers = mapVariable(ecc, w);
-                if (objTiers instanceof Integer) {
-                    units = SysUnitFilterEngine.subUnits(ecc, units, (Integer) objTiers);
-                } else if (objTiers instanceof String) {
-                    units = SysUnitFilterEngine.subUnits(ecc, units, (String) objTiers);
+                if (objTiers instanceof Integer integerTiers) {
+                    units = SysUnitFilterEngine.subUnits(ecc, units, integerTiers);
+                } else if (objTiers instanceof String stringTiers) {
+                    units = SysUnitFilterEngine.subUnits(ecc, units, stringTiers);
                 } else {
                     ecc.setLastErrMsg(w + " is unexpected, expect number; calcSimpleUnit + . ");
                     return null;
@@ -196,10 +195,10 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 if ("+".equals(w)) {// 所有同一系列 同一层节点
                     w = ecc.getAWord();
                     Object objTiers = mapVariable(ecc, w);
-                    if (objTiers instanceof Integer) {
-                        units = SysUnitFilterEngine.topUnits(ecc, units, (Integer) objTiers);
-                    } else if (objTiers instanceof String) {
-                        units = SysUnitFilterEngine.topUnits(ecc, units, (String) objTiers);
+                    if (objTiers instanceof Integer integerTiers) {
+                        units = SysUnitFilterEngine.topUnits(ecc, units, integerTiers);
+                    } else if (objTiers instanceof String stringTiers) {
+                        units = SysUnitFilterEngine.topUnits(ecc, units, stringTiers);
                     } else {
                         ecc.setLastErrMsg(w + " is unexpected, expect number or tag/label; calcSimpleUnit *+ .");
                         return null;
@@ -207,15 +206,15 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 } else if ("-".equals(w)) {// 所有节点的上层节点中， 指定层次的节点
                     w = ecc.getAWord();
                     Object objTiers = mapVariable(ecc, w);
-                    if (objTiers instanceof Integer) {
+                    if (objTiers instanceof Integer integerTiers) {
                         Set<String> parUnits = SysUnitFilterEngine.allParentUnits(ecc, units);
                         parUnits.addAll(units); // 添加本身
-                        units = SysUnitFilterEngine.topUnits(ecc, units, (Integer) objTiers);
+                        units = SysUnitFilterEngine.topUnits(ecc, units, integerTiers);
                         units.retainAll(parUnits);
-                    } else if (objTiers instanceof String) {
+                    } else if (objTiers instanceof String stringTiers) {
                         Set<String> parUnits = SysUnitFilterEngine.allParentUnits(ecc, units);
                         parUnits.addAll(units); // 添加本身
-                        units = SysUnitFilterEngine.topUnits(ecc, units, (String) objTiers);
+                        units = SysUnitFilterEngine.topUnits(ecc, units, stringTiers);
                         units.retainAll(parUnits);
                     }  else {
                         ecc.setLastErrMsg(w + " is unexpected, expect number or tag/label; calcSimpleUnit *- .");
@@ -223,10 +222,10 @@ public abstract class InnerUserUnitFilterCompileEngine {
                     }
                 } else {  //所有同一系列最上面几层节点
                     Object objTiers = mapVariable(ecc, w);
-                    if (objTiers instanceof Integer) {
-                        units = SysUnitFilterEngine.seriesUnits(ecc, units, (Integer) objTiers);
-                    } else if (objTiers instanceof String) {
-                        units = SysUnitFilterEngine.seriesUnits(ecc, units, (String) objTiers);
+                    if (objTiers instanceof Integer integerTiers) {
+                        units = SysUnitFilterEngine.seriesUnits(ecc, units, integerTiers);
+                    } else if (objTiers instanceof String stringTiers) {
+                        units = SysUnitFilterEngine.seriesUnits(ecc, units, stringTiers);
                     } else {
                         ecc.setLastErrMsg(w + " is unexpected, expect number or tag/label; calcSimpleUnit * .");
                         return null;
@@ -297,8 +296,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String) { // 变量
-                gene.addUnitType((String)obj);
+            if (obj instanceof String stringValue) { // 变量
+                gene.addUnitType(stringValue);
             } else {
                 List<String> tags = StringBaseOpt.objectToStringList(obj);
                 if(tags == null || tags.isEmpty()) { // 语法错误
@@ -343,8 +342,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                gene.addUnitTag((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                gene.addUnitTag(stringValue);
             } else {
                 List<String> tags = StringBaseOpt.objectToStringList(obj);
                 if(tags == null || tags.isEmpty()) { // 语法错误
@@ -389,8 +388,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                UnitInfo ui = isUnitWord ? ecc.getUnitInfoByWord((String)obj) : ecc.getUnitInfoByDepNo((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                UnitInfo ui = isUnitWord ? ecc.getUnitInfoByWord(stringValue) : ecc.getUnitInfoByDepNo(stringValue);
                 if(ui!=null){
                     gene.addUnit(ui.getUnitCode());
                 } else {
@@ -489,8 +488,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                gene.addGwRole((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                gene.addGwRole(stringValue);
             } else { // 语法错误
                 ecc.setLastErrMsg(w + " is unexpected, expect label or string [rolecode]; calcGwRoles label . ");
                 return false;
@@ -528,8 +527,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                gene.addOptRole((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                gene.addOptRole(stringValue);
             } else { // 语法错误
                 ecc.setLastErrMsg(w + " is unexpected, expect label or string [rolecode]; calcOptRoles label . ");
                 return false;
@@ -566,8 +565,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                gene.addXzRole((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                gene.addXzRole(stringValue);
             } else { // 语法错误
                 ecc.setLastErrMsg(w + " is unexpected, expect label or string [rolecode]; calcXzRoles label . ");
                 return false;
@@ -606,8 +605,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                gene.addUserType((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                gene.addUserType(stringValue);
             } else {
                 List<String> tags = StringBaseOpt.objectToStringList(obj);
                 if(tags == null || tags.isEmpty()) { // 语法错误
@@ -647,8 +646,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
             }
 
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                gene.addUserUnitRelType((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                gene.addUserUnitRelType(stringValue);
             } else { // 语法错误
                 ecc.setLastErrMsg(w + " is unexpected, expect label or string [UserUnitRelType]; calcUserUnitRelType label . ");
                 return false;
@@ -686,8 +685,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                gene.addUserTag((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                gene.addUserTag(stringValue);
             } else {
                 List<String> tags = StringBaseOpt.objectToStringList(obj);
                 if(tags == null || tags.isEmpty()) { // 语法错误
@@ -732,8 +731,8 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 return true;
             }
             Object obj = mapVariable(ecc,w);
-            if (obj instanceof String){ // 变量
-                UserInfo ui = ecc.getUserInfoByWord((String)obj);
+            if (obj instanceof String stringValue){ // 变量
+                UserInfo ui = ecc.getUserInfoByWord(stringValue);
                 if(ui!=null){
                     gene.addUser(ui.getUserCode());
                 } else {
