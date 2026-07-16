@@ -20,6 +20,7 @@ import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -234,7 +235,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
                 String key = entry.getKey();
                 Object value = entry.getValue();
                 if (StringUtils.isNotBlank(key) && value != null) {
-                   if (StringUtils.equalsAnyIgnoreCase(key, "optContent", "newValue", "oldValue", "keyWord")) {
+                   if (Strings.CI.equalsAny(key, "optContent", "newValue", "oldValue", "keyWord")) {
                         boolQueryBuilder.filter(q -> q.multiMatch(m -> m
                             .query(String.valueOf(value))
                             .fields("optContent", "newValue", "oldValue")));
@@ -258,7 +259,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
             field = key;
             optSuffix = "_eq";
         }
-        if(!StringUtils.equalsAnyIgnoreCase(field, "optTime", "topUnit", "optTag", "userCode", "unitCode", "optMethod",
+        if(!Strings.CI.equalsAny(field, "optTime", "topUnit", "optTag", "userCode", "unitCode", "optMethod",
             "applicationId", "moduleId", "logLevel", "loginIp", "correlationId", "logId")){
             return ;
         }

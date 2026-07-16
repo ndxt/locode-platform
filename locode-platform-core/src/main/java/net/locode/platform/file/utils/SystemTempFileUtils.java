@@ -5,6 +5,7 @@ import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.file.FileMD5Maker;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,7 +66,7 @@ public abstract class SystemTempFileUtils {
 
     public static boolean checkFileCompleted(String filePath, String fileMd5){
         try {
-            return StringUtils.equals(fileMd5,
+            return Strings.CS.equals(fileMd5,
                     FileMD5Maker.makeFileMD5(new File(filePath)));
         } catch (IOException e) {
             logger.error(e.getMessage(), e);

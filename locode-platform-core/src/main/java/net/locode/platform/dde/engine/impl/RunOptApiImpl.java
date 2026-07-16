@@ -22,6 +22,7 @@ import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.quartz.CronExpression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,7 +88,7 @@ public class RunOptApiImpl implements RunOptApi {
                     null, ResponseData.ERROR_OPERATION, ObjectException.extortExceptionOriginMessage(e)));
         } finally { // 写入日志
             //如果是 debug 并且是断点（debugId不为空）状态不写入日志
-            if(StringUtils.equals(optContext.getRunType(), ConstantValue.RUN_TYPE_NORMAL)
+            if(Strings.CS.equals(optContext.getRunType(), ConstantValue.RUN_TYPE_NORMAL)
                     || StringUtils.isBlank(optContext.getDebugId())) {
                 if (optApiInfo != null) {
                     if (ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {

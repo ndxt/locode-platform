@@ -3,6 +3,7 @@ package net.locode.platform.framework.certification;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dto.ApiClientPrincipal;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.List;
 
@@ -14,8 +15,8 @@ public abstract class ApiClientAuthorization {
     public static boolean isAllowed(ApiClientPrincipal principal, String topUnit, String applicationId,
                                     List<String> needRoles) {
         if (principal == null
-                || !StringUtils.equals(principal.getTopUnit(), topUnit)
-                || ( StringUtils.isNotBlank(principal.getApplicationId()) && !StringUtils.equals(principal.getApplicationId(), applicationId) )
+                || !Strings.CS.equals(principal.getTopUnit(), topUnit)
+                || ( StringUtils.isNotBlank(principal.getApplicationId()) && !Strings.CS.equals(principal.getApplicationId(), applicationId) )
                 || needRoles == null
                 || needRoles.isEmpty()) {
             return false;

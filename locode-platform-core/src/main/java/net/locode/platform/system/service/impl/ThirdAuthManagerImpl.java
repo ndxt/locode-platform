@@ -24,6 +24,7 @@ import net.locode.platform.system.service.ThirdAuthManager;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -233,7 +234,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         if (StringUtils.isBlank(state.getSessionId())
                 || httpRequest == null
                 || httpRequest.getSession(false) == null
-                || !StringUtils.equals(state.getSessionId(), httpRequest.getSession(false).getId())) {
+                || !Strings.CS.equals(state.getSessionId(), httpRequest.getSession(false).getId())) {
             return ThirdAuthResultDto.error(state.getAuthAction(), "ERROR", "授权状态无效，请重新发起授权");
         }
 
@@ -662,7 +663,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
         if (httpRequest == null || httpRequest.getSession(false) == null
                 || StringUtils.isBlank(state.getSessionId())
-                || !StringUtils.equals(state.getSessionId(), httpRequest.getSession(false).getId())) {
+                || !Strings.CS.equals(state.getSessionId(), httpRequest.getSession(false).getId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.temp_token_invalid"));
         }
@@ -957,6 +958,6 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         return request != null
                 && request.getSession(false) != null
                 && StringUtils.isNotBlank(state.getSessionId())
-                && StringUtils.equals(state.getSessionId(), request.getSession(false).getId());
+                && Strings.CS.equals(state.getSessionId(), request.getSession(false).getId());
     }
 }

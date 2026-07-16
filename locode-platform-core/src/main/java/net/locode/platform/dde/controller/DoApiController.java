@@ -29,6 +29,7 @@ import net.locode.platform.system.dto.ApiClientPrincipal;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
@@ -175,10 +176,10 @@ public abstract class DoApiController extends BaseController {
             if (StringBaseOpt.isNvl(contentType)) {
                 contentType="application/json";
             }
-            if (StringUtils.contains(contentType, "application/json")) {
+            if (Strings.CS.contains(contentType, "application/json")) {
                 String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(), String.valueOf(StandardCharsets.UTF_8));
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, JSON.parse(bodyString));
-            } else if(StringUtils.contains(contentType, "application/x-www-form-urlencoded")){
+            } else if(Strings.CS.contains(contentType, "application/x-www-form-urlencoded")){
                 Map<String, Object> bodyMap = new HashMap<>(32);
                 for(Map.Entry<String, String[]> ent : request.getParameterMap().entrySet()){
                     if(ent.getValue().length==1){
@@ -188,7 +189,7 @@ public abstract class DoApiController extends BaseController {
                     }
                 }
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyMap);
-            } else if(StringUtils.contains(contentType, "application/octet-stream")){
+            } else if(Strings.CS.contains(contentType, "application/octet-stream")){
                 String filename = request.getHeader("filename");
                 if (StringUtils.isBlank(filename)) {
                     filename = request.getHeader("fileName");
@@ -215,11 +216,11 @@ public abstract class DoApiController extends BaseController {
                                     "fileSize", inputStream.available(),
                                     "fileContent", inputStream));
                 }
-            } else if(StringUtils.contains(contentType, "text/plain")){
+            } else if(Strings.CS.contains(contentType, "text/plain")){
                 String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(),
                         String.valueOf(StandardCharsets.UTF_8));
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyString);
-            } else if(StringUtils.contains(contentType, "multipart/form-data")){
+            } else if(Strings.CS.contains(contentType, "multipart/form-data")){
                 MultipartHttpServletRequest multiRequest = multipartResolver.resolveMultipart(request);
                 Map<String, Object> bodyMap = new HashMap<>(32);
                 Map<String, String[]> mParams =  multiRequest.getParameterMap();

@@ -2,6 +2,7 @@ package net.locode.platform.framework.userunitengine;
 
 import com.centit.support.algorithm.StringBaseOpt;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -255,7 +256,7 @@ public class UserUnitFilterGene {
     }
 
     public boolean matchRank(String nR) {
-        int nc = StringUtils.compare(nR, xzRank);
+        int nc = Strings.CS.compare(nR, xzRank);
         return rankPlus ?
             (nc >= 0) : (rankMinus ? nc < 0 : nc == 0);
     }

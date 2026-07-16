@@ -5,7 +5,7 @@ import com.centit.support.common.DateTimeSpan;
 import net.locode.platform.foundation.dao.WorkCalendarDao;
 import net.locode.platform.foundation.po.WorkCalendar;
 import net.locode.platform.foundation.service.WorkCalendarManager;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +31,7 @@ public class WorkCalendarManagerImpl implements WorkCalendarManager {
             this.deleteWorkDay(workDay.getTopUnit(), workDay.getWorkDate());
         } else {//新增或更新日期标记
             WorkCalendar dbWorkDay = this.workCalendarDao.getWorkDay(workDay.getTopUnit(), workDay.getWorkDate());
-            if (dbWorkDay != null && StringUtils.equals(workDay.getTopUnit(), dbWorkDay.getTopUnit())) {
+            if (dbWorkDay != null && Strings.CS.equals(workDay.getTopUnit(), dbWorkDay.getTopUnit())) {
                 dbWorkDay.copyNotNullProperty(workDay);
                 this.workCalendarDao.updateObject(workDay);
             } else {

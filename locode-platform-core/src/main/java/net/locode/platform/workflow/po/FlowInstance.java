@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.apache.commons.lang3.tuple.Triple;
 
@@ -167,7 +168,7 @@ public class FlowInstance {
     }
 
     public boolean checkIsInRunning() {
-        return StringUtils.equalsAny(this.getInstState(), "N", "M");
+        return Strings.CS.equalsAny(this.getInstState(), "N", "M");
     }
 
     @JSONField
@@ -189,7 +190,7 @@ public class FlowInstance {
         }
         int maxToken = -1;
         for(NodeInstance inst : this.flowNodeInstances){
-            if(StringUtils.equals(nodeId, inst.getNodeId())){
+            if(Strings.CS.equals(nodeId, inst.getNodeId())){
                 int dotPos = inst.getRunToken().lastIndexOf('.');
                 if(dotPos > 0){
                     String ind = inst.getRunToken().substring(dotPos+1);

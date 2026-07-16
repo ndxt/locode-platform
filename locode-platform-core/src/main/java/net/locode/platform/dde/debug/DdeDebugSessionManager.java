@@ -8,6 +8,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.utils.ConstantValue;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -237,7 +238,7 @@ public class DdeDebugSessionManager {
             ? record.state.getCurrentFrame().getNodeId()
             : null;
         for (String breakpoint : record.breakpoints) {
-            if (!StringUtils.equals(breakpoint, currentNodeId)) {
+            if (!Strings.CS.equals(breakpoint, currentNodeId)) {
                 return breakpoint;
             }
         }
@@ -247,7 +248,7 @@ public class DdeDebugSessionManager {
     private DebugSessionRecord requireOwnedSession(String sessionId, String ownerUserCode) {
         DebugSessionRecord record = sessions.get(sessionId);
         if (record == null || StringUtils.isBlank(ownerUserCode)
-                || !StringUtils.equals(record.ownerUserCode, ownerUserCode)) {
+                || !Strings.CS.equals(record.ownerUserCode, ownerUserCode)) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "debug session not found: " + sessionId);
         }
         return record;

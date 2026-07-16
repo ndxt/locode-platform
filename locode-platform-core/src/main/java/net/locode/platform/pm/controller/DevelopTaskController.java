@@ -30,6 +30,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.WorkGroupManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -234,7 +235,7 @@ public class DevelopTaskController extends BaseController {
         if (application == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不存在");
         }
-        if (StringUtils.isNotBlank(suppliedTopUnit) && !StringUtils.equals(suppliedTopUnit, application.getTopUnit())) {
+        if (StringUtils.isNotBlank(suppliedTopUnit) && !Strings.CS.equals(suppliedTopUnit, application.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不属于指定租户");
         }
         return application;
@@ -272,7 +273,7 @@ public class DevelopTaskController extends BaseController {
         if (canManageIssues(application, currentUser)) {
             return;
         }
-        if (StringUtils.equals(issue.getTaskReporter(), currentUser.getUserCode()) &&
+        if (Strings.CS.equals(issue.getTaskReporter(), currentUser.getUserCode()) &&
                 DevelopTaskInfo.ISSUE_STATE_OPEN.equals(issue.getTaskState())) {
             return;
         }
@@ -290,7 +291,7 @@ public class DevelopTaskController extends BaseController {
             return true;
         }
         WorkGroup member = workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode());
-        return member != null && StringUtils.equalsAny(member.getRoleCode(),
+        return member != null && Strings.CS.equalsAny(member.getRoleCode(),
             ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER, ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
     }
 
@@ -299,7 +300,7 @@ public class DevelopTaskController extends BaseController {
             return true;
         }
         WorkGroup member = workGroupManager.getMember(application.getTopUnit(), currentUser.getUserCode());
-        return member != null && StringUtils.equalsAny(member.getRoleCode(),
+        return member != null && Strings.CS.equalsAny(member.getRoleCode(),
             ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_OWNER);
     }
 

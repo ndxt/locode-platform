@@ -16,6 +16,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -137,7 +138,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
         if (imGroupMemberDao.isGroupMember(groupId, userCode)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_user_already_member"));
         }
-        if(!StringUtils.equalsAny(roleCode, "O", "M", "U")){
+        if(!Strings.CS.equalsAny(roleCode, "O", "M", "U")){
             roleCode = "U";
         }
         ImGroupMember member = new ImGroupMember();
@@ -319,7 +320,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
             return false;
         }
         ImGroupMember groupMember = imGroupMemberDao.getGroupMember(groupId, userCode);
-        return groupMember != null && StringUtils.equalsAny(groupMember.getRoleCode(), "M", "O");
+        return groupMember != null && Strings.CS.equalsAny(groupMember.getRoleCode(), "M", "O");
     }
 
     @Override

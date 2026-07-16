@@ -26,6 +26,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.VerifyCode;
 import net.locode.platform.system.service.CodeVerifyManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,7 +94,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                         applicationProperties.getAliyunSmsService().getRegion());
                 return "阿里云短信发送失败，返回体为空";
             }
-            if(!StringUtils.equals(result.getCode(), "OK")) {
+            if(!Strings.CS.equals(result.getCode(), "OK")) {
                 log.error("阿里云短信发送失败。mobile={}, signName={}, templateCode={}, code={}, message={}, requestId={}, bizId={}",
                         maskMobile(mobile), signName, templateCode, result.getCode(), result.getMessage(),
                         result.getRequestId(), result.getBizId());
@@ -127,7 +128,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
     }
 
     private boolean isUnresolvedPlaceholder(String value) {
-        return StringUtils.startsWith(value, "${") && StringUtils.endsWith(value, "}");
+        return Strings.CS.startsWith(value, "${") && Strings.CS.endsWith(value, "}");
     }
 
     private String createVerifyCode(int length, boolean numberOnly) {
@@ -207,7 +208,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                     I18nSupport.getMessage("error.302.user_not_login"));
         }
 
-        if(!StringUtils.equals(currentUser.getUserCode(), userCode)){
+        if(!Strings.CS.equals(currentUser.getUserCode(), userCode)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.403.can_only_operate_own_account"));
         }

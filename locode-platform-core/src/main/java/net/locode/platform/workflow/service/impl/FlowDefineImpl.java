@@ -20,6 +20,7 @@ import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -126,7 +127,7 @@ public class FlowDefineImpl implements FlowDefine {
         for (FlowTransition tran : flowDef.getTransList()) {
             String fromNodeId = flowData.nodeTagToId.get(tran.getStartNodeId());
             String toNodeId = flowData.nodeTagToId.get(tran.getEndNodeId());
-            if (StringUtils.equals(startNodeId, tran.getStartNodeId())) {
+            if (Strings.CS.equals(startNodeId, tran.getStartNodeId())) {
                 flowDef.setFirstNodeId(toNodeId);
             }
             tran.setStartNodeId(fromNodeId);

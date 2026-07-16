@@ -22,6 +22,7 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -113,7 +114,7 @@ public class MarkAndShadeOperation implements BizOperation {
     }
 
     private void checkFileType(String fileType, String[] fileTypes){
-        if(StringUtils.isNotBlank(fileType) || StringUtils.equalsAnyIgnoreCase(fileType, fileTypes )){
+        if(StringUtils.isNotBlank(fileType) || Strings.CI.equalsAny(fileType, fileTypes )){
            return;
         }
         throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,

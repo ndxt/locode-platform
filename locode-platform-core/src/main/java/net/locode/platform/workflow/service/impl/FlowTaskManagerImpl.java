@@ -30,6 +30,7 @@ import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.service.FlowTaskManager;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -348,7 +349,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
             List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdateUser");
             for (NodeInstance nodeInstance : nodeInstIds) {
                 //将userCode指向新用户
-                if (StringUtils.equals(fromUserCode, nodeInstance.getUserCode()) &&
+                if (Strings.CS.equals(fromUserCode, nodeInstance.getUserCode()) &&
                         NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInstance.getTaskAssigned())) {
                     nodeInstance.setUserCode(toUserCode);
                     nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
@@ -406,7 +407,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         if (nodeInstanceList.isEmpty()) {
             return 0;
         }
-        if(!StringUtils.equalsAny(taskMove.getTaskAssigned(),"D","S")){
+        if(!Strings.CS.equalsAny(taskMove.getTaskAssigned(),"D","S")){
             innerMoveUserTaskTo(nodeInstanceList, taskMove.getFormUser(), taskMove.getToUser(), managerUser, taskMove.getMoveDesc());
             return nodeInstanceList.size();
         }
@@ -415,7 +416,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                 "taskAssigned", "unitCode", "roleType", "roleCode");
         for (NodeInstance nodeInstance : nodeInstanceList) {
             //将userCode指向新用户
-            if (StringUtils.equals(taskMove.getFormUser(), nodeInstance.getUserCode())) {
+            if (Strings.CS.equals(taskMove.getFormUser(), nodeInstance.getUserCode())) {
                 nodeInstance.setUserCode(taskMove.getToUser());
                 nodeInstance.setTaskAssigned(taskMove.getTaskAssigned());
                 nodeInstance.setUnitCode(taskMove.getUnitCode());

@@ -22,7 +22,7 @@ import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -70,11 +70,11 @@ public class DocReportOperation  implements BizOperation {
         boolean transToPdf = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"toPdf",false);
         String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
         if(transToPdf){
-            if(! StringUtils.endsWithIgnoreCase(fileName, ".pdf")) {
+            if(! Strings.CI.endsWith(fileName, ".pdf")) {
                 fileName = fileName +".pdf";
             }
         } else {
-            if(! StringUtils.endsWithIgnoreCase(fileName, ".docx")) {
+            if(! Strings.CI.endsWith(fileName, ".docx")) {
                 fileName = fileName +".docx";
             }
         }

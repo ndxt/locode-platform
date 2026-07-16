@@ -9,7 +9,7 @@ import lombok.Data;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.Date;
 
@@ -57,7 +57,7 @@ public class ImGroupMember {
         member.setGroupId(workGroup.getGroupId());
         member.setUserCode(workGroup.getUserCode());
         member.setGroupMemo(workGroup.getAuthDesc());
-        if(StringUtils.equalsAny(workGroup.getRoleCode(),
+        if(Strings.CS.equalsAny(workGroup.getRoleCode(),
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
                 ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER)){

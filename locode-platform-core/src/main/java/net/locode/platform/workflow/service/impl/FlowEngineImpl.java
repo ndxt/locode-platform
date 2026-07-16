@@ -33,6 +33,7 @@ import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Triple;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -511,10 +512,10 @@ public class FlowEngineImpl implements FlowEngine {
             String currNodeToken = null;
             for (FlowWorkTeam u : users) {
                 //匹配令牌
-                if (StringUtils.equals(currNodeToken, u.getRunToken())) {
+                if (Strings.CS.equals(currNodeToken, u.getRunToken())) {
                     optUsers.add(u.getUserCode());
                 } else {
-                    boolean chargeToken = StringUtils.equals(nodeToken, u.getRunToken())
+                    boolean chargeToken = Strings.CS.equals(nodeToken, u.getRunToken())
                             || currNodeToken == null || StringUtils.isBlank(currNodeToken)
                             || (nodeToken.startsWith(u.getRunToken())
                             && (!nodeToken.startsWith(currNodeToken) || u.getRunToken().length() > currNodeToken.length()));
@@ -828,7 +829,7 @@ public class FlowEngineImpl implements FlowEngine {
             FlowStage stageInst = flowInst.getFlowStageByCode(nextOptNode.getStageCode());
             if (stageInst != null) {
                 // 如果阶段已经报过异常再次打开阶段，对新进入的节点报警
-                if(StringUtils.equalsAny(stageInst.getTimerStatus(),
+                if(Strings.CS.equalsAny(stageInst.getTimerStatus(),
                         FlowWarning.TIMER_STATUS_WARN, FlowWarning.TIMER_STATUS_EXCEED)){
                     stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
                 }
@@ -1276,7 +1277,7 @@ public class FlowEngineImpl implements FlowEngine {
             }
 
             if (NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType()) &&
-                    !StringUtils.equals(runAsUser, options.getUserCode())) {
+                    !Strings.CS.equals(runAsUser, options.getUserCode())) {
                 nodeInst.setGrantor(runAsUser);
                 wfActLog.setNewValue(runAsUser + " 授予 " + options.getUserCode()
                         + ":" + currNode.getRoleType() + ":" + currNode.getRoleCode());
@@ -1455,7 +1456,7 @@ public class FlowEngineImpl implements FlowEngine {
         Set<NodeInstance> pns = new HashSet<>();
         // 不能回退到 自动执行，哑元，和子流程节点
         while (true) {
-            if (StringUtils.equalsAny(nodedef.getNodeType(),
+            if (Strings.CS.equalsAny(nodedef.getNodeType(),
                     NodeInfo.NODE_TYPE_AUTO, NodeInfo.NODE_TYPE_SYNC, NodeInfo.NODE_TYPE_SUBFLOW)) {
                 pns.add(prevNodeInst);
                 String currentNodeInstId = prevNodeInst.getPrevNodeInstId();
@@ -1466,11 +1467,11 @@ public class FlowEngineImpl implements FlowEngine {
                 }
                 if (prevNodeInst == null) {
                     String nodeType = "";
-                    if (StringUtils.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_AUTO)) {
+                    if (Strings.CS.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_AUTO)) {
                         nodeType = I18nSupport.getMessage("workflow.node.name.auto");
-                    } else if (StringUtils.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_SYNC)) {
+                    } else if (Strings.CS.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_SYNC)) {
                         nodeType = I18nSupport.getMessage("workflow.node.name.sync");
-                    } else if (StringUtils.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_SUBFLOW)) {
+                    } else if (Strings.CS.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_SUBFLOW)) {
                         nodeType = I18nSupport.getMessage("workflow.node.name.subflow");
                     }
                     throw workflowException(WorkflowException.IncorrectNodeState,
@@ -1743,7 +1744,7 @@ public class FlowEngineImpl implements FlowEngine {
 //            return -6;
         }
 
-        if(StringUtils.equalsAny(thisNode.getNodeState(), NodeInstance.NODE_STATE_SUSPEND,
+        if(Strings.CS.equalsAny(thisNode.getNodeState(), NodeInstance.NODE_STATE_SUSPEND,
                 NodeInstance.NODE_STATE_WAITE_SUBPROCESS, NodeInstance.NODE_STATE_PAUSE)){
             throw new ObjectException(I18nSupport.getMessage("workflow.654.node_cant_restart"));
         }
@@ -1949,7 +1950,7 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
     private String checkTaskGrantor(NodeInstance nodeInst, String userCode) {
-        if (StringUtils.equals(userCode, nodeInst.getUserCode())) {
+        if (Strings.CS.equals(userCode, nodeInst.getUserCode())) {
             return userCode;
         }
         //检验对应的授权信息
@@ -2133,7 +2134,7 @@ public class FlowEngineImpl implements FlowEngine {
             }
             if (loopInd >= 0) {
                 for (NodeInfo node : nodeList) {
-                    if (StringUtils.equals(node.getNodeId(), inst.getNodeId())) {
+                    if (Strings.CS.equals(node.getNodeId(), inst.getNodeId())) {
                         // 找到了对应的 节点，复制这个节点
                         String lastNodeInstId = UuidOpt.getUuidAsString32();
                         NodeInstance nextNodeInst = new NodeInstance();

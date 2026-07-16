@@ -7,6 +7,7 @@ import net.locode.platform.im.po.ImMessage;
 import net.locode.platform.im.service.ImMessageManager;
 import net.locode.platform.im.service.ImMessageSender;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -135,7 +136,7 @@ public class ImMessageSenderImpl implements ImMessageSender, MessageSender {
             // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, message);
             // 发送确认回执到 /queue/receipts，前端根据 clientMsgId 清除 pending 状态
             ImMessage senderMessage = savedMessages.stream()
-                .filter(savedMessage -> StringUtils.equals(savedMessage.getReceiver(), message.getSender()))
+                .filter(savedMessage -> Strings.CS.equals(savedMessage.getReceiver(), message.getSender()))
                 .findFirst()
                 .orElse(message);
             ImMessage receipt = new ImMessage();

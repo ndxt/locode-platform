@@ -10,6 +10,7 @@ import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.CachedDataSupplier;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -182,7 +183,7 @@ public final class CodeRepositoryCache {
         RefreshableCache.ttl((topUnit)->{
             List<UnitInfo> allUnits = CodeRepositoryCache.cachedDataSupplier.listAllUnitsByTenant(topUnit);
             CollectionsOpt.sortAsTree(allUnits,
-                ( p,  c) -> StringUtils.equals(p.getUnitCode(),c.getParentUnit()));
+                ( p,  c) -> Strings.CS.equals(p.getUnitCode(),c.getParentUnit()));
             return new ListAppendMap<>(allUnits, UnitInfo::getUnitCode);
          }, DEFAULT_FRESH_PERIOD, null);
 

@@ -7,7 +7,7 @@ import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.UserUnit;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +43,7 @@ public class SystemUserUnitFilterCalcContext
     @Override
     public UserInfo getUserInfoByWord(String userWord) {
         for(UserInfo ui : CodeRepositoryUtil.listAllUsers(this.getTopUnit())){
-            if(StringUtils.equals(userWord, ui.getUserWord())){
+            if(Strings.CS.equals(userWord, ui.getUserWord())){
                 return ui;
             }
         }
@@ -53,7 +53,7 @@ public class SystemUserUnitFilterCalcContext
     @Override
     public UnitInfo getUnitInfoByWord(String unitWord) {
         for(UnitInfo ui : CodeRepositoryUtil.listAllUnits(this.getTopUnit())){
-            if(StringUtils.equals(unitWord, ui.getUnitWord())){
+            if(Strings.CS.equals(unitWord, ui.getUnitWord())){
                 return ui;
             }
         }
@@ -63,7 +63,7 @@ public class SystemUserUnitFilterCalcContext
     @Override
     public UnitInfo getUnitInfoByDepNo(String depNo) {
         for(UnitInfo ui : CodeRepositoryUtil.listAllUnits(this.getTopUnit())){
-            if(StringUtils.equals(depNo, ui.getDepNo())){
+            if(Strings.CS.equals(depNo, ui.getDepNo())){
                 return ui;
             }
         }

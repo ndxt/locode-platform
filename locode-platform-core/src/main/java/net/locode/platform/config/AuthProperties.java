@@ -1,13 +1,13 @@
 package net.locode.platform.config;
 
 import lombok.Data;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 认证相关配置的统一入口，对应 application.yaml 顶层 {@code auth} 配置块。
@@ -200,8 +200,8 @@ public class AuthProperties {
                         || actual.getPort() != expected.getPort()) {
                     return false;
                 }
-                String expectedPath = StringUtils.defaultString(expected.getPath(), "/");
-                String actualPath = StringUtils.defaultString(actual.getPath(), "/");
+                String expectedPath = Objects.toString(expected.getPath(), "/");
+                String actualPath = Objects.toString(actual.getPath(), "/");
                 if ("/".equals(expectedPath)) {
                     return true;
                 }

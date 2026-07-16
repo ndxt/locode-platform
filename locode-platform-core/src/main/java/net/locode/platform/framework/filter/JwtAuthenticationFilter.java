@@ -8,6 +8,7 @@ import net.locode.platform.framework.certification.ApiClientAuthenticationContex
 import net.locode.platform.framework.certification.JwtTokenService;
 import net.locode.platform.system.dto.ApiClientPrincipal;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -28,8 +29,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (StringUtils.isBlank(resourcePathPrefix)) {
             throw new IllegalArgumentException("M2M resourcePathPrefix 不能为空");
         }
-        this.resourcePathPrefix = StringUtils.prependIfMissing(
-                StringUtils.removeEnd(resourcePathPrefix, "/"), "/");
+        this.resourcePathPrefix = Strings.CS.prependIfMissing(
+                Strings.CS.removeEnd(resourcePathPrefix, "/"), "/");
     }
 
     @Override

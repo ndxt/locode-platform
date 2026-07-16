@@ -23,6 +23,7 @@ import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -187,7 +188,7 @@ public abstract class FlowOptUtils {
             timeLimitType = trans.getLimitType();
         }
 
-        if(StringUtils.equalsAny(timeLimitType, NodeInfo.TIME_LIMIT_TYPE_FIX, NodeInfo.TIME_LIMIT_TYPE_CYCLE)){
+        if(Strings.CS.equalsAny(timeLimitType, NodeInfo.TIME_LIMIT_TYPE_FIX, NodeInfo.TIME_LIMIT_TYPE_CYCLE)){
             nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
             if (NodeInfo.TIME_LIMIT_TYPE_CYCLE.equals(timeLimitType)) {
                 NodeInstance sameInst = flowInst.findLastSameNodeInst(nodeInst.getNodeId(), nodeInst, nodeInst.getNodeInstId());

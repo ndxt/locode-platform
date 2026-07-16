@@ -29,6 +29,7 @@ import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -328,7 +329,7 @@ public class TenantManagerImpl implements TenantManager {
                 "tenantName", "tenantDesc", "logoFileId", "lastUpdator", "lastUpdateTime"},
                 tenantInfo);
         if (StringUtils.isNotBlank(tenantInfo.getTenantName())
-                && !StringUtils.equals(dbTenant.getTenantName(), tenantInfo.getTenantName())) {
+                && !Strings.CS.equals(dbTenant.getTenantName(), tenantInfo.getTenantName())) {
             UnitInfo unitInfo = unitInfoDao.getObjectById(dbTenant.getTopUnit());
             if (unitInfo != null) {
                 unitInfo.setUnitName(tenantInfo.getTenantName());

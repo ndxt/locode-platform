@@ -16,6 +16,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
@@ -224,12 +225,12 @@ public class OidcProtocolAdapter implements SsoProtocolAdapter {
             }
             JWTClaimsSet claims = jwt.getJWTClaimsSet();
             Date now = new Date();
-            if (!StringUtils.equals(issuer, claims.getIssuer())
+            if (!Strings.CS.equals(issuer, claims.getIssuer())
                     || !claims.getAudience().contains(requireConfig(protocolConfig, "clientId"))
                     || claims.getExpirationTime() == null
                     || !claims.getExpirationTime().after(now)
                     || (StringUtils.isNotBlank(state)
-                    && !StringUtils.equals(state, claims.getStringClaim("nonce")))) {
+                    && !Strings.CS.equals(state, claims.getStringClaim("nonce")))) {
                 throw new IllegalArgumentException("OIDC id_token claims invalid");
             }
         } catch (Exception e) {

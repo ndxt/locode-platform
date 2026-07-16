@@ -17,6 +17,7 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,7 +152,7 @@ public class ExcelExportOperation implements BizOperation {
         fileName = normalizeExportFileName(fileName, transToPdf);
 
         //根据模板生成
-        if (StringUtils.equalsAny(optType, "jxls", "template")) {
+        if (Strings.CS.equalsAny(optType, "jxls", "template")) {
             FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "templateFile");
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,

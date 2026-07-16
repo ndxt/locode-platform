@@ -24,6 +24,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.classic.methods.HttpPut;
@@ -137,7 +138,7 @@ public class HttpServiceOperation implements BizOperation {
         if (sourceInfo.getExtProps() != null) {
             Map<String, String> extProps = CollectionsOpt.objectMapToStringMap(sourceInfo.getExtProps());
             for(Map.Entry<String, String> ent : extProps.entrySet()) {
-                if(StringUtils.equalsAnyIgnoreCase(ent.getKey(), //"Content-Type",
+                if(Strings.CI.equalsAny(ent.getKey(), //"Content-Type",
                         "Accept", "Accept-Encoding", "Accept-Language", "Connection",
                         "Host", "User-Agent", "Cache-Control", "Date", "Pragma",
                         "Trailer", "Transfer-Encoding", "Via", "Referer", "Cookie")) {
@@ -148,7 +149,7 @@ public class HttpServiceOperation implements BizOperation {
                 timeOut = NumberBaseOpt.castObjectToInteger(extProps.get("timeout"), -1);
             }
             soapNameSpace = extProps.get("soapNameSpace");
-            if(StringUtils.endsWith(soapNameSpace, "/")){
+            if(Strings.CS.endsWith(soapNameSpace, "/")){
                 soapNameSpace = soapNameSpace.substring(0, soapNameSpace.length() - 1);
             }
         }
@@ -175,7 +176,7 @@ public class HttpServiceOperation implements BizOperation {
         }
         String requestServerAddress = sourceInfo.getDatabaseUrl();
         if(ConstantValue.SOAP_REQUEST_TYPE.equals(bodyType)){
-            if(StringUtils.startsWith(transUrl, "/")){
+            if(Strings.CS.startsWith(transUrl, "/")){
                 transUrl = transUrl.substring(1);
             }
             int p = transUrl.indexOf(":");
@@ -388,7 +389,7 @@ public class HttpServiceOperation implements BizOperation {
     private static FileDataSet fetchFileDataFromResponse(final ClassicHttpResponse response) throws IOException, HttpException {
         org.apache.hc.core5.http.Header[] contentTypeHeader = response.getHeaders("Content-Type");
         if (contentTypeHeader == null || contentTypeHeader.length < 1 ||
-                StringUtils.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
+                Strings.CS.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
             String responseContent = StringResponseHandler.UTF8StringHandler
                     .handleResponse(response);
             throw new ObjectException(responseContent);

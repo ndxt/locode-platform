@@ -28,6 +28,7 @@ import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
@@ -205,7 +206,7 @@ public class SqliteExportOperation implements BizOperation {
     public Pair<String, String> fetchTableNameAndPrimaryKey(String propertyName, Map<String, String> pkMap, String defaultKey) {
         if (propertyName.indexOf('_') > 0) {
             for (Map.Entry<String, String> entry : pkMap.entrySet()) {
-                if (StringUtils.equalsIgnoreCase(entry.getKey(), propertyName)) {
+                if (Strings.CI.equals(entry.getKey(), propertyName)) {
                     return new MutablePair<>(entry.getKey(), entry.getValue());
                 }
             }
@@ -214,18 +215,18 @@ public class SqliteExportOperation implements BizOperation {
 
         String tableName = FieldType.humpNameToColumn(propertyName, true);
         for (Map.Entry<String, String> entry : pkMap.entrySet()) {
-            if (StringUtils.equalsIgnoreCase(entry.getKey(), tableName)) {
+            if (Strings.CI.equals(entry.getKey(), tableName)) {
                 return new MutablePair<>(entry.getKey(), entry.getValue());
             }
-            if (StringUtils.equalsIgnoreCase(entry.getKey(), propertyName)) {
-                if (StringUtils.equals(propertyName, propertyName.toLowerCase())) {
+            if (Strings.CI.equals(entry.getKey(), propertyName)) {
+                if (Strings.CS.equals(propertyName, propertyName.toLowerCase())) {
                     return new MutablePair<>(entry.getKey(), entry.getValue());
                 }
                 return new MutablePair<>(tableName, entry.getValue());
             }
         }
 
-        if (StringUtils.equals(propertyName, propertyName.toLowerCase())) {
+        if (Strings.CS.equals(propertyName, propertyName.toLowerCase())) {
             return new MutablePair<>(propertyName, defaultKey);
         }
         return new MutablePair<>(tableName, defaultKey);

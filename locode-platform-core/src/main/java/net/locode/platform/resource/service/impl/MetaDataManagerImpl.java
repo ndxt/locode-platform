@@ -20,6 +20,7 @@ import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,7 +93,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
             compareMetaBetweenDbTables(metaTables, dbTables,  (o1, o2) ->
-                    StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
+                    Strings.CS.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
         if (triple.getLeft() != null && !triple.getLeft().isEmpty()) {
             addSyncData(databaseCode, recorder, triple.getLeft());
         }
@@ -139,7 +140,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             jdbcMetadata.setDBConfig(conn);
             if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA));
-            } else if (StringUtils.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
+            } else if (Strings.CS.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
             }
             return jdbcMetadata.listTables(withColumn, tableNames);
@@ -205,7 +206,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             return;
         }
         for (String existsTableName : tableNames) {
-            if (StringUtils.equalsIgnoreCase(existsTableName, tableName)) {
+            if (Strings.CI.equals(existsTableName, tableName)) {
                 return;
             }
         }
@@ -282,7 +283,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("serviceId", databaseCode));
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
                 compareMetaBetweenDbTables(metaTables, dbTableInfo, (o1, o2) ->
-                        StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
+                        Strings.CS.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
         if (triple.getRight() != null && !triple.getRight().isEmpty()) {
             for (MetaTable metaTable : triple.getRight()) {
                 SimpleTableInfo simpleTableInfo = new SimpleTableInfo();
@@ -437,7 +438,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             List<MetaColumn> oldColumns = oldTable.getColumns();
             List<SimpleTableField> newColumns = newTable.getColumns();
             Comparator<TableField> columnComparator = (o1, o2) ->
-                    StringUtils.compare(o1.getColumnName().toUpperCase(), o2.getColumnName().toUpperCase());
+                    Strings.CS.compare(o1.getColumnName().toUpperCase(), o2.getColumnName().toUpperCase());
             Triple<List<SimpleTableField>, List<Pair<MetaColumn, SimpleTableField>>, List<MetaColumn>> columnCompared =
                     compareMetaBetweenDbTables(oldColumns, newColumns, columnComparator);
             metaTable.setColumns(new ArrayList<>( newColumns.size()+1));

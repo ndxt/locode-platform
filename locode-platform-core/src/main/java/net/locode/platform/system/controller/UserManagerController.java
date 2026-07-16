@@ -29,7 +29,7 @@ import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserInfoManager;
 import net.locode.platform.system.utils.UserInfoUtil;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -171,7 +171,7 @@ public class UserManagerController extends BaseController {
         Map<String, Object> filters = BaseController.collectRequestParameters(request);
         Map<String, Object> exactFilter = new HashMap<>();
         for(String key : filters.keySet()){
-            if(StringUtils.equalsAny(key, "loginName", "userName", "phoneNumber", "emailId")) {
+            if(Strings.CS.equalsAny(key, "loginName", "userName", "phoneNumber", "emailId")) {
                 exactFilter.put(key, filters.get(key));
             }
         }

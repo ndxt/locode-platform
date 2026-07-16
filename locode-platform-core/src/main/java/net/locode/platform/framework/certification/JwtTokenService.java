@@ -12,6 +12,7 @@ import net.locode.platform.config.AuthProperties;
 import net.locode.platform.config.OnM2mEnabledCondition;
 import net.locode.platform.system.dto.ApiClientPrincipal;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
@@ -93,7 +94,7 @@ public class JwtTokenService {
             }
             JWTClaimsSet claims = jwt.getJWTClaimsSet();
             Date now = new Date();
-            if (!StringUtils.equals(authProperties.getM2m().getIssuer(), claims.getIssuer())
+            if (!Strings.CS.equals(authProperties.getM2m().getIssuer(), claims.getIssuer())
                     || claims.getExpirationTime() == null
                     || !claims.getExpirationTime().after(now)
                     || claims.getIssueTime() == null
@@ -107,7 +108,7 @@ public class JwtTokenService {
             String topUnit = claims.getStringClaim("topUnit");
             String roleCode = claims.getStringClaim("roleCode");
             if (StringUtils.isAnyBlank(clientId, applicationId, topUnit, roleCode)
-                    || !StringUtils.equals(ApiClientPrincipal.USER_CODE_PREFIX + clientId, subject)) {
+                    || !Strings.CS.equals(ApiClientPrincipal.USER_CODE_PREFIX + clientId, subject)) {
                 throw new IllegalArgumentException("JWT身份声明不完整");
             }
             ApiClientPrincipal principal = new ApiClientPrincipal();

@@ -14,6 +14,7 @@ import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -149,7 +150,7 @@ public class RoleFormulaManagerImpl implements RoleFormulaManager {
         UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         List<UnitInfo> unitInfos = context.listAllUnitInfo();
         CollectionsOpt.sortAsTree(unitInfos,
-            (p, c) -> StringUtils.equals(p.getUnitCode(), c.getParentUnit()));
+            (p, c) -> Strings.CS.equals(p.getUnitCode(), c.getParentUnit()));
         return unitInfos;
     }
 
@@ -164,7 +165,7 @@ public class RoleFormulaManagerImpl implements RoleFormulaManager {
         UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(fetchTopUnit(unitCode));
         return context.listSubUnit(unitCode);
         /*CollectionsOpt.sortAsTree(unitInfos,
-            (p,c) -> StringUtils.equals(p.getUnitCode(),c.getParentUnit()));*/
+            (p,c) -> Strings.CS.equals(p.getUnitCode(),c.getParentUnit()));*/
     }
 
 }

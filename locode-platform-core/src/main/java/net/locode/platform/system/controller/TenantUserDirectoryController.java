@@ -20,6 +20,7 @@ import net.locode.platform.system.po.TenantUserDirectory;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.TenantUserDirectoryManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -79,7 +80,7 @@ public class TenantUserDirectoryController extends BaseController {
         TenantUserDirectory persisted = assertDirectoryExists(directory.getDirectoryId());
         SecurityMetadata.assertTenantAdmin(persisted.getTopUnit(), currentUser.getUserCode());
         if (StringUtils.isNotBlank(directory.getTopUnit())
-                && !StringUtils.equals(directory.getTopUnit(), persisted.getTopUnit())) {
+                && !Strings.CS.equals(directory.getTopUnit(), persisted.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不允许修改用户目录所属租户");
         }
         directory.setTopUnit(persisted.getTopUnit());

@@ -22,7 +22,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.WorkGroupManager;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -62,7 +62,7 @@ public class GroupController extends BaseController {
         if(roleAndParams==null) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.not_workgroup_member"));
         }
-        if(StringUtils.equalsAny( roleAndParams.getRoleCode(),
+        if(Strings.CS.equalsAny( roleAndParams.getRoleCode(),
                 ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER,
                 ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER,

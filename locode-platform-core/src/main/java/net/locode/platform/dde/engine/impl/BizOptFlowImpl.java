@@ -21,6 +21,7 @@ import net.locode.platform.framework.common.HttpRespondData;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -168,7 +169,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
             boolean isBreak = dataOptContext.getBreakStepNo() != -1 ?
                     dataOptContext.getStepNo() >= dataOptContext.getBreakStepNo() :
-                StringUtils.equals(dataOptContext.getDebugId(), stepNode.getId());
+                Strings.CS.equals(dataOptContext.getDebugId(), stepNode.getId());
 
             if (isBreak) {
                 String currentNodeId = stepNode.getId();

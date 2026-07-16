@@ -181,7 +181,6 @@ public class TableStruct {
             columnType = "UNKNOWN";
         }
         StringBuilder sbCreate = new StringBuilder(columnType);
-        //StringUtils.equalsIgnoreCase(str1, str2)
         if ("varchar".equalsIgnoreCase(columnType) || "varchar2".equalsIgnoreCase(columnType)) {
             if (field.getMaxLength() > 0) {
                 sbCreate.append("(").append(field.getMaxLength()).append(")");

@@ -41,6 +41,7 @@ import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -323,7 +324,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         List<WorkGroup> pm = workGroupDao.listMemberByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
         if(pm!=null && !pm.isEmpty()){
             for(WorkGroup workGroup : pm){
-                if(StringUtils.equals(workGroup.getUserCode(), newManagerId)){
+                if(Strings.CS.equals(workGroup.getUserCode(), newManagerId)){
                     return false; // 无需更换
                 }
                 workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER);

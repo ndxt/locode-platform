@@ -19,6 +19,7 @@ import net.locode.platform.system.po.ApiClient;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.ApiClientManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
@@ -151,7 +152,7 @@ public class ApiClientManagerImpl implements ApiClientManager {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.oauth_client_not_found", clientId));
         }
-        if (!StringUtils.equals(topUnit, apiClient.getTopUnit())) {
+        if (!Strings.CS.equals(topUnit, apiClient.getTopUnit())) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     I18nSupport.getMessage("error.403.oauth_client_not_belong_to_tenant"));
         }
@@ -171,7 +172,7 @@ public class ApiClientManagerImpl implements ApiClientManager {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.application_not_exist", applicationId));
         }
-        if (!StringUtils.equals(topUnit.trim(), application.getTopUnit())) {
+        if (!Strings.CS.equals(topUnit.trim(), application.getTopUnit())) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     I18nSupport.getMessage("error.403.oauth_application_not_belong_to_tenant"));
         }
@@ -184,7 +185,7 @@ public class ApiClientManagerImpl implements ApiClientManager {
     }
 
     private void validateStatus(String status) {
-        if (!StringUtils.equalsAny(status, ConstValueRepo.DATA_VALID_STATUS_TRUE,
+        if (!Strings.CS.equalsAny(status, ConstValueRepo.DATA_VALID_STATUS_TRUE,
                 ConstValueRepo.DATA_VALID_STATUS_FALSE)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.oauth_client_status_invalid"));

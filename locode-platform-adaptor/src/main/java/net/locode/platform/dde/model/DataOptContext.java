@@ -14,6 +14,7 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.net.InetAddress;
 import java.util.HashMap;
@@ -154,7 +155,7 @@ public class DataOptContext {
             return objectMap.toJSONString();
         }
         for(String key : callStackData.keySet()){
-            if(StringUtils.equalsAny(key, ConstantValue.REQUEST_PARAMS_TAG, ConstantValue.REQUEST_HEADERS_TAG,
+            if(Strings.CS.equalsAny(key, ConstantValue.REQUEST_PARAMS_TAG, ConstantValue.REQUEST_HEADERS_TAG,
                     ConstantValue.REQUEST_URL_PARAMS_TAG)){
                 objectMap.put(key, callStackData.get(key));
             }

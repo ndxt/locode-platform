@@ -26,6 +26,7 @@ import net.locode.platform.system.sso.SsoProtocolAdapter;
 import net.locode.platform.system.sso.SsoUserPrincipal;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -132,13 +133,13 @@ public class SsoManagerImpl implements SsoManager {
             statePayload = null;
         }
         if (statePayload == null
-                || !StringUtils.equals(directoryId, statePayload.getString("directoryId"))) {
+                || !Strings.CS.equals(directoryId, statePayload.getString("directoryId"))) {
             throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
         }
         String initiatingSessionId = statePayload.getString("sessionId");
         if (StringUtils.isBlank(initiatingSessionId)
                 || request.getSession(false) == null
-                || !StringUtils.equals(initiatingSessionId, request.getSession(false).getId())) {
+                || !Strings.CS.equals(initiatingSessionId, request.getSession(false).getId())) {
             throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
         }
         String callbackBaseUrl = resolveCallbackBaseUrl(request);
@@ -191,7 +192,7 @@ public class SsoManagerImpl implements SsoManager {
 
     private String resolveCallbackBaseUrl(HttpServletRequest request) {
         if (StringUtils.isNotBlank(authProperties.getSso().getCallbackBaseUrl())) {
-            String configured = StringUtils.removeEnd(authProperties.getSso().getCallbackBaseUrl().trim(), "/");
+            String configured = Strings.CS.removeEnd(authProperties.getSso().getCallbackBaseUrl().trim(), "/");
             try {
                 URI uri = new URI(configured);
                 if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null

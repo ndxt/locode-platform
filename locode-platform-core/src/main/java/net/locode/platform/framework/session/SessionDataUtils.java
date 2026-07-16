@@ -8,7 +8,7 @@ import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.BeanUtils;
 import org.springframework.session.FindByIndexNameSessionRepository;
 
@@ -83,7 +83,7 @@ public abstract class SessionDataUtils {
 
     public static void assertCurrentUser(String userCode, HttpServletRequest request){
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        if(!StringUtils.equals(currentUser.getUserCode(), userCode)){
+        if(!Strings.CS.equals(currentUser.getUserCode(), userCode)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.403.can_only_operate_own_account"));
         }

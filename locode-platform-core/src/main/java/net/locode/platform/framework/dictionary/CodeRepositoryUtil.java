@@ -13,6 +13,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -120,11 +121,11 @@ public final class CodeRepositoryUtil {
 
     public static boolean unitABelongToUnitB(String topUnit, String unitCodeA, String unitCodeB) {
         if(StringUtils.isBlank(unitCodeA) || StringUtils.isBlank(unitCodeB)) return false;
-        if(StringUtils.equals(unitCodeA, unitCodeB)) return true;
+        if(Strings.CS.equals(unitCodeA, unitCodeB)) return true;
         while(true){
             UnitInfo unitInfo = getUnitInfoByCode(topUnit, unitCodeA);
             if(unitInfo==null || StringUtils.isBlank(unitInfo.getParentUnit())) return false;
-            if(StringUtils.equals(unitInfo.getParentUnit(), unitCodeB)) return true;
+            if(Strings.CS.equals(unitInfo.getParentUnit(), unitCodeB)) return true;
             unitCodeA = unitInfo.getParentUnit();
         }
     }
@@ -255,7 +256,7 @@ public final class CodeRepositoryUtil {
         }
 
         for (DataDictionary fd : dcList) {
-            if (StringUtils.equals(fd.getLocalDataValue(localLang),sValue)) {
+            if (Strings.CS.equals(fd.getLocalDataValue(localLang),sValue)) {
                 return fd;
             }
         }
@@ -310,7 +311,7 @@ public final class CodeRepositoryUtil {
                     if(userInfos==null)
                         return defaultValue;
                     for(UserInfo userInfo:userInfos){
-                        if(StringUtils.equals(sKey, userInfo.getLoginName()))
+                        if(Strings.CS.equals(sKey, userInfo.getLoginName()))
                             return userInfo.getUserName();
                     }
                     return defaultValue;
@@ -372,7 +373,7 @@ public final class CodeRepositoryUtil {
             if(usList==null)
                 return defaultValue;
             for(UserInfo ui : usList){
-                if(StringUtils.equals(sValue, StringBaseOpt.castObjectToString(
+                if(Strings.CS.equals(sValue, StringBaseOpt.castObjectToString(
                         ReflectionOpt.getFieldValue(ui, sCatalog.substring(9)))))
                     return ui.getUserCode();
             }
@@ -384,7 +385,7 @@ public final class CodeRepositoryUtil {
             if(uuList==null)
                 return defaultValue;
             for(UnitInfo ui : uuList){
-                if(StringUtils.equals(sValue, StringBaseOpt.castObjectToString(
+                if(Strings.CS.equals(sValue, StringBaseOpt.castObjectToString(
                         ReflectionOpt.getFieldValue(ui, sCatalog.substring(9)))))
                     return ui.getUnitCode();
             }
@@ -396,7 +397,7 @@ public final class CodeRepositoryUtil {
                 case USER_CODE_TAG:{
                     List<UserInfo> usList= listAllUsers(topUnit);
                     for(UserInfo ui : usList){
-                        if(StringUtils.equals(sValue, ui.getUserName()))
+                        if(Strings.CS.equals(sValue, ui.getUserName()))
                             return ui.getUserCode();
                     }
                     return defaultValue;
@@ -404,7 +405,7 @@ public final class CodeRepositoryUtil {
                 case UNIT_CODE_TAG:{
                     List<UnitInfo> uuList= listAllUnits(topUnit);
                     for(UnitInfo ui : uuList){
-                        if(StringUtils.equals(sValue, ui.getUnitName()))
+                        if(Strings.CS.equals(sValue, ui.getUnitName()))
                             return ui.getUnitCode();
                     }
                     return defaultValue;
@@ -414,7 +415,7 @@ public final class CodeRepositoryUtil {
                     CachedSupplier<Map<String, String>> extendRepo = extendedCodeRepo.getIfPresent(sCatalog);
                     if(extendRepo != null){
                         for(Map.Entry<String, String> ent : extendRepo.get().entrySet()) {
-                            if(StringUtils.equals(ent.getValue(), sValue)){
+                            if(Strings.CS.equals(ent.getValue(), sValue)){
                                 return ent.getKey();
                             }
                         }

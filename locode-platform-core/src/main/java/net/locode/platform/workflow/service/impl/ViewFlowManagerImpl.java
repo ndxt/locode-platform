@@ -20,6 +20,7 @@ import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowTaskManager;
 import net.locode.platform.workflow.service.ViewFlowManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -83,8 +84,8 @@ public class ViewFlowManagerImpl implements ViewFlowManager {
         PageDesc pageDescCopy = new PageDesc();
         pageDescCopy.copy(pageDesc);
         String queryType = StringBaseOpt.castObjectToString(searchColumn.get("queryType"), "S");
-        if (StringUtils.equalsAnyIgnoreCase(queryType, "C", "N", "A", "All")) {
-            if (StringUtils.equalsAny(queryType, "C", "N")) {
+        if (Strings.CI.equalsAny(queryType, "C", "N", "A", "All")) {
+            if (Strings.CS.equalsAny(queryType, "C", "N")) {
                 searchColumn.put("nodeState", queryType);
             }
             JSONArray nodes = nodeInstanceDao.listNodeInstances(searchColumn, pageDescCopy);

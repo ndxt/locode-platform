@@ -3,7 +3,7 @@ package net.locode.platform.framework.dictionary;
 import com.centit.support.algorithm.StringBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 @Data
 @Schema(title = "数据字典项", description="数据字典项，一般用于下拉框")
@@ -40,16 +40,16 @@ public class OptionItem {
             return false;
 
         if(obj instanceof String){
-            return StringUtils.equals(StringBaseOpt.objectToString(value),
+            return Strings.CS.equals(StringBaseOpt.objectToString(value),
                     (String)obj);
         }
 
         if(obj instanceof OptionItem){
-            return StringUtils.equals(StringBaseOpt.objectToString(value),
+            return Strings.CS.equals(StringBaseOpt.objectToString(value),
                     StringBaseOpt.objectToString(((OptionItem)obj).getValue()));
         }
 
-        return StringUtils.equals(StringBaseOpt.objectToString(value),
+        return Strings.CS.equals(StringBaseOpt.objectToString(value),
                 StringBaseOpt.objectToString(obj));
     }
 

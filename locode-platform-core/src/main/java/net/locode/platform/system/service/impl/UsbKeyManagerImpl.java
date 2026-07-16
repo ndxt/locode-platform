@@ -22,6 +22,7 @@ import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import net.locode.platform.system.utils.UsbKeySignatureUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -136,7 +137,7 @@ public class UsbKeyManagerImpl implements UsbKeyManager {
         }
         // 验签成功后再原子消费；并发请求中只有一个请求能取到挑战码。
         String consumedNonce = cacheRedisTemplate.opsForValue().getAndDelete(challengeKey);
-        if (!StringUtils.equals(storedNonce, consumedNonce)) {
+        if (!Strings.CS.equals(storedNonce, consumedNonce)) {
             throw new ObjectException(I18nSupport.getMessage("error.611.usbkey_challenge_expired"));
         }
         return userInfo;

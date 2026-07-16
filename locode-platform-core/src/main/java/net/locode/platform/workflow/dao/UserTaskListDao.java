@@ -22,6 +22,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
@@ -326,7 +327,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
                     orderSql.append(fieldPair.getRight().getColumnName());
                 }
                 aword = lexer.getAWord();
-                if(StringUtils.equalsAnyIgnoreCase(aword, "desc", "asc", "nulls", "first", "last")){
+                if(Strings.CI.equalsAny(aword, "desc", "asc", "nulls", "first", "last")){
                     if(fieldPair!=null){
                         orderSql.append(" ").append(aword);
                     }
@@ -349,7 +350,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
                 : fieldPair.getRight().getColumnName();
 
             String orderField = StringBaseOpt.objectToString(filterMap.get(GeneralJsonObjectDao.TABLE_SORT_ORDER));
-            if(StringUtils.equalsAnyIgnoreCase(orderField, "desc", "asc", "nulls", "first", "last")){
+            if(Strings.CI.equalsAny(orderField, "desc", "asc", "nulls", "first", "last")){
                 return sf + " " +orderField;
             }
             return sf;

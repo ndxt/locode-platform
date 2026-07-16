@@ -13,6 +13,7 @@ import net.locode.platform.foundation.po.WorkCalendar;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +58,7 @@ public class WorkCalendarOperation implements BizOperation {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
         String calcType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "calcType", "unknown");
-        if(!StringUtils.equalsAny(calcType, "isWorkDay", "calcHolidays", "calcWorkDays",
+        if(!Strings.CS.equalsAny(calcType, "isWorkDay", "calcHolidays", "calcWorkDays",
                 "calcWorkingDeadline", "rangeHolidays", "rangeWorkDays")) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

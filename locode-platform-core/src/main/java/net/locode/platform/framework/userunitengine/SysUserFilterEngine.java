@@ -7,6 +7,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -91,7 +92,7 @@ public final class SysUserFilterEngine {
             for (UserRole ur : userRoles) {
                 if(filterByUnitCode) {
                     for (UserUnit uu : lsUserunit) {
-                        if (StringUtils.equals(uu.getUserCode(), ur.getUserCode())) {
+                        if (Strings.CS.equals(uu.getUserCode(), ur.getUserCode())) {
                             users.add(uu.getUserCode());
                             break;
                         }
@@ -203,8 +204,8 @@ public final class SysUserFilterEngine {
                         if (nR == null) {
                             unitRank.put(uu.getUnitCode(), uu.getPostRank());
                         } else {
-                            if( (rf.isRankPlus()  && StringUtils.compare(nR, uu.getPostRank())>0)
-                               || (rf.isRankMinus() && StringUtils.compare(nR, uu.getPostRank())<0) )
+                            if( (rf.isRankPlus()  && Strings.CS.compare(nR, uu.getPostRank())>0)
+                               || (rf.isRankMinus() && Strings.CS.compare(nR, uu.getPostRank())<0) )
                                 unitRank.put(uu.getUnitCode(), uu.getPostRank());
                         }
                     }
@@ -282,7 +283,7 @@ public final class SysUserFilterEngine {
                             List<UserRole> userRoles = ecc.listRoleUsers(roleCode);
                             for(UserRole ur : userRoles){
                                 for(UserInfo userInfo : lsUserInfo){
-                                    if(StringUtils.equals( userInfo.getUserCode(), ur.getUserCode())){
+                                    if(Strings.CS.equals( userInfo.getUserCode(), ur.getUserCode())){
                                         tmpUserInfo.put(userInfo.getUserCode(), userInfo);
                                         break;
                                     }

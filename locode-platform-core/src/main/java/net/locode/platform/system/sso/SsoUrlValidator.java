@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -28,7 +29,7 @@ final class SsoUrlValidator {
                     || (allowHttp && "http".equalsIgnoreCase(uri.getScheme())))) {
                 throw new IllegalArgumentException("unsupported endpoint URI");
             }
-            return StringUtils.removeEnd(value.trim(), "/");
+            return Strings.CS.removeEnd(value.trim(), "/");
         } catch (URISyntaxException | IllegalArgumentException e) {
             throw new ObjectException(I18nSupport.getMessage("error.611.sso_endpoint_invalid", key));
         }

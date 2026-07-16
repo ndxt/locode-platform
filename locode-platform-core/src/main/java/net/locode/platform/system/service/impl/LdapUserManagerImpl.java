@@ -19,6 +19,7 @@ import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.LdapUserManager;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -69,7 +70,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
     private void setUserFieldValue(UserInfo userInfo, Map<String, String> userMap) {
         for (Map.Entry<String, String> ent : userMap.entrySet()) {
             String fieldKey = ent.getKey();
-            if (StringUtils.equalsAny(fieldKey,"loginName", "userWord")) continue;
+            if (Strings.CS.equalsAny(fieldKey,"loginName", "userWord")) continue;
             if ("emailId".equals(fieldKey)) {
                 String regEmail = ent.getValue();
                 if (StringUtils.isNotBlank(regEmail) && regEmail.length() < 60 &&
@@ -88,7 +89,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
                 continue;
             }
             if ("userStatus".equals(fieldKey)) {
-                boolean isDisable = StringUtils.equalsAny(ent.getValue(),
+                boolean isDisable = Strings.CS.equalsAny(ent.getValue(),
                         "F", "false", "514", "546", "66050", "66080", "66082");
                 userInfo.setUserStatus(isDisable ? "F" : "T");
                 continue;
@@ -234,7 +235,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
             unitInfoDao.saveNewUnitInfo(unitInfo);
         } else {
             if(StringUtils.isNotBlank(unitMap.get("unitName")) &&
-                    !StringUtils.equals(unitInfo.getUnitName(), unitMap.get("unitName"))) {
+                    !Strings.CS.equals(unitInfo.getUnitName(), unitMap.get("unitName"))) {
                 for(Map.Entry<String, String> ent : unitMap.entrySet()){
                     ReflectionOpt.setFieldValue(unitInfo, ent.getKey(), ent.getValue(), String.class);
                 }
@@ -461,7 +462,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
     private boolean isLdapDirectory(TenantUserDirectory directory) {
         return directory != null
                 && (StringUtils.isBlank(directory.getDirectoryType())
-                || StringUtils.equalsIgnoreCase("LDAP", directory.getDirectoryType()));
+                || Strings.CI.equals("LDAP", directory.getDirectoryType()));
     }
 
     private String resolveLoginAttribute(Map<String, Object> userFields) {

@@ -17,6 +17,7 @@ import net.locode.platform.pm.dao.HelpDocDao;
 import net.locode.platform.pm.po.HelpDoc;
 import net.locode.platform.pm.service.HelpDocManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +53,7 @@ public class HelpDocManagerImpl implements HelpDocManager {
         }
         List<TreeNode<HelpDoc>> docTree =
                 CollectionsOpt.storedAsTree(docs, ( p,  c) ->
-                        StringUtils.equals( p.getDocId(), c.getParentDocId()));
+                        Strings.CS.equals( p.getDocId(), c.getParentDocId()));
         return CollectionsOpt.treeToJSONArray(docTree, "children");
     }
 
@@ -121,7 +122,7 @@ public class HelpDocManagerImpl implements HelpDocManager {
         String oldParentDocId = doc.getParentDocId();
         int oldOrder = doc.getDocOrder();
 
-        if (StringUtils.equals(oldParentDocId, newParentDocId) ||
+        if (Strings.CS.equals(oldParentDocId, newParentDocId) ||
                 ( StringUtils.isBlank(newParentDocId) && StringUtils.isBlank(oldParentDocId)) ){
             helpDocDao.moveDocsOrder(doc.getApplicationId(), oldParentDocId, oldOrder, docOrder);
             helpDocDao.updateDocOrder(doc.getDocId(), docOrder);

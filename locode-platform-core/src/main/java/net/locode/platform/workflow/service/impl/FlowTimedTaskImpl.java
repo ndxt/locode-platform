@@ -13,7 +13,7 @@ import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowTimedTask;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -347,7 +347,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         for (NodeInstance nodeInst : nodes) {
                             nodeInstanceDao.fetchObjectReference(nodeInst, "node");
                             if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nodeInst.getNode().getOptType())
-                                    && StringUtils.equals(eventInfo.getEventName(), nodeInst.getNode().getOptCode())) {
+                                    && Strings.CS.equals(eventInfo.getEventName(), nodeInst.getNode().getOptCode())) {
                                 hasOptEvent = true;
                                 Object ret = flowEngine.submitOpt(
                                         SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()));

@@ -27,6 +27,7 @@ import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolde
 import net.locode.platform.resource.utils.DataCheckResult;
 import net.locode.platform.resource.utils.SqlDictionaryMapSupplier;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.slf4j.Logger;
@@ -108,7 +109,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         throws SQLException, IOException {
 
         for (MetaColumn field : metaTable.getColumns()) {
-            if (StringUtils.equalsAny(field.getAutoCreateRule(), "C", "U", "S", "W", "F", "O")
+            if (Strings.CS.equalsAny(field.getAutoCreateRule(), "C", "U", "S", "W", "F", "O")
                && ( "A".equals(field.getAutoCreateCondition()) ||
                     (createNew && object.get(field.getPropertyName()) == null))){
                 switch (field.getAutoCreateRule()) {
@@ -170,7 +171,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                         Object[] pkValues = new Object[pkCount - 1];
                         for (MetaColumn col : metaTable.getColumns()) {
                             if (col.isPrimaryKey() &&
-                                !StringUtils.equals(col.getPropertyName(), field.getPropertyName())) {
+                                !Strings.CS.equals(col.getPropertyName(), field.getPropertyName())) {
                                 if (pki > 0) {
                                     sqlBuilder.append(" and ");
                                 }
@@ -350,7 +351,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 List<MetaRelation> mds = tableInfo.getParents();
                 if (mds != null) {
                     for (MetaRelation md : mds) {
-                        if (StringUtils.equalsAny(md.getReferenceName(), parents) && md.getRelationDetail() != null) {
+                        if (Strings.CS.equalsAny(md.getReferenceName(), parents) && md.getRelationDetail() != null) {
                             fetchObjectParent(conn, mainObj, md);
                         }
                     }
@@ -359,7 +360,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             List<MetaRelation> mds = tableInfo.getRelations();
             if (mds != null) {
                 for (MetaRelation md : mds) {
-                    if (StringUtils.equalsAny(md.getReferenceName(), children) && md.getRelationDetail() != null) {
+                    if (Strings.CS.equalsAny(md.getReferenceName(), children) && md.getRelationDetail() != null) {
                         fetchObjectReference(conn, mainObj, md);
                     }
                 }

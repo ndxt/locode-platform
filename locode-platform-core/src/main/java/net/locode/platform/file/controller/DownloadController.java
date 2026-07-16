@@ -27,6 +27,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.tika.detect.AutoDetectReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -128,7 +129,7 @@ public class DownloadController extends BaseController {
                 return ;
             }
             String fileType = FileType.getFileExtName(fileName);
-            /*if (StringUtils.equalsIgnoreCase(fileType, "pdf")) {
+            /*if (Strings.CI.equals(fileType, "pdf")) {
                 // extOpt 额外的操作，目的是为了兼容一些比较特殊的移动端设备，必能很好的预览图片化的pdf文件
                 // 这不是一个完美的解决方案
                 String optType = request.getParameter("extOpt");
@@ -149,7 +150,7 @@ public class DownloadController extends BaseController {
                 }
             }*/
             String charset = null;
-            if (StringUtils.equalsAnyIgnoreCase(fileType,
+            if (Strings.CI.equalsAny(fileType,
                     "txt", "csv")) {
                 try (InputStream is = fileStore.loadFileStream(fileStoreInfo);
                      AutoDetectReader reader = new AutoDetectReader(is)) {
@@ -319,7 +320,7 @@ public class DownloadController extends BaseController {
                 String fileName = fileInfo.getFileName();
                 int n = 0;
                 for (int j = 0; j < len; j++) {
-                    if (StringUtils.equalsAnyIgnoreCase(fileName, fileNames[j]))
+                    if (Strings.CI.equalsAny(fileName, fileNames[j]))
                         n++;
                 }
                 fileNames[len] = fileName;

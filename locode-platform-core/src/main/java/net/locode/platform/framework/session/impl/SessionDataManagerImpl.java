@@ -9,6 +9,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +52,7 @@ public class SessionDataManagerImpl implements SessionDataManager {
         Map<String, ? extends Session> mapSession = this.sessionRepository.findByPrincipalName(userCode);
         if(mapSession!=null) {
             for (Map.Entry<String, ? extends Session> ent : mapSession.entrySet()) {
-                if(!StringUtils.equals(ent.getKey(), exceptSessionId)) {
+                if(!Strings.CS.equals(ent.getKey(), exceptSessionId)) {
                     this.sessionRepository.deleteById(ent.getKey());
                 }
             }
@@ -67,7 +68,7 @@ public class SessionDataManagerImpl implements SessionDataManager {
         Map<String, ? extends Session> mapSession = this.sessionRepository.findByPrincipalName(userCode);
         if(mapSession != null) {
             for (Map.Entry<String, ? extends Session> ent : mapSession.entrySet()) {
-                if (!StringUtils.equals(ent.getKey(), exceptSessionId)) {
+                if (!Strings.CS.equals(ent.getKey(), exceptSessionId)) {
                     Object loginData = ent.getValue().getAttribute("loginInfo");
                     if (loginData instanceof LoginInfo loginInfo) {
                         boolean isWeb = isWebSource(loginInfo.getLoginSource(), sessionConfig);

@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.file.FileIOOpt;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.io.File;
 import java.io.IOException;
@@ -37,7 +37,7 @@ public class GenerateSpec4AI {
         for(int i = 0; i < compents.size(); i++){
             JSONObject node = compents.getJSONObject(i);
             String nodeId = node.getString("type");
-            if(StringUtils.equalsAny(nodeId, "start","results")) continue;
+            if(Strings.CS.equalsAny(nodeId, "start","results")) continue;
             String nodeName = node.getJSONObject("properties").getString("typeName");
 
             String specAi = "## " + nodeName +

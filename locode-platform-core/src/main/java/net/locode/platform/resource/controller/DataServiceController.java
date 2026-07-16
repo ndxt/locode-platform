@@ -26,6 +26,7 @@ import net.locode.platform.resource.service.DataServiceManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -133,9 +134,9 @@ public class DataServiceController extends BaseController {
         dataService.setCreator(dbResource.getCreator());
         dataService.setCreateTime(dbResource.getCreateTime());
         if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())
-                && (!StringUtils.equals(dataService.getServiceUrl(), dbResource.getServiceUrl())
-                || !StringUtils.equals(dataService.getUsername(), dbResource.getUsername())
-                || !StringUtils.equals(dataService.getPassword(), dbResource.getPassword()))) {
+                && (!Strings.CS.equals(dataService.getServiceUrl(), dbResource.getServiceUrl())
+                || !Strings.CS.equals(dataService.getUsername(), dbResource.getUsername())
+                || !Strings.CS.equals(dataService.getPassword(), dbResource.getPassword()))) {
             try {
                 AbstractDBConnectPools.testConnect(dataService);
             } catch (SQLException e) {

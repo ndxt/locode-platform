@@ -14,6 +14,7 @@ import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.service.RolePowerManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -104,7 +105,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
 
     @Override
     public List<RolePower> listRolePowersByRole(String topUnit, String roleCode) {
-        if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+        if(Strings.CS.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
             return rolePowerDao.listObjectsBySql(
                     "select a.ROLE_CODE, a.OPT_API_ID, a.LAST_UPDATOR, a.OPT_SCOPE_CODES, a.LAST_UPDATE_TIME " +
                             "from F_ROLE_POWER a join F_OPT_API_INFO b on (a.OPT_API_ID = b.OPT_API_ID) " +

@@ -21,6 +21,7 @@ import net.locode.platform.workflow.service.FlowScriptRunTime;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -116,7 +117,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
             }
 
             String separatorString = formula.skipAWord();
-            while (StringUtils.equalsAny(separatorString, ",", ";","(", ")")) {
+            while (Strings.CS.equalsAny(separatorString, ",", ";","(", ")")) {
                 separatorString = formula.skipAWord();
             }
             if (StringUtils.isBlank(separatorString)) {
@@ -465,7 +466,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 nodeInstanceDao.fetchObjectReference(ni, "node");
                 nc = ni.getNodeCode();
             }
-            if(StringUtils.equals(nodeCode, nc)){
+            if(Strings.CS.equals(nodeCode, nc)){
                 closeNodeInstanceInside(ni);
             }
         }
@@ -489,7 +490,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
         }
         List<NodeInstance> activeNodes = flowInst.getActiveNodeInstances();
         for(NodeInstance ni : activeNodes){
-            if (! StringUtils.equals(ni.getRunToken(), nodeInst.getRunToken())) {
+            if (! Strings.CS.equals(ni.getRunToken(), nodeInst.getRunToken())) {
                 closeNodeInstanceInside(ni);
             }
         }

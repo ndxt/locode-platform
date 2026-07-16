@@ -6,6 +6,7 @@ import lombok.Setter;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.*;
 
@@ -184,7 +185,7 @@ public abstract class AbstractUserUnitFilterCalcContext implements UserUnitFilte
         if (uus != null) {
             for (UserUnit uu : uus) {
                 String nr = uu.getPostRank();
-                if (StringUtils.compare(nr , nRank) < 0){
+                if (Strings.CS.compare(nr , nRank) < 0){
                     nRank = nr;
                 }
             }
@@ -198,9 +199,9 @@ public abstract class AbstractUserUnitFilterCalcContext implements UserUnitFilte
         String nRank = UserUnit.MAX_XZ_RANK;
         if (uus != null) {
             for (UserUnit uu : uus) {
-                if (StringUtils.equals(uu.getUnitCode(), unitCode)) {
+                if (Strings.CS.equals(uu.getUnitCode(), unitCode)) {
                     String nr = uu.getPostRank();
-                    if (StringUtils.compare(nr , nRank) < 0){
+                    if (Strings.CS.compare(nr , nRank) < 0){
                         nRank = nr;
                     }
                 }

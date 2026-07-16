@@ -13,6 +13,7 @@ import net.locode.platform.pm.po.DevelopTaskLog;
 import net.locode.platform.pm.service.DevelopTaskManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -119,7 +120,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
     @Override
     public DevelopTaskInfo changeIssueState(String taskId, String taskState, UserInfo currentUser) {
         DevelopTaskInfo issue = requireIssue(taskId);
-        if (!StringUtils.equalsAny(taskState, DevelopTaskInfo.ISSUE_STATE_OPEN,
+        if (!Strings.CS.equalsAny(taskState, DevelopTaskInfo.ISSUE_STATE_OPEN,
                 DevelopTaskInfo.ISSUE_STATE_CLOSED)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 状态只能为 O 或 C");
         }
@@ -236,7 +237,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         if (StringUtils.isBlank(taskClass)) {
             return DevelopTaskInfo.ISSUE_CLASS_TASK;
         }
-        if (!StringUtils.equalsAny(taskClass, DevelopTaskInfo.ISSUE_CLASS_BUG,
+        if (!Strings.CS.equalsAny(taskClass, DevelopTaskInfo.ISSUE_CLASS_BUG,
                 DevelopTaskInfo.ISSUE_CLASS_FEATURE, DevelopTaskInfo.ISSUE_CLASS_TASK)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 类型只能为 B、F 或 T");
         }
@@ -247,7 +248,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         if (StringUtils.isBlank(priority)) {
             return "C";
         }
-        if (!StringUtils.equalsAny(priority, "A", "B", "C", "D", "E")) {
+        if (!Strings.CS.equalsAny(priority, "A", "B", "C", "D", "E")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "优先级只能为 A、B、C、D 或 E");
         }
         return priority;

@@ -16,6 +16,7 @@ import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserInfoManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -84,7 +85,7 @@ public class UserFilterOperation implements BizOperation {
             Map<String, Object> propertyFilter = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "propertyFilter");
             propertyFilter.put("topUnit", topUnit);
             userList = userInfoManager.listUsersByProperties(propertyFilter);
-        } else if(StringUtils.equalsAny(filterType, "express", "roleFormula")){
+        } else if(Strings.CS.equalsAny(filterType, "express", "roleFormula")){
             String userFilter = null;
             if("roleFormula".equals(filterType)){
                 String formulaCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "formulaCode", null);

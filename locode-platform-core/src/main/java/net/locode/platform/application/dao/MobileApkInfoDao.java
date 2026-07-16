@@ -5,14 +5,14 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.MobileApkInfo;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class MobileApkInfoDao extends BaseDaoImpl<MobileApkInfo, String> {
 
     public JSONArray listMobileApkByTopUnit(String topUnit, String apkType, PageDesc pageDesc) {
-        if(StringUtils.equalsAny(apkType, "Android", "iOS", "Harmony", "iPadOS")){
+        if(Strings.CS.equalsAny(apkType, "Android", "iOS", "Harmony", "iPadOS")){
             return DatabaseOptUtils.listObjectsBySqlAsJson(this,
                     "select a.APK_ID, a.APPLICATION_ID, b.APP_NAME, a.APK_TYPE, a.APK_VERSION, a.TOP_UNIT, a.PUBLISH_DATE, " +
                             " a.PUBLISH_DESC, a.APK_FILE_NAME, a.APK_FILE_ID, a.APK_FILE_SIZE, a.CREATOR, a.CREATE_TIME " +
