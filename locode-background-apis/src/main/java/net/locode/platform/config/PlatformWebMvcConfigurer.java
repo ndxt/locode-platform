@@ -42,7 +42,7 @@ public class PlatformWebMvcConfigurer implements WebMvcConfigurer, WebMvcRegistr
         if (!cors.isEnabled()) {
             return;
         }
-        String[] origins = cors.getAllowedOrigins().toArray(new String[0]);
+        String[] origins = cors.getAllowedOrigins().toArray(String[]::new);
         String[] methods = cors.getAllowedMethods().split(",");
         registry.addMapping("/**")
             .allowedOriginPatterns(origins)

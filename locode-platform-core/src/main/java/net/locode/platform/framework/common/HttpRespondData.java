@@ -87,8 +87,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONObject) {
-            return ((JSONObject) data).toJavaObject(clazz);
+        if (data instanceof JSONObject jsonObject) {
+            return jsonObject.toJavaObject(clazz);
         }
         if (data instanceof Map) {
             JSONObject jsonObject = JSONObject.from(data);
@@ -105,8 +105,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONArray) {
-            return ((JSONArray) data).toJavaList(clazz);
+        if (data instanceof JSONArray jsonArray) {
+            return jsonArray.toJavaList(clazz);
         }
         return null;
     }
@@ -124,8 +124,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONObject) {
-            return convertJSONToMap((JSONObject) data, clazz);
+        if (data instanceof JSONObject jsonObject) {
+            return convertJSONToMap(jsonObject, clazz);
         }
         return null;
     }
@@ -135,8 +135,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONObject) {
-            return ((JSONObject) data).get(skey);
+        if (data instanceof JSONObject jsonObject) {
+            return jsonObject.get(skey);
         }
         return null;
     }
@@ -154,8 +154,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONObject) {
-            return ((JSONObject) data).getObject(sKey, clazz);
+        if (data instanceof JSONObject jsonObject) {
+            return jsonObject.getObject(sKey, clazz);
         }
         if (data instanceof Map) {
             JSONObject jsonObject = JSONObject.from(data);
@@ -169,16 +169,16 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONArray) {
-            return ((JSONArray) data).toJavaList(clazz);
+        if (data instanceof JSONArray jsonArray) {
+            return jsonArray.toJavaList(clazz);
         }
         return null;
     }
 
     public <T> Map<String, T> getDataAsMap(String sKey, Class<T> clazz) {
         Object data = getData(sKey);
-        if (data instanceof JSONObject) {
-            return convertJSONToMap((JSONObject) data, clazz);
+        if (data instanceof JSONObject jsonObject) {
+            return convertJSONToMap(jsonObject, clazz);
         }
         return null;
     }
@@ -277,8 +277,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONObject) {
-            return (JSONObject) data;
+        if (data instanceof JSONObject jsonObject) {
+            return jsonObject;
         }
         return null;
     }
@@ -288,8 +288,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONArray) {
-            return (JSONArray) data;
+        if (data instanceof JSONArray jsonArray) {
+            return jsonArray;
         }
         return null;
     }
@@ -299,8 +299,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONObject) {
-            return (JSONObject) data;
+        if (data instanceof JSONObject jsonObject) {
+            return jsonObject;
         }
         return null;
     }
@@ -310,8 +310,8 @@ public class HttpRespondData implements ToResponseData {
         if (data == null) {
             return null;
         }
-        if (data instanceof JSONArray) {
-            return (JSONArray) data;
+        if (data instanceof JSONArray jsonArray) {
+            return jsonArray;
         }
         return null;
     }

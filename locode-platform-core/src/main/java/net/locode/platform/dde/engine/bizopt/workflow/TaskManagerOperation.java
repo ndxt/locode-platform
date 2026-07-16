@@ -177,7 +177,7 @@ public class TaskManagerOperation implements BizOperation {
             if (flowInstIds.isEmpty()) {
                 return BizOptUtil.createResponseSuccessData(0);
             }
-            nodeFilters.put("flowInstId_in", flowInstIds.toArray(new String[0]));
+            nodeFilters.put("flowInstId_in", flowInstIds.toArray(String[]::new));
         }
 
         flowTaskManager.moveUserTaskTo(nodeFilters, fromUserCode, toUserCode, managerUser, "api");

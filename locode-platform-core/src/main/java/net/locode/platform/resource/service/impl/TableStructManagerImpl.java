@@ -404,7 +404,7 @@ public class TableStructManagerImpl implements TableStructManager {
             return sql;
         }
         Matcher matcher = COMMENT_BEFORE_DEFAULT_PATTERN.matcher(sql);
-        StringBuffer buffer = new StringBuffer();
+        StringBuilder buffer = new StringBuilder();
         while (matcher.find()) {
             matcher.appendReplacement(buffer, Matcher.quoteReplacement(" " + matcher.group(2).trim() + matcher.group(1)));
         }

@@ -139,11 +139,11 @@ public final class DataSetOptUtil {
             if (a == null || a.length < 1)
                 return 0;
             Object o = a[0];
-            if (o instanceof Collection) {
-                return ((Collection<?>) o).size();
+            if (o instanceof Collection<?> collection) {
+                return collection.size();
             }
-            if (o instanceof Map) {
-                return ((Map<?, ?>) o).size();
+            if (o instanceof Map<?, ?> map) {
+                return map.size();
             }
             if (o instanceof Object[] objs) {
                 return objs.length;
@@ -178,8 +178,8 @@ public final class DataSetOptUtil {
         if (data == null) {
             return 0;
         }
-        if (data instanceof Collection) {
-            return ((Collection<?>) data).size();
+        if (data instanceof Collection<?> collection) {
+            return collection.size();
         }
 
         Class<?> clazz = data.getClass();

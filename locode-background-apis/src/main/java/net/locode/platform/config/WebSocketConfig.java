@@ -67,7 +67,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         Set<String> allowedOrigins = applicationProperties.getWebsocket().getAllowedOrigins();
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(allowedOrigins.toArray(new String[0]))
+                .setAllowedOriginPatterns(allowedOrigins.toArray(String[]::new))
                 .setHandshakeHandler(webSocketUserHandshakeHandler)
                 .withSockJS();
     }

@@ -125,8 +125,8 @@ public class ExcelExportOperation implements BizOperation {
                     ExcelExportUtil.saveObjectsToExcelSheet(sheet, dataAsList, mapInfo, beginRow, true, mergeColCell);
                 } else {
                     //获取表达式信息
-                    String[] titles = columnFieldMap.keySet().toArray(new String[0]);
-                    String[] fields = columnFieldMap.values().toArray(new String[0]);
+                    String[] titles = columnFieldMap.keySet().toArray(String[]::new);
+                    String[] fields = columnFieldMap.values().toArray(String[]::new);
                     ExcelExportUtil.generateExcelSheet(sheet, dataAsList, titles, fields);
                 }
 
@@ -192,8 +192,8 @@ public class ExcelExportOperation implements BizOperation {
         }
         //获取表达式信息
         assert columnFieldMap != null;
-        String[] titles = columnFieldMap.keySet().toArray(new String[0]);
-        String[] fields = columnFieldMap.values().toArray(new String[0]);
+        String[] titles = columnFieldMap.keySet().toArray(String[]::new);
+        String[] fields = columnFieldMap.values().toArray(String[]::new);
         InputStream inputStream = ExcelExportUtil.generateExcelStream(sheetName, dataAsList, titles, fields);
         FileDataSet objectToDataSet = transToPdf ? new FileDataSet(fileName,
                 -1, excel2pdf(inputStream)) : new FileDataSet(fileName, inputStream.available(), inputStream);
