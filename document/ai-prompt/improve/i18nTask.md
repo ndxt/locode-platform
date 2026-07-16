@@ -19,8 +19,8 @@ public MessageSource messageSource() {
 
 ## 国际化资源
 
-国际化资源文件放置在 locode-platform-core/src/main/resources/i18n 目录下；默认语言为 en_US，编码格式为 UTF-8
-目前支持的语言为 zh_CN, en_US
+国际化资源文件放置在 locode-platform-core/src/main/resources/i18n 目录下；默认语言为 zh_CN，编码格式为 UTF-8
+目前支持的语言为 zh_CN, en
 
 资源文件按照模块分文件保存：
 1. 模块名_语言.properties
