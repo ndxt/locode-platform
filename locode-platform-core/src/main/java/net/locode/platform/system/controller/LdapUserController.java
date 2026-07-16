@@ -21,7 +21,10 @@ import net.locode.platform.system.utils.LoginUtil;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * LDAP 专属接口，只负责 LDAP 认证和 LDAP 用户、机构同步。

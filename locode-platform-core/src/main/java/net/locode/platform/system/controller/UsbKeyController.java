@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.config.OnUsbKeyEnabledCondition;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -13,16 +14,11 @@ import net.locode.platform.system.dto.UsbKeyLoginCredential;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UsbKeyManager;
-import net.locode.platform.config.OnUsbKeyEnabledCondition;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * USBKey（UKey）认证接口：挑战码下发、UKey 登录、绑定管理。

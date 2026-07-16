@@ -8,7 +8,6 @@ import net.locode.platform.config.OnUsbKeyEnabledCondition;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataManager;
-import net.locode.platform.system.auth.UsbKeyAuthenticationMethod;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;

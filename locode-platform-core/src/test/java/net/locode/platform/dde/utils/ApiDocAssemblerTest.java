@@ -6,9 +6,7 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.vo.ApiDocView;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ApiDocAssembler 单测：方法映射、gateway 路径、组装。

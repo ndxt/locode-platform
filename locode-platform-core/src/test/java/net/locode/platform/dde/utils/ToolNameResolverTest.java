@@ -3,9 +3,7 @@ package net.locode.platform.dde.utils;
 import com.alibaba.fastjson2.JSONObject;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ToolNameResolver 单测：优先持久化名 + 派生 slug_optApiId前12。

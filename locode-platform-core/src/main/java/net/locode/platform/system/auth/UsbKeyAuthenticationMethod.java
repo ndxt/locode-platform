@@ -2,11 +2,11 @@ package net.locode.platform.system.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.config.AuthProperties;
+import net.locode.platform.config.OnUsbKeyEnabledCondition;
 import net.locode.platform.framework.certification.AuthenticatedPrincipal;
 import net.locode.platform.framework.certification.AuthenticationMethod;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dto.UsbKeyLoginCredential;
-import net.locode.platform.config.OnUsbKeyEnabledCondition;
 import net.locode.platform.system.service.UsbKeyManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
