@@ -1,8 +1,5 @@
 package net.locode.platform.file.dao;
 
-import com.centit.support.algorithm.BooleanBaseOpt;
-import com.centit.support.algorithm.NumberBaseOpt;
-import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.database.metadata.JdbcMetadata;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.DBType;
@@ -10,80 +7,105 @@ import com.centit.support.database.utils.DatabaseAccess;
 import com.centit.support.database.utils.QueryLogUtils;
 import com.centit.support.security.SecurityOptUtils;
 import com.zaxxer.hikari.HikariDataSource;
+import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
-import javax.sql.DataSource;
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
 
+@Data
+@Configuration
+@ConfigurationProperties(DatabaseConfig.PREFIX)
 public class DatabaseConfig {
 
-    protected static Logger logger = LoggerFactory.getLogger(DatabaseConfig.class);
-    public static String fileRootPath;
-    public static Properties loadProperties() {
-        Properties prop = new Properties();
-        try(InputStream resource = DatabaseConfig
-            .class.getResourceAsStream("system.properties")){
-            //new ClassPathResource("system.properties").getInputStream();
-            if(resource==null) {
-                try(InputStream resource2 = ClassLoader.getSystemResourceAsStream("system.properties")){
-                    if(resource2 != null) {
-                        prop.load(resource2);
-                    }
-                }
-            }else {
-                prop.load(resource);
-            }
-        } catch (IOException e) {
-            logger.error("load system.properties error", e);
-        }
-        fileRootPath = prop.getProperty("file.root.path");
-        if(!fileRootPath.endsWith("/") && !fileRootPath.endsWith("\\")){
-            fileRootPath = fileRootPath + File.separatorChar;
-        }
-        return prop;
-    }
+    public static final String PREFIX = "framework";
 
-    public static DataSource createDataSource() {
-        Properties env = loadProperties();
+    private AppConfig app = new AppConfig();
+    private JdbcConfig jdbc = new JdbcConfig();
+
+    @Bean(destroyMethod = "close")
+    public HikariDataSource dataSource() {
+        JdbcConfig config = getJdbc();
+        getFileRootPath();
+        if (StringUtils.isBlank(config.getDriver())) {
+            throw new IllegalStateException("未配置数据库驱动：framework.jdbc.driver");
+        }
+        if (StringUtils.isBlank(config.getUrl())) {
+            throw new IllegalStateException("未配置数据库地址：framework.jdbc.url");
+        }
+
         HikariDataSource ds = new HikariDataSource();
         //失败时是否进行重试连接    true:不进行重试   false：进行重试    设置为false时达蒙数据库会出现问题（会导致达蒙连接撑爆挂掉）
-        ds.setDriverClassName(env.getProperty("jdbc.driver")); //getDbDriver(dbType)
-        ds.setUsername(SecurityOptUtils.decodeSecurityString(env.getProperty("jdbc.user")));
-        ds.setPassword(SecurityOptUtils.decodeSecurityString(env.getProperty("jdbc.password")));
-        ds.setJdbcUrl(env.getProperty("jdbc.url"));
-        ds.setMaxLifetime(NumberBaseOpt.castObjectToInteger(env.getProperty("jdbc.maxLifeTime"), 18000));
-        ds.setMaximumPoolSize(NumberBaseOpt.castObjectToInteger(env.getProperty("jdbc.maxActive"),100));
-        ds.setConnectionTimeout(NumberBaseOpt.castObjectToInteger(env.getProperty("jdbc.maxWait"), 5000));
-        ds.setMinimumIdle(NumberBaseOpt.castObjectToInteger(env.getProperty("jdbc.minIdle"), 5));
-        ds.setValidationTimeout(NumberBaseOpt.castObjectToInteger(env.getProperty("jdbc.validationTimeout"), 60000));
-
+        ds.setDriverClassName(config.getDriver());
+        ds.setUsername(SecurityOptUtils.decodeSecurityString(config.getUsername()));
+        ds.setPassword(SecurityOptUtils.decodeSecurityString(config.getPassword()));
+        ds.setJdbcUrl(config.getUrl());
+        ds.setMaxLifetime(config.getMaxLifetime());
+        ds.setMaximumPoolSize(config.getMaximumPoolSize());
+        ds.setConnectionTimeout(config.getConnectionTimeout());
+        ds.setMinimumIdle(config.getMinimumIdle());
+        ds.setIdleTimeout(config.getIdleTimeout());
+        ds.setValidationTimeout(config.getValidationTimeout());
+        ds.setLeakDetectionThreshold(config.getLeakDetectionThreshold());
+        ds.setPoolName(config.getPoolName());
         ds.setAutoCommit(true);
 
-        DBType dbType = DBType.mapDBType(env.getProperty("jdbc.url"));
-        String validationQuery = env.getProperty("jdbc.validationQuery");
-
-        boolean testWhileIdle = BooleanBaseOpt.castObjectToBoolean(
-            env.getProperty("jdbc.testWhileIdle"),true);
-        if(StringUtils.isBlank(validationQuery)){
+        DBType dbType = DBType.mapDBType(config.getUrl());
+        String validationQuery = config.getConnectionTestQuery();
+        if (StringUtils.isBlank(validationQuery)) {
+            validationQuery = config.getValidationQuery();
+        }
+        if (StringUtils.isBlank(validationQuery)) {
             validationQuery = DBType.getDBValidationQuery(dbType);
         }
-
-        if (testWhileIdle && StringUtils.isNotBlank(validationQuery)){
+        if (StringUtils.isNotBlank(validationQuery)) {
             ds.setConnectionTestQuery(validationQuery);
         }
-        if (StringRegularOpt.isTrue(env.getProperty("jdbc.show.sql"))) {
+        if (config.isShowSql()) {
             QueryLogUtils.setJdbcShowSql(true);
         }
         return ds;
+    }
+
+    public String getFileRootPath() {
+        String fileRootPath = app.getFileDir();
+        if (StringUtils.isBlank(fileRootPath)) {
+            throw new IllegalStateException("未配置文件存储根目录：framework.app.file-dir");
+        }
+        if (!fileRootPath.endsWith("/") && !fileRootPath.endsWith("\\")) {
+            fileRootPath = fileRootPath + File.separatorChar;
+        }
+        return fileRootPath;
+    }
+
+    @Data
+    public static class AppConfig {
+        private String fileDir;
+    }
+
+    @Data
+    public static class JdbcConfig {
+        private String driver;
+        private String url;
+        private String username;
+        private String password;
+        private String validationQuery;
+        private int maximumPoolSize = 20;
+        private int minimumIdle = 5;
+        private long maxLifetime = 1200000;
+        private long idleTimeout = 600000;
+        private long connectionTimeout = 30000;
+        private long validationTimeout = 5000;
+        private String connectionTestQuery;
+        private String poolName = "HikariPool-locode-file-backup";
+        private long leakDetectionThreshold;
+        private boolean showSql;
     }
 
     public static Integer checkBackupTables(Connection dbc) throws SQLException {

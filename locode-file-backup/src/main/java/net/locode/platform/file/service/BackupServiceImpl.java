@@ -13,19 +13,27 @@ import net.locode.platform.file.dao.FileBackupInfoDao;
 import net.locode.platform.file.dao.FileBackupListDao;
 import net.locode.platform.file.po.FileBackupInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.io.File;
 import java.io.IOException;
 
+@Component
 public class BackupServiceImpl {
+
+    @Autowired
+    private DatabaseConfig databaseConfig;
+
+    @Autowired
+    private DataSource dataSource;
 
     private FileBackupInfoDao fileBackupInfoDao;
 
     private FileBackupListDao fileBackupListDao;
 
     public void init(){
-        DataSource dataSource = DatabaseConfig.createDataSource();
         fileBackupInfoDao = new FileBackupInfoDao();
         fileBackupInfoDao.setDataSource(dataSource);
         fileBackupListDao = new FileBackupListDao();
@@ -76,13 +84,13 @@ public class BackupServiceImpl {
                 try {
                     String isTemp = fileInfo.getString("isTemp");
                     if ("F".equals(isTemp)) {
-                        String sourFilePath = DatabaseConfig.fileRootPath + fileInfo.getString("fileStorePath");
+                        String sourFilePath = databaseConfig.getFileRootPath() + fileInfo.getString("fileStorePath");
                         String destFilePath = backupInfo.getDestPath() + fileInfo.getString("fileStorePath");
                         FileSystemOpt.createDirect(new File(destFilePath).getParent());
                         FileSystemOpt.fileCopy(sourFilePath, destFilePath);
                         if(StringUtils.isNotBlank(fileInfo.getString("preview_file_md5"))){
                             JSONObject previewFileInfo = fileBackupInfoDao.getFileStoreInfo(fileInfo.getString("preview_file_md5"));
-                            sourFilePath = DatabaseConfig.fileRootPath + previewFileInfo.getString("fileStorePath");
+                            sourFilePath = databaseConfig.getFileRootPath() + previewFileInfo.getString("fileStorePath");
                             destFilePath = backupInfo.getDestPath() + previewFileInfo.getString("fileStorePath");
                             FileSystemOpt.createDirect(new File(destFilePath).getParent());
                             FileSystemOpt.fileCopy(sourFilePath, destFilePath);

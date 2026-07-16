@@ -15,11 +15,11 @@ public final class ContextUtils {
         context = applicationContext;
     }
 
-    public static Object getBean(String beanName) {
+    /*public static Object getBeanByName(String beanName) {
         return context.getBean(beanName);
-    }
+    }*/
 
-    static <T> T getBean(Class<T> t) {
-        return context.getBean(t);
+    static <T> T getBean(Class<T> clazz) {
+        return context.getBean(clazz);
     }
 }

@@ -5,12 +5,17 @@ import com.centit.support.algorithm.StringRegularOpt;
 import net.locode.platform.file.po.FileBackupInfo;
 import net.locode.platform.file.service.BackupServiceImpl;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.ConfigurableApplicationContext;
 
 import java.io.File;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
+@SpringBootApplication
 public class BackupApplication {
 
     public static Map<String, String> parseArgs(String[] args) {
@@ -74,6 +79,7 @@ public class BackupApplication {
 
     private static void writeErrorLog(){
         System.out.println("Usage: java -jar backup.jar backupId=<backupId> destPath=<destPath> applicationId=<applicationId> beginTime=<beginTime> endTime=<endTime>");
+        System.out.println("配置文件: --spring.config.additional-location=file:/path/to/application.yaml");
         System.out.println();
         System.out.println("backupId: 备份ID，继续上次没有完成的备份");
         System.out.println("applicationId: 应用ID，备份指定应用的附件");
@@ -91,8 +97,15 @@ public class BackupApplication {
             writeErrorLog();
             return;
         }
+        SpringApplication application = new SpringApplication(BackupApplication.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+        try (ConfigurableApplicationContext context = application.run(args)) {
+            doBackup(context.getBean(BackupServiceImpl.class), backupInfo);
+        }
+    }
+
+    private static void doBackup(BackupServiceImpl backupService, FileBackupInfo backupInfo) {
         System.out.println("正在准备备份，创建备份列表，可能需要几分钟，请耐心等待......");
-        BackupServiceImpl backupService = new BackupServiceImpl();
         backupService.init();
         backupInfo = backupService.createFileBackupList(backupInfo);
         if(backupInfo.getFileCount() <= backupInfo.getSuccessCount() + backupInfo.getErrorCount()){

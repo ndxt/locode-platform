@@ -41,6 +41,7 @@ opencode.json
 skills-lock.json
 .mvn
 __pycache__
+node_modules/
 *.log
 .codex-remote-attachments/
 locode-background-apis/.harbor.env

@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: locode-file-backup
+  main:
+    web-application-type: none
+
+# 数据库和文件目录不在本模块重复配置。
+# 运行时通过 spring.config.additional-location 指向与后台 API 相同的外部 application.yaml。
