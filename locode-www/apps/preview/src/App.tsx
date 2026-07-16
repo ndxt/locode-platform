@@ -447,6 +447,7 @@ export interface PreviewShellAppProps {
         topUnit?: string;
         userCode?: string;
         tenantRole?: string;
+        isSystemAdmin?: boolean;
       }
     | undefined;
 }
@@ -1336,6 +1337,7 @@ function PreviewShellAppContent({
   const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
   const locodeHostUserCode = locodeDatabaseHost?.userCode;
   const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
+  const locodeHostIsSystemAdmin = locodeDatabaseHost?.isSystemAdmin === true;
   const hasLocodeDatabaseHost = Boolean(locodeDatabaseHost);
   const stableLocodeDatabaseHost = useMemo(
     () =>
@@ -1345,11 +1347,13 @@ function PreviewShellAppContent({
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
+            ...(locodeHostIsSystemAdmin ? { isSystemAdmin: true } : {}),
           }
         : undefined,
     [
       hasLocodeDatabaseHost,
       locodeHostApplicationId,
+      locodeHostIsSystemAdmin,
       locodeHostTenantRole,
       locodeHostTopUnit,
       locodeHostUserCode,
@@ -2449,9 +2453,11 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ...(previewShellProps.resolvedTenantRole
         ? { tenantRole: previewShellProps.resolvedTenantRole }
         : {}),
+      ...(auth.state.loginInfo?.topUnit === 'system' ? { isSystemAdmin: true } : {}),
     }),
     [
       auth.state.user?.userCode,
+      auth.state.loginInfo?.topUnit,
       previewShellProps.resolvedTenantRole,
       projectBootstrap.projectId,
       resolvedHostTopUnit,

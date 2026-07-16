@@ -10,6 +10,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
@@ -95,6 +96,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
     @Autowired
     private UserRoleDao userRoleDao;
 
+    @Autowired
+    private ApplicationResourcesDao applicationResourcesDao;
+
     @Override
     public ApplicationInfo getApplicationInfoById(String applicationId) {
         return applicationInfoDao.getObjectById(applicationId);
@@ -103,6 +107,10 @@ public class ApplicationManagerImpl implements ApplicationManager {
     @Override
     public ApplicationInfo getAppRunningInfoById(String applicationId) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (applicationInfo == null ||
+                !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(applicationInfo.getAppStatus())) {
+            return null;
+        }
         applicationInfoDao.fetchObjectLazyColumn(applicationInfo, "appSetUp");
         //applicationInfo.setAppSetUp();
         return applicationInfo;
@@ -259,6 +267,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
+        if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(existingApp.getAppStatus())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用已删除或不可用，不能重复删除");
+        }
         // 软删除，设置状态为已删除
         existingApp.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // 已删除状态
         existingApp.setLastUpdator(currentUser.getUserCode());
@@ -286,6 +297,44 @@ public class ApplicationManagerImpl implements ApplicationManager {
         affectedApiIds.forEach(SecurityMetadata::evictRolePowerCache);
         affectedUserCodes.forEach(SecurityMetadata::evictUserPowerInfo);
         CodeRepositoryCache.evictCache("RoleUser", existingApp.getTopUnit());
+    }
+
+    @Override
+    public Map<String, Object> getApplicationDeletionPreview(String applicationId) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(applicationInfo.getAppStatus())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用已删除或不可用");
+        }
+
+        Map<String, Object> preview = new HashMap<>(applicationInfoDao.statApplicationInfo(applicationId));
+        List<RoleInfo> roles = roleInfoDao.listAllRoleByApplication(applicationId);
+        Set<String> roleUserCodes = new HashSet<>();
+        if (roles != null) {
+            for (RoleInfo role : roles) {
+                List<UserRole> roleUsers = userRoleDao.listRoleUsers(role.getRoleCode());
+                if (roleUsers != null) {
+                    roleUsers.forEach(userRole -> roleUserCodes.add(userRole.getUserCode()));
+                }
+            }
+        }
+        List<WorkGroup> projectMembers = workGroupDao.listGroupMember(applicationId);
+
+        preview.put("applicationId", applicationInfo.getApplicationId());
+        preview.put("appName", applicationInfo.getAppName());
+        preview.put("topUnit", applicationInfo.getTopUnit());
+        preview.put("roleCount", roles == null ? 0 : roles.size());
+        preview.put("roleUserCount", roleUserCodes.size());
+        preview.put("projectMemberCount", projectMembers == null ? 0 : projectMembers.size());
+        preview.put("resourceCount", applicationResourcesDao.countObjectByProperties(
+                CollectionsOpt.createHashMap("applicationId", applicationId)));
+        preview.put("deleteMode", "soft");
+        preview.put("retainedData", List.of(
+                "module", "page", "api", "workflow", "projectMember", "resourceAssociation"));
+        return preview;
     }
 
     @Override

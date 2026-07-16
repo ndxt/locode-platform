@@ -16,6 +16,7 @@ interface PreviewAdminHostRuntimeContextInput {
         topUnit?: string;
         userCode?: string;
         tenantRole?: string;
+        isSystemAdmin?: boolean;
       }
     | undefined;
 }
@@ -77,6 +78,7 @@ export function createPreviewAdminHostRuntimeContext({
     topUnit: locode?.topUnit,
     userCode: locode?.userCode ?? project.gitlabUser?.username ?? undefined,
     tenantRole: locode?.tenantRole,
+    isSystemAdmin: locode?.isSystemAdmin,
     source: locode ? 'locode-shell' : 'preview',
   };
 }

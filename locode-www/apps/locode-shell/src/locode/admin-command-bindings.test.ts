@@ -386,11 +386,38 @@ describe('createLocodeAdminCommandBindings', () => {
 
     await removeApplication({
       applicationId: 'app-1',
+      confirmApplicationId: 'app-1',
+      confirmAppName: 'Demo App',
     });
 
     expect(request).toHaveBeenCalledWith('/app/info/app-1', {
       method: 'DELETE',
+      query: {
+        confirmApplicationId: 'app-1',
+        confirmAppName: 'Demo App',
+      },
     });
+  });
+
+  it('reads the deletion preview before removing an application', async () => {
+    const request = vi.fn(async () => ({ applicationId: 'app-1' }));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: {
+        request,
+      } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+
+    await bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.deletePreview]!({
+      applicationId: 'app 1',
+    });
+
+    expect(request).toHaveBeenCalledWith('/app/info/app%201/deletion-preview');
   });
 
   it('returns the application runtime entry URL from the preview command', async () => {

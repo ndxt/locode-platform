@@ -16,7 +16,7 @@
  *
  * 2. 应用详情区可见性（`canViewAdminApplicationDetail`）
  *    控制“我的应用列表”是否显示右侧应用详情区域，以及是否发送相关初始化请求。
- *    - 可见：`tenantOwner | tenantAdmin | resourceAdmin`
+ *    - 可见：`tenantOwner | tenantAdmin | resourceAdmin | systemAdmin`
  *    - 隐藏：其他所有租户角色
  *
  * 3. 资源/系统编辑能力（`canEditAdminSystemResources`）
@@ -49,11 +49,7 @@ export const ADMIN_APP_DETAIL_VISIBLE_ROLES = new Set([
   'resourceAdmin',
 ]);
 
-export const ADMIN_EDITABLE_ROLES = new Set([
-  'tenantOwner',
-  'tenantAdmin',
-  'resourceAdmin',
-]);
+export const ADMIN_EDITABLE_ROLES = new Set(['tenantOwner', 'tenantAdmin', 'resourceAdmin']);
 
 export const ADMIN_NAVIGATION_ADMIN_ROLES = new Set(['tenantOwner', 'tenantAdmin']);
 
@@ -65,8 +61,18 @@ const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.tenant.current': 'admin',
 };
 
-export function canViewAdminApplicationDetail(tenantRole: string | undefined): boolean {
-  return ADMIN_APP_DETAIL_VISIBLE_ROLES.has(tenantRole?.trim() ?? '');
+export function canViewAdminApplicationDetail(
+  tenantRole: string | undefined,
+  isSystemAdmin = false,
+): boolean {
+  return isSystemAdmin || ADMIN_APP_DETAIL_VISIBLE_ROLES.has(tenantRole?.trim() ?? '');
+}
+
+export function canDeleteAdminApplication(
+  tenantRole: string | undefined,
+  isSystemAdmin = false,
+): boolean {
+  return isSystemAdmin || ADMIN_NAVIGATION_ADMIN_ROLES.has(tenantRole?.trim() ?? '');
 }
 
 export function canEditAdminSystemResources(tenantRole: string | undefined): boolean {
@@ -133,9 +139,7 @@ export function canAccessAdminView(
 /**
  * Build a user-facing denial reason for display.
  */
-export function getAdminViewPermissionDenialReason(
-  viewId: string,
-): string | undefined {
+export function getAdminViewPermissionDenialReason(viewId: string): string | undefined {
   const required = PERMISSION_REQUIRED_VIEWS[viewId];
   if (!required) return undefined;
 

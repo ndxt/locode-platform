@@ -126,6 +126,7 @@ export interface PreviewPluginFactoryContext {
     topUnit?: string;
     userCode?: string;
     tenantRole?: string;
+    isSystemAdmin?: boolean;
   };
   services: PreviewServiceContainer;
   workspaceEvents?: PreviewWorkspaceEvents | undefined;

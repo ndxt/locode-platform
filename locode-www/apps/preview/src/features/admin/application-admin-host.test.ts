@@ -112,4 +112,53 @@ describe('application-admin-host', () => {
     });
     expect(executeCommand).toHaveBeenCalledTimes(1);
   });
+
+  it('读取应用删除前的影响摘要', async () => {
+    const preview = { applicationId: 'app-1', appName: 'Demo App', pageCount: 2 };
+    const executeCommand = vi.fn(async () => preview);
+    const adapter = createLocodeApplicationAdminHostAdapter({ executeCommand });
+
+    const result = await adapter.invoke({
+      pageModule: getApplicationPageModule(),
+      request: {
+        viewId: 'admin.myApplications',
+        action: 'deletePreview',
+        authorizationScope: 'application',
+        params: { applicationId: 'app-1' },
+      },
+      runtimeContext: { topUnit: 'tenant-a' },
+    });
+
+    expect(result).toEqual({ ok: true, data: preview });
+    expect(executeCommand).toHaveBeenCalledWith('locode.admin.application.deletePreview', {
+      applicationId: 'app-1',
+    });
+  });
+
+  it('仅在确认信息完整时转发应用删除请求', async () => {
+    const executeCommand = vi.fn(async () => ({}));
+    const adapter = createLocodeApplicationAdminHostAdapter({ executeCommand });
+
+    const result = await adapter.invoke({
+      pageModule: getApplicationPageModule(),
+      request: {
+        viewId: 'admin.myApplications',
+        action: 'delete',
+        authorizationScope: 'application',
+        params: {
+          applicationId: 'app-1',
+          confirmApplicationId: 'app-1',
+          confirmAppName: 'Demo App',
+        },
+      },
+      runtimeContext: { topUnit: 'tenant-a' },
+    });
+
+    expect(result).toMatchObject({ ok: true, reason: '应用已删除' });
+    expect(executeCommand).toHaveBeenCalledWith('locode.admin.application.remove', {
+      applicationId: 'app-1',
+      confirmApplicationId: 'app-1',
+      confirmAppName: 'Demo App',
+    });
+  });
 });

@@ -72,6 +72,7 @@ export type AdminHostAction =
   | 'create'
   | 'update'
   | 'delete'
+  | 'deletePreview'
   | 'exactQueryUser'
   | 'changeUserPassword'
   | 'acceptUserApply'
@@ -343,6 +344,7 @@ export interface AdminHostRuntimeContext {
   topUnit?: string | undefined;
   userCode?: string | undefined;
   tenantRole?: string | undefined;
+  isSystemAdmin?: boolean | undefined;
   authorizationScope?: AdminAuthorizationScope | undefined;
   businessDomain?: AdminBusinessDomain | undefined;
   viewId?: AdminViewId | undefined;
@@ -679,6 +681,20 @@ export interface AdminApplicationRow {
   logoFileId: string;
   logoPreviewUrl: string;
   raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminApplicationDeletionPreview {
+  applicationId: string;
+  appName: string;
+  topUnit: string;
+  moduleCount: number;
+  pageCount: number;
+  apiCount: number;
+  flowCount: number;
+  roleCount: number;
+  roleUserCount: number;
+  projectMemberCount: number;
+  resourceCount: number;
 }
 
 export interface AdminApplicationResourceRow {
@@ -1690,7 +1706,7 @@ export interface AdminPermissionExpressionFilters {
   formulaName: string;
 }
 
-export interface AdminPermissionExpressionDraft extends AdminPermissionExpressionRow {}
+export type AdminPermissionExpressionDraft = AdminPermissionExpressionRow;
 
 export interface AdminPermissionExpressionFormValues {
   formulaCode: string;

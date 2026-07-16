@@ -142,6 +142,7 @@ export interface LocodeAdminCommandBindingsInput {
         topUnit?: string | undefined;
         userCode?: string | undefined;
         tenantRole?: string | undefined;
+        isSystemAdmin?: boolean | undefined;
       }
     | undefined;
   locodeDatabaseCommandContext?: LocodeDatabaseCommandContext | undefined;
@@ -1939,7 +1940,19 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
-      return locodeDatabaseApiClient.request(`/app/info/${applicationId}`, { method: 'DELETE' });
+      return locodeDatabaseApiClient.request(`/app/info/${applicationId}`, {
+        method: 'DELETE',
+        query: {
+          confirmApplicationId: String(p.confirmApplicationId ?? ''),
+          confirmAppName: String(p.confirmAppName ?? ''),
+        },
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.deletePreview]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      return locodeDatabaseApiClient.request(`/app/info/${applicationId}/deletion-preview`);
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.detail]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};

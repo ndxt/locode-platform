@@ -20,16 +20,18 @@ import {
   Link2Off,
   Plus,
   RefreshCw,
+  Trash2,
   UserRoundPen,
   Search,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
-import { canViewAdminApplicationDetail } from '../admin-permissions';
+import { canDeleteAdminApplication, canViewAdminApplicationDetail } from '../admin-permissions';
 import { copyAdminText, getAdminCopyTooltip, getAdminInputEventValue } from '../admin-utils';
 import type {
   AdminApplicationFilters,
+  AdminApplicationDeletionPreview,
   AdminApplicationFormValues,
   AdminApplicationLogoUploadState,
   AdminApplicationManagerDraft,
@@ -81,6 +83,12 @@ function pickString(record: Record<string, unknown> | undefined, key: string): s
     : value === undefined || value === null
       ? ''
       : String(value);
+}
+
+function pickNumber(record: Record<string, unknown> | undefined, key: string): number {
+  const value = record?.[key];
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function unwrapPayload(value: unknown): unknown {
@@ -161,9 +169,10 @@ function getApplicationResourceId(
   row: AdminApplicationResourceRow,
   type: AdminApplicationPullResourceType,
 ): string {
-  return (type === 'database'
-    ? row.serviceId || row.resourceId || row.catalogCode
-    : row.catalogCode || row.resourceId || row.serviceId
+  return (
+    type === 'database'
+      ? row.serviceId || row.resourceId || row.catalogCode
+      : row.catalogCode || row.resourceId || row.serviceId
   ).trim();
 }
 
@@ -192,7 +201,10 @@ function normalizeUploadFile(payload: unknown, fallbackName: string): UploadFile
   };
 }
 
-function resolveCreatedApplicationId(payload: unknown, fallbackApplicationId: string | undefined): string {
+function resolveCreatedApplicationId(
+  payload: unknown,
+  fallbackApplicationId: string | undefined,
+): string {
   const value = unwrapPayload(payload);
   const record = isRecord(value) ? value : undefined;
   return (
@@ -201,6 +213,29 @@ function resolveCreatedApplicationId(payload: unknown, fallbackApplicationId: st
     fallbackApplicationId?.trim() ||
     ''
   );
+}
+
+function normalizeApplicationDeletionPreview(
+  value: unknown,
+): AdminApplicationDeletionPreview | undefined {
+  const payload = unwrapPayload(value);
+  if (!isRecord(payload)) return undefined;
+  const applicationId = pickString(payload, 'applicationId');
+  const appName = pickString(payload, 'appName');
+  if (!applicationId || !appName) return undefined;
+  return {
+    applicationId,
+    appName,
+    topUnit: pickString(payload, 'topUnit'),
+    moduleCount: pickNumber(payload, 'moduleCount'),
+    pageCount: pickNumber(payload, 'pageCount'),
+    apiCount: pickNumber(payload, 'apiCount'),
+    flowCount: pickNumber(payload, 'flowCount'),
+    roleCount: pickNumber(payload, 'roleCount'),
+    roleUserCount: pickNumber(payload, 'roleUserCount'),
+    projectMemberCount: pickNumber(payload, 'projectMemberCount'),
+    resourceCount: pickNumber(payload, 'resourceCount'),
+  };
 }
 
 export function AdminApplicationView({
@@ -221,6 +256,13 @@ export function AdminApplicationView({
   const [localDatabaseCreating, setLocalDatabaseCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePreviewLoading, setDeletePreviewLoading] = useState(false);
+  const [deleteSaving, setDeleteSaving] = useState(false);
+  const [deletePreview, setDeletePreview] = useState<AdminApplicationDeletionPreview | null>(null);
+  const [deleteConfirmApplicationId, setDeleteConfirmApplicationId] = useState('');
+  const [deleteConfirmAppName, setDeleteConfirmAppName] = useState('');
+  const [deleteRiskAccepted, setDeleteRiskAccepted] = useState(false);
   const [pullType, setPullType] = useState<AdminApplicationPullResourceType>('database');
   const [pullOpen, setPullOpen] = useState(false);
   const [selectedPullDatabases, setSelectedPullDatabases] = useState<AdminDatabaseRow[]>([]);
@@ -251,8 +293,12 @@ export function AdminApplicationView({
   );
   const selectedAppName = selectedApp?.appName || selectedApp?.applicationId || '';
   const canViewApplicationDetails = useMemo(
-    () => canViewAdminApplicationDetail(runtimeContext?.tenantRole),
-    [runtimeContext?.tenantRole],
+    () => canViewAdminApplicationDetail(runtimeContext?.tenantRole, runtimeContext?.isSystemAdmin),
+    [runtimeContext?.isSystemAdmin, runtimeContext?.tenantRole],
+  );
+  const canDeleteApplication = useMemo(
+    () => canDeleteAdminApplication(runtimeContext?.tenantRole, runtimeContext?.isSystemAdmin),
+    [runtimeContext?.isSystemAdmin, runtimeContext?.tenantRole],
   );
   const databasePageModule = useMemo(() => getAdminPageModule('admin.resource.database'), []);
   const dictionaryPageModule = useMemo(() => getAdminPageModule('admin.resource.dictionary'), []);
@@ -401,6 +447,90 @@ export function AdminApplicationView({
     createForm.resetFields();
     setLogoUploadState({ fileList: [], uploading: false });
   }, [createForm]);
+
+  const resetDeleteModal = useCallback(() => {
+    setDeleteOpen(false);
+    setDeletePreviewLoading(false);
+    setDeletePreview(null);
+    setDeleteConfirmApplicationId('');
+    setDeleteConfirmAppName('');
+    setDeleteRiskAccepted(false);
+  }, []);
+
+  const openDeleteModal = useCallback(async () => {
+    if (!selectedApp || !canDeleteApplication) return;
+    setDeleteOpen(true);
+    setDeletePreview(null);
+    setDeleteConfirmApplicationId('');
+    setDeleteConfirmAppName('');
+    setDeleteRiskAccepted(false);
+    setDeletePreviewLoading(true);
+    try {
+      const result = await invoke('deletePreview', {
+        applicationId: selectedApp.applicationId,
+      });
+      if (!result.ok) {
+        notifyError(result.reason ?? '删除影响信息读取失败。');
+        return;
+      }
+      const preview = normalizeApplicationDeletionPreview(result.data);
+      if (!preview || preview.applicationId !== selectedApp.applicationId) {
+        notifyError('删除影响信息不完整，请刷新后重试。');
+        return;
+      }
+      setDeletePreview(preview);
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '删除影响信息读取失败。');
+    } finally {
+      setDeletePreviewLoading(false);
+    }
+  }, [canDeleteApplication, invoke, notifyError, selectedApp]);
+
+  const deleteConfirmationMatches = Boolean(
+    deletePreview &&
+    deleteConfirmApplicationId === deletePreview.applicationId &&
+    deleteConfirmAppName === deletePreview.appName &&
+    deleteRiskAccepted,
+  );
+
+  const submitDelete = useCallback(async () => {
+    if (!deletePreview || !deleteConfirmationMatches) return;
+    setDeleteSaving(true);
+    try {
+      const result = await invoke('delete', {
+        applicationId: deletePreview.applicationId,
+        confirmApplicationId: deleteConfirmApplicationId,
+        confirmAppName: deleteConfirmAppName,
+      });
+      if (!result.ok) {
+        notifyError(result.reason ?? '删除应用失败。');
+        return;
+      }
+      notifySuccess(result.reason ?? '应用已删除。');
+      resetDeleteModal();
+      setSelectedId('');
+      setServiceRows([]);
+      setDictionaryRows([]);
+      setManagerDraft(null);
+      await loadApplications(filters, pagination, true);
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '删除应用失败。');
+    } finally {
+      setDeleteSaving(false);
+    }
+  }, [
+    deleteConfirmAppName,
+    deleteConfirmApplicationId,
+    deleteConfirmationMatches,
+    deletePreview,
+    filters,
+    invoke,
+    loadApplications,
+    notifyError,
+    notifySuccess,
+    pagination,
+    resetDeleteModal,
+  ]);
 
   const submitCreate = useCallback(async () => {
     const values = await createForm.validateFields();
@@ -1042,7 +1172,9 @@ export function AdminApplicationView({
       </div>
 
       {selectedApp ? (
-        <div className="app-resource-stack">
+        <div
+          className={`app-resource-stack${canDeleteApplication ? ' app-resource-stack--with-danger' : ''}`}
+        >
           <div className="app-resource-section">
             <div className="app-resource-section__header">
               <span>资源配置</span>
@@ -1120,6 +1252,24 @@ export function AdminApplicationView({
               }}
             />
           </div>
+
+          {canDeleteApplication ? (
+            <div className="app-resource-danger-zone">
+              <div className="app-resource-danger-zone__description">
+                <strong>危险操作</strong>
+                <span>删除后应用将停用，且应用角色与用户授权会被移除。</span>
+              </div>
+              <Button
+                danger
+                size="small"
+                icon={<Trash2 size={14} />}
+                disabled={resourceLoading || deletePreviewLoading || deleteSaving}
+                onClick={() => void openDeleteModal()}
+              >
+                删除应用
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="admin-empty">请选择左侧应用。</div>
@@ -1195,6 +1345,87 @@ export function AdminApplicationView({
             />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title={`删除应用${deletePreview?.appName ? `：${deletePreview.appName}` : ''}`}
+        open={deleteOpen}
+        centered
+        mask={{ closable: false }}
+        destroyOnHidden
+        okText="确认删除应用"
+        okButtonProps={{ danger: true, disabled: !deleteConfirmationMatches }}
+        confirmLoading={deleteSaving}
+        cancelButtonProps={{ disabled: deleteSaving }}
+        onOk={() => void submitDelete()}
+        onCancel={() => {
+          if (!deleteSaving) resetDeleteModal();
+        }}
+      >
+        <div className="app-delete-confirmation">
+          {deletePreviewLoading ? (
+            <div className="admin-empty">正在读取删除影响信息...</div>
+          ) : deletePreview ? (
+            <>
+              <div className="app-delete-confirmation__warning">
+                <strong>该操作不可通过页面撤销</strong>
+                <span>
+                  应用将从列表和运行入口停用；应用角色、角色权限和用户角色关系会被移除。
+                  模块、页面、API、工作流、项目成员及资源关联数据暂予保留。
+                </span>
+              </div>
+
+              <div className="app-delete-confirmation__identity">
+                <span>应用 ID：{deletePreview.applicationId}</span>
+                <span>应用名称：{deletePreview.appName}</span>
+                <span>所属租户：{deletePreview.topUnit || '-'}</span>
+              </div>
+
+              <div className="app-delete-confirmation__statistics">
+                <span>模块 {deletePreview.moduleCount}</span>
+                <span>页面 {deletePreview.pageCount}</span>
+                <span>API {deletePreview.apiCount}</span>
+                <span>工作流 {deletePreview.flowCount}</span>
+                <span>应用角色 {deletePreview.roleCount}</span>
+                <span>授权用户 {deletePreview.roleUserCount}</span>
+                <span>项目成员 {deletePreview.projectMemberCount}</span>
+                <span>资源关联 {deletePreview.resourceCount}</span>
+              </div>
+
+              <label className="app-delete-confirmation__field">
+                <span>输入应用 ID“{deletePreview.applicationId}”</span>
+                <Input
+                  value={deleteConfirmApplicationId}
+                  {...(deleteConfirmApplicationId &&
+                  deleteConfirmApplicationId !== deletePreview.applicationId
+                    ? { status: 'error' as const }
+                    : {})}
+                  onChange={(event) => setDeleteConfirmApplicationId(event.target.value)}
+                />
+              </label>
+
+              <label className="app-delete-confirmation__field">
+                <span>输入应用名称“{deletePreview.appName}”</span>
+                <Input
+                  value={deleteConfirmAppName}
+                  {...(deleteConfirmAppName && deleteConfirmAppName !== deletePreview.appName
+                    ? { status: 'error' as const }
+                    : {})}
+                  onChange={(event) => setDeleteConfirmAppName(event.target.value)}
+                />
+              </label>
+
+              <Checkbox
+                checked={deleteRiskAccepted}
+                onChange={(event) => setDeleteRiskAccepted(event.target.checked)}
+              >
+                我已核对上述影响，确认删除该应用
+              </Checkbox>
+            </>
+          ) : (
+            <div className="admin-empty">删除影响信息读取失败，请关闭后重试。</div>
+          )}
+        </div>
       </Modal>
 
       <Modal

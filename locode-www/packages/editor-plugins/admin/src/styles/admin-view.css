@@ -12,6 +12,10 @@
   gap: 12px;
 }
 
+.app-resource-stack--with-danger {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
 .app-resource-section {
   min-height: 0;
   display: flex;
@@ -39,6 +43,87 @@
   align-items: center;
   gap: 4px;
   flex: none;
+}
+
+.app-resource-danger-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border: 1px solid rgb(255 77 79 / 35%);
+  border-radius: 6px;
+  background: rgb(255 77 79 / 6%);
+}
+
+.app-resource-danger-zone__description {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-resource-danger-zone__description strong {
+  color: #cf1322;
+  font-size: 13px;
+}
+
+.app-resource-danger-zone__description span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.app-delete-confirmation {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.app-delete-confirmation__warning {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid rgb(255 77 79 / 35%);
+  border-radius: 6px;
+  background: rgb(255 77 79 / 6%);
+}
+
+.app-delete-confirmation__warning strong {
+  color: #cf1322;
+}
+
+.app-delete-confirmation__warning span,
+.app-delete-confirmation__identity {
+  color: var(--text-secondary);
+  line-height: 1.65;
+}
+
+.app-delete-confirmation__identity {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-delete-confirmation__statistics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.app-delete-confirmation__statistics span {
+  padding: 7px 8px;
+  border-radius: 4px;
+  background: var(--bg-panel-muted, rgb(0 0 0 / 4%));
+  color: var(--text-secondary);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.app-delete-confirmation__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-primary);
 }
 
 .app-pull-modal {
@@ -297,7 +382,7 @@
 }
 
 .personal-settings-page__account-danger-text {
-  color: #FA8C16;
+  color: #fa8c16;
 }
 
 .admin-current-tenant-page__profile-main {
