@@ -91,6 +91,12 @@ public class FlowEngineImpl implements FlowEngine {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
     }
 
+    private ObjectException workflowException(int exceptionCode, String messageCode, Object... args) {
+        String message = I18nSupport.getMessage(messageCode, args);
+        logger.error(message);
+        return new ObjectException(exceptionCode, message);
+    }
+
     private void saveValueAndRoleInOptions(String flowInstId, String runToken,
                                            FlowOptParamOptions options) {
         // 设置流程变量
@@ -660,30 +666,33 @@ public class FlowEngineImpl implements FlowEngine {
                 }
 
                 FlowTransition nodeTran = selectOptNodeTransition(nextRouterNode, options);
-                String nextNodeId = "";
-                if (nodeTran != null) {
-                    nextNodeId = nodeTran.getEndNodeId();
-                }
-                for (FlowTransition f : flowInfo.getTransList()) {
-                    if (nextRouterNode.getNodeId().equals(f.getEndNodeId()) && trans != null && !f.getTransId().equals(trans.getTransId())) {
-                        preTransPath.append(",").append(f.getTransId());
+                if (nodeTran != null) { // == null 说明汇聚节点是最后一个节点，则结束（无法提交）
+                    String nextNodeId = nodeTran.getEndNodeId();
+                    for (FlowTransition f : flowInfo.getTransList()) {
+                        if (nextRouterNode.getNodeId().equals(f.getEndNodeId()) && trans != null && !f.getTransId().equals(trans.getTransId())) {
+                            preTransPath.append(",").append(f.getTransId());
+                        }
                     }
+                    resNodes = submitToNextNode(
+                            nodeInfoDao.getObjectById(nextNodeId), preRunToken, flowInst, flowInfo,
+                            preNodeInst, preTransPath.toString(), nodeTran, options,
+                            flowVarTrans);
                 }
-                resNodes = submitToNextNode(
-                        nodeInfoDao.getObjectById(nextNodeId), preRunToken, flowInst, flowInfo,
-                        preNodeInst, preTransPath.toString(), nodeTran, options,
-                        flowVarTrans);
             }
         } else if (NodeInfo.ROUTER_TYPE_MULTI_INST.equals(routerType)) {// G 多实例
             FlowTransition nodeTran = selectOptNodeTransition(nextRouterNode, options);
-            String nextNodeId = "";
-            if (nodeTran != null) {
-                nextNodeId = nodeTran.getEndNodeId();
+            if (nodeTran == null) {
+                throw new ObjectException(WorkflowException.NextNodeNotFound,
+                        getI18nMessage("workflow.658.next_node_not_found_by_router",
+                                options.getClientLocale(), nextRouterNode.getNodeId(),
+                                nextRouterNode.getNodeCode()));
             }
+            String nextNodeId = nodeTran.getEndNodeId();
             NodeInfo nextNode = nodeInfoDao.getObjectById(nextNodeId);
             if(nextNode == null){
                 throw new ObjectException(WorkflowException.NextNodeNotFound,
-                    "找不到后续节点：" + nextNodeId);
+                        getI18nMessage("workflow.658.next_node_not_found_by_id",
+                                options.getClientLocale(), nextNodeId));
             }
 
             LeftRightPair<Set<String>, Set<String>> unitAndUsers = calcNodeUnitAndOperator(
@@ -1388,28 +1397,29 @@ public class FlowEngineImpl implements FlowEngine {
      */
     @Override
     public String rollBackNode(String nodeInstId, UserInfo managerUser) {
-        String msg;
         // 添加令牌算法
         NodeInstance thisNodeInst;
         try {
             thisNodeInst = nodeInstanceDao.getObjectWithReferences(nodeInstId);
         } catch (NullPointerException e) {
-            msg = "流程回退 flowRollback 失败, 节点不存在： nodeInstId: " + nodeInstId;
-            logger.error(msg);
-            throw new ObjectException(WorkflowException.NodeInstNotFound, "651");
+            throw workflowException(WorkflowException.NodeInstNotFound,
+                    "workflow.651.node_inst_not_found", nodeInstId);
+        }
+        if (thisNodeInst == null) {
+            throw workflowException(WorkflowException.NodeInstNotFound,
+                    "workflow.651.node_inst_not_found", nodeInstId);
         }
         // 当前节点状态必需为正常
         if (!"N".equals(thisNodeInst.getNodeState())) {
-            msg = "流程回退 flowRollback 失败, 节点状态不是办理中： nodeInstId: " + nodeInstId + "  nodeState :" + thisNodeInst.getNodeState();
-            logger.error(msg);
-            throw new ObjectException(WorkflowException.IncorrectNodeState, "654");
+            throw workflowException(WorkflowException.IncorrectNodeState,
+                    "workflow.654.rollback_node_state_invalid", nodeInstId, thisNodeInst.getNodeState());
         }
 
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(thisNodeInst
                 .getFlowInstId());
         if (flowInst == null) {
-            logger.error("找不到流程实例：" + thisNodeInst.getFlowInstId());
-            throw new ObjectException(WorkflowException.FlowInstNotFound,"652");
+            throw workflowException(WorkflowException.FlowInstNotFound,
+                    "workflow.652.flow_inst_not_found", thisNodeInst.getFlowInstId());
         }
         NodeInstance prevNodeInst;
         if (thisNodeInst.getPrevNodeInstId() != null) {
@@ -1424,15 +1434,18 @@ public class FlowEngineImpl implements FlowEngine {
         if (prevNodeInst == null) {
             //找不到上一节点之后，判断是否子流程
             if (flowInst.getPreNodeInstId() == null) {
-                msg = "流程回退 rollBackNode 失败,找不到上一节点";
-                logger.error(msg);
-                throw new ObjectException(WorkflowException.NodeInstNotFound, "651");
+                throw workflowException(WorkflowException.NodeInstNotFound,
+                        "workflow.651.rollback_prev_node_not_found", nodeInstId);
             } else {
                 //是子流程的话，把流程实例中的prenodeinst取出来找到对应的前一节点
                 subProcess = true;
                 prevNodeInst = nodeInstanceDao.getObjectWithReferences(flowInst.getPreNodeInstId());
                 prevFlowInst = flowInstanceDao.getObjectWithReferences(flowInst.getPreInstId());
             }
+        }
+        if (prevNodeInst == null) {
+            throw workflowException(WorkflowException.NodeInstNotFound,
+                    "workflow.651.rollback_prev_node_not_found", nodeInstId);
         }
         NodeInfo nodedef = nodeInfoDao.getObjectById(prevNodeInst.getNodeId());
         if(nodedef == null){
@@ -1454,15 +1467,14 @@ public class FlowEngineImpl implements FlowEngine {
                 if (prevNodeInst == null) {
                     String nodeType = "";
                     if (StringUtils.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_AUTO)) {
-                        nodeType = "自动运行节点";
+                        nodeType = I18nSupport.getMessage("workflow.node.name.auto");
                     } else if (StringUtils.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_SYNC)) {
-                        nodeType = "同步节点";
+                        nodeType = I18nSupport.getMessage("workflow.node.name.sync");
                     } else if (StringUtils.equals(nodedef.getNodeType(), NodeInfo.NODE_TYPE_SUBFLOW)) {
-                        nodeType = "子流程";
+                        nodeType = I18nSupport.getMessage("workflow.node.name.subflow");
                     }
-                    msg = "流程回退 rollBackNode 失败,经过" + nodeType + "后,找不到上一节点";
-                    logger.error(msg);
-                    throw new ObjectException(WorkflowException.IncorrectNodeState, "654");
+                    throw workflowException(WorkflowException.IncorrectNodeState,
+                            "workflow.654.rollback_prev_node_not_found_after_type", nodeType, nodeInstId);
                 }
                 //判断一下父流程中的节点是否已经被退回，已经被退回之后就不能再次退回
                 if (prevFlowInst != null) {
@@ -1471,9 +1483,9 @@ public class FlowEngineImpl implements FlowEngine {
                         if ("N,S,P".contains(no.getNodeState())) {
                             //如果想要退回的节点处于正常、暂缓，无需退回
                             if (prevNodeInst.getNodeId().equals(no.getNodeId())) {
-                                msg = "流程回退 rollBackNode 失败,父流程中的节点已经被退回";
-                                logger.error(msg);
-                                throw new ObjectException(WorkflowException.IncorrectNodeState, "654");
+                                throw workflowException(WorkflowException.IncorrectNodeState,
+                                        "workflow.654.parent_node_already_rolled_back",
+                                        prevNodeInst.getNodeId());
                             }
                         }
                     }
