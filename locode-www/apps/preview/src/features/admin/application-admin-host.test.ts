@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAdminPageModule, type AdminHostAction } from '@shenbi/editor-plugin-admin';
+import {
+  getAdminPageModule,
+  parseAdminHostInvokeRequest,
+  type AdminHostAction,
+} from '@shenbi/editor-plugin-admin';
 import { createLocodeApplicationAdminHostAdapter } from './application-admin-host';
 
 function getApplicationPageModule() {
@@ -9,6 +13,24 @@ function getApplicationPageModule() {
 }
 
 describe('application-admin-host', () => {
+  it('accepts the application deletion preview action', () => {
+    const result = parseAdminHostInvokeRequest({
+      viewId: 'admin.myApplications',
+      action: 'deletePreview',
+      authorizationScope: 'application',
+      params: { applicationId: 'app-1' },
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      request: {
+        viewId: 'admin.myApplications',
+        action: 'deletePreview',
+        params: { applicationId: 'app-1' },
+      },
+    });
+  });
+
   it('creates an application local database without an extra binding call', async () => {
     const executeCommand = vi.fn(async (commandId: string) => {
       if (commandId === 'locode.admin.application.createLocalDatabase') {
