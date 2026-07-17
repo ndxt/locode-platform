@@ -1,4 +1,4 @@
-package net.locode.platform.file.dao;
+package net.locode.platform.file.config;
 
 import com.centit.support.database.metadata.JdbcMetadata;
 import com.centit.support.database.metadata.SimpleTableInfo;
@@ -132,7 +132,7 @@ public class DatabaseConfig {
                               COMPLETE_TIME Date,
                               FILE_COUNT number(12),
                               SUCCESS_COUNT number(12),
-                              ERROR_COUNT number(12),\
+                              ERROR_COUNT number(12),
                               constraint PK_FILE_BACKUP_INFO primary key (BACKUP_ID))""");
                     createTableSqls.add("""
                             create table FILE_BACKUP_LIST (
@@ -154,7 +154,7 @@ public class DatabaseConfig {
                               COMPLETE_TIME Date,
                               FILE_COUNT integer,
                               SUCCESS_COUNT INTEGER,
-                              ERROR_COUNT INTEGER,\
+                              ERROR_COUNT INTEGER,
                               constraint PK_FILE_BACKUP_INFO primary key (BACKUP_ID))""");
                     createTableSqls.add("""
                             create table FILE_BACKUP_LIST (
@@ -176,7 +176,7 @@ public class DatabaseConfig {
                               COMPLETE_TIME Date comment '任务完成时间',
                               FILE_COUNT INT comment '备份文件数',
                               SUCCESS_COUNT INT comment '成功备份数量',
-                              ERROR_COUNT INT comment '备份失败数量',\
+                              ERROR_COUNT INT comment '备份失败数量',
                               primary key (BACKUP_ID))""");
                     createTableSqls.add("""
                             create table FILE_BACKUP_LIST (

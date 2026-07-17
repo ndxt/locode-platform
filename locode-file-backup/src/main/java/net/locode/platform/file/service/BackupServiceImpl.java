@@ -8,7 +8,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileSystemOpt;
-import net.locode.platform.file.dao.DatabaseConfig;
+import net.locode.platform.file.config.DatabaseConfig;
 import net.locode.platform.file.dao.FileBackupInfoDao;
 import net.locode.platform.file.dao.FileBackupListDao;
 import net.locode.platform.file.po.FileBackupInfo;
