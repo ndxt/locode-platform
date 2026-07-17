@@ -18,11 +18,6 @@
             <version>${project.version}</version>
         </dependency>
 
-        <dependency>
-            <groupId>com.centit.support</groupId>
-            <artifactId>centit-quartz-extend</artifactId>
-            <version>${centit-support.version}</version>
-        </dependency>
         <!--SpringWeb依赖：包含了SpringMVC、Tomcat服务器-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

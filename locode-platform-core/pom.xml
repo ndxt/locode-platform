@@ -76,6 +76,12 @@
             <version>${centit-support.version}</version>
         </dependency>
 
+        <!-- RunOptApi uses Quartz CronExpression to calculate next execution time. -->
+        <dependency>
+            <groupId>org.quartz-scheduler</groupId>
+            <artifactId>quartz</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.alibaba.fastjson2</groupId>
             <artifactId>fastjson2-extension-spring6</artifactId>

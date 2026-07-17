@@ -16,6 +16,22 @@ spring:
       max-request-size: 1000MB
   freemarker:
     check-template-location: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
+
+# 多实例部署时，只在指定的一个 API 实例上启用后台维护任务。
+platform:
+  timed-tasks:
+    enabled: "${PLATFORM_TIMED_TASKS_ENABLED:false}"
+    zone: "${PLATFORM_TIMED_TASKS_ZONE:Asia/Shanghai}"
+    flow-cron: "${PLATFORM_FLOW_TASK_CRON:15 3/10 8-19 * * *}"
+    third-auth-cleanup-cron: "${PLATFORM_THIRD_AUTH_CLEANUP_CRON:35 17 * * * *}"
+
 # swagger文档分组展示
 springdoc:
   api-docs:
