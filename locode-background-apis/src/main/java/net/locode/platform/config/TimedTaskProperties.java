@@ -5,16 +5,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Configuration for maintenance tasks that should run in only one API
- * instance when multiple API instances are deployed.
+ * Configuration for background maintenance tasks.
  */
 @Data
 @Component
 @ConfigurationProperties(prefix = "platform.timed-tasks")
 public class TimedTaskProperties {
 
-    /** Disabled by default; enable this on the instance assigned to run tasks. */
-    private boolean enabled = false;
+    /** Enable the workflow timer on the instance assigned to run it. */
+    private boolean flowEnabled = false;
 
     private String zone = "Asia/Shanghai";
 
