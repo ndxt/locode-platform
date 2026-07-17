@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, ClipboardList, FilePlus2, ListFilter } from 'lucide-react';
+import { BarChart3, CircleDot, FilePlus2, ListFilter } from 'lucide-react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import {
   ISSUES_ACTIVITY_ITEM_ID,
@@ -34,7 +34,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         {
           id: ISSUES_ACTIVITY_ITEM_ID,
           label: 'Issues',
-          icon: ClipboardList,
+          icon: CircleDot,
           order: options.activityOrder ?? 50,
           section: 'main',
           target: { type: 'panel', panelId: ISSUES_PRIMARY_PANEL_ID },
@@ -76,7 +76,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
           id: ISSUES_DETAIL_VIEW_ID,
           modeId: 'ide',
           label: 'Issue 详情',
-          icon: ClipboardList,
+          icon: CircleDot,
           order: 52,
           render: (context, tab) => (
             <IssueDetailView

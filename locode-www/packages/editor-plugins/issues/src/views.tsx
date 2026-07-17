@@ -22,7 +22,6 @@ import {
   CalendarClock,
   CheckCircle2,
   CircleDot,
-  ClipboardList,
   ListFilter,
   FileText,
   Lightbulb,
@@ -193,7 +192,7 @@ export function IssuesSidebar({
     <div className="issues-sidebar">
       <div className="issues-sidebar__brand">
         <span className="issues-sidebar__logo">
-          <ClipboardList size={19} />
+          <CircleDot size={19} />
         </span>
         <div>
           <strong>Issues</strong>
