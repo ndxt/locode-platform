@@ -2,6 +2,7 @@ package net.locode.platform.agent.dto;
 
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
@@ -12,7 +13,7 @@ import java.util.List;
  */
 @Data
 public class TaskSchedulerStatus implements Serializable {
-
+    @Serial
     private static final long serialVersionUID = 1L;
 
     private Date observedAt;
