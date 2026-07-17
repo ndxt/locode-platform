@@ -2,6 +2,8 @@ package net.locode.platform.agent.service;
 
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.agent.config.AgentConfig;
+import net.locode.platform.agent.dto.ScheduledTaskStatus;
+import net.locode.platform.agent.dto.TaskSchedulerStatus;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.utils.ConstantValue;
@@ -16,6 +18,7 @@ import org.quartz.CronTrigger;
 import org.quartz.JobBuilder;
 import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
+import org.quartz.JobExecutionContext;
 import org.quartz.JobKey;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
@@ -29,9 +32,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.text.ParseException;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,6 +64,13 @@ public class TaskSchedulers {
     private final Scheduler scheduler;
     private final OperationLogWriter operationLogWriter;
     private final Map<String, Object> queryParams = new HashMap<>(8);
+
+    private volatile Date lastRefreshTime;
+    private volatile Date lastSuccessfulRefreshTime;
+    private volatile boolean lastRefreshSuccessful;
+    private volatile String lastRefreshError;
+    private volatile int configuredTaskCount;
+    private volatile Map<String, TaskDefinition> validTaskDefinitions = Collections.emptyMap();
 
     public TaskSchedulers(OptApiInfoDao optApiInfoDao,
                           Scheduler scheduler,
@@ -90,39 +102,53 @@ public class TaskSchedulers {
      * remaining tasks from being refreshed or retried on the next cycle.
      */
     private void refreshTask() {
+        lastRefreshTime = new Date();
         final List<OptApiInfo> taskList;
         try {
             taskList = optApiInfoDao.listObjectsByProperties(queryParams);
         } catch (RuntimeException e) {
+            lastRefreshSuccessful = false;
+            lastRefreshError = errorMessage(e);
             logSchedulerError("loadTasks", queryParams, e);
             return;
         }
 
         Set<JobKey> expectedJobs = new HashSet<>();
+        Map<String, TaskDefinition> definitions = new LinkedHashMap<>();
         if (taskList != null) {
             for (OptApiInfo apiInfo : taskList) {
-                reconcileTask(apiInfo, expectedJobs);
+                if (reconcileTask(apiInfo, expectedJobs)) {
+                    definitions.put(apiInfo.getOptApiId(), new TaskDefinition(
+                            apiInfo.getOptApiId(),
+                            StringUtils.defaultIfBlank(apiInfo.getOptName(), apiInfo.getOptApiId()),
+                            apiInfo.getTaskCron()));
+                }
             }
         }
         removeObsoleteTasks(expectedJobs);
+        configuredTaskCount = taskList == null ? 0 : taskList.size();
+        validTaskDefinitions = Collections.unmodifiableMap(definitions);
+        lastSuccessfulRefreshTime = new Date();
+        lastRefreshSuccessful = true;
+        lastRefreshError = null;
     }
 
-    private void reconcileTask(OptApiInfo apiInfo, Set<JobKey> expectedJobs) {
+    private boolean reconcileTask(OptApiInfo apiInfo, Set<JobKey> expectedJobs) {
         if (apiInfo == null || StringUtils.isBlank(apiInfo.getOptApiId())) {
             logger.error("跳过没有任务 ID 的定时任务配置");
-            return;
+            return false;
         }
 
         JobKey jobKey = taskJobKey(apiInfo.getOptApiId());
         if (StringUtils.isBlank(apiInfo.getTaskCron())) {
             deleteTask(jobKey, apiInfo, "empty cron expression");
-            return;
+            return false;
         }
         if (!isValidCron(apiInfo.getTaskCron())) {
             logger.error("任务 {} 的 Cron 表达式非法，将停用本地任务: {}",
                     apiInfo.getOptApiId(), apiInfo.getTaskCron());
             deleteTask(jobKey, apiInfo, "invalid cron expression");
-            return;
+            return false;
         }
 
         // A valid task remains expected even when its Quartz operation fails;
@@ -134,7 +160,7 @@ public class TaskSchedulers {
             Trigger currentTrigger = scheduler.getTrigger(triggerKey);
             if (!isManagedTask(currentJob, currentTrigger, apiInfo.getOptApiId())) {
                 replaceTask(jobKey, triggerKey, currentJob, currentTrigger, apiInfo.getTaskCron());
-                return;
+                return true;
             }
 
             CronTrigger cronTrigger = (CronTrigger) currentTrigger;
@@ -150,6 +176,7 @@ public class TaskSchedulers {
         } catch (SchedulerException | RuntimeException e) {
             logSchedulerError("reconcileTask", apiInfo, e);
         }
+        return true;
     }
 
     private boolean isManagedTask(JobDetail jobDetail, Trigger trigger, String taskApiId) {
@@ -262,6 +289,130 @@ public class TaskSchedulers {
         }
     }
 
+    /**
+     * Returns a point-in-time view of the Agent's task scheduler.
+     *
+     * <p>The database refresh snapshot describes the valid task definitions,
+     * while the Quartz lookup describes which of those definitions are
+     * actually scheduled. Keeping both values makes a failed reconciliation
+     * visible instead of reporting the database count as if every task had
+     * already been installed locally.</p>
+     */
+    public TaskSchedulerStatus getStatus() {
+        TaskSchedulerStatus status = new TaskSchedulerStatus();
+        status.setObservedAt(new Date());
+        status.setLastRefreshTime(copyDate(lastRefreshTime));
+        status.setLastSuccessfulRefreshTime(copyDate(lastSuccessfulRefreshTime));
+        status.setLastRefreshSuccessful(lastRefreshSuccessful);
+        status.setLastRefreshError(lastRefreshError);
+        status.setConfiguredTaskCount(configuredTaskCount);
+
+        Map<String, TaskDefinition> definitions = validTaskDefinitions;
+        status.setValidTaskCount(definitions.size());
+
+        Set<String> runningTaskIds = findRunningTaskIds(status);
+        status.setRunningTaskCount(runningTaskIds.size());
+
+        readSchedulerState(status);
+
+        int scheduledTaskCount = 0;
+        for (TaskDefinition definition : definitions.values()) {
+            ScheduledTaskStatus taskStatus = readTaskStatus(definition, runningTaskIds, status);
+            status.getTasks().add(taskStatus);
+            if (taskStatus.isScheduled()) {
+                scheduledTaskCount++;
+            }
+        }
+        status.setScheduledTaskCount(scheduledTaskCount);
+        return status;
+    }
+
+    private Set<String> findRunningTaskIds(TaskSchedulerStatus status) {
+        Set<String> runningTaskIds = new HashSet<>();
+        try {
+            for (JobExecutionContext context : scheduler.getCurrentlyExecutingJobs()) {
+                JobDetail jobDetail = context.getJobDetail();
+                if (!TASK_GROUP.equals(jobDetail.getKey().getGroup())) {
+                    continue;
+                }
+                String taskId = jobDetail.getJobDataMap().getString(RunTaskJob.TASK_API_ID);
+                if (StringUtils.isNotBlank(taskId)) {
+                    runningTaskIds.add(taskId);
+                }
+            }
+        } catch (SchedulerException | RuntimeException e) {
+            recordSchedulerError(status, e);
+        }
+        return runningTaskIds;
+    }
+
+    private void readSchedulerState(TaskSchedulerStatus status) {
+        try {
+            status.setSchedulerStarted(scheduler.isStarted());
+            status.setSchedulerInStandbyMode(scheduler.isInStandbyMode());
+            status.setSchedulerShutdown(scheduler.isShutdown());
+        } catch (SchedulerException | RuntimeException e) {
+            recordSchedulerError(status, e);
+        }
+    }
+
+    private ScheduledTaskStatus readTaskStatus(TaskDefinition definition,
+                                                Set<String> runningTaskIds,
+                                                TaskSchedulerStatus status) {
+        ScheduledTaskStatus taskStatus = new ScheduledTaskStatus();
+        taskStatus.setTaskId(definition.taskId());
+        taskStatus.setTaskName(definition.taskName());
+        taskStatus.setConfiguredCron(definition.cronExpression());
+        taskStatus.setRunning(runningTaskIds.contains(definition.taskId()));
+        taskStatus.setTriggerState(Trigger.TriggerState.NONE.name());
+
+        try {
+            JobKey jobKey = taskJobKey(definition.taskId());
+            TriggerKey triggerKey = taskTriggerKey(definition.taskId());
+            JobDetail jobDetail = scheduler.getJobDetail(jobKey);
+            Trigger trigger = scheduler.getTrigger(triggerKey);
+            if (!isManagedTask(jobDetail, trigger, definition.taskId())) {
+                return taskStatus;
+            }
+
+            CronTrigger cronTrigger = (CronTrigger) trigger;
+            Trigger.TriggerState triggerState = scheduler.getTriggerState(triggerKey);
+            taskStatus.setScheduledCron(cronTrigger.getCronExpression());
+            taskStatus.setConfigurationSynchronized(
+                    definition.cronExpression().equals(cronTrigger.getCronExpression()));
+            taskStatus.setTriggerState(triggerState == null
+                    ? Trigger.TriggerState.NONE.name() : triggerState.name());
+            taskStatus.setPreviousFireTime(copyDate(cronTrigger.getPreviousFireTime()));
+            taskStatus.setNextFireTime(copyDate(cronTrigger.getNextFireTime()));
+            taskStatus.setScheduled(isActiveTrigger(triggerState));
+        } catch (SchedulerException | RuntimeException e) {
+            recordSchedulerError(status, e);
+        }
+        return taskStatus;
+    }
+
+    private boolean isActiveTrigger(Trigger.TriggerState triggerState) {
+        return triggerState != null
+                && triggerState != Trigger.TriggerState.NONE
+                && triggerState != Trigger.TriggerState.ERROR
+                && triggerState != Trigger.TriggerState.COMPLETE;
+    }
+
+    private void recordSchedulerError(TaskSchedulerStatus status, Throwable error) {
+        if (StringUtils.isBlank(status.getSchedulerError())) {
+            status.setSchedulerError(errorMessage(error));
+        }
+    }
+
+    private String errorMessage(Throwable error) {
+        String message = error.getMessage();
+        return StringUtils.defaultIfBlank(message, error.getClass().getSimpleName());
+    }
+
+    private Date copyDate(Date value) {
+        return value == null ? null : new Date(value.getTime());
+    }
+
     @PostConstruct
     public void init() {
         OperationLogCenter.registerOperationLogWriter(operationLogWriter);
@@ -283,5 +434,8 @@ public class TaskSchedulers {
                 .method(action)
                 .content(error.getMessage())
                 .newObject(target));
+    }
+
+    private record TaskDefinition(String taskId, String taskName, String cronExpression) {
     }
 }

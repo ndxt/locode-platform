@@ -1,8 +1,8 @@
 package net.locode.platform.agent.controller;
 
-import com.alibaba.fastjson2.JSON;
 import net.locode.platform.agent.config.AgentConfig;
-import org.springframework.beans.factory.annotation.Autowired;
+import net.locode.platform.agent.dto.AgentAboutInfo;
+import net.locode.platform.agent.service.TaskSchedulers;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -13,8 +13,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AboutController {
 
-    @Autowired
-    private AgentConfig agentConfig;
+    private final AgentConfig agentConfig;
+    private final TaskSchedulers taskSchedulers;
+
+    public AboutController(AgentConfig agentConfig, TaskSchedulers taskSchedulers) {
+        this.agentConfig = agentConfig;
+        this.taskSchedulers = taskSchedulers;
+    }
 
     @RequestMapping(value = "/heartbeat")
     public String testHeartBeat() {
@@ -22,7 +27,7 @@ public class AboutController {
     }
 
     @RequestMapping(value = "/about")
-    public String about() {
-        return JSON.toJSONString(agentConfig);
+    public AgentAboutInfo about() {
+        return new AgentAboutInfo(agentConfig, taskSchedulers.getStatus());
     }
 }
