@@ -27,7 +27,7 @@ spring:
 # 多实例部署时，只在指定的一个 API 实例上启用工作流定时任务。
 platform:
   timed-tasks:
-    flow-enabled: "${PLATFORM_FLOW_TIMED_TASKS_ENABLED:false}"
+    flow-enabled: "${PLATFORM_FLOW_TIMED_TASKS_ENABLED:true}"
     zone: "${PLATFORM_TIMED_TASKS_ZONE:Asia/Shanghai}"
     flow-cron: "${PLATFORM_FLOW_TASK_CRON:15 3/10 8-19 * * *}"
     third-auth-cleanup-cron: "${PLATFORM_THIRD_AUTH_CLEANUP_CRON:35 17 * * * *}"
