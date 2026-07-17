@@ -1,5 +1,6 @@
 package net.locode.platform.file;
 
+import net.locode.platform.file.config.BackupProperties;
 import net.locode.platform.file.po.FileBackupInfo;
 import net.locode.platform.file.service.BackupServiceImpl;
 import org.slf4j.Logger;
@@ -14,16 +15,18 @@ import org.springframework.stereotype.Component;
 public class BackupTaskRunner implements ApplicationRunner, ExitCodeGenerator {
 
     private static final Logger logger = LoggerFactory.getLogger(BackupTaskRunner.class);
-    private static final int BATCH_SIZE = 300;
     private static final int EXIT_SUCCESS = 0;
     private static final int EXIT_TASK_ERROR = 1;
     private static final int EXIT_ARGUMENT_ERROR = 2;
 
     private final BackupServiceImpl backupService;
+    private final BackupProperties backupProperties;
     private int exitCode = EXIT_SUCCESS;
 
-    public BackupTaskRunner(@Lazy BackupServiceImpl backupService) {
+    public BackupTaskRunner(@Lazy BackupServiceImpl backupService,
+                            BackupProperties backupProperties) {
         this.backupService = backupService;
+        this.backupProperties = backupProperties;
     }
 
     @Override
@@ -35,13 +38,17 @@ public class BackupTaskRunner implements ApplicationRunner, ExitCodeGenerator {
         }
 
         try {
-            FileBackupInfo backupInfo = BackupArgumentParser.parse(sourceArgs);
+            FileBackupInfo backupInfo = BackupArgumentParser.parse(backupProperties, sourceArgs);
             if (!BackupArgumentParser.hasBackupTarget(backupInfo)) {
                 writeUsage();
                 exitCode = EXIT_ARGUMENT_ERROR;
                 return;
             }
-            executeBackup(backupInfo);
+            int batchSize = BackupArgumentParser.resolveBatchSize(backupProperties, sourceArgs);
+            if (batchSize <= 0) {
+                throw new IllegalArgumentException("batchSize 必须是正整数：" + batchSize);
+            }
+            executeBackup(backupInfo, batchSize);
         } catch (IllegalArgumentException e) {
             logger.error("备份参数错误：{}", e.getMessage());
             writeUsage();
@@ -52,7 +59,7 @@ public class BackupTaskRunner implements ApplicationRunner, ExitCodeGenerator {
         }
     }
 
-    private void executeBackup(FileBackupInfo backupInfo) {
+    private void executeBackup(FileBackupInfo backupInfo, int batchSize) {
         logger.info("正在准备备份，创建备份列表，可能需要几分钟，请耐心等待......");
         backupService.init();
         backupInfo = backupService.createFileBackupList(backupInfo);
@@ -71,13 +78,13 @@ public class BackupTaskRunner implements ApplicationRunner, ExitCodeGenerator {
                 backupInfo.getBackupId(), fileCount);
         int fileBatchCount;
         do {
-            fileBatchCount = backupService.doBackup(backupInfo, BATCH_SIZE);
+            fileBatchCount = backupService.doBackup(backupInfo, batchSize);
             successCount = count(backupInfo.getSuccessCount());
             errorCount = count(backupInfo.getErrorCount());
             logger.info("当前备份ID（backupId）为{}，备份进度：成功{}，失败{}，剩余{}",
                     backupInfo.getBackupId(), successCount, errorCount,
                     fileCount - successCount - errorCount);
-        } while (fileBatchCount == BATCH_SIZE);
+        } while (fileBatchCount == batchSize);
 
         logger.info("备份完成，当前备份ID（backupId）为{}，备份成功{}个，失败{}个。",
                 backupInfo.getBackupId(), successCount, errorCount);
@@ -90,6 +97,7 @@ public class BackupTaskRunner implements ApplicationRunner, ExitCodeGenerator {
         logger.info("也支持 Spring Boot 参数格式：--backup-id=<backupId> --dest-path=<destPath> "
                 + "--application-id=<applicationId> --begin-time=<beginTime> --end-time=<endTime>");
         logger.info("配置文件：--spring.config.additional-location=file:/path/to/application.yaml");
+        logger.info("配置文件参数前缀：backup");
         logger.info("backupId：备份ID，继续上次没有完成的备份");
         logger.info("destPath：备份目标目录，新建备份任务时必填");
         logger.info("applicationId：应用ID，备份指定应用的附件");

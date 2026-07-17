@@ -3,6 +3,16 @@ spring:
     name: locode-file-backup
   main:
     web-application-type: none
+    lazy-initialization: true
+
+# 不常变化的备份参数可以放在这里，命令行参数会覆盖同名配置。
+backup:
+  # backup-id: backup-id-to-resume
+  dest-path: /data/locode-backup
+  application-id: application-id
+  # begin-time: 2026-01-01
+  # end-time: 2026-02-01
+  batch-size: 300
 
 # 数据库和文件目录不在本模块重复配置。
 # 运行时通过 spring.config.additional-location 指向与后台 API 相同的外部 application.yaml。
