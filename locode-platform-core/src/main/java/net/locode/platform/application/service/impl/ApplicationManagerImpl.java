@@ -103,6 +103,10 @@ public class ApplicationManagerImpl implements ApplicationManager {
     @Override
     public ApplicationInfo getAppRunningInfoById(String applicationId) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (applicationInfo == null ||
+                !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(applicationInfo.getAppStatus())) {
+            return null;
+        }
         applicationInfoDao.fetchObjectLazyColumn(applicationInfo, "appSetUp");
         //applicationInfo.setAppSetUp();
         return applicationInfo;
@@ -258,6 +262,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(existingApp.getAppStatus())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用已删除或不可用，不能重复删除");
         }
         // 软删除，设置状态为已删除
         existingApp.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // 已删除状态

@@ -77,6 +77,11 @@
     box-shadow 0.16s ease;
 }
 
+.vditor-tools-preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .vditor-tools-content__mount {
   height: 100%;
 }

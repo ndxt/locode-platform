@@ -381,7 +381,10 @@ export const appApi = {
   add: (data: ApiParams = {}) => http.post(app, data),
   set: (data: ApiParams = {}) => http.put(app, data),
   chgPM: (data: ApiParams = {}) => http.put(`${app}/chgPM/${value(data, 'applicationId')}`, data),
-  remove: (applicationId = '') => http.delete(`${app}/${applicationId}`),
+  remove: (applicationId = '', confirmAppName = '') =>
+    http.delete(`${app}/${applicationId}`, {
+      params: { confirmApplicationId: applicationId, confirmAppName },
+    }),
   listServices: (params: ApiParams = {}) =>
     http.get(`${app}/resources/services/${value(params, 'applicationId')}`, { params }),
   listDictionaries: (params: ApiParams = {}) =>

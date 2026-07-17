@@ -166,6 +166,10 @@ public class SecurityMetadata {
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_OWNER);
     }
 
+    public static boolean isSystemAdmin(String userCode){
+        return SecurityMetadata.isTenantAdmin(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT, userCode);
+    }
+
     public static boolean isApplicationDeveloper(String topUnit, String applicationId, String userCode){
         String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, applicationId);
         return Strings.CS.equalsAny(userGroupRole,
@@ -189,6 +193,15 @@ public class SecurityMetadata {
         if(Strings.CS.equalsAny(userGroupRole,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.403.no_tenant_admin_power", topUnit));
+    }
+
+    public static void assertTenantOrSystemAdmin(String topUnit, String userCode){
+        if (SecurityMetadata.isTenantAdmin(topUnit, userCode) ||
+                SecurityMetadata.isSystemAdmin(userCode)) {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,

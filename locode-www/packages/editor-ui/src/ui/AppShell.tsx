@@ -131,15 +131,19 @@ const TOOLBAR_FILE_TYPES = new Set<FileType>([
   'react-page',
 ]);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
-const HIDDEN_ADMIN_AUXILIARY_PANEL_IDS = new Set(['locode-ai-agents']);
+const MY_APPLICATIONS_HIDDEN_AUXILIARY_PANEL_IDS = new Set(['locode-ai-agents']);
 
 export function resolveVisibleAuxiliaryPanels(
   panels: readonly AuxiliaryPanelContribution[],
-  isAdminWorkbenchMode: boolean,
+  activeWorkbenchViewId?: string | undefined,
 ): AuxiliaryPanelContribution[] {
   return [...panels]
     .filter(
-      (panel) => !(isAdminWorkbenchMode && HIDDEN_ADMIN_AUXILIARY_PANEL_IDS.has(panel.id)),
+      (panel) =>
+        !(
+          activeWorkbenchViewId === 'admin.myApplications' &&
+          MY_APPLICATIONS_HIDDEN_AUXILIARY_PANEL_IDS.has(panel.id)
+        ),
     )
     .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
 }
@@ -289,6 +293,8 @@ interface AppShellProps {
     | {
         viewId: string;
         label?: string | undefined;
+        instanceId?: string | undefined;
+        preview?: boolean | undefined;
         params?: Record<string, unknown> | undefined;
       }
     | undefined;
@@ -1657,9 +1663,14 @@ export function AppShell({
   const effectiveShowInspector = canUseDesignerPanels && showInspector;
   const effectiveShowConsole = canUseDesignerPanels && showConsole;
   const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
+  const registeredAuxiliaryPanels = React.useMemo(
+    () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels),
+    [pluginContributes.auxiliaryPanels],
+  );
   const auxiliaryPanels = React.useMemo(
-    () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, isAdminWorkbenchMode),
-    [isAdminWorkbenchMode, pluginContributes.auxiliaryPanels],
+    () =>
+      resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, activeWorkbenchTab?.viewId),
+    [activeWorkbenchTab?.viewId, pluginContributes.auxiliaryPanels],
   );
   const activeAuxiliaryPanel = React.useMemo(
     () =>
@@ -2294,6 +2305,10 @@ export function AppShell({
     void resolvedPluginContext.commands?.execute('workbench.openView', {
       viewId: initialWorkbenchView.viewId,
       label: initialWorkbenchView.label ?? view.label ?? initialWorkbenchView.viewId,
+      ...(initialWorkbenchView.instanceId ? { instanceId: initialWorkbenchView.instanceId } : {}),
+      ...(typeof initialWorkbenchView.preview === 'boolean'
+        ? { preview: initialWorkbenchView.preview }
+        : {}),
       ...(initialWorkbenchView.params ? { params: initialWorkbenchView.params } : {}),
     });
   }, [
@@ -2702,22 +2717,25 @@ export function AppShell({
   }, [currentLocale, persistence, preferencesHydrated, theme, workspaceId]);
 
   React.useEffect(() => {
-    if (auxiliaryPanels.length === 0) {
+    if (registeredAuxiliaryPanels.length === 0) {
       setShowAssistantPanel(false);
       setActiveAuxiliaryPanelId(undefined);
       return;
     }
-    const fallbackPanel = auxiliaryPanels.find((panel) => panel.defaultOpen) ?? auxiliaryPanels[0];
+    const fallbackPanel =
+      registeredAuxiliaryPanels.find((panel) => panel.defaultOpen) ?? registeredAuxiliaryPanels[0];
     setActiveAuxiliaryPanelId((prev) =>
-      prev && auxiliaryPanels.some((panel) => panel.id === prev) ? prev : fallbackPanel?.id,
+      prev && registeredAuxiliaryPanels.some((panel) => panel.id === prev)
+        ? prev
+        : fallbackPanel?.id,
     );
     if (
       loadedLayoutState?.showAssistantPanel === undefined &&
-      auxiliaryPanels.some((panel) => panel.defaultOpen)
+      registeredAuxiliaryPanels.some((panel) => panel.defaultOpen)
     ) {
       setShowAssistantPanel((prev) => prev || true);
     }
-  }, [auxiliaryPanels, loadedLayoutState?.showAssistantPanel]);
+  }, [loadedLayoutState?.showAssistantPanel, registeredAuxiliaryPanels]);
 
   React.useEffect(() => {
     if (!activeAuxiliaryPanel) {

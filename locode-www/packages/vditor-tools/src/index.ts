@@ -3,6 +3,7 @@ import './style.css';
 
 export { VditorContent } from './VditorContent';
 export { VditorDialog } from './VditorDialog';
+export { VditorPreview } from './VditorPreview';
 export {
   createLocodeVditorUpload,
   getVditorPreviewUrl,
@@ -16,6 +17,7 @@ export type {
   VditorDialogProps,
   VditorDialogTriggerRenderProps,
   VditorTheme,
+  VditorPreviewProps,
   VditorUploadFile,
   VditorUploadHandler,
   VditorUploadResult,

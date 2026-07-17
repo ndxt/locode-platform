@@ -26,6 +26,7 @@ interface SetupViewOptions {
   serviceRows?: Record<string, unknown>[] | undefined;
   createLocalDatabaseData?: unknown;
   tenantRole?: string | undefined;
+  isSystemAdmin?: boolean | undefined;
 }
 
 function setupView(options: SetupViewOptions = {}) {
@@ -76,13 +77,26 @@ function setupView(options: SetupViewOptions = {}) {
           reason: '应用本地数据库创建成功',
           data: createLocalDatabaseData,
         };
+      case 'deletePreview':
+        return {
+          ok: true,
+          data: {
+            moduleCount: 2,
+            pageCount: 3,
+            apiCount: 4,
+            flowCount: 1,
+          },
+        };
+      case 'delete':
+        return { ok: true, reason: '应用已删除' };
       default:
         return { ok: true, data: {} };
     }
   });
   const pluginContext: PluginContext = { commands: { execute } };
   const runtimeContext = {
-    tenantRole: options.tenantRole ?? 'tenantAdmin',
+    tenantRole: options.isSystemAdmin ? options.tenantRole : (options.tenantRole ?? 'tenantAdmin'),
+    isSystemAdmin: options.isSystemAdmin ?? false,
   };
 
   const view = render(
@@ -245,5 +259,52 @@ describe('AdminApplicationView local database actions', () => {
     expect(screen.getByText('资源配置')).toBeInTheDocument();
     expect(screen.getByText('字典配置')).toBeInTheDocument();
     expect(document.querySelector('.admin-detail-panel')).not.toBeNull();
+  });
+
+  it('不向资源管理员显示应用删除入口', async () => {
+    setupView({ tenantRole: 'resourceAdmin' });
+    await screen.findAllByText('Demo App');
+
+    expect(document.querySelector('.admin-detail-panel')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '删除应用' })).toBeNull();
+  });
+
+  it('系统管理员在目标租户中仍可以看到删除入口', async () => {
+    setupView({ tenantRole: undefined, isSystemAdmin: true });
+    await screen.findAllByText('Demo App');
+
+    expect(document.querySelector('.admin-detail-panel')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '删除应用' })).toBeInTheDocument();
+  });
+
+  it('要求应用 ID、名称和风险确认全部匹配后才能删除', async () => {
+    const user = userEvent.setup();
+    const { execute } = setupView({ tenantRole: 'tenantOwner' });
+    await screen.findAllByText('Demo App');
+
+    await user.click(screen.getByRole('button', { name: '删除应用' }));
+    const confirmButton = await screen.findByRole('button', { name: '确认删除应用' });
+    expect(confirmButton).toBeDisabled();
+    expect(await screen.findByText('页面 3')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: /\u8f93入应用 ID/ }), 'app-1');
+    await user.type(screen.getByRole('textbox', { name: /\u8f93入应用名称/ }), 'Demo App');
+    expect(confirmButton).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: '我已核对上述影响，确认删除该应用' }));
+    expect(confirmButton).toBeEnabled();
+
+    await user.click(confirmButton);
+    await waitFor(() => expect(getActionCalls(execute)).toContain('delete'));
+    expect(execute).toHaveBeenCalledWith(
+      'admin.invoke',
+      expect.objectContaining({
+        action: 'delete',
+        params: {
+          applicationId: 'app-1',
+          confirmApplicationId: 'app-1',
+          confirmAppName: 'Demo App',
+        },
+      }),
+    );
   });
 });

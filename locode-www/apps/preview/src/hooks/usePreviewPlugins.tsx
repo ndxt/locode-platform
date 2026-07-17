@@ -150,6 +150,7 @@ export function usePreviewPlugins({
     () => createPreviewAdminHostRuntimeContext({ project, locode }),
     [
       locode?.applicationId,
+      locode?.isSystemAdmin,
       locode?.tenantRole,
       locode?.topUnit,
       locode?.userCode,

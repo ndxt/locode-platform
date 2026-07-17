@@ -93,13 +93,19 @@ public class ApplicationController  extends BaseController {
     @WrapUpResponseBody
     public void deleteApplication(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "二次确认的应用ID", required = true) @RequestParam String confirmApplicationId,
+            @Parameter(description = "二次确认的应用名称", required = true) @RequestParam String confirmAppName,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (null == applicationInfo) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
-        SecurityMetadata.assertTenantAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        SecurityMetadata.assertTenantOrSystemAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        if (!StringUtils.equals(applicationId, confirmApplicationId) ||
+                !StringUtils.equals(applicationInfo.getAppName(), confirmAppName)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "删除确认信息与应用不匹配");
+        }
         applicationManager.deleteApplication(applicationId, currentUser);
         OperationLogCenter.log(OperationLog.create()
             .module("application").method("delete")
@@ -264,7 +270,13 @@ public class ApplicationController  extends BaseController {
             HttpServletRequest  request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        if (null == applicationInfo) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (!SecurityMetadata.isSystemAdmin(currentUser.getUserCode())) {
+            SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        }
         return applicationResourcesManager.getApplicationStatistics(applicationId);
     }
 

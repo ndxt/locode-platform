@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -61,15 +62,28 @@ public class DevelopTaskController extends BaseController {
     @WrapUpResponseBody
     public DevelopTaskInfo createIssue(@RequestBody DevelopTaskInfo issue, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        if (issue == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Issue 内容不能为空");
+        }
         ApplicationInfo application = resolveApplication(issue.getApplicationId(), issue.getTopUnit());
         assertProjectMember(application, currentUser);
         issue.setApplicationId(application.getApplicationId());
         issue.setTopUnit(application.getTopUnit());
-        if (!canManageIssues(application, currentUser)) {
-            if (StringUtils.isNotBlank(issue.getTaskOfficer()) || StringUtils.isNotBlank(issue.getIssueLabels())) {
+        String templateId = normalizeTemplateId(issue.getIssueTemplateId());
+        issue.setIssueTemplateId(templateId);
+        boolean canManage = canManageIssues(application, currentUser);
+        if (DevelopTaskInfo.ISSUE_TEMPLATE_BLANK.equals(templateId) && !canManage) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "只有项目开发者、项目经理或租户管理员可以创建空白 Issue");
+        }
+        if (!canManage) {
+            if (StringUtils.isNotBlank(issue.getTaskOfficer())) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    "普通项目成员创建 Issue 时不能设置负责人或标签");
+                    "普通项目成员创建 Issue 时不能设置负责人");
             }
+            assertOnlySystemLabel(issue.getIssueLabels(), templateId);
+            // 标准模板的系统标签由服务端统一添加，普通成员不能借此设置自由标签。
+            issue.setIssueLabels(null);
         } else {
             assertAssigneeIsProjectMember(application, issue.getTaskOfficer());
         }
@@ -93,6 +107,7 @@ public class DevelopTaskController extends BaseController {
             @RequestParam(required = false) Long issueNo,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Boolean mine,
+            @RequestParam(required = false) Boolean unassigned,
             PageDesc pageDesc, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo application = resolveApplication(applicationId, topUnit);
@@ -105,6 +120,10 @@ public class DevelopTaskController extends BaseController {
         putFilter(filter, "taskPriority", taskPriority);
         putFilter(filter, "label", label);
         putFilter(filter, "taskOfficer", Boolean.TRUE.equals(mine) ? currentUser.getUserCode() : assignee);
+        if (Boolean.TRUE.equals(unassigned)) {
+            filter.remove("taskOfficer");
+            filter.put("unassigned", true);
+        }
         putFilter(filter, "taskReporter", reporter);
         if (issueNo != null) {
             filter.put("issueNo", issueNo);
@@ -124,6 +143,48 @@ public class DevelopTaskController extends BaseController {
         ApplicationInfo application = resolveApplication(applicationId, topUnit);
         assertProjectMember(application, currentUser);
         return developTaskManager.countIssues(application.getTopUnit(), application.getApplicationId());
+    }
+
+    @Operation(summary = "获取当前用户的 Issue 权限能力")
+    @GetMapping("/capabilities")
+    @WrapUpResponseBody
+    public JSONObject getIssueCapabilities(
+            @Parameter(description = "应用编号", required = true) @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        assertProjectMember(application, currentUser);
+        WorkGroup projectMember = workGroupManager.getMember(
+            application.getApplicationId(), currentUser.getUserCode());
+        boolean canManage = canManageIssues(application, currentUser);
+        JSONObject result = new JSONObject();
+        result.put("userCode", currentUser.getUserCode());
+        result.put("projectRole", projectMember == null ? ConstValueRepo.GROUP_ROLE_TENANT_ADMIN
+            : projectMember.getRoleCode());
+        result.put("canCreate", true);
+        result.put("canComment", true);
+        result.put("canEditAny", canManage);
+        result.put("canAssign", canManage);
+        result.put("canManageLabels", canManage);
+        result.put("canChangeState", canManage);
+        result.put("canCreateBlank", canManage);
+        return result;
+    }
+
+    @Operation(summary = "获取 Issue 统计")
+    @GetMapping("/stats")
+    @WrapUpResponseBody
+    public JSONObject getIssueStats(
+            @Parameter(description = "应用编号", required = true) @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit,
+            @RequestParam(required = false, defaultValue = DevelopTaskInfo.ISSUE_STATE_OPEN) String taskState,
+            @RequestParam(required = false, defaultValue = "30") int days,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        assertProjectMember(application, currentUser);
+        return developTaskManager.getIssueStats(application.getTopUnit(), application.getApplicationId(),
+            taskState, days, currentUser.getUserCode());
     }
 
     @Operation(summary = "获取标签建议", description = "从当前应用已有 Issue 标签中拆分、去重后返回")
@@ -293,6 +354,37 @@ public class DevelopTaskController extends BaseController {
         WorkGroup member = workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode());
         return member != null && Strings.CS.equalsAny(member.getRoleCode(),
             ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER, ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
+    }
+
+    private String normalizeTemplateId(String templateId) {
+        String normalized = StringUtils.lowerCase(StringUtils.trim(templateId), Locale.ROOT);
+        if (!StringUtils.equalsAny(normalized,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BUG,
+                DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE,
+                DevelopTaskInfo.ISSUE_TEMPLATE_TASK,
+                DevelopTaskInfo.ISSUE_TEMPLATE_BLANK)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "Issue 模板只能为 bug、feature、task 或 blank");
+        }
+        return normalized;
+    }
+
+    private void assertOnlySystemLabel(String labels, String templateId) {
+        if (StringUtils.isBlank(labels)) {
+            return;
+        }
+        String systemLabel = switch (templateId) {
+            case DevelopTaskInfo.ISSUE_TEMPLATE_BUG -> "bug";
+            case DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE -> "feature";
+            case DevelopTaskInfo.ISSUE_TEMPLATE_TASK -> "task";
+            default -> null;
+        };
+        for (String label : labels.split(",")) {
+            if (!StringUtils.equalsIgnoreCase(StringUtils.trim(label), systemLabel)) {
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    "普通项目成员创建 Issue 时不能设置自由标签");
+            }
+        }
     }
 
     private boolean isTenantAdmin(ApplicationInfo application, UserInfo currentUser) {

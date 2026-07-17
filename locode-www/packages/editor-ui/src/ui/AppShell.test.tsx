@@ -1711,8 +1711,9 @@ describe('AppShell', () => {
     expect(activateSpy).toHaveBeenCalledWith('db-1');
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
     expect(screen.queryByText('AI Usage Panel')).not.toBeInTheDocument();
-    expect(within(activityBar as HTMLElement).getByRole('button', { name: 'Files' }))
-      .toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Files' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('syncs activity panels when switching between related workbench tabs and file tabs', async () => {
@@ -1768,8 +1769,9 @@ describe('AppShell', () => {
     expect(screen.queryByText('AI Usage Panel')).not.toBeInTheDocument();
     const fileActivityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
     expect(fileActivityBar).not.toBeNull();
-    expect(within(fileActivityBar as HTMLElement).getByRole('button', { name: 'Files' }))
-      .toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(fileActivityBar as HTMLElement).getByRole('button', { name: 'Files' }),
+    ).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByText('请求统计'));
     expect(onActivateTab).toHaveBeenCalledWith('workbench:ai-usage.stats');
@@ -1788,7 +1790,9 @@ describe('AppShell', () => {
     );
 
     expect(await screen.findByText('AI Usage Panel')).toBeInTheDocument();
-    const restoredActivityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    const restoredActivityBar = document.querySelector(
+      '[data-shenbi-shortcut-area="activity-bar"]',
+    );
     expect(restoredActivityBar).not.toBeNull();
     expect(
       within(restoredActivityBar as HTMLElement).getByRole('button', { name: 'AI 使用统计' }),
@@ -1801,8 +1805,9 @@ describe('AppShell', () => {
       resolveLayout = resolve;
     });
     const adapter: WorkspacePersistenceAdapter = {
-      getJSON: vi.fn(<T,>(namespace: string): Promise<T | undefined> =>
-        namespace === 'layout' ? (layoutPromise as Promise<T>) : Promise.resolve(undefined),
+      getJSON: vi.fn(
+        <T,>(namespace: string): Promise<T | undefined> =>
+          namespace === 'layout' ? (layoutPromise as Promise<T>) : Promise.resolve(undefined),
       ),
       setJSON: vi.fn().mockResolvedValue(undefined),
       remove: vi.fn().mockResolvedValue(undefined),
@@ -3266,10 +3271,7 @@ describe('AppShell', () => {
   it('passes runtime page opener to react-page canvas renderers', () => {
     function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {
       return (
-        <button
-          type="button"
-          onClick={() => context.canvasHost.interaction.onOpenRuntimePage?.()}
-        >
+        <button type="button" onClick={() => context.canvasHost.interaction.onOpenRuntimePage?.()}>
           Open React Runtime
         </button>
       );
@@ -3948,7 +3950,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('hides the locode AI agents auxiliary panel in admin workbench mode only', () => {
+  it('hides the locode AI agents auxiliary panel on my applications only', () => {
     const panels = [
       {
         id: 'plugin-helper',
@@ -3964,13 +3966,114 @@ describe('AppShell', () => {
       },
     ];
 
-    expect(resolveVisibleAuxiliaryPanels(panels, false).map((panel) => panel.id)).toEqual([
+    expect(resolveVisibleAuxiliaryPanels(panels).map((panel) => panel.id)).toEqual([
       'locode-ai-agents',
       'plugin-helper',
     ]);
-    expect(resolveVisibleAuxiliaryPanels(panels, true).map((panel) => panel.id)).toEqual([
-      'plugin-helper',
-    ]);
+    expect(
+      resolveVisibleAuxiliaryPanels(panels, 'admin.personalSettings').map((panel) => panel.id),
+    ).toEqual(['locode-ai-agents', 'plugin-helper']);
+    expect(
+      resolveVisibleAuxiliaryPanels(panels, 'admin.application.authorization').map(
+        (panel) => panel.id,
+      ),
+    ).toEqual(['locode-ai-agents', 'plugin-helper']);
+    expect(
+      resolveVisibleAuxiliaryPanels(panels, 'admin.myApplications').map((panel) => panel.id),
+    ).toEqual(['plugin-helper']);
+  });
+
+  it('restores the locode AI agents panel after leaving my applications', async () => {
+    const myApplicationsTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.myApplications',
+      viewId: 'admin.myApplications',
+      fileName: '我的应用',
+      isDirty: false,
+    };
+    const authorizationTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.application.authorization',
+      viewId: 'admin.application.authorization',
+      fileName: '授权管理',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-ai-agent-visibility',
+        name: 'Admin AI Agent Visibility Plugin',
+        contributes: {
+          workbenchViews: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              render: () => <div>My Applications View</div>,
+            },
+            {
+              id: 'admin.application.authorization',
+              modeId: 'admin',
+              label: '授权管理',
+              render: () => <div>Authorization View</div>,
+            },
+          ],
+          auxiliaryPanels: [
+            {
+              id: 'locode-ai-agents',
+              label: 'AI Agents',
+              order: 90,
+              defaultOpen: true,
+              titleBarButton: {
+                icon: MockIcon,
+                title: 'AI Agents',
+              },
+              render: () => <div>AI Agents Panel</div>,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [myApplicationsTab, authorizationTab];
+    const { rerender } = render(
+      <AppShell
+        workspaceId="admin-ai-agent-visibility-test"
+        tabs={tabs}
+        activeTabId={authorizationTab.fileId}
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText('AI Agents Panel')).toBeInTheDocument();
+
+    rerender(
+      <AppShell
+        workspaceId="admin-ai-agent-visibility-test"
+        tabs={tabs}
+        activeTabId={myApplicationsTab.fileId}
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('AI Agents Panel')).not.toBeInTheDocument();
+    });
+
+    rerender(
+      <AppShell
+        workspaceId="admin-ai-agent-visibility-test"
+        tabs={tabs}
+        activeTabId={authorizationTab.fileId}
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText('AI Agents Panel')).toBeInTheDocument();
   });
 
   it('会在挂载时激活插件并在卸载时清理', () => {

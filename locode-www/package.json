@@ -11,6 +11,8 @@
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "lint:plugin-context-boundaries": "node scripts/check-plugin-context-boundaries.mjs",
+    "test:plugin-context-boundaries": "node --test scripts/check-plugin-context-boundaries.test.mjs",
     "build": "pnpm -r run build",
     "type-check": "pnpm -r run type-check && pnpm lint:plugin-context-boundaries",
     "web:dev": "pnpm --filter @local/claude-code-agent-web-api --filter @shenbi/locode-shell --parallel dev",

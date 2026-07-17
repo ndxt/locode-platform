@@ -170,6 +170,7 @@ interface ApplicationRuntimeLayoutProps {
   applicationName?: string | undefined;
   logoFileId?: string | undefined;
   currentPageId?: string | undefined;
+  onCurrentMenuNameChange?: ((menuName: string | undefined) => void) | undefined;
   children: ReactNode;
 }
 
@@ -611,6 +612,7 @@ export function ApplicationRuntimeLayout({
   applicationName,
   logoFileId,
   currentPageId,
+  onCurrentMenuNameChange,
   children,
 }: ApplicationRuntimeLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -638,6 +640,9 @@ export function ApplicationRuntimeLayout({
     const currentApplicationId = applicationId;
     let cancelled = false;
     setMenuLoading(true);
+    setModules([]);
+    setMenuItems([]);
+    onCurrentMenuNameChange?.(undefined);
 
     async function buildMenu() {
       try {
@@ -667,6 +672,13 @@ export function ApplicationRuntimeLayout({
   useEffect(() => {
     setOpenKeys(findApplicationMenuOpenKeysByPageId(modules, currentPageId));
   }, [currentPageId, modules]);
+
+  useEffect(() => {
+    const currentMenu = currentPageId
+      ? modules.find((moduleInfo) => moduleInfo.pageCode === currentPageId)
+      : undefined;
+    onCurrentMenuNameChange?.(currentMenu?.moduleName);
+  }, [currentPageId, modules, onCurrentMenuNameChange]);
 
   const handleRuntimeMenuClick = useCallback(
     (key: string) => {

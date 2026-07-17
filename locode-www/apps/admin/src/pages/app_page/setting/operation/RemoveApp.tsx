@@ -18,7 +18,10 @@ export default function RemoveApp() {
     try {
       setLoading(true);
       await formRef.current?.validate();
-      const response = await appApi.remove(String(appInfo.applicationId ?? ''));
+      const response = await appApi.remove(
+        String(appInfo.applicationId ?? ''),
+        String(formData.appName ?? ''),
+      );
       const result = response?.data as { code?: number; message?: string } | undefined;
       if (result?.code === 0) {
         message.success('删除成功');
@@ -38,18 +41,12 @@ export default function RemoveApp() {
   };
 
   const handleClose = (): void => {
-  setLoading(false);
-  formRef.current?.reset();
+    setLoading(false);
+    formRef.current?.reset();
   };
 
   return (
-    <Modal
-      title="删除应用"
-      width={400}
-      after={afterOpen}
-      close={handleClose}
-      submit={submit}
-    >
+    <Modal title="删除应用" width={400} after={afterOpen} close={handleClose} submit={submit}>
       <Button key="trigger" danger>
         删除应用
       </Button>
