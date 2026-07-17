@@ -39,11 +39,6 @@ public interface ApplicationManager {
     void deleteApplication(String applicationId, UserInfo currentUser);
 
     /**
-     * 获取删除应用前的影响摘要。
-     */
-    Map<String, Object> getApplicationDeletionPreview(String applicationId);
-
-    /**
      * 4. 获取应用列表
      */
     JSONArray listApplications(String topUnit, PageDesc pageDesc, Map<String, Object> filterParams);

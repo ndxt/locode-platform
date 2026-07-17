@@ -691,10 +691,6 @@ export interface AdminApplicationDeletionPreview {
   pageCount: number;
   apiCount: number;
   flowCount: number;
-  roleCount: number;
-  roleUserCount: number;
-  projectMemberCount: number;
-  resourceCount: number;
 }
 
 export interface AdminApplicationResourceRow {

@@ -81,17 +81,10 @@ function setupView(options: SetupViewOptions = {}) {
         return {
           ok: true,
           data: {
-            applicationId: 'app-1',
-            appName: 'Demo App',
-            topUnit: 'tenant-a',
             moduleCount: 2,
             pageCount: 3,
             apiCount: 4,
             flowCount: 1,
-            roleCount: 2,
-            roleUserCount: 5,
-            projectMemberCount: 6,
-            resourceCount: 1,
           },
         };
       case 'delete':

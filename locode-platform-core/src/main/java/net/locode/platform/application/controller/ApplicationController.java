@@ -115,22 +115,6 @@ public class ApplicationController  extends BaseController {
             .content("删除应用：" + applicationInfo.getAppName() + "(" + applicationId + ")"));
     }
 
-    @Operation(summary = "获取应用删除影响摘要", description = "删除应用前统计受影响的业务数据和权限关系")
-    @GetMapping("/{applicationId}/deletion-preview")
-    @WrapUpResponseBody
-    public Map<String, Object> getApplicationDeletionPreview(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    I18nSupport.getMessage("error.604.application_not_found"));
-        }
-        SecurityMetadata.assertTenantOrSystemAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
-        return applicationManager.getApplicationDeletionPreview(applicationId);
-    }
-
     /**
      * 4. 获取应用列表
      */
@@ -286,7 +270,13 @@ public class ApplicationController  extends BaseController {
             HttpServletRequest  request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        if (null == applicationInfo) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (!SecurityMetadata.isSystemAdmin(currentUser.getUserCode())) {
+            SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        }
         return applicationResourcesManager.getApplicationStatistics(applicationId);
     }
 

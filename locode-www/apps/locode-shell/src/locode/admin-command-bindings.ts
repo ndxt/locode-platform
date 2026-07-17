@@ -1952,7 +1952,7 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
-      return locodeDatabaseApiClient.request(`/app/info/${applicationId}/deletion-preview`);
+      return locodeDatabaseApiClient.request(`/app/info/${applicationId}/statistics`);
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.detail]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};

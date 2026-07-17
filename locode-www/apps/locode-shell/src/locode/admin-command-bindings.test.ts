@@ -399,7 +399,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
-  it('reads the deletion preview before removing an application', async () => {
+  it('reuses application statistics for the deletion preview', async () => {
     const request = vi.fn(async () => ({ applicationId: 'app-1' }));
     const bindings = createLocodeAdminCommandBindings({
       locodeDatabaseApiClient: {
@@ -417,7 +417,7 @@ describe('createLocodeAdminCommandBindings', () => {
       applicationId: 'app 1',
     });
 
-    expect(request).toHaveBeenCalledWith('/app/info/app%201/deletion-preview');
+    expect(request).toHaveBeenCalledWith('/app/info/app%201/statistics');
   });
 
   it('returns the application runtime entry URL from the preview command', async () => {

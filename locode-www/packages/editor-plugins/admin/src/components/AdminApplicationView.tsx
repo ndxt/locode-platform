@@ -217,24 +217,21 @@ function resolveCreatedApplicationId(
 
 function normalizeApplicationDeletionPreview(
   value: unknown,
+  application: AdminApplicationRow,
 ): AdminApplicationDeletionPreview | undefined {
   const payload = unwrapPayload(value);
   if (!isRecord(payload)) return undefined;
-  const applicationId = pickString(payload, 'applicationId');
-  const appName = pickString(payload, 'appName');
+  const applicationId = pickString(payload, 'applicationId') || application.applicationId;
+  const appName = pickString(payload, 'appName') || application.appName;
   if (!applicationId || !appName) return undefined;
   return {
     applicationId,
     appName,
-    topUnit: pickString(payload, 'topUnit'),
+    topUnit: pickString(payload, 'topUnit') || application.topUnit,
     moduleCount: pickNumber(payload, 'moduleCount'),
     pageCount: pickNumber(payload, 'pageCount'),
     apiCount: pickNumber(payload, 'apiCount'),
     flowCount: pickNumber(payload, 'flowCount'),
-    roleCount: pickNumber(payload, 'roleCount'),
-    roleUserCount: pickNumber(payload, 'roleUserCount'),
-    projectMemberCount: pickNumber(payload, 'projectMemberCount'),
-    resourceCount: pickNumber(payload, 'resourceCount'),
   };
 }
 
@@ -473,7 +470,7 @@ export function AdminApplicationView({
         notifyError(result.reason ?? '删除影响信息读取失败。');
         return;
       }
-      const preview = normalizeApplicationDeletionPreview(result.data);
+      const preview = normalizeApplicationDeletionPreview(result.data, selectedApp);
       if (!preview || preview.applicationId !== selectedApp.applicationId) {
         notifyError('删除影响信息不完整，请刷新后重试。');
         return;
@@ -1386,10 +1383,6 @@ export function AdminApplicationView({
                 <span>页面 {deletePreview.pageCount}</span>
                 <span>API {deletePreview.apiCount}</span>
                 <span>工作流 {deletePreview.flowCount}</span>
-                <span>应用角色 {deletePreview.roleCount}</span>
-                <span>授权用户 {deletePreview.roleUserCount}</span>
-                <span>项目成员 {deletePreview.projectMemberCount}</span>
-                <span>资源关联 {deletePreview.resourceCount}</span>
               </div>
 
               <label className="app-delete-confirmation__field">
