@@ -16,3 +16,27 @@ backup:
 
 # 数据库和文件目录不在本模块重复配置。
 # 运行时通过 spring.config.additional-location 指向与后台 API 相同的外部 application.yaml。
+framework:
+  app:
+    home: ${LOCODE_APP_HOME:${user.home}/.locode}
+    temp-dir: ${framework.app.home}/temp
+    file-dir: ${framework.app.home}/files
+    file-db-dir: ${framework.app.home}/dbs
+    repo-dir: ${framework.app.home}/repo
+    log-dir: ${framework.app.home}/logs
+    psw-encrypt-type: Sha1_SALT
+    psw-validity-period: 180
+  jdbc:
+    driver: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: locode2
+    password: aescbc:k556Ug617iPVULItZldkOQ==
+    maximum-pool-size: 20
+    minimum-idle: 5
+    max-lifetime: 1200000
+    idle-timeout: 600000
+    connection-timeout: 30000
+    connection-test-query: SELECT 1
+    pool-name: HikariPool-locode-apis
+    leak-detection-threshold: 60000
+    validation-query: select 1

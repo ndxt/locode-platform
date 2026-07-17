@@ -14,6 +14,7 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 1000MB
+# 备份相关配置信息，这边是必须要配置的内容
 agent:
   name: agent-ip-192.168.133.15
   log-path: /Users/codefan/projects/RunData/locode/logs
@@ -25,8 +26,9 @@ agent:
     - 档案系统ID
   exclude-modules:
     - 模块名称
-# keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home
+# 可以用参数 spring.config.additional-location 指向主应用的配置文件，避免配置差异
+# 比如：--spring.config.additional-location=file:/etc/locode/application-common.yaml
 framework:
   app:
     home: /Users/codefan/projects/RunData/locode
