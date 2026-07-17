@@ -4,7 +4,9 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import net.locode.platform.file.po.FileBackupInfo;
+import org.springframework.stereotype.Repository;
 
+@Repository
 public class FileBackupInfoDao extends BaseDaoImpl<FileBackupInfo, String> {
 
     public void increaseErrorCount(String backupId){

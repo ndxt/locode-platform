@@ -13,31 +13,29 @@ import net.locode.platform.file.dao.FileBackupInfoDao;
 import net.locode.platform.file.dao.FileBackupListDao;
 import net.locode.platform.file.po.FileBackupInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.io.File;
 import java.io.IOException;
 
 @Component
 public class BackupServiceImpl {
 
+    private static final Logger logger = LoggerFactory.getLogger(BackupServiceImpl.class);
+
     @Autowired
     private DatabaseConfig databaseConfig;
 
     @Autowired
-    private DataSource dataSource;
-
     private FileBackupInfoDao fileBackupInfoDao;
 
+    @Autowired
     private FileBackupListDao fileBackupListDao;
 
     public void init(){
-        fileBackupInfoDao = new FileBackupInfoDao();
-        fileBackupInfoDao.setDataSource(dataSource);
-        fileBackupListDao = new FileBackupListDao();
-        fileBackupListDao.setDataSource(dataSource);
         fileBackupInfoDao.getJdbcTemplate().execute(DatabaseConfig::checkBackupTables);
     }
 
@@ -98,12 +96,12 @@ public class BackupServiceImpl {
                         recordCopyFile(backupInfo.getBackupId(), fileInfo.getString("fileId"), "S");
                         backupInfo.setSuccessCount(backupInfo.getSuccessCount() + 1);
                     } else {
-                        System.out.println("文件在临时存储去无法备份：" + fileInfo.getString("fileId"));
+                        logger.warn("文件在临时存储区，无法备份：{}", fileInfo.getString("fileId"));
                         recordCopyFile(backupInfo.getBackupId(), fileInfo.getString("fileId"), "E");
                         backupInfo.setErrorCount(backupInfo.getErrorCount() + 1);
                     }
                 } catch (IOException e) {
-                    System.out.println("文件复制失败：" + fileInfo.getString("fileId") + ":" + e.getMessage());
+                    logger.error("文件复制失败，文件ID：{}", fileInfo.getString("fileId"), e);
                     recordCopyFile(backupInfo.getBackupId(), fileInfo.getString("fileId"), "E");
                     backupInfo.setErrorCount(backupInfo.getErrorCount() + 1);
                 }
@@ -112,7 +110,7 @@ public class BackupServiceImpl {
                     FileSystemOpt.createDirect(new File(backupInfo.getDestPath() + "fileInfo/"+backupInfo.getApplicationId()));
                     FileIOOpt.writeStringToFile(fileList.toJSONString(),destFilePath );
                 } catch (Exception e) {
-                    System.out.println("保存文件信息"+ JSON.toJSONString(backupInfo) +"时报错：" + e.getMessage());
+                    logger.error("保存文件信息失败，备份信息：{}", JSON.toJSONString(backupInfo), e);
                 }
             }
         }
