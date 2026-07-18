@@ -637,7 +637,7 @@ function PreviewShellAppContent({
   const workspaceProjectId = isExplicitAdminEntry
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
-  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(runtimeProjectId);
+  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(getAccessToken());
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -2350,7 +2350,6 @@ function PreviewShellAppContent({
         baseUrl={window.location.origin}
         apiPrefix={resolveLocodeApiPrefix()}
         authToken={getAccessToken()}
-        applicationId={runtimeProjectId || undefined}
         mcpStatusScope={codexMcpStatusScope}
         onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
       />

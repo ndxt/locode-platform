@@ -4,19 +4,22 @@ import { fileURLToPath } from 'node:url';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { type LocodeArtifactService } from './artifactService.js';
 import {
-  createLocodeArtifactServiceFromEnv,
-  type LocodeArtifactService,
-} from './artifactService.js';
+  createLocodeMultiApplicationRuntimeFromEnv,
+  LocodeMultiApplicationRuntime,
+} from './multiApplicationRuntime.js';
 import { LOCODE_ARTIFACT_TOOLS } from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
 
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_LIST_TOOLS_ACTIVITY_NAME = 'mcp__locode_tools__list';
 
-let envService: LocodeArtifactService | undefined;
+type LocodeServerRuntime = LocodeArtifactService | LocodeMultiApplicationRuntime;
 
-export function createLocodeMcpServer(service = getEnvService()): Server {
+let envRuntime: LocodeMultiApplicationRuntime | undefined;
+
+export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRuntime()): Server {
   const server = new Server(
     {
       name: 'locode',
@@ -32,7 +35,11 @@ export function createLocodeMcpServer(service = getEnvService()): Server {
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
-    await recordMcpToolListActivity(service);
+    if (runtime instanceof LocodeMultiApplicationRuntime) {
+      await runtime.recordConnectionHeartbeat();
+    } else {
+      await recordMcpToolListActivity(runtime);
+    }
     return {
       tools: LOCODE_ARTIFACT_TOOLS,
     };
@@ -40,15 +47,14 @@ export function createLocodeMcpServer(service = getEnvService()): Server {
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
-      await service.recordMcpHeartbeat({
-        source: 'stdio',
-        lastToolName: request.params.name,
-      });
-      const result = await executeLocodeArtifactTool(
-        service,
-        request.params.name,
-        request.params.arguments,
-      );
+      const result =
+        runtime instanceof LocodeMultiApplicationRuntime
+          ? await runtime.executeTool(request.params.name, request.params.arguments)
+          : await executeSingleApplicationTool(
+              runtime,
+              request.params.name,
+              request.params.arguments,
+            );
       return {
         content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       };
@@ -63,12 +69,14 @@ export function createLocodeMcpServer(service = getEnvService()): Server {
   return server;
 }
 
-export async function startStdioServer(service = getEnvService()): Promise<void> {
-  const server = createLocodeMcpServer(service);
+export async function startStdioServer(
+  runtime: LocodeServerRuntime = getEnvRuntime(),
+): Promise<void> {
+  const server = createLocodeMcpServer(runtime);
   await server.connect(new StdioServerTransport());
-  await service.recordMcpHeartbeat({ source: 'stdio' });
+  await recordConnectionHeartbeat(runtime);
   const heartbeatTimer = setInterval(() => {
-    void service.recordMcpHeartbeat({ source: 'stdio' });
+    void recordConnectionHeartbeat(runtime);
   }, MCP_HEARTBEAT_INTERVAL_MS);
   heartbeatTimer.unref?.();
 }
@@ -80,9 +88,26 @@ export async function recordMcpToolListActivity(service: LocodeArtifactService):
   });
 }
 
-function getEnvService(): LocodeArtifactService {
-  envService ??= createLocodeArtifactServiceFromEnv();
-  return envService;
+async function executeSingleApplicationTool(
+  service: LocodeArtifactService,
+  name: string,
+  input: unknown,
+): Promise<unknown> {
+  await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: name });
+  return await executeLocodeArtifactTool(service, name, input);
+}
+
+async function recordConnectionHeartbeat(runtime: LocodeServerRuntime): Promise<void> {
+  if (runtime instanceof LocodeMultiApplicationRuntime) {
+    await runtime.recordConnectionHeartbeat();
+    return;
+  }
+  await runtime.recordMcpHeartbeat({ source: 'stdio' });
+}
+
+function getEnvRuntime(): LocodeMultiApplicationRuntime {
+  envRuntime ??= createLocodeMultiApplicationRuntimeFromEnv();
+  return envRuntime;
 }
 
 function errorToMessage(error: unknown): string {

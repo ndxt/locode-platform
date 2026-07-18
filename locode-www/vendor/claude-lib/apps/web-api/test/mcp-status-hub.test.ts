@@ -75,6 +75,29 @@ test('McpStatusHub allows multiple clients in one scope without leaking to other
   );
 });
 
+test('McpStatusHub expands a batch heartbeat into per-application snapshots', () => {
+  const hub = new McpStatusHub();
+  const statuses = hub.updateMany({
+    applicationIds: ['app-1', 'app-2', 'app-1'],
+    statusScope: 'scope-global',
+    clientId: 'codex-global',
+    lastSeenAt: '2026-06-17T10:00:00.000Z',
+  });
+
+  assert.deepEqual(
+    statuses.map((status) => status.applicationId),
+    ['app-1', 'app-2'],
+  );
+  assert.equal(
+    hub.snapshot('app-1', 'scope-global', Date.parse('2026-06-17T10:00:01.000Z')).clients.length,
+    1,
+  );
+  assert.equal(
+    hub.snapshot('app-2', 'scope-global', Date.parse('2026-06-17T10:00:01.000Z')).clients.length,
+    1,
+  );
+});
+
 test('MCP status HTTP endpoint accepts status reports', async () => {
   const response = await app.request('/api/agent/mcp/status', {
     method: 'POST',
@@ -100,6 +123,36 @@ test('MCP status HTTP endpoint accepts status reports', async () => {
   assert.equal(payload.status?.applicationId, 'app-route');
   assert.equal(payload.status?.statusScope, 'scope-route');
   assert.equal(payload.status?.connected, true);
+});
+
+test('MCP status HTTP endpoint accepts batch status reports', async () => {
+  const response = await app.request('/api/agent/mcp/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      applicationIds: ['app-route-a', 'app-route-b'],
+      statusScope: 'scope-route-global',
+      clientId: 'codex',
+      connected: true,
+      active: false,
+      lastSeenAt: '2026-06-17T10:00:00.000Z',
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    statuses?: Array<{ applicationId?: string; statusScope?: string }>;
+  };
+  assert.equal(payload.ok, true);
+  assert.deepEqual(
+    payload.statuses?.map((status) => status.applicationId),
+    ['app-route-a', 'app-route-b'],
+  );
+  assert.equal(
+    payload.statuses?.every((status) => status.statusScope === 'scope-route-global'),
+    true,
+  );
 });
 
 test('MCP status HTTP endpoint accepts workspace change reports', async () => {

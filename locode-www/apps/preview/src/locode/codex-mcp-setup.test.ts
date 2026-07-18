@@ -6,7 +6,9 @@ import {
   buildCodexMcpToml,
   buildLocodeMcpServerScriptPath,
   buildOpenCodeMcpJsonc,
+  buildLocodeMcpStatusScopeStorageKey,
   getCodexMcpSetupMissingFields,
+  getOrCreateLocodeMcpStatusScope,
   LOCODE_MCP_SERVER_RELATIVE_SCRIPT,
   maskCodexMcpToken,
   normalizeCodexMcpWorkspacePath,
@@ -17,7 +19,6 @@ const completeInput = {
   baseUrl: 'http://localhost:5173',
   apiPrefix: '/locode2/api',
   authToken: 'token-secret-1234',
-  applicationId: 'app-001',
   mcpStatusScope: 'scope-user-app',
 };
 
@@ -37,7 +38,7 @@ describe('codex-mcp-setup', () => {
     expect(toml).toContain('LOCODE_BASE_URL = "http://localhost:5173"');
     expect(toml).toContain('LOCODE_API_PREFIX = "/locode2/api"');
     expect(toml).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
-    expect(toml).toContain('LOCODE_APPLICATION_ID = "app-001"');
+    expect(toml).not.toContain('LOCODE_APPLICATION_ID');
     expect(toml).toContain(
       'LOCODE_MCP_STATUS_URL = "http://localhost:5173/locode2/agents/mcp/status"',
     );
@@ -51,7 +52,7 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain('codex mcp add locode');
     expect(command).toContain("--env 'LOCODE_BASE_URL=http://localhost:5173'");
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
-    expect(command).toContain("--env 'LOCODE_APPLICATION_ID=app-001'");
+    expect(command).not.toContain('LOCODE_APPLICATION_ID');
     expect(command).toContain(
       "--env 'LOCODE_MCP_STATUS_URL=http://localhost:5173/locode2/agents/mcp/status'",
     );
@@ -100,7 +101,7 @@ describe('codex-mcp-setup', () => {
 
     const parsed = JSON.parse(json);
     expect(parsed.mcpServers.locode.command).toBe('powershell');
-    expect(parsed.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBe('app-001');
+    expect(parsed.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_CLIENT_NAME).toBe('Claude Code');
     expect(parsed.mcpServers.locode.timeout).toBe(120000);
@@ -117,6 +118,7 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.environment.LOCODE_AUTH_TOKEN).toBe('token-secret-1234');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_NAME).toBe('OpenCode');
+    expect(parsed.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcp.locode.timeout).toBe(120000);
   });
 
@@ -124,7 +126,6 @@ describe('codex-mcp-setup', () => {
     expect(getCodexMcpSetupMissingFields({})).toEqual([
       'localWorkspacePath',
       'authToken',
-      'applicationId',
       'mcpStatusScope',
     ]);
     expect(
@@ -133,6 +134,26 @@ describe('codex-mcp-setup', () => {
         authToken: '',
       }),
     ).toEqual(['authToken']);
+  });
+
+  it('uses one account-level status scope across applications and migrates a legacy scope', () => {
+    window.localStorage.clear();
+    const globalKey = buildLocodeMcpStatusScopeStorageKey({ userCode: 'user-1' });
+    expect(globalKey).toBe('locode.mcp.statusScope:user-1');
+    window.localStorage.setItem('locode.mcp.statusScope:app-001:user-1', 'legacy-scope');
+
+    const first = getOrCreateLocodeMcpStatusScope({
+      applicationId: 'app-001',
+      userCode: 'user-1',
+    });
+    const second = getOrCreateLocodeMcpStatusScope({
+      applicationId: 'app-002',
+      userCode: 'user-1',
+    });
+
+    expect(first).toBe('legacy-scope');
+    expect(second).toBe('legacy-scope');
+    expect(window.localStorage.getItem(globalKey!)).toBe('legacy-scope');
   });
 
   it('masks token display while generated content keeps the real token', () => {

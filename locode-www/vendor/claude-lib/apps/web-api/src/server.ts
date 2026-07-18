@@ -301,6 +301,9 @@ app.post('/api/agent/mcp/status', async (context) => {
     return context.json({ error: 'Invalid JSON body.' }, 400);
   }
   try {
+    if (Array.isArray(body.applicationIds)) {
+      return context.json({ ok: true, statuses: mcpStatusHub.updateMany(body) });
+    }
     return context.json({ ok: true, status: mcpStatusHub.update(body) });
   } catch (error) {
     return context.json({ error: errorToMessage(error) }, 400);

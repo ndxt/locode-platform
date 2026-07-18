@@ -9,6 +9,15 @@ export {
   type LocodeBackendClientOptions,
 } from './client.js';
 export {
+  LocodeMultiApplicationRuntime,
+  createLocodeMultiApplicationRuntimeFromEnv,
+  type LocodeApplicationListIssue,
+  type LocodeApplicationListResult,
+  type LocodeApplicationSummary,
+  type LocodeMultiApplicationRuntimeOptions,
+} from './multiApplicationRuntime.js';
+export {
+  LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,

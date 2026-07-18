@@ -18,11 +18,7 @@ declare const process:
     }
   | undefined;
 
-export type CodexMcpSetupMissingField =
-  | 'localWorkspacePath'
-  | 'authToken'
-  | 'applicationId'
-  | 'mcpStatusScope';
+export type CodexMcpSetupMissingField = 'localWorkspacePath' | 'authToken' | 'mcpStatusScope';
 export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
 
 export interface CodexMcpSetupInput {
@@ -30,7 +26,6 @@ export interface CodexMcpSetupInput {
   baseUrl?: string | undefined;
   apiPrefix?: string | undefined;
   authToken?: string | undefined;
-  applicationId?: string | undefined;
   mcpStatusScope?: string | undefined;
 }
 export type LocodeMcpSetupInput = CodexMcpSetupInput;
@@ -39,7 +34,6 @@ interface LocodeMcpEnv {
   LOCODE_BASE_URL: string;
   LOCODE_API_PREFIX: string;
   LOCODE_AUTH_TOKEN: string;
-  LOCODE_APPLICATION_ID: string;
   LOCODE_MCP_STATUS_URL: string;
   LOCODE_MCP_STATUS_SCOPE: string;
   LOCODE_MCP_CLIENT_NAME: string;
@@ -61,15 +55,24 @@ function createRandomStatusScope(): string {
 }
 
 export function buildLocodeMcpStatusScopeStorageKey(input: {
+  userCode?: string | undefined;
+}): string | undefined {
+  const userCode = normalizeText(input.userCode);
+  if (!userCode) {
+    return undefined;
+  }
+  return `${LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX}:${userCode}`;
+}
+
+function buildLegacyLocodeMcpStatusScopeStorageKey(input: {
   applicationId?: string | undefined;
   userCode?: string | undefined;
 }): string | undefined {
   const applicationId = normalizeText(input.applicationId);
   const userCode = normalizeText(input.userCode);
-  if (!applicationId || !userCode) {
-    return undefined;
-  }
-  return `${LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX}:${applicationId}:${userCode}`;
+  return applicationId && userCode
+    ? `${LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX}:${applicationId}:${userCode}`
+    : undefined;
 }
 
 export function getOrCreateLocodeMcpStatusScope(input: {
@@ -84,6 +87,14 @@ export function getOrCreateLocodeMcpStatusScope(input: {
     const existing = normalizeText(localStorage.getItem(key) ?? undefined);
     if (existing) {
       return existing;
+    }
+    const legacyKey = buildLegacyLocodeMcpStatusScopeStorageKey(input);
+    const legacyScope = legacyKey
+      ? normalizeText(localStorage.getItem(legacyKey) ?? undefined)
+      : '';
+    if (legacyScope) {
+      localStorage.setItem(key, legacyScope);
+      return legacyScope;
     }
     const next = createRandomStatusScope();
     localStorage.setItem(key, next);
@@ -156,7 +167,6 @@ function buildLocodeMcpEnv(
     LOCODE_BASE_URL: normalizeText(input.baseUrl),
     LOCODE_API_PREFIX: normalizeText(input.apiPrefix) || '/locode2/api',
     LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
-    LOCODE_APPLICATION_ID: normalizeText(input.applicationId),
     LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),
     LOCODE_MCP_STATUS_SCOPE: normalizeText(input.mcpStatusScope),
     LOCODE_MCP_CLIENT_NAME: clientName,
@@ -192,9 +202,6 @@ export function getCodexMcpSetupMissingFields(
   }
   if (!normalizeText(input.authToken)) {
     missingFields.push('authToken');
-  }
-  if (!normalizeText(input.applicationId)) {
-    missingFields.push('applicationId');
   }
   if (!normalizeText(input.mcpStatusScope)) {
     missingFields.push('mcpStatusScope');
@@ -232,7 +239,6 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
     `LOCODE_BASE_URL = ${tomlString(env.LOCODE_BASE_URL)}`,
     `LOCODE_API_PREFIX = ${tomlString(env.LOCODE_API_PREFIX)}`,
     `LOCODE_AUTH_TOKEN = ${tomlString(env.LOCODE_AUTH_TOKEN)}`,
-    `LOCODE_APPLICATION_ID = ${tomlString(env.LOCODE_APPLICATION_ID)}`,
     `LOCODE_MCP_STATUS_URL = ${tomlString(env.LOCODE_MCP_STATUS_URL)}`,
     `LOCODE_MCP_STATUS_SCOPE = ${tomlString(env.LOCODE_MCP_STATUS_SCOPE)}`,
     `LOCODE_MCP_CLIENT_NAME = ${tomlString(env.LOCODE_MCP_CLIENT_NAME)}`,
@@ -248,7 +254,6 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${env.LOCODE_BASE_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_API_PREFIX=${env.LOCODE_API_PREFIX}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
-    `  --env ${powershellSingleQuote(`LOCODE_APPLICATION_ID=${env.LOCODE_APPLICATION_ID}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
@@ -265,7 +270,6 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${env.LOCODE_BASE_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_API_PREFIX=${env.LOCODE_API_PREFIX}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
-    `  --env ${powershellSingleQuote(`LOCODE_APPLICATION_ID=${env.LOCODE_APPLICATION_ID}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,

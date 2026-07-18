@@ -7,6 +7,7 @@ const MCP_ACTIVITY_TTL_MS = 5_000;
 
 export interface McpStatusInput {
   applicationId?: string;
+  applicationIds?: string[];
   statusScope?: string;
   clientId?: string;
   clientName?: string;
@@ -111,6 +112,20 @@ export class McpStatusHub {
       this.broadcastWorkspaceChange(applicationId, workspaceChange);
     }
     return status;
+  }
+
+  updateMany(input: McpStatusInput): McpClientStatus[] {
+    const applicationIds = Array.from(
+      new Set(
+        [input.applicationId, ...(Array.isArray(input.applicationIds) ? input.applicationIds : [])]
+          .map((applicationId) => normalizeString(applicationId))
+          .filter((applicationId): applicationId is string => Boolean(applicationId)),
+      ),
+    );
+    if (applicationIds.length === 0) {
+      throw new Error('applicationId or applicationIds is required.');
+    }
+    return applicationIds.map((applicationId) => this.update({ ...input, applicationId }));
   }
 
   snapshot(applicationId: string, statusScope = 'legacy', now = Date.now()): McpStatusSnapshot {
