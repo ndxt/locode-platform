@@ -38,8 +38,11 @@ public class JwtTokenServiceTest {
     void rejectTamperedToken() {
         JwtTokenService service = createService("locode-test");
         String token = service.issueToken(principal());
-        char replacement = token.endsWith("A") ? 'B' : 'A';
-        String tampered = token.substring(0, token.length() - 1) + replacement;
+        // 篡改签名段的首字符。不能篡改末字符：HS256 签名 32 字节 Base64URL 编码后
+        // 最后一个字符只含 4 个有效位，'A'/'B' 高位相同会导致解码字节不变、签名依然有效。
+        int signatureStart = token.lastIndexOf('.') + 1;
+        char replacement = token.charAt(signatureStart) == 'A' ? 'B' : 'A';
+        String tampered = token.substring(0, signatureStart) + replacement + token.substring(signatureStart + 1);
 
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> service.validateToken(tampered));
