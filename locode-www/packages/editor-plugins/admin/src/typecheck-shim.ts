@@ -2,6 +2,7 @@ import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { ComponentType } from 'react';
 import type {
   AdminDictionaryViewProps,
+  AdminHostInvokeParseResult,
   AdminPermissionExpressionViewProps,
   AdminValidationRuleViewProps,
   AdminHostRuntimeContext,
@@ -17,6 +18,8 @@ export declare const adminPlugin: EditorPluginManifest;
 export declare function createAdminPlugin(options?: CreateAdminPluginOptions): EditorPluginManifest;
 
 export declare function getAdminPageModule(viewId: unknown): AdminPageModule | undefined;
+
+export declare function parseAdminHostInvokeRequest(payload: unknown): AdminHostInvokeParseResult;
 
 export declare const AdminDictionaryView: ComponentType<AdminDictionaryViewProps>;
 export declare const AdminValidationRuleView: ComponentType<AdminValidationRuleViewProps>;

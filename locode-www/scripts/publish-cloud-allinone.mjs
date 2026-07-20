@@ -117,10 +117,10 @@ function ensureBackendJarExists() {
 }
 
 function buildBackendArtifacts() {
-  const platformMaven = mavenInvocation(['clean', 'package']);
+  const platformMaven = mavenInvocation(['clean', 'install']);
   runStep(
     prefix,
-    'mvn clean package (platform modules)',
+    'mvn clean install (platform modules)',
     platformMaven.command,
     platformMaven.args,
     {
