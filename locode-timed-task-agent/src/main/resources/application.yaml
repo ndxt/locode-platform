@@ -36,7 +36,7 @@ framework:
     file-dir: ${framework.app.home}/files
     file-db-dir: ${framework.app.home}/dbs
     repo-dir: ${framework.app.home}/repo
-    psw-encrypt-type: Sha1_SALT
+    psw-encrypt-type: Sha1_SALT  # Sha1_SALT / BCrypt (默认) / SM3_SALT / SM3
     psw-validity-period: 180
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
