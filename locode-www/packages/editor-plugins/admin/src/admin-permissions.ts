@@ -34,7 +34,8 @@
  * 4. 导航显示控制
  *    控制左侧导航中哪些分组可以展示。
  *    - 部门管理：仅 `orgAdmin`
- *    - 应用管理 / 租户管理：仅 `tenantOwner | tenantAdmin`
+ *    - 应用管理：仅 `tenantOwner | tenantAdmin`
+ *    - 租户管理：仅 `system` 下的 `tenantOwner | tenantAdmin`
  *    - 其他分组：所有已登录且可进入 admin 的用户可见
  *
  * 所有角色集合的调整都应集中在本文件中处理，这样组件级权限判断才能保持一致，
@@ -83,17 +84,30 @@ export function isOrgAdminRole(tenantRole: string | undefined): boolean {
 
 export function getVisibleAdminNavigationGroups(
   groups: readonly AdminNavigationGroup[],
+  topUnit: string | undefined,
   tenantRole: string | undefined,
 ): AdminNavigationGroup[] {
   const role = tenantRole?.trim() ?? '';
-  return groups.filter((group) => {
+  const isSystem = (topUnit?.trim() ?? '') === 'system';
+  return groups.flatMap((group) => {
     if (group.id === 'department') {
-      return isOrgAdminRole(role);
+      return isOrgAdminRole(role) ? [group] : [];
     }
-    if (group.id === 'application' || group.id === 'tenant') {
-      return isTenantAdminRole(role);
+    if (group.id === 'application') {
+      return isTenantAdminRole(role) ? [group] : [];
     }
-    return true;
+    if (group.id === 'tenant') {
+      if (!isTenantAdminRole(role)) {
+        return [];
+      }
+      return [
+        {
+          ...group,
+          items: group.items.filter((item) => item.id !== 'admin.tenant' || isSystem),
+        },
+      ];
+    }
+    return [group];
   });
 }
 

@@ -54,6 +54,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
   const runtimeContext = options.runtimeContext ?? {};
   const visibleNavigationGroups = getVisibleAdminNavigationGroups(
     ADMIN_NAVIGATION_GROUPS,
+    runtimeContext.topUnit,
     runtimeContext.tenantRole,
   );
   const hostAdapterRegistry = createAdminHostAdapterRegistry({
