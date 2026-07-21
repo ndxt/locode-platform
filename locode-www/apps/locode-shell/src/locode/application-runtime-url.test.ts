@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildApplicationDocumentsEntryUrl,
   buildApplicationRuntimeEntryUrl,
   buildApplicationSwaggerEntryUrl,
 } from './application-runtime-url';
@@ -110,5 +111,49 @@ describe('buildApplicationSwaggerEntryUrl', () => {
 
   it('returns an empty string for an empty application id', () => {
     expect(buildApplicationSwaggerEntryUrl('  ', { isLocalDev: false })).toBe('');
+  });
+});
+
+describe('buildApplicationDocumentsEntryUrl', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('uses the current frontend origin', () => {
+    expect(
+      buildApplicationDocumentsEntryUrl('app-1', {
+        currentOrigin: 'http://localhost:5173',
+      }),
+    ).toBe('http://localhost:5173/documents?id=app-1');
+  });
+
+  it('uses the relative documents path without a browser origin', () => {
+    expect(
+      buildApplicationDocumentsEntryUrl('app-1', {
+        currentOrigin: '',
+      }),
+    ).toBe('/documents?id=app-1');
+  });
+
+  it('uses the configured public documents base outside the browser', () => {
+    vi.stubEnv('VITE_DOCUMENTS_PUBLIC_BASE', '/locode2/documents/');
+
+    expect(buildApplicationDocumentsEntryUrl('app-1', { currentOrigin: '' })).toBe(
+      '/locode2/documents/?id=app-1',
+    );
+  });
+
+  it('keeps document id inside the hash query', () => {
+    expect(
+      buildApplicationDocumentsEntryUrl('app/with space', {
+        currentOrigin: 'http://localhost:5173',
+        docId: 'doc/1',
+      }),
+    ).toBe('http://localhost:5173/documents?id=app%2Fwith+space&docId=doc%2F1');
+  });
+
+  it('returns an empty string for an empty application id', () => {
+    expect(buildApplicationDocumentsEntryUrl('  ')).toBe('');
   });
 });

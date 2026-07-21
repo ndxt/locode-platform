@@ -106,6 +106,7 @@ export type AdminHostAction =
   | 'export'
   | 'preview'
   | 'openIde'
+  | 'openDocuments'
   | 'changeManager'
   | 'createLocalDatabase'
   | 'listServices'

@@ -1,6 +1,10 @@
 packages:
   - packages/*
   - apps/*
+  - ../../packages/*
+  - ../../packages/editor-plugins/*
 
 allowBuilds:
+  core-js: false
+  core-js-pure: false
   esbuild: false

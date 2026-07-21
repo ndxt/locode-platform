@@ -59,7 +59,10 @@ import {
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
-import { buildApplicationRuntimeEntryUrl } from './application-runtime-url';
+import {
+  buildApplicationDocumentsEntryUrl,
+  buildApplicationRuntimeEntryUrl,
+} from './application-runtime-url';
 import type {
   LocodeExpressionCalculateInput,
   LocodeDatabaseResourceApi,
@@ -333,9 +336,10 @@ function normalizePublicBase(value: string | undefined, fallback: string): strin
 }
 
 function readPublicEnv(key: LocodePublicEnvKey): string | undefined {
+  const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
   return (
     (import.meta as ImportMetaWithOptionalEnv).env?.[key] ??
-    (typeof process !== 'undefined' ? process.env?.[key] : undefined)
+    processEnv?.[key]
   );
 }
 
@@ -1987,6 +1991,13 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
       return { url: buildOpenIdeUrl(applicationId) };
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openDocuments]: (payload: unknown) => {
+      const p = payload as Record<string, unknown>;
+      const applicationId = String(p.applicationId ?? '');
+      return {
+        url: buildApplicationDocumentsEntryUrl(applicationId),
+      };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.changeManager]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};

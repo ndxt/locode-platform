@@ -13,6 +13,7 @@ import {
 } from 'antd';
 import {
   BookA,
+  BookText,
   Copy,
   Database,
   ExternalLink,
@@ -578,22 +579,29 @@ export function AdminApplicationView({
   }, []);
 
   const openApplicationUrl = useCallback(
-    async (action: 'preview' | 'openIde', application: AdminApplicationRow) => {
+    async (
+      action: 'preview' | 'openIde' | 'openDocuments',
+      application: AdminApplicationRow,
+    ) => {
       const result = await invoke(action, {
         applicationId: application.applicationId,
         topUnit: application.topUnit,
         record: application.raw ?? application,
       });
       if (!result.ok) {
+        const actionLabel =
+          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '项目文档地址';
         notifyWarning(
-          result.reason ?? (action === 'preview' ? '应用运行地址获取失败。' : 'IDE 地址获取失败。'),
+          result.reason ?? `${actionLabel}获取失败。`,
         );
         return;
       }
       const payload = unwrapPayload(result.data);
       const url = isRecord(payload) ? pickString(payload, 'url') : String(payload ?? '');
       if (!url) {
-        notifyWarning(action === 'preview' ? '应用运行地址为空。' : 'IDE 地址为空。');
+        const actionLabel =
+          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '项目文档地址';
+        notifyWarning(`${actionLabel}为空。`);
         return;
       }
       window.open(url, '_blank');
@@ -709,7 +717,7 @@ export function AdminApplicationView({
       {
         title: '操作',
         key: 'actions',
-        width: 50,
+        width: 70,
         className: 'admin-table__actions-cell',
         render: (_, application) => (
           <span className="admin-table__actions">
@@ -723,6 +731,18 @@ export function AdminApplicationView({
                 }}
               >
                 <ExternalLink size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip title="项目文档">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void openApplicationUrl('openDocuments', application);
+                }}
+              >
+                <BookText size={14} />
               </Button>
             </Tooltip>
           </span>
@@ -1390,7 +1410,7 @@ export function AdminApplicationView({
                 <Input
                   value={deleteConfirmApplicationId}
                   {...(deleteConfirmApplicationId &&
-                  deleteConfirmApplicationId !== deletePreview.applicationId
+                    deleteConfirmApplicationId !== deletePreview.applicationId
                     ? { status: 'error' as const }
                     : {})}
                   onChange={(event) => setDeleteConfirmApplicationId(event.target.value)}
@@ -1440,33 +1460,33 @@ export function AdminApplicationView({
         <div className="app-pull-modal">
           {pullType === 'database'
             ? databasePageModule && (
-                <AdminDatabaseView
-                  viewId="admin.resource.database"
-                  pageModule={databasePageModule}
-                  pluginContext={pluginContext}
-                  runtimeContext={runtimeContext}
-                  selectionMode
-                  selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
-                  disabledServiceIds={serviceRows.map((row) =>
-                    getApplicationResourceId(row, 'database'),
-                  )}
-                  onSelectionChange={setSelectedPullDatabases}
-                />
-              )
+              <AdminDatabaseView
+                viewId="admin.resource.database"
+                pageModule={databasePageModule}
+                pluginContext={pluginContext}
+                runtimeContext={runtimeContext}
+                selectionMode
+                selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
+                disabledServiceIds={serviceRows.map((row) =>
+                  getApplicationResourceId(row, 'database'),
+                )}
+                onSelectionChange={setSelectedPullDatabases}
+              />
+            )
             : dictionaryPageModule && (
-                <AdminDictionaryView
-                  viewId="admin.resource.dictionary"
-                  pageModule={dictionaryPageModule}
-                  pluginContext={pluginContext}
-                  runtimeContext={runtimeContext}
-                  selectionMode
-                  selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
-                  disabledCatalogIds={dictionaryRows.map((row) =>
-                    getApplicationResourceId(row, 'dictionary'),
-                  )}
-                  onSelectionChange={setSelectedPullDictionary}
-                />
-              )}
+              <AdminDictionaryView
+                viewId="admin.resource.dictionary"
+                pageModule={dictionaryPageModule}
+                pluginContext={pluginContext}
+                runtimeContext={runtimeContext}
+                selectionMode
+                selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
+                disabledCatalogIds={dictionaryRows.map((row) =>
+                  getApplicationResourceId(row, 'dictionary'),
+                )}
+                onSelectionChange={setSelectedPullDictionary}
+              />
+            )}
         </div>
       </Modal>
     </section>

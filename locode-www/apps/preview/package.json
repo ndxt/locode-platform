@@ -27,6 +27,7 @@
     "@shenbi/editor-plugin-app-settings": "workspace:*",
     "@shenbi/editor-plugin-database-er": "workspace:*",
     "@shenbi/editor-plugin-dictionary": "workspace:*",
+    "@shenbi/editor-plugin-documents": "workspace:*",
     "@shenbi/editor-plugin-files": "workspace:*",
     "@shenbi/editor-plugin-gateway": "workspace:*",
     "@shenbi/editor-plugin-gitlab-sync": "workspace:*",

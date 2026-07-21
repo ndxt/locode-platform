@@ -17,6 +17,7 @@
     "@shenbi/editor-plugin-admin": "workspace:*",
     "@shenbi/editor-plugin-app-settings": "workspace:*",
     "@shenbi/editor-plugin-ai-usage": "workspace:*",
+    "@shenbi/editor-plugin-documents": "workspace:*",
     "@shenbi/editor-plugin-files": "workspace:*",
     "@shenbi/editor-plugin-workflow": "workspace:*",
     "@shenbi/editor-plugin-gitlab-sync": "workspace:*",

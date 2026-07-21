@@ -191,6 +191,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '进入 IDE',
     description: '通过宿主命令解析应用设计器入口',
   },
+  openDocuments: {
+    action: 'openDocuments',
+    label: '项目文档',
+    description: '通过宿主命令解析应用项目文档入口',
+  },
   changeManager: {
     action: 'changeManager',
     label: '更换项目经理',
@@ -767,6 +772,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'delete',
       'preview',
       'openIde',
+      'openDocuments',
       'changeManager',
       'createLocalDatabase',
       'listServices',

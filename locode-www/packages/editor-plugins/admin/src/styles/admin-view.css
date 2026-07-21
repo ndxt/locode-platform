@@ -51,6 +51,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 10px 14px;
+  margin: 10px;
   border: 1px solid rgb(255 77 79 / 35%);
   border-radius: 6px;
   background: rgb(255 77 79 / 6%);

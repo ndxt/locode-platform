@@ -1,11 +1,13 @@
 const DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH = '/applications/';
 const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications/';
+const DEFAULT_DOCUMENTS_RUNTIME_PATH = '/documents';
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     DEV?: boolean;
     VITE_APPLICATIONS_ORIGIN?: string;
     VITE_APPLICATIONS_PUBLIC_BASE?: string;
+    VITE_DOCUMENTS_PUBLIC_BASE?: string;
   };
 };
 
@@ -21,6 +23,11 @@ export interface BuildApplicationSwaggerEntryUrlOptions extends BuildApplication
   unit?: string | undefined;
 }
 
+export interface BuildApplicationDocumentsEntryUrlOptions
+  extends Pick<BuildApplicationRuntimeEntryUrlOptions, 'currentOrigin'> {
+  docId?: string | undefined;
+}
+
 function normalizePublicBase(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() || fallback;
   const normalized =
@@ -28,16 +35,19 @@ function normalizePublicBase(value: string | undefined, fallback: string): strin
   return normalized.endsWith('/') ? normalized : `${normalized}/`;
 }
 
-function readApplicationsEnv(key: 'VITE_APPLICATIONS_ORIGIN' | 'VITE_APPLICATIONS_PUBLIC_BASE') {
+function readApplicationsEnv(
+  key: 'VITE_APPLICATIONS_ORIGIN' | 'VITE_APPLICATIONS_PUBLIC_BASE' | 'VITE_DOCUMENTS_PUBLIC_BASE',
+) {
+  const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
   return (
     (import.meta as ImportMetaWithOptionalEnv).env?.[key] ??
-    (typeof process !== 'undefined' ? process.env?.[key] : undefined)
+    processEnv?.[key]
   );
 }
 
 function resolveIsLocalDev(option: boolean | undefined): boolean {
   if (option !== undefined) return option;
-  const processDev = typeof process !== 'undefined' ? process.env?.DEV : undefined;
+  const processDev = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.DEV;
   if (processDev !== undefined) {
     return processDev === 'true' || processDev === '1';
   }
@@ -90,4 +100,27 @@ export function buildApplicationSwaggerEntryUrl(
   if (unit) params.set('unit', unit);
   const search = params.size > 0 ? `?${params.toString()}` : '';
   return `${base}#/swagger/${encodeURIComponent(normalizedApplicationId)}${search}`;
+}
+
+export function buildApplicationDocumentsEntryUrl(
+  applicationId: string,
+  options: BuildApplicationDocumentsEntryUrlOptions = {},
+): string {
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) return '';
+  const params = new URLSearchParams();
+  params.set('id', normalizedApplicationId);
+  const docId = options.docId?.trim();
+  if (docId) params.set('docId', docId);
+  const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
+  if (currentOrigin) {
+    const url = new URL(DEFAULT_DOCUMENTS_RUNTIME_PATH, currentOrigin);
+    url.search = params.toString();
+    return url.toString();
+  }
+  const documentsPublicBase = readApplicationsEnv('VITE_DOCUMENTS_PUBLIC_BASE')?.trim();
+  const base = documentsPublicBase
+    ? normalizePublicBase(documentsPublicBase, DEFAULT_DOCUMENTS_RUNTIME_PATH)
+    : DEFAULT_DOCUMENTS_RUNTIME_PATH;
+  return `${base}?${params.toString()}`;
 }

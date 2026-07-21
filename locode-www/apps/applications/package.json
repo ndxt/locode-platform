@@ -17,6 +17,7 @@
     "@ant-design/x-markdown": "^2.8.0",
     "@ant-design/x-sdk": "^2.8.0",
     "@shenbi/editor-plugin-react-page": "workspace:*",
+    "@shenbi/editor-plugin-documents": "workspace:*",
     "@shenbi/engine": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",
