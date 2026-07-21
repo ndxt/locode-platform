@@ -2,6 +2,7 @@ package net.locode.platform.pm.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -20,9 +22,14 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.pm.po.HelpDoc;
 import net.locode.platform.pm.service.HelpDocManager;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @Tag(name = "项目文档", description = "项目帮助文档、操作手册和开发指南")
 @Controller
@@ -40,6 +47,34 @@ public class HelpDocController extends BaseController {
             @Parameter(description = "应用ID", required = true, example = "app123")
             @PathVariable String applicationId) {
         return helpDocManager.getDocTree(applicationId);
+    }
+
+    //匿名访问接口。必须限定租户或应用，禁止跨租户检索帮助文档。
+    @Operation(summary = "全文检索帮助文档", description = "按关键字全文检索帮助文档，topUnit 和 applicationId 至少提供一个")
+    @GetMapping("/search")
+    @WrapUpResponseBody
+    public PageQueryResult<Map<String, Object>> fullSearch(
+            @Parameter(description = "租户代码，与 applicationId 至少提供一个")
+            @RequestParam(required = false) String topUnit,
+            @Parameter(description = "应用ID，与 topUnit 至少提供一个")
+            @RequestParam(required = false) String applicationId,
+            @Parameter(description = "全文检索关键字")
+            @RequestParam(required = false) String keyWord,
+            @Parameter(description = "分页信息") PageDesc pageDesc) {
+        if (StringUtils.isBlank(topUnit) && StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "topUnit 和 applicationId 至少提供一个，不能跨租户检索帮助文档");
+        }
+
+        Map<String, Object> searchQuery = new HashMap<>(2);
+        if (StringUtils.isNotBlank(topUnit)) {
+            searchQuery.put("topUnit", topUnit);
+        }
+        if (StringUtils.isNotBlank(applicationId)) {
+            searchQuery.put("applicationId", applicationId);
+        }
+        List<Map<String, Object>> result = helpDocManager.fullSearch(searchQuery, keyWord, pageDesc);
+        return PageQueryResult.createResult(result, pageDesc);
     }
 
     //匿名访问接口

@@ -31,3 +31,22 @@
 5. 元数据的配置（包括管理关联关系），与表结构的重构，需要再次确认和联合调试。
 6. IM 即时通讯开发与集成。
 7. 移动端设计与原生壳程序
+
+
+# ElasticSearch 索引的 index.max_result_window 问题
+
+locode-platform-core/src/main/java/net/locode/platform/foundation/service/impl/ElkOptLogManagerImpl.java
+中调用了 elkOptLogSearcher.esSearch
+locode-platform-core/src/main/java/net/locode/platform/dde/dao/CallApiLogDao.java
+中也调用了 callApiLogSearcher.search
+locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/EsQueryOperation.java
+中调用了 SearchRequest.Builder searchRequestBuilder = new SearchRequest.Builder()
+.index(indexName)
+.query(q -> q.bool(boolQueryBuilder.build()))
+.from((pageNo - 1) * pageSize)
+.size(pageSize)
+.trackTotalHits(t -> t.enabled(true))
+.explain(false)
+.sort(sorts);
+-----
+这三个地方都有可以导致 超出 index.max_result_window 的问题，请问怎么解决？

@@ -6,11 +6,13 @@ import com.centit.search.service.Impl.ESSearcher;
 import com.centit.search.service.IndexerSearcherFactory;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
+import org.apache.commons.lang3.tuple.Pair;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.pm.dao.HelpDocDao;
@@ -139,8 +141,14 @@ public class HelpDocManagerImpl implements HelpDocManager {
     //------- 全文检索
     @Override
     public List<Map<String, Object>> fullSearch(Map<String, Object> searchQuery, String keyWord, PageDesc pageDesc) {
-        return fetchSearcher().search(searchQuery,
-                keyWord, pageDesc.getPageNo(), pageDesc.getPageSize()).getRight();
+        Pair<Long, List<Map<String, Object>>> searchResult = fetchSearcher().search(searchQuery,
+                keyWord, pageDesc.getPageNo(), pageDesc.getPageSize());
+        if (searchResult == null) {
+            pageDesc.setTotalRows(0);
+            return List.of();
+        }
+        pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(searchResult.getLeft(), 0));
+        return searchResult.getRight() == null ? List.of() : searchResult.getRight();
        /* if (list != null && list.size() > 0) {
             for (int i = 0; i < list.size(); i++) {
                 Map<String, Object> json = list.get(i) ;// JSONObject.parseObject((String) list.get(i).get("optUrl"));

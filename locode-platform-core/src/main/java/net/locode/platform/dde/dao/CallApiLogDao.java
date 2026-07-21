@@ -17,6 +17,7 @@ import com.centit.search.service.IndexerSearcherFactory;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.po.CallApiLog;
@@ -27,6 +28,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -43,6 +45,12 @@ import java.util.Map;
 public class CallApiLogDao {
 
     private final static Logger logger = LoggerFactory.getLogger(CallApiLogDao.class);
+    /** Elasticsearch 默认的 index.max_result_window。 */
+    private static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
+
+    /** 与 ES 索引的 index.max_result_window 保持一致。 */
+    @Value("${framework.elastic-search.max-result-window:10000}")
+    private int maxResultWindow = DEFAULT_MAX_RESULT_WINDOW;
 
     private final ESIndexer callApiLogIndexer;
     private final ESSearcher callApiLogSearcher;
@@ -172,6 +180,7 @@ public class CallApiLogDao {
     }
 
     public List<Map<String, Object>> listLogsByProperties(Map<String, Object> param, PageDesc pageDesc) {
+        validatePagination(pageDesc);
         for(String sKey : param.keySet()){
             if(sKey.startsWith("runBeginTime") || sKey.startsWith("runEndTime")){
                 param.computeIfPresent(sKey, (k, timeValue) -> convertLocalToUTC(timeValue.toString()));
@@ -187,6 +196,32 @@ public class CallApiLogDao {
             obj.put("runEndTime", DatetimeOpt.smartPraseDate((String)obj.get("runEndTime")));
         }
         return objectList;
+    }
+
+    /**
+     * ESSearcher.search 最终使用 from/size 分页。先校验完整结果窗口，避免 ES 在深分页时
+     * 返回 HTTP 400（Result window is too large）。需要遍历超过窗口的数据时，应改用
+     * search_after/scroll，而不是继续增大 pageNo。
+     */
+    private void validatePagination(PageDesc pageDesc) {
+        if (pageDesc == null) {
+            return;
+        }
+        int pageNo = pageDesc.getPageNo();
+        int pageSize = pageDesc.getPageSize();
+        if (pageSize <= 0) {
+            return;
+        }
+        if (pageNo < 1) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "页码必须大于 0");
+        }
+        long resultWindow = (long) (pageNo - 1) * pageSize + pageSize;
+        if (resultWindow > maxResultWindow) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "Elasticsearch 分页结果不能超过 " + maxResultWindow
+                            + " 条，请减小页码或使用 search_after/scroll 深分页");
+        }
     }
 
     private  String convertLocalToUTC(String localDateTimeStr) {

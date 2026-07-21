@@ -50,6 +50,7 @@ public class OptLogController extends BaseController {
             @Parameter(description = "租户代码") String topUnit,
             @Parameter(description = "指需要显示的属性名") String[] field,
             @Parameter(description = "分页对象") PageDesc pageDesc,
+            @Parameter(description = "上一页返回的 search_after 游标，深分页时使用") String searchAfter,
             HttpServletRequest request) {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
         if(StringUtils.isBlank(topUnit)) {
@@ -60,6 +61,11 @@ public class OptLogController extends BaseController {
         ResponseMapData resData = new ResponseMapData();
         resData.addResponseData(PageQueryResult.OBJECT_LIST_LABEL, jsonArray);
         resData.addResponseData(PageQueryResult.PAGE_INFO_LABEL, pageDesc);
+        String nextSearchAfter = StringBaseOpt.castObjectToString(
+                searchColumn.get("nextSearchAfter"), "");
+        if (StringUtils.isNotBlank(nextSearchAfter)) {
+            resData.addResponseData("nextSearchAfter", nextSearchAfter);
+        }
         resData.addResponseData(CodeBook.SELF_ORDER_BY, searchColumn.get(CodeBook.SELF_ORDER_BY));
         return resData;
     }

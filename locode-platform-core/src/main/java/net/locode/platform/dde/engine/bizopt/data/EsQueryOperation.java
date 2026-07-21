@@ -31,6 +31,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
@@ -41,6 +42,16 @@ import java.util.List;
 
 @Service("esQueryOperation")
 public class EsQueryOperation implements BizOperation {
+
+    /**
+     * Elasticsearch 默认的 index.max_result_window。from + size 超过这个值时，
+     * Elasticsearch 会直接拒绝请求（trackTotalHits 不会改变这个限制）。
+     */
+    private static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
+
+    /** 与 ES 索引的 index.max_result_window 保持一致。 */
+    @Value("${framework.elastic-search.max-result-window:10000}")
+    private int maxResultWindow = DEFAULT_MAX_RESULT_WINDOW;
 
     @Autowired
     private MetaDataCache metaDataCache;
@@ -162,6 +173,10 @@ public class EsQueryOperation implements BizOperation {
 
         int pageNo = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,"pageNo", 1);
         int pageSize = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,"pageSize", 20);
+        ResponseData paginationError = validatePagination(pageNo, pageSize);
+        if (paginationError != null) {
+            return paginationError;
+        }
 
         //设置高亮显示字段
         Highlight.Builder highlightBuilder = new Highlight.Builder();
@@ -207,6 +222,23 @@ public class EsQueryOperation implements BizOperation {
         returnData.put("pageDesc", pageInfo(indexName, pageNo, pageSize, Query.of(q -> q.bool(boolQueryBuilder.build())), esClient));
         bizModel.putDataSet(bizOptNode.getId(), returnData);
         return ResponseData.makeResponseData(1);
+    }
+
+    /**
+     * 校验 from/size 完整窗口，避免将 ES 的异常直接暴露给调用方。
+     */
+    private ResponseData validatePagination(int pageNo, int pageSize) {
+        if (pageNo < 1 || pageSize < 1) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "页码和每页条数必须大于 0");
+        }
+        long resultWindow = (long) (pageNo - 1) * pageSize + pageSize;
+        if (resultWindow > maxResultWindow) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    "Elasticsearch 分页结果不能超过 " + maxResultWindow
+                            + " 条，请减小页码或每页条数；如需深分页，请使用 search_after 或 scroll");
+        }
+        return null;
     }
 
     /**
