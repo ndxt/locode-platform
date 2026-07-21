@@ -1,6 +1,6 @@
 import React from 'react';
-import { Popconfirm } from 'antd';
 import {
+  getPluginBackendAccess,
   getPluginStorageAccess,
   type PluginContext,
   type WorkbenchViewRenderContext,
@@ -8,29 +8,31 @@ import {
 import { MonacoContent } from '@shenbi/monaco-tools';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import {
-  gatewayApiStaticCheckCategories,
-  type GatewayApiStaticCheckCategory,
-} from '../../../schema/contracts/gateway/static-validation';
-import {
   CheckCircle2,
   Copy,
-  LoaderCircle,
+  FilePlus2,
   Maximize2,
   Minimize2,
   Play,
   PlaySquare,
+  RefreshCw,
   Save,
+  Sparkles,
   Trash2,
   Wand2,
+  X,
   XCircle,
 } from 'lucide-react';
+import { runApiTestCase } from './api-runner';
 import { buildCaseStats } from './file-tree';
+import { runPageTestCase } from './page-runner';
+import { buildPresetTestCasesForTarget } from './presets';
 import {
+  createEmbeddedTestCaseDraft,
   loadEmbeddedTestCases,
   saveTestCaseStatsForTarget,
   saveEmbeddedTestCases,
 } from './storage';
-import { executeTestCase } from './test-case-executor';
 import type { TestCenterStore } from './test-center-store';
 import { useTestCenterState } from './test-center-store';
 import type {
@@ -42,13 +44,8 @@ import type {
   TestRunResult,
   TestTargetFile,
   ApiTestCaseContent,
-  ApiStaticTestCaseContent,
-  TestAssertion,
 } from './types';
-import {
-  isApiStaticTestCaseContent,
-  isApiTestCaseContent,
-} from './types';
+import { isApiTestCaseContent } from './types';
 
 interface TestCenterWorkbenchViewProps {
   context: PluginContext;
@@ -56,25 +53,33 @@ interface TestCenterWorkbenchViewProps {
   store: TestCenterStore;
 }
 
-type JsonPanelId = 'input' | 'actual';
-type LayoutResizeKind = 'case-width' | 'top-height' | 'io-left';
-type AssertionDisplayStatus = 'passed' | 'failed' | 'pending';
+type TestCaseTemplateId =
+  | 'api-normal-query'
+  | 'api-pagination'
+  | 'api-sort'
+  | 'api-missing-required'
+  | 'api-create'
+  | 'api-update'
+  | 'api-delete'
+  | 'api-empty'
+  | 'page-button-click'
+  | 'page-form-validation'
+  | 'page-table-page-sort'
+  | 'page-modal-drawer'
+  | 'page-empty';
 
-interface AssertionDisplayRow {
-  id?: string | undefined;
-  name: string;
-  target?: string | undefined;
-  operator?: TestAssertion['operator'] | undefined;
-  expected?: unknown | undefined;
-  actual?: unknown | undefined;
-  message?: string | undefined;
-  status: AssertionDisplayStatus;
+interface TestCaseTemplate {
+  id: TestCaseTemplateId;
+  label: string;
+  description: string;
 }
 
-interface TestCaseTypeMeta {
-  label: '动态检查' | '静态检查';
-  className: 'is-dynamic' | 'is-static';
-}
+type JsonPanelId = 'input' | 'expected' | 'actual';
+type LayoutResizeKind =
+  | 'case-width'
+  | 'top-height'
+  | 'compare-left'
+  | 'assertion-height';
 
 interface LayoutResizeState {
   kind: LayoutResizeKind;
@@ -83,11 +88,12 @@ interface LayoutResizeState {
   startY: number;
   startCaseColumnWidth: number;
   startTopHeight: number;
-  startIoLeftRatio: number;
+  startCompareLeftRatio: number;
+  startAssertionHeight: number;
   workbenchWidth: number;
   containerWidth: number;
   containerHeight: number;
-  ioWidth: number;
+  compareWidth: number;
 }
 
 const CASE_COLUMN_WIDTH_DEFAULT = 340;
@@ -96,23 +102,36 @@ const CASE_COLUMN_WIDTH_MAX = 520;
 const DETAIL_COLUMN_MIN_WIDTH = 720;
 const TOP_HEIGHT_DEFAULT = 220;
 const TOP_HEIGHT_MIN = 150;
-const IO_LEFT_RATIO_DEFAULT = 0.5;
-const IO_PANE_MIN_WIDTH = 280;
-const ASSERTION_HEIGHT_MIN = 160;
+const COMPARE_LEFT_RATIO_DEFAULT = 0.5;
+const COMPARE_PANE_MIN_WIDTH = 280;
+const ASSERTION_HEIGHT_DEFAULT = 220;
+const ASSERTION_HEIGHT_MIN = 120;
 const LAYOUT_FALLBACK_WIDTH = 1200;
 const LAYOUT_FALLBACK_HEIGHT = 760;
-const STATIC_CHECK_LABELS: Record<GatewayApiStaticCheckCategory, string> = {
-  graph: '图结构',
-  ports: '端口连线',
-  'control-flow': '控制流',
-  'node-config': '节点配置',
-  expressions: '表达式引用',
-};
 
 function clampNumber(value: number, min: number, max: number): number {
   if (max < min) return min;
   return Math.min(Math.max(value, min), max);
 }
+
+const API_CASE_TEMPLATES: TestCaseTemplate[] = [
+  { id: 'api-normal-query', label: '正常查询', description: 'GET 请求与 200 状态断言' },
+  { id: 'api-pagination', label: '分页查询', description: 'page/pageSize 与标准列表返回' },
+  { id: 'api-sort', label: '排序查询', description: 'sort/order 参数与升序断言' },
+  { id: 'api-missing-required', label: '参数缺失', description: '必填参数缺失的失败断言' },
+  { id: 'api-create', label: '创建事务', description: 'POST 创建，使用内存数据回滚' },
+  { id: 'api-update', label: '更新事务', description: 'PUT 更新，使用内存数据回滚' },
+  { id: 'api-delete', label: '删除事务', description: 'DELETE 删除，使用内存数据回滚' },
+  { id: 'api-empty', label: '自定义空白', description: '只生成最小接口用例结构' },
+];
+
+const PAGE_CASE_TEMPLATES: TestCaseTemplate[] = [
+  { id: 'page-button-click', label: '按钮点击', description: '点击按钮并检查页面仍可见' },
+  { id: 'page-form-validation', label: '表单校验', description: '校验必填错误提示' },
+  { id: 'page-table-page-sort', label: '表格分页/排序', description: '检查分页与排序交互' },
+  { id: 'page-modal-drawer', label: '弹框/抽屉', description: '检查弹框或抽屉打开' },
+  { id: 'page-empty', label: '自定义空白', description: '只生成最小页面用例结构' },
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -166,6 +185,177 @@ function findTarget(
 ) {
   const id = targetFileId ?? state.selectedTargetId;
   return state.targets.find((target) => target.id === id);
+}
+
+function getDefaultTemplateId(target: TestTargetFile): TestCaseTemplateId {
+  return target.fileType === 'api' ? 'api-normal-query' : 'page-button-click';
+}
+
+function getTemplatesForTarget(target: TestTargetFile): TestCaseTemplate[] {
+  return target.fileType === 'api' ? API_CASE_TEMPLATES : PAGE_CASE_TEMPLATES;
+}
+
+function buildDefaultCase(
+  target: TestTargetFile,
+  applicationId?: string,
+  options?: {
+    name?: string | undefined;
+    enabled?: boolean | undefined;
+    tags?: string[] | undefined;
+    templateId?: TestCaseTemplateId | undefined;
+  },
+): TestCaseDraftInput {
+  const templateId = options?.templateId ?? getDefaultTemplateId(target);
+  const base = {
+    applicationId,
+    targetFileId: target.id,
+    targetFileType: target.fileType,
+    targetPath: target.path,
+    enabled: options?.enabled ?? true,
+    source: 'manual' as const,
+    tags: options?.tags?.length ? options.tags : ['manual'],
+  };
+  if (target.fileType === 'api') {
+    const queryBase = {
+      kind: 'api' as const,
+      executionMode: 'sandbox' as const,
+      method: 'GET' as const,
+      path: target.path,
+      expected: { status: 200 },
+      assertions: [
+        { target: 'status', operator: 'equals' as const, expected: 200 },
+        { target: '$.code', operator: 'equals' as const, expected: 0 },
+      ],
+      sandbox: { seedData: [] },
+    };
+    const contentByTemplate: Record<string, TestCaseDraftInput['content']> = {
+      'api-normal-query': {
+        ...queryBase,
+        query: { page: 1, pageSize: 10 },
+        expected: {
+          status: 200,
+          response: { code: 0, data: { list: [], total: 0, page: 1, pageSize: 10 } },
+        },
+        assertions: [
+          ...queryBase.assertions,
+          { target: '$.data.list', operator: 'typeOf' as const, expected: 'array' },
+          { target: '$.data.total', operator: 'typeOf' as const, expected: 'number' },
+        ],
+      },
+      'api-pagination': {
+        ...queryBase,
+        query: { page: 1, pageSize: 10 },
+        expected: {
+          status: 200,
+          template: 'standardList',
+          response: { code: 0, data: { list: [], total: 0, page: 1, pageSize: 10 } },
+        },
+        assertions: [
+          ...queryBase.assertions,
+          { target: '$.data.list', operator: 'typeOf' as const, expected: 'array' },
+          { target: '$.data.page', operator: 'typeOf' as const, expected: 'number' },
+        ],
+      },
+      'api-sort': {
+        ...queryBase,
+        query: { sort: 'createdAt', order: 'asc' },
+      },
+      'api-missing-required': {
+        ...queryBase,
+        query: {},
+        requestSchema: { required: ['id'] },
+        expected: { status: 400 },
+        assertions: [{ target: 'status', operator: 'equals', expected: 400 }],
+      },
+      'api-create': {
+        ...queryBase,
+        method: 'POST',
+        body: { name: '测试数据' },
+        expected: { status: 200, template: 'standardMutation' },
+      },
+      'api-update': {
+        ...queryBase,
+        method: 'PUT',
+        params: { id: '1' },
+        body: { name: '更新数据' },
+        expected: { status: 200, template: 'standardMutation' },
+      },
+      'api-delete': {
+        ...queryBase,
+        method: 'DELETE',
+        body: { id: '1' },
+        expected: { status: 200, template: 'standardMutation' },
+      },
+      'api-empty': {
+        kind: 'api',
+        executionMode: 'sandbox',
+        method: 'GET',
+        path: target.path,
+        assertions: [],
+        sandbox: { seedData: [] },
+      },
+    };
+    return {
+      ...base,
+      name: options?.name?.trim() || '新建接口用例',
+      content: contentByTemplate[templateId] ?? contentByTemplate['api-normal-query']!,
+    };
+  }
+  const contentByTemplate: Record<string, TestCaseDraftInput['content']> = {
+    'page-button-click': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [
+        { type: 'click', locator: { component: 'Button' }, name: '点击按钮' },
+        { type: 'assertVisible', locator: { css: '[data-shenbi-node-id]' }, name: '页面节点可见' },
+      ],
+    },
+    'page-form-validation': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [
+        { type: 'click', locator: { role: 'button', text: '提交' }, name: '点击提交' },
+        { type: 'assertFormError', locator: { component: 'Form' }, name: '表单校验提示可见' },
+      ],
+    },
+    'page-table-page-sort': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [
+        { type: 'assertTablePage', locator: { component: 'Table' }, expected: 1, name: '分页可用' },
+        {
+          type: 'assertTableSort',
+          locator: { component: 'Table' },
+          expected: 'asc',
+          name: '排序可用',
+        },
+      ],
+    },
+    'page-modal-drawer': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [
+        { type: 'click', locator: { component: 'Button' }, name: '点击入口' },
+        { type: 'assertModalOpen', locator: { component: 'Modal' }, name: '弹框打开' },
+        { type: 'assertDrawerOpen', locator: { component: 'Drawer' }, name: '抽屉打开' },
+      ],
+    },
+    'page-empty': {
+      kind: 'page',
+      mockParams: {},
+      mockApiRoutes: [],
+      steps: [],
+    },
+  };
+  return {
+    ...base,
+    name: options?.name?.trim() || '新建页面用例',
+    content: contentByTemplate[templateId] ?? contentByTemplate['page-button-click']!,
+  };
 }
 
 async function loadSchema(context: PluginContext, target: TestTargetFile) {
@@ -281,9 +471,6 @@ function executionModeText(testCase: TestCaseDraft | undefined): string {
       ? '执行模式：真实 Debug'
       : '执行模式：Sandbox 本地模拟';
   }
-  if (testCase.content.kind === 'api-static') {
-    return '执行模式：静态结构检查';
-  }
   return '执行模式：页面 DOM 预览';
 }
 
@@ -326,10 +513,6 @@ function formatDisplayValue(value: unknown): string {
   }
 }
 
-function isStructuredDisplayValue(value: unknown): boolean {
-  return Boolean(value) && typeof value === 'object';
-}
-
 function formatJson(value: unknown): string {
   if (value === undefined) return '';
   try {
@@ -337,14 +520,6 @@ function formatJson(value: unknown): string {
   } catch {
     return String(value);
   }
-}
-
-function formatLogTime(timestamp: string | undefined): string {
-  if (!timestamp) return '-';
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return timestamp;
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 function getLatestRequestLog(result: TestRunResult | undefined) {
@@ -356,6 +531,54 @@ function getActualResponse(result: TestRunResult | undefined): unknown {
   if (!result) return undefined;
   if (result.snapshot !== undefined) return result.snapshot;
   return getLatestRequestLog(result)?.response;
+}
+
+function collectComparableJsonPaths(
+  value: unknown,
+  prefix = '$',
+  output = new Map<string, string>(),
+) {
+  if (Array.isArray(value)) {
+    if (!value.length) output.set(prefix, '[]');
+    value.forEach((item, index) => collectComparableJsonPaths(item, `${prefix}[${index}]`, output));
+    return output;
+  }
+  if (isRecord(value)) {
+    const entries = Object.entries(value);
+    if (!entries.length) output.set(prefix, '{}');
+    for (const [key, item] of entries) {
+      collectComparableJsonPaths(item, `${prefix}.${key}`, output);
+    }
+    return output;
+  }
+  output.set(prefix, formatDisplayValue(value));
+  return output;
+}
+
+function buildJsonCompareSummary(expected: unknown, actual: unknown) {
+  if (expected === undefined) {
+    return { matched: 0, different: 0, missing: 0, extra: 0 };
+  }
+  const expectedPaths = collectComparableJsonPaths(expected);
+  const actualPaths =
+    actual === undefined ? new Map<string, string>() : collectComparableJsonPaths(actual);
+  let matched = 0;
+  let different = 0;
+  let missing = 0;
+  for (const [path, expectedValue] of expectedPaths) {
+    if (!actualPaths.has(path)) {
+      missing += 1;
+    } else if (actualPaths.get(path) === expectedValue) {
+      matched += 1;
+    } else {
+      different += 1;
+    }
+  }
+  let extra = 0;
+  for (const path of actualPaths.keys()) {
+    if (!expectedPaths.has(path)) extra += 1;
+  }
+  return { matched, different, missing, extra };
 }
 
 function getPassRateText(result: TestRunResult | undefined): string {
@@ -377,90 +600,15 @@ function getExecutionTime(result: TestRunResult | undefined): string {
   )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-function buildAssertionDisplayRows(
-  result: TestRunResult | undefined,
-  assertions: TestAssertion[] | undefined,
-): AssertionDisplayRow[] {
-  if (result) {
-    return result.assertionResults.map((item) => ({
-      ...item,
-      status: item.passed ? 'passed' : 'failed',
-    }));
-  }
-  return (assertions ?? []).map((item, index) => ({
-    id: item.id,
-    name: item.name ?? item.target ?? `assertion-${index + 1}`,
-    target: item.target,
-    operator: item.operator,
-    expected: item.expected,
-    actual: undefined,
-    status: 'pending',
-  }));
-}
-
-function assertionStatusText(status: AssertionDisplayStatus): string {
-  if (status === 'passed') return '通过';
-  if (status === 'failed') return '失败';
-  return '未执行';
-}
-
-function getCaseTypeMeta(content: TestCaseContent): TestCaseTypeMeta {
-  if (content.kind === 'api-static' || content.kind === 'page-static') {
-    return { label: '静态检查', className: 'is-static' };
-  }
-  return { label: '动态检查', className: 'is-dynamic' };
-}
-
-function renderAssertionValue(value: unknown): React.ReactNode {
-  if (value === undefined) return '-';
-  if (isStructuredDisplayValue(value)) {
-    return <pre className="test-center-inline-json">{formatJson(value)}</pre>;
-  }
-  return formatDisplayValue(value);
-}
-
 function isBodyInputMethod(method: ApiTestCaseContent['method'] | undefined): boolean {
   return method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
 }
 
 function buildApiInputJson(content: ApiTestCaseContent): unknown {
-  if (content.steps?.length || content.cleanupSteps?.length) {
-    return {
-      steps: content.steps ?? [],
-      cleanupSteps: content.cleanupSteps ?? [],
-    };
-  }
   return isBodyInputMethod(content.method) ? (content.body ?? {}) : (content.query ?? {});
 }
 
-function buildStaticInputJson(content: ApiStaticTestCaseContent): unknown {
-  return {
-    validatorVersion: content.validatorVersion ?? 1,
-    checks: content.checks?.length ? content.checks : gatewayApiStaticCheckCategories,
-  };
-}
-
-function buildStaticAssertions(content: ApiStaticTestCaseContent): TestAssertion[] {
-  const checks = content.checks?.length ? content.checks : gatewayApiStaticCheckCategories;
-  return checks.map((check) => ({
-    target: check,
-    name: STATIC_CHECK_LABELS[check],
-    operator: 'equals',
-    expected: '无错误',
-  }));
-}
-
 function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTestCaseContent {
-  if (content.steps?.length || content.cleanupSteps?.length) {
-    if (!isRecord(input)) {
-      throw new Error('生命周期输入 JSON 必须是对象');
-    }
-    return {
-      ...content,
-      steps: Array.isArray(input.steps) ? input.steps : [],
-      cleanupSteps: Array.isArray(input.cleanupSteps) ? input.cleanupSteps : [],
-    };
-  }
   if (isBodyInputMethod(content.method)) {
     return {
       ...content,
@@ -474,31 +622,6 @@ function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTest
     ...content,
     query: input,
   };
-}
-
-function applyStaticInputJson(
-  content: ApiStaticTestCaseContent,
-  input: unknown,
-): ApiStaticTestCaseContent {
-  if (!isRecord(input)) {
-    throw new Error('静态检查输入 JSON 必须是对象');
-  }
-  const checks = Array.isArray(input.checks)
-    ? input.checks.filter((item): item is GatewayApiStaticCheckCategory =>
-        gatewayApiStaticCheckCategories.includes(item),
-      )
-    : content.checks;
-  return {
-    ...content,
-    validatorVersion: 1,
-    ...(checks?.length ? { checks } : {}),
-  };
-}
-
-function isApiLikeTestCaseContent(
-  content: TestCaseContent,
-): content is ApiTestCaseContent | ApiStaticTestCaseContent {
-  return isApiTestCaseContent(content) || isApiStaticTestCaseContent(content);
 }
 
 function parseJsonText(text: string, label: string): unknown {
@@ -547,74 +670,85 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const activeResult = activeCase
     ? (state.resultsByCaseId[activeCase.caseId] ?? activeCase.lastRun)
     : undefined;
-  const activeIsApiCase = activeCase ? isApiLikeTestCaseContent(activeCase.content) : false;
+  const activeIsApiCase = activeCase ? isApiTestCaseContent(activeCase.content) : false;
+  const backend = React.useMemo(() => getPluginBackendAccess(context), [context]);
   const [name, setName] = React.useState('');
   const [enabled, setEnabled] = React.useState(true);
   const [tags, setTags] = React.useState('');
   const [jsonText, setJsonText] = React.useState('');
   const [apiInputJsonText, setApiInputJsonText] = React.useState('');
+  const [apiExpectedJsonText, setApiExpectedJsonText] = React.useState('');
+  const [resultDetailsOpen, setResultDetailsOpen] = React.useState(false);
   const [expandedJsonPanel, setExpandedJsonPanel] = React.useState<JsonPanelId | undefined>();
   const [caseColumnWidth, setCaseColumnWidth] = React.useState(CASE_COLUMN_WIDTH_DEFAULT);
   const [topHeight, setTopHeight] = React.useState(TOP_HEIGHT_DEFAULT);
-  const [ioLeftRatio, setIoLeftRatio] = React.useState(IO_LEFT_RATIO_DEFAULT);
+  const [compareLeftRatio, setCompareLeftRatio] = React.useState(COMPARE_LEFT_RATIO_DEFAULT);
+  const [assertionHeight, setAssertionHeight] = React.useState(ASSERTION_HEIGHT_DEFAULT);
   const [layoutResize, setLayoutResize] = React.useState<LayoutResizeState | undefined>();
   const [schema, setSchema] = React.useState<PageSchema | undefined>();
   const [busy, setBusy] = React.useState(false);
-  const [fileBatchRunning, setFileBatchRunning] = React.useState(false);
-  const [fileBatchCaseId, setFileBatchCaseId] = React.useState<string | undefined>();
-  const [globalRunPrepareVersion, setGlobalRunPrepareVersion] = React.useState(0);
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
-
+  const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
+  const [createName, setCreateName] = React.useState('');
+  const [createTemplateId, setCreateTemplateId] = React.useState<TestCaseTemplateId | undefined>();
+  const [createEnabled, setCreateEnabled] = React.useState(true);
+  const [createTags, setCreateTags] = React.useState('manual');
+  const [reloadCasesEpoch, setReloadCasesEpoch] = React.useState(0);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
   const workbenchRef = React.useRef<HTMLDivElement | null>(null);
   const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
-  const ioRowRef = React.useRef<HTMLDivElement | null>(null);
+  const compareCardRef = React.useRef<HTMLElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
-  const globalRunCaseRef = React.useRef<string | undefined>(undefined);
-  const globalRunClearedTargetRef = React.useRef<string | undefined>(undefined);
-  const globalRunPreparingTargetRef = React.useRef<string | undefined>(undefined);
-  const latestCasesRef = React.useRef<TestCaseDraft[]>([]);
-  const runOneRef = React.useRef<
-    ((testCase: TestCaseDraft) => Promise<TestRunResult | undefined>) | undefined
-  >(undefined);
-
-  React.useEffect(() => {
-    latestCasesRef.current = cases;
-  }, [cases]);
-  const apiAssertions =
+  const savedExpectedResponse =
     activeCase && isApiTestCaseContent(activeCase.content)
-      ? activeCase.content.assertions
-      : activeCase && isApiStaticTestCaseContent(activeCase.content)
-        ? buildStaticAssertions(activeCase.content)
-        : undefined;
+      ? activeCase.content.expected?.response
+      : undefined;
+  const expectedResponse = React.useMemo(() => {
+    if (!activeIsApiCase) return undefined;
+    if (!apiExpectedJsonText.trim()) return undefined;
+    try {
+      return JSON.parse(apiExpectedJsonText);
+    } catch {
+      return savedExpectedResponse;
+    }
+  }, [activeIsApiCase, apiExpectedJsonText, savedExpectedResponse]);
   const actualResponse = getActualResponse(activeResult);
   const latestRequestLog = getLatestRequestLog(activeResult);
-  const assertionRows = React.useMemo(
-    () => buildAssertionDisplayRows(activeResult, apiAssertions),
-    [activeResult, apiAssertions],
-  );
-  const assertionCount = assertionRows.length;
+  const assertionCount = activeResult?.assertionResults.length ?? 0;
   const responseTime = latestRequestLog?.duration ?? activeResult?.duration;
+  const responseCompareSummary = React.useMemo(
+    () => buildJsonCompareSummary(expectedResponse, actualResponse),
+    [actualResponse, expectedResponse],
+  );
   const actualResponseJsonText = React.useMemo(() => formatJson(actualResponse), [actualResponse]);
   const expandedJsonValue =
     expandedJsonPanel === 'input'
       ? apiInputJsonText
-      : expandedJsonPanel === 'actual'
-        ? actualResponseJsonText
-        : '';
+      : expandedJsonPanel === 'expected'
+        ? apiExpectedJsonText
+        : expandedJsonPanel === 'actual'
+          ? actualResponseJsonText
+          : '';
   const expandedJsonTitle =
     expandedJsonPanel === 'input'
       ? '输入参数（JSON）'
-      : expandedJsonPanel === 'actual'
-        ? '实际输出 Actual'
-        : '';
+      : expandedJsonPanel === 'expected'
+        ? '预期结果 Expected'
+        : expandedJsonPanel === 'actual'
+          ? '实际结果 Actual'
+          : '';
   const expandedJsonReadOnly = expandedJsonPanel === 'actual';
 
-  const setJsonPanelValue = React.useCallback((panel: JsonPanelId, value: string) => {
-    if (panel === 'input') {
-      setApiInputJsonText(value);
-    }
-  }, []);
+  const setJsonPanelValue = React.useCallback(
+    (panel: JsonPanelId, value: string) => {
+      if (panel === 'input') {
+        setApiInputJsonText(value);
+      } else if (panel === 'expected') {
+        setApiExpectedJsonText(value);
+      }
+    },
+    [],
+  );
 
   const formatJsonPanel = React.useCallback(
     (panel: JsonPanelId, value: string) => {
@@ -646,9 +780,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     () =>
       ({
         '--test-center-top-height': `${topHeight}px`,
-        '--test-center-io-left': `${Math.round(ioLeftRatio * 1000) / 10}%`,
+        '--test-center-compare-left': `${Math.round(compareLeftRatio * 1000) / 10}%`,
+        '--test-center-assertion-height': `${assertionHeight}px`,
       }) as React.CSSProperties,
-    [ioLeftRatio, topHeight],
+    [assertionHeight, compareLeftRatio, topHeight],
   );
 
   const startLayoutResize = React.useCallback(
@@ -657,7 +792,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       event.currentTarget.setPointerCapture?.(event.pointerId);
       const workbenchRect = workbenchRef.current?.getBoundingClientRect();
       const containerRect = detailLayoutRef.current?.getBoundingClientRect();
-      const ioRowRect = ioRowRef.current?.getBoundingClientRect();
+      const compareRect = compareCardRef.current?.getBoundingClientRect();
       setLayoutResize({
         kind,
         pointerId: event.pointerId,
@@ -665,22 +800,23 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         startY: event.clientY,
         startCaseColumnWidth: caseColumnWidth,
         startTopHeight: topHeight,
-        startIoLeftRatio: ioLeftRatio,
+        startCompareLeftRatio: compareLeftRatio,
+        startAssertionHeight: assertionHeight,
         workbenchWidth:
           workbenchRect && workbenchRect.width > 0 ? workbenchRect.width : LAYOUT_FALLBACK_WIDTH,
         containerWidth:
           containerRect && containerRect.width > 0 ? containerRect.width : LAYOUT_FALLBACK_WIDTH,
         containerHeight:
           containerRect && containerRect.height > 0 ? containerRect.height : LAYOUT_FALLBACK_HEIGHT,
-        ioWidth:
-          ioRowRect && ioRowRect.width > 0
-            ? ioRowRect.width
+        compareWidth:
+          compareRect && compareRect.width > 0
+            ? compareRect.width
             : containerRect && containerRect.width > 0
               ? containerRect.width
               : LAYOUT_FALLBACK_WIDTH,
       });
     },
-    [caseColumnWidth, ioLeftRatio, topHeight],
+    [assertionHeight, caseColumnWidth, compareLeftRatio, topHeight],
   );
 
   const moveLayoutResize = React.useCallback(
@@ -702,10 +838,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         return;
       }
       if (layoutResize.kind === 'top-height') {
-        const lowerMinHeight = ASSERTION_HEIGHT_MIN + 12;
         const maxTopHeight = Math.max(
           TOP_HEIGHT_MIN,
-          layoutResize.containerHeight - lowerMinHeight,
+          layoutResize.containerHeight - (resultDetailsOpen ? assertionHeight : 0) - 180,
         );
         setTopHeight(
           clampNumber(
@@ -716,18 +851,29 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         );
         return;
       }
-      if (layoutResize.kind === 'io-left') {
-        const ioWidth = Math.max(layoutResize.ioWidth, IO_PANE_MIN_WIDTH * 2);
+      if (layoutResize.kind === 'compare-left') {
+        const compareWidth = Math.max(layoutResize.compareWidth, COMPARE_PANE_MIN_WIDTH * 2);
         const leftWidth = clampNumber(
-          layoutResize.startIoLeftRatio * ioWidth + event.clientX - layoutResize.startX,
-          IO_PANE_MIN_WIDTH,
-          ioWidth - IO_PANE_MIN_WIDTH,
+          layoutResize.startCompareLeftRatio * compareWidth + event.clientX - layoutResize.startX,
+          COMPARE_PANE_MIN_WIDTH,
+          compareWidth - COMPARE_PANE_MIN_WIDTH,
         );
-        setIoLeftRatio(leftWidth / ioWidth);
+        setCompareLeftRatio(leftWidth / compareWidth);
         return;
       }
+      const maxAssertionHeight = Math.max(
+        ASSERTION_HEIGHT_MIN,
+        Math.floor(layoutResize.containerHeight * 0.45),
+      );
+      setAssertionHeight(
+        clampNumber(
+          layoutResize.startAssertionHeight - (event.clientY - layoutResize.startY),
+          ASSERTION_HEIGHT_MIN,
+          maxAssertionHeight,
+        ),
+      );
     },
-    [layoutResize],
+    [assertionHeight, layoutResize, resultDetailsOpen],
   );
 
   const finishLayoutResize = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -740,7 +886,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
     const previousCursor = document.body.style.cursor;
     const previousUserSelect = document.body.style.userSelect;
-    const isHorizontal = layoutResize.kind === 'top-height';
+    const isHorizontal =
+      layoutResize.kind === 'top-height' || layoutResize.kind === 'assertion-height';
     document.body.style.cursor = isHorizontal ? 'row-resize' : 'col-resize';
     document.body.style.userSelect = 'none';
 
@@ -781,7 +928,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     return () => {
       disposed = true;
     };
-  }, [context, store, targetSnapshot]);
+  }, [context, reloadCasesEpoch, store, targetSnapshot]);
 
   React.useEffect(() => {
     if (!targetSnapshot) {
@@ -804,21 +951,35 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       setTags('');
       setJsonText('');
       setApiInputJsonText('');
+      setApiExpectedJsonText('');
       return;
     }
     setName(activeCase.name);
     setEnabled(activeCase.enabled);
     setTags(activeCase.tags.join(', '));
     setJsonText(JSON.stringify(activeCase.content, null, 2));
+    setResultDetailsOpen(false);
     setExpandedJsonPanel(undefined);
     if (isApiTestCaseContent(activeCase.content)) {
       setApiInputJsonText(formatJson(buildApiInputJson(activeCase.content)));
-    } else if (isApiStaticTestCaseContent(activeCase.content)) {
-      setApiInputJsonText(formatJson(buildStaticInputJson(activeCase.content)));
+      setApiExpectedJsonText(
+        activeCase.content.expected?.response === undefined
+          ? ''
+          : formatJson(activeCase.content.expected.response),
+      );
     } else {
       setApiInputJsonText('');
+      setApiExpectedJsonText('');
     }
   }, [activeCase]);
+
+  React.useEffect(() => {
+    if (!target) return;
+    setCreateName(target.fileType === 'api' ? '新建接口用例' : '新建页面用例');
+    setCreateTemplateId(getDefaultTemplateId(target));
+    setCreateEnabled(true);
+    setCreateTags('manual');
+  }, [target]);
 
   const persistCases = React.useCallback(
     async (nextCases: TestCaseDraft[]): Promise<TestCaseDraft[]> => {
@@ -835,23 +996,31 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     [context, store, target],
   );
 
-  const clearCurrentTargetRunResults = React.useCallback(async () => {
-    if (!target) return [];
-    const clearedCases = store.clearTargetRunResults(target.id);
-    if (clearedCases.length === 0) return [];
-    return persistCases(clearedCases);
-  }, [persistCases, store, target]);
-
   const saveActiveCase = React.useCallback(async () => {
     if (!target || !activeCase) return;
     let content: TestCaseContent;
     try {
       if (isApiTestCaseContent(activeCase.content)) {
         const input = parseJsonText(apiInputJsonText, '输入') as unknown;
-        content = applyApiInputJson(activeCase.content, input);
-      } else if (isApiStaticTestCaseContent(activeCase.content)) {
-        const input = parseJsonText(apiInputJsonText, '输入') as unknown;
-        content = applyStaticInputJson(activeCase.content, input);
+        const expectedResponse =
+          apiExpectedJsonText.trim() === ''
+            ? undefined
+            : parseJsonText(apiExpectedJsonText, '预期结果');
+        const nextApiContent = applyApiInputJson(activeCase.content, input);
+        content = {
+          ...nextApiContent,
+          expected: {
+            ...nextApiContent.expected,
+            ...(expectedResponse === undefined ? {} : { response: expectedResponse }),
+          },
+        };
+        if (expectedResponse === undefined && content.expected) {
+          const { response: _response, ...expectedRest } = content.expected;
+          content = {
+            ...content,
+            expected: Object.keys(expectedRest).length ? expectedRest : undefined,
+          };
+        }
       } else {
         content = JSON.parse(jsonText) as TestCaseDraft['content'];
       }
@@ -883,6 +1052,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     }
   }, [
     activeCase,
+    apiExpectedJsonText,
     apiInputJsonText,
     cases,
     enabled,
@@ -894,32 +1064,95 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     target,
   ]);
 
-  const removeCase = React.useCallback(
-    async (caseId: string | undefined) => {
-      if (!target || !caseId) return;
-      setBusy(true);
-      try {
-        await persistCases(cases.filter((item) => item.caseId !== caseId));
-        setWorkbenchError(undefined);
-      } catch (error) {
-        setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
-      } finally {
-        setBusy(false);
+  const createCase = React.useCallback(async () => {
+    if (!target) return;
+    setBusy(true);
+    try {
+      const input = buildDefaultCase(target, backend.applicationId, {
+        name: createName,
+        enabled: createEnabled,
+        tags: createTags
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+        templateId: createTemplateId,
+      });
+      const created = createEmbeddedTestCaseDraft(input);
+      await persistCases([...cases, created]);
+      store.setActiveCase(target.id, created.caseId);
+      setCreateDialogOpen(false);
+      setWorkbenchError(undefined);
+    } catch (error) {
+      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [
+    backend.applicationId,
+    cases,
+    createEnabled,
+    createName,
+    createTags,
+    createTemplateId,
+    persistCases,
+    store,
+    target,
+  ]);
+
+  const createPresets = React.useCallback(async () => {
+    if (!target) return;
+    setBusy(true);
+    try {
+      const drafts = buildPresetTestCasesForTarget(target, schema)
+        .map((draft) => ({
+          ...draft,
+          applicationId: backend.applicationId,
+        }))
+        .map((draft) => createEmbeddedTestCaseDraft(draft));
+      const preservedCases = cases.filter((item) => item.source !== 'preset');
+      const saved = await persistCases([...preservedCases, ...drafts]);
+      const firstPreset = saved.find((item) =>
+        drafts.some((draft) => draft.caseId === item.caseId),
+      );
+      if (firstPreset) {
+        store.setActiveCase(target.id, firstPreset.caseId);
       }
-    },
-    [cases, persistCases, target],
-  );
+      setWorkbenchError(undefined);
+    } catch (error) {
+      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [backend.applicationId, cases, persistCases, schema, store, target]);
+
+  const removeCase = React.useCallback(async () => {
+    if (!target || !activeCase) return;
+    setBusy(true);
+    try {
+      await persistCases(cases.filter((item) => item.caseId !== activeCase.caseId));
+      setWorkbenchError(undefined);
+    } catch (error) {
+      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [activeCase, cases, persistCases, target]);
 
   const runOne = React.useCallback(
     async (testCase: TestCaseDraft) => {
-      if (!target) return undefined;
+      if (!target) return;
       setBusy(true);
       try {
-        const result = await executeTestCase({
-          context,
-          testCase,
-          previewRoot: previewRef.current ?? undefined,
-        });
+        const storage = getPluginStorageAccess(context);
+        const result = isApiTestCaseContent(testCase.content)
+          ? await runApiTestCase(testCase, {
+              remoteExecutor: storage.filesystem?.executeFile
+                ? { executeFile: storage.filesystem.executeFile }
+                : undefined,
+            })
+          : await runPageTestCase(testCase, {
+              root: previewRef.current ?? undefined,
+            });
         store.setResult(testCase.caseId, result);
         const localUpdated = updateCaseLocally(testCase, { lastRun: result });
         const currentCases = store.getState().casesByTarget[target.id] ?? cases;
@@ -927,10 +1160,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           currentCases.map((item) => (item.caseId === testCase.caseId ? localUpdated : item)),
         );
         setWorkbenchError(undefined);
-        return result;
       } catch (error) {
         setWorkbenchError(`执行或保存结果失败：${formatError(error)}`);
-        return undefined;
       } finally {
         setBusy(false);
       }
@@ -939,28 +1170,17 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   );
 
   const runEnabled = React.useCallback(async () => {
-    if (fileBatchRunning) return;
-    setFileBatchRunning(true);
-    setWorkbenchError(undefined);
-    try {
-      const clearedCases = await clearCurrentTargetRunResults();
-      const enabledCases = clearedCases.filter((item) => item.enabled);
-      for (const testCase of enabledCases) {
-        store.setActiveCase(testCase.targetFileId, testCase.caseId);
-        setFileBatchCaseId(testCase.caseId);
-        await runOne(testCase);
-      }
-    } catch (error) {
-      setWorkbenchError(`执行或清理结果失败：${formatError(error)}`);
-    } finally {
-      setFileBatchCaseId(undefined);
-      setFileBatchRunning(false);
+    for (const testCase of cases.filter((item) => item.enabled)) {
+      await runOne(testCase);
     }
-  }, [clearCurrentTargetRunResults, fileBatchRunning, runOne, store]);
+  }, [cases, runOne]);
 
-  React.useEffect(() => {
-    runOneRef.current = runOne;
-  }, [runOne]);
+  const reloadCases = React.useCallback(() => {
+    if (!target) return;
+    store.setCaseLoadState(target.id, 'idle');
+    setWorkbenchError(undefined);
+    setReloadCasesEpoch((value) => value + 1);
+  }, [store, target]);
 
   const stats = React.useMemo(
     () =>
@@ -971,117 +1191,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   );
   const caseLoadState = target ? (state.caseLoadStateByTarget[target.id] ?? 'idle') : 'idle';
   const isLoadingCases = caseLoadState === 'loading';
-  const globalRunStatus = state.globalRun.status;
-  const globalRunId = state.globalRun.runId;
-  const globalRunCurrentTargetId = state.globalRun.currentTargetId;
-  const globalRunCompletedCount = state.globalRun.completedCaseIds.length;
-
-  React.useEffect(() => {
-    if (!target || caseLoadState !== 'loaded') return;
-    if (
-      globalRunStatus !== 'running' &&
-      globalRunStatus !== 'paused' &&
-      globalRunStatus !== 'stopping'
-    ) {
-      return;
-    }
-    if (!store.getState().globalRun.targetIds.includes(target.id)) return;
-    store.syncGlobalRunTargetTotal(
-      target.id,
-      latestCasesRef.current.filter((item) => item.enabled).length,
-    );
-  }, [caseLoadState, cases, globalRunId, globalRunStatus, store, target]);
-
-  React.useEffect(() => {
-    if (!target || caseLoadState !== 'loaded') return undefined;
-    if (globalRunStatus !== 'running' || globalRunCurrentTargetId !== target.id) {
-      return undefined;
-    }
-    const targetId = target.id;
-    const targetRunKey = `${globalRunId}:${targetId}`;
-    if (globalRunClearedTargetRef.current !== targetRunKey) {
-      if (globalRunPreparingTargetRef.current === targetRunKey) return undefined;
-      globalRunPreparingTargetRef.current = targetRunKey;
-      void (async () => {
-        try {
-          await clearCurrentTargetRunResults();
-          const latest = store.getState().globalRun;
-          if (
-            latest.runId === globalRunId &&
-            latest.currentTargetId === targetId &&
-            latest.status === 'running'
-          ) {
-            globalRunClearedTargetRef.current = targetRunKey;
-            setGlobalRunPrepareVersion((version) => version + 1);
-          }
-        } catch (error) {
-          setWorkbenchError(`清理旧结果失败：${formatError(error)}`);
-          const latest = store.getState().globalRun;
-          if (latest.runId === globalRunId && latest.currentTargetId === targetId) {
-            store.finishGlobalRun('stopped');
-          }
-        } finally {
-          if (globalRunPreparingTargetRef.current === targetRunKey) {
-            globalRunPreparingTargetRef.current = undefined;
-          }
-        }
-      })();
-      return undefined;
-    }
-    const enabledCases = latestCasesRef.current.filter((item) => item.enabled);
-    const latest = store.getState().globalRun;
-    const completed = new Set(latest.completedCaseIds);
-    const nextCase = enabledCases.find((item) => {
-      const key = `${targetId}:${item.caseId}`;
-      return !completed.has(key) && !completed.has(item.caseId);
-    });
-
-    if (!nextCase) {
-      store.completeGlobalRunTarget(targetId);
-      return undefined;
-    }
-
-    const runKey = `${globalRunId}:${targetId}:${nextCase.caseId}`;
-    if (globalRunCaseRef.current === runKey) return undefined;
-
-    globalRunCaseRef.current = runKey;
-    void (async () => {
-      try {
-        store.setActiveCase(targetId, nextCase.caseId);
-        store.setGlobalRunCurrentCase(targetId, nextCase.caseId);
-        const result = await runOneRef.current?.(nextCase);
-        const afterCase = store.getState().globalRun;
-        if (
-          afterCase.runId === globalRunId &&
-          afterCase.currentTargetId === targetId &&
-          (afterCase.status === 'running' ||
-            afterCase.status === 'paused' ||
-            afterCase.status === 'stopping')
-        ) {
-          globalRunCaseRef.current = undefined;
-          store.completeGlobalRunCase(`${targetId}:${nextCase.caseId}`, result?.status ?? 'failed');
-          if (afterCase.status === 'stopping') {
-            store.finishGlobalRun('stopped');
-          }
-        }
-      } finally {
-        if (globalRunCaseRef.current === runKey) {
-          globalRunCaseRef.current = undefined;
-        }
-      }
-    })();
-    return undefined;
-  }, [
-    caseLoadState,
-    clearCurrentTargetRunResults,
-    globalRunCompletedCount,
-    globalRunCurrentTargetId,
-    globalRunId,
-    globalRunPrepareVersion,
-    globalRunStatus,
-    store,
-    target,
-  ]);
 
   if (!target) {
     return <div className="test-center-workbench-empty">请先在左侧选择页面或接口文件</div>;
@@ -1107,19 +1216,122 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <button
               type="button"
               className="test-center-icon-action"
-              title={fileBatchRunning ? '正在批量执行...' : '批量执行启用用例'}
+              title="新增用例"
+              aria-label="新增用例"
+              disabled={busy}
+              onClick={() => setCreateDialogOpen(true)}
+            >
+              <FilePlus2 size={14} />
+            </button>
+            <button
+              type="button"
+              className="test-center-icon-action"
+              title="重新生成预置用例"
+              aria-label="重新生成预置用例"
+              disabled={busy}
+              onClick={() => void createPresets()}
+            >
+              <Sparkles size={14} />
+            </button>
+            <button
+              type="button"
+              className="test-center-icon-action"
+              title="批量执行启用用例"
               aria-label="批量执行启用用例"
-              disabled={busy || fileBatchRunning}
+              disabled={busy}
               onClick={() => void runEnabled()}
             >
-              {fileBatchRunning ? (
-                <LoaderCircle size={14} className="test-center-spin-icon" />
-              ) : (
-                <PlaySquare size={14} />
-              )}
+              <PlaySquare size={14} />
+            </button>
+            <button
+              type="button"
+              className="test-center-icon-action"
+              title="刷新用例"
+              aria-label="刷新用例"
+              disabled={busy || isLoadingCases}
+              onClick={() => reloadCases()}
+            >
+              <RefreshCw size={14} />
             </button>
           </div>
         </div>
+
+        {createDialogOpen ? (
+          <div className="test-center-dialog-backdrop" role="presentation">
+            <div
+              className="test-center-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-label="新增用例"
+            >
+              <div className="test-center-dialog-header">
+                <strong>新增用例</strong>
+                <button
+                  type="button"
+                  className="test-center-icon-action"
+                  title="关闭"
+                  aria-label="关闭新增用例"
+                  onClick={() => setCreateDialogOpen(false)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <label className="test-center-form-field">
+                <span>名称</span>
+                <input value={createName} onChange={(event) => setCreateName(event.target.value)} />
+              </label>
+              <div className="test-center-form-field">
+                <span>模板</span>
+                <div className="test-center-template-list">
+                  {getTemplatesForTarget(target).map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      className={`test-center-template-item${
+                        createTemplateId === template.id ? ' is-active' : ''
+                      }`}
+                      onClick={() => {
+                        setCreateTemplateId(template.id);
+                        if (!createName.trim()) setCreateName(template.label);
+                      }}
+                    >
+                      <strong>{template.label}</strong>
+                      <span>{template.description}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="test-center-form-field">
+                <span>标签</span>
+                <input
+                  value={createTags}
+                  onChange={(event) => setCreateTags(event.target.value)}
+                  placeholder="manual, smoke"
+                />
+              </label>
+              <label className="test-center-checkbox">
+                <input
+                  type="checkbox"
+                  checked={createEnabled}
+                  onChange={(event) => setCreateEnabled(event.target.checked)}
+                />
+                启用
+              </label>
+              <div className="test-center-dialog-actions">
+                <button type="button" onClick={() => setCreateDialogOpen(false)}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !createName.trim()}
+                  onClick={() => void createCase()}
+                >
+                  创建
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {workbenchError ? <div className="test-center-error">{workbenchError}</div> : null}
         {isLoadingCases ? <div className="test-center-empty">正在加载用例...</div> : null}
@@ -1127,54 +1339,19 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         <div className="test-center-case-list">
           {cases.map((testCase) => {
             const result = state.resultsByCaseId[testCase.caseId] ?? testCase.lastRun;
-            const caseTypeMeta = getCaseTypeMeta(testCase.content);
-            const isFileBatchCaseRunning = fileBatchCaseId === testCase.caseId;
             return (
-              <div
+              <button
                 key={testCase.caseId}
-                className={`test-center-case-item${testCase.caseId === activeCase?.caseId ? ' is-active' : ''}${isFileBatchCaseRunning ? ' is-running' : ''}`}
+                type="button"
+                className={`test-center-case-item${testCase.caseId === activeCase?.caseId ? ' is-active' : ''}`}
+                onClick={() => store.setActiveCase(testCase.targetFileId, testCase.caseId)}
               >
-                <button
-                  type="button"
-                  className="test-center-case-main"
-                  onClick={() => store.setActiveCase(testCase.targetFileId, testCase.caseId)}
-                >
-                  <span className="test-center-case-heading">
-                    <span className="test-center-case-name">{testCase.name}</span>
-                    <span className={`test-center-case-type-badge ${caseTypeMeta.className}`}>
-                      {caseTypeMeta.label}
-                    </span>
-                  </span>
-                  <span className="test-center-case-meta">
-                    {testCase.source}
-                    {isFileBatchCaseRunning ? (
-                      <span className="test-center-case-running">
-                        <LoaderCircle size={12} className="test-center-spin-icon" />
-                        执行中
-                      </span>
-                    ) : null}
-                    <span className={resultClass(result)}>{statusText(result)}</span>
-                  </span>
-                </button>
-                <Popconfirm
-                  title={`删除测试用例「${testCase.name}」？`}
-                  okText="删除"
-                  cancelText="取消"
-                  placement="topRight"
-                  disabled={busy}
-                  onConfirm={() => void removeCase(testCase.caseId)}
-                >
-                  <button
-                    type="button"
-                    className="test-center-case-delete"
-                    title="删除用例"
-                    aria-label={`删除用例 ${testCase.name}`}
-                    disabled={busy || fileBatchRunning}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </Popconfirm>
-              </div>
+                <span className="test-center-case-name">{testCase.name}</span>
+                <span className="test-center-case-meta">
+                  {testCase.source}
+                  <span className={resultClass(result)}>{statusText(result)}</span>
+                </span>
+              </button>
             );
           })}
         </div>
@@ -1232,150 +1409,115 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               >
                 <Play size={14} />
               </button>
-              <Popconfirm
-                title={`删除测试用例「${activeCase.name}」？`}
-                okText="删除"
-                cancelText="取消"
-                placement="bottomRight"
+              <button
+                type="button"
+                className="test-center-icon-action"
+                title="删除当前用例"
+                aria-label="删除当前用例"
                 disabled={busy}
-                onConfirm={() => void removeCase(activeCase.caseId)}
+                onClick={() => {
+                  if (window.confirm('确定删除当前测试用例吗？')) {
+                    void removeCase();
+                  }
+                }}
               >
-                <button
-                  type="button"
-                  className="test-center-icon-action"
-                  title="删除当前用例"
-                  aria-label="删除当前用例"
-                  disabled={busy}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </Popconfirm>
-              <div className={`test-center-run-summary ${resultClass(activeResult)}`}>
-                <span className="test-center-run-summary-status">
-                  {activeResult?.status === 'passed' ? (
-                    <CheckCircle2 size={16} aria-hidden="true" />
-                  ) : activeResult?.status === 'failed' ? (
-                    <XCircle size={16} aria-hidden="true" />
-                  ) : (
-                    <PlaySquare size={16} aria-hidden="true" />
-                  )}
-                  <strong>{statusText(activeResult)}</strong>
-                </span>
-                <span>{getPassRateText(activeResult)}</span>
-                <span>{assertionCount} 断言</span>
-                <span>{responseTime === undefined ? '-' : `${responseTime} ms`}</span>
-                <span>
-                  {activeResult?.duration === undefined ? '-' : `${activeResult.duration} ms`}
-                </span>
-                <span>{getExecutionTime(activeResult)}</span>
-                {activeCase ? <span>{executionModeText(activeCase)}</span> : null}
-              </div>
+                <Trash2 size={14} />
+              </button>
             </div>
 
             <div
               ref={detailLayoutRef}
               className={`test-center-detail-grid${
                 layoutResize ? ' test-center-detail-grid--resizing' : ''
-              }${activeIsApiCase ? ' test-center-detail-grid--details-open' : ''}`}
+              }${resultDetailsOpen ? ' test-center-detail-grid--details-open' : ''}`}
               style={detailLayoutStyle}
             >
+              <div className="test-center-top-row">
+                <section className="test-center-card test-center-input-card">
+                  <div className="test-center-card-title">
+                    <span>{activeIsApiCase ? '输入参数（JSON）' : '用例 JSON'}</span>
+                    {activeIsApiCase ? (
+                      <span className="test-center-json-actions">
+                        <button
+                          type="button"
+                          title="格式化"
+                          aria-label="格式化输入参数"
+                          onClick={() => formatJsonPanel('input', apiInputJsonText)}
+                        >
+                          <Wand2 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          title="复制"
+                          aria-label="复制输入参数"
+                          onClick={() => copyJsonPanel(apiInputJsonText)}
+                        >
+                          <Copy size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          title="全屏"
+                          aria-label="全屏查看输入参数"
+                          onClick={() => setExpandedJsonPanel('input')}
+                        >
+                          <Maximize2 size={14} />
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
+                  {activeIsApiCase ? (
+                    <MonacoContent
+                      value={apiInputJsonText}
+                      language="json"
+                      height="100%"
+                      wordWrap="on"
+                      className="test-center-json-editor"
+                      onChange={setApiInputJsonText}
+                    />
+                  ) : (
+                    <textarea
+                      value={jsonText}
+                      onChange={(event) => setJsonText(event.target.value)}
+                    />
+                  )}
+                </section>
+                <section className="test-center-card test-center-result-card">
+                  <div className="test-center-card-title">
+                    <span>执行结果</span>
+                    {activeCase ? (
+                      <span className="test-center-muted">{executionModeText(activeCase)}</span>
+                    ) : null}
+                  </div>
+                  <div className="test-center-result-panel">
+                    {activeResult ? (
+                      <div className={`test-center-result-compact is-${activeResult.status}`}>
+                        {activeResult.status === 'passed' ? (
+                          <CheckCircle2 size={30} aria-hidden="true" />
+                        ) : (
+                          <XCircle size={30} aria-hidden="true" />
+                        )}
+                        <strong>{statusText(activeResult)}</strong>
+                        <span>{getPassRateText(activeResult)}</span>
+                        <span>{assertionCount} 断言</span>
+                        <span>{responseTime === undefined ? '-' : `${responseTime} ms`}</span>
+                        <span>{getExecutionTime(activeResult)}</span>
+                        <span>{activeResult.duration} ms</span>
+                      </div>
+                    ) : (
+                      <div className="test-center-empty">暂无执行结果</div>
+                    )}
+                    {activeResult?.error ? (
+                      <div className="test-center-error">{activeResult.error}</div>
+                    ) : null}
+                  </div>
+                </section>
+              </div>
               {activeIsApiCase ? (
                 <>
-                  <div ref={ioRowRef} className="test-center-io-row">
-                    <section className="test-center-card test-center-input-card">
-                      <div className="test-center-card-title">
-                        <span>输入参数（JSON）</span>
-                        <span className="test-center-json-actions">
-                          <button
-                            type="button"
-                            title="格式化"
-                            aria-label="格式化输入参数"
-                            onClick={() => formatJsonPanel('input', apiInputJsonText)}
-                          >
-                            <Wand2 size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            title="复制"
-                            aria-label="复制输入参数"
-                            onClick={() => copyJsonPanel(apiInputJsonText)}
-                          >
-                            <Copy size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            title="全屏"
-                            aria-label="全屏查看输入参数"
-                            onClick={() => setExpandedJsonPanel('input')}
-                          >
-                            <Maximize2 size={14} />
-                          </button>
-                        </span>
-                      </div>
-                      <MonacoContent
-                        value={apiInputJsonText}
-                        language="json"
-                        height="100%"
-                        wordWrap="on"
-                        className="test-center-json-editor"
-                        onChange={setApiInputJsonText}
-                      />
-                    </section>
-                    <div
-                      className="test-center-layout-resizer test-center-layout-resizer--vertical"
-                      role="separator"
-                      aria-label="调整输入和输出宽度"
-                      aria-orientation="vertical"
-                      tabIndex={0}
-                      onPointerDown={startLayoutResize('io-left')}
-                      onPointerMove={moveLayoutResize}
-                      onPointerUp={finishLayoutResize}
-                      onPointerCancel={finishLayoutResize}
-                    />
-                    <section className="test-center-card test-center-actual-card">
-                      <div className="test-center-card-title">
-                        <span>实际输出 Actual</span>
-                        <span className="test-center-json-actions">
-                          <button
-                            type="button"
-                            title="复制"
-                            aria-label="复制实际输出"
-                            disabled={actualResponse === undefined}
-                            onClick={() => copyJsonPanel(actualResponseJsonText)}
-                          >
-                            <Copy size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            title="全屏"
-                            aria-label="全屏查看实际输出"
-                            disabled={actualResponse === undefined}
-                            onClick={() => setExpandedJsonPanel('actual')}
-                          >
-                            <Maximize2 size={14} />
-                          </button>
-                        </span>
-                      </div>
-                      {actualResponse === undefined ? (
-                        <div className="test-center-empty test-center-json-empty">
-                          暂无实际结果，请先执行用例
-                        </div>
-                      ) : (
-                        <MonacoContent
-                          value={actualResponseJsonText}
-                          language="json"
-                          height="100%"
-                          wordWrap="on"
-                          readOnly
-                          className="test-center-json-editor"
-                        />
-                      )}
-                    </section>
-                  </div>
                   <div
                     className="test-center-layout-resizer test-center-layout-resizer--horizontal"
                     role="separator"
-                    aria-label="调整输入输出区域高度"
+                    aria-label="调整顶部区域高度"
                     aria-orientation="horizontal"
                     tabIndex={0}
                     onPointerDown={startLayoutResize('top-height')}
@@ -1383,84 +1525,205 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     onPointerUp={finishLayoutResize}
                     onPointerCancel={finishLayoutResize}
                   />
-                  <section className="test-center-card test-center-card-wide test-center-assertion-card is-open">
+                  <section
+                    ref={compareCardRef}
+                    className="test-center-card test-center-card-wide test-center-compare-card"
+                  >
                     <div className="test-center-card-title">
-                      <span>断言明细</span>
+                      预期结果 vs 实际结果
+                      <span className="test-center-compare-stats">
+                        <span>一致 {responseCompareSummary.matched}</span>
+                        <span>差异 {responseCompareSummary.different}</span>
+                        <span>缺失 {responseCompareSummary.missing}</span>
+                        <span>额外字段 {responseCompareSummary.extra}</span>
+                      </span>
                     </div>
-                    <div className="test-center-assertion-content">
-                      <div className="test-center-assertion-table" aria-label="断言结果列表">
-                        <div className="test-center-assertion-table-head">
-                          <span>字段路径</span>
-                          <span>规则</span>
-                          <span>预期</span>
-                          <span>实际</span>
-                          <span>断言结果</span>
+                    <div className="test-center-io-compare">
+                      <div className="test-center-json-pane">
+                        <div className="test-center-json-pane-title">
+                          <span>预期结果 Expected</span>
+                          <span className="test-center-json-actions">
+                            <button
+                              type="button"
+                              title="格式化"
+                              aria-label="格式化预期结果"
+                              onClick={() => formatJsonPanel('expected', apiExpectedJsonText)}
+                            >
+                              <Wand2 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="复制"
+                              aria-label="复制预期结果"
+                              onClick={() => copyJsonPanel(apiExpectedJsonText)}
+                            >
+                              <Copy size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="全屏"
+                              aria-label="全屏查看预期结果"
+                              onClick={() => setExpandedJsonPanel('expected')}
+                            >
+                              <Maximize2 size={14} />
+                            </button>
+                          </span>
                         </div>
-                        {assertionRows.map((item, index) => (
-                          <div
-                            key={`${item.name}-${index}`}
-                            className={`test-center-assertion-table-row${
-                              item.status === 'failed'
-                                ? ' is-failed'
-                                : item.status === 'pending'
-                                  ? ' is-pending'
-                                  : ''
-                            }`}
-                          >
-                            <span title={item.target ?? item.name}>{item.target ?? item.name}</span>
-                            <span>{assertionOperatorText(item.operator)}</span>
-                            <span title={formatDisplayValue(item.expected)}>
-                              {renderAssertionValue(item.expected)}
-                            </span>
-                            <span title={formatDisplayValue(item.actual)}>
-                              {item.status === 'pending' ? '-' : renderAssertionValue(item.actual)}
-                            </span>
-                            <strong title={item.message}>
-                              {item.status === 'passed' ? (
-                                <CheckCircle2 size={14} aria-hidden="true" />
-                              ) : item.status === 'failed' ? (
-                                <XCircle size={14} aria-hidden="true" />
-                              ) : (
-                                <PlaySquare size={14} aria-hidden="true" />
-                              )}
-                              {assertionStatusText(item.status)}
-                            </strong>
-                            {item.status === 'failed' && item.message ? (
-                              <div className="test-center-assertion-message">{item.message}</div>
-                            ) : null}
-                          </div>
-                        ))}
-                        {!assertionRows.length ? (
-                          <div className="test-center-empty">暂无断言明细</div>
-                        ) : null}
+                        <MonacoContent
+                          value={apiExpectedJsonText}
+                          language="json"
+                          height="100%"
+                          wordWrap="on"
+                          className="test-center-json-editor"
+                          onChange={setApiExpectedJsonText}
+                        />
                       </div>
-                      <div className="test-center-run-log-card">
-                        <div className="test-center-run-log-title">运行日志</div>
-                        <div className="test-center-run-log-table" aria-label="运行日志列表">
-                          <div className="test-center-run-log-head">
-                            <span>时间</span>
-                            <span>级别</span>
-                            <span>日志内容</span>
+                      <div
+                        className="test-center-layout-resizer test-center-layout-resizer--vertical"
+                        role="separator"
+                        aria-label="调整预期和实际结果宽度"
+                        aria-orientation="vertical"
+                        tabIndex={0}
+                        onPointerDown={startLayoutResize('compare-left')}
+                        onPointerMove={moveLayoutResize}
+                        onPointerUp={finishLayoutResize}
+                        onPointerCancel={finishLayoutResize}
+                      />
+                      <div className="test-center-json-pane">
+                        <div className="test-center-json-pane-title">
+                          <span>实际结果 Actual</span>
+                          <span className="test-center-json-actions">
+                            <button
+                              type="button"
+                              title="复制"
+                              aria-label="复制实际结果"
+                              disabled={actualResponse === undefined}
+                              onClick={() => copyJsonPanel(actualResponseJsonText)}
+                            >
+                              <Copy size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="全屏"
+                              aria-label="全屏查看实际结果"
+                              disabled={actualResponse === undefined}
+                              onClick={() => setExpandedJsonPanel('actual')}
+                            >
+                              <Maximize2 size={14} />
+                            </button>
+                          </span>
+                        </div>
+                        {actualResponse === undefined ? (
+                          <div className="test-center-empty test-center-json-empty">
+                            暂无实际结果，请先执行用例
                           </div>
-                          {activeResult?.logs.length ? (
-                            activeResult.logs.map((item, index) => (
-                              <div
-                                key={`${item.timestamp}-${index}`}
-                                className="test-center-run-log-row"
-                              >
-                                <span>{formatLogTime(item.timestamp)}</span>
-                                <span className={`test-center-log-level is-${item.level}`}>
-                                  {item.level}
-                                </span>
-                                <span>{item.message}</span>
+                        ) : (
+                          <MonacoContent
+                            value={actualResponseJsonText}
+                            language="json"
+                            height="100%"
+                            wordWrap="on"
+                            readOnly
+                            className="test-center-json-editor"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </section>
+                  {resultDetailsOpen ? (
+                    <div
+                      className="test-center-layout-resizer test-center-layout-resizer--horizontal"
+                      role="separator"
+                      aria-label="调整断言区域高度"
+                      aria-orientation="horizontal"
+                      tabIndex={0}
+                      onPointerDown={startLayoutResize('assertion-height')}
+                      onPointerMove={moveLayoutResize}
+                      onPointerUp={finishLayoutResize}
+                      onPointerCancel={finishLayoutResize}
+                    />
+                  ) : null}
+                  <section
+                    className={`test-center-card test-center-card-wide test-center-assertion-card${
+                      resultDetailsOpen ? ' is-open' : ''
+                    }`}
+                  >
+                    <div className="test-center-card-title">
+                      <span>断言明细 / 运行日志</span>
+                      <button
+                        type="button"
+                        className="test-center-detail-toggle"
+                        aria-expanded={resultDetailsOpen}
+                        onClick={() => setResultDetailsOpen((value) => !value)}
+                      >
+                        {resultDetailsOpen ? '收起' : '展开'}
+                      </button>
+                    </div>
+                    {resultDetailsOpen ? (
+                      <div className="test-center-assertion-content">
+                        {activeResult ? (
+                          <>
+                            <div className="test-center-assertion-table" aria-label="断言结果列表">
+                              <div className="test-center-assertion-table-head">
+                                <span>字段路径</span>
+                                <span>规则</span>
+                                <span>预期</span>
+                                <span>实际</span>
+                                <span>状态</span>
                               </div>
-                            ))
-                          ) : (
-                            <div className="test-center-empty">暂无运行日志</div>
-                          )}
-                        </div>
+                              {activeResult.assertionResults.map((item, index) => (
+                                <div
+                                  key={`${item.name}-${index}`}
+                                  className={`test-center-assertion-table-row${
+                                    item.passed ? '' : ' is-failed'
+                                  }`}
+                                >
+                                  <span title={item.target ?? item.name}>
+                                    {item.target ?? item.name}
+                                  </span>
+                                  <span>{assertionOperatorText(item.operator)}</span>
+                                  <span title={formatDisplayValue(item.expected)}>
+                                    {formatDisplayValue(item.expected)}
+                                  </span>
+                                  <span title={formatDisplayValue(item.actual)}>
+                                    {formatDisplayValue(item.actual)}
+                                  </span>
+                                  <strong title={item.message}>
+                                    {item.passed ? (
+                                      <CheckCircle2 size={14} aria-hidden="true" />
+                                    ) : (
+                                      <XCircle size={14} aria-hidden="true" />
+                                    )}
+                                    {item.passed ? '通过' : '失败'}
+                                  </strong>
+                                  {!item.passed && item.message ? (
+                                    <div className="test-center-assertion-message">
+                                      {item.message}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ))}
+                              {!activeResult.assertionResults.length ? (
+                                <div className="test-center-empty">暂无断言明细</div>
+                              ) : null}
+                            </div>
+                            {activeResult.logs.length ? (
+                              <div className="test-center-run-logs">
+                                <div className="test-center-muted">运行日志</div>
+                                {activeResult.logs.map((item, index) => (
+                                  <div key={`${item.timestamp}-${index}`}>
+                                    <span>{item.level}</span>
+                                    <span>{item.message}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          <div className="test-center-empty">暂无执行结果</div>
+                        )}
                       </div>
-                    </div>
+                    ) : null}
                   </section>
                 </>
               ) : (

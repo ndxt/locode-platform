@@ -22,7 +22,6 @@ interface CodexMcpSetupDialogProps {
   baseUrl?: string | undefined;
   apiPrefix?: string | undefined;
   authToken?: string | undefined;
-  applicationId?: string | undefined;
   mcpStatusScope?: string | undefined;
   onRegenerateMcpStatusScope?: (() => string | undefined) | undefined;
 }
@@ -30,8 +29,7 @@ interface CodexMcpSetupDialogProps {
 const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
   localWorkspacePath: '本地 locode-www 路径',
   authToken: '登录 token',
-  applicationId: '当前应用 applicationId',
-  mcpStatusScope: '当前用户连接范围',
+  mcpStatusScope: '账号连接范围',
 };
 
 const clientBadgeStyles: Record<McpClientKey, CSSProperties> = {
@@ -156,7 +154,6 @@ export function CodexMcpSetupDialog({
   baseUrl,
   apiPrefix,
   authToken,
-  applicationId,
   mcpStatusScope,
   onRegenerateMcpStatusScope,
 }: CodexMcpSetupDialogProps) {
@@ -176,10 +173,9 @@ export function CodexMcpSetupDialog({
       baseUrl,
       apiPrefix,
       authToken,
-      applicationId,
       mcpStatusScope,
     }),
-    [apiPrefix, applicationId, authToken, baseUrl, localWorkspacePath, mcpStatusScope],
+    [apiPrefix, authToken, baseUrl, localWorkspacePath, mcpStatusScope],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
   const canCopy = missingFields.length === 0;
@@ -261,7 +257,7 @@ export function CodexMcpSetupDialog({
         <antd.Alert
           type="info"
           showIcon
-          message="浏览器不能安全写入本机客户端配置文件，本向导只生成可复制配置。复制内容会包含真实 token。"
+          message="此配置按当前账号生效，可通过 applicationId 操作账号参与的多个应用。复制内容会包含真实 token。"
         />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -286,15 +282,7 @@ export function CodexMcpSetupDialog({
           </div>
           <div>
             <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>
-              LOCODE_APPLICATION_ID
-            </div>
-            <div style={{ color: '#111827', wordBreak: 'break-all' }}>
-              {applicationId || '未进入应用'}
-            </div>
-          </div>
-          <div>
-            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>
-              LOCODE_MCP_STATUS_SCOPE
+              LOCODE_MCP_STATUS_SCOPE（账号级）
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <antd.Tag color={normalizedStatusScope ? 'green' : 'red'}>
@@ -311,7 +299,7 @@ export function CodexMcpSetupDialog({
                   if (nextScope) {
                     void message.success('已重新生成连接范围，请重新复制 MCP 配置');
                   } else {
-                    void message.warning('当前缺少应用或用户信息，暂不能重新生成连接范围');
+                    void message.warning('当前缺少用户信息，暂不能重新生成连接范围');
                   }
                 }}
               >

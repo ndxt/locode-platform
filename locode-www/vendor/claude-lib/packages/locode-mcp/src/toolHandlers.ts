@@ -9,6 +9,7 @@ import type {
   LocodePageTestCaseInput,
 } from './types.js';
 import {
+  LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -58,6 +59,28 @@ export async function executeLocodeArtifactTool(
   name: string,
   input: unknown,
 ): Promise<unknown> {
+  const requestedApplicationId =
+    isRecord(input) && typeof input.applicationId === 'string'
+      ? input.applicationId.trim()
+      : undefined;
+  if (
+    requestedApplicationId &&
+    requestedApplicationId !== service.applicationId &&
+    name !== LOCODE_ARTIFACT_VALIDATE_TOOL_NAME
+  ) {
+    throw new Error(
+      `Tool target application ${requestedApplicationId} does not match service application ${service.applicationId}.`,
+    );
+  }
+  if (name === LOCODE_APPLICATION_LIST_TOOL_NAME) {
+    const context = await service.getContext();
+    return {
+      applications: [context.application],
+      total: 1,
+      issues: [],
+      defaultApplicationId: service.applicationId,
+    };
+  }
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {

@@ -1,70 +1,62 @@
 package net.locode.platform.agent.service;
 
-import com.centit.support.quartz.AbstractQuartzJob;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.dde.po.OptApiInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.quartz.JobDataMap;
+import org.quartz.Job;
 import org.quartz.JobExecutionContext;
-import org.quartz.TriggerUtils;
-import org.quartz.impl.triggers.CronTriggerImpl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * @author zhf
  */
-//@DisallowConcurrentExecution
-public class RunTaskJob extends AbstractQuartzJob {
-    private static final ConcurrentHashMap<String, Boolean> runningTask = new ConcurrentHashMap<>(128);
+public class RunTaskJob implements Job {
+    public static final String TASK_API_ID = "taskApiId";
+    private static final String LEGACY_TASK_EXCHANGE = "taskExchange";
 
-    public RunTaskJob() {
+    private static final ConcurrentHashMap<String, AtomicBoolean> runningTask
+            = new ConcurrentHashMap<>(128);
+    private static final Logger logger = LoggerFactory.getLogger(RunTaskJob.class);
+
+    private final RunOptApi runOptApi;
+
+    public RunTaskJob(RunOptApi runOptApi) {
+        this.runOptApi = runOptApi;
     }
 
     @Override
-    protected void loadExecutionContext(JobExecutionContext context) {
-
-    }
-
-    @Override
-    protected boolean runRealJob(JobExecutionContext context) {
+    public void execute(JobExecutionContext context) {
         JobDataMap paramMap = context.getMergedJobDataMap();
-        OptApiInfo apiInfo = (OptApiInfo) paramMap.get("taskExchange");
+        String apiId = paramMap.getString(TASK_API_ID);
+        if (StringUtils.isBlank(apiId)) {
+            Object legacyTask = paramMap.get(LEGACY_TASK_EXCHANGE);
+            if (legacyTask instanceof OptApiInfo apiInfo) {
+                apiId = apiInfo.getOptApiId();
+            }
+        }
+        if (StringUtils.isBlank(apiId)) {
+            logger.error("定时任务参数缺失，无法确定任务ID");
+            return;
+        }
 
-        Boolean isRunning = runningTask.put(apiInfo.getOptApiId(), true);
-        if (isRunning != null && isRunning) {
-            logger.info("任务：{} 仍在执行中忽略这个执行周期", apiInfo.getOptApiId());
-            return true;
+        AtomicBoolean taskLock = runningTask.computeIfAbsent(apiId, ignored -> new AtomicBoolean());
+        if (!taskLock.compareAndSet(false, true)) {
+            logger.info("任务：{} 仍在执行中，忽略当前执行周期", apiId);
+            return;
         }
         try {
-            RunOptApi runOptApi = ContextUtils.getBean(RunOptApi.class);
-            logger.info("execute scheduled tasks,taskName:{},taskID：{},cron expression：{},execute time:{}",
-                    apiInfo.getOptName(), apiInfo.getOptApiId(), apiInfo.getTaskCron(),
-                    getDate(apiInfo.getTaskCron()));
-            runOptApi.callApiFromAgent(apiInfo.getOptApiId());
-        } catch (RuntimeException e){
-            logger.error(e.getMessage(), e);
+            logger.info("execute scheduled task, taskId:{}, scheduledTime:{}, nextFireTime:{}",
+                    apiId, context.getScheduledFireTime(), context.getNextFireTime());
+            runOptApi.callApiFromAgent(apiId);
+        } catch (RuntimeException e) {
+            logger.error("执行定时任务失败，taskId: {}", apiId, e);
+        } finally {
+            runningTask.remove(apiId, taskLock);
         }
-        finally {
-            runningTask.put(apiInfo.getOptApiId(), false);
-        }
-
-        return true;
-    }
-
-    private static String getDate(String cron){
-        try {
-            CronTriggerImpl cronTrigger = new CronTriggerImpl();
-            cronTrigger.setCronExpression(cron);
-            List<Date> dates = TriggerUtils.computeFireTimes(cronTrigger, null, 1);
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            return sdf.format(dates.get(0));
-        } catch (ParseException e) {
-            logger.error(e.getMessage(), e);
-        }
-        return null;
     }
 }

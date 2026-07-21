@@ -46,6 +46,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '删除',
     description: '通过宿主命令提交后台资源删除请求',
   },
+  deletePreview: {
+    action: 'deletePreview',
+    label: '删除预检',
+    description: '通过宿主命令读取删除前的影响摘要',
+  },
   exactQueryUser: {
     action: 'exactQueryUser',
     label: '精确查询用户',
@@ -758,6 +763,8 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'refresh',
       'detail',
       'create',
+      'deletePreview',
+      'delete',
       'preview',
       'openIde',
       'changeManager',

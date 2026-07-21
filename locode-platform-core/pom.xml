@@ -76,10 +76,10 @@
             <version>${centit-support.version}</version>
         </dependency>
 
+        <!-- RunOptApi uses Quartz CronExpression to calculate next execution time. -->
         <dependency>
-            <groupId>com.centit.support</groupId>
-            <artifactId>centit-quartz-extend</artifactId>
-            <version>${centit-support.version}</version>
+            <groupId>org.quartz-scheduler</groupId>
+            <artifactId>quartz</artifactId>
         </dependency>
 
         <dependency>

@@ -330,6 +330,9 @@ export function buildApplicationsRuntimePageUrl(
     token?: string | undefined;
     unit?: string | undefined;
     direct?: boolean | undefined;
+    issueNo?: string | number | undefined;
+    issueTaskId?: string | undefined;
+    ideOrigin?: string | undefined;
   },
   options: ApplicationsRuntimeUrlOptions = {},
 ): string {
@@ -340,6 +343,15 @@ export function buildApplicationsRuntimePageUrl(
   }
   if (input.unit) {
     params.set('unit', input.unit);
+  }
+  if (input.issueNo !== undefined) {
+    params.set('sourceIssueNo', String(input.issueNo));
+  }
+  if (input.issueTaskId) {
+    params.set('sourceIssueTaskId', input.issueTaskId);
+  }
+  if (input.ideOrigin) {
+    params.set('sourceIdeOrigin', input.ideOrigin);
   }
   const path =
     !input.direct && input.applicationId
@@ -435,6 +447,7 @@ export interface PreviewShellAppProps {
         topUnit?: string;
         userCode?: string;
         tenantRole?: string;
+        isSystemAdmin?: boolean;
       }
     | undefined;
 }
@@ -560,15 +573,50 @@ function PreviewShellAppContent({
 
   const usesEmbeddedProject = Boolean(projectId);
   const isExplicitAdminEntry = !usesEmbeddedProject && urlProjectIdOverride === null;
+  const initialIssueWorkbenchView = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('issueAction');
+    if (action === 'view' && params.get('issueTaskId')) {
+      return {
+        viewId: 'issues.detail',
+        instanceId: params.get('issueTaskId')!,
+        label: 'Issue 详情',
+        preview: false,
+        params: { taskId: params.get('issueTaskId')! },
+      };
+    }
+    if (action !== 'create') return undefined;
+    const issueResourceType = params.get('issueResourceType');
+    const issueResourceId = params.get('issueResourceId');
+    const issueResourceName = params.get('issueResourceName');
+    const issueTemplateId = params.get('issueTemplateId');
+    return {
+      viewId: 'issues.compose',
+      instanceId: 'new',
+      label: '新建 Issue',
+      preview: false,
+      params: {
+        issueTemplateId:
+          issueTemplateId === 'bug' ||
+          issueTemplateId === 'feature' ||
+          issueTemplateId === 'task' ||
+          issueTemplateId === 'blank'
+            ? issueTemplateId
+            : 'bug',
+        ...(issueResourceType === 'page' || issueResourceType === 'api'
+          ? { issueResourceType }
+          : {}),
+        ...(issueResourceId ? { issueResourceId } : {}),
+        ...(issueResourceName ? { issueResourceName } : {}),
+      },
+    };
+  }, []);
   const initialWorkbenchView = useMemo(
     () =>
       isExplicitAdminEntry
-        ? {
-            viewId: 'admin.myApplications',
-            label: '我的应用',
-          }
-        : undefined,
-    [isExplicitAdminEntry],
+        ? { viewId: 'admin.myApplications', label: '我的应用' }
+        : initialIssueWorkbenchView,
+    [initialIssueWorkbenchView, isExplicitAdminEntry],
   );
   const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
@@ -589,7 +637,7 @@ function PreviewShellAppContent({
   const workspaceProjectId = isExplicitAdminEntry
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
-  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(runtimeProjectId);
+  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(getAccessToken());
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -1113,6 +1161,7 @@ function PreviewShellAppContent({
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
         ...(isMobileFile ? { direct: true } : {}),
+        ideOrigin: window.location.origin,
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
@@ -1120,6 +1169,46 @@ function PreviewShellAppContent({
       }
     },
     [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId],
+  );
+
+  const handleOpenRuntimeResource = useCallback(
+    async (payload?: unknown) => {
+      if (!runtimeProjectId || !isPlainRecord(payload) || typeof payload.fileId !== 'string') {
+        return { opened: false, reason: 'invalid-resource' };
+      }
+      const node = await vfs.getNode(runtimeProjectId, payload.fileId);
+      const fileType = typeof payload.fileType === 'string' ? payload.fileType : node?.fileType;
+      if (
+        !node ||
+        node.type !== 'file' ||
+        !fileType ||
+        !isRuntimePreviewableFileType(fileType as import('@shenbi/editor-core').FileType)
+      ) {
+        void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
+        return { opened: false, reason: 'unsupported-file-type' };
+      }
+      const token = getAccessToken();
+      const isMobileFile = fileType === 'mobile';
+      const runtimeUrl = buildApplicationsRuntimePageUrl({
+        pageId: node.id,
+        ...(!isMobileFile ? { applicationId: runtimeProjectId } : {}),
+        ...(token ? { token } : {}),
+        ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+        ...(isMobileFile ? { direct: true } : {}),
+        ...(typeof payload.issueNo === 'string' || typeof payload.issueNo === 'number'
+          ? { issueNo: payload.issueNo }
+          : {}),
+        ...(typeof payload.taskId === 'string' ? { issueTaskId: payload.taskId } : {}),
+        ideOrigin: window.location.origin,
+      });
+      const openedWindow = window.open(runtimeUrl, '_blank');
+      if (!openedWindow) {
+        void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        return { opened: false, reason: 'popup-blocked' };
+      }
+      return { opened: true, url: runtimeUrl };
+    },
+    [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId, vfs],
   );
 
   const handleOpenSwaggerDocs = useCallback(() => {
@@ -1248,6 +1337,7 @@ function PreviewShellAppContent({
   const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
   const locodeHostUserCode = locodeDatabaseHost?.userCode;
   const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
+  const locodeHostIsSystemAdmin = locodeDatabaseHost?.isSystemAdmin === true;
   const hasLocodeDatabaseHost = Boolean(locodeDatabaseHost);
   const stableLocodeDatabaseHost = useMemo(
     () =>
@@ -1257,11 +1347,13 @@ function PreviewShellAppContent({
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
+            ...(locodeHostIsSystemAdmin ? { isSystemAdmin: true } : {}),
           }
         : undefined,
     [
       hasLocodeDatabaseHost,
       locodeHostApplicationId,
+      locodeHostIsSystemAdmin,
       locodeHostTenantRole,
       locodeHostTopUnit,
       locodeHostUserCode,
@@ -1432,12 +1524,24 @@ function PreviewShellAppContent({
       },
     ],
     commandHandlers: {
-      'file.saveSchema': (payload) =>
-        appMode === 'shell'
+      'file.saveSchema': (payload) => {
+        const activeTab = workspaceState.tabSnapshot.tabs.find(
+          (tab) => tab.fileId === workspaceState.tabSnapshot.activeTabId,
+        );
+        if (
+          isWorkbenchTabState(activeTab) &&
+          activeTab.isDirty &&
+          (activeTab.viewId === 'issues.compose' || activeTab.viewId === 'issues.detail')
+        ) {
+          return executeBaseCommand('issues.saveActive', payload);
+        }
+        return appMode === 'shell'
           ? workspaceState.handleSaveGuarded()
-          : executeBaseCommand('file.saveSchema', payload),
+          : executeBaseCommand('file.saveSchema', payload);
+      },
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
+      'workspace.openRuntimeResource': handleOpenRuntimeResource,
       [MEMBER_COMMAND_IDS.openModal]: () => {
         setMembersModalFocusTarget(undefined);
         setShowMembersModal(true);
@@ -1719,6 +1823,89 @@ function PreviewShellAppContent({
       : {}),
   });
 
+  const issueDeepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (
+      issueDeepLinkHandledRef.current ||
+      !initialIssueWorkbenchView ||
+      !workspaceState.vfsInitialized
+    ) {
+      return;
+    }
+    issueDeepLinkHandledRef.current = true;
+    void pluginContext.commands?.execute('workbench.openView', {
+      viewId: initialIssueWorkbenchView.viewId,
+      label: initialIssueWorkbenchView.label,
+      ...(initialIssueWorkbenchView.instanceId
+        ? { instanceId: initialIssueWorkbenchView.instanceId }
+        : {}),
+      ...(typeof initialIssueWorkbenchView.preview === 'boolean'
+        ? { preview: initialIssueWorkbenchView.preview }
+        : {}),
+      params: initialIssueWorkbenchView.params,
+    });
+    const url = new URL(window.location.href);
+    for (const key of [
+      'issueAction',
+      'issueTaskId',
+      'issueTemplateId',
+      'issueResourceType',
+      'issueResourceId',
+      'issueResourceName',
+    ]) {
+      url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, '', url);
+  }, [initialIssueWorkbenchView, pluginContext.commands, workspaceState.vfsInitialized]);
+
+  useEffect(() => {
+    const configuredOrigin = (import.meta as ImportMetaWithOptionalEnv).env
+      ?.VITE_APPLICATIONS_ORIGIN;
+    const trustedOrigins = new Set([window.location.origin]);
+    if (configuredOrigin) {
+      try {
+        trustedOrigins.add(new URL(configuredOrigin, window.location.href).origin);
+      } catch {
+        /* ignore invalid configuration */
+      }
+    } else if ((import.meta as ImportMetaWithOptionalEnv).env?.DEV) {
+      trustedOrigins.add('http://localhost:8888');
+    }
+    const handleMessage = (event: MessageEvent) => {
+      if (!trustedOrigins.has(event.origin) || !isPlainRecord(event.data)) return;
+      if (event.data.applicationId !== runtimeProjectId) return;
+      if (event.data.type === 'locode:create-issue' && typeof event.data.pageId === 'string') {
+        void pluginContext.commands?.execute('workbench.openView', {
+          viewId: 'issues.compose',
+          instanceId: 'new',
+          label: '新建 Issue',
+          preview: false,
+          params: {
+            issueTemplateId: 'bug',
+            issueResourceType: 'page',
+            issueResourceId: event.data.pageId,
+            ...(typeof event.data.pageName === 'string'
+              ? { issueResourceName: event.data.pageName }
+              : {}),
+          },
+        });
+        window.focus();
+      }
+      if (event.data.type === 'locode:open-issue' && typeof event.data.taskId === 'string') {
+        void pluginContext.commands?.execute('workbench.openView', {
+          viewId: 'issues.detail',
+          instanceId: event.data.taskId,
+          label: 'Issue 详情',
+          preview: false,
+          params: { taskId: event.data.taskId },
+        });
+        window.focus();
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [pluginContext.commands, runtimeProjectId]);
+
   const subscribeLocodeWorkspaceChanges = useCallback(
     (listener: (change?: LocodeWorkspaceChange) => void | Promise<void>) => {
       const eventBus = fileEditor.eventBus;
@@ -1897,7 +2084,9 @@ function PreviewShellAppContent({
               initialWorkbenchModeId: 'admin',
               initialWorkbenchView,
             }
-          : {})}
+          : initialWorkbenchView
+            ? { initialWorkbenchView }
+            : {})}
         sidebarProps={{
           contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,
@@ -2161,7 +2350,6 @@ function PreviewShellAppContent({
         baseUrl={window.location.origin}
         apiPrefix={resolveLocodeApiPrefix()}
         authToken={getAccessToken()}
-        applicationId={runtimeProjectId || undefined}
         mcpStatusScope={codexMcpStatusScope}
         onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
       />
@@ -2264,9 +2452,11 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ...(previewShellProps.resolvedTenantRole
         ? { tenantRole: previewShellProps.resolvedTenantRole }
         : {}),
+      ...(auth.state.loginInfo?.topUnit === 'system' ? { isSystemAdmin: true } : {}),
     }),
     [
       auth.state.user?.userCode,
+      auth.state.loginInfo?.topUnit,
       previewShellProps.resolvedTenantRole,
       projectBootstrap.projectId,
       resolvedHostTopUnit,

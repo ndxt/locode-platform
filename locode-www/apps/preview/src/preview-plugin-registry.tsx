@@ -20,6 +20,7 @@ import { createReactPagePlugin } from '@shenbi/editor-plugin-react-page';
 import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugin-ai-usage';
 import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
 import { createImPlugin } from '@shenbi/editor-plugin-im';
+import { createIssuesPlugin } from '@shenbi/editor-plugin-issues';
 import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
 import {
   ClaudeWebDatabase,
@@ -150,6 +151,27 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
               return { opened: true, fileId: node.id, fileType };
             }
             return { opened: false, fileId: node.id, fileType, reason: 'unsupported-file-type' };
+          },
+        },
+        {
+          id: 'engine.openRuntimeResource',
+          title: 'Open Runtime Resource',
+          category: 'Workspace',
+          description: 'Open a page resource in the applications runtime.',
+          execute: async (_pluginContext, payload) => {
+            const node = await resolveResourceNode(context, payload);
+            if (!node || node.type !== 'file') {
+              return { opened: false, reason: 'not-found' };
+            }
+            if (!node.fileType || !['page', 'mobile', 'react-page'].includes(node.fileType)) {
+              return { opened: false, reason: 'unsupported-file-type' };
+            }
+            return context.commands.executeAppCommand('workspace.openRuntimeResource', {
+              ...(isRecord(payload) ? payload : {}),
+              fileId: node.id,
+              fileType: node.fileType,
+              fileName: node.name,
+            });
           },
         },
       ],
@@ -501,6 +523,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 57.5,
     when: (context) => context.featureFlags.shellMode,
     create: () => createTestCenterPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.issues',
+    order: 57.6,
+    when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
+    create: () => createIssuesPlugin(),
   },
   {
     id: 'local.claude-code-agent.locode',

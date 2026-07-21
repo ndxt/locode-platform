@@ -230,6 +230,7 @@ interface LocodeMcpConnectionsState {
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
   client?: LocodeBackendClient;
+  mcpClientId?: string;
   mcpClientName?: string;
   mcpStatusUrl?: string;
   mcpStatusScope?: string;
@@ -237,7 +238,7 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
 
 export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
-  private readonly mcpClientId = createId('mcp-client');
+  private readonly mcpClientId: string;
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl?: string;
   private readonly mcpStatusScope?: string;
@@ -251,6 +252,7 @@ export class LocodeArtifactService {
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
+    this.mcpClientId = normalizeString(options.mcpClientId) ?? createId('mcp-client');
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);

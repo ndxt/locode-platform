@@ -6,6 +6,7 @@
  *   create:           POST   /apis/app/info
  *   set:              PUT    /apis/app/info
  *   remove:           DELETE /apis/app/info/{applicationId}
+ *   deletePreview:    GET    /apis/app/info/{applicationId}/statistics
  *   detail:           GET    /apis/app/info/detail/{applicationId} + /apis/app/info/manager/{applicationId}
  *   changeManager:    PUT    /apis/app/info/chgPM/{applicationId}
  *   listServices:     GET    /apis/app/info/resources/services/{applicationId}
@@ -42,6 +43,7 @@ export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   create: 'locode.admin.application.create',
   set: 'locode.admin.application.set',
   remove: 'locode.admin.application.remove',
+  deletePreview: 'locode.admin.application.deletePreview',
   detail: 'locode.admin.application.detail',
   preview: 'locode.admin.application.preview',
   openIde: 'locode.admin.application.openIde',
@@ -66,6 +68,8 @@ function supportsApplicationAction(context: AdminHostAdapterContext): boolean {
       'refresh',
       'create',
       'detail',
+      'deletePreview',
+      'delete',
       'preview',
       'openIde',
       'changeManager',
@@ -163,6 +167,31 @@ export function createLocodeApplicationAdminHostAdapter({
             applicationId,
           });
           return { ok: true, data: result };
+        }
+
+        case 'deletePreview': {
+          const applicationId = getApplicationId(request.params);
+          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.deletePreview, {
+            applicationId,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'delete': {
+          const record = getRequestRecord(request.params);
+          const applicationId = pickString(record, 'applicationId');
+          const confirmApplicationId = pickString(record, 'confirmApplicationId');
+          const confirmAppName = pickString(record, 'confirmAppName');
+          if (!applicationId || !confirmApplicationId || !confirmAppName) {
+            return { ok: false, reason: '缺少应用删除确认信息' };
+          }
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.remove, {
+            applicationId,
+            confirmApplicationId,
+            confirmAppName,
+          });
+          return { ok: true, reason: '应用已删除', data: result };
         }
 
         case 'preview':

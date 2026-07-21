@@ -1,4 +1,5 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_APPLICATION_LIST_TOOL_NAME = 'mcp__locode_application__list';
 export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
 export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
 export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
@@ -52,7 +53,21 @@ type ToolInputSchema = {
   [key: string]: unknown;
 };
 
-export const LOCODE_ARTIFACT_TOOLS = [
+const LOCODE_BASE_TOOLS: Array<{
+  name: string;
+  description: string;
+  inputSchema: ToolInputSchema;
+}> = [
+  {
+    name: LOCODE_APPLICATION_LIST_TOOL_NAME,
+    description:
+      'List all Locode applications the authenticated user participates in across their tenants. Use refresh:true to bypass the five-minute cache.',
+    inputSchema: {
+      type: 'object',
+      properties: { refresh: { type: 'boolean' } },
+      additionalProperties: false,
+    },
+  },
   {
     name: LOCODE_CONTEXT_GET_TOOL_NAME,
     description:
@@ -615,7 +630,35 @@ export const LOCODE_ARTIFACT_TOOLS = [
   inputSchema: ToolInputSchema;
 }>;
 
+const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
+  LOCODE_APPLICATION_LIST_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+]);
+
+export const LOCODE_ARTIFACT_TOOLS = LOCODE_BASE_TOOLS.map((tool) => {
+  if (APPLICATION_INDEPENDENT_TOOL_NAMES.has(tool.name)) return tool;
+  return {
+    ...tool,
+    description: `${tool.description} Pass applicationId explicitly when the MCP server has no legacy default application.`,
+    inputSchema: withApplicationSelector(tool.inputSchema),
+  };
+});
+
 export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
+
+function withApplicationSelector(schema: ToolInputSchema): ToolInputSchema {
+  return {
+    ...schema,
+    properties: {
+      applicationId: {
+        type: 'string',
+        description:
+          'Target Locode application id. Required unless LOCODE_APPLICATION_ID supplies a legacy default.',
+      },
+      ...(schema.properties ?? {}),
+    },
+  };
+}
 
 function databaseRowsInputSchema(rowsField: 'rows' | 'keys'): ToolInputSchema {
   return {

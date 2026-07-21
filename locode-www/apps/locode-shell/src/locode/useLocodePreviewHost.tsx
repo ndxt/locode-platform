@@ -917,7 +917,7 @@ export function useLocodePreviewHost({
 
   useEffect(() => {
     const userCode = auth.state.user?.userCode?.trim();
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !userCode) {
+    if (auth.state.status !== 'authenticated' || !userCode) {
       setCodexMcpStatusScope(undefined);
       setExternalWorkspaceChange(undefined);
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
@@ -933,7 +933,7 @@ export function useLocodePreviewHost({
 
   const regenerateCodexMcpStatusScope = useCallback(() => {
     const userCode = auth.state.user?.userCode?.trim();
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId || !userCode) {
+    if (auth.state.status !== 'authenticated' || !userCode) {
       return undefined;
     }
     const nextScope = regenerateLocodeMcpStatusScope({

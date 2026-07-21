@@ -20,6 +20,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'create',
   'update',
   'delete',
+  'deletePreview',
   'exactQueryUser',
   'changeUserPassword',
   'acceptUserApply',

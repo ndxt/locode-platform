@@ -18,13 +18,17 @@ public class DevelopTaskInfo {
     public static final String ISSUE_CLASS_BUG = "B";
     public static final String ISSUE_CLASS_FEATURE = "F";
     public static final String ISSUE_CLASS_TASK = "T";
+    public static final String ISSUE_TEMPLATE_BUG = "bug";
+    public static final String ISSUE_TEMPLATE_FEATURE = "feature";
+    public static final String ISSUE_TEMPLATE_TASK = "task";
+    public static final String ISSUE_TEMPLATE_BLANK = "blank";
 
     @Id
     @Column(name = "TASK_ID")
     @Schema(title = "任务编号", description = "任务编号")
     private String taskId;
 
-    @Column(name = "ISSUE_NO")
+    @Transient
     @Schema(title = "Issue 编号", description = "同一应用内连续编号，页面显示为 #编号")
     private Long issueNo;
 
@@ -94,28 +98,28 @@ public class DevelopTaskInfo {
     @Schema(title = "优先级 A:细微 B:次要 C:一般 D:严重 E:致命", description = "优先级 A:细微 B:次要 C:一般 D:严重 E:致命")
     private String taskPriority;
 
-    @Column(name = "ISSUE_LABELS")
+    @Transient
     @Schema(title = "自由标签", description = "以英文逗号分隔保存的自由标签，不支持标签内包含逗号")
     private String issueLabels;
 
-    @Column(name = "CREATE_TIME")
+    @Transient
     @Schema(title = "创建时间")
     private Date createTime;
 
-    @Column(name = "LAST_UPDATE_TIME")
+    @Transient
     @Schema(title = "最后修改时间")
     private Date lastUpdateTime;
 
-    @Column(name = "LAST_UPDATOR")
+    @Transient
     @DictionaryMap(value = "userCode", fieldName = "lastUpdatorName")
     @Schema(title = "最后修改人")
     private String lastUpdator;
 
-    @Column(name = "CLOSE_TIME")
+    @Transient
     @Schema(title = "关闭时间")
     private Date closeTime;
 
-    @Column(name = "CLOSED_BY")
+    @Transient
     @DictionaryMap(value = "userCode", fieldName = "closedByName")
     @Schema(title = "关闭人")
     private String closedBy;
@@ -123,4 +127,8 @@ public class DevelopTaskInfo {
     @Transient
     @Schema(title = "评论数", description = "M 类型任务日志的数量")
     private Integer commentCount;
+
+    @Transient
+    @Schema(title = "Issue 模板", description = "创建时使用：bug、feature、task 或 blank，不落库")
+    private String issueTemplateId;
 }

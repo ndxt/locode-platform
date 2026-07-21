@@ -422,9 +422,9 @@ describe('applications App', () => {
       'src',
       '/locode2/api/file/download/preview/logo-file-1',
     );
-    await waitFor(() => expect(document.title).toBe('应用一'));
     await waitFor(() => expect(screen.getAllByText('父级菜单').length).toBeGreaterThanOrEqual(1));
     await waitFor(() => expect(screen.getAllByText('运行菜单').length).toBeGreaterThanOrEqual(1));
+    await waitFor(() => expect(document.title).toBe('应用一 - 运行菜单'));
     expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
     expect(screen.queryByText('通用模块')).not.toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
@@ -1165,6 +1165,7 @@ describe('applications App', () => {
     renderHashApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
+    await waitFor(() => expect(document.title).toBe('应用一 - 运行菜单'));
     fireEvent.click(await screen.findByText('第二页'));
 
     await waitFor(() => {
@@ -1173,6 +1174,7 @@ describe('applications App', () => {
       );
     });
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('第二个运行页面');
+    await waitFor(() => expect(document.title).toBe('应用一 - 第二页'));
     expect(screen.getByTestId('runtime-page').closest('main')).not.toHaveAttribute(
       'data-runtime-mobile-transition',
     );

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
@@ -97,6 +98,7 @@ test('LocodeBackendClient binds the default global fetch implementation', async 
 
 test('Locode MCP tool list includes menu management tools', () => {
   const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
+  assert.equal(toolNames.includes(LOCODE_APPLICATION_LIST_TOOL_NAME), true);
   assert.equal(toolNames.includes('mcp__locode_db__list_resources'), true);
   assert.equal(toolNames.includes('mcp__locode_db__read_context'), true);
   assert.equal(toolNames.includes('mcp__locode_db__read_table_data'), true);
@@ -131,6 +133,21 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.equal(toolNames.includes('mcp__locode_file_operation__validate'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__stage'), true);
   assert.equal(toolNames.includes('mcp__locode_file_operation__commit'), true);
+});
+
+test('all application-scoped MCP tools expose applicationId', () => {
+  const applicationIndependentTools = new Set([
+    LOCODE_APPLICATION_LIST_TOOL_NAME,
+    'mcp__locode_artifact__validate',
+  ]);
+
+  for (const tool of LOCODE_ARTIFACT_TOOLS) {
+    assert.equal(
+      Boolean(tool.inputSchema.properties?.applicationId),
+      !applicationIndependentTools.has(tool.name),
+      tool.name,
+    );
+  }
 });
 
 test('Locode database tools list resources, read metadata context, and sample rows', async () => {

@@ -8,6 +8,16 @@ const LOCODE_PROJECT_FILE_COMMAND_IDS = {
   loadLibrary: 'locode.projectFiles.loadLibrary',
   upload: 'locode.projectFiles.upload',
 } as const;
+const IMAGE_FILE_EXTENSION_RE = /\.(?:apng|bmp|gif|ico|cur|jpe?g|jfif|pjp|pjpeg|png|svg|webp)$/i;
+
+interface ParsedVditorUploadResponse {
+  code?: number;
+  msg?: string;
+  data?: {
+    errFiles?: string[];
+    succMap?: Record<string, string>;
+  };
+}
 
 type ImportMetaWithEnv = ImportMeta & {
   env?: {
@@ -75,6 +85,22 @@ function resolveUploadContext(options: LocodeVditorUploadOptions, library?: unkn
     libraryId,
     topUnit,
   };
+}
+
+function resolveFolderPath(options: LocodeVditorUploadOptions): string {
+  return pickOptionString(options.folderPath) || STATIC_FOLDER_PATH;
+}
+
+function validateUploadFiles(files: File[], options: LocodeVditorUploadOptions): void {
+  const allowedMimeTypes = options.allowedMimeTypes?.filter(Boolean) ?? [];
+  for (const file of files) {
+    if (options.maxFileSize && file.size > options.maxFileSize) {
+      throw new Error(`${file.name} 超过 ${Math.ceil(options.maxFileSize / 1024 / 1024)}MB 限制。`);
+    }
+    if (allowedMimeTypes.length > 0 && !allowedMimeTypes.includes(file.type)) {
+      throw new Error(`${file.name} 的文件类型不受支持。`);
+    }
+  }
 }
 
 function collectUploadFiles(value: unknown): VditorUploadFile[] {
@@ -156,6 +182,24 @@ function buildVditorUploadError(fileNames: string[], errorMessage: string): stri
   });
 }
 
+function escapeMarkdownLabel(value: string): string {
+  return value.replace(/([\\[\]])/g, '\\$1');
+}
+
+function buildUploadedMarkdown(response: ParsedVditorUploadResponse): string {
+  const entries = Object.entries(response.data?.succMap ?? {});
+  if (entries.length === 0) {
+    return '';
+  }
+
+  return `${entries
+    .map(([fileName, url]) => {
+      const label = escapeMarkdownLabel(fileName);
+      return IMAGE_FILE_EXTENSION_RE.test(fileName) ? `![${label}](${url})` : `[${label}](${url})`;
+    })
+    .join('\n')}\n`;
+}
+
 export function getVditorPreviewUrl(file: VditorUploadFile): string {
   const explicitUrl = pickString(file, ['previewUrl', 'fileUrl', 'url']);
   if (explicitUrl) {
@@ -216,7 +260,7 @@ async function uploadOneFile(
   const data = {
     ...options.extraData,
     ...uploadContext,
-    folderPath: STATIC_FOLDER_PATH,
+    folderPath: resolveFolderPath(options),
     fileName: file.name,
   };
 
@@ -267,7 +311,7 @@ async function uploadWithProjectFileCommand(
       commandExecutor(LOCODE_PROJECT_FILE_COMMAND_IDS.upload, {
         file,
         fileName: file.name,
-        folderPath: STATIC_FOLDER_PATH,
+        folderPath: resolveFolderPath(options),
         applicationId: uploadContext.applicationId,
         libraryId: uploadContext.libraryId,
         ...(uploadContext.topUnit ? { topUnit: uploadContext.topUnit } : {}),
@@ -280,31 +324,46 @@ async function uploadWithProjectFileCommand(
   };
 }
 
-export function createLocodeVditorUpload(options: LocodeVditorUploadOptions = {}) {
+export function createLocodeVditorUpload(
+  options: LocodeVditorUploadOptions = {},
+  insertUploadedContent?: (markdown: string) => void,
+) {
   return {
-    accept: 'image/*,.md,.markdown,.txt,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar',
+    accept:
+      options.accept ??
+      'image/*,.md,.markdown,.txt,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar',
     multiple: true,
     handler: async (files: File[]) => {
       const fileNames = files.map((file) => file.name);
 
       try {
+        validateUploadFiles(files, options);
         const raw = options.uploadHandler
           ? await options.uploadHandler(files)
           : ((await uploadWithProjectFileCommand(files, options)) ?? {
               files: await Promise.all(files.map((file) => uploadOneFile(file, options))),
             });
         const uploadResponse = normalizeVditorUploadResponse(fileNames, raw, options.resolveUrl);
-        const parsedResponse = JSON.parse(uploadResponse) as { code?: number; msg?: string };
+        const parsedResponse = JSON.parse(uploadResponse) as ParsedVditorUploadResponse;
 
         if (parsedResponse.code !== 0 && parsedResponse.msg) {
           notifyUploadError(parsedResponse.msg, options, raw);
+          return null;
         }
 
-        return uploadResponse;
+        const markdown = buildUploadedMarkdown(parsedResponse);
+        if (!markdown) {
+          const errorMessage = '上传失败，后台未返回文件地址。';
+          notifyUploadError(errorMessage, options, raw);
+          return null;
+        }
+
+        insertUploadedContent?.(markdown);
+        return null;
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : '上传失败。';
         notifyUploadError(errorMessage, options);
-        return buildVditorUploadError(fileNames, errorMessage);
+        return null;
       }
     },
   };

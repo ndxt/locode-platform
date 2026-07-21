@@ -92,7 +92,6 @@ function renderDialog(overrides: Partial<ComponentProps<typeof CodexMcpSetupDial
       baseUrl="http://localhost:5173"
       apiPrefix="/locode2/api"
       authToken="token-secret-1234"
-      applicationId="app-001"
       mcpStatusScope="scope-user-app"
       {...overrides}
     />,
@@ -128,7 +127,7 @@ describe('CodexMcpSetupDialog', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copiedText = writeText.mock.calls[0]?.[0] as string;
     expect(copiedText).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
-    expect(copiedText).toContain('LOCODE_APPLICATION_ID = "app-001"');
+    expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(copiedText).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
     expect(copiedText).toContain(
       String.raw`cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"`,
@@ -176,13 +175,13 @@ describe('CodexMcpSetupDialog', () => {
     expect(writeText.mock.calls[1]?.[0]).toContain('"environment"');
   });
 
-  it('blocks copy when token, application id, or status scope is missing', () => {
-    renderDialog({ authToken: undefined, applicationId: undefined, mcpStatusScope: undefined });
+  it('blocks copy when token or status scope is missing', () => {
+    renderDialog({ authToken: undefined, mcpStatusScope: undefined });
 
     const copyButtons = screen.getAllByRole('button', { name: '复制，包含真实 token' });
     expect(copyButtons[0]).toBeDisabled();
-    expect(screen.getByText(/还缺少/)).toHaveTextContent('登录 token、当前应用 applicationId');
-    expect(screen.getByText(/还缺少/)).toHaveTextContent('当前用户连接范围');
+    expect(screen.getByText(/还缺少/)).toHaveTextContent('登录 token');
+    expect(screen.getByText(/还缺少/)).toHaveTextContent('账号连接范围');
   });
 
   it('regenerates the MCP status scope from the dialog', async () => {

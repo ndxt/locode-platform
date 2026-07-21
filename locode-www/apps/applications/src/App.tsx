@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { Layout, Result, Spin } from 'antd';
+import { Button, Layout, Result, Space, Spin } from 'antd';
 import {
   useLocation,
   useNavigate,
@@ -38,6 +38,12 @@ import { LoginPage } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import { buildRuntimePagePath, buildRuntimePageSearch } from './runtime/runtime-router';
 import { ApplicationSwaggerPage } from './swagger/ApplicationSwaggerPage';
+import {
+  loadRuntimeIssueCapabilities,
+  openIssueFeedback,
+  returnToIssue,
+  type RuntimeIssueCapabilities,
+} from './issues/issue-integration';
 
 interface RuntimeRouteContext {
   pageId?: string;
@@ -597,6 +603,11 @@ export function App() {
   const runtimeShellLogoFileId =
     loadState.application?.logoFileId ?? applicationPreload.application?.logoFileId;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
+  const [currentMenuName, setCurrentMenuName] = useState<string>();
+  const handleCurrentMenuNameChange = useCallback((menuName: string | undefined) => {
+    setCurrentMenuName(menuName);
+  }, []);
+  const [issueCapabilities, setIssueCapabilities] = useState<RuntimeIssueCapabilities>();
   const fileLoader = useCallback(
     async (fileId: string): Promise<PageSchema> => {
       const normalizedFileId = fileId.trim();
@@ -664,11 +675,28 @@ export function App() {
   }, [directPageRoute, routeContext.applicationId]);
 
   useEffect(() => {
-    document.title =
-      directPageRoute && loadState.page?.name
-        ? loadState.page.name
-        : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
-  }, [directPageRoute, loadState.page?.name, runtimeShellApplicationName]);
+    if (directPageRoute && loadState.page?.name) {
+      document.title = loadState.page.name;
+      return;
+    }
+    document.title = currentMenuName
+      ? `${runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE} - ${currentMenuName}`
+      : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
+  }, [currentMenuName, directPageRoute, loadState.page?.name, runtimeShellApplicationName]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !runtimeShellApplicationId) {
+      setIssueCapabilities(undefined);
+      return;
+    }
+    let cancelled = false;
+    void loadRuntimeIssueCapabilities(runtimeShellApplicationId).then((capabilities) => {
+      if (!cancelled) setIssueCapabilities(capabilities);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.status, runtimeShellApplicationId]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
@@ -1027,6 +1055,44 @@ export function App() {
 
   // Authenticated, has runtime target — show runtime page
   const runtimeViewParams = loadState.pageParams ?? runtimePageParams;
+  const sourceIssueNo = runtimeViewParams.sourceIssueNo;
+  const sourceIssueTaskId = runtimeViewParams.sourceIssueTaskId;
+  const sourceIdeOrigin = runtimeViewParams.sourceIdeOrigin;
+  const issueFeedbackActions =
+    runtimeShellApplicationId && runtimeShellPageId ? (
+      <Space
+        className={`runtime-issue-actions ${directPageRoute || loadedRuntimeSurface === 'mobile' ? 'is-floating' : 'is-header'}`}
+      >
+        {sourceIssueNo && sourceIssueTaskId ? (
+          <Button
+            size="small"
+            onClick={() =>
+              returnToIssue(runtimeShellApplicationId, sourceIssueTaskId, sourceIdeOrigin)
+            }
+          >
+            返回 Issue #{sourceIssueNo}
+          </Button>
+        ) : null}
+        {issueCapabilities?.canCreate ? (
+          <Button
+            type="primary"
+            size="small"
+            onClick={() =>
+              openIssueFeedback(
+                {
+                  applicationId: runtimeShellApplicationId,
+                  pageId: runtimeShellPageId,
+                  pageName: loadState.page?.name ?? runtimeShellPageId,
+                },
+                sourceIdeOrigin,
+              )
+            }
+          >
+            反馈 Issue
+          </Button>
+        ) : null}
+      </Space>
+    ) : null;
   const shouldRenderMobileExitingPage =
     loadState.loading &&
     Boolean(loadState.page) &&
@@ -1066,6 +1132,7 @@ export function App() {
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
         }
       >
+        {issueFeedbackActions}
         <h1 className="runtime-page-title">
           {loadState.page?.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
@@ -1145,6 +1212,7 @@ export function App() {
             : undefined
         }
       >
+        {issueFeedbackActions}
         <h1 className="runtime-page-title">
           {entry.page.name ?? entry.application?.appName ?? '应用页面'}
         </h1>
@@ -1221,6 +1289,7 @@ export function App() {
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
+          onCurrentMenuNameChange={handleCurrentMenuNameChange}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1241,6 +1310,7 @@ export function App() {
             applicationName={runtimeShellApplicationName}
             logoFileId={runtimeShellLogoFileId}
             currentPageId={runtimeShellPageId}
+            onCurrentMenuNameChange={handleCurrentMenuNameChange}
             user={auth.state.user!}
             onLogout={auth.logout}
           >
@@ -1259,6 +1329,7 @@ export function App() {
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
+          onCurrentMenuNameChange={handleCurrentMenuNameChange}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1281,6 +1352,7 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1304,6 +1376,7 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1325,6 +1398,7 @@ export function App() {
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
+        onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1343,6 +1417,7 @@ export function App() {
       applicationName={runtimeShellApplicationName}
       logoFileId={runtimeShellLogoFileId}
       currentPageId={runtimeShellPageId}
+      onCurrentMenuNameChange={handleCurrentMenuNameChange}
       user={auth.state.user!}
       onLogout={auth.logout}
     >
