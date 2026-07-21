@@ -60,7 +60,6 @@ framework:
   session:
     cookie-fist: false
     cookie-path: /
-    add-access-token: true
     cookie-http-only: true
     cookie-secure: false        # 生产环境建议设为 true（需要 HTTPS）
     cookie-same-site: Lax       # Strict / Lax / None
@@ -84,10 +83,6 @@ framework:
       fields:
         - phoneNumber
         - idCardNo
-  websocket:
-    allowed-origins:
-      - "http://localhost:*"
-      - "http://127.0.0.1:*"
   aliyun-sms-service:
     access-key: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     access-secret: ${ALIYUN_SMS_SECRET_KEY}
