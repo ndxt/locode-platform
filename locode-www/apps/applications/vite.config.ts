@@ -111,6 +111,17 @@ export default defineConfig(({ command, mode }) => {
           find: '@shenbi/schema',
           replacement: path.resolve(__dirname, '../../packages/schema/types/index.ts'),
         },
+        {
+          find: '@shenbi/editor-plugin-documents',
+          replacement: path.resolve(
+            __dirname,
+            '../../packages/editor-plugins/documents/src/index.ts',
+          ),
+        },
+        {
+          find: '@shenbi/vditor-tools',
+          replacement: path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
+        },
       ],
     },
   };

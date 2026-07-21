@@ -1,0 +1,338 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #f5f7fb;
+}
+
+:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) {
+  min-height: 100vh;
+  background: #f5f7fb;
+  color: #0f172a;
+  /* Force light theme tokens, overriding any parent dark theme */
+  --antd-color-bg-base: #ffffff;
+  --antd-color-bg-container: #ffffff;
+  --antd-color-bg-elevated: #ffffff;
+  --antd-color-bg-layout: #f5f7fb;
+  --antd-color-border: #e2e8f0;
+  --antd-color-text: #0f172a;
+  --antd-color-text-secondary: #64748b;
+  --antd-color-text-tertiary: #94a3b8;
+}
+
+/* Override Ant Design Layout.Header default dark background */
+:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-layout-header {
+  background: #fff;
+  color: #0f172a;
+}
+
+:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-layout-sider {
+  background: #fff;
+}
+
+:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-layout {
+  background: #f5f7fb;
+}
+
+/* Tree component light theme */
+:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-tree {
+  background: #fff;
+  color: #0f172a;
+}
+
+:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-tree-node-content-wrapper {
+  color: #0f172a;
+}
+
+/* Empty state light theme */
+:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-empty-description {
+  color: #64748b;
+}
+
+/* ─── Header ────────────────────────────────────────────────────────────── */
+
+:where(.preview-documents-shell__header, .locode-documents-entry__header, .documents-header) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px !important;
+  padding: 0 12px !important;
+  border-bottom: 1px solid #e5e7eb;
+  background: #F4F4F5 !important;
+}
+
+:where(.preview-documents-shell__brand, .locode-documents-entry__brand, .documents-header__brand) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+:where(.preview-documents-shell__logo, .locode-documents-entry__logo, .documents-header__logo) {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  object-fit: contain;
+}
+
+:where(.preview-documents-shell__name, .locode-documents-entry__brand-name, .documents-header__brand-name) {
+  overflow: hidden;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.preview-documents-shell__user, .preview-documents-shell__checking, .locode-documents-entry__user, .locode-documents-entry__checking, .documents-header__user, .documents-header__checking) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+:where(.preview-documents-shell__checking, .locode-documents-entry__checking, .documents-header__checking) {
+  color: #64748b;
+  font-size: 13px;
+}
+
+:where(.preview-documents-shell__user-name, .locode-documents-entry__user-name, .documents-header__user-name) {
+  max-width: 180px;
+  overflow: hidden;
+  color: #111827;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.documents-header__user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  height: 100%;
+  color: #111827;
+  font: inherit;
+}
+
+:where(.preview-documents-shell__icon-button, .preview-documents-shell__login, .locode-documents-entry__icon-button, .locode-documents-entry__login, .documents-header__icon-button, .documents-header__login) {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+:where(.preview-documents-shell__icon-button, .locode-documents-entry__icon-button, .documents-header__icon-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: #64748b;
+}
+
+:where(.preview-documents-shell__icon-button:hover, .preview-documents-shell__login:hover, .locode-documents-entry__icon-button:hover, .locode-documents-entry__login:hover, .documents-header__icon-button:hover, .documents-header__login:hover) {
+  color: #2563eb;
+}
+
+:where(.preview-documents-shell__login, .locode-documents-entry__login, .documents-header__login) {
+  color: #2563eb;
+}
+
+/* ─── Page Layout ────────────────────────────────────────────────────────── */
+
+:where(.preview-documents-shell__content, .locode-documents-entry__content, .documents-shell-content) {
+  min-height: 0;
+  height: calc(100vh - 56px);
+  overflow: hidden;
+}
+
+:where(.preview-documents-shell__content, .locode-documents-entry__content, .documents-shell-content) .documents-page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.documents-page>.resizable-split-pane {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Prevent responsive collapse */
+.documents-page>.resizable-split-pane {
+  grid-template-columns:
+    minmax(var(--resizable-split-left-min, 200px), var(--resizable-split-left-width, 300px))
+    12px minmax(var(--resizable-split-right-min, 400px), 1fr) !important;
+  gap: 0 !important;
+}
+
+.documents-page>.resizable-split-pane .resizable-split-pane__resizer {
+  display: block !important;
+}
+
+/* ─── Sider (left pane) ─────────────────────────────────────────────────── */
+
+.documents-page__sider {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #fff;
+}
+
+.documents-page__sidebar-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px 16px 12px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.documents-page__title {
+  margin: 0 0 4px !important;
+  color: #111827 !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+}
+
+.documents-page__sidebar-head .ant-typography-secondary {
+  font-size: 12px !important;
+  color: #94a3b8 !important;
+}
+
+/* ─── Toolbar ────────────────────────────────────────────────────────────── */
+
+.documents-page__sidebar-head .ant-space {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.documents-page__sidebar-head .ant-btn {
+  border-radius: 6px !important;
+}
+
+.documents-page__tree {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+
+.documents-page__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 120px;
+}
+
+/* Tree row */
+.documents-tree__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.documents-tree__row:hover {
+  background: #f1f5f9;
+}
+
+.documents-tree__row--selected {
+  background: #e0f2fe;
+}
+
+.documents-tree__row--selected:hover {
+  background: #bae6fd;
+}
+
+.documents-tree__label {
+  overflow: hidden;
+  color: #0f172a;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.documents-tree__actions {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.documents-tree__row:hover .documents-tree__actions {
+  opacity: 1;
+}
+
+.documents-tree__row--selected .documents-tree__actions {
+  opacity: 1;
+}
+
+/* ── Content Area ───────────────────────────────────────────────────────── */
+
+.documents-page__content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #fff;
+}
+
+.documents-page__detail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.documents-page__detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  gap: 12px;
+}
+
+.documents-page__detail-title {
+  margin: 0 0 4px !important;
+  color: #111827 !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+}
+
+.documents-page__detail-head .ant-typography-secondary {
+  font-size: 12px !important;
+  color: #94a3b8 !important;
+}
+
+.documents-page__editor,
+.documents-page__preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+}
+
+/* ── Empty State ────────────────────────────────────────────────────────── */
+
+.ant-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column
+}

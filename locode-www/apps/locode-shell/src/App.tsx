@@ -1,15 +1,24 @@
 import { useEffect, useMemo } from 'react';
 import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
+import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import { PreviewShellApp } from '../../preview/src/App';
 import { buildCanonicalProjectUrl } from '../../preview/src/hooks/useProjectIdFromUrl';
+import { LocodeApiClient } from './locode/client';
 import {
   buildCanonicalLocodeAdminUrl,
   parseLocodeShellContext,
   resolveLocodeShellWorkspaceId,
 } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
-const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode2/documents/';
+import { useLocodeAuth } from './locode/auth';
+
+function openLoginPage(): void {
+  const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.assign(`/?redirect=${encodeURIComponent(redirect)}#login`);
+}
+
+const DEFAULT_DOCUMENTS_URL = '/documents/';
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
@@ -40,6 +49,31 @@ function isAdminShellReady(input: {
 }
 
 export function App() {
+  const isDocumentsEntry = window.location.pathname.replace(/\/+$/, '') === '/documents';
+  if (isDocumentsEntry) {
+    const documentsContext = useMemo(() => parseLocodeShellContext(), []);
+    const documentsAuth = useLocodeAuth(documentsContext);
+    const documentsClient = useMemo(() => new LocodeApiClient(), []);
+    const documentsUser = documentsAuth.state.status === 'authenticated' ? documentsAuth.state.user : undefined;
+    const documentsTopUnit = documentsAuth.state.status === 'authenticated'
+      ? (documentsAuth.state.loginInfo?.topUnit ?? documentsContext.bootstrapTopUnit)
+      : documentsContext.bootstrapTopUnit;
+
+    return (
+      <DocumentsShell
+        status={documentsAuth.state.status}
+        user={documentsUser}
+        onLogout={() => void documentsAuth.logout()}
+        onLogin={openLoginPage}
+        applicationId={documentsContext.applicationId}
+        applicationName={documentsContext.appName}
+        clientAdapter={documentsClient}
+        topUnit={documentsTopUnit}
+        userCode={documentsUser?.userCode}
+      />
+    );
+  }
+
   const context = useMemo(() => parseLocodeShellContext(), []);
   const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
   const { custom, closeCustom, DialogPortal } = useDialog();

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import * as antd from 'antd';
 import type { PageSchema } from '@shenbi/schema';
 import {
+  DocumentsShell,
+} from '@shenbi/editor-plugin-documents';
+import {
   convertFigmaToPageSchema,
   parseFigmaImportPackage,
   type FigmaAssetManifest,
@@ -143,6 +146,7 @@ import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-r
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
 import { buildApplicationSwaggerEntryUrl } from '../../locode-shell/src/locode/application-runtime-url';
+import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
 
@@ -150,6 +154,7 @@ export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
 const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
 const LOCODE_ADMIN_WORKSPACE_PROJECT_ID = 'locode-admin-workspace';
+const DOCUMENTS_ROUTE_PATH = '/documents';
 
 interface LocodeRemoteFileTreeRefreshResult {
   changed?: boolean;
@@ -239,7 +244,7 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   };
 };
 
-const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode2/documents/';
+const DEFAULT_DOCUMENTS_URL = '/documents/';
 const DEFAULT_APPLICATIONS_PUBLIC_BASE = '/locode2/applications/';
 const FIGMA_TOKEN_STORAGE_KEY = 'shenbi:preview:figma-token';
 
@@ -409,6 +414,40 @@ function isAdminShellReady(input: {
   }
   return (
     Boolean(input.selectedTopUnit ?? input.resolvedTopUnit) && !input.tenantApplicationsLoading
+  );
+}
+
+function isDocumentsRoute(pathname: string): boolean {
+  return pathname.replace(/\/+$/, '') === DOCUMENTS_ROUTE_PATH;
+}
+
+function openDocumentsLogin(): void {
+  const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.assign(`/?redirect=${encodeURIComponent(redirect)}#login`);
+}
+
+function PreviewDocumentsPage() {
+  const context = useMemo(() => parseLocodeShellContext(), []);
+  const auth = useLocodeAuth(context);
+  const client = useMemo(() => new LocodeApiClient(), []);
+  const applicationId = context.applicationId ?? '';
+  const user = auth.state.status === 'authenticated' ? auth.state.user : undefined;
+  const topUnit = auth.state.status === 'authenticated'
+    ? (auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit)
+    : context.bootstrapTopUnit;
+
+  return (
+    <DocumentsShell
+      status={auth.state.status}
+      user={user}
+      onLogout={() => void auth.logout()}
+      onLogin={openDocumentsLogin}
+      applicationId={applicationId}
+      applicationName={context.appName}
+      clientAdapter={client}
+      topUnit={topUnit}
+      userCode={user?.userCode}
+    />
   );
 }
 
@@ -2572,6 +2611,13 @@ function AppContent() {
 }
 
 export function App() {
+  if (isDocumentsRoute(window.location.pathname)) {
+    return (
+      <antd.App>
+        <PreviewDocumentsPage />
+      </antd.App>
+    );
+  }
   return (
     <antd.App>
       <AppContent />
