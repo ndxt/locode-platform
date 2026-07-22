@@ -59,6 +59,7 @@ export interface UseWorkspacePersistenceOptions<
   persistenceKeys: WorkspacePersistenceKeys;
   createEmptySchema: () => PageSchema;
   sessions: Pick<DocumentSessionManager, 'ensureSession' | 'getSession'>;
+  shellSessionPersistenceEnabled?: boolean | undefined;
 }
 
 export function useWorkspacePersistence<TScenario extends string, TRenderMode extends string>({
@@ -84,6 +85,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   persistenceKeys,
   createEmptySchema,
   sessions,
+  shellSessionPersistenceEnabled = true,
 }: UseWorkspacePersistenceOptions<TScenario, TRenderMode>) {
   const [scenarioPersistenceHydrated, setScenarioPersistenceHydrated] = useState(false);
   const [renderModeHydrated, setRenderModeHydrated] = useState(false);
@@ -187,7 +189,12 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     let cancelled = false;
     let didFinishHydration = false;
 
-    if (appMode !== 'shell' || shellSessionHydrated || shellSessionHydratedRef.current) {
+    if (
+      appMode !== 'shell' ||
+      !shellSessionPersistenceEnabled ||
+      shellSessionHydrated ||
+      shellSessionHydratedRef.current
+    ) {
       return () => {
         cancelled = true;
       };
@@ -361,6 +368,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     persistenceKeys.namespace,
     persistenceKeys.shellSessionKey,
     shellSessionHydrated,
+    shellSessionPersistenceEnabled,
     tabManager,
     vfs,
     vfsInitializationFailed,
@@ -369,7 +377,12 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   ]);
 
   useEffect(() => {
-    if (appMode !== 'shell' || !shellSessionHydrated || !vfsInitialized) {
+    if (
+      appMode !== 'shell' ||
+      !shellSessionPersistenceEnabled ||
+      !shellSessionHydrated ||
+      !vfsInitialized
+    ) {
       return;
     }
 
@@ -415,6 +428,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     persistenceKeys.namespace,
     persistenceKeys.shellSessionKey,
     shellSessionHydrated,
+    shellSessionPersistenceEnabled,
     tabSnapshot,
     vfsInitialized,
     workspacePersistence,

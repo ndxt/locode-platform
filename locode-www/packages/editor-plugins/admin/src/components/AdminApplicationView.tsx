@@ -13,7 +13,7 @@ import {
 } from 'antd';
 import {
   BookA,
-  BookText,
+  FileText,
   Copy,
   Database,
   ExternalLink,
@@ -742,7 +742,7 @@ export function AdminApplicationView({
                   void openApplicationUrl('openDocuments', application);
                 }}
               >
-                <BookText size={14} />
+                <FileText size={14} />
               </Button>
             </Tooltip>
           </span>

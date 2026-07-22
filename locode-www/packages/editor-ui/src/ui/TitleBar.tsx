@@ -137,16 +137,6 @@ function formatTenantMetaLabel(tenant: TenantDropdownItem): string | undefined {
   return creatorLabel ? `${topUnit}（${creatorLabel}）` : topUnit;
 }
 
-export const titleBarBrowserApi = {
-  reloadCurrentPage(): void {
-    try {
-      window.location.reload();
-    } catch {
-      // jsdom throws "Not implemented: navigation" in tests.
-    }
-  },
-};
-
 interface TitleBarProps {
   theme: ThemeMode;
   onToggleTheme: (theme: ThemeMode) => void;
@@ -490,7 +480,6 @@ export function TitleBar({
                                 void (async () => {
                                   try {
                                     await onSelectTenant(tenant.topUnit);
-                                    titleBarBrowserApi.reloadCurrentPage();
                                   } catch {
                                     // The host callback owns user-facing error handling.
                                   }

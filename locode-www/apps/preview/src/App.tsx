@@ -121,6 +121,7 @@ import {
 } from './component-contracts';
 import {
   buildCanonicalLocodeAdminUrl,
+  LOCODE_ADMIN_WORKSPACE_ID,
   parseLocodeShellContext,
   resolveLocodeShellWorkspaceId,
 } from '../../locode-shell/src/locode/context';
@@ -145,7 +146,10 @@ import type { LocodeFlowCommandContext } from '../../locode-shell/src/locode/flo
 import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-resources';
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
-import { buildApplicationSwaggerEntryUrl } from '../../locode-shell/src/locode/application-runtime-url';
+import {
+  buildApplicationDocumentsEntryUrl,
+  buildApplicationSwaggerEntryUrl,
+} from '../../locode-shell/src/locode/application-runtime-url';
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 import type { LocodeExternalWorkspaceChange } from '../../locode-shell/src/locode/external-workspace-change';
@@ -677,6 +681,19 @@ function PreviewShellAppContent({
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
   const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(getAccessToken());
+  const handleOpenDocuments = useCallback(() => {
+    if (onOpenDocuments) {
+      onOpenDocuments();
+      return;
+    }
+    const currentProjectId = projectId ?? projectState.activeProjectId ?? urlProjectId ?? '';
+    const targetUrl = currentProjectId
+      ? buildApplicationDocumentsEntryUrl(currentProjectId, {
+          currentOrigin: window.location.origin,
+        })
+      : resolvedDocumentsUrl;
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  }, [onOpenDocuments, projectId, projectState.activeProjectId, resolvedDocumentsUrl, urlProjectId]);
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -1032,6 +1049,7 @@ function PreviewShellAppContent({
   usePreviewPersistence({
     appMode,
     activeProjectId: workspaceProjectId,
+    shellSessionPersistenceEnabled: !isExplicitAdminEntry,
     activeScenario,
     setActiveScenario,
     renderMode,
@@ -2117,7 +2135,7 @@ function PreviewShellAppContent({
         onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
         onClearLocalDatabases={handleClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
-        onOpenDocuments={onOpenDocuments}
+        onOpenDocuments={handleOpenDocuments}
         {...(isExplicitAdminEntry
           ? {
               initialWorkbenchModeId: 'admin',
@@ -2491,18 +2509,26 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ...(previewShellProps.resolvedTenantRole
         ? { tenantRole: previewShellProps.resolvedTenantRole }
         : {}),
-      ...(auth.state.loginInfo?.topUnit === 'system' ? { isSystemAdmin: true } : {}),
+      ...((auth.state.user?.loginName === 'admin' || auth.state.user?.userCode === 'admin')
+        ? { isSystemAdmin: true }
+        : {}),
     }),
     [
       auth.state.user?.userCode,
-      auth.state.loginInfo?.topUnit,
+      auth.state.user?.loginName,
       previewShellProps.resolvedTenantRole,
       projectBootstrap.projectId,
       resolvedHostTopUnit,
     ],
   );
 
-  const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
+  const baseWorkspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
+  const workspaceId = useMemo(() => {
+    if (baseWorkspaceId !== LOCODE_ADMIN_WORKSPACE_ID) {
+      return baseWorkspaceId;
+    }
+    return `${baseWorkspaceId}:${resolvedHostTopUnit ?? 'default'}`;
+  }, [baseWorkspaceId, resolvedHostTopUnit]);
   const shellReady = isAdminShellReady({
     projectBootstrap,
     selectedTopUnit: previewShellProps.selectedTopUnit,
@@ -2561,11 +2587,16 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     locodeDatabaseHost,
     showCodexMcpSetup: true,
   } satisfies PreviewShellAppProps;
+  const previewShellKey = [
+    workspaceId,
+    resolvedHostTopUnit ?? '',
+    projectBootstrap.projectId ?? '',
+  ].join(':');
 
   return (
     <>
       {auth.state.status === 'authenticated' && shellReady ? (
-        <PreviewShellAppContent {...previewProps} />
+        <PreviewShellAppContent key={previewShellKey} {...previewProps} />
       ) : (
         <div
           className="theme-light"

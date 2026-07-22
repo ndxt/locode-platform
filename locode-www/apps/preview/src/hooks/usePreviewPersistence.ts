@@ -11,6 +11,7 @@ const RENDER_MODE_PERSISTENCE_KEY = 'canvas-render-mode';
 export interface UsePreviewPersistenceOptions {
   appMode: 'shell' | 'scenarios';
   activeProjectId: string;
+  shellSessionPersistenceEnabled?: boolean | undefined;
   activeScenario: ScenarioKey;
   setActiveScenario: (scenario: ScenarioKey) => void;
   renderMode: RenderMode;
@@ -45,6 +46,7 @@ export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {
     : SHELL_SESSION_PERSISTENCE_KEY;
   useWorkspacePersistence({
     ...options,
+    shellSessionPersistenceEnabled: options.shellSessionPersistenceEnabled ?? true,
     renderModeValues: ['direct', 'iframe'] as const,
     persistenceKeys: {
       namespace: PREVIEW_PERSISTENCE_NAMESPACE,

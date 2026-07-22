@@ -2615,6 +2615,60 @@ describe('AppShell', () => {
     });
   });
 
+  it('always opens the initial admin view even when another workbench tab is active', async () => {
+    const execute = vi.fn();
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.initial-admin-view-override',
+        name: 'Initial Admin View Override Plugin',
+        contributes: {
+          workbenchViews: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              render: () => <div>Admin My Applications View</div>,
+            },
+            {
+              id: 'admin.tenant.current',
+              modeId: 'admin',
+              label: '当前租户',
+              render: () => <div>Current Tenant View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[
+          {
+            kind: 'workbench',
+            fileId: 'workbench:admin.tenant.current',
+            viewId: 'admin.tenant.current',
+            fileName: '当前租户',
+            isDirty: false,
+          },
+        ]}
+        activeTabId="workbench:admin.tenant.current"
+        plugins={plugins}
+        pluginContext={{ commands: { execute } }}
+        initialWorkbenchModeId="admin"
+        initialWorkbenchView={{ viewId: 'admin.myApplications', label: '我的应用' }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('workbench.openView', {
+        viewId: 'admin.myApplications',
+        label: '我的应用',
+      });
+    });
+  });
+
   it('restores the matching admin panel and activity item when switching from a standalone admin tab to a grouped admin tab', async () => {
     const myAppsTab = {
       kind: 'workbench' as const,

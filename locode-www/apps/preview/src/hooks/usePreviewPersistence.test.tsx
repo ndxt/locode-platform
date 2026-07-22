@@ -159,4 +159,66 @@ describe('usePreviewPersistence', () => {
       );
     });
   });
+
+  it('admin entry does not restore or persist shell session tabs', async () => {
+    const workspacePersistence = {
+      getJSON: vi.fn(async () => null),
+      setJSON: vi.fn(async () => undefined),
+    } as const;
+
+    renderHook(() => {
+      const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
+      const [renderMode, setRenderMode] = useState<RenderMode>('iframe');
+
+      usePreviewPersistence({
+        appMode: 'shell',
+        activeProjectId: 'locode-admin-workspace',
+        shellSessionPersistenceEnabled: false,
+        activeScenario,
+        setActiveScenario,
+        renderMode,
+        setRenderMode,
+        fileEditor: {
+          commands: {
+            execute: vi.fn(async () => undefined),
+          },
+        },
+        fileExplorerExpandedIds: [],
+        fileExplorerFocusedId: undefined,
+        setFileExplorerExpandedIds: vi.fn(),
+        setFileExplorerFocusedId: vi.fn(),
+        scenarioValues: ['user-management', 'tree-management'],
+        tabManager: {
+          restoreSnapshot: vi.fn(),
+        },
+        tabSnapshot: {
+          tabs: [],
+          activeTabId: undefined,
+        },
+        vfs: {
+          listTree: vi.fn(async () => []),
+          readFile: vi.fn(async () => ({})),
+        },
+        vfsInitialized: true,
+        vfsInitializationFailed: false,
+        workspacePersistence: workspacePersistence as any,
+        sessions: {
+          ensureSession: vi.fn(),
+          getSession: vi.fn(),
+        } as any,
+      });
+    });
+
+    await waitFor(() => {
+      expect(workspacePersistence.getJSON).not.toHaveBeenCalledWith(
+        'preview-debug',
+        'shell-session:locode-admin-workspace',
+      );
+      expect(workspacePersistence.setJSON).not.toHaveBeenCalledWith(
+        'preview-debug',
+        'shell-session:locode-admin-workspace',
+        expect.anything(),
+      );
+    });
+  });
 });

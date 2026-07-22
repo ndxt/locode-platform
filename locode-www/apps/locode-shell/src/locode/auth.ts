@@ -584,7 +584,7 @@ export function useLocodeAuth(
   const loadLdapDirectories = useCallback(async () => {
     setLdapDirectoriesLoading(true);
     try {
-      const response = await client.request<unknown>('/sys/user-directory/listCanLogin/LDAP');
+      const response = await client.request<unknown>('/sys/ldap/listCanLogin');
       const directories = normalizeLdapDirectories(response).filter(
         (item) =>
           item.canLogin !== false &&

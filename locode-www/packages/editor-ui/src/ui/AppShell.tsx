@@ -2284,7 +2284,7 @@ export function AppShell({
     return context;
   }, [hostCommandMap, persistence, pluginContext, pluginContributes.commands, workspaceId]);
   React.useEffect(() => {
-    if (!initialWorkbenchView || activeEditorTab) {
+    if (!initialWorkbenchView) {
       return;
     }
     const view = workbenchViews.find((entry) => entry.id === initialWorkbenchView.viewId);

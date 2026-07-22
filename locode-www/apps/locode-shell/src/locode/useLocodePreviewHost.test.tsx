@@ -3,7 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocodeShellContext } from './context';
-import { useLocodePreviewHost, type LocodePreviewHostBindings } from './useLocodePreviewHost';
+import {
+  prioritizeTenantOptions,
+  selectAvailableTopUnit,
+  useLocodePreviewHost,
+  type LocodePreviewHostBindings,
+} from './useLocodePreviewHost';
 
 const mocks = vi.hoisted(() => ({
   auth: undefined as any,
@@ -108,13 +113,14 @@ vi.mock('./synced-vfs', () => ({
   },
 }));
 
-function createAuth(topUnit?: string) {
+function createAuth(topUnit?: string, loginName = 'user-1') {
   return {
     state: {
       status: 'authenticated',
       ...(topUnit ? { loginInfo: { topUnit } } : { loginInfo: {} }),
       user: {
         userCode: 'user-1',
+        loginName,
         displayName: '用户一',
       },
     },
@@ -252,8 +258,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
     document.documentElement.className = '';
-    window.localStorage.clear();
-    window.sessionStorage.clear();
+    window.localStorage?.clear?.();
+    window.sessionStorage?.clear?.();
   });
 
   it('reports an external workspace change from realtime WebSocket events without tableDesign polling', async () => {
@@ -863,25 +869,45 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
-  it('filters the system tenant from tenant choices and default selection', async () => {
-    mocks.auth = createAuth('system');
+  it('shows the system tenant first for platform admins', async () => {
+    mocks.auth = createAuth('tenant-1', 'admin');
     mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'system', raw: {} });
     mocks.listLocodeUserTenants.mockResolvedValue([
       { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
       { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
     ]);
 
-    const host = await renderHost(createContext('system'));
+    const host = await renderHost(createContext('tenant-1'));
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.selectedTopUnit).toBe('tenant-1');
       expect(host.result.previewShellProps.tenantOptions).toEqual([
+        expect.objectContaining({ topUnit: 'system', tenantName: '乐扣平台' }),
         expect.objectContaining({ topUnit: 'tenant-1', tenantName: '业务租户' }),
       ]);
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
         topUnit: 'tenant-1',
         involved: true,
       });
+    });
+
+    await host.unmount();
+  });
+
+  it('hides the system tenant for non-admin users', async () => {
+    mocks.auth = createAuth('tenant-1', '陶荣');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'tenant-1', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
+      { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('tenant-1'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.tenantOptions).toEqual([
+        expect.objectContaining({ topUnit: 'tenant-1', tenantName: '业务租户' }),
+      ]);
     });
 
     await host.unmount();
@@ -1169,6 +1195,57 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
       expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
+    });
+
+    await host.unmount();
+  });
+});
+
+describe('prioritizeTenantOptions', () => {
+  it('moves the preferred tenant to the front without changing the other order', () => {
+    expect(
+      prioritizeTenantOptions(
+        [
+          { topUnit: 'tenant-1', tenantName: '租户一', raw: {} },
+          { topUnit: 'tenant-2', tenantName: '租户二', raw: {} },
+          { topUnit: 'tenant-3', tenantName: '租户三', raw: {} },
+        ],
+        'tenant-2',
+      ).map((tenant) => tenant.topUnit),
+    ).toEqual(['tenant-2', 'tenant-1', 'tenant-3']);
+  });
+});
+
+describe('selectAvailableTopUnit', () => {
+  it('keeps system as the selected tenant when it is still available', () => {
+    expect(
+      selectAvailableTopUnit(
+        ['system'],
+        [
+          { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
+          { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
+        ],
+      ),
+    ).toBe('system');
+  });
+
+  it('restores system for platform admins after it was selected before', async () => {
+    window.localStorage.setItem('locode.lastSelectedTopUnit:user-1', 'system');
+    mocks.auth = createAuth('tenant-1', 'admin');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'tenant-1', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
+      { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('tenant-1'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('system');
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'system',
+        involved: true,
+      });
     });
 
     await host.unmount();

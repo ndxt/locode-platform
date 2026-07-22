@@ -819,7 +819,7 @@ describe('preview/App integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.history.replaceState(null, '', '/?mode=scenarios');
-    window.localStorage.clear();
+    window.localStorage?.clear();
     clearShellModeFlag();
     vi.stubGlobal('ResizeObserver', ResizeObserverMock as unknown as typeof ResizeObserver);
     vi.stubGlobal('indexedDB', {});
@@ -896,6 +896,22 @@ describe('preview/App integration', () => {
     expect(screen.getByRole('button', { name: /导入 Figma|Import Figma/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /导出 JSON|Export JSON/i })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
+  });
+
+  it('默认会按当前项目 id 打开文档', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    renderPreviewShellApp();
+
+    await screen.findByRole('button', { name: /Open Documents|打开文档/ });
+    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`/documents?id=${TEST_PROJECT_ID}`),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    openSpy.mockRestore();
   });
 
   it('shell 工具栏的 Figma 弹窗可以打开导出包输入框', async () => {

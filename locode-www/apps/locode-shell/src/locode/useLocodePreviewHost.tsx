@@ -296,7 +296,7 @@ function writeLastSelectedTopUnit(topUnit: string, userCode?: string): void {
     return;
   }
   const normalizedTopUnit = normalizeTopUnit(topUnit);
-  if (!normalizedTopUnit || normalizedTopUnit === 'system') {
+  if (!normalizedTopUnit) {
     return;
   }
   localStorage.setItem(LOCODE_LAST_SELECTED_TOP_UNIT_KEY, normalizedTopUnit);
@@ -309,14 +309,14 @@ function writeLastSelectedTopUnit(topUnit: string, userCode?: string): void {
   }
 }
 
-function selectAvailableTopUnit(
+export function selectAvailableTopUnit(
   candidates: Array<string | undefined>,
   tenants: LocodeTenantOption[],
   options: { allowUnknownWhenNoTenants?: boolean } = {},
 ): string | undefined {
   const normalizedCandidates = candidates
     .map((candidate) => normalizeTopUnit(candidate))
-    .filter((candidate): candidate is string => Boolean(candidate) && candidate !== 'system');
+    .filter((candidate): candidate is string => Boolean(candidate));
   if (tenants.length > 0) {
     return (
       normalizedCandidates.find((candidate) =>
@@ -325,6 +325,33 @@ function selectAvailableTopUnit(
     );
   }
   return options.allowUnknownWhenNoTenants ? normalizedCandidates[0] : undefined;
+}
+
+export function prioritizeTenantOptions(
+  tenants: LocodeTenantOption[],
+  preferredTopUnit?: string,
+): LocodeTenantOption[] {
+  const normalizedPreferredTopUnit = normalizeTopUnit(preferredTopUnit);
+  if (!normalizedPreferredTopUnit) {
+    return tenants;
+  }
+  const preferredIndex = tenants.findIndex((tenant) => tenant.topUnit === normalizedPreferredTopUnit);
+  if (preferredIndex <= 0) {
+    return tenants;
+  }
+  const preferredTenant = tenants[preferredIndex];
+  if (!preferredTenant) {
+    return tenants;
+  }
+  return [
+    preferredTenant,
+    ...tenants.slice(0, preferredIndex),
+    ...tenants.slice(preferredIndex + 1),
+  ];
+}
+
+function isPlatformAdminUser(user?: { loginName?: string; userCode?: string } | undefined): boolean {
+  return user?.loginName === 'admin' || user?.userCode === 'admin';
 }
 
 function buildLocodeAdminRedirectUrl(
@@ -534,9 +561,14 @@ export function useLocodePreviewHost({
     [matchedApplicationId, knownBackendApplications],
   );
   const bootstrapFallbackTopUnit = auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit;
+  const isSystemAdmin = isPlatformAdminUser(auth.state.user);
   const selectedTenantName = tenantOptions.find(
     (tenant) => tenant.topUnit === selectedTopUnit,
   )?.tenantName;
+  const orderedTenantOptions = useMemo(
+    () => prioritizeTenantOptions(tenantOptions, isSystemAdmin ? 'system' : selectedTopUnit),
+    [isSystemAdmin, selectedTopUnit, tenantOptions],
+  );
   const loginInfoTopUnit =
     auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
       ? auth.state.loginInfo.topUnit
@@ -669,7 +701,9 @@ export function useLocodePreviewHost({
 
       const tenants =
         tenantsResult.status === 'fulfilled'
-          ? tenantsResult.value.filter((tenant) => tenant.topUnit !== 'system')
+          ? tenantsResult.value.filter(
+              (tenant) => isSystemAdmin || tenant.topUnit !== 'system',
+            )
           : [];
       const appSetTopUnit =
         appSetResult.status === 'fulfilled' ? appSetResult.value.topUnit : undefined;
@@ -737,7 +771,7 @@ export function useLocodePreviewHost({
     const refreshTenantOptions = () => {
       void listLocodeUserTenants(locodeClient)
         .then((result) => {
-          const tenants = result.filter((tenant) => tenant.topUnit !== 'system');
+          const tenants = result.filter((tenant) => isSystemAdmin || tenant.topUnit !== 'system');
           setTenantOptions(tenants);
           setSelectedTopUnit((previous) => {
             return selectAvailableTopUnit(
@@ -754,7 +788,7 @@ export function useLocodePreviewHost({
     return () => {
       window.removeEventListener('locode:tenant-list-changed', refreshTenantOptions);
     };
-  }, [auth.state.status, auth.state.user?.userCode, locodeClient, notifyWarning]);
+  }, [auth.state.status, auth.state.user?.userCode, isSystemAdmin, locodeClient, notifyWarning]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !selectedTopUnit) {
@@ -1404,7 +1438,7 @@ export function useLocodePreviewHost({
       },
       onCreateProject: handleCreateLocodeProject,
       backendApplications: knownBackendApplications,
-      tenantOptions,
+      tenantOptions: orderedTenantOptions,
       ...(selectedTopUnit ? { selectedTopUnit } : {}),
       tenantApplicationsLoading,
       onSelectTenant: handleSelectTenant,

@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { TitleBar, titleBarBrowserApi } from './TitleBar';
+import { TitleBar } from './TitleBar';
 
 function renderTitleBar(overrides: Partial<React.ComponentProps<typeof TitleBar>> = {}) {
   return render(
@@ -177,9 +177,6 @@ describe('TitleBar', () => {
 
   it('uses tenant switching instead of project switching in the admin variant', async () => {
     const onSelectTenant = vi.fn().mockResolvedValue(undefined);
-    const reloadSpy = vi
-      .spyOn(titleBarBrowserApi, 'reloadCurrentPage')
-      .mockImplementation(() => undefined);
     renderTitleBar({
       switcherVariant: 'tenant',
       tenantName: '南大先腾',
@@ -235,7 +232,6 @@ describe('TitleBar', () => {
 
     await waitFor(() => {
       expect(onSelectTenant).toHaveBeenCalledWith('tenant-2');
-      expect(reloadSpy).toHaveBeenCalledTimes(1);
     });
   });
 
