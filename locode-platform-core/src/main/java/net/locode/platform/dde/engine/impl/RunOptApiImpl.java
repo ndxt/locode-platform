@@ -17,7 +17,7 @@ import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.OptApiInfo;
-import net.locode.platform.dde.service.OptLogManager;
+import net.locode.platform.dde.service.CallApiLogManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
@@ -54,7 +54,7 @@ public class RunOptApiImpl implements RunOptApi {
     private OptApiInfoDao optApiInfoDao;
 
     @Autowired
-    private OptLogManager optLogManager;
+    private CallApiLogManager callApiLogManager;
 
     private static final Logger logger = LoggerFactory.getLogger(RunOptApiImpl.class);
     private DataOptResult innerRunApi(IOptApiInfo optApiInfo, DataOptContext optContext){
@@ -97,7 +97,7 @@ public class RunOptApiImpl implements RunOptApi {
                         callApiLog.setRunner(optContext.getCurrentUserCode());
                     }
                 }
-                optLogManager.saveOptLog(callApiLog, optApiInfo.getLogLevel());
+                callApiLogManager.saveOptLog(callApiLog, optApiInfo.getLogLevel());
             }
         }
     }

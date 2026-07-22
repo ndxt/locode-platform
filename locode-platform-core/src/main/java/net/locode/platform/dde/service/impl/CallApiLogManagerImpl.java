@@ -12,7 +12,7 @@ import net.locode.platform.dde.dao.CallApiLogDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
-import net.locode.platform.dde.service.OptLogManager;
+import net.locode.platform.dde.service.CallApiLogManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit;
  * @author codefan@sina.com
  */
 @Service
-public class OptLogManagerImpl implements OptLogManager {
-    private static final Logger logger = LoggerFactory.getLogger(OptLogManagerImpl.class);
+public class CallApiLogManagerImpl implements CallApiLogManager {
+    private static final Logger logger = LoggerFactory.getLogger(CallApiLogManagerImpl.class);
     private static final int MAX_LOG_COUNT_ONE_TIME = 30;
     private static final int MAX_WAIT_WRITE_LOG_COUNT = 1000;
     private static CallApiLogDao backgroundTaskLogDao = null;
@@ -103,9 +103,9 @@ public class OptLogManagerImpl implements OptLogManager {
 
     protected CallApiLogDao callApiLogDao;
 
-    public OptLogManagerImpl(@Autowired CallApiLogDao callApiLogDao) {
+    public CallApiLogManagerImpl(@Autowired CallApiLogDao callApiLogDao) {
         this.callApiLogDao = callApiLogDao;
-        OptLogManagerImpl.backgroundTaskLogDao = callApiLogDao;
+        CallApiLogManagerImpl.backgroundTaskLogDao = callApiLogDao;
     }
 
     @Override

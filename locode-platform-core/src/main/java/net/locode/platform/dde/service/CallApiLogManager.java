@@ -31,7 +31,7 @@ import java.util.Map;
  *
  * @author codefan@hotmail.com
  */
-public interface OptLogManager {
+public interface CallApiLogManager {
 
     CallApiLog getLog(String logId);
 

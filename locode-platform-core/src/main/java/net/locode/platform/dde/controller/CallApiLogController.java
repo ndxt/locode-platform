@@ -14,7 +14,7 @@ import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
-import net.locode.platform.dde.service.OptLogManager;
+import net.locode.platform.dde.service.CallApiLogManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -34,10 +34,10 @@ import java.util.Map;
 @Tag(name = "API运行日志管理接口", description = "接口运行日志的查看和删除接口")
 @Controller
 @RequestMapping("/dde/log")
-public class OptLogController extends BaseController {
+public class CallApiLogController extends BaseController {
 
     @Autowired
-    private OptLogManager optLogManager;
+    private CallApiLogManager callApiLogManager;
 
     @Autowired
     protected ApplicationManager applicationManager;
@@ -51,12 +51,12 @@ public class OptLogController extends BaseController {
     public void deleteOptLog(
             @Parameter(description = "日志ID", required = true) @PathVariable String logId,
             HttpServletRequest request) {
-        CallApiLog callApiLog = optLogManager.getLogWithDetail(logId);
+        CallApiLog callApiLog = callApiLogManager.getLogWithDetail(logId);
         if(callApiLog == null) return;
         SecurityMetadata.assertAdminOrDeveloper(callApiLog.getTopUnit(),
                 callApiLog.getApplicationId(),
                 SessionDataUtils.assertGetSessionUserCode(request));
-        optLogManager.deleteTaskLogById(logId);
+        callApiLogManager.deleteTaskLogById(logId);
     }
 
     @Operation(summary = "查询任务日志列表")
@@ -69,7 +69,7 @@ public class OptLogController extends BaseController {
             HttpServletRequest request) {
         Map<String, Object> parameters = collectRequestParameters(request);
         parameters.put("topUnit", topUnit);
-        List<Map<String, Object>> callApiLogs = optLogManager.listOptLogs(parameters, pageDesc);
+        List<Map<String, Object>> callApiLogs = callApiLogManager.listOptLogs(parameters, pageDesc);
         return PageQueryResult.createResult(callApiLogs, pageDesc);
     }
 
@@ -79,7 +79,7 @@ public class OptLogController extends BaseController {
     public CallApiLog getOptLog(
             @Parameter(description = "日志ID", required = true) @PathVariable String logId,
             HttpServletRequest request) {
-        CallApiLog callApiLog = optLogManager.getLogWithDetail(logId);
+        CallApiLog callApiLog = callApiLogManager.getLogWithDetail(logId);
         if(callApiLog == null) return null;
         SecurityMetadata.assertTenantUser(callApiLog.getTopUnit(), SessionDataUtils.assertGetSessionUserCode(request));
         return callApiLog;
@@ -91,10 +91,10 @@ public class OptLogController extends BaseController {
     public List<CallApiLogDetail> getTaskLogDetails(
             @Parameter(description = "日志ID", required = true) @PathVariable String logId,
             HttpServletRequest request) {
-        CallApiLog callApiLog = optLogManager.getLogWithDetail(logId);
+        CallApiLog callApiLog = callApiLogManager.getLogWithDetail(logId);
         if(callApiLog == null) return null;
         SecurityMetadata.assertTenantUser(callApiLog.getTopUnit(), SessionDataUtils.assertGetSessionUserCode(request));
-        return optLogManager.listLogDetails(logId);
+        return callApiLogManager.listLogDetails(logId);
     }
 
     @Operation(summary = "按任务统计 API 调用日志")
@@ -111,14 +111,14 @@ public class OptLogController extends BaseController {
 
         Date currentDate = DatetimeOpt.currentUtilDate();
         if (Strings.CI.equals(statType, "month")) {
-            return optLogManager.statApiCallSumByApi(optApiId,
+            return callApiLogManager.statApiCallSumByApi(optApiId,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate, -1)), currentDate);
         }
         if (Strings.CI.equals(statType, "week")) {
-            return optLogManager.statApiCallSumByApi(optApiId,
+            return callApiLogManager.statApiCallSumByApi(optApiId,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addDays(currentDate, -7)), currentDate);
         }
-        return optLogManager.statApiCallSumByApi(optApiId,
+        return callApiLogManager.statApiCallSumByApi(optApiId,
                 DatetimeOpt.addDays(currentDate, -1), currentDate);
     }
 
@@ -135,14 +135,14 @@ public class OptLogController extends BaseController {
                 SessionDataUtils.assertGetSessionUserCode(request));
         Date currentDate = DatetimeOpt.currentUtilDate();
         if (Strings.CI.equals(statType, "month")) {
-            return optLogManager.statApiCallSumByApplication(applicationId,
+            return callApiLogManager.statApiCallSumByApplication(applicationId,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate, -1)), currentDate);
         }
         if (Strings.CI.equals(statType, "week")) {
-            return optLogManager.statApiCallSumByApplication(applicationId,
+            return callApiLogManager.statApiCallSumByApplication(applicationId,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addDays(currentDate, -7)), currentDate);
         }
-        return optLogManager.statApiCallSumByApplication(applicationId,
+        return callApiLogManager.statApiCallSumByApplication(applicationId,
                 DatetimeOpt.addDays(currentDate, -1), currentDate);
     }
 
@@ -155,14 +155,14 @@ public class OptLogController extends BaseController {
             @Parameter(description = "统计范围：month/week/day") String statType) {
         Date currentDate = DatetimeOpt.currentUtilDate();
         if (Strings.CI.equals(statType, "month")) {
-            return optLogManager.statApiCallSumByTopUnit(topUnit,
+            return callApiLogManager.statApiCallSumByTopUnit(topUnit,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate, -1)), currentDate);
         }
         if (Strings.CI.equals(statType, "week")) {
-            return optLogManager.statApiCallSumByTopUnit(topUnit,
+            return callApiLogManager.statApiCallSumByTopUnit(topUnit,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addDays(currentDate, -7)), currentDate);
         }
-        return optLogManager.statApiCallSumByTopUnit(topUnit,
+        return callApiLogManager.statApiCallSumByTopUnit(topUnit,
                 DatetimeOpt.addDays(currentDate, -1), currentDate);
     }
 
@@ -180,14 +180,14 @@ public class OptLogController extends BaseController {
                 SessionDataUtils.assertGetSessionUserCode(request));
         Date currentDate = DatetimeOpt.currentUtilDate();
         if (Strings.CI.equals(statType, "month")) {
-            return optLogManager.statApiEfficiency(optApiId,
+            return callApiLogManager.statApiEfficiency(optApiId,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate, -1)), currentDate);
         }
         if (Strings.CI.equals(statType, "week")) {
-            return optLogManager.statApiEfficiency(optApiId,
+            return callApiLogManager.statApiEfficiency(optApiId,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addDays(currentDate, -7)), currentDate);
         }
-        return optLogManager.statApiEfficiency(optApiId,
+        return callApiLogManager.statApiEfficiency(optApiId,
                 DatetimeOpt.addDays(currentDate, -1), currentDate);
     }
 
@@ -201,7 +201,7 @@ public class OptLogController extends BaseController {
         if(applicationInfo==null) return null;
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId,
                 SessionDataUtils.assertGetSessionUserCode(request));
-        return optLogManager.statApplicationInfo(applicationId);
+        return callApiLogManager.statApplicationInfo(applicationId);
     }
 
     @Operation(summary = "查询应用最活跃 API")
@@ -221,14 +221,14 @@ public class OptLogController extends BaseController {
         }
         Date currentDate = DatetimeOpt.currentUtilDate();
         if (Strings.CI.equals(statType, "month")) {
-            return optLogManager.statTopActive(applicationId, topSize,
+            return callApiLogManager.statTopActive(applicationId, topSize,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate, -1)), currentDate);
         }
         if (Strings.CI.equals(statType, "week")) {
-            return optLogManager.statTopActive(applicationId, topSize,
+            return callApiLogManager.statTopActive(applicationId, topSize,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addDays(currentDate, -7)), currentDate);
         }
-        return optLogManager.statTopActive(applicationId, topSize,
+        return callApiLogManager.statTopActive(applicationId, topSize,
                 DatetimeOpt.addDays(currentDate, -1), currentDate);
     }
 
@@ -250,14 +250,14 @@ public class OptLogController extends BaseController {
         }
         Date currentDate = DatetimeOpt.currentUtilDate();
         if (Strings.CI.equals(statType, "month")) {
-            return optLogManager.statTopFailed(applicationId, topSize,
+            return callApiLogManager.statTopFailed(applicationId, topSize,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate, -1)), currentDate);
         }
         if (Strings.CI.equals(statType, "week")) {
-            return optLogManager.statTopFailed(applicationId, topSize,
+            return callApiLogManager.statTopFailed(applicationId, topSize,
                     DatetimeOpt.truncateToDay(DatetimeOpt.addDays(currentDate, -7)), currentDate);
         }
-        return optLogManager.statTopFailed(applicationId, topSize,
+        return callApiLogManager.statTopFailed(applicationId, topSize,
                 DatetimeOpt.addDays(currentDate, -1), currentDate);
     }
 
