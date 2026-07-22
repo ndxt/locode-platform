@@ -43,7 +43,7 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(
             1,  // 只需要 1 个线程执行定时任务
             r -> {
-                Thread t = new Thread(r, "DdeOptLog-Writer");
+                Thread t = new Thread(r, "CallApiLog-Writer");
                 t.setDaemon(true);  // 设置为守护线程，不阻止 JVM 退出
                 return t;
             }
