@@ -97,7 +97,7 @@ public class RunOptApiImpl implements RunOptApi {
                         callApiLog.setRunner(optContext.getCurrentUserCode());
                     }
                 }
-                callApiLogManager.saveOptLog(callApiLog, optApiInfo.getLogLevel());
+                callApiLogManager.saveApiLog(callApiLog, optApiInfo.getLogLevel());
             }
         }
     }

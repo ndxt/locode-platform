@@ -109,11 +109,6 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     }
 
     @Override
-    public CallApiLog getLog(String logId) {
-        return this.callApiLogDao.getLog(logId);
-    }
-
-    @Override
     public CallApiLog getLogWithDetail(String logId) {
         return this.callApiLogDao.getLogWithDetail(logId);
     }
@@ -129,7 +124,7 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     }
 
     @Override
-    public void saveOptLog(CallApiLog callApiLog, int logLevel){
+    public void saveApiLog(CallApiLog callApiLog, int logLevel){
         int detailLogsCount = callApiLog.getDetailLogs() == null ? 0 : callApiLog.getDetailLogs().size();
         if(logLevel == ConstantValue.LOGLEVEL_TYPE_ERROR && detailLogsCount == 0){
             return;
@@ -143,7 +138,7 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     }
 
     @Override
-    public void deleteTaskLogById(String logId) {
+    public void deleteApiLogById(String logId) {
         this.callApiLogDao.deleteLogById(logId);
     }
 

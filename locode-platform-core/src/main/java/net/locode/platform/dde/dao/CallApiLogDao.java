@@ -64,15 +64,6 @@ public class CallApiLogDao {
         this.callApiLogDetailSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), CallApiLogDetails.class);
     }
 
-    public void saveLog(CallApiLog callApiLog) {
-        if(StringUtils.length(callApiLog.getOtherMessage()) > 10240){
-            logger.error("日志信息 ：{} otherMessage length is ：{}",
-                    callApiLog.getOptApiId(), StringUtils.length(callApiLog.getOtherMessage()));
-            callApiLog.setOtherMessage(callApiLog.getOtherMessage().substring(0, 10240));
-        }
-        callApiLogIndexer.saveNewDocument(callApiLog);
-    }
-
     /**
      * 批量写入日志 - 使用 ES Bulk API 提高性能
      * @param callApiLogs 日志列表
@@ -126,13 +117,6 @@ public class CallApiLogDao {
         return details;
     }
 
-    public void saveLogDetails(CallApiLog callApiLog) {
-        CallApiLogDetails details = createLogDetails(callApiLog);
-        if(details!=null){
-            callApiLogDetailIndexer.saveNewDocument(details);
-        }
-    }
-
     /**
      * 批量写入日志详情 - 使用 ES Bulk API 提高性能
      * @param callApiLogs 日志列表
@@ -176,7 +160,10 @@ public class CallApiLogDao {
     }
 
     public void deleteLogById(String logId) {
-
+        // 主日志和明细日志分别存储在不同的索引中，必须同时清理。
+        // 即使主日志删除失败，也尝试删除明细，避免遗留孤立的明细文档。
+        callApiLogIndexer.deleteDocument(logId);
+        callApiLogDetailIndexer.deleteDocument(logId);
     }
 
     public List<Map<String, Object>> listLogsByProperties(Map<String, Object> param, PageDesc pageDesc) {

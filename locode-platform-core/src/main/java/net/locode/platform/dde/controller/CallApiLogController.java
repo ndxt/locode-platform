@@ -13,8 +13,8 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.OptApiInfo;
-import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.CallApiLogManager;
+import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -56,7 +56,7 @@ public class CallApiLogController extends BaseController {
         SecurityMetadata.assertAdminOrDeveloper(callApiLog.getTopUnit(),
                 callApiLog.getApplicationId(),
                 SessionDataUtils.assertGetSessionUserCode(request));
-        callApiLogManager.deleteTaskLogById(logId);
+        callApiLogManager.deleteApiLogById(logId);
     }
 
     @Operation(summary = "查询任务日志列表")

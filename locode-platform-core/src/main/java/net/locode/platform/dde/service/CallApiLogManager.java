@@ -33,15 +33,13 @@ import java.util.Map;
  */
 public interface CallApiLogManager {
 
-    CallApiLog getLog(String logId);
-
     CallApiLog getLogWithDetail(String logId);
 
     List<CallApiLogDetail> listLogDetails(String logId);
 
     List<Map<String, Object>> listOptLogs(Map<String, Object> param, PageDesc pageDesc);
 
-    void deleteTaskLogById(String logId);
+    void deleteApiLogById(String logId);
 
     JSONArray statApiCallSumByApi(String optApiId, Date startDate, Date endDate);
 
@@ -52,7 +50,7 @@ public interface CallApiLogManager {
     // 添加新的统计方法，用于统计特定optId的响应时间和成功率
     JSONObject statApiEfficiency(String optApiId, Date startDate, Date endDate);
 
-    void saveOptLog(CallApiLog callApiLog, int logLevel);
+    void saveApiLog(CallApiLog callApiLog, int logLevel);
 
     JSONObject statApplicationInfo(String applicationId);
 
