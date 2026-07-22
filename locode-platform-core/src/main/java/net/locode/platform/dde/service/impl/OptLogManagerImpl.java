@@ -12,7 +12,7 @@ import net.locode.platform.dde.dao.CallApiLogDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
-import net.locode.platform.dde.service.TaskLogManager;
+import net.locode.platform.dde.service.OptLogManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit;
  * @author codefan@sina.com
  */
 @Service
-public class TaskLogManagerImpl implements TaskLogManager {
-    private static final Logger logger = LoggerFactory.getLogger(TaskLogManagerImpl.class);
+public class OptLogManagerImpl implements OptLogManager {
+    private static final Logger logger = LoggerFactory.getLogger(OptLogManagerImpl.class);
     private static final int MAX_LOG_COUNT_ONE_TIME = 30;
     private static final int MAX_WAIT_WRITE_LOG_COUNT = 1000;
     private static CallApiLogDao backgroundTaskLogDao = null;
@@ -103,9 +103,9 @@ public class TaskLogManagerImpl implements TaskLogManager {
 
     protected CallApiLogDao callApiLogDao;
 
-    public TaskLogManagerImpl(@Autowired CallApiLogDao callApiLogDao) {
+    public OptLogManagerImpl(@Autowired CallApiLogDao callApiLogDao) {
         this.callApiLogDao = callApiLogDao;
-        TaskLogManagerImpl.backgroundTaskLogDao = callApiLogDao;
+        OptLogManagerImpl.backgroundTaskLogDao = callApiLogDao;
     }
 
     @Override
@@ -124,12 +124,12 @@ public class TaskLogManagerImpl implements TaskLogManager {
     }
 
     @Override
-    public List<Map<String, Object>> listTaskLog(Map<String, Object> param, PageDesc pageDesc) {
+    public List<Map<String, Object>> listOptLogs(Map<String, Object> param, PageDesc pageDesc) {
         return this.callApiLogDao.listLogsByProperties(param, pageDesc);
     }
 
     @Override
-    public void saveTaskLog(CallApiLog callApiLog, int logLevel){
+    public void saveOptLog(CallApiLog callApiLog, int logLevel){
         int detailLogsCount = callApiLog.getDetailLogs() == null ? 0 : callApiLog.getDetailLogs().size();
         if(logLevel == ConstantValue.LOGLEVEL_TYPE_ERROR && detailLogsCount == 0){
             return;
@@ -148,8 +148,8 @@ public class TaskLogManagerImpl implements TaskLogManager {
     }
 
     @Override
-    public JSONArray statApiCallSumByTask(String taskId, Date startDate, Date endDate) {
-        return callApiLogDao.statApiCallSum("task", taskId, startDate, endDate);
+    public JSONArray statApiCallSumByApi(String optApiId, Date startDate, Date endDate) {
+        return callApiLogDao.statApiCallSum("optApi", optApiId, startDate, endDate);
     }
 
     @Override
@@ -179,8 +179,8 @@ public class TaskLogManagerImpl implements TaskLogManager {
         JSONArray jsonArray = callApiLogDao.statCallSumByOs(applicationId,
             DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate,-1)), currentDate);
         for(Object obj : jsonArray) {
-            if(obj instanceof Map) {
-                Map<String, Object> map = (Map<String, Object>) obj;
+            if(obj instanceof Map<?, ?> mapObj) {
+                Map<String, Object> map = (Map<String, Object>) mapObj;
                 String dateS = StringBaseOpt.castObjectToString(map.get("runBeginTime"));
                 int callSum = NumberBaseOpt.castObjectToInteger(map.get("callSum"), 0);
 
@@ -205,8 +205,8 @@ public class TaskLogManagerImpl implements TaskLogManager {
         if(jsonArr == null || jsonArr.isEmpty()) return;
         List<String> apiIds = new ArrayList<>(50);
         for(Object obj : jsonArr) {
-            if(obj instanceof Map) {
-                Map<String, Object> map = (Map<String, Object>) obj;
+            if(obj instanceof Map<?, ?> mapObj) {
+                Map<String, Object> map = (Map<String, Object>) mapObj;
                 String optApiId = StringBaseOpt.castObjectToString(map.get("taskId"));
                 if(StringUtils.isNotBlank(optApiId)) {
                     apiIds.add(optApiId);
@@ -216,8 +216,8 @@ public class TaskLogManagerImpl implements TaskLogManager {
         if(apiIds.isEmpty()) return;
         Map<String, String> apiNameMap = optApiInfoDao.mapOptApiName(apiIds);
         for(Object obj : jsonArr) {
-            if(obj instanceof Map) {
-                Map<String, Object> map = (Map<String, Object>) obj;
+            if(obj instanceof Map<?, ?> mapObj) {
+                Map<String, Object> map = (Map<String, Object>) mapObj;
                 String optApiId = StringBaseOpt.castObjectToString(map.get("taskId"));
                 map.put("taskName", apiNameMap.get(optApiId));
             }

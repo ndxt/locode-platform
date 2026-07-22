@@ -35,18 +35,8 @@
 
 # ElasticSearch 索引的 index.max_result_window 问题
 
-locode-platform-core/src/main/java/net/locode/platform/foundation/service/impl/ElkOptLogManagerImpl.java
-中调用了 elkOptLogSearcher.esSearch
-locode-platform-core/src/main/java/net/locode/platform/dde/dao/CallApiLogDao.java
-中也调用了 callApiLogSearcher.search
-locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/EsQueryOperation.java
-中调用了 SearchRequest.Builder searchRequestBuilder = new SearchRequest.Builder()
-.index(indexName)
-.query(q -> q.bool(boolQueryBuilder.build()))
-.from((pageNo - 1) * pageSize)
-.size(pageSize)
-.trackTotalHits(t -> t.enabled(true))
-.explain(false)
-.sort(sorts);
------
-这三个地方都有可以导致 超出 index.max_result_window 的问题，请问怎么解决？
+将 /Users/codefan/projects/centit/centit-dde/centit-dde-module/src/main/java/com/centit/dde/controller/TaskLogController.java 中的内容迁移到 locode-platform-core/src/main/java/net/locode/platform/dde/controller/OptLogController.java 类中
+
+继续前面的工作， 注意：
+String topUnit = WebOptUtils.getCurrentTopUnit(request); 这个接口已经弃用，topUnit 参数有前端传入，并通过这个判断接口的权限。
+在代码迁移时接口的url可以重新命名，使得命名更贴切。另外所有的查询接口都添加上权限

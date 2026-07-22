@@ -31,7 +31,7 @@ import java.util.Map;
  *
  * @author codefan@hotmail.com
  */
-public interface TaskLogManager {
+public interface OptLogManager {
 
     CallApiLog getLog(String logId);
 
@@ -39,20 +39,20 @@ public interface TaskLogManager {
 
     List<CallApiLogDetail> listLogDetails(String logId);
 
-    List<Map<String, Object>> listTaskLog(Map<String, Object> param, PageDesc pageDesc);
+    List<Map<String, Object>> listOptLogs(Map<String, Object> param, PageDesc pageDesc);
 
     void deleteTaskLogById(String logId);
 
-    JSONArray statApiCallSumByTask(String taskId, Date startDate, Date endDate);
+    JSONArray statApiCallSumByApi(String optApiId, Date startDate, Date endDate);
 
     JSONArray statApiCallSumByApplication(String applicationId, Date startDate, Date endDate);
 
     JSONArray statApiCallSumByTopUnit(String topUnit, Date startDate, Date endDate);
 
     // 添加新的统计方法，用于统计特定optId的响应时间和成功率
-    JSONObject statApiEfficiency(String taskId, Date startDate, Date endDate);
+    JSONObject statApiEfficiency(String optApiId, Date startDate, Date endDate);
 
-    void saveTaskLog(CallApiLog callApiLog, int logLevel);
+    void saveOptLog(CallApiLog callApiLog, int logLevel);
 
     JSONObject statApplicationInfo(String applicationId);
 

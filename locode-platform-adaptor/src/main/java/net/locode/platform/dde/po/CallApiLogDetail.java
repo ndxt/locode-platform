@@ -30,7 +30,6 @@ public class CallApiLogDetail {
     private Date runEndTime;
 
     @Schema(title =  "任务明细描述")
-    // @Basic(fetch = FetchType.LAZY)
     private String logInfo;
 
     @Schema(title =  "成功条数")

@@ -25,9 +25,9 @@ public class CallApiLog implements ESDocument {
     @Schema(title =  "日志ID", hidden = true)
     private String logId;
 
-    @ESField(type = "keyword") //(name="task_id")
+    @ESField(type = "keyword") //(name="opt_api_id")
     @Schema(title =  "API网关ID, apiId", hidden = true)
-    private String taskId;
+    private String optApiId;
 
     @ESField(type = "keyword") //(name="module_id")
     @Schema(title =  "菜单ID", hidden = true)
@@ -58,7 +58,7 @@ public class CallApiLog implements ESDocument {
     private Date runEndTime;
 
     @ESField(type = "keyword") //(name="run_type")
-    @Schema(title =  "执行方式", required = true)
+    @Schema(title =  "执行方式", requiredMode = Schema.RequiredMode.REQUIRED)
     private String runType;
 
     @ESField(type = "keyword") //(name="runner")
@@ -66,7 +66,7 @@ public class CallApiLog implements ESDocument {
     private String runner;
 
     @ESField(type = "text",query = true, highlight = true, analyzer = "ik_smart") //(name="other_message")
-    @Schema(title =  "其他提示信息", required = true)
+    @Schema(title =  "其他提示信息", requiredMode = Schema.RequiredMode.REQUIRED)
     private String otherMessage;
 
     @ESField(type = "keyword") //(name="error_pieces")

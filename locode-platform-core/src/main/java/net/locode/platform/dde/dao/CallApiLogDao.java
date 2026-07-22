@@ -67,7 +67,7 @@ public class CallApiLogDao {
     public void saveLog(CallApiLog callApiLog) {
         if(StringUtils.length(callApiLog.getOtherMessage()) > 10240){
             logger.error("日志信息 ：{} otherMessage length is ：{}",
-                    callApiLog.getTaskId(), StringUtils.length(callApiLog.getOtherMessage()));
+                    callApiLog.getOptApiId(), StringUtils.length(callApiLog.getOtherMessage()));
             callApiLog.setOtherMessage(callApiLog.getOtherMessage().substring(0, 10240));
         }
         callApiLogIndexer.saveNewDocument(callApiLog);
@@ -84,7 +84,7 @@ public class CallApiLogDao {
         for (CallApiLog log : callApiLogs) {
             if (StringUtils.length(log.getOtherMessage()) > 10240) {
                 logger.error("日志信息 ：{} otherMessage length is ：{}",
-                        log.getTaskId(), StringUtils.length(log.getOtherMessage()));
+                        log.getOptApiId(), StringUtils.length(log.getOtherMessage()));
                 log.setOtherMessage(log.getOtherMessage().substring(0, 10240));
             }
         }
@@ -97,7 +97,7 @@ public class CallApiLogDao {
         }
         CallApiLogDetails details = new CallApiLogDetails();
         details.setLogId(callApiLog.getLogId());
-        details.setTaskId(callApiLog.getTaskId());
+        details.setOptApiId(callApiLog.getOptApiId());
         details.setRunBeginTime(callApiLog.getRunBeginTime());
         int logDetailCount = callApiLog.getDetailLogs().size();
         //保留100条日志明细, 前90条，后10条
@@ -244,10 +244,10 @@ public class CallApiLogDao {
             boolQueryBuilder.must(TermQuery.of(t -> t.field("topUnit").value(typeId))._toQuery());
         } else if("application".equalsIgnoreCase(statType)) {
             boolQueryBuilder.must(TermQuery.of(t -> t.field("applicationId").value(typeId))._toQuery());
-        } else if("opt".equalsIgnoreCase(statType)) {
-            boolQueryBuilder.must(TermQuery.of(t -> t.field("optId").value(typeId))._toQuery());
+        } else if("module".equalsIgnoreCase(statType)) {
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("moduleId").value(typeId))._toQuery());
         } else {
-            boolQueryBuilder.must(TermQuery.of(t -> t.field("taskId").value(typeId))._toQuery());
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("optApiId").value(typeId))._toQuery());
         }
 
         boolQueryBuilder.must(RangeQuery.of(r -> r
@@ -389,14 +389,14 @@ public class CallApiLogDao {
 
     /**
      * 根据optId统计接口的响应时间和成功率（整体统计）
-     * @param taskId 接口ID
+     * @param optApiId 接口ID
      * @param startDate 开始时间
      * @param endDate 结束时间
      * @return 统计结果
      */
-    public JSONObject statApiEfficiency(String taskId, Date startDate, Date endDate){
+    public JSONObject statApiEfficiency(String optApiId, Date startDate, Date endDate){
         BoolQuery boolQuery = BoolQuery.of(b -> b
-                .must(TermQuery.of(t -> t.field("taskId").value(taskId))._toQuery())
+                .must(TermQuery.of(t -> t.field("optApiId").value(optApiId))._toQuery())
                 .must(RangeQuery.of(r -> r
                         .field("runBeginTime")
                         .gte(JsonData.of(startDate))
@@ -464,7 +464,7 @@ public class CallApiLogDao {
 
         } catch (Exception e) {
             logger.error("Error occurred while processing taskId: {}, start date: {}, end date: {}",
-                    taskId, startDate, endDate, e);
+                    optApiId, startDate, endDate, e);
         }
         return result;
     }

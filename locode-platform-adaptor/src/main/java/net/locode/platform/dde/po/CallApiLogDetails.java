@@ -20,7 +20,7 @@ public class CallApiLogDetails implements ESDocument {
     private String logId;
 
     @ESField(type = "keyword")
-    private String taskId;
+    private String optApiId;
 
     @ESField(type = "date")
     @Schema(title =  "执行开始时间")
@@ -38,7 +38,7 @@ public class CallApiLogDetails implements ESDocument {
     public JSONObject toJSONObject() {
         JSONObject jsonObject = new JSONObject();// JSON.toJSON(this);
         jsonObject.put("logId", this.logId);
-        jsonObject.put("taskId", this.taskId);
+        jsonObject.put("optApiId", this.optApiId);
         // 与 CallApiLog 一致，date 字段以 epoch_millis 写入 ES，避免 ES date 解析失败
         jsonObject.put("runBeginTime", this.runBeginTime == null ? null : this.runBeginTime.getTime());
         jsonObject.put("detailLogs", JSON.toJSONString(detailLogs));
