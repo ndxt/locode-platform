@@ -71,26 +71,32 @@ function normalizeDocumentNode(value: unknown, fallbackApplicationId = ''): Docu
     return undefined;
   }
   const id = pickString(value, ['id', 'docId']);
-  const name = pickString(value, ['name', 'title']);
+  const name = pickString(value, ['name', 'title', 'docTitle']);
   if (!id || !name) {
     return undefined;
   }
-  const content = pickString(value, ['content', 'body', 'markdown']);
+  const content = pickString(value, ['content', 'body', 'markdown', 'docFile']);
   const applicationId = pickString(value, ['applicationId']) ?? fallbackApplicationId;
+  const parentIdValue =
+    typeof value.parentId === 'string'
+      ? value.parentId
+      : value.parentId === null
+        ? null
+        : typeof value.parentDocId === 'string'
+          ? value.parentDocId
+          : value.parentDocId === null
+            ? null
+            : undefined;
+  const updatedAt = value.updatedAt ?? value.lastUpdateTime;
   return {
     id,
     applicationId,
-    parentId:
-      typeof value.parentId === 'string'
-        ? value.parentId
-        : value.parentId === null
-          ? null
-          : undefined,
+    parentId: parentIdValue,
     name,
-    sortOrder: pickNumber(value, ['sortOrder', 'order']),
+    sortOrder: pickNumber(value, ['sortOrder', 'order', 'docOrder']),
     ...(content ? { content } : {}),
-    ...(typeof value.updatedAt === 'string' || typeof value.updatedAt === 'number'
-      ? { updatedAt: value.updatedAt }
+    ...(typeof updatedAt === 'string' || typeof updatedAt === 'number'
+      ? { updatedAt }
       : {}),
   };
 }
@@ -139,67 +145,152 @@ function withTopUnit(
   };
 }
 
+function normalizeOptionalString(value: string | null | undefined): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const normalized = value.trim();
+  return normalized ? normalized : undefined;
+}
+
+function buildHelpDocMutationBody(
+  record: Partial<DocumentNode> & {
+    id?: string | undefined;
+    name?: string | undefined;
+    applicationId?: string | undefined;
+    parentId?: string | null | undefined;
+    content?: string | undefined;
+    sortOrder?: number | undefined;
+  },
+  options: {
+    fallbackApplicationId: string;
+    topUnit: string;
+  },
+): Record<string, unknown> {
+  const normalizedApplicationId = record.applicationId?.trim() || options.fallbackApplicationId;
+  const normalizedName = record.name?.trim();
+  const body: Record<string, unknown> = {
+    applicationId: normalizedApplicationId,
+    ...(normalizedName ? { docTitle: normalizedName } : {}),
+    ...(typeof record.content === 'string' ? { docFile: record.content } : {}),
+    ...(record.id ? { docId: record.id } : {}),
+    ...(typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder)
+      ? { docOrder: record.sortOrder }
+      : {}),
+  };
+  if (options.topUnit) {
+    body.topUnit = options.topUnit;
+  }
+  if (Object.prototype.hasOwnProperty.call(record, 'parentId')) {
+    body.parentDocId = normalizeOptionalString(record.parentId) ?? null;
+  }
+  return body;
+}
+
+function findNodeById(nodes: DocumentNode[], id: string): DocumentNode | undefined {
+  for (const node of nodes) {
+    if (node.id === id) {
+      return node;
+    }
+    const childMatch = node.children ? findNodeById(node.children, id) : undefined;
+    if (childMatch) {
+      return childMatch;
+    }
+  }
+  return undefined;
+}
+
+function getChildrenForParent(nodes: DocumentNode[], parentId: string | null): DocumentNode[] {
+  if (!parentId) {
+    return nodes;
+  }
+  return findNodeById(nodes, parentId)?.children ?? [];
+}
+
 export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}) {
   const request = options.request;
   const applicationId = options.applicationId?.trim() ?? '';
   const topUnit = options.topUnit?.trim() ?? '';
 
+  const loadTreeByApplication = async (nextApplicationId = applicationId): Promise<DocumentNode[]> => {
+    const normalizedApplicationId = nextApplicationId.trim();
+    if (!normalizedApplicationId) {
+      return [];
+    }
+    const payload = await invoke<unknown>(
+      request,
+      `/pm/help/tree/${encodeURIComponent(normalizedApplicationId)}`,
+      withTopUnit(undefined, topUnit),
+    );
+    return normalizeNodeTree(payload, normalizedApplicationId);
+  };
+
+  const loadDocumentById = async (
+    docId: string,
+    fallbackApplicationId = applicationId,
+  ): Promise<DocumentNode | undefined> => {
+    const normalizedDocId = docId.trim();
+    if (!normalizedDocId) {
+      return undefined;
+    }
+    const payload = await invoke<unknown>(
+      request,
+      `/pm/help/${encodeURIComponent(normalizedDocId)}`,
+      withTopUnit(undefined, topUnit),
+    );
+    return normalizeDocumentNode(payload, fallbackApplicationId);
+  };
+
   return {
     async loadTree(nextApplicationId = applicationId): Promise<DocumentNode[]> {
-      const normalizedApplicationId = nextApplicationId.trim();
-      if (!normalizedApplicationId) {
-        return [];
-      }
-      const payload = await invoke<unknown>(
-        request,
-        `/pm/help/tree/${encodeURIComponent(normalizedApplicationId)}`,
-        withTopUnit(undefined, topUnit),
-      );
-      return normalizeNodeTree(payload, normalizedApplicationId);
+      return loadTreeByApplication(nextApplicationId);
     },
     async loadDocument(docId: string): Promise<DocumentNode | undefined> {
-      const normalizedDocId = docId.trim();
-      if (!normalizedDocId) {
-        return undefined;
-      }
-      const payload = await invoke<unknown>(
-        request,
-        `/pm/help/${encodeURIComponent(normalizedDocId)}`,
-        withTopUnit(undefined, topUnit),
-      );
-      return normalizeDocumentNode(payload, applicationId);
+      return loadDocumentById(docId, applicationId);
     },
     async createDocument(record: Partial<DocumentNode> & { name: string; applicationId?: string }) {
+      const resolvedApplicationId = record.applicationId?.trim() || applicationId;
+      const resolvedParentId = normalizeOptionalString(record.parentId) ?? null;
+      const resolvedName = record.name.trim();
       const payload = await invoke<unknown>(request, '/pm/help', {
         method: 'POST',
-        body: {
-          ...record,
-          applicationId: record.applicationId?.trim() || applicationId,
-          ...(topUnit ? { topUnit } : {}),
-        },
+        body: buildHelpDocMutationBody(record, {
+          fallbackApplicationId: applicationId,
+          topUnit,
+        }),
       });
-      return normalizeDocumentNode(payload, record.applicationId?.trim() || applicationId);
+      const created = normalizeDocumentNode(payload, resolvedApplicationId);
+      if (created) {
+        return created;
+      }
+      const nextTree = await loadTreeByApplication(resolvedApplicationId);
+      const siblingDocs = getChildrenForParent(nextTree, resolvedParentId);
+      const createdCandidates = siblingDocs.filter((node) => node.name === resolvedName);
+      return createdCandidates[createdCandidates.length - 1];
     },
     async updateDocument(record: Partial<DocumentNode> & { id: string }) {
+      const resolvedApplicationId = record.applicationId?.trim() || applicationId;
       const payload = await invoke<unknown>(request, '/pm/help', {
         method: 'PUT',
-        body: {
-          ...record,
-          applicationId: record.applicationId?.trim() || applicationId,
-          ...(topUnit ? { topUnit } : {}),
-        },
+        body: buildHelpDocMutationBody(record, {
+          fallbackApplicationId: applicationId,
+          topUnit,
+        }),
       });
-      return normalizeDocumentNode(payload, record.applicationId?.trim() || applicationId);
+      const updated = normalizeDocumentNode(payload, resolvedApplicationId);
+      return updated ?? (await loadDocumentById(record.id, resolvedApplicationId));
     },
     async updateContent(record: { id: string; content: string }) {
       const payload = await invoke<unknown>(request, '/pm/help/content', {
         method: 'PUT',
-        body: {
-          ...record,
+        query: {
+          docId: record.id,
           ...(topUnit ? { topUnit } : {}),
         },
+        body: record.content,
       });
-      return normalizeDocumentNode(payload, applicationId);
+      const updated = normalizeDocumentNode(payload, applicationId);
+      return updated ?? (await loadDocumentById(record.id, applicationId));
     },
     async moveDocument(record: {
       id: string;
@@ -211,9 +302,12 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
     }) {
       await invoke<unknown>(request, '/pm/help/move', {
         method: 'PUT',
-        body: {
-          ...record,
-          applicationId: record.applicationId?.trim() || applicationId,
+        query: {
+          docId: record.id,
+          newParentDocId: normalizeOptionalString(record.parentId) ?? '',
+          ...(typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder)
+            ? { docOrder: record.sortOrder }
+            : {}),
           ...(topUnit ? { topUnit } : {}),
         },
       });

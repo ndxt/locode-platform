@@ -128,6 +128,19 @@ function findNode(nodes: DocumentNode[], id: string): DocumentNode | undefined {
   return undefined;
 }
 
+function getSiblingNodes(nodes: DocumentNode[], parentId: string | null): DocumentNode[] {
+  if (!parentId) {
+    return nodes;
+  }
+  return findNode(nodes, parentId)?.children ?? [];
+}
+
+function getNodeSortOrder(nodes: DocumentNode[], parentId: string | null, id: string): number | undefined {
+  const siblings = getSiblingNodes(nodes, parentId);
+  const index = siblings.findIndex((node) => node.id === id);
+  return index >= 0 ? index + 1 : undefined;
+}
+
 function removeNode(nodes: DocumentNode[], id: string): DocumentNode[] {
   let changed = false;
   const nextNodes: DocumentNode[] = [];
@@ -495,7 +508,9 @@ function DocumentsPage({
         : targetId;
       const beforeId = info.dropToGap && dropPosition < 0 ? targetId : undefined;
       const afterId = info.dropToGap && dropPosition > 0 ? targetId : undefined;
-      setTree((previous) => moveNode(previous, sourceId, parentId, beforeId, afterId));
+      const nextTree = moveNode(tree, sourceId, parentId, beforeId, afterId);
+      const sortOrder = getNodeSortOrder(nextTree, parentId, sourceId);
+      setTree(nextTree);
       setSaving(true);
       try {
         await client.moveDocument({
@@ -504,6 +519,7 @@ function DocumentsPage({
           parentId,
           beforeId: beforeId ?? null,
           afterId: afterId ?? null,
+          ...(typeof sortOrder === 'number' ? { sortOrder } : {}),
         });
       } catch (error) {
         void message.error(error instanceof Error ? error.message : '移动失败');
@@ -512,7 +528,7 @@ function DocumentsPage({
         setSaving(false);
       }
     },
-    [applicationId, backend?.applicationId, client, editable, loadDocuments, message],
+    [applicationId, backend?.applicationId, client, editable, loadDocuments, message, tree],
   );
 
   const renderTitle = useCallback(

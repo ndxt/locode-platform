@@ -161,6 +161,7 @@ body {
 .documents-page>.resizable-split-pane {
   flex: 1;
   min-height: 0;
+  display: grid
 }
 
 /* Prevent responsive collapse */
