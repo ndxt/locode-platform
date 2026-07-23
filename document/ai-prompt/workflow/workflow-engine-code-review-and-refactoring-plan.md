@@ -29,7 +29,8 @@
 - “静态搜索没有仓库内调用”不能直接证明代码可删除，还必须检查前端、DDE
   fixture、Spring/反射调用以及外部调用方；
 - 不为了减少类数量引入“万能 Manager”或“万能 CRUD”，服务应按业务能力和事务边界拆分；
-- DDE Operation 只负责契约适配，核心业务规则、租户守卫和状态校验必须在服务边界再次保证。
+- DDE Operation 只负责契约适配；DDE 生成 API 的业务角色权限由 API 权限机制负责，
+  不在 Operation 中重复 Web 管理员/用户权限校验。核心业务规则、租户隔离和状态校验仍必须在服务边界保证。
 
 ## 2. 现状盘点
 
@@ -67,8 +68,10 @@
               workflow DAO / PO / 外部通知与 DDE API
 ```
 
-REST Controller 已经集中使用 `FlowOptAuthUtil`，这是好的改进；但 DDE 和核心 Service
-仍可绕过 Web 授权层，因此当前授权和数据隔离不是完整的纵深防御。
+REST Controller 已经集中使用 `FlowOptAuthUtil`，这是 Web 管理和调试接口的授权入口。
+DDE 生成 API 使用另一套业务角色权限机制，DDE Operation 不需要、也不应复用
+`FlowOptAuthUtil`。但是业务角色权限不能替代租户隔离：DDE 上下文中的 `topUnit` 仍必须进入
+查询/命令的服务边界，防止同一业务角色通过参数访问其他租户数据。
 
 ## 3. 六类控制器边界评审
 
@@ -84,8 +87,9 @@ REST Controller 已经集中使用 `FlowOptAuthUtil`，这是好的改进；但 
 ### 3.1 推荐的边界定义
 
 - Controller 用于开发、维护、管理和调试，并负责 Web 会话到可信执行上下文的转换；
-- DDE Operation 是业务运行时入口，负责节点参数到命令/查询对象的转换；
-- Controller 和 DDE 都不能成为唯一安全边界；
+- DDE Operation 是业务运行时入口，负责节点参数到命令/查询对象的转换；其业务角色权限由生成 API 的
+  DDE 权限机制在入口处处理，不在 Operation 中重复判断；
+- Controller 的 Web 权限和 DDE 的业务角色权限是两套机制，Service 仍必须是租户隔离和状态不变式的边界；
 - Service 负责租户、应用归属、状态转换、事务和业务不变式；
 - DAO 负责参数化查询、分页和数据库方言，不承担跨聚合业务规则；
 - View/Query/Stats 是只读投影，不能复用可写实体后再在内存中过滤租户。
@@ -95,7 +99,7 @@ REST Controller 已经集中使用 `FlowOptAuthUtil`，这是好的改进；但 
 现有六类 Controller 的产品功能划分总体可用，不建议为了“看起来整齐”立即重命名 URL
 或大规模拆 Controller。真正影响正确性和维护性的核心问题是：
 
-1. 租户约束在 Controller、DDE、Service 之间不一致；
+1. 租户约束在 Controller、DDE、Service 之间不一致（这不是 DDE 业务角色权限缺失，而是数据隔离约束未统一）；
 2. 流程和节点状态变更散落，没有唯一状态转换规则；
 3. 委托、任务迁移、流程发布和版本迁移存在可由代码直接确认的缺陷；
 4. 两个超大 Service 同时承担命令、查询、上下文、定时和维护职责；
@@ -136,11 +140,13 @@ Controller 修复只是第一层，不能代替 Service 层守卫。
 
 可信归属字段必须由已加载的 Application/Module/Flow/FlowInstance 强制覆盖，不允许客户端修改。
 
-### 5.2 P0：DDE 运行命令缺少统一租户守卫
+### 5.2 P0：DDE 运行命令缺少统一租户/实体归属校验
 
-11 个工作流 Operation 中只有 `FlowQueryOperation`、`FlowStatsOperation`、`TaskListOperation`、
-`TaskManagerOperation` 以及部分 `FlowScriptOperation` 主动读取 `fetchTopUnit()`。创建、提交、
-状态、运行时调度和查看组件主要按 `flowCode`、`flowInstId`、`nodeInstId` 直接调用 Service。
+DDE 生成 API 已有独立的业务角色权限机制，本问题不要求 Operation 再做 Web 管理员/用户权限判断。
+问题在于 11 个工作流 Operation 中只有 `FlowQueryOperation`、`FlowStatsOperation`、`TaskListOperation`、
+`TaskManagerOperation` 以及部分 `FlowScriptOperation` 主动读取 `fetchTopUnit()`。创建、提交、状态、
+运行时调度和查看组件主要按 `flowCode`、`flowInstId`、`nodeInstId` 直接调用 Service，缺少统一的
+“当前 DDE API 租户与实体租户一致”校验。
 
 典型问题：
 
@@ -151,10 +157,10 @@ Controller 修复只是第一层，不能代替 Service 层守卫。
 - `CreateFlowOperation.java:134-146` 对可选 `workTeam`、`flowOrganize` 直接调用
   `entrySet()`，参数缺失时可能 NPE。
 
-修复方案不是在 11 个 Operation 中复制不同版本的校验，而是引入
-`WorkflowExecutionContext` 和 `WorkflowTenantGuard`：
+修复方案不是在 11 个 Operation 中复制不同版本的校验，而是引入只表达执行上下文和租户隔离的
+`WorkflowExecutionContext` 与 `WorkflowTenantGuard`；它们不承载或替代 DDE 业务角色授权：
 
-- 从 Web 会话或 DDE `DataOptContext` 创建可信上下文；
+- REST 调用从 Web 会话创建上下文，DDE 调用只从 `DataOptContext` 创建上下文；
 - 所有命令入口加载 Flow/FlowInstance/NodeInstance 后断言 `topUnit` 与 `applicationId`；
 - Service 方法不接受调用方可任意填写的归属字段；
 - 定时任务使用显式 `system` 上下文，并仍以实体租户执行。
@@ -262,7 +268,7 @@ Controller DTO 和迁移脚本，不能只改其中一层。
 应引入显式转换规则，而不是只把状态码替换为 enum：
 
 ```text
-当前状态 + 命令 + 操作者权限
+当前状态 + 命令 + 可信执行上下文
             │
             ▼
 WorkflowStateTransitionPolicy
@@ -604,7 +610,7 @@ Controller 和 DDE 无需同时切换，降低发布风险。
 | Service 测试 | 发布字段复制、任务迁移计数/回滚、委托有效性、删除依赖清单 |
 | DAO 集成测试 | 两租户隔离、待办 union、委托 join、Query/Stats 过滤与分页、多数据库方言 |
 | Controller 测试 | 客户端伪造 topUnit/applicationId、批量 ID 逐项授权、旧 DTO 别名 |
-| DDE 契约测试 | 11 个 Operation 的必填参数、可信租户、结果数据集、错误码 |
+| DDE 契约测试 | 11 个 Operation 的必填参数、可信租户、结果数据集、错误码；不重复测试 Web 管理员/用户权限 |
 | 并发测试 | 同一节点重复提交、并发发布、定时任务多实例抢占、重复事件 |
 
 必须优先固定的核心不变式：
@@ -650,7 +656,7 @@ Controller 和 DDE 无需同时切换，降低发布风险。
 本轮工作流优化只有同时满足以下条件才算完成：
 
 - 六类 Controller 和 11 个 DDE Operation 均通过统一可信上下文进入 Service；
-- 租户隔离在 Controller、DDE、Service、DAO 四层都有明确约束；
+- Controller 使用 Web 权限、DDE 使用业务角色权限，租户隔离在 Controller、DDE、Service、DAO 四层都有明确约束；
 - 流程/节点状态变更只通过统一状态策略；
 - 委托、迁移、发布、版本迁移没有已知字段/schema 漂移；
 - Query/Stats/View 底层规则统一，外部入口保持各自场景；
