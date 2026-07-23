@@ -20,3 +20,21 @@ locode-platform-core/src/main/java/net/locode/platform/workflow 中时locode平�
 ## 工作开展步骤
 请仔细分析上面提到的项目代码，必要时可以分析本项目的全部相关代码，整理出一个优化和改进的建议，存放到document/ai-prompt/workflow目录中，
 文档以markdown的格式存储，需要包括详细的计划，等我确定后，再执行。
+
+
+## 工作流组件增强
+目录locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow中是现有的工作流相关的组件， 现在需要添加两个组件
+### 一、 流程查询组件 FlowQueryOperation
+操作功能包括：
+1. 根据条件：时间段、应用、业务、状态 等等条件 查询流程实例列表（注意不能垮租户查询，topUnit为必须的参数）
+2. 根据条件：时间段、应用、业务、节点、状态 等等条件 查询流程节点（待办）列表（注意不能垮租户查询，topUnit为必须的参数）
+### 二、 流程统计组件 FlowStatsOperation
+操作功能包括：
+1. 根据条件：时间段、应用、业务、状态 等等条件 统计流程实例数量（注意不能垮租户查询，topUnit为必须的参数）
+2. 根据条件：时间段、应用、业务、节点、状态 等等条件 统计流程节点数量（待办）数量（注意不能垮租户查询，topUnit为必须的参数）
+统计可以按照 业务、时间段（年月日）、节点、状态、应用、部门 等分组
+
+### 需要同步修改
+1. 组件的列表文件； 在 locode-www/packages/editor-plugins/gateway/optNodeList.json中添加，组件的概要信息供AI agent读取
+2. 组件的定义文件； 在目录 locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams中，一个组件一个json文件
+3. 组件的前端配置文件； 在目录 locode-www/packages/schema/contracts/gateway/nodes 中，一个组件一个ts文件

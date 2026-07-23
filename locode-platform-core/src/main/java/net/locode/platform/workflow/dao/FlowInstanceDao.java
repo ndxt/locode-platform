@@ -7,17 +7,39 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.QueryAndNamedParams;
+import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.workflow.po.FlowInstance;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 @Repository("flowInstanceDao")
 public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
+
+    private static final String FLOW_STATS_FILTER_SQL =
+        " from f_flow_instance a where a.TOP_UNIT = :topUnit" +
+        "[ :flowInstId| and a.FLOW_INST_ID = :flowInstId]" +
+        "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
+        "[ :flowOptId| and a.FLOW_OPT_ID = :flowOptId]" +
+        "[ :(like)flowOptName| and a.FLOW_OPT_NAME like :flowOptName]" +
+        "[ :(like)flowOptTag| and a.FLOW_OPT_TAG like :flowOptTag]" +
+        "[ :instState| and a.INST_STATE = :instState]" +
+        "[ :applicationId| and a.APPLICATION_ID = :applicationId]" +
+        "[ :moduleId| and a.MODULE_ID = :moduleId]" +
+        "[ :unitCode| and a.UNIT_CODE = :unitCode]" +
+        "[ :userCode| and a.USER_CODE = :userCode]" +
+        "[ :isSubInst| and a.IS_SUB_INST = :isSubInst]" +
+        "[ :timerStatus| and a.TIMER_STATUS = :timerStatus]" +
+        "[ :(DATETIME)beginTime| and a.CREATE_TIME >= :beginTime]" +
+        "[ :(DATETIME)endTime| and a.CREATE_TIME <= :endTime]";
+
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("flowInstIds" , "flow_Inst_Id in (:flowInstIds)");
@@ -123,5 +145,93 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
                 "WHERE FLOW_CODE in (:flowCode) GROUP BY FLOW_CODE";
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, sql,
                 CollectionsOpt.createHashMap("flowCode", flowCodes));
+    }
+
+    /**
+     * 按照指定维度统计流程实例数量。
+     *
+     * @param filterMap 查询过滤条件，必须包含 topUnit
+     * @param groupBy 分组字段
+     * @return 流程实例统计结果
+     */
+    @Transactional
+    public JSONArray statFlowInstances(Map<String, Object> filterMap, List<String> groupBy) {
+        DBType dbType = DatabaseOptUtils.doGetDBType(this);
+        List<String> selectFields = new ArrayList<>();
+        List<String> groupFields = new ArrayList<>();
+        if (groupBy != null) {
+            for (String field : groupBy) {
+                String expression = resolveStatsGroupExpression(field, dbType);
+                selectFields.add(expression + " as " + resolveStatsGroupAlias(field));
+                groupFields.add(expression);
+            }
+        }
+
+        StringBuilder sql = new StringBuilder("select ");
+        if (!selectFields.isEmpty()) {
+            sql.append(String.join(", ", selectFields)).append(", ");
+        }
+        sql.append("count(1) as total").append(FLOW_STATS_FILTER_SQL);
+        if (!groupFields.isEmpty()) {
+            String groupSql = String.join(", ", groupFields);
+            sql.append(" group by ").append(groupSql).append(" order by ").append(groupSql);
+        }
+
+        QueryAndNamedParams qap = QueryUtils.translateQuery(sql.toString(), filterMap);
+        return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams());
+    }
+
+    private String resolveStatsGroupExpression(String field, DBType dbType) {
+        return switch (field) {
+            case "flowCode" -> "a.FLOW_CODE";
+            case "flowOptTag" -> "a.FLOW_OPT_TAG";
+            case "applicationId" -> "a.APPLICATION_ID";
+            case "moduleId" -> "a.MODULE_ID";
+            case "unitCode" -> "a.UNIT_CODE";
+            case "state" -> "a.INST_STATE";
+            case "createYear", "createMonth", "createDay" ->
+                buildDateGroupExpression("a.CREATE_TIME", field, dbType);
+            default -> throw new IllegalArgumentException("Unsupported flow stats group field: " + field);
+        };
+    }
+
+    static String buildDateGroupExpression(String dateField, String groupField, DBType dbType) {
+        String oraclePattern = switch (groupField) {
+            case "createYear" -> "YYYY";
+            case "createMonth" -> "YYYY-MM";
+            case "createDay" -> "YYYY-MM-DD";
+            default -> throw new IllegalArgumentException("Unsupported date group field: " + groupField);
+        };
+        String javaPattern = oraclePattern.replace('Y', 'y').replace('D', 'd');
+        String mysqlPattern = oraclePattern
+            .replace("YYYY", "%Y")
+            .replace("MM", "%m")
+            .replace("DD", "%d");
+        return switch (dbType) {
+            case MySql -> "date_format(" + dateField + ", '" + mysqlPattern + "')";
+            case SqlServer, Access -> "format(" + dateField + ", '" + javaPattern + "')";
+            case DB2 -> "varchar_format(" + dateField + ", '" + oraclePattern + "')";
+            case H2 -> "formatdatetime(" + dateField + ", '" + javaPattern + "')";
+            case Sqlite -> "strftime('" + mysqlPattern + "', " + dateField + ")";
+            case ClickHouse -> "formatDateTime(" + dateField + ", '" + mysqlPattern + "')";
+            default -> "to_char(" + dateField + ", '" + oraclePattern + "')";
+        };
+    }
+
+    static String resolveStatsGroupAlias(String field) {
+        return switch (field) {
+            case "flowCode" -> "FLOW_CODE";
+            case "flowOptTag" -> "FLOW_OPT_TAG";
+            case "applicationId" -> "APPLICATION_ID";
+            case "moduleId" -> "MODULE_ID";
+            case "unitCode" -> "UNIT_CODE";
+            case "state" -> "STATE";
+            case "nodeCode" -> "NODE_CODE";
+            case "nodeName" -> "NODE_NAME";
+            case "createYear" -> "CREATE_YEAR";
+            case "createMonth" -> "CREATE_MONTH";
+            case "createDay" -> "CREATE_DAY";
+            default -> throw new IllegalArgumentException("Unsupported stats group field: " + field);
+        };
     }
 }

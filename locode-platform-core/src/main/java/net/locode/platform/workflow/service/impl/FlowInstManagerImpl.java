@@ -220,7 +220,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
                                     //如果有已完成的线，查找一下已完成的所有线的开始节点是否有跟我们上面查出来的有重复
                                     //有重复的话说明矛盾，并不是我们要的结果
                                     if (!completeTrans.isEmpty()) {
-                                        Boolean trueTrans = true;
+                                        boolean trueTrans = true;
                                         for (FlowTransition tr : completeTrans) {
                                             //添加结束节点的判断，如果结束节点不重复
                                             //那么说明并不冲突矛盾，因为存在同一节点路由经过不同流转得情况
@@ -402,8 +402,8 @@ public class FlowInstManagerImpl implements FlowInstManager {
     /**
      * 强制修改流程的节点状态
      *
-     * @param nodeInstId
-     * @param newState
+     * @param nodeInstId 节点实例编号
+     * @param newState 节点状态
      */
     @Override
     public void updateNodeState(String nodeInstId, String newState, UserInfo managerUser) {
@@ -416,7 +416,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
      * @param nodeInstId     流程节点实例编号
      * @param timeLimit      新的流程期限 5D3h
      * @param managerUser .getUserCode() 管理人员代码
-     * @return
+     * @return 1 成功，0 失败
      */
     @Override
     public long resetNodeTimelimt(String nodeInstId, String timeLimit,
@@ -457,6 +457,21 @@ public class FlowInstManagerImpl implements FlowInstManager {
                                       PageDesc pageDesc) {
         return flowInstanceDao.listObjectsByPropertiesAsJson(filterMap,
             pageDesc);
+    }
+
+    @Override
+    public JSONArray listFlowNodeInstances(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return nodeInstanceDao.listNodeInstances(filterMap, pageDesc);
+    }
+
+    @Override
+    public JSONArray statFlowInstances(Map<String, Object> filterMap, List<String> groupBy) {
+        return flowInstanceDao.statFlowInstances(filterMap, groupBy);
+    }
+
+    @Override
+    public JSONArray statFlowNodeInstances(Map<String, Object> filterMap, List<String> groupBy) {
+        return nodeInstanceDao.statNodeInstances(filterMap, groupBy);
     }
 
     /**
@@ -592,7 +607,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
      * @param timeLimit      新的流程期限 5D3h
      * @param managerUser .getUserCode() 管理人员代码
      * @param admindesc      流程期限更改原因说明
-     * @return
+     * @return 0:失败 1:成功
      */
     @Override
     public long resetFlowTimeLimit(String flowInstId, String timeLimit,
@@ -1240,10 +1255,10 @@ public class FlowInstManagerImpl implements FlowInstManager {
     /**
      * 获取用户所有的操作记录
      *
-     * @param userCode
+     * @param userCode 用户编号
      * @param pageDesc 和分页机制结合
      * @param lastTime if null return all
-     * @return
+     * @return 日志列表
      */
     @Override
     public List<? extends OperationLog> listUserActionLogs(String userCode, Date lastTime,
@@ -1297,9 +1312,9 @@ public class FlowInstManagerImpl implements FlowInstManager {
     /**
      * 获取节点实例列表
      *
-     * @param searchColumn
-     * @param pageDesc
-     * @return
+     * @param searchColumn 查询字段
+     * @param pageDesc       和分页机制结合
+     * @return List<NodeInstance> 节点实例列表
      */
     @Override
     public List<NodeInstance> listNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc) {
@@ -1344,9 +1359,9 @@ public class FlowInstManagerImpl implements FlowInstManager {
     /**
      * 获取流程实例列表，并查询流程相关信息(fgw收文办结列表和发文办结列表)
      *
-     * @param searchColumn
-     * @param pageDesc
-     * @return
+     * @param searchColumn 查询字段
+     * @param pageDesc 和分页机制结合
+     * @return JSONArray
      */
     @Override
     public JSONArray listFlowInstDetailed(Map<String, Object> searchColumn, PageDesc pageDesc) {
@@ -1456,7 +1471,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
      * @param flowCode   流程代码
      * @param newVersion 新的版本 如果 <=0 则替换为 最新版本
      * @param oldVersion 旧的版本， 如果 <=0 则将所有的版本 都迁移过过来
-     * @return 返回迁移的流程实例数量
+     * 返回迁移的流程实例数量
      */
     @Override
     @Transactional

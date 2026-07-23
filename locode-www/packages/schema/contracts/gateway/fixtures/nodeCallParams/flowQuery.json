@@ -1,0 +1,25 @@
+{
+  "flowQuery": "流程实例和流程节点查询",
+  "callParams": {
+    "queryType": "flow | node",
+    "queryParams": {
+      "__description": "查询过滤条件。topUnit 由运行上下文强制提供；常用条件包括 beginTime、endTime、applicationId、moduleId、flowCode、flowOptId、flowOptName、flowOptTag、instState/flowState、nodeCode、nodeName、nodeState、unitCode、userCode",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "beginTime",
+          "template": "#{request.beginTime}"
+        },
+        {
+          "key": "endTime",
+          "template": "#{request.endTime}"
+        }
+      ]
+    },
+    "sortField": "createTime",
+    "sortOrder": "desc",
+    "pageNo": 1,
+    "pageSize": 20,
+    "isReturnPageInfo": "true | false"
+  }
+}

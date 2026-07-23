@@ -30,6 +30,33 @@ public interface FlowInstManager {
     JSONArray listFlowInstance(Map<String, Object> filterMap, PageDesc pageDesc);
 
     /**
+     * 根据流程、节点和业务条件查询流程节点实例。
+     *
+     * @param filterMap 过滤条件，必须包含 topUnit
+     * @param pageDesc 分页描述
+     * @return 流程节点实例列表
+     */
+    JSONArray listFlowNodeInstances(Map<String, Object> filterMap, PageDesc pageDesc);
+
+    /**
+     * 统计流程实例数量。
+     *
+     * @param filterMap 过滤条件，必须包含 topUnit
+     * @param groupBy 分组字段
+     * @return 统计结果
+     */
+    JSONArray statFlowInstances(Map<String, Object> filterMap, List<String> groupBy);
+
+    /**
+     * 统计流程节点实例数量。
+     *
+     * @param filterMap 过滤条件，必须包含 topUnit
+     * @param groupBy 分组字段
+     * @return 统计结果
+     */
+    JSONArray statFlowNodeInstances(Map<String, Object> filterMap, List<String> groupBy);
+
+    /**
      * 查看工作流程实例状态或进度
      *
      * @param flowInstId 流程 实例id

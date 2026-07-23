@@ -41,6 +41,12 @@ public class AWorkflowOperationRegister {
     @Autowired
     protected ViewFlowOperation viewFlowOperation;
 
+    @Autowired
+    protected FlowQueryOperation flowQueryOperation;
+
+    @Autowired
+    protected FlowStatsOperation flowStatsOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("createFlow", createFlowOperation);
@@ -52,5 +58,7 @@ public class AWorkflowOperationRegister {
         bizOptFlow.registerOperation("flowStatus", flowStatusOperation);
         bizOptFlow.registerOperation("taskManager", taskManagerOperation);
         bizOptFlow.registerOperation("viewFlow", viewFlowOperation);
+        bizOptFlow.registerOperation("flowQuery", flowQueryOperation);
+        bizOptFlow.registerOperation("flowStats", flowStatsOperation);
     }
 }
