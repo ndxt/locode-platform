@@ -8,11 +8,11 @@
       "value": [
         {
           "key": "beginTime",
-          "template": "#{request.beginTime}"
+          "template": "${__request.beginTime}"
         },
         {
           "key": "endTime",
-          "template": "#{request.endTime}"
+          "template": "${__request.endTime}"
         }
       ]
     },
