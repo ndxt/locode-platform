@@ -272,12 +272,12 @@ public class FlowTaskController extends BaseController {
     }
 
     @Operation(summary = "任务转移(应用内)")
-    @PostMapping("/moveUserTaskToByOs")
+    @PostMapping("/moveUserTaskToByApp")
     @WrapUpResponseBody
-    public ResponseData moveUserTaskToByOs(@RequestBody TaskMove taskMove, HttpServletRequest request) {
+    public ResponseData moveUserTaskToByApp(@RequestBody TaskMove taskMove, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, taskMove.getApplicationId(), request, true);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        int count = flowTaskManager.moveUserTaskToByOs(taskMove.getApplicationId(),
+        int count = flowTaskManager.moveUserTaskToByApp(taskMove.getApplicationId(),
             taskMove.getFromUser(), taskMove.getToUser(), currentUser, taskMove.getMoveDesc());
         return ResponseData.makeResponseData(count);
     }

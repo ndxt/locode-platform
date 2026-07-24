@@ -349,6 +349,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
      * @return 迁移的任务数量
      */
     @Override
+    @Transactional
     public int moveUserTaskTo(String topUnit, String fromUserCode, String toUserCode,
                               UserInfo managerUser, String moveDesc) {
         Map<String, Object> filterMap = new HashMap<>();
@@ -364,6 +365,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     }
 
     @Override
+    @Transactional
     public int moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc){
         params.put("taskAssigned", "S");
         params.put("userCode", fromUserCode);
@@ -376,7 +378,8 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     }
 
     @Override
-    public int moveUserTaskToByOs(String applicationId, String fromUserCode, String toUserCode,
+    @Transactional
+    public int moveUserTaskToByApp(String applicationId, String fromUserCode, String toUserCode,
                                   UserInfo managerUser, String moveDesc) {
         FlowInstance sample = flowInstanceDao.getObjectByProperties(Map.of("applicationId", applicationId));
         if (sample == null || StringUtils.isBlank(sample.getTopUnit())) {
@@ -432,6 +435,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
      * @return 返回迁移的任务数
      */
     @Override
+    @Transactional
     public int moveUserTaskTo(TaskMove taskMove, UserInfo managerUser){
         if (taskMove == null || StringUtils.isBlank(taskMove.getApplicationId())
                 || StringUtils.isBlank(taskMove.getFromUser()) || StringUtils.isBlank(taskMove.getToUser())) {

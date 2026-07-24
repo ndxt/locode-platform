@@ -183,7 +183,7 @@ public interface FlowTaskManager {
      * @param managerUser  操作人员
      * @return 返回迁移的任务数
      */
-    int moveUserTaskToByOs(String applicationId, String fromUserCode, String toUserCode,
+    int moveUserTaskToByApp(String applicationId, String fromUserCode, String toUserCode,
                            UserInfo managerUser, String moveDesc);
 
     /**
