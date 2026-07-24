@@ -18,6 +18,9 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.commons.WorkflowQueryCondition;
+import net.locode.platform.workflow.commons.WorkflowQueryType;
+import net.locode.platform.workflow.commons.WorkflowStatsCondition;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
@@ -486,41 +489,38 @@ public class FlowInstManagerImpl implements FlowInstManager {
 
 
     @Override
-    public JSONArray listFlowInstance(Map<String, Object> filterMap,
+    public JSONArray listFlowInstance(WorkflowQueryCondition condition,
                                       PageDesc pageDesc) {
-        requireTenantFilter(filterMap);
+        // toFilterMap 内部强制校验 topUnit，并按查询类型映射 state / 时间字段
+        Map<String, Object> filterMap = condition.toFilterMap(WorkflowQueryType.FLOW);
         JSONArray result = flowInstanceDao.listObjectsByPropertiesAsJson(filterMap, pageDesc);
         return result == null ? new JSONArray() : result;
     }
 
     @Override
-    public JSONArray listFlowNodeInstances(Map<String, Object> filterMap, PageDesc pageDesc) {
-        requireTenantFilter(filterMap);
+    public JSONArray listFlowNodeInstances(WorkflowQueryCondition condition, PageDesc pageDesc) {
+        Map<String, Object> filterMap = condition.toFilterMap(WorkflowQueryType.NODE);
         JSONArray result = nodeInstanceDao.listNodeInstances(filterMap, pageDesc);
         return result == null ? new JSONArray() : result;
     }
 
     @Override
-    public JSONArray statFlowInstances(Map<String, Object> filterMap, List<String> groupBy) {
-        requireTenantFilter(filterMap);
+    public JSONArray statFlowInstances(WorkflowStatsCondition condition) {
+        Map<String, Object> filterMap = condition.getQuery().toFilterMap(WorkflowQueryType.FLOW);
+        List<String> groupBy = condition.normalizedGroupBy(WorkflowQueryType.FLOW);
         JSONArray result = flowInstanceDao.statFlowInstances(filterMap, groupBy);
         return result == null ? new JSONArray() : result;
     }
 
     @Override
-    public JSONArray statFlowNodeInstances(Map<String, Object> filterMap, List<String> groupBy) {
-        requireTenantFilter(filterMap);
+    public JSONArray statFlowNodeInstances(WorkflowStatsCondition condition) {
+        Map<String, Object> filterMap = condition.getQuery().toFilterMap(WorkflowQueryType.NODE);
+        List<String> groupBy = condition.normalizedGroupBy(WorkflowQueryType.NODE);
         JSONArray result = nodeInstanceDao.statNodeInstances(filterMap, groupBy);
         return result == null ? new JSONArray() : result;
     }
 
-    private void requireTenantFilter(Map<String, Object> filterMap) {
-        if (filterMap == null || StringUtils.isBlank(StringBaseOpt.castObjectToString(filterMap.get("topUnit")))) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流查询必须指定租户");
-        }
-    }
-
-    /**
+/**
      * 更新流程实例状态，同时需更新所有节点实例状态
      *
      * @param flowInstId     实例编号

@@ -1,7 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.PageDesc;
 
 import net.locode.platform.dde.engine.BizOperation;
@@ -13,6 +12,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.service.FlowInstManager;
 
 import org.apache.commons.lang3.StringUtils;
@@ -21,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -76,14 +75,14 @@ public class FlowQueryOperation implements BizOperation {
         if (StringUtils.isBlank(topUnit)) {
             return makeFieldBlankError("topUnit", dataOptContext);
         }
+        String applicationId = dataOptContext.getOptApiInfo() == null
+            ? null : dataOptContext.getOptApiInfo().getApplicationId();
 
         Map<String, Object> configuredParams =
             OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
-        Map<String, Object> queryParams = configuredParams == null
-            ? new HashMap<>() : new HashMap<>(configuredParams);
-        queryParams.put("topUnit", topUnit);
-        queryParams.remove(GeneralJsonObjectDao.SELF_ORDER_BY);
-        queryParams.remove(GeneralJsonObjectDao.SELF_ORDER_BY2);
+        // WorkflowQueryCondition 统一处理 state→instState/nodeState 映射和时间字段，取代 moveStateParam/normalizeFlowTimeParams
+        WorkflowQueryCondition condition = WorkflowQueryCondition.fromMap(configuredParams);
+        condition.applyTrustTenant(topUnit, applicationId);
 
         String sortField = OptNodeParamUtil.getStringParam(
             bizOptNode, varTrans, "sortField", "createTime");
@@ -97,8 +96,8 @@ public class FlowQueryOperation implements BizOperation {
         if (!"asc".equalsIgnoreCase(sortOrder) && !"desc".equalsIgnoreCase(sortOrder)) {
             return makeParameterError("sortOrder", dataOptContext);
         }
-        queryParams.put(GeneralJsonObjectDao.TABLE_SORT_FIELD, sortField);
-        queryParams.put(GeneralJsonObjectDao.TABLE_SORT_ORDER, sortOrder);
+        condition.setSortField(sortField);
+        condition.setSortOrder(sortOrder);
 
         Number pageNo = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageNo", 1);
         Number pageSize = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageSize", 20);
@@ -109,12 +108,9 @@ public class FlowQueryOperation implements BizOperation {
 
         JSONArray result;
         if ("flow".equals(queryType)) {
-            normalizeFlowTimeParams(queryParams);
-            moveStateParam(queryParams, "instState");
-            result = flowInstManager.listFlowInstance(queryParams, pageDesc);
+            result = flowInstManager.listFlowInstance(condition, pageDesc);
         } else {
-            moveStateParam(queryParams, "nodeState");
-            result = flowInstManager.listFlowNodeInstances(queryParams, pageDesc);
+            result = flowInstManager.listFlowNodeInstances(condition, pageDesc);
         }
         if (result == null) {
             result = new JSONArray();
@@ -129,24 +125,6 @@ public class FlowQueryOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), result);
         }
         return BizOptUtil.createResponseSuccessData(result.size());
-    }
-
-    private void normalizeFlowTimeParams(Map<String, Object> queryParams) {
-        Object beginTime = queryParams.remove("beginTime");
-        if (beginTime != null) {
-            queryParams.putIfAbsent("createTimeBeg", beginTime);
-        }
-        Object endTime = queryParams.remove("endTime");
-        if (endTime != null) {
-            queryParams.putIfAbsent("createTimeEnd", endTime);
-        }
-    }
-
-    private void moveStateParam(Map<String, Object> queryParams, String targetKey) {
-        Object state = queryParams.remove("state");
-        if (state != null) {
-            queryParams.putIfAbsent(targetKey, state);
-        }
     }
 
     private ResponseData makeFieldBlankError(String fieldName, DataOptContext dataOptContext) {

@@ -8,6 +8,7 @@ import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowEngine;
@@ -223,7 +224,10 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
                     submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                             .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
-                    flowEngine.submitOpt(submitOptOptions);
+                    flowEngine.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                            .topUnit(flowInst.getTopUnit())
+                            .applicationId(flowInst.getApplicationId())
+                            .system(true).build());
                 } else {//if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
                     JSONObject params = JSONObject.from(flowInst);
                     params.putAll(JSONObject.from(nodeInfo));
@@ -347,8 +351,13 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                             if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nodeInst.getNode().getOptType())
                                     && Strings.CS.equals(eventInfo.getEventName(), nodeInst.getNode().getOptCode())) {
                                 hasOptEvent = true;
+                                FlowInstance eventFlowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
                                 Object ret = flowEngine.submitOpt(
-                                        SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()));
+                                        SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()),
+                                        WorkflowExecutionContext.builder()
+                                                .topUnit(eventFlowInst == null ? null : eventFlowInst.getTopUnit())
+                                                .applicationId(eventFlowInst == null ? null : eventFlowInst.getApplicationId())
+                                                .system(true).build());
                                 eventInfo.setOptResult(StringBaseOpt.castObjectToString(ret));
                             }
                         }
@@ -386,7 +395,10 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                 SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
                 submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                         .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
-                flowEngine.submitOpt(submitOptOptions);
+                flowEngine.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                        .topUnit(flowInst.getTopUnit())
+                        .applicationId(flowInst.getApplicationId())
+                        .system(true).build());
             } catch (Exception e){
                 nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), FlowWarning.TIMER_STATUS_EXCEED);
                 logger.error(e.getMessage(), e);

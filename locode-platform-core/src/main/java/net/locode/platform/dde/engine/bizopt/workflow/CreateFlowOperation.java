@@ -10,6 +10,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.service.FlowEngine;
@@ -118,7 +119,8 @@ public class CreateFlowOperation implements BizOperation {
         //字段信息
         Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         createFlowOptions.loadFromMap(optParams);
-        FlowInstance instance = flowEngine.createInstance(createFlowOptions);
+        FlowInstance instance = flowEngine.createInstance(createFlowOptions,
+            WorkflowExecutionContext.fromDataOptContext(dataOptContext));
         if (instance != null) {
             bizModel.putDataSet(bizOptNode.getId(), instance);
         }

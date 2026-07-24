@@ -16,6 +16,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.workflow.service.FlowEngine;
@@ -57,7 +58,13 @@ public class FlowEngineController extends BaseController {
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         options.setTopUnit(flowInfo.getTopUnit());
-        return flowEngine.createInstance(options);
+        return flowEngine.createInstance(options, WorkflowExecutionContext.builder()
+            .topUnit(flowInfo.getTopUnit())
+            .applicationId(flowInfo.getApplicationId())
+            .operator(options.getSessionUser())
+            .locale(options.getClientLocale())
+            .loginInfo(options.getLoginInfo())
+            .build());
     }
 
     @Operation(summary = "提交节点")
@@ -75,7 +82,13 @@ public class FlowEngineController extends BaseController {
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         options.setTopUnit(flowInst.getTopUnit());
-        return flowEngine.submitOpt(options);
+        return flowEngine.submitOpt(options, WorkflowExecutionContext.builder()
+            .topUnit(flowInst.getTopUnit())
+            .applicationId(flowInst.getApplicationId())
+            .operator(options.getSessionUser())
+            .locale(options.getClientLocale())
+            .loginInfo(options.getLoginInfo())
+            .build());
     }
 
     @Operation(summary = "预判下一步节点")

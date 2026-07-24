@@ -22,6 +22,7 @@ import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowException;
@@ -136,9 +137,23 @@ public class FlowEngineImpl implements FlowEngine {
      * @return FlowInstance
      */
     @Override
-    public FlowInstance createInstance(CreateFlowOptions options) {
+    public FlowInstance createInstance(CreateFlowOptions options, WorkflowExecutionContext context) {
         if (options == null || StringUtils.isBlank(options.getFlowCode())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程代码不能为空");
+        }
+        if (context == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
+        }
+        // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
+        options.setTopUnit(context.requireTopUnit());
+        if (context.getOperator() != null) {
+            options.setSessionUser(context.getOperator());
+        }
+        if (context.getLocale() != null) {
+            options.setClientLocale(context.getLocale());
+        }
+        if (context.getLoginInfo() != null) {
+            options.setLoginInfo(context.getLoginInfo());
         }
         int flowVersion = options.getFlowVersion() == null || options.getFlowVersion() < 1
             ? flowInfoDao.getLastVersion(options.getFlowCode()) : options.getFlowVersion();
@@ -147,9 +162,8 @@ public class FlowEngineImpl implements FlowEngine {
             throw new ObjectException(WorkflowException.FlowDefineError,
                 getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
         }
-        if (StringUtils.isBlank(options.getTopUnit())) {
-            options.setTopUnit(flowInfo.getTopUnit());
-        } else if (!StringUtils.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
+        // 校验可信租户与流程定义租户一致
+        if (!StringUtils.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
         }
         options.setFlowVersion(flowVersion);
@@ -1181,7 +1195,24 @@ public class FlowEngineImpl implements FlowEngine {
      */
     @Override
     @Transactional
-    public List<String> submitOpt(SubmitOptOptions options) {
+    public List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context) {
+        if (options == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "提交流程选项不能为空");
+        }
+        if (context == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
+        }
+        // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
+        options.setTopUnit(context.requireTopUnit());
+        if (context.getOperator() != null) {
+            options.setSessionUser(context.getOperator());
+        }
+        if (context.getLocale() != null) {
+            options.setClientLocale(context.getLocale());
+        }
+        if (context.getLoginInfo() != null) {
+            options.setLoginInfo(context.getLoginInfo());
+        }
         return submitOptInside(options,
                 new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(
@@ -1696,16 +1727,19 @@ public class FlowEngineImpl implements FlowEngine {
         if (!NodeInfo.NODE_TYPE_OPT.equals(nextNode.getNodeType())) {
             return null;//只有正常的节点才能提交
         }
+        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
         submitOptOptions.nodeInst(nodeInstId).user(nodeInst.getUserCode())
                 .unit(nodeInst.getUnitCode());
-        List<String> nextNodeInstId = submitOpt(submitOptOptions);
+        List<String> nextNodeInstId = submitOpt(submitOptOptions,
+                WorkflowExecutionContext.builder()
+                        .topUnit(flowInst == null ? null : flowInst.getTopUnit())
+                        .applicationId(flowInst == null ? null : flowInst.getApplicationId())
+                        .operator(managerUser).build());
 
         //创建节点提交日志 S:提交节点
         nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);
         nodeInstanceDao.updateObject(nodeInst);
-
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                 managerUser.getUserCode(), nodeInst, "强制提交节点:" + nodeInstId, null);
         wfactlog.time(updateTime)

@@ -10,6 +10,8 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.workflow.commons.WorkflowQueryCondition;
+import net.locode.platform.workflow.commons.WorkflowStatsCondition;
 import net.locode.platform.workflow.service.FlowInstManager;
 
 import org.apache.commons.lang3.StringUtils;
@@ -19,7 +21,6 @@ import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -87,17 +88,17 @@ public class FlowStatsOperation implements BizOperation {
 
         Map<String, Object> configuredParams =
             OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
-        Map<String, Object> queryParams = configuredParams == null
-            ? new HashMap<>() : new HashMap<>(configuredParams);
-        queryParams.put("topUnit", topUnit);
-        Object state = queryParams.remove("state");
-        if (state != null) {
-            queryParams.putIfAbsent("flow".equals(statsType) ? "instState" : "nodeState", state);
-        }
+        String applicationId = dataOptContext.getOptApiInfo() == null
+            ? null : dataOptContext.getOptApiInfo().getApplicationId();
+        // WorkflowStatsCondition 统一处理 state 映射、分组白名单和租户派生
+        WorkflowStatsCondition condition = new WorkflowStatsCondition();
+        condition.setQuery(WorkflowQueryCondition.fromMap(configuredParams));
+        condition.setGroupBy(groupBy);
+        condition.applyTrustTenant(topUnit, applicationId);
 
         JSONArray result = "flow".equals(statsType)
-            ? flowInstManager.statFlowInstances(queryParams, groupBy)
-            : flowInstManager.statFlowNodeInstances(queryParams, groupBy);
+            ? flowInstManager.statFlowInstances(condition)
+            : flowInstManager.statFlowNodeInstances(condition);
         if (result == null) {
             result = new JSONArray();
         }

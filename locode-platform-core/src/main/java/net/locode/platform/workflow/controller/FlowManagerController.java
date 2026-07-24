@@ -21,6 +21,7 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dto.UserTask;
+import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.workflow.service.FlowEngine;
@@ -64,8 +65,9 @@ public class FlowManagerController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.put("topUnit", applicationInfo.getTopUnit());
-        JSONArray listObjects = flowInstManager.listFlowInstance(searchColumn, pageDesc);
+        WorkflowQueryCondition condition = WorkflowQueryCondition.fromMap(searchColumn);
+        condition.applyTrustTenant(applicationInfo.getTopUnit(), applicationInfo.getApplicationId());
+        JSONArray listObjects = flowInstManager.listFlowInstance(condition, pageDesc);
         return PageQueryResult.createJSONArrayResult(listObjects, pageDesc);
     }
 

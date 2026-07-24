@@ -11,6 +11,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.service.FlowEngine;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -125,7 +126,8 @@ public class SubmitFlowOperation implements BizOperation {
         //字段信息
         Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         submitOptOption.loadFromMap(optParams);
-        List<String> nextNodeInstIds = flowEngine.submitOpt(submitOptOption);
+        List<String> nextNodeInstIds = flowEngine.submitOpt(submitOptOption,
+            WorkflowExecutionContext.fromDataOptContext(dataOptContext));
         if (nextNodeInstIds != null) {
             bizModel.putDataSet(bizOptNode.getId(), nextNodeInstIds);
         }

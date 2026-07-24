@@ -4,6 +4,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.po.*;
 
 import java.util.List;
@@ -18,20 +19,22 @@ public interface FlowEngine {
     /**
      * 创建流程实例  返回流程实例
      *
-     * @param options NewFlowInstanceOptions 流程创建选项编码
+     * @param options 流程创建选项（业务字段，不含可信归属）
+     * @param context 可信执行上下文，topUnit/applicationId/operator 等由此派生，不可被 options 覆盖
      * @return 流程实例
      */
-    FlowInstance createInstance(CreateFlowOptions options);
+    FlowInstance createInstance(CreateFlowOptions options, WorkflowExecutionContext context);
 
 
     //--------------------提交流程业务节点-----------------------------------
     /**
      * 返回下一步节点的节点实例ID
      *
-     * @param options 当前节点实例编号
+     * @param options 节点提交选项（业务字段，不含可信归属）
+     * @param context 可信执行上下文，topUnit/operator 等由此派生，不可被 options 覆盖
      * @return 节点实例编号列表
      */
-    List<String> submitOpt(SubmitOptOptions options);
+    List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context);
 
     /**
      * 强制流转到下一结点，这个好像不好搞，主要是无法获得业务数据，只能提交没有分支的节点

@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.WorkflowQueryCondition;
+import net.locode.platform.workflow.commons.WorkflowStatsCondition;
 import net.locode.platform.workflow.po.*;
 
 import java.util.Date;
@@ -23,38 +25,36 @@ public interface FlowInstManager {
     /**
      * 获取系统中所有的流程实例
      *
-     * @param filterMap 过滤条件
+     * @param condition 类型化查询条件，topUnit 由可信上下文派生（不可由调用方注入）
      * @param pageDesc  分页描述
      * @return
      */
-    JSONArray listFlowInstance(Map<String, Object> filterMap, PageDesc pageDesc);
+    JSONArray listFlowInstance(WorkflowQueryCondition condition, PageDesc pageDesc);
 
     /**
      * 根据流程、节点和业务条件查询流程节点实例。
      *
-     * @param filterMap 过滤条件，必须包含 topUnit
+     * @param condition 类型化查询条件，topUnit 由可信上下文派生
      * @param pageDesc 分页描述
      * @return 流程节点实例列表
      */
-    JSONArray listFlowNodeInstances(Map<String, Object> filterMap, PageDesc pageDesc);
+    JSONArray listFlowNodeInstances(WorkflowQueryCondition condition, PageDesc pageDesc);
 
     /**
      * 统计流程实例数量。
      *
-     * @param filterMap 过滤条件，必须包含 topUnit
-     * @param groupBy 分组字段
+     * @param condition 类型化统计条件及分组维度，topUnit 由可信上下文派生
      * @return 统计结果
      */
-    JSONArray statFlowInstances(Map<String, Object> filterMap, List<String> groupBy);
+    JSONArray statFlowInstances(WorkflowStatsCondition condition);
 
     /**
      * 统计流程节点实例数量。
      *
-     * @param filterMap 过滤条件，必须包含 topUnit
-     * @param groupBy 分组字段
+     * @param condition 类型化统计条件及分组维度，topUnit 由可信上下文派生
      * @return 统计结果
      */
-    JSONArray statFlowNodeInstances(Map<String, Object> filterMap, List<String> groupBy);
+    JSONArray statFlowNodeInstances(WorkflowStatsCondition condition);
 
     /**
      * 查看工作流程实例状态或进度

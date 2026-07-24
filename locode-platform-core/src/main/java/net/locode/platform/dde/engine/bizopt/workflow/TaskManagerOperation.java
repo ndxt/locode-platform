@@ -16,6 +16,7 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.RoleRelegate;
+import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.service.FlowInstManager;
 import net.locode.platform.workflow.service.FlowTaskManager;
 import org.apache.commons.lang3.StringUtils;
@@ -162,7 +163,9 @@ public class TaskManagerOperation implements BizOperation {
             if (StringUtils.isNotBlank(flowOptTag)) {
                 flowFilters.put("flowOptTag", flowOptTag);
             }
-            JSONArray flowInstList = flowInstManager.listFlowInstance(flowFilters, PageDesc.createNotPaging());
+            WorkflowQueryCondition condition = WorkflowQueryCondition.fromMap(flowFilters);
+            condition.applyTrustTenant(topUnit, isAllApp ? null : applicationId);
+            JSONArray flowInstList = flowInstManager.listFlowInstance(condition, PageDesc.createNotPaging());
             List<String> flowInstIds = new ArrayList<>();
             if (flowInstList != null) {
                 for (int i = 0; i < flowInstList.size(); i++) {
