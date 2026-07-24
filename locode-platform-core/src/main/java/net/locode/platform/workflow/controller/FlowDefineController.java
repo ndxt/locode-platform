@@ -26,6 +26,7 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.dto.FlowCopyCommand;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
@@ -255,8 +256,8 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "复制流程")
     @PostMapping("/copy")
     @WrapUpResponseBody
-    public ResponseData copyWorkFlow(@RequestBody JSONObject params, HttpServletRequest request) {
-        String flowCode = params.getString("flowCode");
+    public ResponseData copyWorkFlow(@RequestBody FlowCopyCommand params, HttpServletRequest request) {
+        String flowCode = params.getFlowCode();
         FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
             "workflow", "create", "复制流程：" + flowCode);
         String newFlowCode = flowDefine.copyWorkFlow(params);

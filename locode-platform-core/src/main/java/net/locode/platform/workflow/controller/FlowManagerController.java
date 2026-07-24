@@ -20,6 +20,8 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.dto.FlowStateUpdateCommand;
+import net.locode.platform.workflow.dto.FlowVersionUpgradeCommand;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.po.*;
@@ -172,11 +174,11 @@ public class FlowManagerController extends BaseController {
     @Operation(summary = "强制修改流程状态")
     @PostMapping("/instance/state")
     @WrapUpResponseBody
-    public ResponseData updateFlowState(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
-        String flowInstId = jsonObject.getString("flowInstId");
-        JSONArray flowInstIds = jsonObject.getJSONArray("flowInstIds");
-        String instState = jsonObject.getString("instState");
-        String desc = jsonObject.getString("desc");
+    public ResponseData updateFlowState(@RequestBody FlowStateUpdateCommand command, HttpServletRequest request) {
+        String flowInstId = command.getFlowInstId();
+        List<String> flowInstIds = command.getFlowInstIds();
+        String instState = command.getInstState();
+        String desc = command.getDesc();
         if (StringUtils.isNotBlank(flowInstId)) {
             FlowInstance flowInst = FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
                 "workflow", "changeState", "强制修改流程状态：" + flowInstId);
@@ -186,8 +188,7 @@ public class FlowManagerController extends BaseController {
         }
         if (flowInstIds != null && !flowInstIds.isEmpty()) {
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-            for (int i = 0; i < flowInstIds.size(); i++) {
-                String instId = flowInstIds.getString(i);
+            for (String instId : flowInstIds) {
                 FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, instId, request, true,
                     "workflow", "changeState", "强制修改流程状态：" + instId);
                 flowInstManager.updateFlowState(instId, currentUser, instState, desc);
@@ -420,7 +421,7 @@ public class FlowManagerController extends BaseController {
     @WrapUpResponseBody
     public ResponseData upgradeFlowVersion(
             @PathVariable String flowCode,
-            @RequestBody JSONObject versionDesc,
+            @RequestBody FlowVersionUpgradeCommand versionDesc,
             HttpServletRequest request) {
         FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程定义不存在");
         OperationLogCenter.log(OperationLog.create()
@@ -429,8 +430,8 @@ public class FlowManagerController extends BaseController {
             .topUnit(flowInfo.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("迁移流程版本：" + flowCode));
-        int newVersion = versionDesc == null ? 0 : versionDesc.getIntValue("newVersion");
-        int oldVersion = versionDesc == null ? 0 : versionDesc.getIntValue("oldVersion");
+        int newVersion = versionDesc == null || versionDesc.getNewVersion() == null ? 0 : versionDesc.getNewVersion();
+        int oldVersion = versionDesc == null || versionDesc.getOldVersion() == null ? 0 : versionDesc.getOldVersion();
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.upgradeFlowVersion(flowCode, newVersion, oldVersion,
             flowInfo.getTopUnit(), currentUser);

@@ -16,6 +16,7 @@ import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowTransition;
+import net.locode.platform.workflow.dto.FlowCopyCommand;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.collections4.MapUtils;
@@ -445,10 +446,10 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     @Transactional
-    public String copyWorkFlow(Map<String, Object> parameters) {
-        String flowCode = MapUtils.getString(parameters, "flowCode");
-        Integer version = MapUtils.getInteger(parameters, "version", 0);
-        String flowName = MapUtils.getString(parameters, "flowName");
+    public String copyWorkFlow(FlowCopyCommand parameters) {
+        String flowCode = parameters.getFlowCode();
+        Integer version = parameters.getVersion() == null ? 0 : parameters.getVersion();
+        String flowName = parameters.getFlowName();
         FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowCode, version);
         if (null == flowInfo){
             //入参有误

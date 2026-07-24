@@ -3,6 +3,7 @@ package net.locode.platform.workflow.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.workflow.dto.FlowCopyCommand;
 import net.locode.platform.workflow.po.FlowInfo;
 
 import java.util.List;
@@ -122,9 +123,9 @@ public interface FlowDefine {
 
     /**
      * 复制流程草稿或版本为一个新的流程
-     * @param parameters
-     * @return
+     * @param parameters 复制命令（源 flowCode/version 及新 flowName）
+     * @return 新流程代码
      */
-    String copyWorkFlow(Map<String, Object> parameters);
+    String copyWorkFlow(FlowCopyCommand parameters);
 
 }

@@ -1,7 +1,6 @@
 package net.locode.platform.workflow.controller;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,6 +13,7 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.dto.BatchRelegateByModuleCommand;
 import net.locode.platform.workflow.dto.TaskMove;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.RoleRelegate;
@@ -187,15 +187,12 @@ public class FlowTaskController extends BaseController {
     @Operation(summary = "按模块批量委托")
     @PostMapping("/relegate/batchByModule")
     @WrapUpResponseBody
-    public ResponseData batchRelegateByModule(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
-        RoleRelegate roleRelegate = jsonObject.toJavaObject(RoleRelegate.class);
+    public ResponseData batchRelegateByModule(@RequestBody BatchRelegateByModuleCommand command, HttpServletRequest request) {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
-            applicationManager, roleRelegate.getApplicationId(), request, true);
-        roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        String relateType = jsonObject.getString("relateType");
-        JSONArray moduleIdArray = jsonObject.getJSONArray("moduleIds");
-        List<String> moduleIds = moduleIdArray == null ? List.of() : moduleIdArray.toJavaList(String.class);
-        flowTaskManager.batchRelegateByModule(roleRelegate, relateType, moduleIds);
+            applicationManager, command.getApplicationId(), request, true);
+        command.setTopUnit(applicationInfo.getTopUnit());
+        List<String> moduleIds = command.getModuleIds() == null ? List.of() : command.getModuleIds();
+        flowTaskManager.batchRelegateByModule(command, command.getRelateType(), moduleIds);
         return ResponseData.makeSuccessResponse();
     }
 
