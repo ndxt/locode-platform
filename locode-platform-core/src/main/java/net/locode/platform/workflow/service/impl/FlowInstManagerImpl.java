@@ -6,7 +6,6 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
@@ -23,8 +22,12 @@ import net.locode.platform.workflow.commons.WorkflowStatsCondition;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowQueryService;
 import net.locode.platform.workflow.service.FlowStatsService;
+import net.locode.platform.workflow.service.FlowTeamService;
+import net.locode.platform.workflow.service.FlowTimerService;
+import net.locode.platform.workflow.service.FlowVariableService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
@@ -88,6 +91,14 @@ public class FlowInstManagerImpl implements FlowInstManager {
     private FlowQueryService flowQueryService;
     @Autowired
     private FlowStatsService flowStatsService;
+    @Autowired
+    private FlowVariableService flowVariableService;
+    @Autowired
+    private FlowTeamService flowTeamService;
+    @Autowired
+    private FlowOrganizeService flowOrganizeService;
+    @Autowired
+    private FlowTimerService flowTimerService;
 
     /**
      * 查看工作流程实例状态或进度
@@ -746,24 +757,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
      */
     @Override
     public int suspendNodeInstTimer(String nodeInstId, UserInfo managerUser) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null)
-            return -1;
-        Date today = DatetimeOpt.currentUtilDate();
-        nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_SUSPEND);
-        nodeInst.setPauseTime(today);
-        nodeInst.setLastUpdateTime(today);
-        nodeInst.setLastUpdator(managerUser.getUserCode());
-        nodeInstanceDao.updateObject(nodeInst);
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if(flowInst == null) return 1;
-        OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            managerUser.getUserCode(), nodeInst, "暂停节点计时:"
-                + nodeInstId, null)
-            .application(flowInst.getApplicationId())
-                .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
-        OperationLogCenter.log(managerAct);
-        return 1;
+        return flowTimerService.suspendNodeInstTimer(nodeInstId, managerUser);
     }
 
     /**
@@ -772,31 +766,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
      */
     @Override
     public int activizeNodeInstTimer(String nodeInstId, UserInfo managerUser) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null)
-            return 0;
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if(flowInst == null) return 0;
-
-        Date today = DatetimeOpt.currentUtilDate();
-        nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
-
-        DateTimeSpan deadLine = DateTimeSpan.calcDateTimeSpan(nodeInst.getPauseTime(), today);
-        nodeInst.setDeadlineTime(workDayManager
-            .calcWorkingDeadline(flowInst.getTopUnit(), nodeInst.getDeadlineTime(), deadLine));
-        nodeInst.setWarningTime(workDayManager
-            .calcWorkingDeadline(flowInst.getTopUnit(), nodeInst.getWarningTime(), deadLine));
-
-        nodeInst.setLastUpdateTime(today);
-        nodeInst.setLastUpdator(managerUser.getUserCode());
-        nodeInstanceDao.updateObject(nodeInst);
-
-        OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            managerUser.getUserCode(), nodeInst, "恢复节点计时:" + nodeInstId, null)
-            .application(flowInst.getApplicationId())
-                .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
-        OperationLogCenter.log(managerAct);
-        return 1;
+        return flowTimerService.activizeNodeInstTimer(nodeInstId, managerUser);
     }
 
     /**
@@ -804,22 +774,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
      */
     @Override
     public int suspendFlowInstTimer(String flowInstId, UserInfo managerUser) {
-
-        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-        if(flowInst == null) return 0;
-        Date today = DatetimeOpt.currentUtilDate();
-        flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_SUSPEND);
-        flowInst.setPauseTime(today);
-        flowInst.setLastUpdator(managerUser.getUserCode());
-        flowInst.setLastUpdateTime(today);
-        flowInstanceDao.updateObject(flowInst);
-
-        OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            managerUser.getUserCode(), flowInstId, "暂停流程计时: " + flowInstId)
-            .application(flowInst.getApplicationId())
-                .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
-        OperationLogCenter.log(managerAct);
-        return 1;
+        return flowTimerService.suspendFlowInstTimer(flowInstId, managerUser);
     }
 
     /**
@@ -827,41 +782,17 @@ public class FlowInstManagerImpl implements FlowInstManager {
      */
     @Override
     public int activizeFlowInstTimer(String flowInstId, UserInfo managerUser) {
-        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-        if (flowInst == null)
-            return 0;
-        Date today = DatetimeOpt.currentUtilDate();
-        flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
-
-        DateTimeSpan deadLine = DateTimeSpan.calcDateTimeSpan(flowInst.getPauseTime(), today);
-        flowInst.setDeadlineTime(workDayManager
-            .calcWorkingDeadline(flowInst.getTopUnit(), flowInst.getDeadlineTime(), deadLine));
-        flowInst.setWarningTime(workDayManager
-            .calcWorkingDeadline(flowInst.getTopUnit(), flowInst.getWarningTime(), deadLine));
-        flowInst.setLastUpdateTime(today);
-        flowInst.setLastUpdator(managerUser.getUserCode());
-        flowInstanceDao.updateObject(flowInst);
-
-        OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            managerUser.getUserCode(), flowInstId, "恢复流程计时: " + flowInstId)
-            .application(flowInst.getApplicationId())
-                .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
-        OperationLogCenter.log(managerAct);
-        return 1;
+        return flowTimerService.activizeFlowInstTimer(flowInstId, managerUser);
     }
 
     @Override
     public List<NodeInstance> listPauseTimerNodeInst(String userCode, PageDesc pageDesc) {
-        List<NodeInstance> tempList = nodeInstanceDao.listNodeInstByTimerStatus(
-            userCode, FlowWarning.TIMER_STATUS_SUSPEND, pageDesc);
-        return new ArrayList<>(tempList);
+        return flowTimerService.listPauseTimerNodeInst(userCode, pageDesc);
     }
 
     @Override
     public List<FlowInstance> listPauseTimerFlowInst(String userCode, PageDesc pageDesc) {
-        List<FlowInstance> tempList = flowInstanceDao.listFlowInstByTimerStatus(
-            userCode, FlowWarning.TIMER_STATUS_SUSPEND, pageDesc);
-        return new ArrayList<>(tempList);
+        return flowTimerService.listPauseTimerFlowInst(userCode, pageDesc);
     }
 
     @Override
@@ -908,38 +839,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Override
     public void assignFlowWorkTeam(String flowInstId, String roleCode, String runToken,
                                    List<String> userCodeSet) {
-        if (userCodeSet == null) {
-            return;
-        }
-        if(StringUtils.isBlank(runToken)){
-            runToken = "T";
-        }
-        Date assignDate = new Date(System.currentTimeMillis());
-        List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode, runToken);
-        if(flowWorkTeams != null){
-            for(FlowWorkTeam team : flowWorkTeams){
-                if(!userCodeSet.contains(team.getUserCode())){
-                    flowWorkTeamDao.deleteObject(team);
-                }
-            }
-        }
-        for (String usercode : userCodeSet) {
-            if (StringUtils.isNotBlank(usercode)) {
-                boolean indb =false;
-                if(flowWorkTeams != null) {
-                    for (FlowWorkTeam team : flowWorkTeams) {
-                        if (usercode.equals(team.getUserCode())) {
-                            indb = true;
-                            break;
-                        }
-                    }
-                }
-                if(!indb) {
-                    flowWorkTeamDao.saveNewObject(
-                            new FlowWorkTeam(flowInstId, usercode, roleCode, runToken, assignDate));
-                }
-            }
-        }
+        flowTeamService.assignFlowWorkTeam(flowInstId, roleCode, runToken, userCodeSet);
     }
 
     @Override
@@ -972,158 +872,87 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Override
     public void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
                                          List<String> userCodeSet) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if(nodeInst == null) return;
-        assignFlowWorkTeam(nodeInst.getFlowInstId(), roleCode,
-                nodeInst.getRunToken(), userCodeSet);
+        flowTeamService.assignFlowWorkTeamByNode(nodeInstId, roleCode, userCodeSet);
     }
 
     @Override
     public void assignFlowWorkTeam(String flowInstId, String roleCode,
                                    List<String> userCodeSet) {
-        assignFlowWorkTeam(flowInstId, roleCode, "T", userCodeSet);
+        flowTeamService.assignFlowWorkTeam(flowInstId, roleCode, userCodeSet);
     }
 
 
     @Override
     public void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode) {
-        flowWorkTeamDao.deleteObjectsByProperties(
-                CollectionsOpt.createHashMap(
-                        "flowInstId", flowInstId, "userCode", userCode, "roleCode", roleCode));
+        flowTeamService.deleteFlowWorkTeam(flowInstId, roleCode, userCode);
     }
 
     @Override
     public void deleteFlowWorkTeam(String flowInstId, String roleCode) {
-        flowWorkTeamDao.deleteFlowWorkTeam(flowInstId, roleCode);
+        flowTeamService.deleteFlowWorkTeam(flowInstId, roleCode);
     }
 
     @Override
     public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId) {
-        return flowWorkTeamDao.listFlowWorkTeam(flowInstId);
+        return flowTeamService.viewFlowWorkTeam(flowInstId);
     }
 
     @Override
     public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode) {
-        return flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode);
+        return flowTeamService.viewFlowWorkTeam(flowInstId, roleCode);
     }
 
     @Override
     public FlowVariable viewNodeVariable(String flowInstId, String runToken,
                                          String varName) {
-        return flowVariableDao.getFlowVariableById(flowInstId, runToken,
-                varName);
+        return flowVariableService.viewNodeVariable(flowInstId, runToken, varName);
     }
 
 
     @Override
     public void assignFlowOrganize(String flowInstId, String roleCode,
                                    String unitCode) {
-        Date assignDate = new Date(System.currentTimeMillis());
-        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
-        if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
-            flowOrganizeDao.mergeObject(new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
-        }
-
+        flowOrganizeService.assignFlowOrganize(flowInstId, roleCode, unitCode);
     }
 
     @Override
     public void assignFlowOrganize(String flowInstId, String roleCode,
                                    List<String> unitCodeSet) {
-        if (unitCodeSet == null) {
-            return;
-        }
-        Date assignDate = new Date(System.currentTimeMillis());
-        List<FlowOrganize> flowOrganizes = flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode);
-        if(flowOrganizes != null){
-            for(FlowOrganize organize : flowOrganizes){
-                if(!unitCodeSet.contains(organize.getUnitCode())){
-                    flowOrganizeDao.deleteObject(organize);
-                }
-            }
-        }
-        for (String unitCode : unitCodeSet) {
-            if (StringUtils.isNotBlank(unitCode)) {
-                boolean indb =false;
-                if(flowOrganizes!=null) {
-                    for (FlowOrganize organize : flowOrganizes) {
-                        if (unitCode.equals(organize.getUnitCode())) {
-                            indb = true;
-                            break;
-                        }
-                    }
-                }
-                if(!indb) {
-                    flowOrganizeDao.saveNewObject(
-                            new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
-                }
-            }
-        }
+        flowOrganizeService.assignFlowOrganize(flowInstId, roleCode, unitCodeSet);
     }
 
     @Override
     public void assignFlowOrganize(String flowInstId, String roleCode,
                                    String unitCode, String authDesc) {
-        Date assignDate = new Date(System.currentTimeMillis());
-        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
-        if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
-            FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
-            orgObj.setAuthDesc(authDesc);
-            flowOrganizeDao.mergeObject(orgObj);
-        }
+        flowOrganizeService.assignFlowOrganize(flowInstId, roleCode, unitCode, authDesc);
     }
 
     @Override
     public void assignFlowOrganize(String flowInstId, String roleCode,
                                    List<String> unitCodeSet, String authDesc) {
-        Date assignDate = new Date(System.currentTimeMillis());
-        if (unitCodeSet != null) {
-            for (String unitCode : unitCodeSet) {
-                if (StringUtils.isNotBlank(unitCode)) {
-                    FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
-                    if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
-                        FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
-                        orgObj.setAuthDesc(authDesc);
-                        flowOrganizeDao.mergeObject(orgObj);
-                    }
-                }
-            }
-        }
+        flowOrganizeService.assignFlowOrganize(flowInstId, roleCode, unitCodeSet, authDesc);
     }
 
     @Override
     public void deleteFlowOrganize(String flowInstId, String roleCode,
                                    String unitCode) {
-        flowOrganizeDao.deleteFlowOrganizeById(flowInstId, unitCode, roleCode);
-
+        flowOrganizeService.deleteFlowOrganize(flowInstId, roleCode, unitCode);
     }
 
     @Override
     public void deleteFlowOrganize(String flowInstId, String roleCode) {
-        flowOrganizeDao.deleteFlowOrganize(flowInstId, roleCode);
+        flowOrganizeService.deleteFlowOrganize(flowInstId, roleCode);
     }
 
 
     @Override
     public Map<String, List<String>> viewFlowOrganize(String flowInstId) {
-        List<FlowOrganize> units = flowOrganizeDao.listFlowOrganize(flowInstId);
-        Map<String, List<String>> orgs = new HashMap<>();
-        if (null != units) {
-            for (FlowOrganize unit : units) {
-                List<String> us = orgs.get(unit.getRoleCode());
-                if (us == null) {
-                    us = new ArrayList<>();
-                }
-                us.add(unit.getUnitCode());
-                orgs.put(unit.getRoleCode(), us);
-            }
-        }
-        return orgs;
+        return flowOrganizeService.viewFlowOrganize(flowInstId);
     }
 
     @Override
     public List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode) {
-        return new ArrayList<>(
-                flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode));
+        return flowOrganizeService.viewFlowOrganizeList(flowInstId, roleCode);
     }
 
 
@@ -1137,79 +966,34 @@ public class FlowInstManagerImpl implements FlowInstManager {
      */
     @Override
     public void saveFlowNodeVariable(String flowInstId, String runToken, String sVar, Object sValue) {
-        if(StringUtils.isBlank(sVar)){
-            return;// 这个应该报错
-        }
-        if(StringUtils.isBlank(runToken)){
-            runToken = "T";
-        }
-        //objstr 空时也正常更新(删除）
-        String objStr = StringBaseOpt.objectToString(sValue);
-
-        String varType = "S";
-        if(StringUtils.isNotBlank(objStr) && ( sValue.getClass().isArray() || sValue instanceof Collection
-                || objStr.indexOf(',') > 1 )){
-            varType = "E";
-        }
-
-        FlowVariable varObj = flowVariableDao.getFlowVariableById(flowInstId, runToken, sVar);
-        if (varObj == null) {
-            varObj = new FlowVariable(flowInstId,
-                    runToken, sVar, objStr, varType);
-            flowVariableDao.saveNewObject(varObj);
-        } else {
-            varObj.setVarType(varType);
-            varObj.setVarValue(objStr);
-            flowVariableDao.updateObject(varObj);
-        }
+        flowVariableService.saveFlowNodeVariable(flowInstId, runToken, sVar, sValue);
     }
 
     @Override
     public void saveFlowVariable(String flowInstId, String sVar, Object sValue) {
-        saveFlowNodeVariable(flowInstId, NodeInstance.RUN_TOKEN_GLOBAL, sVar, sValue);
+        flowVariableService.saveFlowVariable(flowInstId, sVar, sValue);
     }
 
     @Override
     public void saveFlowNodeVariable(String nodeInstId, String sVar, Object sValue) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + nodeInstId);
-            return;
-        }
-        String nodeToken = nodeInst.getRunToken();
-        saveFlowNodeVariable(nodeInst.getFlowInstId(), nodeToken, sVar, sValue);
+        flowVariableService.saveFlowNodeVariable(nodeInstId, sVar, sValue);
     }
 
     @Override
     public List<FlowVariable> listFlowVariables(String flowInstId) {
-        List<FlowVariable> lv = flowVariableDao.listFlowVariables(flowInstId);
-        if (lv == null) {
-            lv = new ArrayList<>();
-        }
-        return lv;
+        return flowVariableService.listFlowVariables(flowInstId);
     }
 
     @Override
     public List<FlowVariable> viewFlowVariablesByVarName(String flowInstId,
                                                          String varName) {
-        return flowVariableDao.viewFlowVariablesByVarName(flowInstId, varName);
+        return flowVariableService.viewFlowVariablesByVarName(flowInstId, varName);
     }
 
 
     @Override
     public void deleteFlowVariable(String flowInstId, String runToken, String varName) {
-        if (flowInstId == null) {
-            return;
-        }
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("flowInstId", flowInstId);
-        if (StringUtils.isNotBlank(runToken)) {
-            filterMap.put("runToken", runToken);
-        }
-        if (StringUtils.isNotBlank(varName)) {
-            filterMap.put("varName", varName);
-        }
-        flowVariableDao.deleteObjectsByProperties(filterMap);
+        flowVariableService.deleteFlowVariable(flowInstId, runToken, varName);
     }
 
     /**
@@ -1217,7 +1001,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
      */
     @Override
     public void updateFlowWorkTeam(FlowWorkTeam u) {
-        flowWorkTeamDao.mergeObject(u);
+        flowTeamService.updateFlowWorkTeam(u);
     }
     /**
      * 在任务列表中指定工作人员，这样就屏蔽了按照角色自动查找符合权限的人员
