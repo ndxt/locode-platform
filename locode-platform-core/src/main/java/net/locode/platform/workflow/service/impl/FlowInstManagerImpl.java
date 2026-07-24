@@ -19,11 +19,12 @@ import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
-import net.locode.platform.workflow.commons.WorkflowQueryType;
 import net.locode.platform.workflow.commons.WorkflowStatsCondition;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowQueryService;
+import net.locode.platform.workflow.service.FlowStatsService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
@@ -83,6 +84,10 @@ public class FlowInstManagerImpl implements FlowInstManager {
     private FlowStageDefineDao flowStageDefineDao;
     @Autowired(required = false)
     private OperationLogWriter optLogManager;
+    @Autowired
+    private FlowQueryService flowQueryService;
+    @Autowired
+    private FlowStatsService flowStatsService;
 
     /**
      * 查看工作流程实例状态或进度
@@ -491,33 +496,22 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Override
     public JSONArray listFlowInstance(WorkflowQueryCondition condition,
                                       PageDesc pageDesc) {
-        // toFilterMap 内部强制校验 topUnit，并按查询类型映射 state / 时间字段
-        Map<String, Object> filterMap = condition.toFilterMap(WorkflowQueryType.FLOW);
-        JSONArray result = flowInstanceDao.listObjectsByPropertiesAsJson(filterMap, pageDesc);
-        return result == null ? new JSONArray() : result;
+        return flowQueryService.listFlowInstance(condition, pageDesc);
     }
 
     @Override
     public JSONArray listFlowNodeInstances(WorkflowQueryCondition condition, PageDesc pageDesc) {
-        Map<String, Object> filterMap = condition.toFilterMap(WorkflowQueryType.NODE);
-        JSONArray result = nodeInstanceDao.listNodeInstances(filterMap, pageDesc);
-        return result == null ? new JSONArray() : result;
+        return flowQueryService.listFlowNodeInstances(condition, pageDesc);
     }
 
     @Override
     public JSONArray statFlowInstances(WorkflowStatsCondition condition) {
-        Map<String, Object> filterMap = condition.getQuery().toFilterMap(WorkflowQueryType.FLOW);
-        List<String> groupBy = condition.normalizedGroupBy(WorkflowQueryType.FLOW);
-        JSONArray result = flowInstanceDao.statFlowInstances(filterMap, groupBy);
-        return result == null ? new JSONArray() : result;
+        return flowStatsService.statFlowInstances(condition);
     }
 
     @Override
     public JSONArray statFlowNodeInstances(WorkflowStatsCondition condition) {
-        Map<String, Object> filterMap = condition.getQuery().toFilterMap(WorkflowQueryType.NODE);
-        List<String> groupBy = condition.normalizedGroupBy(WorkflowQueryType.NODE);
-        JSONArray result = nodeInstanceDao.statNodeInstances(filterMap, groupBy);
-        return result == null ? new JSONArray() : result;
+        return flowStatsService.statFlowNodeInstances(condition);
     }
 
 /**
