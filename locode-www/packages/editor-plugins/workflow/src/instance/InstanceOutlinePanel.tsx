@@ -593,7 +593,7 @@ function InstanceNodeTaskMoveModal({
         ...payload,
         applicationId,
         nodeInstIds: [payload.nodeInstId],
-        formUser: getRecordUserCode(record),
+        fromUser: getRecordUserCode(record),
         operatorUser: currentUserCode,
         toUser,
         ...(getTrimmedString(values.taskAssigned)

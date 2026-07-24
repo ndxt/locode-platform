@@ -56,9 +56,7 @@ public class FlowEngineController extends BaseController {
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
-        if (StringUtils.isBlank(options.getTopUnit())) {
-            options.setTopUnit(flowInfo.getTopUnit());
-        }
+        options.setTopUnit(flowInfo.getTopUnit());
         return flowEngine.createInstance(options);
     }
 
@@ -76,9 +74,7 @@ public class FlowEngineController extends BaseController {
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
-        if (StringUtils.isBlank(options.getTopUnit())) {
-            options.setTopUnit(flowInst.getTopUnit());
-        }
+        options.setTopUnit(flowInst.getTopUnit());
         return flowEngine.submitOpt(options);
     }
 

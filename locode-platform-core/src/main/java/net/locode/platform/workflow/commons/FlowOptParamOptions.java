@@ -258,6 +258,9 @@ public class FlowOptParamOptions {
     }
 
     public void loadFromMap(Map<String, Object> optParams){
+        if (optParams == null || optParams.isEmpty()) {
+            return;
+        }
         for(Map.Entry<String, Object> entry : optParams.entrySet()){
             switch (entry.getKey()) {
                 //这部分需要重构到  FlowOptParamOptions 类中
@@ -285,6 +288,9 @@ public class FlowOptParamOptions {
     }
 
     public FlowOptParamOptions copy(FlowOptParamOptions options){
+        if (options == null) {
+            return this;
+        }
         this.setVariables(CollectionsOpt.cloneHashMap(options.getVariables()));
         this.setFlowRoleUsers(CollectionsOpt.cloneHashMap(options.getFlowRoleUsers()));
         this.setGlobalVariables(CollectionsOpt.cloneHashMap(options.getGlobalVariables()));
@@ -296,6 +302,13 @@ public class FlowOptParamOptions {
         this.setClientLocale(options.getClientLocale());
         this.setUserCode(options.getUserCode());
         this.setUnitCode(options.getUnitCode());
+        this.setTopUnit(options.getTopUnit());
+        this.setFlowOptName(options.getFlowOptName());
+        this.setFlowOptId(options.getFlowOptId());
+        this.setFlowOptTag(options.getFlowOptTag());
+        this.setLockOptUser(options.isLockOptUser());
+        this.setWorkUserCode(options.getWorkUserCode());
+        this.setDebugMode(options.getDebugMode());
         return this;
     }
 }

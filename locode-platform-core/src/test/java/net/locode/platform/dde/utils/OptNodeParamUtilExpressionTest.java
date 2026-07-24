@@ -51,6 +51,14 @@ class OptNodeParamUtilExpressionTest {
     }
 
     @Test
+    void stringListParamDoesNotDuplicateJsonArraysOrAppendArrayText() {
+        OptNode node = node(JSONObject.of("groupBy", jsonArray("[\"flowCode\",\"createDay\"]")));
+
+        assertEquals(List.of("flowCode", "createDay"),
+            OptNodeParamUtil.getStringListParam(node, transform(), "groupBy"));
+    }
+
+    @Test
     void templateSupportsStringExpressionJsonPathAndNestedJson() {
         JSONObject template = jsonObject("""
             {

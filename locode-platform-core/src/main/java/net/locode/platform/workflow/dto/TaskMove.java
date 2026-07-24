@@ -12,7 +12,7 @@ import java.util.List;
 @Data
 public class TaskMove {
     @Schema(title =  "任务转移来源用户")
-    private String formUser;
+    private String fromUser;
 
     @Schema(title =  "任务转移目标用户")
     private String toUser;

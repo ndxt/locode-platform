@@ -143,10 +143,10 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
         "from f_flow_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
         "join f_flow_node_info c on (b.NODE_ID = c.NODE_ID) " +
-        "join f_role_relegate g on ( g.GRANTOR = b.user_code and " +
+        "join f_role_relegate g on ( g.GRANTOR = b.user_code and g.TOP_UNIT = a.TOP_UNIT and " +
             " ( (g.MODULE_ID is not null and g.MODULE_ID = a.MODULE_ID) or " + // 按业务委托 或者 按角色委托
               " ((g.unit_code is null or b.unit_code = g.unit_code) and (g.ROLE_CODE is null or g.ROLE_CODE = b.ROLE_CODE)) " +
-            ") and g.RELEGATE_TIME < :today and ( g.EXPIRE_TIME is null or g.EXPIRE_TIME> :today ) ) " + // 检验委托时间
+            ") and g.RELEGATE_STATUS = 'T' and g.RELEGATE_TIME < :today and ( g.EXPIRE_TIME is null or g.EXPIRE_TIME> :today ) ) " + // 检验委托时间
         "where b.node_state = 'N' and a.inst_state = 'N' [ :flowInstId| and b.FLOW_INST_ID = :flowInstId]" +
         "[ :(splitforin)flowInstIds_in | and b.FLOW_INST_ID in (:flowInstIds_in)]" +
         "[ :flowOptTag| and a.FLOW_OPT_TAG = :flowOptTag]" +
@@ -168,7 +168,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
         "[ :stageCode| and c.STAGE_CODE = :stageCode]" +
         "[ :nodeName| and c.NODE_NAME = :nodeName]" +
-        "[ :(splitforin)nodeName_in| and c.NODE_NAME in (:nodeNames_in)]" +
+        "[ :(splitforin)nodeName_in| and c.NODE_NAME in (:nodeName_in)]" +
         "[ :(startWith)nodeCodeStart | and c.NODE_CODE like :nodeCodeStart]" +
         "[ :nodeCode| and c.NODE_CODE = :nodeCode]" +
         "[ :(splitforin)nodeCode_in| and c.NODE_CODE in (:nodeCode_in)]" +

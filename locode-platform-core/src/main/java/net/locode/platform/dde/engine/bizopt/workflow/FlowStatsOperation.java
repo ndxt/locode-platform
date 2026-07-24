@@ -90,6 +90,10 @@ public class FlowStatsOperation implements BizOperation {
         Map<String, Object> queryParams = configuredParams == null
             ? new HashMap<>() : new HashMap<>(configuredParams);
         queryParams.put("topUnit", topUnit);
+        Object state = queryParams.remove("state");
+        if (state != null) {
+            queryParams.putIfAbsent("flow".equals(statsType) ? "instState" : "nodeState", state);
+        }
 
         JSONArray result = "flow".equals(statsType)
             ? flowInstManager.statFlowInstances(queryParams, groupBy)

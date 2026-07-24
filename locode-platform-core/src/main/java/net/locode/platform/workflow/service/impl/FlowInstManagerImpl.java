@@ -24,6 +24,7 @@ import net.locode.platform.workflow.service.FlowInstManager;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,16 @@ import java.util.*;
 @Transactional
 public class FlowInstManagerImpl implements FlowInstManager {
     private final static Logger logger = LoggerFactory.getLogger(FlowInstManagerImpl.class);
+    private static final Set<String> MANAGED_FLOW_STATES = Set.of(
+        FlowInstance.FLOW_STATE_NORMAL,
+        FlowInstance.FLOW_STATE_PAUSE,
+        FlowInstance.FLOW_STATE_COMPLETE,
+        FlowInstance.FLOW_STATE_FORCE);
+    private static final Set<String> MANAGED_NODE_STATES = Set.of(
+        NodeInstance.NODE_STATE_NORMAL,
+        NodeInstance.NODE_STATE_PAUSE,
+        NodeInstance.NODE_STATE_COMPLETE,
+        NodeInstance.NODE_STATE_FORCE);
 
     @Autowired
     FlowInstanceDao flowInstanceDao;
@@ -59,6 +70,10 @@ public class FlowInstManagerImpl implements FlowInstManager {
     private FlowOrganizeDao flowOrganizeDao;
     @Autowired
     private FlowVariableDao flowVariableDao;
+    @Autowired
+    private FlowWarningDao flowWarningDao;
+    @Autowired
+    private FlowEventDao flowEventDao;
     @Autowired
     private WorkCalendarManager workDayManager;
     @Autowired
@@ -279,9 +294,14 @@ public class FlowInstManagerImpl implements FlowInstManager {
     private int updateInstanceState(String flowInstId, String state, UserInfo managerUser,
                                     String admindesc) {
 
+        if (!MANAGED_FLOW_STATES.contains(state)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + state);
+        }
+
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(flowInstId);
-        if (flowInst == null)
-            return 0;
+        if (flowInst == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在: " + flowInstId);
+        }
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
         Date updateTime = DatetimeOpt.currentUtilDate();
         flowInst.setLastUpdateTime(updateTime);
@@ -295,8 +315,9 @@ public class FlowInstManagerImpl implements FlowInstManager {
         }
         // 只能结束未完成的流程
         else if (FlowInstance.FLOW_STATE_FORCE.equals(state) && !FlowInstance.FLOW_STATE_COMPLETE.equals(flowInst.getInstState())
-            && !FlowInstance.FLOW_STATE_FORCE.equals(flowInst.getInstState()))
+            && !FlowInstance.FLOW_STATE_FORCE.equals(flowInst.getInstState())) {
             actionDesc = "强制结束流程；";
+        }
             // 只能挂起正常的流程
         else if (FlowInstance.FLOW_STATE_NORMAL.equals(state)
             && FlowInstance.FLOW_STATE_PAUSE.equals(flowInst.getInstState())) {
@@ -304,12 +325,14 @@ public class FlowInstManagerImpl implements FlowInstManager {
             actionDesc = "唤醒流程；";
         }
         // 不正确的操作
-        if ("U".equals(actionDesc))
-            return -1;
+        if ("U".equals(actionDesc)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "不允许从状态 " + flowInst.getInstState() + " 转换为 " + state);
+        }
 
         // 更新流程实例状态
         flowInst.setInstState(state);
-        if (NodeInstance.NODE_STATE_NORMAL.equals(state)) {
+        if (FlowInstance.FLOW_STATE_NORMAL.equals(state)) {
             for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
                 if (NodeInstance.NODE_STATE_PAUSE.equals(nodeInst.getNodeState())) {
                     //|| "F".equals(nodeInst.getNodeState())) {
@@ -319,7 +342,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
                     nodeInstanceDao.updateObject(nodeInst);
                 }
             }
-        } else if (NodeInstance.NODE_STATE_PAUSE.equals(state)) { // 更新挂起的节点
+        } else if (FlowInstance.FLOW_STATE_PAUSE.equals(state)) { // 更新挂起的节点
             for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
                 if (NodeInstance.NODE_STATE_NORMAL.equals(nodeInst.getNodeState())) {
                     //|| "S".equals(nodeInst.getNodeState())) {
@@ -344,13 +367,17 @@ public class FlowInstManagerImpl implements FlowInstManager {
 
     public long updateNodeInstState(String nodeInstId, String newState,
                                     UserInfo managerUser) {
+        if (!MANAGED_NODE_STATES.contains(newState)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "节点状态不正确: " + newState);
+        }
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
-            return 0;
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "节点实例不存在: " + nodeInstId);
         }
 
         // 设置最后更新时间和更新人
-        nodeInst.setLastUpdator(managerUser.getUserCode());
+        String updateUser = managerUser == null ? "admin" : managerUser.getUserCode();
+        nodeInst.setLastUpdator(updateUser);
         nodeInst.setLastUpdateTime(new Date(System.currentTimeMillis()));
         /*
          * N 正常  B 已回退    C 完成   F被强制结束
@@ -358,28 +385,34 @@ public class FlowInstManagerImpl implements FlowInstManager {
          */
         String actionDesc = "U";
         // 超时挂起
-        if ("P".equals(newState) && "N".equals(nodeInst.getNodeState())) {
+        if (NodeInstance.NODE_STATE_PAUSE.equals(newState)
+                && NodeInstance.NODE_STATE_NORMAL.equals(nodeInst.getNodeState())) {
             actionDesc = "挂起节点。";
         }
         // 只能结束未完成的节点
-        else if ("F".equals(newState) && !"C".equals(nodeInst.getNodeState())
-            && !"F".equals(nodeInst.getNodeState()))
+        else if (NodeInstance.NODE_STATE_FORCE.equals(newState)
+            && !NodeInstance.NODE_STATE_COMPLETE.equals(nodeInst.getNodeState())
+            && !NodeInstance.NODE_STATE_FORCE.equals(nodeInst.getNodeState())) {
             actionDesc = "强制结束节点。";
+        }
             // 只能唤醒挂起、超时挂起、失效的节点
-        else if ("N".equals(newState)
-            && ("S".equals(nodeInst.getNodeState())
-            || "P".equals(nodeInst.getNodeState())))
+        else if (NodeInstance.NODE_STATE_NORMAL.equals(newState)
+            && (NodeInstance.NODE_STATE_SUSPEND.equals(nodeInst.getNodeState())
+            || NodeInstance.NODE_STATE_PAUSE.equals(nodeInst.getNodeState()))) {
             actionDesc = "唤醒节点；";
+        }
         // 不正确的操作
-        if ("U".equals(actionDesc))
-            return -1;
+        if ("U".equals(actionDesc)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "不允许从节点状态 " + nodeInst.getNodeState() + " 转换为 " + newState);
+        }
         nodeInst.setNodeState(newState);
         nodeInstanceDao.updateObject(nodeInst);
 
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         if(flowInst == null) return 1;
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            managerUser.getUserCode(), nodeInst,
+            updateUser, nodeInst,
             "唤醒流程节点；" + actionDesc, null)
             .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeState");//.loginIp(managerUser.getLoginIp());
@@ -455,23 +488,36 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Override
     public JSONArray listFlowInstance(Map<String, Object> filterMap,
                                       PageDesc pageDesc) {
-        return flowInstanceDao.listObjectsByPropertiesAsJson(filterMap,
-            pageDesc);
+        requireTenantFilter(filterMap);
+        JSONArray result = flowInstanceDao.listObjectsByPropertiesAsJson(filterMap, pageDesc);
+        return result == null ? new JSONArray() : result;
     }
 
     @Override
     public JSONArray listFlowNodeInstances(Map<String, Object> filterMap, PageDesc pageDesc) {
-        return nodeInstanceDao.listNodeInstances(filterMap, pageDesc);
+        requireTenantFilter(filterMap);
+        JSONArray result = nodeInstanceDao.listNodeInstances(filterMap, pageDesc);
+        return result == null ? new JSONArray() : result;
     }
 
     @Override
     public JSONArray statFlowInstances(Map<String, Object> filterMap, List<String> groupBy) {
-        return flowInstanceDao.statFlowInstances(filterMap, groupBy);
+        requireTenantFilter(filterMap);
+        JSONArray result = flowInstanceDao.statFlowInstances(filterMap, groupBy);
+        return result == null ? new JSONArray() : result;
     }
 
     @Override
     public JSONArray statFlowNodeInstances(Map<String, Object> filterMap, List<String> groupBy) {
-        return nodeInstanceDao.statNodeInstances(filterMap, groupBy);
+        requireTenantFilter(filterMap);
+        JSONArray result = nodeInstanceDao.statNodeInstances(filterMap, groupBy);
+        return result == null ? new JSONArray() : result;
+    }
+
+    private void requireTenantFilter(Map<String, Object> filterMap) {
+        if (filterMap == null || StringUtils.isBlank(StringBaseOpt.castObjectToString(filterMap.get("topUnit")))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流查询必须指定租户");
+        }
     }
 
     /**
@@ -493,7 +539,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
         // 只能结束未完成的流程
         if (FlowInstance.FLOW_STATE_COMPLETE.equals(flowInst.getInstState()) ||
             FlowInstance.FLOW_STATE_FORCE.equals(flowInst.getInstState())) {
-            return -1;
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能再次终止");
         }
 
         Date updateTime = DatetimeOpt.currentUtilDate();
@@ -683,7 +729,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
     public List<NodeInstance> listFlowInstNodes(String wfInstId) {
         List<NodeInstance> nodeInstList = nodeInstanceDao.listNodeInstByFlowInst(wfInstId);
         if (nodeInstList == null) {
-            return null;
+            return Collections.emptyList();
             //"流程实例不存在,flow_inst_id:" + wfinstid);
         }
         for (NodeInstance nodeInst : nodeInstList) {
@@ -1215,7 +1261,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Override
     public List<? extends OperationLog> listFlowActionLogs(String flowInstId, String topUnit) {
         if (optLogManager == null) {
-            return null;
+            return Collections.emptyList();
         }
         Map<String, Object> filterMap =
             CollectionsOpt.createHashMap("optTag", flowInstId, "topUnit", topUnit,
@@ -1236,7 +1282,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Override
     public List<? extends OperationLog> listNodeActionLogs(String flowInstId, String nodeInstId) {
         if (optLogManager == null)
-            return null;
+            return Collections.emptyList();
 
         return optLogManager.listOptLog("workflow",
             CollectionsOpt.createHashMap("optTag", flowInstId,
@@ -1247,7 +1293,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
     public List<? extends OperationLog> listNodeActionLogs(String nodeInstId) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
-            return null;
+            return Collections.emptyList();
         }
         return listNodeActionLogs(nodeInst.getFlowInstId(), nodeInstId);
     }
@@ -1264,7 +1310,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
     public List<? extends OperationLog> listUserActionLogs(String userCode, Date lastTime,
                                                            PageDesc pageDesc) {
         if (optLogManager == null)
-            return null;
+            return Collections.emptyList();
         Map<String, Object> filterMap =
             CollectionsOpt.createHashMap("userCode", userCode,
                 "optTime_gt", lastTime, "orderBy", "optTime desc");
@@ -1304,9 +1350,21 @@ public class FlowInstManagerImpl implements FlowInstManager {
             logger.info("流程不存在： {}", flowInstId);
             return false;
         }
-        flowInstanceDao.deleteObjectById(flowInstId);
-        nodeInstanceDao.deleteObjectsByProperties(filterMap);
+        cleanupFlowInstance(flowInstId);
         return true;
+    }
+
+    private void cleanupFlowInstance(String flowInstId) {
+        Map<String, Object> filterMap = CollectionsOpt.createHashMap("flowInstId", flowInstId);
+        // 先清理依赖数据，再删除节点和流程实例，避免遗留孤儿数据或触发外键约束。
+        flowEventDao.deleteObjectsByProperties(filterMap);
+        flowWarningDao.deleteObjectsByProperties(filterMap);
+        flowVariableDao.deleteObjectsByProperties(filterMap);
+        flowOrganizeDao.deleteObjectsByProperties(filterMap);
+        flowWorkTeamDao.deleteObjectsByProperties(filterMap);
+        flowStageDao.deleteObjectsByProperties(filterMap);
+        nodeInstanceDao.deleteObjectsByProperties(filterMap);
+        flowInstanceDao.deleteObjectById(flowInstId);
     }
 
     /**
@@ -1331,26 +1389,31 @@ public class FlowInstManagerImpl implements FlowInstManager {
      */
     @Override
     public void updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc) {
+        if (!MANAGED_FLOW_STATES.contains(instState)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + instState);
+        }
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
             return;
         }
 
         // 只能结束未完成的流程
-        if ("C".equals(flowInst.getInstState()) || "F".equals(flowInst.getInstState())) {
-            return;
+        if (FlowInstance.FLOW_STATE_COMPLETE.equals(flowInst.getInstState())
+                || FlowInstance.FLOW_STATE_FORCE.equals(flowInst.getInstState())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能修改状态");
         }
 
         Date updateTime = DatetimeOpt.currentUtilDate();
+        String updateUser = managerUser == null ? "admin" : managerUser.getUserCode();
         // 更新流程实例状态
         flowInst.setInstState(instState);
         flowInst.setLastUpdateTime(updateTime);
-        flowInst.setLastUpdator(managerUser.getUserCode());
+        flowInst.setLastUpdator(updateUser);
         flowInstanceDao.updtFlowInstInfo(flowInst);
         nodeInstanceDao.updateNodeStateById(flowInst);
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            managerUser.getUserCode(), flowInstId, "强制修改流程状态为" + instState + ";" + desc)
+            updateUser, flowInstId, "强制修改流程状态为" + instState + ";" + desc)
             .application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
@@ -1372,8 +1435,8 @@ public class FlowInstManagerImpl implements FlowInstManager {
         // 获取流程实例数据
         List<FlowInstance> flowInstances = flowInstanceDao.listObjectsByProperties(searchColumn, pageDesc);
 
-        if (flowInstances.isEmpty()) {
-            return null;
+        if (flowInstances == null || flowInstances.isEmpty()) {
+            return new JSONArray();
         }
         String topUnit = flowInstances.get(0).getTopUnit();
         JSONArray flowInstArray = DictionaryMapUtils.objectsToJSONArray(topUnit, flowInstances);
@@ -1387,33 +1450,41 @@ public class FlowInstManagerImpl implements FlowInstManager {
         // 获取流程办件角色数据
         List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeam(flowInstIdList);
         JSONArray flowWorkTeamArray = DictionaryMapUtils.objectsToJSONArray(topUnit, flowWorkTeams);
-        // 数据组装
-        for (int i = 0; i < flowInstArray.size(); i++) {
-            String flowInstId = flowInstArray.getJSONObject(i).getString("flowInstId");
-            // 数据组装 --> 流程机构
-            for (int j = 0; j < flowOrganizeArray.size(); j++) {
-                if (flowInstId.equals(flowOrganizeArray.getJSONObject(j).getString("flowInstId"))) {
-                    String roleCode = flowOrganizeArray.getJSONObject(j).getString("roleCode");
-                    if (flowInstArray.getJSONObject(i).getString(roleCode) == null) {
-                        flowInstArray.getJSONObject(i).put(roleCode, flowOrganizeArray.getJSONObject(j).getString("unitName"));
-                    } else {
-                        flowInstArray.getJSONObject(i).put(roleCode, flowInstArray.getJSONObject(i).getString(roleCode) + "," + flowOrganizeArray.getJSONObject(j).getString("unitName"));
-                    }
-                }
-            }
-            // 数据组装 --> 办件角色
-            for (int j = 0; j < flowWorkTeamArray.size(); j++) {
-                if (flowInstId.equals(flowWorkTeamArray.getJSONObject(j).getString("flowInstId"))) {
-                    String roleCode = flowWorkTeamArray.getJSONObject(j).getString("roleCode");
-                    if (flowInstArray.getJSONObject(i).getString(roleCode) == null) {
-                        flowInstArray.getJSONObject(i).put(roleCode, flowWorkTeamArray.getJSONObject(j).getString("userName"));
-                    } else {
-                        flowInstArray.getJSONObject(i).put(roleCode, flowInstArray.getJSONObject(i).getString(roleCode) + "," + flowWorkTeamArray.getJSONObject(j).getString("userName"));
-                    }
-                }
+        if (flowOrganizeArray == null) {
+            flowOrganizeArray = new JSONArray();
+        }
+        if (flowWorkTeamArray == null) {
+            flowWorkTeamArray = new JSONArray();
+        }
+        Map<String, Map<String, String>> relationValues = new HashMap<>();
+        for (Object item : flowOrganizeArray) {
+            JSONObject json = (JSONObject) item;
+            appendDetailedRelation(relationValues, json.getString("flowInstId"),
+                json.getString("roleCode"), json.getString("unitName"));
+        }
+        for (Object item : flowWorkTeamArray) {
+            JSONObject json = (JSONObject) item;
+            appendDetailedRelation(relationValues, json.getString("flowInstId"),
+                json.getString("roleCode"), json.getString("userName"));
+        }
+        for (Object item : flowInstArray) {
+            JSONObject flowJson = (JSONObject) item;
+            Map<String, String> values = relationValues.get(flowJson.getString("flowInstId"));
+            if (values != null) {
+                values.forEach(flowJson::putIfAbsent);
             }
         }
         return flowInstArray;
+    }
+
+    private void appendDetailedRelation(Map<String, Map<String, String>> relationValues,
+                                        String flowInstId, String roleCode, String value) {
+        if (StringUtils.isBlank(flowInstId) || StringUtils.isBlank(roleCode)
+                || StringUtils.isBlank(value)) {
+            return;
+        }
+        relationValues.computeIfAbsent(flowInstId, key -> new HashMap<>())
+            .merge(roleCode, value, (oldValue, newValue) -> oldValue + "," + newValue);
     }
 
     @Override
@@ -1423,19 +1494,18 @@ public class FlowInstManagerImpl implements FlowInstManager {
             if (StringUtils.isBlank(flowInstId)) {
                 continue;
             }
-            flowInstanceDao.deleteObjectById(flowInstId);
-            nodeInstanceDao.deleteObjectsByProperties(CollectionsOpt.createHashMap("flowInstId", flowInstId));
+            cleanupFlowInstance(flowInstId);
         }
     }
 
     private void checkUpgradeFlowVersion(String flowCode, int newVersion, int oldVersion) {
         //检测迁移是否可行，条件 在办流程的当前节点都有对应的新节点
         String countNotMapNodes = "select count(0) as notMapNodes " +
-            " from WF_NODE_INSTANCE a left join WF_NODE n on (a.NODE_ID=n.NODE_ID) " +
+            " from f_flow_node_instance a left join f_flow_node_info n on (a.NODE_ID=n.NODE_ID) " +
             " where a.FLOW_INST_ID in (select f.FLOW_INST_ID from" +
-            "  WF_FLOW_INSTANCE f where f.INST_STATE in ('N','P') and f.FLOW_CODE = ? and f.VERSION = ? )" +
+            "  f_flow_instance f where f.INST_STATE in ('N','P') and f.FLOW_CODE = ? and f.FLOW_VERSION = ? )" +
             " and a.NODE_STATE in ('N','P','W') " +
-            " and not exists (select b.* from WF_NODE b where b.FLOW_CODE= ? and b.VERSION =? and b.NODE_CODE = n.NODE_CODE)";
+            " and not exists (select b.* from f_flow_node_info b where b.FLOW_CODE= ? and b.FLOW_VERSION =? and b.NODE_CODE = n.NODE_CODE)";
         long notMapNode = NumberBaseOpt.castObjectToLong(
             DatabaseOptUtils.getScalarObjectQuery(nodeInstanceDao, countNotMapNodes,
             new Object[]{flowCode, oldVersion, flowCode, newVersion}),0L);
@@ -1448,18 +1518,18 @@ public class FlowInstManagerImpl implements FlowInstManager {
 
     private void innerUpgradeFlowVersion(String flowCode, int newVersion, int oldVersion) {
         //数据不完备可能出错，比较稳妥的写法是 查询出来一条一条的处理
-        String sqlUpdateNodeInst = "update WF_NODE_INSTANCE a set a.NODE_ID = " +
-            "(select max(b.NODE_ID) from WF_NODE b where b.FLOW_CODE= ? and b.VERSION = ?" +
-            " and b.NODE_CODE = (select c.NODE_CODE from WF_NODE c where c.NODE_ID = a.NODE_ID)) " +
+        String sqlUpdateNodeInst = "update f_flow_node_instance a set a.NODE_ID = " +
+            "(select max(b.NODE_ID) from f_flow_node_info b where b.FLOW_CODE= ? and b.FLOW_VERSION = ?" +
+            " and b.NODE_CODE = (select c.NODE_CODE from f_flow_node_info c where c.NODE_ID = a.NODE_ID)) " +
             " where FLOW_INST_ID in (select f.FLOW_INST_ID from" +
-                " WF_FLOW_INSTANCE f where f.INST_STATE in ('N','P') and f.FLOW_CODE = ? and f.VERSION = ? )" +
-                " and exists (select bb.NODE_ID from WF_NODE bb where bb.FLOW_CODE= ? and bb.VERSION = ?" +
-                    " and bb.NODE_CODE = (select c.NODE_CODE from WF_NODE c where c.NODE_ID = a.NODE_ID))";
+                " f_flow_instance f where f.INST_STATE in ('N','P') and f.FLOW_CODE = ? and f.FLOW_VERSION = ? )" +
+                " and exists (select bb.NODE_ID from f_flow_node_info bb where bb.FLOW_CODE= ? and bb.FLOW_VERSION = ?" +
+                    " and bb.NODE_CODE = (select c.NODE_CODE from f_flow_node_info c where c.NODE_ID = a.NODE_ID))";
         DatabaseOptUtils.doExecuteSql(nodeInstanceDao, sqlUpdateNodeInst,
             new Object[]{flowCode, newVersion, flowCode, oldVersion, flowCode, newVersion});
 
-        String sqlUpdateFlowInst = "update WF_FLOW_INSTANCE f set f.VERSION = ? " +
-            "where f.INST_STATE in ('N','P') and f.FLOW_CODE= ? and f.VERSION = ?  ";
+        String sqlUpdateFlowInst = "update f_flow_instance f set f.FLOW_VERSION = ? " +
+            "where f.INST_STATE in ('N','P') and f.FLOW_CODE= ? and f.FLOW_VERSION = ?  ";
         DatabaseOptUtils.doExecuteSql(nodeInstanceDao, sqlUpdateFlowInst,
             new Object[]{newVersion, flowCode, oldVersion});
     }

@@ -64,7 +64,7 @@ public class FlowManagerController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         JSONArray listObjects = flowInstManager.listFlowInstance(searchColumn, pageDesc);
         return PageQueryResult.createJSONArrayResult(listObjects, pageDesc);
     }
@@ -322,7 +322,7 @@ public class FlowManagerController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         JSONArray listObjects = flowInstManager.listFlowInstDetailed(searchColumn, pageDesc);
         return PageQueryResult.createJSONArrayResult(listObjects, pageDesc);
     }
@@ -337,7 +337,7 @@ public class FlowManagerController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         List<NodeInstance> nodeInstances = flowInstManager.listNodeInstance(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), nodeInstances, pageDesc);
     }

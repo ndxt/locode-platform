@@ -129,6 +129,7 @@ public class FlowScriptOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
         }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInst, nodeInst);
 
         String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
         if (StringUtils.isBlank(unitCode)) {
@@ -140,10 +141,7 @@ public class FlowScriptOperation implements BizOperation {
 
         FlowOptParamOptions options = FlowOptParamOptions.create();
         options.user(userCode).unit(unitCode);
-        String topUnit = dataOptContext.fetchTopUnit();
-        if (StringUtils.isBlank(topUnit)) {
-            topUnit = flowInst.getTopUnit();
-        }
+        String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
         options.tenant(topUnit);
         options.optId(flowInst.getFlowOptId());
         options.optTag(flowInst.getFlowOptTag());

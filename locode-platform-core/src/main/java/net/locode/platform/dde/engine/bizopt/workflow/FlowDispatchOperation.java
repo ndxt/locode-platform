@@ -10,6 +10,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowInstManager;
@@ -68,6 +69,13 @@ public class FlowDispatchOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank",
                             new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
+        NodeInstance nodeInstance = flowEngine.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowEngine.getFlowInstById(nodeInstance.getFlowInstId());
+        if (nodeInstance == null || flowInstance == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
         UserInfo managerUser = dataOptContext.getCurrentUser();
         if (managerUser == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -118,6 +126,14 @@ public class FlowDispatchOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"flowInstId | nodeInstId | nodeCode | userCode"}, dataOptContext.getLocale()));
         }
+
+        FlowInstance flowInstance = flowEngine.getFlowInstById(flowInstId);
+        NodeInstance currentNode = flowEngine.getNodeInstById(nodeInstId);
+        if (flowInstance == null || currentNode == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+        }
+        WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, currentNode);
 
         String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
         NodeInstance nodeInst = flowEngine.createPrepNodeInst(flowInstId, nodeInstId, nodeCode,

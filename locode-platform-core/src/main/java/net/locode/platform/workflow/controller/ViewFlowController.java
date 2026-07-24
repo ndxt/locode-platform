@@ -85,19 +85,19 @@ public class ViewFlowController extends BaseController {
         if (StringUtils.isNotBlank(flowInstId) && !"null".equalsIgnoreCase(flowInstId)) {
             FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(
                 flowEngine, flowInstId, request, false);
-            searchColumn.putIfAbsent("topUnit", flowInst.getTopUnit());
+            searchColumn.put("topUnit", flowInst.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(flowCode) && !"null".equalsIgnoreCase(flowCode)) {
             FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(
                 flowDefine, flowCode, request, false, "流程定义不存在");
-            searchColumn.putIfAbsent("topUnit", flowInfo.getTopUnit());
+            searchColumn.put("topUnit", flowInfo.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(applicationId) && !"null".equalsIgnoreCase(applicationId)) {
             ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
                 applicationManager, applicationId, request, false);
-            searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+            searchColumn.put("topUnit", applicationInfo.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,

@@ -104,9 +104,14 @@ public class CreateFlowOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"flowCode ｜ userCode ｜ flowOptId"}, dataOptContext.getLocale()));
         }
+        String topUnit = dataOptContext.fetchTopUnit();
+        if (StringUtils.isBlank(topUnit)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank", new String[]{"topUnit"}, dataOptContext.getLocale()));
+        }
         CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
         createFlowOptions.flow(flowCode).optId(flowOptId).optTag(flowOptTag).unit(unitCode)
-                .user(userCode).optName(flowOptName).currentUser(dataOptContext.getCurrentUser())
+                .user(userCode).optName(flowOptName).tenant(topUnit).currentUser(dataOptContext.getCurrentUser())
                 .loginDetail(dataOptContext.getCurrentLoginInfo());
 
         CreateFlowOperation.fillSubmitOptOptions(createFlowOptions, bizOptNode, varTrans, dataOptContext);
@@ -125,6 +130,7 @@ public class CreateFlowOperation implements BizOperation {
         optParamOptions.setClientLocale(dataOptContext.getLocale());
         optParamOptions.setSessionUser(dataOptContext.getCurrentUser());
         optParamOptions.setLoginInfo(dataOptContext.getCurrentLoginInfo());
+        optParamOptions.setTopUnit(dataOptContext.fetchTopUnit());
 
         Map<String, Object> flowVariables = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "variables");
         optParamOptions.setVariables(flowVariables);
@@ -133,15 +139,19 @@ public class CreateFlowOperation implements BizOperation {
 
         Map<String, Object> role = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "workTeam");
         Map<String, List<String>> flowRoleUsers = new HashMap<>();
-        for(Map.Entry<String, Object> entry : role.entrySet()){
-            flowRoleUsers.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
+        if (role != null) {
+            for(Map.Entry<String, Object> entry : role.entrySet()){
+                flowRoleUsers.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
+            }
         }
         optParamOptions.setFlowRoleUsers(flowRoleUsers);
 
         Map<String, Object> flowOrganize = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "flowOrganize");
         Map<String, List<String>> organize = new HashMap<>();
-        for(Map.Entry<String, Object> entry : flowOrganize.entrySet()){
-            organize.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
+        if (flowOrganize != null) {
+            for(Map.Entry<String, Object> entry : flowOrganize.entrySet()){
+                organize.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
+            }
         }
         optParamOptions.setFlowOrganizes(organize);
     }

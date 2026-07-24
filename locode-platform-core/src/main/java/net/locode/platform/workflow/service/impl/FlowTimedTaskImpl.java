@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
@@ -27,7 +26,6 @@ import java.util.List;
  * 流程引擎中的定时任务
  */
 @Component("flowTimedTask")
-@Transactional
 public class FlowTimedTaskImpl implements FlowTimedTask {
 
     private static final Logger logger = LoggerFactory.getLogger(FlowTimedTaskImpl.class);
@@ -355,7 +353,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                             }
                         }
                     }
-                } catch (ObjectException e) {
+                } catch (Exception e) {
                     successOpt = FlowEventInfo.OPT_STATE_FAILED;// "F";
                     eventInfo.setOptResult(e.getMessage());
                 }
@@ -397,17 +395,22 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
     }
 
     @Override
-    @Transactional
     public void doFlowTimerJob() {
-        runEventTask(100);
-        doTimerSyncNodeEvent();
+        runTimerStep("event", () -> runEventTask(100));
+        runTimerStep("sync-node", this::doTimerSyncNodeEvent);
+        runTimerStep("node-warning", this::doNodeAlertWarning);
+        runTimerStep("stage-warning", this::doStageAlertWarning);
+        runTimerStep("flow-warning", this::doFlowAlertWarning);
+        runTimerStep("node-expire", this::doNodeExpiredOpt);
+        runTimerStep("stage-expire", this::doStageExpiredOpt);
+        runTimerStep("flow-expire", this::doFlowExpiredOpt);
+    }
 
-        doNodeAlertWarning();
-        doStageAlertWarning();
-        doFlowAlertWarning();
-
-        doNodeExpiredOpt();
-        doStageExpiredOpt();
-        doFlowExpiredOpt();
+    private void runTimerStep(String stepName, Runnable step) {
+        try {
+            step.run();
+        } catch (Exception e) {
+            logger.error("工作流定时任务步骤 {} 执行失败", stepName, e);
+        }
     }
 }

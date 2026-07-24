@@ -102,13 +102,18 @@ public class FlowQueryOperation implements BizOperation {
 
         Number pageNo = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageNo", 1);
         Number pageSize = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageSize", 20);
+        if (pageNo.intValue() < 1 || pageSize.intValue() < 1 || pageSize.intValue() > 1000) {
+            return makeParameterError("pageNo/pageSize", dataOptContext);
+        }
         PageDesc pageDesc = new PageDesc(pageNo.intValue(), pageSize.intValue());
 
         JSONArray result;
         if ("flow".equals(queryType)) {
             normalizeFlowTimeParams(queryParams);
+            moveStateParam(queryParams, "instState");
             result = flowInstManager.listFlowInstance(queryParams, pageDesc);
         } else {
+            moveStateParam(queryParams, "nodeState");
             result = flowInstManager.listFlowNodeInstances(queryParams, pageDesc);
         }
         if (result == null) {
@@ -134,6 +139,13 @@ public class FlowQueryOperation implements BizOperation {
         Object endTime = queryParams.remove("endTime");
         if (endTime != null) {
             queryParams.putIfAbsent("createTimeEnd", endTime);
+        }
+    }
+
+    private void moveStateParam(Map<String, Object> queryParams, String targetKey) {
+        Object state = queryParams.remove("state");
+        if (state != null) {
+            queryParams.putIfAbsent(targetKey, state);
         }
     }
 

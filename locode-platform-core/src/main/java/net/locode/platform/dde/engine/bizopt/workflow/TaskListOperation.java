@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.engine.BizOperation;
@@ -15,6 +16,9 @@ import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.workflow.dto.UserTask;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowTaskManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +66,9 @@ public class TaskListOperation implements BizOperation {
     private FlowTaskManager flowTaskManager;
 
     @Autowired
+    private FlowEngine flowEngine;
+
+    @Autowired
     private MessageSource messageSource;
 
     /**
@@ -81,13 +88,8 @@ public class TaskListOperation implements BizOperation {
         applySortParams(bizOptNode, varTrans, queryParams);
         PageDesc pageDesc = buildPageDesc(varTrans, bizOptNode);
 
-        String topUnit = dataOptContext.fetchTopUnit();
-        if (StringUtils.isBlank(topUnit)) {
-            topUnit = bizModel.fetchTopUnit();
-        }
-        if (StringUtils.isNotBlank(topUnit)) {
-            queryParams.put("topUnit", topUnit);
-        }
+        String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
+        queryParams.put("topUnit", topUnit);
 
         String taskType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "taskType", null);
         if (StringUtils.isBlank(taskType)) {
@@ -141,6 +143,24 @@ public class TaskListOperation implements BizOperation {
                     dataOptContext.getLocale()));
         }
 
+        if (StringUtils.isNotBlank(nodeInstId)) {
+            NodeInstance nodeInstance = flowEngine.getNodeInstById(nodeInstId);
+            FlowInstance flowInstance = nodeInstance == null ? null
+                : flowEngine.getFlowInstById(nodeInstance.getFlowInstId());
+            if (nodeInstance == null || flowInstance == null) {
+                return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+            }
+            WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
+        } else {
+            FlowInstance flowInstance = flowEngine.getFlowInstById(flowInstId);
+            if (flowInstance == null) {
+                return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
+            }
+            WorkflowDdeTenantGuard.assertFlow(dataOptContext, flowInstance);
+        }
+
         List<UserTask> tasks = StringUtils.isNotBlank(nodeInstId)
             ? flowTaskManager.listNodeOperators(nodeInstId)
             : flowTaskManager.listFlowActiveNodeOperators(flowInstId);
@@ -181,6 +201,9 @@ public class TaskListOperation implements BizOperation {
         PageDesc pageDesc = new PageDesc();
         Number pageNo = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageNo", 1);
         Number pageSize = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageSize", 20);
+        if (pageNo.intValue() < 1 || pageSize.intValue() < 1 || pageSize.intValue() > 1000) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "pageNo/pageSize 参数不合法");
+        }
         pageDesc.setPageNo(pageNo.intValue());
         pageDesc.setPageSize(pageSize.intValue());
         return pageDesc;

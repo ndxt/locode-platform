@@ -18,7 +18,6 @@ import net.locode.platform.workflow.dto.TaskMove;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.service.FlowTaskManager;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -72,7 +71,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserAllTask(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), userTasks, pageDesc);
     }
@@ -87,7 +86,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserStaticTask(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), userTasks, pageDesc);
     }
@@ -102,7 +101,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserGrantorTask(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), userTasks, pageDesc);
     }
@@ -117,7 +116,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserDynamicTask(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), userTasks, pageDesc);
     }
@@ -132,7 +131,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserStaticAndGrantorTask(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), userTasks, pageDesc);
     }
@@ -147,7 +146,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserCompleteTasks(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), userTasks, pageDesc);
     }
@@ -158,9 +157,7 @@ public class FlowTaskController extends BaseController {
     public ResponseData saveRelegate(@RequestBody RoleRelegate roleRelegate, HttpServletRequest request) {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, roleRelegate.getApplicationId(), request, true);
-        if (StringUtils.isBlank(roleRelegate.getTopUnit())) {
-            roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        }
+        roleRelegate.setTopUnit(applicationInfo.getTopUnit());
         flowTaskManager.saveRelegate(roleRelegate);
         return ResponseData.makeSuccessResponse();
     }
@@ -171,9 +168,7 @@ public class FlowTaskController extends BaseController {
     public ResponseData updateRelegate(@RequestBody RoleRelegate roleRelegate, HttpServletRequest request) {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, roleRelegate.getApplicationId(), request, true);
-        if (StringUtils.isBlank(roleRelegate.getTopUnit())) {
-            roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        }
+        roleRelegate.setTopUnit(applicationInfo.getTopUnit());
         flowTaskManager.updateRelegate(roleRelegate);
         return ResponseData.makeSuccessResponse();
     }
@@ -184,9 +179,7 @@ public class FlowTaskController extends BaseController {
     public ResponseData changeRelegateValid(@RequestBody RoleRelegate roleRelegate, HttpServletRequest request) {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, roleRelegate.getApplicationId(), request, true);
-        if (StringUtils.isBlank(roleRelegate.getTopUnit())) {
-            roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        }
+        roleRelegate.setTopUnit(applicationInfo.getTopUnit());
         flowTaskManager.changeRelegateValid(roleRelegate);
         return ResponseData.makeSuccessResponse();
     }
@@ -198,9 +191,7 @@ public class FlowTaskController extends BaseController {
         RoleRelegate roleRelegate = jsonObject.toJavaObject(RoleRelegate.class);
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, roleRelegate.getApplicationId(), request, true);
-        if (StringUtils.isBlank(roleRelegate.getTopUnit())) {
-            roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        }
+        roleRelegate.setTopUnit(applicationInfo.getTopUnit());
         String relateType = jsonObject.getString("relateType");
         JSONArray moduleIdArray = jsonObject.getJSONArray("moduleIds");
         List<String> moduleIds = moduleIdArray == null ? List.of() : moduleIdArray.toJavaList(String.class);
@@ -220,7 +211,7 @@ public class FlowTaskController extends BaseController {
             applicationManager, applicationId, request, false);
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.put("grantor", grantor);
-        filterMap.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        filterMap.put("topUnit", applicationInfo.getTopUnit());
         JSONArray relegates = flowTaskManager.listRelegateListByUser(filterMap, pageDesc);
         return PageQueryResult.createJSONArrayResult(relegates, pageDesc);
     }
@@ -237,7 +228,7 @@ public class FlowTaskController extends BaseController {
             applicationManager, applicationId, request, false);
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.put("grantee", grantee);
-        filterMap.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        filterMap.put("topUnit", applicationInfo.getTopUnit());
         JSONArray relegates = flowTaskManager.listRelegateListByUser(filterMap, pageDesc);
         return PageQueryResult.createJSONArrayResult(relegates, pageDesc);
     }
@@ -252,7 +243,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, false);
         Map<String, Object> filterMap = collectRequestParameters(request);
-        filterMap.putIfAbsent("topUnit", applicationInfo.getTopUnit());
+        filterMap.put("topUnit", applicationInfo.getTopUnit());
         List<RoleRelegate> relegates = flowTaskManager.listRoleRelegates(filterMap, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), relegates, pageDesc);
     }
@@ -264,8 +255,9 @@ public class FlowTaskController extends BaseController {
             @PathVariable String relegateNo,
             @RequestParam String applicationId,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, true);
-        flowTaskManager.deleteRoleRelegate(relegateNo);
+        ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
+            applicationManager, applicationId, request, true);
+        flowTaskManager.deleteRoleRelegate(applicationInfo.getTopUnit(), relegateNo);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -286,7 +278,7 @@ public class FlowTaskController extends BaseController {
         FlowOptAuthUtil.assertApplication(applicationManager, taskMove.getApplicationId(), request, true);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         int count = flowTaskManager.moveUserTaskToByOs(taskMove.getApplicationId(),
-            taskMove.getFormUser(), taskMove.getToUser(), currentUser, taskMove.getMoveDesc());
+            taskMove.getFromUser(), taskMove.getToUser(), currentUser, taskMove.getMoveDesc());
         return ResponseData.makeResponseData(count);
     }
 

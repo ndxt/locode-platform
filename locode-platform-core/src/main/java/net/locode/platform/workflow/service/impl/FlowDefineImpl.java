@@ -85,12 +85,6 @@ public class FlowDefineImpl implements FlowDefine {
         flowData.nodeTagToId.clear();
         flowData.transTagToId.clear();
         String startNodeId = null;
-        if (StringUtils.isBlank(flow.getModuleId())) {
-            flow.setModuleId(flow.getModuleId());
-        }
-        if (StringUtils.isBlank(flow.getApplicationId())) {
-            flow.setApplicationId(flow.getApplicationId());
-        }
         for (NodeInfo node : flowDef.getNodeList()) {
             if (NodeInfo.NODE_TYPE_START.equals(node.getNodeType())) {
                 startNodeId = node.getNodeId();
@@ -213,7 +207,7 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    public int publishFlowDef(String flowCode) {
+    public synchronized int publishFlowDef(String flowCode) {
         // 将流程从 XML 格式中解析出来
         FlowInfo flowDef = flowInfoDao.getFlowDefineWithReferencesById(flowCode, 0);
         if (flowDef == null) {
@@ -238,8 +232,8 @@ public class FlowDefineImpl implements FlowDefine {
         newFlowDef.setModuleId(flowDef.getModuleId());
         newFlowDef.setTimeLimit(flowDef.getTimeLimit());
         newFlowDef.setExpireOpt(flowDef.getExpireOpt());
-        newFlowDef.setExpireCallApi(newFlowDef.getExpireCallApi());
-        newFlowDef.setWarningParam(newFlowDef.getWarningParam());
+        newFlowDef.setExpireCallApi(flowDef.getExpireCallApi());
+        newFlowDef.setWarningParam(flowDef.getWarningParam());
 
         newFlowDef.setFlowPublishTime(DatetimeOpt.currentUtilDate());
         //newFlowDef.setFirstNodeId(flowData.firstNodeId);
@@ -291,11 +285,7 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     public FlowInfo getFlowInfo(String flowCode, int version) {
-        try {
-            return flowInfoDao.getFlowDefineWithReferencesById(flowCode, version);
-        } catch (Exception e) {
-            return null;
-        }
+        return flowInfoDao.getFlowDefineWithReferencesById(flowCode, version);
     }
 
     @Override
@@ -464,10 +454,11 @@ public class FlowDefineImpl implements FlowDefine {
             //入参有误
             return null;
         }
+        String sourceFlowCode = flowInfo.getFlowCode();
         flowInfo.setFlowCode(UuidOpt.getUuidAsString32());
         flowInfo.setFlowVersion(0);
         flowInfo.setFlowName(flowName);
-        flowInfo.setSourceId(flowInfo.getFlowCode());
+        flowInfo.setSourceId(sourceFlowCode);
         flowInfoDao.saveNewObject(flowInfo);
         return flowInfo.getFlowCode();
     }

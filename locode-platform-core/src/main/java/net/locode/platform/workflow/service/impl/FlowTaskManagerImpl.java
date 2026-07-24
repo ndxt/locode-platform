@@ -7,6 +7,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
@@ -63,6 +64,9 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     @Override
     public List<UserTask> listNodeOperators(String nodeInstId) {
         UserTask userTask = userTaskListDao.getNodeTaskInfo(nodeInstId);
+        if (userTask == null) {
+            return Collections.emptyList();
+        }
         //静态分配任务，或者已经完成的任务 直接返回
         if (NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(userTask.getTaskAssigned()) ||
                 ! NodeInstance.NODE_STATE_NORMAL.equals(userTask.getInstState())) {
@@ -83,7 +87,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         Set<String> optUsers = SysUserFilterEngine.getUsersByRoleAndUnit(context,
                 SysUserFilterEngine.ROLE_TYPE_GW, userTask.getRoleCode(), userTask.getUnitCode());
         if (optUsers.isEmpty()) {
-            return null;
+            return Collections.emptyList();
         }
         List<UserTask> userTaskList = new ArrayList<>(optUsers.size());
         for (String userCode : optUsers) {
@@ -106,7 +110,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     public List<UserTask> listFlowActiveNodeOperators(String flowInstId) {
         List<NodeInstance> nodeInsts = nodeInstanceDao.listNodeInstByState(flowInstId, NodeInstance.NODE_STATE_NORMAL);
         if (nodeInsts == null || nodeInsts.isEmpty()) {
-            return null;
+            return Collections.emptyList();
         }
         List<UserTask> userTasks = new ArrayList<>(nodeInsts.size() * 4);
         for (NodeInstance ni : nodeInsts) {
@@ -122,31 +126,35 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     public List<UserTask> listUserDynamicTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
         String userCode = StringBaseOpt.castObjectToString(searchColumn.get("userCode"));
         if (StringUtils.isBlank(userCode)) {
-            return null;
+            return Collections.emptyList();
         }
         String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
         UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         //动态任务
         //1.找到用户所有机构下的岗位和职务
         List<UserUnit> iUserUnits = context.listUserUnits(userCode);
-        return userTaskListDao.listUserDynamicTask(iUserUnits, searchColumn, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserDynamicTask(iUserUnits, searchColumn, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
 
     @Override
     public List<UserTask> listUserStaticTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        return userTaskListDao.listUserStaticTask(searchColumn, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserStaticTask(searchColumn, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUserGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        return userTaskListDao.listUserGrantorTask(searchColumn, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserGrantorTask(searchColumn, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
 
     @Override
     public List<UserTask> listUserStaticAndGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        return userTaskListDao.listUserStaticAndGrantorTask(searchColumn, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserStaticAndGrantorTask(searchColumn, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
 
@@ -154,7 +162,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     public List<UserTask> listUserAllTask(Map<String, Object> filterMap, PageDesc pageDesc) {
         String userCode = StringBaseOpt.castObjectToString(filterMap.get("userCode"));
         if (StringUtils.isBlank(userCode)) {
-            return null;
+            return Collections.emptyList();
         }
         String topUnit = StringBaseOpt.castObjectToString(filterMap.get("topUnit"));
         UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
@@ -167,7 +175,8 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
             filterMap.put("userUnitCode" + i, iUserUnit.getUnitCode());
             filterMap.put("userStation" + i, iUserUnit.getUserStation());
         }
-        return userTaskListDao.listUserAllTask(iUserUnits, filterMap, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserAllTask(iUserUnits, filterMap, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
@@ -176,12 +185,14 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         if (nodeCodes != null) {
             filterMap.put("nodeCodes", nodeCodes.toString().split(","));
         }
-        return userTaskListDao.listUserCompletedTask(filterMap, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserCompletedTask(filterMap, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUnitTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        return userTaskListDao.listUnitTask(searchColumn, pageDesc);
+        List<UserTask> result = userTaskListDao.listUnitTask(searchColumn, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
 
@@ -209,23 +220,28 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     public void saveRelegate(RoleRelegate roleRelegate) {
         pretreatment(roleRelegate);
         roleRelegate.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        roleRelegateDao.saveNewObject(roleRelegate);
+        roleRelegateDao.saveObject(roleRelegate);
     }
 
     @Override
     @Transactional
     public void updateRelegate(RoleRelegate roleRelegate) {
+        assertRelegateTenant(roleRelegate);
         pretreatment(roleRelegate);
+        roleRelegate.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         roleRelegateDao.updateObject(new String[]{
-            "grantor", "grantee", "isValid", "roleType", "roleCode",
-            "unitCode", "moduleId", "expireTime", "relegateTime", "recordDate",
-            "grantDesc"
+            "grantor", "grantee", "relegateStatus", "roleType", "roleCode",
+            "unitCode", "moduleId", "expireTime", "relegateTime", "grantDesc",
+            "lastUpdator", "lastUpdateTime", "topUnit"
         }, roleRelegate);
     }
 
     @Override
     public JSONArray listRelegateListByUser(Map<String, Object> filterMap, PageDesc pageDesc) {
-        String topUnit = StringBaseOpt.castObjectToString(filterMap.get("topUnit"));
+        String topUnit = filterMap == null ? null : StringBaseOpt.castObjectToString(filterMap.get("topUnit"));
+        if (StringUtils.isBlank(topUnit)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托查询必须指定租户");
+        }
         JSONArray relegateList = roleRelegateDao.listRelegateListByUser(filterMap, pageDesc);
         if(relegateList!=null && !relegateList.isEmpty()){
             for(Object obj : relegateList){
@@ -245,17 +261,28 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                 }
             }
         }
-        return relegateList;
+        return relegateList == null ? new JSONArray() : relegateList;
     }
 
     //审批角色列表
     @Override
     public List<RoleRelegate> listRoleRelegates(Map<String, Object> filterMap, PageDesc pageDesc) {
-        return roleRelegateDao.listObjectsByProperties(filterMap, pageDesc);
+        if (filterMap == null || StringUtils.isBlank(StringBaseOpt.castObjectToString(filterMap.get("topUnit")))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托查询必须指定租户");
+        }
+        List<RoleRelegate> result = roleRelegateDao.listObjectsByProperties(filterMap, pageDesc);
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
-    public void deleteRoleRelegate(String relegateNo) {
+    public void deleteRoleRelegate(String topUnit, String relegateNo) {
+        RoleRelegate roleRelegate = roleRelegateDao.getObjectById(relegateNo);
+        if (roleRelegate == null) {
+            return;
+        }
+        if (StringUtils.isBlank(topUnit) || !StringUtils.equals(topUnit, roleRelegate.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
+        }
         roleRelegateDao.deleteObjectById(relegateNo);
     }
 
@@ -264,25 +291,31 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         String valid = roleRelegate.getRelegateStatus();
         RoleRelegate relegate = roleRelegateDao.getObjectById(roleRelegate.getRelegateId());
         if(relegate == null) return;
+        if (StringUtils.isBlank(roleRelegate.getTopUnit())
+                || !StringUtils.equals(roleRelegate.getTopUnit(), relegate.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
+        }
         String isValid = relegate.getRelegateStatus();
         if (!isValid.equalsIgnoreCase(valid)) {
             relegate.setRelegateStatus(valid);
-            roleRelegateDao.updateObject(new String[]{"isValid"},relegate);
+            relegate.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            roleRelegateDao.updateObject(new String[]{"relegateStatus", "lastUpdateTime"},relegate);
         }
     }
 
     @Override
     public void batchRelegateByModule(RoleRelegate roleRelegate, String relateType, List<String> moduleIds) {
-        roleRelegateDao.deleteOptRelegate(roleRelegate.getGrantor(), roleRelegate.getGrantee());
+        roleRelegateDao.deleteOptRelegate(roleRelegate.getTopUnit(),
+            roleRelegate.getGrantor(), roleRelegate.getGrantee());
         if("all".equalsIgnoreCase(relateType)){
             roleRelegate.setModuleId(null);
             roleRelegate.setRelegateId(UuidOpt.getUuidAsString22());
-            roleRelegateDao.saveNewObject(roleRelegate);
+            roleRelegateDao.saveObject(roleRelegate);
         } else {
             for(String moduleId : moduleIds){
                 roleRelegate.setModuleId(moduleId);
                 roleRelegate.setRelegateId(UuidOpt.getUuidAsString22());
-                roleRelegateDao.saveNewObject(roleRelegate);
+                roleRelegateDao.saveObject(roleRelegate);
             }
         }
     }
@@ -290,6 +323,17 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     @Override
     public RoleRelegate getRoleRelegateById(String relegateNo) {
         return roleRelegateDao.getObjectById(relegateNo);
+    }
+
+    private void assertRelegateTenant(RoleRelegate roleRelegate) {
+        if (roleRelegate == null || StringUtils.isBlank(roleRelegate.getRelegateId())
+                || StringUtils.isBlank(roleRelegate.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托参数缺少租户或委托 ID");
+        }
+        RoleRelegate existing = roleRelegateDao.getObjectById(roleRelegate.getRelegateId());
+        if (existing == null || !StringUtils.equals(roleRelegate.getTopUnit(), existing.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
+        }
     }
 
     /**
@@ -316,37 +360,43 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         if(nodeInstances==null || nodeInstances.isEmpty()){
             return 0;
         }
-        innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
-        return nodeInstances.size();
+        return innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
     }
 
     @Override
-    public void moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc){
+    public int moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc){
         params.put("taskAssigned", "S");
         params.put("userCode", fromUserCode);
         params.put("nodeState_in", new String[]{"N","P","W","S"});
-        assert (params.containsKey("topUnit"));
+        if (StringUtils.isBlank(StringBaseOpt.castObjectToString(params.get("topUnit")))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移必须指定租户");
+        }
         List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(params);
-        innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
+        return innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
     }
 
     @Override
     public int moveUserTaskToByOs(String applicationId, String fromUserCode, String toUserCode,
                                   UserInfo managerUser, String moveDesc) {
+        FlowInstance sample = flowInstanceDao.getObjectByProperties(Map.of("applicationId", applicationId));
+        if (sample == null || StringUtils.isBlank(sample.getTopUnit())) {
+            return 0;
+        }
         Map<String, Object> filterMap = new HashMap<>();
         filterMap.put("taskAssigned", "S");
         filterMap.put("userCode", fromUserCode);
         filterMap.put("nodeState_in", new String[]{"N","P","W","S"});
         filterMap.put("applicationId", applicationId);
+        filterMap.put("topUnit", sample.getTopUnit());
         List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(filterMap);
-        innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
-        return 0;
+        return innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
     }
 
-    private void innerMoveUserTaskTo(List<NodeInstance> nodeInstIds, String fromUserCode, String toUserCode,
+    private int innerMoveUserTaskTo(List<NodeInstance> nodeInstIds, String fromUserCode, String toUserCode,
                                      UserInfo managerUser, String moveDesc) {
+        int movedCount = 0;
         if (nodeInstIds != null && !nodeInstIds.isEmpty()) {
-            List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdateUser");
+            List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdator");
             for (NodeInstance nodeInstance : nodeInstIds) {
                 //将userCode指向新用户
                 if (Strings.CS.equals(fromUserCode, nodeInstance.getUserCode()) &&
@@ -355,6 +405,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                     nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
                     nodeInstance.setLastUpdator(managerUser.getUserCode());
                     nodeInstanceDao.updateObject(fields, nodeInstance);
+                    movedCount++;
                     //日志
                     FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
                     if(flowInst == null) continue;
@@ -367,6 +418,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                 }
             }
         }
+        return movedCount;
     }
 
     /**
@@ -380,43 +432,38 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
      * @return 返回迁移的任务数
      */
     @Override
-    public int moveUserTaskTo(List<String> nodeInstIds, String fromUserCode, String toUserCode,
-                              UserInfo managerUser, String moveDesc) {
-        List<NodeInstance> nodeInstanceList = new ArrayList<NodeInstance>();
-        for (String id : nodeInstIds) {
-            NodeInstance nodeInstance = nodeInstanceDao.getObjectById(id);
-            if(nodeInstance!=null)
-                nodeInstanceList.add(nodeInstance);
-        }
-        innerMoveUserTaskTo(nodeInstanceList, fromUserCode, toUserCode, managerUser, moveDesc);
-        return nodeInstanceList.size();
-    }
-
-
-    @Override
     public int moveUserTaskTo(TaskMove taskMove, UserInfo managerUser){
+        if (taskMove == null || StringUtils.isBlank(taskMove.getApplicationId())
+                || StringUtils.isBlank(taskMove.getFromUser()) || StringUtils.isBlank(taskMove.getToUser())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移参数不完整");
+        }
         List<NodeInstance> nodeInstanceList = new ArrayList<>();
         if (taskMove.getNodeInstIds() == null || taskMove.getNodeInstIds().isEmpty()) {
             return 0;
         }
         for (String id : taskMove.getNodeInstIds()) {
             NodeInstance nodeInstance = nodeInstanceDao.getObjectById(id);
-            if(nodeInstance!=null)
+            if (nodeInstance != null) {
+                FlowInstance flowInstance = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
+                if (flowInstance == null || !StringUtils.equals(taskMove.getApplicationId(), flowInstance.getApplicationId())) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务节点不属于指定应用");
+                }
                 nodeInstanceList.add(nodeInstance);
+            }
         }
         if (nodeInstanceList.isEmpty()) {
             return 0;
         }
         if(!Strings.CS.equalsAny(taskMove.getTaskAssigned(),"D","S")){
-            innerMoveUserTaskTo(nodeInstanceList, taskMove.getFormUser(), taskMove.getToUser(), managerUser, taskMove.getMoveDesc());
-            return nodeInstanceList.size();
+            return innerMoveUserTaskTo(nodeInstanceList, taskMove.getFromUser(), taskMove.getToUser(), managerUser, taskMove.getMoveDesc());
         }
 
-        List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdateUser",
+        List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdator",
                 "taskAssigned", "unitCode", "roleType", "roleCode");
+        int movedCount = 0;
         for (NodeInstance nodeInstance : nodeInstanceList) {
             //将userCode指向新用户
-            if (Strings.CS.equals(taskMove.getFormUser(), nodeInstance.getUserCode())) {
+            if (Strings.CS.equals(taskMove.getFromUser(), nodeInstance.getUserCode())) {
                 nodeInstance.setUserCode(taskMove.getToUser());
                 nodeInstance.setTaskAssigned(taskMove.getTaskAssigned());
                 nodeInstance.setUnitCode(taskMove.getUnitCode());
@@ -425,6 +472,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                 nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
                 nodeInstance.setLastUpdator(managerUser.getUserCode());
                 nodeInstanceDao.updateObject(fields, nodeInstance);
+                movedCount++;
                 //日志
                 FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
                 if(flowInst == null) continue;
@@ -437,6 +485,6 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
             }
         }
 
-        return nodeInstanceList.size();
+        return movedCount;
     }
 }

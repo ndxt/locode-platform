@@ -60,7 +60,7 @@ public class DataOptContext {
     }
 
     public String fetchTopUnit(){
-        return optApiInfo.getTopUnit();
+        return optApiInfo == null ? null : optApiInfo.getTopUnit();
     }
 
     public int getStepNo() {

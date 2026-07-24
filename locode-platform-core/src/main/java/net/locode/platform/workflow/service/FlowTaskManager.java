@@ -135,7 +135,7 @@ public interface FlowTaskManager {
      * 删除角色委托
      * @param relegateNo 委托编号，用于唯一标识需要删除的委托记录
      */
-    void deleteRoleRelegate(String relegateNo);
+    void deleteRoleRelegate(String topUnit, String relegateNo);
 
     /**
      * 更改委托有效性状态
@@ -189,26 +189,13 @@ public interface FlowTaskManager {
     /**
      * 将 fromUserCode 所有任务 迁移 给 toUserCode
      *
-     * @param nodeInstIds  任务节点结合
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param moveDesc     迁移描述
-     * @param managerUser  操作人员
-     * @return 返回迁移的任务数
-     */
-    int moveUserTaskTo(List<String> nodeInstIds, String fromUserCode, String toUserCode,
-                       UserInfo managerUser, String moveDesc);
-
-    /**
-     * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     *
      * @param params       过滤条件
      * @param fromUserCode 任务属主
      * @param toUserCode   新的属主
      * @param moveDesc     迁移描述
      * @param managerUser  操作人员
      */
-    void moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc);
+    int moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc);
 
 
     int moveUserTaskTo(TaskMove taskMove, UserInfo managerUser);

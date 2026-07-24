@@ -23,7 +23,8 @@
 
 评审遵循以下原则：
 
-- 保留现有 REST URL 和 DDE 类型，先重构内部委派，再安排兼容性废弃；
+- 已确认项目尚未正式上线：保留未涉及本轮问题的 REST URL 和 DDE 类型，但对已确认的错误契约直接修改，
+  不增加兼容别名、适配器或兼容窗口；
 - 租户隔离、状态一致性和数据完整性优先于包结构调整；
 - 先建立测试保护网，再拆分 `FlowEngineImpl`、`FlowInstManagerImpl` 等核心类；
 - “静态搜索没有仓库内调用”不能直接证明代码可删除，还必须检查前端、DDE
@@ -78,7 +79,7 @@ DDE 生成 API 使用另一套业务角色权限机制，DDE Operation 不需要
 | 控制器 | 端点数 | 当前主要职责 | 评审结论 | 建议 |
 | --- | ---: | --- | --- | --- |
 | `FlowModuleController` | 20 | 角色、变量、阶段、机构定义 | 分类合理，但四组 CRUD 和“本模块+通用模块”列表重复；分页为全量查询后手工写总数 | 保持 URL，提取模块公共定义合并策略，统一空集合语义；数据量扩大前实现真分页 |
-| `FlowDefineController` | 25 | 草稿、版本、发布、启停、回收、复制及设计器元数据 | 主边界合理；写入归属字段和批量授权存在风险；设计器参考数据与定义命令混合 | 内部拆为定义命令、定义查询、发布器、设计器元数据服务，Controller 仍保持兼容 |
+| `FlowDefineController` | 25 | 草稿、版本、发布、启停、回收、复制及设计器元数据 | 主边界合理；写入归属字段和批量授权存在风险；设计器参考数据与定义命令混合 | 内部拆为定义命令、定义查询、发布器、设计器元数据服务；未涉及问题的 URL 暂保留 |
 | `FlowEngineController` | 35 | 创建、提交、预判、回退、撤回、调试节点、变量、工作组、流程机构 | 职责过宽；核心执行、调试运维、运行时上下文三类能力混合 | 仅在内部将变量/团队/机构下沉到 Context Service，将游离节点等归入 Maintenance Service；暂不改 URL |
 | `FlowManagerController` | 30 | 实例查询、状态、日志、预警、删除、计时器、任务分配、版本迁移 | 是当前最明显的聚合控制器，但管理入口本身有保留价值 | 内部按 Query、State、Timer、Maintenance 分派；先修状态规则和迁移 SQL，再讨论拆 Controller |
 | `FlowTaskController` | 19 | 待办/已办、委托、任务迁移 | 分类清楚，但底层委托和迁移实现存在确定性缺陷 | 拆为 TaskQuery、TaskDelegation、TaskTransfer 三个服务，保留现有入口作为适配器 |
@@ -203,7 +204,7 @@ Controller DTO 和迁移脚本，不能只改其中一层。
 - 返回的是加载数量，不是实际满足静态任务和来源用户条件后的更新数量；
 - `/moveUserTaskTo` 和 `/moveSelectedUserTaskTo` 最终都依赖 `TaskMove.nodeInstIds`，前者名称
   暗示全部迁移，但无列表时返回 0；
-- `TaskMove.formUser` 是拼写错误，应新增兼容别名 `fromUser`，不能直接破坏旧 JSON。
+- `TaskMove.formUser` 是拼写错误，直接改为 `fromUser`；前后端契约同步修改，不保留旧字段。
 
 应建立单一 `TaskTransferService.transfer(TaskTransferCommand)`，在事务内完成：命令校验、
 批量加载、租户断言、状态/属主检查、更新、审计日志和准确计数。
@@ -382,7 +383,7 @@ SQL 片段的通用构造器。
 - 解析阶段产生带脚本位置的语法错误；
 - 执行阶段只通过受限 `WorkflowScriptContext` 修改变量/团队/机构/节点；
 - 未知函数和参数错误必须失败，不能静默跳过；
-- 保持现有函数名兼容，逐个迁移，不更换脚本语言。
+- 保持现有函数名和脚本语言的业务含义；错误字段和未知函数直接失败，不增加旧字段兼容适配。
 
 ### 5.16 P2：编码规范和命名一致性
 
@@ -393,7 +394,8 @@ SQL 片段的通用构造器。
 - `FlowInfo.isDeleted()` 自定义 getter 与 Lombok 布尔属性规则叠加，序列化语义需要测试固定；
 - 注释中仍混有旧表名、旧状态说明和 TODO，容易误导维护者。
 
-命名修复应优先采用兼容别名和弃用周期，不能直接改外部 JSON 字段或 URL。
+项目尚未上线，命名错误直接修复并同步全仓引用；删除或改名之前仍需完成全仓、前端、fixture、脚本和反射引用搜索，
+但不设置上线兼容窗口，也不保留旧 JSON 字段。
 
 ## 6. 值得保留的设计
 
@@ -412,7 +414,7 @@ SQL 片段的通用构造器。
 不建议立即拆新的 Maven 模块。先在现有 `workflow` 包内按能力形成以下边界：
 
 ```text
-controller / dde operation（兼容适配层）
+controller / dde operation（契约适配层）
                     │
                     ▼
         WorkflowExecutionContext + TenantGuard
@@ -462,8 +464,8 @@ controller / dde operation（兼容适配层）
 | view | `FlowStatsService` | 实例/节点聚合统计 |
 | view | `FlowViewProjectionService` | 流程图、节点图、状态投影 |
 
-现有 `FlowEngine`、`FlowInstManager`、`FlowTaskManager` 在迁移期作为 Facade，委派到新服务；
-Controller 和 DDE 无需同时切换，降低发布风险。
+现有 `FlowEngine`、`FlowInstManager`、`FlowTaskManager` 在重构期间作为 Facade，委派到新服务；
+对于同一错误契约，Controller、DDE 和前端必须在同一变更集中直接切换。
 
 ## 8. 冗余代码和 API 清理矩阵
 
@@ -472,15 +474,15 @@ Controller 和 DDE 无需同时切换，降低发布风险。
 | 候选 | 重复/问题 | 目标替代 | 删除前置条件 |
 | --- | --- | --- | --- |
 | `FlowModuleManagerImpl` 四组 `list*ForMap` | 算法完全相同 | 私有通用合并策略或明确的四个薄方法 | 补空模块、无通用模块、结果顺序测试 |
-| `FlowInstManager` 中 Query/Stats 方法 | 与实例命令混在同一接口 | `FlowQueryService`、`FlowStatsService` | Controller 与 DDE 均切换，Facade 经过一版弃用 |
+| `FlowInstManager` 中 Query/Stats 方法 | 与实例命令混在同一接口 | `FlowQueryService`、`FlowStatsService` | Controller 与 DDE 均切换，全仓确认无引用后直接删除 Facade 方法 |
 | `ViewFlowManager.statNodeInstance` 与新统计 DAO | 统计规则分叉 | `FlowStatsService` | 对齐现有 `queryType` 响应和新 groupBy 契约 |
-| 通用 `instance/state` 与 suspend/activate/stop | 状态入口重叠 | 明确的命令接口 | 搜索前端/外部调用，标记 `@Deprecated` 并保留兼容期 |
-| 工作组/机构 single 与 batch 重载 | 内部实现重复 | 单一批量命令，单项转一元素列表 | 固定现有 REST JSON 兼容 |
+| 通用 `instance/state` 与 suspend/activate/stop | 状态入口重叠 | 明确的命令接口 | 搜索前端、fixture、脚本和反射调用，确认无引用后直接删除 |
+| 工作组/机构 single 与 batch 重载 | 内部实现重复 | 单一批量命令，单项转一元素列表 | 同一变更集中同步调用方并删除重复入口 |
 | 三个委托查询入口 | 查询实现重复 | 一个 DelegationQuery + 不同 Controller 适配 | 保持 URL，先只删除 Service/DAO 重复 |
 | 多个 `moveUserTaskTo` 重载 | 规则和返回值不一致 | `TaskTransferCommand` | 新实现覆盖全部、筛选、指定节点语义并通过租户测试 |
 | `UserTaskListDao` 重复 select/join/filter | 多份 SQL 漂移 | 共享投影和过滤模型 | 各数据库快照/集成测试通过 |
 | `countFlowInstances` 与 `statFlowInstances` | 旧方法不带租户且能力被覆盖 | `FlowStatsService` | 全仓及外部调用确认，替代接口强制 topUnit |
-| 版本迁移旧 SQL | schema 明显不匹配 | 新迁移服务或正式移除 | 确认是否有客户库兼容视图、完成数据迁移方案 |
+| 版本迁移旧 SQL | schema 明显不匹配 | 当前 schema 的迁移实现或正式移除 | 以当前 DDL 为准完成集成验证；项目未上线，不考虑客户库兼容视图 |
 | `ViewFlowController` 类名 | 命名不一致 | `FlowViewController` | Spring bean、路由、反射和扫描无影响；收益较低，可不改 |
 
 禁止仅依据 `deprecatedFunctions.md` 的方法名静态搜索直接删除代码；该方式无法识别重载、
@@ -504,7 +506,7 @@ Controller 和 DDE 无需同时切换，降低发布风险。
 | P0 明确缺陷 | Phase 0 | Phase 2～4 只做结构收敛 | Phase 0 必须完成实际修复和回归测试，不能仅用特性开关或后续重构代替关闭问题 |
 | P1 中可独立验证的行为/数据缺陷 | Phase 1 | Phase 2～4 只做结构收敛 | 先修状态校验、删除完整性、SQL 参数、空值分页和脚本错误语义，再开始架构重构 |
 | P1 中本身属于结构问题的项目 | Phase 2～4 | — | 5.10、5.11、5.13 等不能靠局部补丁真正解决，进入明确缺陷关闭后的重构阶段 |
-| P2 命名、日志风格、DTO 可读性、过时注释 | Phase 5～6 | — | 不阻塞 P0/P1；只有在调用审计和兼容窗口完成后才清理公共 API 或改名 |
+| P2 命名、日志风格、DTO 可读性、过时注释 | Phase 5～6 | — | 不阻塞 P0/P1；完成全仓引用审计后直接清理公共 API 或改名，不设置兼容窗口 |
 
 原计划的覆盖评估如下：
 
@@ -527,7 +529,7 @@ Phase 0 的 5.1～5.7 未全部关闭，不进入 Phase 1；Phase 1 中可独立
 | 5.1 租户条件可被覆盖 | 主修复 | — | Phase 2 将租户改为上下文派生 | Phase 0 必须关闭 |
 | 5.2 DDE 租户/实体归属 | 主修复 | — | Phase 2～3 下沉到新 Service | Phase 0 必须关闭；不涉及重复业务角色授权 |
 | 5.3 RoleRelegate 字段漂移 | 全量修复 | — | — | Phase 0 必须完成 DDL、PO、DAO、Service、SQL 一致性 |
-| 5.4 任务迁移错误 | 全量修复，含 `fromUser/formUser` 兼容 | — | Phase 3 再抽 Transfer Service | Phase 0 必须关闭 |
+| 5.4 任务迁移错误 | 全量修复，直接统一为 `fromUser` | — | Phase 3 再抽 Transfer Service | Phase 0 必须关闭 |
 | 5.5 列表参数重复解析 | 全量修复 | — | — | Phase 0 必须关闭 |
 | 5.6 定义创建/发布/复制错误 | 全量修复，含并发版本分配 | — | — | Phase 0 必须关闭 |
 | 5.7 遗留版本迁移 SQL | 修复并测试，或正式废弃并返回明确错误 | — | — | 不能只临时关闭后继续保留未知状态 |
@@ -535,10 +537,10 @@ Phase 0 的 5.1～5.7 未全部关闭，不进入 Phase 1；Phase 1 中可独立
 | 5.9 删除依赖不完整 | — | 按 DDL 清单补完整事务删除/保留策略 | Phase 4 再抽 Cleanup Service | Phase 1 必须关闭数据完整性问题 |
 | 5.10 定时任务事务/副作用 | 只补失败与重复执行测试 | 只做必要止损 | Phase 4 完成抢占、outbox、重试 | 本身是结构问题，不能宣称 Phase 1 已完全解决 |
 | 5.11 核心 Service 过载 | — | — | Phase 3 | 纯结构问题，明确缺陷关闭后处理 |
-| 5.12 DAO 查询契约不统一 | — | 修拼写、必填租户和兼容参数别名 | Phase 4 再抽公共 SQL 模型 | Phase 1 先关闭已确认查询错误 |
+| 5.12 DAO 查询契约不统一 | — | 修拼写、必填租户并直接统一参数名 | Phase 4 再抽公共 SQL 模型 | Phase 1 先关闭已确认查询错误 |
 | 5.13 Query/Stats/View 重叠 | — | — | Phase 2～3 | 纯结构问题，外部入口不提前删除 |
 | 5.14 空值、分页、复杂度 | — | 修空集合、真分页和 Map 分组组装 | Phase 2 统一查询 DTO | Phase 1 关闭可验证行为/性能问题 |
-| 5.15 脚本错误语义 | — | 明确未知函数/参数错误及兼容策略 | Phase 3 再改函数注册表 | Phase 1 先让错误可观察、可测试 |
+| 5.15 脚本错误语义 | — | 明确未知函数/参数错误并直接启用严格语义 | Phase 3 再改函数注册表 | Phase 1 先让错误可观察、可测试 |
 | 5.16 编码规范和命名 | — | 仅随缺陷修复处理触及代码 | Phase 5～6 | 不为改名提前破坏外部契约 |
 
 ### Phase 0：保护网和 P0 明确缺陷修复
@@ -553,14 +555,14 @@ Phase 0 的 5.1～5.7 未全部关闭，不进入 Phase 1；Phase 1 中可独立
    `CreateFlowOperation` 可选 Map NPE；不在 Operation 中重复业务角色授权；
 4. 修复 5.3：以实际 DDL 为准统一 RoleRelegate 的 ID、状态、更新人、更新时间、排序、保存方法和
    委托 SQL，启用状态和租户必须参与待办匹配；
-5. 修复 5.4：统一任务迁移语义、字段、租户/应用逐项校验、实际更新计数和事务回滚，并兼容
-   `formUser`、`fromUser`；
+5. 修复 5.4：统一任务迁移语义、字段、租户/应用逐项校验、实际更新计数和事务回滚，直接使用
+   `fromUser`，同步修改前端和后端契约；
 6. 修复 5.5：把 `getStringListParam` 改为互斥分支，覆盖 JSONArray、Collection、标量和 null；
 7. 修复 5.6：修正自赋值、发布字段复制、异常吞噬、sourceId，并通过唯一约束、锁或冲突重试解决
    并发版本分配；
-8. 修复 5.7：先确认支持数据库和客户 schema；若功能有效，按当前表/列重写并通过集成测试；若功能
-   已废弃，则关闭入口、返回明确“不支持”错误并进入兼容性废弃流程，不能继续执行遗留 SQL；
-9. 执行 5.1～5.7 的回归测试，并逐项记录“问题、修改、测试、兼容影响”。
+8. 修复 5.7：按当前表/列重写并通过集成测试；若功能已废弃则直接删除入口或返回明确“不支持”错误，
+   不能继续执行遗留 SQL；
+9. 执行 5.1～5.7 的回归测试，并逐项记录“问题、修改、测试”。
 
 验收标准：
 
@@ -570,7 +572,7 @@ Phase 0 的 5.1～5.7 未全部关闭，不进入 Phase 1；Phase 1 中可独立
 - 5.5：`flowStats` 多字段分组无重复项和数组整体字符串；
 - 5.6：发布版完整保留配置，并发发布不会生成相同版本或覆盖数据；
 - 5.7：线上不存在仍会执行遗留表名 SQL 的有效入口；
-- 旧 REST URL 和 DDE type 保持不变；5.1～5.7 都有对应自动化测试。
+- 未涉及本轮问题的 REST URL 和 DDE type 暂保持不变；`fromUser` 等错误字段不保留旧别名；5.1～5.7 都有对应自动化测试。
 
 ### Phase 1：P1 明确行为和数据完整性修复
 
@@ -584,11 +586,11 @@ Phase 0 的 5.1～5.7 未全部关闭，不进入 Phase 1；Phase 1 中可独立
 3. 修复 5.9：根据 DDL 和保留策略列出所有依赖，在同一事务中完整清理或明确保留，覆盖单条和批量
    删除以及子流程引用；
 4. 修复 5.12 的确定性查询错误：`nodeName_in/nodeNames_in` 等拼写不一致、缺少必填 topUnit、
-   同义参数漂移；旧参数通过兼容别名保留；
+   同义参数漂移；直接统一参数名称并同步所有仓库调用方，不保留旧参数别名；
 5. 修复 5.14：集合查询统一返回空集合，模块定义列表实现真实分页，详细列表使用按 flowInstId 分组的
    Map 线性组装，并限制 pageNo/pageSize 范围；
-6. 修复 5.15 的可观察行为：未知函数、括号/参数错误不再与“无返回值”共用 null；先定义错误码和
-   兼容开关，完成存量脚本扫描后启用严格模式；函数注册表重构留到 Phase 3；
+6. 修复 5.15 的可观察行为：未知函数、括号/参数错误不再与“无返回值”共用 null；直接启用严格错误语义，
+   函数注册表重构留到 Phase 3；
 7. 对 5.10 只做必要止损：单项失败不能中断整批、记录可重试状态、增加重复执行保护；完整的事务拆分、
    outbox、重试/死信属于 Phase 4；
 8. 执行 Phase 0 全量回归和本阶段新增测试，确认直接修复没有改变已有有效流程语义。
@@ -615,10 +617,9 @@ Phase 0 的 5.1～5.7 未全部关闭，不进入 Phase 1；Phase 1 中可独立
 3. 把 `topUnit/applicationId` 从可写业务字段改为上下文派生字段；
 4. 将 Phase 1 已验证的状态规则映射为类型化命令和统一 `CommandResult`；
 5. 为查询建立类型化条件，统一 `beginTime/endTime`、state、moduleId 字段语义；
-6. 旧 JSONObject、Map 和 JSON 字段只保留为兼容适配器，不再承载业务规则。
+6. 旧 JSONObject、Map 和错误 JSON 字段不再保留兼容适配器；直接切换到新的类型化契约，不再承载业务规则。
 
-验收标准：核心写命令不再直接接收任意 `JSONObject`；旧请求契约继续通过兼容测试；新旧适配器
-调用同一业务规则并返回等价结果。
+验收标准：核心写命令不再直接接收任意 `JSONObject`；所有仓库内调用方使用新契约并通过契约、集成和回归测试。
 
 ### Phase 3：拆分 Service，保持 Controller 和 DDE 不变
 
@@ -659,27 +660,26 @@ Phase 0 的 5.1～5.7 未全部关闭，不进入 Phase 1；Phase 1 中可独立
 验收标准：跨数据库结果语义一致；定时任务可重试且不重复产生外部副作用；重构后的删除策略与
 Phase 1 行为一致；关键查询达到约定性能基线。
 
-### Phase 5：兼容性废弃和删除冗余
+### Phase 5：调用审计和删除冗余
 
-目标：在有证据和迁移窗口的前提下减少公共面。
+目标：在完成全仓调用审计后直接减少公共面。项目尚未上线，不设置发布周期、弃用窗口或兼容适配器。
 
 每个候选必须经过：
 
 1. Java 全仓调用搜索；
 2. 现代前端、DDE fixture/contract、脚本和配置搜索；
 3. 外部 API 使用清单或访问日志确认；
-4. 标记 `@Deprecated`，给出替代入口和迁移说明；
-5. 至少一个发布周期的告警观测；
-6. 删除后编译、契约、集成和回归测试全部通过。
+4. 对仍有调用的接口先完成调用方迁移，给出替代入口和迁移说明；
+5. 删除后编译、契约、集成和回归测试全部通过。
 
 优先删除内部重复实现，再删除 Service Facade 方法，最后才考虑 REST/DDE 公共入口。这样可以先
-获得维护收益，又不把外部兼容风险提前。
+获得维护收益，并以全仓调用审计和自动化测试控制变更风险。
 
 ### Phase 6：命名、文档和可观测性收尾
 
 任务：
 
-- 根据收益决定是否将 `ViewFlowController` 兼容迁移为 `FlowViewController`；
+- 根据收益决定是否将 `ViewFlowController` 直接重命名为 `FlowViewController`，并同步 Spring bean、路由、反射和前端引用；
 - 更新状态码、计时器、委托和脚本函数文档；
 - 为创建、提交、状态转换、定时任务、迁移增加统一 traceId、flowInstId、nodeInstId、topUnit
   结构化日志；
@@ -768,6 +768,6 @@ Phase 0 和 Phase 1 不包含 Controller 路径重命名、全量包移动或一
 - 委托、迁移、发布、版本迁移没有已知字段/schema 漂移；
 - Query/Stats/View 底层规则统一，外部入口保持各自场景；
 - 核心 Service 已按定义、执行、任务、管理、上下文、查看拆分；
-- 冗余只在完成调用审计和兼容期后删除；
+- 冗余只在完成调用审计后删除，不保留兼容期或兼容适配器；
 - 工作流领域核心不变式、并发和跨租户场景有自动化测试；
 - 文档、DDE 契约和实际代码字段保持一致。

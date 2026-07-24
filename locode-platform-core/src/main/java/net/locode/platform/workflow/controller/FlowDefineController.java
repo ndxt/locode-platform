@@ -129,9 +129,7 @@ public class FlowDefineController extends BaseController {
         } else {
             ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
                 applicationManager, flowInfo.getApplicationId(), request, true);
-            if (StringUtils.isBlank(flowInfo.getTopUnit())) {
-                flowInfo.setTopUnit(applicationInfo.getTopUnit());
-            }
+            flowInfo.setTopUnit(applicationInfo.getTopUnit());
             topUnit = flowInfo.getTopUnit();
         }
         flowDefine.saveNewFlowDefine(flowInfo);
@@ -154,12 +152,9 @@ public class FlowDefineController extends BaseController {
         flowInfo.setFlowVersion(0);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInfo.setLastUpdator(currentUser.getUserCode());
-        if (StringUtils.isBlank(flowInfo.getApplicationId())) {
-            flowInfo.setApplicationId(dbFlow.getApplicationId());
-        }
-        if (StringUtils.isBlank(flowInfo.getTopUnit())) {
-            flowInfo.setTopUnit(dbFlow.getTopUnit());
-        }
+        flowInfo.setApplicationId(dbFlow.getApplicationId());
+        flowInfo.setModuleId(dbFlow.getModuleId());
+        flowInfo.setTopUnit(dbFlow.getTopUnit());
         flowDefine.updateFlowDefine(flowInfo);
     }
 

@@ -137,10 +137,27 @@ public class FlowEngineImpl implements FlowEngine {
      */
     @Override
     public FlowInstance createInstance(CreateFlowOptions options) {
+        if (options == null || StringUtils.isBlank(options.getFlowCode())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程代码不能为空");
+        }
+        int flowVersion = options.getFlowVersion() == null || options.getFlowVersion() < 1
+            ? flowInfoDao.getLastVersion(options.getFlowCode()) : options.getFlowVersion();
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), flowVersion);
+        if (flowInfo == null) {
+            throw new ObjectException(WorkflowException.FlowDefineError,
+                getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
+        }
+        if (StringUtils.isBlank(options.getTopUnit())) {
+            options.setTopUnit(flowInfo.getTopUnit());
+        } else if (!StringUtils.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
+        }
+        options.setFlowVersion(flowVersion);
         //查询重复的流程
         HashMap<String, Object> conditions = new HashMap<>(8);
         conditions.put("flowCode", options.getFlowCode());
         conditions.put("instState", "N");
+        conditions.put("topUnit", options.getTopUnit());
         boolean hasCondition = false;
         if (StringUtils.isNotBlank(options.getFlowInstId())) {
             conditions.put("flowInstId", options.getFlowInstId());
@@ -176,8 +193,10 @@ public class FlowEngineImpl implements FlowEngine {
         }
         //获取流程信息
         FlowInfo wf = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), options.getFlowVersion());
-        if(StringUtils.isBlank(options.getTopUnit())){
+        if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(wf.getTopUnit());
+        } else if (!StringUtils.equals(options.getTopUnit(), wf.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
         }
         //获取流程实例编号
         String flowInstId = StringUtils.isBlank(options.getFlowInstId()) ?
@@ -1202,8 +1221,10 @@ public class FlowEngineImpl implements FlowEngine {
                                          VariableTranslate varTrans, boolean saveOptions, boolean saveLog, boolean isSkipNode) {
 
 
-        if(StringUtils.isBlank(options.getTopUnit())){
+        if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(flowInst.getTopUnit());
+        } else if (!StringUtils.equals(options.getTopUnit(), flowInst.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
         }
         FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
@@ -1954,8 +1975,12 @@ public class FlowEngineImpl implements FlowEngine {
             return userCode;
         }
         //检验对应的授权信息
-        int granted = roleRelegateDao.checkGrantee(nodeInst.getUserCode(),
-                userCode, nodeInst.getUnitCode(), nodeInst.getRoleCode());
+        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if (flowInst == null) {
+            return null;
+        }
+        int granted = roleRelegateDao.checkGrantee(flowInst.getTopUnit(), nodeInst.getUserCode(),
+            userCode, nodeInst.getUnitCode(), nodeInst.getRoleCode());
         if (granted > 0) {
             return nodeInst.getUserCode();
         } else {

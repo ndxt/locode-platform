@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.framework.notification.NoticeMessage;
@@ -46,11 +47,17 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
 
     private boolean beginFunction(VariableFormula formula){
         String currWord = formula.skipAWord();
-        return "(".equals(currWord);
+        if (!"(".equals(currWord)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程脚本函数缺少左括号");
+        }
+        return true;
     }
 
     private boolean endFunction(VariableFormula formula){
-        return formula.seekToRightBracket();
+        if (!formula.seekToRightBracket()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程脚本函数缺少右括号");
+        }
+        return true;
     }
 
     private Object getAFunctionParam(VariableFormula formula){
@@ -434,7 +441,8 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
             break;
 
             default:
-                break;
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "未知流程脚本函数: " + currWord);
         }
 
         return null;

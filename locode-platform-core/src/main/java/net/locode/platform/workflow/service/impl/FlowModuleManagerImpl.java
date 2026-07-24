@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.Collections;
 
 /**
  * 2026年1月12日10:47:39
@@ -41,16 +43,18 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowRoleDefine> listFlowRoleDefines(String moduleId) {
-        return flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowRoleDefine> result = flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<FlowRoleDefine> listFlowRoleDefinesForMap(String moduleId) {
         ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
         if (moduleInfo == null) {
-            return null;
+            return Collections.emptyList();
         }
-        List<FlowRoleDefine> flowRoleDefines = flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowRoleDefine> own = flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowRoleDefine> flowRoleDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
         ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
         if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
             List<FlowRoleDefine> commons = flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));
@@ -82,16 +86,18 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowVariableDefine> listFlowVariableDefines(String moduleId) {
-        return flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowVariableDefine> result = flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<FlowVariableDefine> listFlowVariableDefinesForMap(String moduleId) {
         ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
         if (moduleInfo == null) {
-            return null;
+            return Collections.emptyList();
         }
-        List<FlowVariableDefine> flowVariableDefines = flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowVariableDefine> own = flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowVariableDefine> flowVariableDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
         ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
         if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
             List<FlowVariableDefine> commons = flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));
@@ -123,16 +129,18 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowStageDefine> listFlowStageDefines(String moduleId) {
-        return flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowStageDefine> result = flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<FlowStageDefine> listFlowStageDefinesForMap(String moduleId) {
         ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
         if (moduleInfo == null) {
-            return null;
+            return Collections.emptyList();
         }
-        List<FlowStageDefine> flowStageDefines = flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowStageDefine> own = flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowStageDefine> flowStageDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
         ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
         if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
             List<FlowStageDefine> commons = flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));
@@ -164,16 +172,18 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowOrganizeDefine> listFlowOrganizeDefines(String moduleId) {
-        return flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowOrganizeDefine> result = flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<FlowOrganizeDefine> listFlowOrganizeDefinesForMap(String moduleId) {
         ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
         if (moduleInfo == null) {
-            return null;
+            return Collections.emptyList();
         }
-        List<FlowOrganizeDefine> flowOrganizeDefines = flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowOrganizeDefine> own = flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
+        List<FlowOrganizeDefine> flowOrganizeDefines = own == null ? new ArrayList<>() : new ArrayList<>(own);
         ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
         if (tyModuleInfo != null && !moduleId.equals(tyModuleInfo.getModuleId())) {
             List<FlowOrganizeDefine> commons = flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", tyModuleInfo.getModuleId()));

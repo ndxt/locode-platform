@@ -163,13 +163,13 @@ public class OptNodeParamUtil {
             for (Object o : jsonArray) {
                 list.add(StringBaseOpt.castObjectToString(o));
             }
-        }
-        if (obj instanceof Collection<?> arr) {
+        } else if (obj instanceof Collection<?> arr) {
             for (Object o : arr) {
                 list.add(StringBaseOpt.castObjectToString(o));
             }
+        } else {
+            list.add(StringBaseOpt.castObjectToString(obj));
         }
-        list.add(StringBaseOpt.castObjectToString(obj));
         return list;
     }
 
