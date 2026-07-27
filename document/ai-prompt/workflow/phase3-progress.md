@@ -73,25 +73,35 @@
 
 ---
 
-## 3.4 / 3.5 / 3.6 评估（高风险，建议补测试后再做）
+## 集成测试调研（core 受阻）+ 写命令守卫测试 ✅
 
-剩余三步都触及 **`FlowEngineImpl`（2190 行）核心引擎**或脚本运行时，风险显著高于 Manager 层拆分：
+用户提供了 H2 依赖 + `createTables.sql`（75 表 MySQL 建表）+ `initData.sql`，要求补 submitOpt 集成测试。
 
-| 步骤 | 内容 | 风险 | 阻碍 |
-| --- | --- | --- | --- |
-| **3.4** | 抽 Routing / AssigneeResolver / NodeFactory 纯策略 | **高** | 路由/人员/节点逻辑分散在 submitOptInside/createInstanceInside 核心，牵一发动全身 |
-| **3.5** | 迁移 Execution 命令，FlowEngine 作 Facade | **高** | createInstance/submitOpt 是流程运行核心，出错影响所有流程 |
-| **3.6** | FlowScriptRunTime 函数注册表 + 5.15 脚本错误语义 | 中 | 脚本函数行为改动（null→抛异常）影响流程表达式 |
-| ViewProjection | viewFlowInstance 流程图投影 | 中高 | 70+ 行密集状态计算，测试构造复杂 |
+**尝试**：在 core 模块搭 H2 集成测试（centit framework + H2 + Spring）。
+**障碍**：`FlowEngineImpl`（submitOpt/createInstance）依赖链横跨模块——`FlowDefineImpl → roleFormulaDao`（resource）、`FlowEngineImpl → NotificationCenter/FlowEventManager/CallDdeApi`（foundation/外部）。在 core library 搭完整上下文需扫全 `net.locode.platform` + mock Redis/ES/外部服务，等同复刻主应用级上下文，极复杂不稳定。
+**结论**：submitOpt 完整 DB 集成测试在 core 模块不现实（跨模块依赖链深）。
 
-**关键阻碍**：3.0 测试保护网覆盖了不变式 1/6/7，但 **submitOpt 执行核心（不变式 2/3/4：归属一致/完成不能再提交/同节点提交一次）留集成测试**——而 3.4/3.5 正是要动 submitOpt/createInstance 的核心逻辑，当前 Mockito 保护不足以兜底。
+**已补**（commit `cdb70db3`）：`FlowEngineImplTest` 5 个守卫测试——createInstance/submitOpt 的入口校验（参数缺失、上下文缺失、topUnit 与流程定义租户一致性 = 不变式 2 入口）。工作流测试总数 **34**。
 
-**建议**（待用户确认）：
-- 3.4/3.5 前先补 submitOpt 的集成测试（需测试数据库 H2/Testcontainers），或至少补关键路径的 Service 测试；
-- 3.6（脚本）相对独立，可单独评估是否现在做；
-- ViewProjection 的简单方法（listFlowInstNodes/listStageInst/listXxxLogs，DAO 透传）低风险，可顺手拆；`viewFlowInstance` 复杂，留。
+**未补**：submitOpt 核心执行逻辑（路由/人员/节点/状态转换，不变式 3/4）的测试——core 模块搭 DB 集成测试受阻。
 
-**本次会话停在 3.3**：Manager 层拆分已圆满完成；Engine 层（3.4/3.5）属高风险核心重构，按"高风险需测试兜底"原则不盲目推进，等用户回来决策测试策略。
+## 3.4 / 3.5 / 3.6 评估（高风险，需完整集成测试）
+
+3.4/3.5 动 `FlowEngineImpl`（2190 行）核心执行逻辑，当前只有入口守卫测试，**核心逻辑无测试保护**，盲目重构风险极高。
+
+| 步骤 | 内容 | 风险 |
+| --- | --- | --- |
+| **3.4** | 抽 Routing / AssigneeResolver / NodeFactory | **高**（核心逻辑无测试） |
+| **3.5** | 迁移 Execution，FlowEngine 作 Facade | **高**（createInstance/submitOpt 核心） |
+| **3.6** | FlowScriptRunTime 注册表 + 5.15 | 中（脚本行为改动） |
+| ViewProjection | viewFlowInstance 流程图 | 中高 |
+
+**建议**（待用户决策测试策略）：
+- **方案 A（推荐）**：在主应用模块 `locode-background-apis` 搭 H2/Testcontainers 集成测试（那里有完整 Spring 上下文），测 submitOpt/createInstance 核心逻辑（不变式 3/4），再做 3.4/3.5。
+- **方案 B**：接受风险，谨慎做 3.4/3.5（核心无测试，不推荐）。
+- 3.6（脚本）相对独立，可单独做。
+
+**本次停在守卫测试**：Manager 层拆分（3.1/3.2/3.3）圆满完成；Engine 层（3.4/3.5）核心逻辑需完整集成测试保护，core 模块受阻，建议转主应用模块。
 
 
 ---
