@@ -30,11 +30,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * FlowTaskManagerImpl.moveUserTaskTo(TaskMove, UserInfo) 单元测试。
- * 仅覆盖任务迁移核心逻辑：应用归属校验、按 userCode+STATIC 过滤、计数。
+ * FlowTaskTransferService.moveUserTaskTo(TaskMove, UserInfo) 单元测试（从 FlowTaskManagerImplTest 迁移）。
+ * 覆盖任务迁移核心逻辑：应用归属校验、按 userCode+STATIC 过滤、计数。
  */
 @ExtendWith(MockitoExtension.class)
-class FlowTaskManagerImplTest {
+class FlowTaskTransferServiceImplTest {
 
     @Mock
     private NodeInstanceDao nodeInstanceDao;
@@ -42,14 +42,13 @@ class FlowTaskManagerImplTest {
     @Mock
     private FlowInstanceDao flowInstanceDao;
 
-    private FlowTaskManagerImpl flowTaskManager;
+    private FlowTaskTransferServiceImpl flowTaskTransferService;
 
     @BeforeEach
     void setUp() {
-        flowTaskManager = new FlowTaskManagerImpl();
-        // moveUserTaskTo(TaskMove, UserInfo) 仅依赖这两个 DAO；其余 @Autowired 字段不参与本用例
-        ReflectionTestUtils.setField(flowTaskManager, "nodeInstanceDao", nodeInstanceDao);
-        ReflectionTestUtils.setField(flowTaskManager, "flowInstanceDao", flowInstanceDao);
+        flowTaskTransferService = new FlowTaskTransferServiceImpl();
+        ReflectionTestUtils.setField(flowTaskTransferService, "nodeInstanceDao", nodeInstanceDao);
+        ReflectionTestUtils.setField(flowTaskTransferService, "flowInstanceDao", flowInstanceDao);
     }
 
     /**
@@ -73,7 +72,7 @@ class FlowTaskManagerImplTest {
             List.of("n1", "n2", "n3"));
         // taskAssigned 不为 D/S → 走 innerMoveUserTaskTo，仅迁移 STATIC 节点
 
-        int moved = flowTaskManager.moveUserTaskTo(taskMove, user("manager01"));
+        int moved = flowTaskTransferService.moveUserTaskTo(taskMove, user("manager01"));
 
         assertEquals(2, moved);
 
@@ -106,7 +105,7 @@ class FlowTaskManagerImplTest {
         TaskMove taskMove = taskMove("app-a", "u1", "u2", List.of("n1"));
 
         ObjectException error = assertThrows(ObjectException.class,
-            () -> flowTaskManager.moveUserTaskTo(taskMove, user("manager01")));
+            () -> flowTaskTransferService.moveUserTaskTo(taskMove, user("manager01")));
         assertTrue(error.getMessage().contains("应用"));
 
         verify(nodeInstanceDao, never()).updateObject(anyList(), any());
@@ -119,7 +118,7 @@ class FlowTaskManagerImplTest {
     void emptyNodeInstIdsReturnsZero() {
         TaskMove taskMove = taskMove("app-a", "u1", "u2", Collections.emptyList());
 
-        int moved = flowTaskManager.moveUserTaskTo(taskMove, user("manager01"));
+        int moved = flowTaskTransferService.moveUserTaskTo(taskMove, user("manager01"));
 
         assertEquals(0, moved);
         verify(nodeInstanceDao, never()).getObjectById(anyString());
@@ -134,15 +133,15 @@ class FlowTaskManagerImplTest {
     void rejectsIncompleteTaskMoveParameters() {
         TaskMove missingApp = taskMove(null, "u1", "u2", List.of("n1"));
         assertThrows(ObjectException.class,
-            () -> flowTaskManager.moveUserTaskTo(missingApp, user("manager01")));
+            () -> flowTaskTransferService.moveUserTaskTo(missingApp, user("manager01")));
 
         TaskMove missingFromUser = taskMove("app-a", "  ", "u2", List.of("n1"));
         assertThrows(ObjectException.class,
-            () -> flowTaskManager.moveUserTaskTo(missingFromUser, user("manager01")));
+            () -> flowTaskTransferService.moveUserTaskTo(missingFromUser, user("manager01")));
 
         TaskMove missingToUser = taskMove("app-a", "u1", null, List.of("n1"));
         assertThrows(ObjectException.class,
-            () -> flowTaskManager.moveUserTaskTo(missingToUser, user("manager01")));
+            () -> flowTaskTransferService.moveUserTaskTo(missingToUser, user("manager01")));
 
         verify(nodeInstanceDao, never()).getObjectById(anyString());
         verify(nodeInstanceDao, never()).updateObject(anyList(), any());
