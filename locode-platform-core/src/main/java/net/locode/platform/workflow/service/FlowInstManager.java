@@ -277,37 +277,6 @@ public interface FlowInstManager {
                             List<String> userCodeSet);
 
     /**
-     * 分配工作小组 --办件角色
-     *
-     * @param flowInstId  流程实例号 不能为空
-     * @param roleCode    办件角色 不能为空
-     * @param userCodeSet 用户代码列表，添加
-     */
-    void assignFlowWorkTeam(String flowInstId, String roleCode,
-                            List<String> userCodeSet);
-
-    /**
-     * 分配角色及变量
-     *
-     * @param flowInstId  流程实例号 不能为空
-     * @param flowVariables  变量
-     * @param flowRoleUsers 办件角色
-     */
-    void updateFlowInstanceTeamAndVar(String flowInstId, String nodeInstId,
-                                      Map<String, String> flowVariables,
-                                      Map<String, List<String>> flowRoleUsers);
-
-    /**
-     * 分配工作小组 --办件角色
-     *
-     * @param nodeInstId  节点实例号 不能为空
-     * @param roleCode    办件角色 不能为空
-     * @param userCodeSet 用户代码列表，添加
-     */
-    void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
-                                  List<String> userCodeSet);
-
-    /**
      * 删除工作小组--办件角色
      *
      * @param flowInstId 流程实例号 不能为空
@@ -358,16 +327,6 @@ public interface FlowInstManager {
      * @param unitCodeSet 机构代码列表，添加
      */
     void assignFlowOrganize(String flowInstId, String roleCode, List<String> unitCodeSet);
-
-    /**
-     * 分配流程机构
-     *
-     * @param flowInstId 流程实例号 不能为空
-     * @param roleCode   机构角色 不能为空
-     * @param unitCode   机构代码，添加
-     */
-    void assignFlowOrganize(String flowInstId, String roleCode,
-                            String unitCode, String authdesc);
 
     /**
      * 分配流程机构 -- 机构角色
@@ -475,13 +434,6 @@ public interface FlowInstManager {
      * @param varName    非必须
      */
     void deleteFlowVariable(String flowInstId, String runToken, String varName);
-
-    /**
-     * 更新办件角色
-     *
-     * @param u 办件角色
-     */
-    void updateFlowWorkTeam(FlowWorkTeam u);
 
     //------查看节点信息-------------------------
     /**

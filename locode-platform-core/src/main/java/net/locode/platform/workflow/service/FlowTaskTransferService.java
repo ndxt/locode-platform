@@ -11,19 +11,6 @@ import java.util.Map;
 public interface FlowTaskTransferService {
 
     /**
-     * 按租户迁移指定用户的全部静态分配待办任务。
-     *
-     * @param topUnit      所属租户
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param managerUser  操作人员
-     * @param moveDesc     迁移描述
-     * @return 迁移的任务数量
-     */
-    int moveUserTaskTo(String topUnit, String fromUserCode, String toUserCode,
-                       UserInfo managerUser, String moveDesc);
-
-    /**
      * 按应用迁移指定用户的全部静态分配待办任务；租户由应用对应的流程实例推断。
      *
      * @param applicationId 应用 ID

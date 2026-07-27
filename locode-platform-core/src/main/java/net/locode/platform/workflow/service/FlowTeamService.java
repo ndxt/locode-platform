@@ -16,18 +16,6 @@ public interface FlowTeamService {
                             List<String> userCodeSet);
 
     /**
-     * 指定流程实例角色的用户集合（运行令牌默认 "T"）。
-     */
-    void assignFlowWorkTeam(String flowInstId, String roleCode,
-                            List<String> userCodeSet);
-
-    /**
-     * 按节点实例定位流程实例和运行令牌，再委派角色用户。
-     */
-    void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
-                                  List<String> userCodeSet);
-
-    /**
      * 删除流程实例中指定角色和用户的办件成员。
      */
     void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode);
@@ -46,9 +34,4 @@ public interface FlowTeamService {
      * 按角色查看流程实例的办件成员。
      */
     List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode);
-
-    /**
-     * 更新办件角色记录（merge）。
-     */
-    void updateFlowWorkTeam(FlowWorkTeam u);
 }

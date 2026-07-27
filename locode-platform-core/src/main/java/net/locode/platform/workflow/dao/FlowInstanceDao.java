@@ -136,18 +136,6 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     }
 
     /**
-     * 统计工作流实例个数
-     * @param flowCodes 流程代码
-     * @return
-     */
-    public JSONArray countFlowInstances(List<String> flowCodes){
-        String sql = "SELECT FLOW_CODE, count(1) as flow_count FROM f_flow_instance " +
-                "WHERE FLOW_CODE in (:flowCode) GROUP BY FLOW_CODE";
-        return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, sql,
-                CollectionsOpt.createHashMap("flowCode", flowCodes));
-    }
-
-    /**
      * 按照指定维度统计流程实例数量。
      *
      * @param filterMap 查询过滤条件，必须包含 topUnit

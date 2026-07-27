@@ -21,11 +21,6 @@ public interface FlowOrganizeService {
     void assignFlowOrganize(String flowInstId, String roleCode, List<String> unitCodeSet);
 
     /**
-     * 为流程实例的指定角色分配单个机构并附带权限说明（已存在则跳过）。
-     */
-    void assignFlowOrganize(String flowInstId, String roleCode, String unitCode, String authDesc);
-
-    /**
      * 为流程实例的指定角色分配机构集合并附带权限说明（仅新增不存在的，不删除已有）。
      */
     void assignFlowOrganize(String flowInstId, String roleCode, List<String> unitCodeSet, String authDesc);

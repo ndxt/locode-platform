@@ -70,18 +70,6 @@ public class FlowOrganizeServiceImpl implements FlowOrganizeService {
 
     @Override
     public void assignFlowOrganize(String flowInstId, String roleCode,
-                                   String unitCode, String authDesc) {
-        Date assignDate = new Date(System.currentTimeMillis());
-        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
-        if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
-            FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
-            orgObj.setAuthDesc(authDesc);
-            flowOrganizeDao.mergeObject(orgObj);
-        }
-    }
-
-    @Override
-    public void assignFlowOrganize(String flowInstId, String roleCode,
                                    List<String> unitCodeSet, String authDesc) {
         Date assignDate = new Date(System.currentTimeMillis());
         if (unitCodeSet != null) {

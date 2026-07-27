@@ -644,46 +644,6 @@ public class FlowInstManagerImpl implements FlowInstManager {
     }
 
     @Override
-    public void updateFlowInstanceTeamAndVar(String flowInstId, String nodeInstId,
-                                             Map<String, String> flowVariables,
-                                             Map<String, List<String>> flowRoleUsers){
-        String runToken = NodeInstance.RUN_TOKEN_GLOBAL;
-        if(StringUtils.isNotBlank(nodeInstId)){
-            NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-            if(nodeInst != null) {
-                runToken = nodeInst.getRunToken();
-                flowInstId = nodeInst.getFlowInstId();
-            }
-        }
-        if(StringUtils.isBlank(flowInstId)){
-            return;
-        }
-        if(flowVariables!=null){
-            for(Map.Entry<String, String> flowVariable :  flowVariables.entrySet()){
-                saveFlowNodeVariable(flowInstId, runToken, flowVariable.getKey(), flowVariable.getValue());
-            }
-        }
-        if(flowRoleUsers!=null){
-            for(Map.Entry<String, List<String>> ent :flowRoleUsers.entrySet()){
-                assignFlowWorkTeam(flowInstId, ent.getKey(), runToken, ent.getValue());
-            }
-        }
-    }
-
-    @Override
-    public void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
-                                         List<String> userCodeSet) {
-        flowTeamService.assignFlowWorkTeamByNode(nodeInstId, roleCode, userCodeSet);
-    }
-
-    @Override
-    public void assignFlowWorkTeam(String flowInstId, String roleCode,
-                                   List<String> userCodeSet) {
-        flowTeamService.assignFlowWorkTeam(flowInstId, roleCode, userCodeSet);
-    }
-
-
-    @Override
     public void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode) {
         flowTeamService.deleteFlowWorkTeam(flowInstId, roleCode, userCode);
     }
@@ -720,12 +680,6 @@ public class FlowInstManagerImpl implements FlowInstManager {
     public void assignFlowOrganize(String flowInstId, String roleCode,
                                    List<String> unitCodeSet) {
         flowOrganizeService.assignFlowOrganize(flowInstId, roleCode, unitCodeSet);
-    }
-
-    @Override
-    public void assignFlowOrganize(String flowInstId, String roleCode,
-                                   String unitCode, String authDesc) {
-        flowOrganizeService.assignFlowOrganize(flowInstId, roleCode, unitCode, authDesc);
     }
 
     @Override
@@ -795,14 +749,6 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Override
     public void deleteFlowVariable(String flowInstId, String runToken, String varName) {
         flowVariableService.deleteFlowVariable(flowInstId, runToken, varName);
-    }
-
-    /**
-     * 更新办件角色
-     */
-    @Override
-    public void updateFlowWorkTeam(FlowWorkTeam u) {
-        flowTeamService.updateFlowWorkTeam(u);
     }
     /**
      * 在任务列表中指定工作人员，这样就屏蔽了按照角色自动查找符合权限的人员

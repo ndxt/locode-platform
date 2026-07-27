@@ -65,21 +65,6 @@ public class FlowTeamServiceImpl implements FlowTeamService {
     }
 
     @Override
-    public void assignFlowWorkTeam(String flowInstId, String roleCode,
-                                   List<String> userCodeSet) {
-        assignFlowWorkTeam(flowInstId, roleCode, "T", userCodeSet);
-    }
-
-    @Override
-    public void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
-                                         List<String> userCodeSet) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if(nodeInst == null) return;
-        assignFlowWorkTeam(nodeInst.getFlowInstId(), roleCode,
-                nodeInst.getRunToken(), userCodeSet);
-    }
-
-    @Override
     public void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode) {
         flowWorkTeamDao.deleteObjectsByProperties(
                 CollectionsOpt.createHashMap(
@@ -99,10 +84,5 @@ public class FlowTeamServiceImpl implements FlowTeamService {
     @Override
     public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode) {
         return flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode);
-    }
-
-    @Override
-    public void updateFlowWorkTeam(FlowWorkTeam u) {
-        flowWorkTeamDao.mergeObject(u);
     }
 }
