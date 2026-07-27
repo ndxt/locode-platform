@@ -25,3 +25,36 @@ cleanupFlowInstance（11 行级联删除：按 flowInstId 清 7 张依赖表 + �
 - **新建**：`FlowInstanceCleanupService` + `FlowInstanceCleanupServiceImpl`（注入 8 个 DAO：flowEvent/Warning/Variable/Organize/WorkTeam/Stage/nodeInstance/flowInstance）
 - **FlowInstManagerImpl**：注入 flowInstanceCleanupService，cleanupFlowInstance 改 Facade 委派（2 处调用：deleteFlowInstance 内 + 另一处），删 private 实现 + 清理迁移后 unused 的 flowEventDao/flowWarningDao field
 - **验证**：core install OK + 集成测试 6/6 通过
+
+## 项1 UserTaskListDao 重构 —— 方案就绪（待执行）
+
+### 重复模式（4 个非方言方法 listUserStaticTask / listUserGrantorTask / listUserDynamicTask / listUnitTask）
+
+- **select 列投影**（~30 列）几乎逐字相同，仅 `USER_CODE` 来源（`b.USER_CODE` vs `g.GRANTEE`）、`AUTH_DESC`（'引擎分配' vs '权限委托'）、`GRANTOR` 来源有差异。
+- **from join**：都是 `f_flow_node_instance b join f_flow_instance a join f_flow_node_info c`，仅 Grantor 多一个 `f_role_relegate g`。
+- **where 可选条件块**（~20 个 `[ :xxx| and ...]`）几乎逐字重复（flowInstId/flowOptTag/stageArr/topUnit/unitCode/beginTime/.../notNodeCode_in）。
+
+### 重构策略
+
+- 抽 3 个常量：select 投影 / from join / where 过滤块；4 方法只拼差异（USER_CODE/AUTH_DESC/GRANTOR/额外 join/特定 where）。
+- 方言方法 `listUserCompletedTask` 保留原样（已是常量拼接 + 4 方言 + 视图 fallback，独立）。
+- 目标：**SQL 字节级一致（语义零变化）**，风险仅在拼接错（少逗号/列名），靠测试兜底。
+
+### 测试保护网（必须先补）
+
+- **schema.sql 补 `V_FLOW_INST_STATE` 视图**（H2 支持 group_concat，弥补方言能力）：
+  ```sql
+  create view V_FLOW_INST_STATE as select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name
+      from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID)
+      join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)
+      group by aa.FLOW_INST_ID;
+  ```
+  → `listUserCompletedTask` 在 H2 下走 default 分支（`V_FLOW_INST_STATE` 视图），方言方法也可 H2 测试。
+- 补 `UserTaskListDaoIntegrationTest`（H2，构造流程+节点+任务数据，覆盖 5 个 list 方法的查询结果）。
+
+### 执行步骤（下会话）
+
+1. schema.sql 加 `V_FLOW_INST_STATE` 视图。
+2. 写 `UserTaskListDaoIntegrationTest`（5 方法查询断言）。
+3. 抽 3 常量重构 4 非方言方法（SQL 字节级保持一致）。
+4. H2 测试 + core install + 集成测试 6/6 + commit。
