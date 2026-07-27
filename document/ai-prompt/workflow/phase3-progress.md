@@ -110,11 +110,18 @@
 
 **集成测试基础设施完全可用**（context 启动 + H2 建表 + centit DAO 端到端）。
 
-## createInstance/submitOpt 集成测试（下一步，需构造流程定义）
+## ✅ createInstance/submitOpt 集成测试完成（commits 4b04b2b3 / 4df2f669）
 
-initData.sql 无流程定义数据（只有租户/用户/角色等基础数据）。submitOpt/createInstance 集成测试需**手工构造完整流程定义**：`f_flow_define`（含 `flowJsonDesc` JSON）+ `f_flow_node_info`（开始/业务/结束节点 + 人员角色）+ `f_flow_transition`。这是个需要深入 workflow 引擎的工程（流程定义 JSON schema + 节点结构 + createInstance/submitOpt 执行逻辑）。
+构造最小流程定义（开始 A → 业务 C → 结束 F + 2 transitions；业务节点 `optType=DYNAMIC`/`roleType=GW`/`noticeType=null` 绕开所有外部服务依赖），H2 端到端集成测试全部通过：
+- `CreateFlowInstanceIntegrationTest`（commit 4b04b2b3）：createInstance 创建实例 + 首节点入库
+- `SubmitOptIntegrationTest`（commit 4df2f669）：4 测试——
+  - submitOpt(A) → 创建 C 实例；submitOpt(C) → 流程完成（A/C/F 全完成）
+  - **不变式 3**：流程完成态(C/F)再 submitOpt → 抛 IncorrectNodeState(654)
+  - **不变式 4**：同节点重复 submitOpt → 抛 IncorrectNodeState(654)
 
-**建议**：作为下一步专门投入，构造一个最小可运行流程定义 + createInstance/submitOpt 集成测试（覆盖不变式 3/4：完成流程不能再提交、同节点提交一次）。
+**Phase 3.4/3.5 安全前提完全具备**：createInstance + submitOpt 核心路径 + 不变式 1/2/3/4/6/7 均有测试覆盖（core 的 Mockito 守卫 + background-apis 的 H2 集成）。3.4/3.5 可以谨慎开始。
+
+参考资源：`document/ai-prompt/template/workflowExample.json`（真实流程定义）、`workflowSpecification.json`（流程引擎规范）。
 
 **已补**（commit `cdb70db3`）：`FlowEngineImplTest` 5 个守卫测试——createInstance/submitOpt 的入口校验（参数缺失、上下文缺失、topUnit 与流程定义租户一致性 = 不变式 2 入口）。工作流测试总数 **34**。
 
