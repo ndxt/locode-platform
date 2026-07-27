@@ -163,6 +163,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
         }
         for (FlowInstance flowInst : activeFlows) {
             FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+            if (flowInfo == null) continue;
             if (!NodeInfo.TIME_EXPIRE_OPT_NONE.equals(flowInfo.getExpireOpt())) {
                 List<String> users = new ArrayList<>();
                 List<NodeInstance> activeNodes = nodeInstanceDao.listActiveTimerNodeByFlow(flowInst.getFlowInstId());
@@ -210,43 +211,49 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
             FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
             if(nodeInfo == null || flowInst == null) continue;
 
-            if(NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(nodeInfo.getExpireOpt()) ||
-                    NodeInfo.TIME_EXPIRE_OPT_SUBMIT.equals(nodeInfo.getExpireOpt()) ||
-                    NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())){
-                String message = "OK！";
-                //* N：通知（预警）， O:不处理 ， X：挂起， E：终止（流程）， C：完成（强制提交,提交失败就挂起）
-                if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(nodeInfo.getExpireOpt())) {
-                    message = "节点超时，自动终止流程";
-                    flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
-                    flowInstanceDao.updateObject(flowInst);
-                } else if (NodeInfo.TIME_EXPIRE_OPT_SUBMIT.equals(nodeInfo.getExpireOpt())) {
-                    message = "节点超时，自动提交节点";
-                    SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
-                    submitOptOptions.nodeInst(nodeInst.getNodeInstId())
-                            .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
-                    flowEngine.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
-                            .topUnit(flowInst.getTopUnit())
-                            .applicationId(flowInst.getApplicationId())
-                            .system(true).build());
-                } else {//if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
-                    JSONObject params = JSONObject.from(flowInst);
-                    params.putAll(JSONObject.from(nodeInfo));
-                    params.putAll(JSONObject.from(nodeInst));
-                    logger.info("节点超时，自动运行api网关{}，参数:{}", nodeInfo.getExpireCallApi(), params);
-                    Object obj = runOptApi.directCallApi(nodeInfo.getExpireCallApi(), params);
-                    message = "节点超时，自动运行api网关:" + JSON.toJSONString(obj);
-                }
+            try {
+                if(NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(nodeInfo.getExpireOpt()) ||
+                        NodeInfo.TIME_EXPIRE_OPT_SUBMIT.equals(nodeInfo.getExpireOpt()) ||
+                        NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())){
+                    String message = "OK！";
+                    //* N：通知（预警）， O:不处理 ， X：挂起， E：终止（流程）， C：完成（强制提交,提交失败就挂起）
+                    if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(nodeInfo.getExpireOpt())) {
+                        message = "节点超时，自动终止流程";
+                        flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
+                        flowInstanceDao.updateObject(flowInst);
+                    } else if (NodeInfo.TIME_EXPIRE_OPT_SUBMIT.equals(nodeInfo.getExpireOpt())) {
+                        message = "节点超时，自动提交节点";
+                        SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
+                        submitOptOptions.nodeInst(nodeInst.getNodeInstId())
+                                .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
+                        flowEngine.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                                .topUnit(flowInst.getTopUnit())
+                                .applicationId(flowInst.getApplicationId())
+                                .system(true).build());
+                    } else {//if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
+                        JSONObject params = JSONObject.from(flowInst);
+                        params.putAll(JSONObject.from(nodeInfo));
+                        params.putAll(JSONObject.from(nodeInst));
+                        logger.info("节点超时，自动运行api网关{}，参数:{}", nodeInfo.getExpireCallApi(), params);
+                        Object obj = runOptApi.directCallApi(nodeInfo.getExpireCallApi(), params);
+                        message = "节点超时，自动运行api网关:" + JSON.toJSONString(obj);
+                    }
 
-                FlowWarning flowWarning = new FlowWarning();
-                flowWarning.setWarningType("E");
-                flowWarning.setObjType("N");
-                flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                flowWarning.setNodeInstId(nodeInst.getNodeInstId());
-                flowWarning.setModuleId(flowInst.getModuleId());
-                flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                flowWarning.setWarningMsg(message);
-                flowWarning.setSendUsers("system");
-                flowWarningDao.saveNewObject(flowWarning);
+                    FlowWarning flowWarning = new FlowWarning();
+                    flowWarning.setWarningType("E");
+                    flowWarning.setObjType("N");
+                    flowWarning.setFlowInstId(flowInst.getFlowInstId());
+                    flowWarning.setNodeInstId(nodeInst.getNodeInstId());
+                    flowWarning.setModuleId(flowInst.getModuleId());
+                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
+                    flowWarning.setWarningMsg(message);
+                    flowWarning.setSendUsers("system");
+                    flowWarningDao.saveNewObject(flowWarning);
+                }
+            } catch (Exception e) {
+                // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 submitOpt/API（与 doTimerSyncNodeEvent 一致）
+                logger.error("节点超时处理失败，flowInstId={}, nodeInstId={}",
+                    flowInst.getFlowInstId(), nodeInst.getNodeInstId(), e);
             }
             nodeInst.setTimerStatus("E");
             nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
@@ -260,29 +267,35 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
         }
         for (FlowInstance flowInst : activeFlows) {
             FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
-            if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt()) ||
-                    NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())) {
-                String message = "OK！";
-                if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt())) {
-                    message = "流程超时，自动终止流程";
-                    flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
-                    flowInstanceDao.updateObject(flowInst);
-                } else { // if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
-                    JSONObject params = JSONObject.from(flowInst);
-                    logger.info("流程超时，自动运行api网关{}，参数:{}", flowInfo.getExpireCallApi(), params);
-                    Object obj = runOptApi.directCallApi(flowInfo.getExpireCallApi(), params);
-                    message = "流程超时，自动运行api网关:" +JSON.toJSONString(obj);
+            if (flowInfo == null) continue;
+            try {
+                if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt()) ||
+                        NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())) {
+                    String message = "OK！";
+                    if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt())) {
+                        message = "流程超时，自动终止流程";
+                        flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
+                        flowInstanceDao.updateObject(flowInst);
+                    } else { // if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
+                        JSONObject params = JSONObject.from(flowInst);
+                        logger.info("流程超时，自动运行api网关{}，参数:{}", flowInfo.getExpireCallApi(), params);
+                        Object obj = runOptApi.directCallApi(flowInfo.getExpireCallApi(), params);
+                        message = "流程超时，自动运行api网关:" +JSON.toJSONString(obj);
+                    }
+                    FlowWarning flowWarning = new FlowWarning();
+                    flowWarning.setWarningType("E");
+                    flowWarning.setObjType("F");//流程
+                    flowWarning.setModuleId(flowInst.getModuleId());
+                    flowWarning.setFlowInstId(flowInst.getFlowInstId());
+                    flowWarning.setNodeInstId(flowInst.getFlowInstId());
+                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
+                    flowWarning.setWarningMsg(message);
+                    flowWarning.setSendUsers("system");
+                    flowWarningDao.saveNewObject(flowWarning);
                 }
-                FlowWarning flowWarning = new FlowWarning();
-                flowWarning.setWarningType("E");
-                flowWarning.setObjType("F");//流程
-                flowWarning.setModuleId(flowInst.getModuleId());
-                flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                flowWarning.setNodeInstId(flowInst.getFlowInstId());
-                flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                flowWarning.setWarningMsg(message);
-                flowWarning.setSendUsers("system");
-                flowWarningDao.saveNewObject(flowWarning);
+            } catch (Exception e) {
+                // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 API（与 doTimerSyncNodeEvent 一致）
+                logger.error("流程超时处理失败，flowInstId={}", flowInst.getFlowInstId(), e);
             }
             flowInst.setTimerStatus("E");
             flowInstanceDao.updtFlowTimerStatus(flowInst.getFlowInstId(), flowInst.getTimerStatus());
@@ -296,38 +309,45 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
         }
         for (FlowStage stageInst : activeStages) {
             FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(stageInst.getModuleId(), stageInst.getStageCode());
+            if (stageInfo == null) continue;
             // 判断是否有执行的节点
             int activeTimerNodes = nodeInstanceDao.countActiveTimerNodeByFlowStage(
                     stageInst.getFlowInstId(), stageInst.getStageCode());
 
-            if ( activeTimerNodes>0 &&
-                    (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(stageInfo.getExpireOpt()) ||
-                            NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(stageInfo.getExpireOpt())) ) {
-                FlowInstance flowInst = flowInstanceDao.getObjectById(stageInst.getFlowInstId());
-                String message = "OK！";
-                if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(stageInfo.getExpireOpt())) {
-                    message = "阶段超时，自动终止流程";
-                    flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
-                    flowInstanceDao.updateObject(flowInst);
-                } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(stageInfo.getExpireOpt())) {
-                    JSONObject params = JSONObject.from(flowInst);
-                    params.putAll(JSONObject.from(stageInfo));
-                    params.putAll(JSONObject.from(stageInst));
-                    logger.info("阶段超时，自动运行api网关{}，参数:{}", stageInfo.getExpireCallApi(), params);
-                    Object obj = runOptApi.directCallApi(stageInfo.getExpireCallApi(), params);
-                    message = "阶段超时，自动运行api网关:" +JSON.toJSONString(obj);
+            try {
+                if ( activeTimerNodes>0 &&
+                        (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(stageInfo.getExpireOpt()) ||
+                                NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(stageInfo.getExpireOpt())) ) {
+                    FlowInstance flowInst = flowInstanceDao.getObjectById(stageInst.getFlowInstId());
+                    String message = "OK！";
+                    if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(stageInfo.getExpireOpt())) {
+                        message = "阶段超时，自动终止流程";
+                        flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
+                        flowInstanceDao.updateObject(flowInst);
+                    } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(stageInfo.getExpireOpt())) {
+                        JSONObject params = JSONObject.from(flowInst);
+                        params.putAll(JSONObject.from(stageInfo));
+                        params.putAll(JSONObject.from(stageInst));
+                        logger.info("阶段超时，自动运行api网关{}，参数:{}", stageInfo.getExpireCallApi(), params);
+                        Object obj = runOptApi.directCallApi(stageInfo.getExpireCallApi(), params);
+                        message = "阶段超时，自动运行api网关:" +JSON.toJSONString(obj);
+                    }
+                    FlowWarning flowWarning = new FlowWarning();
+                    flowWarning.setWarningType("E");
+                    flowWarning.setObjType("P");//阶段
+                    flowWarning.setModuleId(flowInst.getModuleId());
+                    flowWarning.setFlowInstId(stageInst.getFlowInstId());
+                    //flowWarning.setNodeInstId(stageInfo.getModuleId());
+                    flowWarning.setStageCode(stageInfo.getStageCode());
+                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
+                    flowWarning.setWarningMsg(message);
+                    flowWarning.setSendUsers("system");
+                    flowWarningDao.saveNewObject(flowWarning);
                 }
-                FlowWarning flowWarning = new FlowWarning();
-                flowWarning.setWarningType("E");
-                flowWarning.setObjType("P");//阶段
-                flowWarning.setModuleId(flowInst.getModuleId());
-                flowWarning.setFlowInstId(stageInst.getFlowInstId());
-                //flowWarning.setNodeInstId(stageInfo.getModuleId());
-                flowWarning.setStageCode(stageInfo.getStageCode());
-                flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                flowWarning.setWarningMsg(message);
-                flowWarning.setSendUsers("system");
-                flowWarningDao.saveNewObject(flowWarning);
+            } catch (Exception e) {
+                // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 API（与 doTimerSyncNodeEvent 一致）
+                logger.error("阶段超时处理失败，flowInstId={}, stageCode={}",
+                    stageInst.getFlowInstId(), stageInst.getStageCode(), e);
             }
 
             stageInst.setTimerStatus("E");

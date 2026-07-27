@@ -11,12 +11,19 @@
 | 1 | UserTaskListDao 重构（481 行重复 SQL） | ✅ | 大 | 中高（SQL 语义 + 4 方言 + 无专门测试） | ✅ 完成 |
 | 2 | 多库统计时间表达式集成测试 | ❌ 需多 DB | 大 | 环境依赖 | 待后续（需环境） |
 | 3 | FlowInstanceCleanupService（删除策略抽取） | ✅ | 极小 | 极低 | ✅ 完成 |
-| 4 | 定时任务可靠性（5.10：抢占/幂等/outbox/重试） | △ | 大 | 高（并发 + 事务） | 待设计文档 |
+| 4 | 定时任务可靠性（5.10：抢占/幂等/outbox/重试） | △ | 大 | 高（并发 + 事务） | 锁机制跳过（属功能）；明显 bug 已修 |
 | 5 | 索引评审（4 组） | ❌ 需 DB | 中 | 需查询分析 | 待后续（需环境） |
 | 6 | 并发写乐观锁/重试（含集群发布） | △ | 大 | 高（集群） | 待后续（需集群） |
 | 7 | 高频列表/统计 explain + 基准 | ❌ 需数据/DB | 大 | 环境依赖 | 待后续（需环境） |
 
-本次会话推进顺序：3（热身）→ 1（DAO 重构）。4 先出设计文档。2/5/6/7 需实际 DB/集群环境，列清单待后续。
+本次会话推进顺序：3（热身）→ 1（DAO 重构）→ 4（仅修明显 bug，锁机制跳过）。2/5/6/7 需实际 DB/集群环境，列清单待后续。
+
+## 重构范围裁定（2026-07-27）
+
+用户明确："这次重构目的是优化代码结构，不新增功能"。据此对 Phase 4 剩余项裁定：
+- **项4 锁机制部分（抢占/幂等/outbox/重试/死信）跳过** —— 属改变运行时行为的可靠性工程，归后续功能/可靠性单独推进。
+- **项6（乐观锁/重试）同理跳过**。
+- **项4 仅修 FlowTimedTaskImpl 的明显代码 bug**（见下节），不改成功路径行为、不加锁。
 
 ## 项3 FlowInstanceCleanupService ✅
 
@@ -76,3 +83,28 @@ cleanupFlowInstance（11 行级联删除：按 flowInstId 清 7 张依赖表 + �
 2. ✅ 写 `UserTaskListDaoIntegrationTest`（实际扩展到 5 list + 2 union，共 10 用例）。
 3. ✅ 抽共享片段重构 4 非方言方法（SQL 语义零变化；token 集合逐方法核对一致）。
 4. ✅ H2 测试 10/10 + core install + 集成测试 17/17。等用户确认后 commit。
+
+## 项4 定时任务 —— 明显 bug 修复（锁机制跳过）
+
+### 现状（agent 调研 + 代码审查）
+
+- 触发：`background-apis` 的 `@Scheduled(cron)` + `flow-enabled` 开关（**默认 true**），`locode-timed-task-agent` 不涉及。并发防护 = 配置级人工指定单实例，技术层零保证。
+- `doFlowTimerJob` 8 个 step 已用 `runTimerStep` 步骤级隔离；`runEventTask`/`doTimerSyncNodeEvent` 已有**单项** try/catch。
+- 外部副作用：`notificationCenter.sendMessage`（3 处预警，NotificationCenter 吞异常不抛）、`runOptApi.directCallApi`（3 处超时调 DDE，会抛）、`flowEngine.submitOpt`（自动提交，会抛）。
+- 无分布式锁依赖、无 outbox 表、无 spring-retry。
+
+### 修复的明显 bug（不改成功路径、不加锁）
+
+1. **三个 expire 方法单项处理缺 try/catch**（`doNodeExpiredOpt`/`doFlowExpiredOpt`/`doStageExpiredOpt`）：`flowEngine.submitOpt`、`runOptApi.directCallApi` 抛异常会**中断整批** + 失败记录 `timerStatus` 未置位 → 下次重复 list、**重复触发 submitOpt/API**。与同文件 `runEventTask`/`doTimerSyncNodeEvent` 单项隔离模式不一致。
+   - 修复：for 体包 try/catch，失败记日志后**仍置 `timerStatus='E'`**（避免重复触发，与 `doTimerSyncNodeEvent` 失败置 EXCEED 一致）。
+2. **流程/阶段定义未判空 NPE**（`doFlowAlertWarning`/`doFlowExpiredOpt`/`doStageExpiredOpt`）：取定义后直接 `.getExpireOpt()`，数据异常时 NPE。与 `doNodeAlertWarning`/`doStageAlertWarning`/`doNodeExpiredOpt` 判空不一致。
+   - 修复：补 `if (flowInfo == null) continue;` / `if (stageInfo == null) continue;`。
+
+### 测试
+
+- 新建 `FlowTimedTaskImplTest`（core Mockito，2 用例）：① `doNodeExpiredOpt` 两条 SUBMIT 记录 submitOpt 均抛异常 → 整批不中断 + 两条都置 `E`；② `doFlowExpiredOpt` 流程定义为空 → 不 NPE、跳过、不触发 API。
+- 验证：core test 2/2 + background-apis 集成 17/17（无回归）。
+
+### 明确不做（本次范围外）
+
+- 多实例抢占（DB 锁/ShedLock/Redis 锁）、outbox 表 + 异步投递、重试退避 + 死信队列、幂等键 CAS 翻转、`FlowTimedTaskImpl` 单条记录事务边界——均属改变运行时行为的可靠性工程，归后续单独推进（见路线图 §4 项4 原始描述）。
