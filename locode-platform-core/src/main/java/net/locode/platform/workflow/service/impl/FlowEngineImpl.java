@@ -288,7 +288,6 @@ public class FlowEngineImpl implements FlowEngine {
      * @return 节点实例编号列表
      */
     @Override
-    @Transactional
     public List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context) {
         if (options == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "提交流程选项不能为空");

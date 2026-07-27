@@ -86,15 +86,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
 
                 notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
 
-                FlowWarning flowWarning = new FlowWarning();
-                flowWarning.setWarningType("W");
-                flowWarning.setObjType("N");
-                flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                flowWarning.setNodeInstId(nodeInst.getNodeInstId());
-                flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                flowWarning.setWarningMsg(message);
-                flowWarning.setSendUsers(nodeInst.getUserCode());
-                flowWarningDao.saveNewObject(flowWarning);
+                saveFlowWarning("W", "N", flowInst.getFlowInstId(),
+                    nodeInst.getNodeInstId(), null, null, message, nodeInst.getUserCode());
             }
             if(NodeInfo.TIME_EXPIRE_OPT_NONE.equals(nodeInfo.getExpireOpt()) ||
                     NodeInfo.TIME_EXPIRE_OPT_NOTIFY.equals(nodeInfo.getExpireOpt()) ){
@@ -133,17 +126,9 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         users.add(nodeInst.getUserCode());
                     }
 
-                    FlowWarning flowWarning = new FlowWarning();
-                    flowWarning.setWarningType("W");
-                    flowWarning.setObjType("P");//阶段
-                    flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                    //flowWarning.setNodeInstId(stageInfo.getStageCode());
-                    flowWarning.setModuleId(flowInst.getModuleId());
-                    flowWarning.setStageCode(stageInfo.getStageCode());
-                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                    flowWarning.setWarningMsg(message);
-                    flowWarning.setSendUsers(StringBaseOpt.castObjectToString(users));
-                    flowWarningDao.saveNewObject(flowWarning);
+                    saveFlowWarning("W", "P", flowInst.getFlowInstId(), null,
+                        flowInst.getModuleId(), stageInfo.getStageCode(), message,
+                        StringBaseOpt.castObjectToString(users));
                 }
             }
             if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) ||
@@ -179,16 +164,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         users.add(nodeInst.getUserCode());
                     }
 
-                    FlowWarning flowWarning = new FlowWarning();
-                    flowWarning.setWarningType("W");
-                    flowWarning.setObjType("F");//流程
-                    flowWarning.setModuleId(flowInst.getModuleId());
-                    flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                    flowWarning.setNodeInstId(flowInst.getFlowInstId());
-                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                    flowWarning.setWarningMsg(message);
-                    flowWarning.setSendUsers(StringBaseOpt.castObjectToString(users));
-                    flowWarningDao.saveNewObject(flowWarning);
+                    saveFlowWarning("W", "F", flowInst.getFlowInstId(), flowInst.getFlowInstId(),
+                        flowInst.getModuleId(), null, message, StringBaseOpt.castObjectToString(users));
                 }
                 if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(flowInfo.getExpireOpt()) ||
                         NodeInfo.TIME_EXPIRE_OPT_NOTIFY.equals(flowInfo.getExpireOpt())) {
@@ -239,16 +216,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         message = "节点超时，自动运行api网关:" + JSON.toJSONString(obj);
                     }
 
-                    FlowWarning flowWarning = new FlowWarning();
-                    flowWarning.setWarningType("E");
-                    flowWarning.setObjType("N");
-                    flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                    flowWarning.setNodeInstId(nodeInst.getNodeInstId());
-                    flowWarning.setModuleId(flowInst.getModuleId());
-                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                    flowWarning.setWarningMsg(message);
-                    flowWarning.setSendUsers("system");
-                    flowWarningDao.saveNewObject(flowWarning);
+                    saveFlowWarning("E", "N", flowInst.getFlowInstId(), nodeInst.getNodeInstId(),
+                        flowInst.getModuleId(), null, message, "system");
                 }
             } catch (Exception e) {
                 // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 submitOpt/API（与 doTimerSyncNodeEvent 一致）
@@ -282,16 +251,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         Object obj = runOptApi.directCallApi(flowInfo.getExpireCallApi(), params);
                         message = "流程超时，自动运行api网关:" +JSON.toJSONString(obj);
                     }
-                    FlowWarning flowWarning = new FlowWarning();
-                    flowWarning.setWarningType("E");
-                    flowWarning.setObjType("F");//流程
-                    flowWarning.setModuleId(flowInst.getModuleId());
-                    flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                    flowWarning.setNodeInstId(flowInst.getFlowInstId());
-                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                    flowWarning.setWarningMsg(message);
-                    flowWarning.setSendUsers("system");
-                    flowWarningDao.saveNewObject(flowWarning);
+                    saveFlowWarning("E", "F", flowInst.getFlowInstId(), flowInst.getFlowInstId(),
+                        flowInst.getModuleId(), null, message, "system");
                 }
             } catch (Exception e) {
                 // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 API（与 doTimerSyncNodeEvent 一致）
@@ -332,17 +293,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         Object obj = runOptApi.directCallApi(stageInfo.getExpireCallApi(), params);
                         message = "阶段超时，自动运行api网关:" +JSON.toJSONString(obj);
                     }
-                    FlowWarning flowWarning = new FlowWarning();
-                    flowWarning.setWarningType("E");
-                    flowWarning.setObjType("P");//阶段
-                    flowWarning.setModuleId(flowInst.getModuleId());
-                    flowWarning.setFlowInstId(stageInst.getFlowInstId());
-                    //flowWarning.setNodeInstId(stageInfo.getModuleId());
-                    flowWarning.setStageCode(stageInfo.getStageCode());
-                    flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
-                    flowWarning.setWarningMsg(message);
-                    flowWarning.setSendUsers("system");
-                    flowWarningDao.saveNewObject(flowWarning);
+                    saveFlowWarning("E", "P", stageInst.getFlowInstId(), null,
+                        flowInst.getModuleId(), stageInfo.getStageCode(), message, "system");
                 }
             } catch (Exception e) {
                 // 单项失败不中断整批：记日志后仍置 E，避免下次重复触发 API（与 doTimerSyncNodeEvent 一致）
@@ -444,5 +396,24 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
         } catch (Exception e) {
             logger.error("工作流定时任务步骤 {} 执行失败", stepName, e);
         }
+    }
+
+    /**
+     * 构建并保存 FlowWarning 记录（6 个预警/expire 方法的公共逻辑）。
+     * 字段值由调用方精确传入（含 null），与原各自构建行为完全一致。
+     */
+    private void saveFlowWarning(String warningType, String objType, String flowInstId,
+            String nodeInstId, String moduleId, String stageCode, String message, String sendUsers) {
+        FlowWarning flowWarning = new FlowWarning();
+        flowWarning.setWarningType(warningType);
+        flowWarning.setObjType(objType);
+        flowWarning.setFlowInstId(flowInstId);
+        flowWarning.setNodeInstId(nodeInstId);
+        flowWarning.setModuleId(moduleId);
+        flowWarning.setStageCode(stageCode);
+        flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
+        flowWarning.setWarningMsg(message);
+        flowWarning.setSendUsers(sendUsers);
+        flowWarningDao.saveNewObject(flowWarning);
     }
 }

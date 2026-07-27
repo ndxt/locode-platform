@@ -108,3 +108,34 @@ cleanupFlowInstance（11 行级联删除：按 flowInstId 清 7 张依赖表 + �
 ### 明确不做（本次范围外）
 
 - 多实例抢占（DB 锁/ShedLock/Redis 锁）、outbox 表 + 异步投递、重试退避 + 死信队列、幂等键 CAS 翻转、`FlowTimedTaskImpl` 单条记录事务边界——均属改变运行时行为的可靠性工程，归后续单独推进（见路线图 §4 项4 原始描述）。
+
+## P2/P3/P4 结构清理（再次分析后补充，2026-07-27）
+
+再次细读三文档 + 代码核实后，在"纯结构/纯代码、不改成功路径行为"前提下补做三项小修：
+
+### P2 §5.13 分页参数边界兜底
+
+- 核实：centit `PageDesc` 框架**完全不兜底**（`setPageSize/setPageNo` 直接赋值，0/负/`MAX_VALUE` 照收），`FlowQueryServiceImpl` 入口无校验。
+- 修复：`FlowQueryServiceImpl.sanitizePageDesc(PageDesc)` —— `pageNo<1` 且≠-1 → 1；`pageSize<1` 且≠-1 → 20；`pageSize>1000` → 1000；保留 `-1`（`createNotPaging` 不分页标记）和合法值（零变化）。直接修正入参对象以保证 DAO 回写的 `totalRows` 仍落到调用方。
+- 测试：`FlowQueryServiceImplTest` 加 6 用例（合法不变/0 兜底/超大封顶/-1 保留/负 pageNo 兜底/null 不抛）。
+
+### P3 FlowTimedTaskImpl FlowWarning 构建去重
+
+- 6 个预警/expire 方法各自 `new FlowWarning() + setX + saveNewObject`（~9 行 × 6 = 54 行重复）。
+- 修复：抽 `saveFlowWarning(warningType, objType, flowInstId, nodeInstId, moduleId, stageCode, message, sendUsers)` 私有 helper，6 处替换。**字段精确复刻**（含 `doNodeAlertWarning` 不设 moduleId、`doStageExpiredOpt` flowInstId 取自 stageInst 等差异），保证行为零变化。
+- 整体骨架（查列表/取定义/副作用分派）因 node/stage/flow 三级差异大、不动。
+- 测试：`FlowTimedTaskImplTest` 加 ArgumentCaptor 用例，验证 END_FLOW 分支 FlowWarning 字段（E/N/fi1/ni1/mod1/stageCode=null/system）。
+
+### P4 @Transactional 冗余注解清理
+
+- 核实：`FlowEngineImpl` 类级 `@Transactional`(38) 已覆盖全部 public 方法；`submitOpt`(291) 又叠加方法级 `@Transactional`，纯冗余（`createInstance` 无此冗余）。`FlowExecutionServiceImpl` 类级注解是 Execution 事务边界、不能删。
+- 修复：删 `FlowEngineImpl.submitOpt` 方法级 `@Transactional`，行为零变化（PROPAGATION_REQUIRED 同事务）。
+- 验证：submitOpt 事务由集成测试（CreateFlowInstance/SubmitOpt）覆盖。
+
+### P5 取消（非真 bug）
+
+- agent 调研称 `runEventTask` 行354/373 重复查询 flowInst —— 经核为**不同条件分支**（354 在 try 内 hasOptEvent=true 分支、373 在 else hasOptEvent=false 分支），用途不同，非重复查询，不改。
+
+### 验证
+
+core 单测：`FlowTimedTaskImplTest` 3/3 + `FlowQueryServiceImplTest` 9/9；background-apis 集成 17/17（无回归）。

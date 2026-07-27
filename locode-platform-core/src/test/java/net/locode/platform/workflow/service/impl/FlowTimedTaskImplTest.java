@@ -14,11 +14,13 @@ import net.locode.platform.workflow.dao.NodeInfoDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
+import net.locode.platform.workflow.po.FlowWarning;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -26,6 +28,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -122,6 +126,35 @@ class FlowTimedTaskImplTest {
         // 流程定义为空：不触发 API，不置 timerStatus（continue 跳过置位）
         verify(runOptApi, never()).directCallApi(anyString(), any());
         verify(flowInstanceDao, never()).updtFlowTimerStatus(anyString(), anyString());
+    }
+
+    /**
+     * 不变式3：doNodeExpiredOpt END_FLOW 分支构建的 FlowWarning 字段正确（锁住 saveFlowWarning helper 去重）。
+     */
+    @Test
+    void doNodeExpiredOpt_endFlowBranchBuildsFlowWarningWithCorrectFields() {
+        NodeInstance ni1 = nodeInstance("ni1", "n1", "fi1", "u1", "unit1");
+        when(nodeInstanceDao.listExpireNodeInstance()).thenReturn(List.of(ni1));
+        when(nodeInfoDao.getObjectById("n1")).thenReturn(nodeInfo("n1", NodeInfo.TIME_EXPIRE_OPT_END_FLOW));
+        FlowInstance fi = flowInstance("fi1");
+        when(flowInstanceDao.getObjectById("fi1")).thenReturn(fi);
+
+        assertDoesNotThrow(() -> flowTimedTask.doFlowTimerJob());
+
+        // FlowWarning 字段：E/N，含 moduleId、nodeInstId，stageCode 为空，sendUsers=system
+        ArgumentCaptor<FlowWarning> captor = ArgumentCaptor.forClass(FlowWarning.class);
+        verify(flowWarningDao).saveNewObject(captor.capture());
+        FlowWarning w = captor.getValue();
+        assertEquals("E", w.getWarningType());
+        assertEquals("N", w.getObjType());
+        assertEquals("fi1", w.getFlowInstId());
+        assertEquals("ni1", w.getNodeInstId());
+        assertEquals("mod1", w.getModuleId());
+        assertNull(w.getStageCode());
+        assertEquals("system", w.getSendUsers());
+        // END_FLOW 分支：流程置强制结束 + 节点置 E
+        assertEquals(FlowInstance.FLOW_STATE_FORCE, fi.getInstState());
+        verify(nodeInstanceDao).updateNodeTimerStatus(eq("ni1"), eq("E"));
     }
 
     private NodeInstance nodeInstance(String nodeInstId, String nodeId, String flowInstId,

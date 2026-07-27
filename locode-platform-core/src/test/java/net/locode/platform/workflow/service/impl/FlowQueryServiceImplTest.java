@@ -87,6 +87,51 @@ class FlowQueryServiceImplTest {
         assertTrue(result.isEmpty());
     }
 
+    @Test
+    void sanitizePageDesc_keepsValidValues() {
+        PageDesc p = new PageDesc(2, 50);
+        FlowQueryServiceImpl.sanitizePageDesc(p);
+        assertEquals(2, p.getPageNo());
+        assertEquals(50, p.getPageSize());
+    }
+
+    @Test
+    void sanitizePageDesc_defaultsZeroToMinimum() {
+        PageDesc p = new PageDesc(0, 0);
+        FlowQueryServiceImpl.sanitizePageDesc(p);
+        assertEquals(1, p.getPageNo());
+        assertEquals(20, p.getPageSize());
+    }
+
+    @Test
+    void sanitizePageDesc_capsLargePageSize() {
+        PageDesc p = new PageDesc(1, 99999);
+        FlowQueryServiceImpl.sanitizePageDesc(p);
+        assertEquals(1, p.getPageNo());
+        assertEquals(1000, p.getPageSize());
+    }
+
+    @Test
+    void sanitizePageDesc_preservesNotPagingMarker() {
+        PageDesc p = PageDesc.createNotPaging();
+        FlowQueryServiceImpl.sanitizePageDesc(p);
+        assertEquals(-1, p.getPageNo());
+        assertEquals(-1, p.getPageSize());
+    }
+
+    @Test
+    void sanitizePageDesc_negativePageNoOtherThanMinusOneCorrectedTo1() {
+        PageDesc p = new PageDesc(-5, 10);
+        FlowQueryServiceImpl.sanitizePageDesc(p);
+        assertEquals(1, p.getPageNo());
+        assertEquals(10, p.getPageSize());
+    }
+
+    @Test
+    void sanitizePageDesc_nullIsNoOp() {
+        FlowQueryServiceImpl.sanitizePageDesc(null);
+    }
+
     /** 构造一个合法的流程查询条件：applyTrustTenant 后 toFilterMap 不会抛异常。 */
     private static WorkflowQueryCondition flowQueryCondition() {
         WorkflowQueryCondition condition = new WorkflowQueryCondition();
