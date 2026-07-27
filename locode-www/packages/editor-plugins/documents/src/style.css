@@ -14,6 +14,26 @@ body {
   background: #f5f7fb;
   color: #0f172a;
   /* Force light theme tokens, overriding any parent dark theme */
+  --color-bg-panel: #ffffff;
+  --bg-panel: #ffffff;
+  --color-bg-canvas: #f5f7fb;
+  --bg-canvas: #f5f7fb;
+  --color-bg-editor: #ffffff;
+  --bg-editor: #ffffff;
+  --color-border-ide: #e2e8f0;
+  --border-ide: #e2e8f0;
+  --color-border-hover: rgba(15, 23, 42, 0.16);
+  --border-hover: rgba(15, 23, 42, 0.16);
+  --color-text-primary: #0f172a;
+  --text-primary: #0f172a;
+  --color-text-secondary: #64748b;
+  --text-secondary: #64748b;
+  --color-text-muted: #94a3b8;
+  --text-muted: #94a3b8;
+  --color-primary: #2563eb;
+  --primary: #2563eb;
+  --color-primary-bg: rgba(37, 99, 235, 0.1);
+  --primary-bg: rgba(37, 99, 235, 0.1);
   --antd-color-bg-base: #ffffff;
   --antd-color-bg-container: #ffffff;
   --antd-color-bg-elevated: #ffffff;
@@ -70,7 +90,8 @@ body {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  gap: 8px;
+  gap: 15px;
+  height: 100%;
 }
 
 :where(.preview-documents-shell__logo, .locode-documents-entry__logo, .documents-header__logo) {
@@ -87,6 +108,8 @@ body {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+  height: 100%;
+  line-height: 40px;
 }
 
 :where(.preview-documents-shell__user, .preview-documents-shell__checking, .locode-documents-entry__user, .locode-documents-entry__checking, .documents-header__user, .documents-header__checking) {
@@ -168,8 +191,7 @@ body {
 /* Prevent responsive collapse */
 .documents-page>.resizable-split-pane {
   grid-template-columns:
-    minmax(var(--resizable-split-left-min, 200px), var(--resizable-split-left-width, 300px))
-    12px minmax(var(--resizable-split-right-min, 400px), 1fr) !important;
+    minmax(var(--resizable-split-left-min, 200px), var(--resizable-split-left-width, 300px)) 12px minmax(var(--resizable-split-right-min, 400px), 1fr) !important;
   gap: 0 !important;
 }
 
@@ -299,9 +321,9 @@ body {
 
 .documents-page__detail-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  padding: 16px 20px 12px;
+  padding: 10px 20px;
   border-bottom: 1px solid #f1f5f9;
   gap: 12px;
 }

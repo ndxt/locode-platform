@@ -618,7 +618,7 @@ function DocumentsPage({
       const isDraft = Boolean(node.isDraft);
       const isEditing = editingNodeId === node.id;
       const actionButtons = editable ? (
-        <Space size={4} className="documents-tree__actions">
+        <Space size={0} className="documents-tree__actions">
           <Tooltip title="新增子文档">
             <Button
               size="small"
@@ -859,6 +859,7 @@ function DocumentsPage({
                     value={editContent}
                     onChange={setEditContent}
                     height="100%"
+                    theme="classic"
                     upload={{
                       backend,
                       applicationId: applicationId || backend?.applicationId,
@@ -867,7 +868,7 @@ function DocumentsPage({
                 </div>
               ) : (
                 <div className="documents-page__preview">
-                  <VditorPreview value={currentContent} />
+                  <VditorPreview value={currentContent} theme="classic" />
                 </div>
               )}
             </div>

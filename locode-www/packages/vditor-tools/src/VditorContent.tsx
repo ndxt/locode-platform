@@ -241,7 +241,7 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
           if (!editor) {
             return;
           }
-          editor.insertValue(markdown);
+          editor.insertMD(markdown);
           editor.focus();
         }),
         input: (nextValue: string) => {

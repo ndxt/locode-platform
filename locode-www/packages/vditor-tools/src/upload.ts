@@ -105,7 +105,7 @@ function validateUploadFiles(files: File[], options: LocodeVditorUploadOptions):
 
 function collectUploadFiles(value: unknown): VditorUploadFile[] {
   if (Array.isArray(value)) {
-    return value.filter(isPlainRecord) as VditorUploadFile[];
+    return value.flatMap((item) => collectUploadFiles(item));
   }
   if (!isPlainRecord(value)) {
     return [];

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { createLocodeVditorUpload } from './upload';
+import { createLocodeVditorUpload, normalizeVditorUploadResponse } from './upload';
 
 describe('createLocodeVditorUpload', () => {
   it('uses the requested application library and folder path', async () => {
@@ -55,5 +55,30 @@ describe('createLocodeVditorUpload', () => {
     expect(response).toBeNull();
     expect(execute).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalled();
+  });
+
+  it('extracts uploaded files from wrapped fetch responses', () => {
+    const response = normalizeVditorUploadResponse(['shot.png'], {
+      files: [
+        {
+          code: 0,
+          data: {
+            fileId: 'file-a',
+            fileName: 'shot.png',
+          },
+        },
+      ],
+    });
+
+    expect(JSON.parse(response)).toEqual({
+      code: 0,
+      msg: '',
+      data: {
+        errFiles: [],
+        succMap: {
+          'shot.png': '/apis/locode/file/download/preview/file-a',
+        },
+      },
+    });
   });
 });
