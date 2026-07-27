@@ -81,6 +81,14 @@
 **障碍**：`FlowEngineImpl`（submitOpt/createInstance）依赖链横跨模块——`FlowDefineImpl → roleFormulaDao`（resource）、`FlowEngineImpl → NotificationCenter/FlowEventManager/CallDdeApi`（foundation/外部）。在 core library 搭完整上下文需扫全 `net.locode.platform` + mock Redis/ES/外部服务，等同复刻主应用级上下文，极复杂不稳定。
 **结论**：submitOpt 完整 DB 集成测试在 core 模块不现实（跨模块依赖链深）。
 
+**主应用模块（locode-background-apis）尝试**：该模块有完整 Spring 上下文 + h2 依赖，看似是集成测试的正确位置。但发现：
+- background-apis **不在根 pom 的 reactor**（根 pom modules 只有 adaptor + core），是独立构建（需 `cd locode-background-apis && mvn`，且依赖 core 需先 `mvn install`）。
+- H2 兼容障碍：`createTables.sql` 全部 75 表用 `COLLATE=utf8mb4_0900_ai_ci` + 列级 `CHARACTER SET utf8mb4`，H2 不支持，需预处理生成 H2 版建表脚本。
+- centit framework 强依赖 Redis（cache-redis/session-redis）/ES，测试环境需禁用或 mock。
+- 外部服务（NotificationCenter/FlowEventManager/CallDdeApi）需 mock。
+
+**集成测试总评估**：是个多障碍的独立大工程（独立构建 + H2 SQL 兼容 + Redis/ES/外部 mock + 数据构造），需专门投入，非一蹴而就。本次未强行推进，已清理失败尝试。
+
 **已补**（commit `cdb70db3`）：`FlowEngineImplTest` 5 个守卫测试——createInstance/submitOpt 的入口校验（参数缺失、上下文缺失、topUnit 与流程定义租户一致性 = 不变式 2 入口）。工作流测试总数 **34**。
 
 **未补**：submitOpt 核心执行逻辑（路由/人员/节点/状态转换，不变式 3/4）的测试——core 模块搭 DB 集成测试受阻。
