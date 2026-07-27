@@ -54,9 +54,45 @@
 
 ---
 
-## 下一步：3.3 拆 FlowTaskManagerImpl
+## 3.3 拆任务服务（Query/Delegation/Transfer）✅（commit `d49f571f`）
 
-从 `FlowTaskManagerImpl` 拆 `FlowTaskQueryService`（待办/已办查询）/ `FlowTaskDelegationService`（委托 CRUD）/ `FlowTaskTransferService`（任务迁移）。同样 Facade 模式。
+从 `FlowTaskManagerImpl` 拆出 3 个任务服务，21 个方法：
+
+| 服务 | 方法数 | 说明 |
+| --- | --- | --- |
+| `FlowTaskQueryService` | 9 | 待办/已办/节点操作人查询（listUserXxxTask、listNodeOperators 等） |
+| `FlowTaskDelegationService` | 8 | 委托 CRUD（save/update/delete/changeRelegate/batchByModule 等） |
+| `FlowTaskTransferService` | 4 | 任务迁移（moveUserTaskTo 3 重载 + moveUserTaskToByApp） |
+
+- `FlowTaskManagerImpl` 21 方法改 Facade 委派，**瘦身到约 200 行（纯 Facade）**
+- 删除迁移走的私有 helper（`innerMoveUserTaskTo`/`pretreatment`/`assertRelegateTenant`）和不再使用的 4 个 DAO 字段，清理 import
+- **测试迁移**：`FlowTaskManagerImplTest` 的迁移测试移到 `FlowTaskTransferServiceImplTest`（git 识别为 rename），删空壳
+- 注意：`listRoleRelegates` 签名为两参 `(Map, PageDesc)`，Facade 委派保持两参
+
+**Manager 层拆分阶段性总结**：经过 3.1/3.2/3.3，`FlowInstManagerImpl`（原 1504 行）和 `FlowTaskManagerImpl`（原 494 行）的查询/统计/上下文/任务能力均已拆出到独立 Service，两个 Manager 瘦身为 Facade。Controller/DDE 入口全程未变。
+
+---
+
+## 3.4 / 3.5 / 3.6 评估（高风险，建议补测试后再做）
+
+剩余三步都触及 **`FlowEngineImpl`（2190 行）核心引擎**或脚本运行时，风险显著高于 Manager 层拆分：
+
+| 步骤 | 内容 | 风险 | 阻碍 |
+| --- | --- | --- | --- |
+| **3.4** | 抽 Routing / AssigneeResolver / NodeFactory 纯策略 | **高** | 路由/人员/节点逻辑分散在 submitOptInside/createInstanceInside 核心，牵一发动全身 |
+| **3.5** | 迁移 Execution 命令，FlowEngine 作 Facade | **高** | createInstance/submitOpt 是流程运行核心，出错影响所有流程 |
+| **3.6** | FlowScriptRunTime 函数注册表 + 5.15 脚本错误语义 | 中 | 脚本函数行为改动（null→抛异常）影响流程表达式 |
+| ViewProjection | viewFlowInstance 流程图投影 | 中高 | 70+ 行密集状态计算，测试构造复杂 |
+
+**关键阻碍**：3.0 测试保护网覆盖了不变式 1/6/7，但 **submitOpt 执行核心（不变式 2/3/4：归属一致/完成不能再提交/同节点提交一次）留集成测试**——而 3.4/3.5 正是要动 submitOpt/createInstance 的核心逻辑，当前 Mockito 保护不足以兜底。
+
+**建议**（待用户确认）：
+- 3.4/3.5 前先补 submitOpt 的集成测试（需测试数据库 H2/Testcontainers），或至少补关键路径的 Service 测试；
+- 3.6（脚本）相对独立，可单独评估是否现在做；
+- ViewProjection 的简单方法（listFlowInstNodes/listStageInst/listXxxLogs，DAO 透传）低风险，可顺手拆；`viewFlowInstance` 复杂，留。
+
+**本次会话停在 3.3**：Manager 层拆分已圆满完成；Engine 层（3.4/3.5）属高风险核心重构，按"高风险需测试兜底"原则不盲目推进，等用户回来决策测试策略。
+
 
 ---
 
