@@ -1,6 +1,6 @@
 ---
 name: locode-flow
-description: Creates, reviews, and validates Locode page ActionChain JSON, standalone workflow .flow JSON, and workflow instance list/graph behavior when Codex needs page methods, lifecycle flows, watchers, datasource callbacks, action nodes, approval workflows, todo approval pages, workflow-flow files, process instance lists, runtime instance graphs, node progress, or workflow instance operations.
+description: Creates, reviews, and validates Locode page ActionChain JSON, standalone workflow .flow JSON, and workflow instance list/graph behavior when an AI agent needs page methods, lifecycle flows, watchers, datasource callbacks, action nodes, approval workflows, todo approval pages, workflow-flow files, process instance lists, runtime instance graphs, node progress, or workflow instance operations.
 ---
 
 # Locode Flow
@@ -25,7 +25,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode-flow_generate_locode_id` with `count` set to the number of required workflow document ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Map the ids to task-local keys in order. Do not generate workflow document ids with Node scripts or model-invented values.
+After this skill loads, use `id_generate` with `count` set to the number of required workflow document ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Map the ids to task-local keys in order. Do not generate workflow document ids with Node scripts or model-invented values.
 
 ## Workflow
 
@@ -35,12 +35,12 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 4. For page ActionChain actions, read `references/nodes/index.md`, then only the matching Action node contract files listed there.
 5. For `.flow` workflow nodes, read `references/workflow-nodes/index.md`, then read `references/workflow-nodes/base.md` or `references/workflow-nodes/route.md` only for the node group being used.
 6. For workflow instance list behavior, read `references/flow-instance-list.md`; in live backend
-   mode use `mcp__locode_flow__list_instances` to inspect runtime instances instead of guessing.
+   mode use `flow_list_instances` to inspect runtime instances instead of guessing.
 7. For workflow instance graph, progress, logs, or node operations, read `references/flow-instance-graph.md`;
-   use `mcp__locode_flow__get_instance_graph` for `flowInstId` graph/detail and
-   `mcp__locode_flow__list_logs` for runtime logs, warnings, node logs, or user logs.
-8. Before replacing existing flow/page/API files in live mode, use `mcp__locode_file__search`,
-   `mcp__locode_file__read`, and `mcp__locode_artifact__diff`.
+   use `flow_get_instance_graph` for `flowInstId` graph/detail and
+   `flow_list_logs` for runtime logs, warnings, node logs, or user logs.
+8. Before replacing existing flow/page/API files in live mode, use `file_search`,
+   `file_read`, and `artifact_diff`.
 9. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
 10. Before finalizing, check `references/checklist.md`.
 11. Validate according to the Environment Rule.
@@ -64,8 +64,8 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - Do not generate a design-time `.flow.json` document for an individual runtime instance graph. Runtime instance graphs are opened with `workflow.instance` and require `flowInstId`.
 - Instance list and instance graph features must call workflow host commands from `FLOW_HOST_COMMAND_IDS`; do not call Locode backend endpoints directly from workflow plugin UI code.
 - Instance graph views are read-only runtime views. Do not persist runtime node state, progress records, or log data back into the workflow definition document.
-- Runtime diagnosis tools (`mcp__locode_flow__list_instances`,
-  `mcp__locode_flow__get_instance_graph`, `mcp__locode_flow__list_logs`) are read-only; use them
+- Runtime diagnosis tools (`flow_list_instances`,
+  `flow_get_instance_graph`, `flow_list_logs`) are read-only; use them
   to understand live instance behavior before proposing definition changes.
 - Node instance operations require a non-empty `nodeInstId`; graph/list operations require a non-empty `flowInstId`.
 - Every action node must use a `type` listed in `references/nodes/index.md`.

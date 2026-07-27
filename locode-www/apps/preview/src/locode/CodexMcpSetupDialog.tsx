@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import * as antd from 'antd';
 import {
   buildClaudeCodeMcpAddCommand,
@@ -6,10 +6,8 @@ import {
   buildCodexMcpAddCommand,
   buildCodexMcpToml,
   buildOpenCodeMcpJsonc,
-  CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY,
   getCodexMcpSetupMissingFields,
   maskCodexMcpToken,
-  normalizeCodexMcpWorkspacePath,
   type CodexMcpSetupInput,
   type CodexMcpSetupMissingField,
 } from './codex-mcp-setup';
@@ -27,7 +25,6 @@ interface CodexMcpSetupDialogProps {
 }
 
 const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
-  localWorkspacePath: '本地 locode-www 路径',
   authToken: '登录 token',
   mcpStatusScope: '账号连接范围',
 };
@@ -70,28 +67,6 @@ function ClientTabLabel({ client, label }: { client: McpClientKey; label: string
       <span>{label}</span>
     </span>
   );
-}
-
-function readStoredWorkspacePath(): string {
-  if (typeof localStorage === 'undefined') {
-    return '';
-  }
-  try {
-    return localStorage.getItem(CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function writeStoredWorkspacePath(value: string): void {
-  if (typeof localStorage === 'undefined') {
-    return;
-  }
-  try {
-    localStorage.setItem(CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY, value);
-  } catch {
-    // localStorage may be unavailable in embedded or privacy-restricted browsers.
-  }
 }
 
 function CopyBlock({
@@ -158,24 +133,16 @@ export function CodexMcpSetupDialog({
   onRegenerateMcpStatusScope,
 }: CodexMcpSetupDialogProps) {
   const { message } = antd.App.useApp();
-  const [localWorkspacePath, setLocalWorkspacePath] = useState('');
   const [activeClient, setActiveClient] = useState<McpClientKey>('codex');
-
-  useEffect(() => {
-    if (open) {
-      setLocalWorkspacePath(readStoredWorkspacePath());
-    }
-  }, [open]);
 
   const setupInput = useMemo<CodexMcpSetupInput>(
     () => ({
-      localWorkspacePath,
       baseUrl,
       apiPrefix,
       authToken,
       mcpStatusScope,
     }),
-    [apiPrefix, authToken, baseUrl, localWorkspacePath, mcpStatusScope],
+    [apiPrefix, authToken, baseUrl, mcpStatusScope],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
   const canCopy = missingFields.length === 0;
@@ -238,7 +205,6 @@ export function CodexMcpSetupDialog({
     void message.success(`已复制 ${label}`);
   };
 
-  const normalizedWorkspacePath = normalizeCodexMcpWorkspacePath(localWorkspacePath);
   const normalizedStatusScope = (mcpStatusScope ?? '').trim();
 
   return (
@@ -257,7 +223,7 @@ export function CodexMcpSetupDialog({
         <antd.Alert
           type="info"
           showIcon
-          message="此配置按当前账号生效，可通过 applicationId 操作账号参与的多个应用。复制内容会包含真实 token。"
+          message="使用公开 npm 包启动，无需下载 locode-www 源码或填写本地路径。配置按当前账号生效，可通过 applicationId 操作账号参与的多个应用；复制内容会包含真实 token。"
         />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -306,30 +272,6 @@ export function CodexMcpSetupDialog({
                 重新生成
               </antd.Button>
             </div>
-          </div>
-        </div>
-
-        <div>
-          <label
-            htmlFor="codex-mcp-workspace-path"
-            style={{ display: 'block', color: '#374151', fontWeight: 600, marginBottom: 6 }}
-          >
-            本地 locode-www 路径
-          </label>
-          <antd.Input
-            id="codex-mcp-workspace-path"
-            value={localWorkspacePath}
-            placeholder={String.raw`请输入本机 locode-www 目录，例如 C:\Users\zhang\Code\Centit\locode-platform\locode-www`}
-            onChange={(event) => {
-              const nextValue = event.target.value;
-              setLocalWorkspacePath(nextValue);
-              writeStoredWorkspacePath(nextValue);
-            }}
-          />
-          <div style={{ marginTop: 4, color: '#6b7280', fontSize: 12 }}>
-            {normalizedWorkspacePath
-              ? '已保存到当前浏览器 localStorage，下次打开会自动回填。'
-              : '这是你本机 locode-www 仓库目录；上面的灰字只是示例，浏览器无法自动读取，请手动粘贴。'}
           </div>
         </div>
 

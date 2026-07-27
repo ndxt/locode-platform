@@ -1,5 +1,8 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_APPLICATION_LIST_TOOL_NAME = 'mcp__locode_application__list';
+export const LOCODE_SKILL_LIST_TOOL_NAME = 'mcp__locode_skill__list';
+export const LOCODE_SKILL_READ_TOOL_NAME = 'mcp__locode_skill__read';
+export const LOCODE_ID_GENERATE_TOOL_NAME = 'mcp__locode_id__generate';
 export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
 export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
 export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
@@ -58,6 +61,40 @@ const LOCODE_BASE_TOOLS: Array<{
   description: string;
   inputSchema: ToolInputSchema;
 }> = [
+  {
+    name: LOCODE_SKILL_LIST_TOOL_NAME,
+    description:
+      'List bundled Locode skills. Prefer a client-native installed skill when available; use skill_read as the portable fallback.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_SKILL_READ_TOOL_NAME,
+    description:
+      'Read a bundled Locode skill file by skill name and relative path. Paths are confined to that skill directory.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        path: { type: 'string', default: 'SKILL.md' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ID_GENERATE_TOOL_NAME,
+    description: 'Generate a stable Locode identifier from a string value using SHA-256.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        value: { type: 'string' },
+        length: { type: 'number', minimum: 1, maximum: 64, default: 22 },
+        count: { type: 'number', minimum: 1, maximum: 100, default: 1 },
+      },
+      required: ['value'],
+      additionalProperties: false,
+    },
+  },
   {
     name: LOCODE_APPLICATION_LIST_TOOL_NAME,
     description:
@@ -497,13 +534,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores an in-memory stage, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores a staged review record, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow/react-page artifact batch to backend drafts after user confirmation.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. Supported page/api/flow drafts are published; react-page remains draft-only.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -577,7 +614,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_MENU_STAGE_TOOL_NAME,
     description:
-      'Stage a Locode menu operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+      'Stage a Locode menu operation batch for review. This validates and stores a durable stage, but does not write backend data.',
     inputSchema: menuBatchInputSchema(),
   },
   {
@@ -608,7 +645,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
     description:
-      'Stage a Locode file tree operation batch for review. This validates and stores an in-memory stage, but does not write backend data.',
+      'Stage a Locode file tree operation batch for review. This validates and stores a durable stage, but does not write backend data.',
     inputSchema: fileOperationBatchInputSchema(),
   },
   {
@@ -633,9 +670,12 @@ const LOCODE_BASE_TOOLS: Array<{
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_SKILL_LIST_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
+  LOCODE_ID_GENERATE_TOOL_NAME,
 ]);
 
-export const LOCODE_ARTIFACT_TOOLS = LOCODE_BASE_TOOLS.map((tool) => {
+export const LOCODE_INTERNAL_TOOLS = LOCODE_BASE_TOOLS.map((tool) => {
   if (APPLICATION_INDEPENDENT_TOOL_NAMES.has(tool.name)) return tool;
   return {
     ...tool,
@@ -644,7 +684,40 @@ export const LOCODE_ARTIFACT_TOOLS = LOCODE_BASE_TOOLS.map((tool) => {
   };
 });
 
+export const LOCODE_TOOL_NAME_REGISTRY = LOCODE_INTERNAL_TOOLS.map((definition) => ({
+  logicalId: legacyToolNameToLogicalId(definition.name),
+  wireName: legacyToolNameToWireName(definition.name),
+  legacyName: definition.name,
+}));
+
+const LEGACY_TOOL_NAME_BY_WIRE_NAME = new Map(
+  LOCODE_TOOL_NAME_REGISTRY.map((entry) => [entry.wireName, entry.legacyName]),
+);
+
+export const LOCODE_ARTIFACT_TOOLS = LOCODE_INTERNAL_TOOLS.map((tool) => ({
+  ...tool,
+  name: legacyToolNameToWireName(tool.name),
+}));
+
 export const LOCODE_TOOLS = LOCODE_ARTIFACT_TOOLS;
+
+export function resolveLegacyLocodeToolName(name: string): string {
+  return LEGACY_TOOL_NAME_BY_WIRE_NAME.get(name) ?? name;
+}
+
+export function resolveLocodeToolWireName(name: string): string {
+  return legacyToolNameToWireName(resolveLegacyLocodeToolName(name));
+}
+
+function legacyToolNameToWireName(name: string): string {
+  const match = /^mcp__locode_([a-z0-9_]+)__([a-z0-9_]+)$/.exec(name);
+  return match ? `${match[1]}_${match[2]}` : name;
+}
+
+function legacyToolNameToLogicalId(name: string): string {
+  const match = /^mcp__locode_([a-z0-9_]+)__([a-z0-9_]+)$/.exec(name);
+  return match ? `${match[1]}.${match[2]}` : name;
+}
 
 function withApplicationSelector(schema: ToolInputSchema): ToolInputSchema {
   return {

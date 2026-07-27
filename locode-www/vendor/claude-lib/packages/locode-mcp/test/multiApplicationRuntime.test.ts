@@ -139,7 +139,7 @@ test('multi-application runtime requires an explicit target without a legacy def
   const runtime = createTwoApplicationRuntime();
   await assert.rejects(
     () => runtime.executeTool(LOCODE_CONTEXT_GET_TOOL_NAME, {}),
-    /applicationId is required.*mcp__locode_application__list/,
+    /applicationId is required.*application_list/,
   );
 });
 
@@ -263,7 +263,7 @@ test('connection heartbeat reports all applications in one batch and activity re
   const activity = statusBodies.find(
     (body) => body.applicationId === 'app-b' && body.active === true,
   );
-  assert.equal(activity?.lastToolName, LOCODE_CONTEXT_GET_TOOL_NAME);
+  assert.equal(activity?.lastToolName, 'context_get');
 });
 
 function createTwoApplicationRuntime(

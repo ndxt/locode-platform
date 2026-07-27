@@ -1,7 +1,7 @@
 {
   "name": "@local/claude-code-agent-locode-mcp",
   "version": "0.1.0",
-  "description": "Shared Locode backend tools and MCP server for Codex agents.",
+  "description": "Shared Locode backend tools and MCP server for external AI agents.",
   "type": "module",
   "private": true,
   "files": [

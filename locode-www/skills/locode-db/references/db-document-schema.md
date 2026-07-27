@@ -47,7 +47,7 @@ Live draft table tools accept complete column lists using table-structure fields
 - `columnComment`: business remark.
 - `index`: display/order number.
 
-Use `mcp__locode_db__save_draft_table_columns` to save these fields to `/res/table`. Use `mcp__locode_db__preview_publish_table_sql` and `mcp__locode_db__publish_table` to apply them to the real physical table.
+Use `db_save_draft_table_columns` to save these fields to `/res/table`. Use `db_preview_publish_table_sql` and `db_publish_table` to apply them to the real physical table.
 
 ## Offline DatabaseERDocument
 

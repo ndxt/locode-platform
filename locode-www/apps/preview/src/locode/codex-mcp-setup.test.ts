@@ -9,13 +9,12 @@ import {
   buildLocodeMcpStatusScopeStorageKey,
   getCodexMcpSetupMissingFields,
   getOrCreateLocodeMcpStatusScope,
-  LOCODE_MCP_SERVER_RELATIVE_SCRIPT,
+  LOCODE_MCP_NPM_PACKAGE,
   maskCodexMcpToken,
   normalizeCodexMcpWorkspacePath,
 } from './codex-mcp-setup';
 
 const completeInput = {
-  localWorkspacePath: String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
   baseUrl: 'http://localhost:5173',
   apiPrefix: '/locode2/api',
   authToken: 'token-secret-1234',
@@ -30,11 +29,9 @@ describe('codex-mcp-setup', () => {
   it('builds complete Codex MCP TOML', () => {
     const toml = buildCodexMcpToml(completeInput);
 
-    expect(toml).toContain('command = "node"');
-    expect(toml).toContain(`args = ["${LOCODE_MCP_SERVER_RELATIVE_SCRIPT}"]`);
-    expect(toml).toContain(
-      String.raw`cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"`,
-    );
+    expect(toml).toContain('command = "npx"');
+    expect(toml).toContain(`args = ["--yes", "${LOCODE_MCP_NPM_PACKAGE}", "serve"]`);
+    expect(toml).not.toContain('cwd =');
     expect(toml).toContain('LOCODE_BASE_URL = "http://localhost:5173"');
     expect(toml).toContain('LOCODE_API_PREFIX = "/locode2/api"');
     expect(toml).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
@@ -58,11 +55,8 @@ describe('codex-mcp-setup', () => {
     );
     expect(command).toContain("--env 'LOCODE_MCP_STATUS_SCOPE=scope-user-app'");
     expect(command).toContain("--env 'LOCODE_MCP_CLIENT_NAME=Codex'");
-    expect(command).toContain('powershell -NoProfile -ExecutionPolicy Bypass -Command');
-    expect(command).toContain('Set-Location -LiteralPath');
-    expect(command).toContain(
-      'vendor\\claude-lib\\packages\\locode-mcp\\bin\\locode-mcp-server.mjs',
-    );
+    expect(command).toContain(`-- npx --yes ${LOCODE_MCP_NPM_PACKAGE} serve`);
+    expect(command).not.toContain('Set-Location');
   });
 
   it('uses the configured Cloud agent prefix for MCP status urls', () => {
@@ -94,13 +88,11 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
     expect(command).toContain("--env 'LOCODE_MCP_STATUS_SCOPE=scope-user-app'");
     expect(command).toContain("--env 'LOCODE_MCP_CLIENT_NAME=Claude Code'");
-    expect(command).toContain('powershell -NoProfile -ExecutionPolicy Bypass -Command');
-    expect(command).toContain(
-      'vendor\\claude-lib\\packages\\locode-mcp\\bin\\locode-mcp-server.mjs',
-    );
+    expect(command).toContain(`-- npx --yes ${LOCODE_MCP_NPM_PACKAGE} serve`);
 
     const parsed = JSON.parse(json);
-    expect(parsed.mcpServers.locode.command).toBe('powershell');
+    expect(parsed.mcpServers.locode.command).toBe('npx');
+    expect(parsed.mcpServers.locode.args).toEqual(['--yes', LOCODE_MCP_NPM_PACKAGE, 'serve']);
     expect(parsed.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_CLIENT_NAME).toBe('Claude Code');
@@ -113,8 +105,8 @@ describe('codex-mcp-setup', () => {
 
     expect(parsed.$schema).toBe('https://opencode.ai/config.json');
     expect(parsed.mcp.locode.type).toBe('local');
-    expect(parsed.mcp.locode.command).toEqual(['node', LOCODE_MCP_SERVER_RELATIVE_SCRIPT]);
-    expect(parsed.mcp.locode.cwd).toBe(completeInput.localWorkspacePath);
+    expect(parsed.mcp.locode.command).toEqual(['npx', '--yes', LOCODE_MCP_NPM_PACKAGE, 'serve']);
+    expect(parsed.mcp.locode.cwd).toBeUndefined();
     expect(parsed.mcp.locode.environment.LOCODE_AUTH_TOKEN).toBe('token-secret-1234');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_NAME).toBe('OpenCode');
@@ -123,11 +115,7 @@ describe('codex-mcp-setup', () => {
   });
 
   it('reports blocking fields before copying full configuration', () => {
-    expect(getCodexMcpSetupMissingFields({})).toEqual([
-      'localWorkspacePath',
-      'authToken',
-      'mcpStatusScope',
-    ]);
+    expect(getCodexMcpSetupMissingFields({})).toEqual(['authToken', 'mcpStatusScope']);
     expect(
       getCodexMcpSetupMissingFields({
         ...completeInput,
@@ -162,12 +150,10 @@ describe('codex-mcp-setup', () => {
     expect(buildCodexMcpToml(completeInput)).toContain('token-secret-1234');
   });
 
-  it('normalizes workspace paths and resolves the local server script', () => {
+  it('keeps the legacy path helper harmless while resolving the npm package', () => {
     expect(normalizeCodexMcpWorkspacePath(String.raw`C:\locode-www\\`)).toBe(
       String.raw`C:\locode-www`,
     );
-    expect(buildLocodeMcpServerScriptPath(String.raw`C:\locode-www`)).toBe(
-      String.raw`C:\locode-www\vendor\claude-lib\packages\locode-mcp\bin\locode-mcp-server.mjs`,
-    );
+    expect(buildLocodeMcpServerScriptPath(String.raw`C:\locode-www`)).toBe(LOCODE_MCP_NPM_PACKAGE);
   });
 });

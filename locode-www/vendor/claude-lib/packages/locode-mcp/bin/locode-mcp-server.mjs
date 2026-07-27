@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const srcEntry = resolve(packageRoot, 'src/server.ts');
+process.env.LOCODE_MCP_SKILLS_DIR ||= resolve(packageRoot, '../../../../skills');
 
 function hasLocalTsxLoader() {
   try {
@@ -18,11 +19,20 @@ function hasLocalTsxLoader() {
 }
 
 if (existsSync(srcEntry) && hasLocalTsxLoader()) {
-  const child = spawn(process.execPath, ['--import', 'tsx', srcEntry], {
-    cwd: packageRoot,
-    env: process.env,
-    stdio: 'inherit',
-  });
+  const child = spawn(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--eval',
+      `import(${JSON.stringify(pathToFileURL(srcEntry).href)}).then((module) => module.startStdioServer())`,
+    ],
+    {
+      cwd: packageRoot,
+      env: process.env,
+      stdio: 'inherit',
+    },
+  );
 
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {

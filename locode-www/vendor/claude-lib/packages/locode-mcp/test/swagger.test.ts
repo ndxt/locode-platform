@@ -435,8 +435,8 @@ test('Locode swagger MCP tools read context and save extProps.swagger', async ()
   });
 
   const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
-  assert.equal(toolNames.includes(LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME), true);
-  assert.equal(toolNames.includes(LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME), true);
+  assert.equal(toolNames.includes('swagger_read_api_context'), true);
+  assert.equal(toolNames.includes('swagger_save_api_document'), true);
 
   const context = (await executeLocodeArtifactTool(
     service,

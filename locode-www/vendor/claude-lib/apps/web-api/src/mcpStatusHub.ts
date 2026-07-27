@@ -22,6 +22,8 @@ export interface McpStatusInput {
 
 export interface McpWorkspaceChangeInput {
   fileTreeUpdatedAt?: string;
+  fileTreeRevision?: string;
+  changeId?: string;
   reason?: string;
 }
 
@@ -43,6 +45,7 @@ export interface McpStatusSnapshot {
   applicationId: string;
   statusScope: string;
   clients: McpClientStatus[];
+  workspaceChange?: McpWorkspaceChangeUpdate;
 }
 
 export interface McpStatusUpdate {
@@ -53,8 +56,11 @@ export interface McpStatusUpdate {
 export interface McpWorkspaceChangeUpdate {
   type: 'workspace-change';
   applicationId: string;
+  statusScope: string;
   source: string;
   fileTreeUpdatedAt: string;
+  fileTreeRevision: string;
+  changeId: string;
   reason: 'file-tree-manifest-updated';
   detectedAt: number;
 }
@@ -71,9 +77,12 @@ interface WebSocketClient {
 export class McpStatusHub {
   private readonly clients = new Map<string, McpClientStatus>();
   private readonly sockets = new Map<string, WebSocketClient>();
+  private readonly latestWorkspaceChanges = new Map<string, McpWorkspaceChangeUpdate>();
 
   update(input: McpStatusInput): McpClientStatus {
-    const now = new Date().toISOString();
+    const receivedAt = Date.now();
+    const now = new Date(receivedAt).toISOString();
+    this.pruneExpiredClients(receivedAt);
     const applicationId = normalizeString(input.applicationId);
     if (!applicationId) {
       throw new Error('applicationId is required.');
@@ -86,18 +95,16 @@ export class McpStatusHub {
     const existing = this.clients.get(key);
     const active = input.active === true;
     const lastToolName = normalizeString(input.lastToolName) ?? existing?.lastToolName;
-    const lastActivityAt = active
-      ? (normalizeString(input.lastActivityAt) ?? now)
-      : existing?.lastActivityAt;
+    const lastActivityAt = active ? now : existing?.lastActivityAt;
     const status: McpClientStatus = {
       applicationId,
       statusScope,
       clientId,
-      clientName: normalizeString(input.clientName) ?? existing?.clientName ?? 'Codex',
+      clientName: normalizeString(input.clientName) ?? existing?.clientName ?? 'MCP client',
       source: normalizeString(input.source) ?? existing?.source ?? 'stdio',
       connected: input.connected !== false,
       active,
-      lastSeenAt: normalizeString(input.lastSeenAt) ?? now,
+      lastSeenAt: now,
       ...(lastActivityAt ? { lastActivityAt } : {}),
       ...(lastToolName ? { lastToolName } : {}),
     };
@@ -105,11 +112,13 @@ export class McpStatusHub {
     this.broadcastStatus(applicationId, statusScope, { type: 'status', status });
     const workspaceChange = readWorkspaceChange(
       applicationId,
+      statusScope,
       status.source,
       input.workspaceChange,
     );
     if (workspaceChange) {
-      this.broadcastWorkspaceChange(applicationId, workspaceChange);
+      this.latestWorkspaceChanges.set(workspaceKey(applicationId, statusScope), workspaceChange);
+      this.broadcastWorkspaceChange(applicationId, statusScope, workspaceChange);
     }
     return status;
   }
@@ -129,8 +138,12 @@ export class McpStatusHub {
   }
 
   snapshot(applicationId: string, statusScope = 'legacy', now = Date.now()): McpStatusSnapshot {
+    this.pruneExpiredClients(now);
     const normalizedApplicationId = normalizeString(applicationId) ?? '';
     const normalizedStatusScope = normalizeString(statusScope) ?? 'legacy';
+    const workspaceChange = this.latestWorkspaceChanges.get(
+      workspaceKey(normalizedApplicationId, normalizedStatusScope),
+    );
     return {
       type: 'snapshot',
       applicationId: normalizedApplicationId,
@@ -143,6 +156,7 @@ export class McpStatusHub {
         )
         .map((client) => normalizeRuntimeStatus(client, now))
         .filter((client) => client.connected),
+      ...(workspaceChange ? { workspaceChange } : {}),
     };
   }
 
@@ -185,10 +199,23 @@ export class McpStatusHub {
     }
   }
 
-  private broadcastWorkspaceChange(applicationId: string, message: McpStatusMessage): void {
+  private broadcastWorkspaceChange(
+    applicationId: string,
+    statusScope: string,
+    message: McpStatusMessage,
+  ): void {
     for (const client of this.sockets.values()) {
-      if (client.applicationId !== applicationId) continue;
+      if (client.applicationId !== applicationId || client.statusScope !== statusScope) continue;
       sendWebSocketJson(client.socket, message);
+    }
+  }
+
+  private pruneExpiredClients(now: number): void {
+    for (const [key, client] of this.clients) {
+      const seenAt = Date.parse(client.lastSeenAt);
+      if (!Number.isFinite(seenAt) || now - seenAt > MCP_CONNECTION_TTL_MS) {
+        this.clients.delete(key);
+      }
     }
   }
 }
@@ -217,13 +244,17 @@ function statusKey(applicationId: string, statusScope: string, clientId: string)
   return `${applicationId}:${statusScope}:${clientId}`;
 }
 
+function workspaceKey(applicationId: string, statusScope: string): string {
+  return `${applicationId}:${statusScope}`;
+}
+
 function createStableClientId(
   applicationId: string,
   statusScope: string,
   clientName?: string,
 ): string {
   return createHash('sha1')
-    .update(`${applicationId}:${statusScope}:${normalizeString(clientName) ?? 'Codex'}`)
+    .update(`${applicationId}:${statusScope}:${normalizeString(clientName) ?? 'MCP client'}`)
     .digest('hex')
     .slice(0, 16);
 }
@@ -234,17 +265,23 @@ function normalizeString(value: unknown): string | undefined {
 
 function readWorkspaceChange(
   applicationId: string,
+  statusScope: string,
   source: string,
   input: McpWorkspaceChangeInput | undefined,
 ): McpWorkspaceChangeUpdate | undefined {
   if (!input) return undefined;
   const fileTreeUpdatedAt = normalizeString(input.fileTreeUpdatedAt);
-  if (!fileTreeUpdatedAt) return undefined;
+  const fileTreeRevision = normalizeString(input.fileTreeRevision);
+  const changeId = normalizeString(input.changeId);
+  if (!fileTreeUpdatedAt || !fileTreeRevision || !changeId) return undefined;
   return {
     type: 'workspace-change',
     applicationId,
+    statusScope,
     source,
     fileTreeUpdatedAt,
+    fileTreeRevision,
+    changeId,
     reason: 'file-tree-manifest-updated',
     detectedAt: Date.now(),
   };

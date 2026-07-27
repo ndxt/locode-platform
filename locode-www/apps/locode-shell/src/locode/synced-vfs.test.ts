@@ -736,8 +736,10 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
-  it('preserves test center stats when writing the shared file tree tableDesign', async () => {
+  it('preserves root and locodeIde siblings when writing the shared file tree tableDesign', async () => {
     const { vfs } = createStatefulBaseVfs();
+    const rootMetadata = { owner: 'platform', schemaVersion: 3 };
+    const locodeIdePreferences = { density: 'compact' };
     const testCenterStats = {
       version: 1,
       updatedAt: '2026-06-23T00:00:00.000Z',
@@ -759,8 +761,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           return options?.method === 'PUT'
             ? (options.body ?? {})
             : {
+                rootMetadata,
                 locodeIde: {
                   fileTree: { version: 1, applicationId: 'app-1', nodes: [], tombstones: [] },
+                  preferences: locodeIdePreferences,
                   testCenterStats,
                 },
               };
@@ -785,12 +789,49 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.createDirectory('app-1', null, '考勤', { id: 'dir-attendance' });
 
-    expect(getTableDesignPutBody(request)?.locodeIde).toMatchObject({
-      testCenterStats,
-      fileTree: expect.objectContaining({
-        nodes: [expect.objectContaining({ id: 'dir-attendance' })],
-      }),
+    expect(getTableDesignPutBody(request)).toMatchObject({
+      rootMetadata,
+      locodeIde: {
+        preferences: locodeIdePreferences,
+        testCenterStats,
+        fileTree: expect.objectContaining({
+          nodes: [expect.objectContaining({ id: 'dir-attendance' })],
+        }),
+      },
     });
+    expect(
+      request.mock.calls.filter((call) => {
+        const [path, options] = call as [string, { method?: string }?];
+        return path === FILE_TREE_TABLE_DESIGN_PATH && options?.method !== 'PUT';
+      }),
+    ).toHaveLength(2);
+  });
+
+  it('does not PUT tableDesign when the fresh GET fails', async () => {
+    const { vfs } = createStatefulBaseVfs();
+    const tableDesignError = new Error('tableDesign unavailable');
+    const request = vi.fn(async (path: string) => {
+      if (path === FILE_TREE_TABLE_DESIGN_PATH) {
+        throw tableDesignError;
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+
+    await expect(
+      adapter.createDirectory('app-1', null, '考勤', { id: 'dir-attendance' }),
+    ).rejects.toBe(tableDesignError);
+
+    expect(
+      request.mock.calls.filter((call) => {
+        const [path, options] = call as [string, { method?: string }?];
+        return path === FILE_TREE_TABLE_DESIGN_PATH && options?.method === 'PUT';
+      }),
+    ).toHaveLength(0);
   });
 
   it('skips shared manifest writes when only manifest timestamp would change', async () => {

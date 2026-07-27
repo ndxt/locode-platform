@@ -34,13 +34,32 @@ test('McpStatusHub stores per-application snapshots and normalizes activity', ()
   assert.equal(snapshot.clients.length, 1);
   assert.equal(snapshot.clients[0]?.lastToolName, 'mcp__locode_context__get');
 
-  const inactive = normalizeRuntimeStatus(status, Date.parse('2026-06-17T10:00:06.000Z'));
+  const receivedAt = Date.parse(status.lastSeenAt);
+  const inactive = normalizeRuntimeStatus(status, receivedAt + 6_000);
   assert.equal(inactive.connected, true);
   assert.equal(inactive.active, false);
 
-  const disconnected = normalizeRuntimeStatus(status, Date.parse('2026-06-17T10:01:16.000Z'));
+  const disconnected = normalizeRuntimeStatus(status, receivedAt + 76_000);
   assert.equal(disconnected.connected, false);
   assert.equal(disconnected.active, false);
+});
+
+test('McpStatusHub isolates workspace checkpoints by application and status scope', () => {
+  const hub = new McpStatusHub();
+  hub.update({
+    applicationId: 'app-1',
+    statusScope: 'scope-a',
+    clientId: 'codex',
+    workspaceChange: {
+      changeId: 'change-1',
+      fileTreeRevision: 'revision-1',
+      fileTreeUpdatedAt: '2026-06-17T10:00:00.000Z',
+    },
+  });
+
+  assert.equal(hub.snapshot('app-1', 'scope-a').workspaceChange?.changeId, 'change-1');
+  assert.equal(hub.snapshot('app-1', 'scope-b').workspaceChange, undefined);
+  assert.equal(hub.snapshot('app-2', 'scope-a').workspaceChange, undefined);
 });
 
 test('McpStatusHub allows multiple clients in one scope without leaking to other scopes', () => {
@@ -169,6 +188,8 @@ test('MCP status HTTP endpoint accepts workspace change reports', async () => {
       active: false,
       lastSeenAt: '2026-06-17T10:00:00.000Z',
       workspaceChange: {
+        changeId: 'change-route',
+        fileTreeRevision: 'revision-route',
         fileTreeUpdatedAt: '2026-06-17T10:00:01.000Z',
         reason: 'file-tree-manifest-updated',
       },

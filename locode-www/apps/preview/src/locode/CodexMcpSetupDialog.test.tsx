@@ -2,7 +2,6 @@ import { createElement, useState, type ComponentProps } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY } from './codex-mcp-setup';
 import { CodexMcpSetupDialog } from './CodexMcpSetupDialog';
 
 const messageMock = vi.hoisted(() => ({
@@ -104,17 +103,12 @@ describe('CodexMcpSetupDialog', () => {
     vi.clearAllMocks();
   });
 
-  it('loads saved workspace path and copies TOML with the real token', async () => {
+  it('copies path-free TOML with the real token', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
     });
-    window.localStorage.setItem(
-      CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY,
-      String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
-    );
-
     renderDialog();
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Locode MCP 配置向导');
@@ -129,9 +123,9 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
     expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(copiedText).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
-    expect(copiedText).toContain(
-      String.raw`cwd = "C:\\Users\\zhang\\Code\\Centit\\locode-platform\\locode-www"`,
-    );
+    expect(copiedText).toContain('command = "npx"');
+    expect(copiedText).toContain('@locode/mcp@1.0.0');
+    expect(copiedText).not.toContain('cwd =');
   });
 
   it('switches client tabs and copies the active client configuration', async () => {
@@ -140,11 +134,6 @@ describe('CodexMcpSetupDialog', () => {
       configurable: true,
       value: { writeText },
     });
-    window.localStorage.setItem(
-      CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY,
-      String.raw`C:\Users\zhang\Code\Centit\locode-platform\locode-www`,
-    );
-
     renderDialog();
 
     await userEvent.click(screen.getByRole('tab', { name: /Claude Code/ }));
@@ -194,17 +183,9 @@ describe('CodexMcpSetupDialog', () => {
     expect(messageMock.success).toHaveBeenCalledWith('已重新生成连接范围，请重新复制 MCP 配置');
   });
 
-  it('saves the local workspace path to localStorage', async () => {
-    const user = userEvent.setup();
+  it('states that no source checkout or local path is required', () => {
     renderDialog();
-
-    expect(screen.getByText(/灰字只是示例/)).toBeInTheDocument();
-    const input = screen.getByLabelText('本地 locode-www 路径');
-    await user.clear(input);
-    await user.type(input, String.raw`D:\work\locode-www`);
-
-    expect(window.localStorage.getItem(CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY)).toBe(
-      String.raw`D:\work\locode-www`,
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('无需下载 locode-www 源码');
+    expect(screen.queryByLabelText('本地 locode-www 路径')).not.toBeInTheDocument();
   });
 });

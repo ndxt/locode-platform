@@ -1,6 +1,6 @@
 ---
 name: locode-page
-description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.
+description: Creates, reviews, and validates Locode PageSchema JSON files when an AI agent needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.
 ---
 
 # Locode Page
@@ -19,7 +19,7 @@ template generator and small recipes over complete examples.
 
 ## ID Generation
 
-Use `skill_locode-page_generate_locode_id` with `count` for page document ids. Do not invent page
+Use `id_generate` with `count` for page document ids. Do not invent page
 document ids in model text.
 
 ## Progressive Workflow

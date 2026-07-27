@@ -147,7 +147,7 @@ function extractTestCenterStats(tableDesign: unknown): Record<string, TestCaseSt
 
 function buildTestCenterStatsPayload(
   tableDesign: unknown,
-  statsByTargetId: Record<string, TestCaseStats | Record<string, unknown>>,
+  statsByTargetId: Record<string, unknown>,
 ): Record<string, unknown> {
   const payload = parseJsonRecord(tableDesign);
   const locodeIde = parseJsonRecord(payload.locodeIde);
@@ -475,13 +475,21 @@ export async function saveTestCaseStatsForTarget(
   if (tableDesign === undefined) {
     return false;
   }
-  const current = extractTestCenterStats(tableDesign);
-  const serialized: Record<string, Record<string, unknown>> = {};
-  for (const [targetId, value] of Object.entries(current)) {
-    serialized[targetId] = { ...value };
-  }
-  serialized[target.id] = serializeTestCaseStats(target, stats);
-  return writeTableDesign(context, buildTestCenterStatsPayload(tableDesign, serialized));
+  const payload = parseJsonRecord(tableDesign);
+  const locodeIde = parseJsonRecord(payload.locodeIde);
+  const testCenterStats = parseJsonRecord(locodeIde.testCenterStats);
+  const statsByTargetId = parseJsonRecord(testCenterStats.statsByTargetId);
+  const currentTargetStats = parseJsonRecord(statsByTargetId[target.id]);
+  return writeTableDesign(
+    context,
+    buildTestCenterStatsPayload(tableDesign, {
+      ...statsByTargetId,
+      [target.id]: {
+        ...currentTargetStats,
+        ...serializeTestCaseStats(target, stats),
+      },
+    }),
+  );
 }
 
 async function writeBackendDraft(

@@ -298,14 +298,19 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(host.result.previewShellProps.externalWorkspaceChange).toBeUndefined();
+    const statusScope = new URL(instance!.url).searchParams.get('statusScope');
+    expect(statusScope).toBeTruthy();
 
     await act(async () => {
       instance?.onmessage?.({
         data: JSON.stringify({
           type: 'workspace-change',
           applicationId: 'app-1',
+          statusScope,
           source: 'stdio',
           fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+          fileTreeRevision: 'revision-1',
+          changeId: 'change-1',
           reason: 'file-tree-manifest-updated',
           detectedAt: Date.parse('2026-06-17T10:00:01.500Z'),
         }),
@@ -315,8 +320,11 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     expect(host.result.previewShellProps.externalWorkspaceChange).toEqual(
       expect.objectContaining({
         applicationId: 'app-1',
+        statusScope,
         source: 'locode-mcp-realtime',
         fileTreeUpdatedAt: '2026-06-17T10:00:01.500Z',
+        fileTreeRevision: 'revision-1',
+        changeId: 'change-1',
         reason: 'file-tree-manifest-updated',
       }),
     );
@@ -424,7 +432,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
-  it('ignores realtime MCP status from another user scope', async () => {
+  it('ignores realtime MCP status from another user scope or application', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-17T10:00:00.000Z'));
     let instance:
@@ -458,6 +466,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(instance).toBeTruthy();
     });
+    const statusScope = new URL(instance!.url).searchParams.get('statusScope');
+    expect(statusScope).toBeTruthy();
 
     await act(async () => {
       instance?.onmessage?.({
@@ -474,6 +484,28 @@ describe('useLocodePreviewHost topUnit resolution', () => {
             lastSeenAt: '2026-06-17T10:00:00.000Z',
             lastActivityAt: '2026-06-17T10:00:00.000Z',
             lastToolName: 'mcp__locode_context__get',
+          },
+        }),
+      });
+    });
+
+    expect(host.result.previewShellProps.codexMcpConnected).toBe(false);
+
+    await act(async () => {
+      instance?.onmessage?.({
+        data: JSON.stringify({
+          type: 'status',
+          status: {
+            applicationId: 'app-2',
+            statusScope,
+            clientId: 'opencode',
+            clientName: 'OpenCode',
+            source: 'stdio',
+            connected: true,
+            active: true,
+            lastSeenAt: '2026-06-17T10:00:00.000Z',
+            lastActivityAt: '2026-06-17T10:00:00.000Z',
+            lastToolName: 'context_get',
           },
         }),
       });

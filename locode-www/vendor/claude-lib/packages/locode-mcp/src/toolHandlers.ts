@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { LocodeArtifactService } from './artifactService.js';
 import type {
   LocodeApiTestCaseContent,
@@ -38,10 +39,13 @@ import {
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MENU_VALIDATE_TOOL_NAME,
+  LOCODE_SKILL_LIST_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
   LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
@@ -51,14 +55,56 @@ import {
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
+  resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
+import { listLocodeSkills, readLocodeSkillFile } from './skillAssets.js';
 
 export async function executeLocodeArtifactTool(
   service: LocodeArtifactService,
   name: string,
   input: unknown,
 ): Promise<unknown> {
+  name = resolveLegacyLocodeToolName(name);
+  if (name === LOCODE_SKILL_LIST_TOOL_NAME) {
+    return { skills: listLocodeSkills() };
+  }
+  if (name === LOCODE_SKILL_READ_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.name !== 'string' || !parsed.name.trim()) {
+      throw new Error('name is required.');
+    }
+    const path =
+      typeof parsed.path === 'string' && parsed.path.trim() ? parsed.path.trim() : 'SKILL.md';
+    return {
+      name: parsed.name.trim(),
+      path,
+      content: readLocodeSkillFile(parsed.name.trim(), path),
+    };
+  }
+  if (name === LOCODE_ID_GENERATE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.value !== 'string') throw new Error('value is required.');
+    const value = parsed.value;
+    const length =
+      typeof parsed.length === 'number' && Number.isInteger(parsed.length)
+        ? Math.min(64, Math.max(1, parsed.length))
+        : 22;
+    const count =
+      typeof parsed.count === 'number' && Number.isInteger(parsed.count)
+        ? Math.min(100, Math.max(1, parsed.count))
+        : 1;
+    const ids = Array.from({ length: count }, (_, index) =>
+      createHash('sha256')
+        .update(count === 1 ? value : `${value}:${index}`)
+        .digest('hex')
+        .slice(0, length),
+    );
+    return {
+      id: ids[0],
+      ids,
+    };
+  }
   const requestedApplicationId =
     isRecord(input) && typeof input.applicationId === 'string'
       ? input.applicationId.trim()

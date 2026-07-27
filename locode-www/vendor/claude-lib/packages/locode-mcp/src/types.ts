@@ -68,6 +68,9 @@ export interface LocodeStageResult extends LocodeArtifactValidationResult {
 
 export interface LocodeCommitResult {
   stageId: string;
+  status?: 'completed';
+  replayed?: boolean;
+  expiresAt?: string;
   committed: Array<{
     fileId: string;
     fileType: LocodeArtifactType;
@@ -147,6 +150,9 @@ export interface LocodeMenuStageResult extends LocodeMenuValidationResult {
 
 export interface LocodeMenuCommitResult {
   stageId: string;
+  status?: 'completed';
+  replayed?: boolean;
+  expiresAt?: string;
   committed: LocodeMenuOperationPreview[];
 }
 
@@ -208,6 +214,9 @@ export interface LocodeFileOperationStageResult extends LocodeFileOperationValid
 
 export interface LocodeFileOperationCommitResult {
   stageId: string;
+  status?: 'completed';
+  replayed?: boolean;
+  expiresAt?: string;
   committed: LocodeFileOperationPreview[];
 }
 

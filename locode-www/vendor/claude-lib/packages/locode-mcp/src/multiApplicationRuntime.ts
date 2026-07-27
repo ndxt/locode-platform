@@ -6,15 +6,16 @@ import {
 } from './client.js';
 import {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
-  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
-  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
-  LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
-  LOCODE_MENU_COMMIT_TOOL_NAME,
-  LOCODE_MENU_STAGE_TOOL_NAME,
+  LOCODE_ID_GENERATE_TOOL_NAME,
+  LOCODE_SKILL_LIST_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
+  resolveLegacyLocodeToolName,
+  resolveLocodeToolWireName,
 } from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
+import { FileStageRepository } from './fileStageRepository.js';
+import { MemoryStageRepository, type StageRepository } from './stageRepository.js';
 import {
   createId,
   extractList,
@@ -27,18 +28,6 @@ import {
 const DEFAULT_APPLICATION_CACHE_TTL_MS = 5 * 60 * 1000;
 const APPLICATION_PAGE_SIZE = 100;
 const MAX_APPLICATION_PAGES = 100;
-
-const STAGE_TOOL_NAMES = new Set([
-  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
-  LOCODE_MENU_STAGE_TOOL_NAME,
-  LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
-]);
-
-const COMMIT_TOOL_NAMES = new Set([
-  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
-  LOCODE_MENU_COMMIT_TOOL_NAME,
-  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
-]);
 
 export interface LocodeApplicationSummary {
   applicationId: string;
@@ -66,6 +55,7 @@ export interface LocodeMultiApplicationRuntimeOptions extends LocodeBackendClien
   mcpClientName?: string;
   mcpStatusUrl?: string;
   mcpStatusScope?: string;
+  stageRepository?: StageRepository;
 }
 
 interface CachedApplicationList {
@@ -84,7 +74,7 @@ export class LocodeMultiApplicationRuntime {
   private readonly mcpStatusScope?: string;
   private readonly serviceOptions: LocodeBackendClientOptions;
   private readonly services = new Map<string, LocodeArtifactService>();
-  private readonly stageOwners = new Map<string, string>();
+  private readonly stageRepository: StageRepository;
   private readonly validationService: LocodeArtifactService;
   private applicationCache?: CachedApplicationList;
   private applicationListRequest?: Promise<LocodeApplicationListResult>;
@@ -94,9 +84,11 @@ export class LocodeMultiApplicationRuntime {
     this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
     this.defaultApplicationId = normalizeString(options.defaultApplicationId);
     this.applicationCacheTtlMs = normalizeCacheTtl(options.applicationCacheTtlMs);
-    this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
+    this.mcpClientName = normalizeString(options.mcpClientName) ?? 'MCP client';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);
+    this.stageRepository = options.stageRepository ?? new MemoryStageRepository();
+    void this.stageRepository.cleanup();
     this.serviceOptions = {
       ...(normalizeString(options.baseUrl) ? { baseUrl: normalizeString(options.baseUrl) } : {}),
       ...(normalizeString(options.apiPrefix)
@@ -115,11 +107,16 @@ export class LocodeMultiApplicationRuntime {
       client: this.client,
       mcpClientId: this.mcpClientId,
       mcpClientName: this.mcpClientName,
+      stageRepository: this.stageRepository,
     });
   }
 
   async listApplications(refresh = false): Promise<LocodeApplicationListResult> {
     return await this.loadApplications(refresh, true);
+  }
+
+  async cleanupStages(): Promise<void> {
+    await this.stageRepository.cleanup();
   }
 
   private async loadApplications(
@@ -161,17 +158,26 @@ export class LocodeMultiApplicationRuntime {
   }
 
   async executeTool(name: string, input: unknown): Promise<unknown> {
+    const wireName = resolveLocodeToolWireName(name);
+    name = resolveLegacyLocodeToolName(name);
     if (name === LOCODE_APPLICATION_LIST_TOOL_NAME) {
       const refresh = isRecord(input) && input.refresh === true;
       return await this.listApplications(refresh);
     }
 
-    if (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME && !readApplicationId(input)) {
+    if (
+      (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME ||
+        name === LOCODE_SKILL_LIST_TOOL_NAME ||
+        name === LOCODE_SKILL_READ_TOOL_NAME ||
+        name === LOCODE_ID_GENERATE_TOOL_NAME) &&
+      !readApplicationId(input)
+    ) {
       return await executeLocodeArtifactTool(this.validationService, name, input);
     }
 
     const stageId = readStageId(input);
-    const stageOwner = stageId ? this.stageOwners.get(stageId) : undefined;
+    const stageRecord = stageId ? await this.stageRepository.get(stageId) : undefined;
+    const stageOwner = stageRecord?.applicationId;
     const requestedApplicationId = readApplicationId(input);
     if (stageOwner && requestedApplicationId && requestedApplicationId !== stageOwner) {
       throw new Error(
@@ -183,16 +189,9 @@ export class LocodeMultiApplicationRuntime {
       Boolean(stageOwner),
     );
     const service = this.getService(applicationId);
-    await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: name });
+    await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: wireName });
 
     const result = await executeLocodeArtifactTool(service, name, input);
-    if (STAGE_TOOL_NAMES.has(name)) {
-      const createdStageId = readResultStageId(result);
-      if (createdStageId) this.stageOwners.set(createdStageId, applicationId);
-    }
-    if (COMMIT_TOOL_NAMES.has(name) && stageId) {
-      this.stageOwners.delete(stageId);
-    }
     return annotateApplicationResult(result, applicationId);
   }
 
@@ -214,7 +213,7 @@ export class LocodeMultiApplicationRuntime {
     const normalized = normalizeString(applicationId);
     if (!normalized) {
       throw new Error(
-        'applicationId is required. Call mcp__locode_application__list, then pass the target applicationId explicitly.',
+        'applicationId is required. Call application_list, then pass the target applicationId explicitly.',
       );
     }
     if (stageAlreadyValidated) return normalized;
@@ -269,6 +268,7 @@ export class LocodeMultiApplicationRuntime {
       mcpClientName: this.mcpClientName,
       ...(this.mcpStatusUrl ? { mcpStatusUrl: this.mcpStatusUrl } : {}),
       ...(this.mcpStatusScope ? { mcpStatusScope: this.mcpStatusScope } : {}),
+      stageRepository: this.stageRepository,
     };
     const service = new LocodeArtifactService(serviceOptions);
     this.services.set(applicationId, service);
@@ -350,7 +350,7 @@ export class LocodeMultiApplicationRuntime {
   }
 
   private async postBatchStatus(applicationIds: string[]): Promise<void> {
-    if (!this.mcpStatusUrl) return;
+    if (!this.mcpStatusUrl || !this.mcpStatusScope) return;
     const normalizedIds = Array.from(
       new Set(
         applicationIds.map((applicationId) => normalizeString(applicationId)).filter(Boolean),
@@ -364,7 +364,7 @@ export class LocodeMultiApplicationRuntime {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           applicationIds: normalizedIds,
-          ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
+          statusScope: this.mcpStatusScope,
           clientId: this.mcpClientId,
           clientName: this.mcpClientName,
           source: 'stdio',
@@ -404,6 +404,7 @@ export function createLocodeMultiApplicationRuntimeFromEnv(
     ...(normalizeString(env.LOCODE_MCP_STATUS_SCOPE)
       ? { mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE) }
       : {}),
+    stageRepository: new FileStageRepository(normalizeString(env.LOCODE_MCP_STATE_DIR)),
     debug: {
       enabled: isTruthyEnv(env.LOCODE_MCP_DEBUG),
       ...(normalizeString(env.LOCODE_MCP_LOG_FILE)
@@ -438,10 +439,6 @@ function readApplicationId(input: unknown): string | undefined {
 
 function readStageId(input: unknown): string | undefined {
   return isRecord(input) ? normalizeString(input.stageId) : undefined;
-}
-
-function readResultStageId(result: unknown): string | undefined {
-  return isRecord(result) ? normalizeString(result.stageId) : undefined;
 }
 
 function annotateApplicationResult(result: unknown, applicationId: string): unknown {

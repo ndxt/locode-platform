@@ -15,7 +15,7 @@ test('recordMcpToolListActivity records tool-list activity heartbeat', async () 
   assert.deepEqual(calls, [
     {
       source: 'stdio',
-      lastToolName: 'mcp__locode_tools__list',
+      lastToolName: 'tools_list',
     },
   ]);
 });

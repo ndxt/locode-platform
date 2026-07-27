@@ -6,7 +6,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Output does not use root technical-layer folders like `api/`, `pages/`, `flow/`, `menu/`, or `db/` unless the user explicitly requested that layout.
 - Each generated page/API/DB/flow file is located under the business capability folder that owns it.
 - DB metadata is present for non-built-in business entities unless the user rejected metadata.
-- In live backend mode, visible business entry pages were synced through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`; in offline mode, exactly one application-level `菜单.menu.json` is present unless the user rejected menus.
+- In live backend mode, visible business entry pages were synced through `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit`; in offline mode, exactly one application-level `菜单.menu.json` is present unless the user rejected menus.
 - Every page/API/DB/menu/flow document id and DB table node id is a 12-character lowercase hex short UUID.
 - Output does not recreate built-in employees/personnel/users, organizations/units, roles, permissions, built-in menus, built-in metadata, or approval/workflow runtime capabilities.
 - Workflow-related business files are created only when the user requested approval.

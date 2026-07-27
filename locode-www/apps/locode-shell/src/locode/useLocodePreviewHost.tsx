@@ -104,12 +104,16 @@ function readCodexMcpStatus(
 
 function readRealtimeMcpStatus(
   payload: unknown,
+  expectedApplicationId: string,
   expectedStatusScope: string,
   now = Date.now(),
 ): CodexMcpStatus | undefined {
   const message = parseOptionalJsonRecord(payload);
   if (message?.type === 'snapshot' && Array.isArray(message.clients)) {
-    if (message.statusScope !== expectedStatusScope) {
+    if (
+      message.applicationId !== expectedApplicationId ||
+      message.statusScope !== expectedStatusScope
+    ) {
       return undefined;
     }
     const clients = Object.fromEntries(
@@ -125,7 +129,10 @@ function readRealtimeMcpStatus(
     return readCodexMcpStatus(clients, now);
   }
   if (message?.type === 'status' && isRecord(message.status)) {
-    if (message.status.statusScope !== expectedStatusScope) {
+    if (
+      message.status.applicationId !== expectedApplicationId ||
+      message.status.statusScope !== expectedStatusScope
+    ) {
       return undefined;
     }
     return readCodexMcpStatus({ current: message.status }, now);
@@ -136,22 +143,40 @@ function readRealtimeMcpStatus(
 function readRealtimeWorkspaceChange(
   payload: unknown,
   expectedApplicationId: string,
+  expectedStatusScope: string,
 ): LocodeExternalWorkspaceChange | undefined {
-  const message = parseOptionalJsonRecord(payload);
+  const envelope = parseOptionalJsonRecord(payload);
+  const message =
+    envelope?.type === 'snapshot' ? parseOptionalJsonRecord(envelope.workspaceChange) : envelope;
   if (message?.type !== 'workspace-change') {
     return undefined;
   }
   const applicationId =
     typeof message.applicationId === 'string' ? message.applicationId.trim() : '';
+  const statusScope = typeof message.statusScope === 'string' ? message.statusScope.trim() : '';
   const fileTreeUpdatedAt =
     typeof message.fileTreeUpdatedAt === 'string' ? message.fileTreeUpdatedAt.trim() : '';
-  if (!applicationId || applicationId !== expectedApplicationId || !fileTreeUpdatedAt) {
+  const fileTreeRevision =
+    typeof message.fileTreeRevision === 'string' ? message.fileTreeRevision.trim() : '';
+  const changeId = typeof message.changeId === 'string' ? message.changeId.trim() : '';
+  if (
+    !applicationId ||
+    applicationId !== expectedApplicationId ||
+    !statusScope ||
+    statusScope !== expectedStatusScope ||
+    !fileTreeUpdatedAt ||
+    !fileTreeRevision ||
+    !changeId
+  ) {
     return undefined;
   }
   return {
     applicationId,
+    statusScope,
     source: 'locode-mcp-realtime',
     fileTreeUpdatedAt,
+    fileTreeRevision,
+    changeId,
     reason: 'file-tree-manifest-updated',
     detectedAt:
       typeof message.detectedAt === 'number' && Number.isFinite(message.detectedAt)
@@ -335,7 +360,9 @@ export function prioritizeTenantOptions(
   if (!normalizedPreferredTopUnit) {
     return tenants;
   }
-  const preferredIndex = tenants.findIndex((tenant) => tenant.topUnit === normalizedPreferredTopUnit);
+  const preferredIndex = tenants.findIndex(
+    (tenant) => tenant.topUnit === normalizedPreferredTopUnit,
+  );
   if (preferredIndex <= 0) {
     return tenants;
   }
@@ -350,7 +377,9 @@ export function prioritizeTenantOptions(
   ];
 }
 
-function isPlatformAdminUser(user?: { loginName?: string; userCode?: string } | undefined): boolean {
+function isPlatformAdminUser(
+  user?: { loginName?: string; userCode?: string } | undefined,
+): boolean {
   return user?.loginName === 'admin' || user?.userCode === 'admin';
 }
 
@@ -701,9 +730,7 @@ export function useLocodePreviewHost({
 
       const tenants =
         tenantsResult.status === 'fulfilled'
-          ? tenantsResult.value.filter(
-              (tenant) => isSystemAdmin || tenant.topUnit !== 'system',
-            )
+          ? tenantsResult.value.filter((tenant) => isSystemAdmin || tenant.topUnit !== 'system')
           : [];
       const appSetTopUnit =
         appSetResult.status === 'fulfilled' ? appSetResult.value.topUnit : undefined;
@@ -718,13 +745,7 @@ export function useLocodePreviewHost({
           : undefined;
       const fallbackTopUnit =
         selectAvailableTopUnit(
-          [
-            postLoginTopUnit,
-            lastSelectedTopUnit,
-            appSetTopUnit,
-            loginTopUnit,
-            bootstrapTopUnit,
-          ],
+          [postLoginTopUnit, lastSelectedTopUnit, appSetTopUnit, loginTopUnit, bootstrapTopUnit],
           tenants,
           { allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled' },
         ) ?? tenants[0]?.topUnit;
@@ -985,6 +1006,7 @@ export function useLocodePreviewHost({
       setCodexMcpStatus(createDisconnectedCodexMcpStatus());
       return;
     }
+    setExternalWorkspaceChange(undefined);
     const url = resolveAgentWebSocketUrl('/api/agent/mcp/status/ws', {
       applicationId: activeLocodeProjectId,
       statusScope: codexMcpStatusScope,
@@ -1074,14 +1096,26 @@ export function useLocodePreviewHost({
         opened = true;
       };
       socket.onmessage = (event) => {
+        if (cancelled) {
+          return;
+        }
         try {
           const payload = JSON.parse(String(event.data)) as unknown;
-          const status = readRealtimeMcpStatus(payload, codexMcpStatusScope, Date.now());
+          const status = readRealtimeMcpStatus(
+            payload,
+            activeLocodeProjectId,
+            codexMcpStatusScope,
+            Date.now(),
+          );
           if (status) {
             setCodexMcpStatus(status);
             scheduleStatusRefresh(status);
           }
-          const workspaceChange = readRealtimeWorkspaceChange(payload, activeLocodeProjectId);
+          const workspaceChange = readRealtimeWorkspaceChange(
+            payload,
+            activeLocodeProjectId,
+            codexMcpStatusScope,
+          );
           if (workspaceChange) {
             setExternalWorkspaceChange(workspaceChange);
           }
@@ -1364,7 +1398,9 @@ export function useLocodePreviewHost({
                       setExpiredLoginPayload({
                         username: payload.username,
                         password: payload.password,
-                        ...(error instanceof Error && error.message ? { reason: error.message } : {}),
+                        ...(error instanceof Error && error.message
+                          ? { reason: error.message }
+                          : {}),
                       });
                       setAuthDialogView('setPassword');
                       return;

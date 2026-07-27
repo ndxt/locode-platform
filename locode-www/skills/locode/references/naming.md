@@ -26,7 +26,7 @@ Prefer readable user-facing Chinese business names with a type suffix for genera
 - `<业务>详情.api.json`
 - `<业务>保存.api.json`
 - `<业务>删除.api.json`
-- In live backend mode, no menu file is created; menus sync through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`.
+- In live backend mode, no menu file is created; menus sync through `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit`.
 - In offline mode, `菜单.menu.json` is the single application-level menu document at the workspace root.
 
 Do not default to English slugs such as `user-list.page.json`, `user-form.page.json`,

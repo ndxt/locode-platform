@@ -1,6 +1,6 @@
 ---
 name: locode-react-page
-description: Use when Codex is creating Locode React Page TSX drafts for .page.tsx/react-page files after the user explicitly asks for React, TSX, code-page generation, or when a requested page is impractical to express with Locode PageSchema JSON.
+description: Use when an AI agent is creating Locode React Page TSX drafts for .page.tsx/react-page files after the user explicitly asks for React, TSX, code-page generation, or when a requested page is impractical to express with Locode PageSchema JSON.
 ---
 
 # Locode React Page
@@ -173,8 +173,8 @@ When writing or updating module files through MCP or backend APIs, keep module s
 
 When Locode MCP artifact tools are available:
 
-1. Call `mcp__locode_context__get` before writing a backend draft.
-2. Use `mcp__locode_artifact__validate` / `stage` with:
+1. Call `context_get` before writing a backend draft.
+2. Use `artifact_validate` / `stage` with:
    - `fileType: "react-page"`
    - `source: "<tsx source>"`
    - optional `entry: "index.page.tsx"` and `modules: { "./demo.tsx": "<tsx>", ... }` when the

@@ -12,7 +12,7 @@ function printUsage() {
 Options:
   --dry-run          Print planned sync actions without changing files.
   --source <path>    Source skills directory. Default: <repo>/skills.
-  --dest <path>      Destination skills directory. Default: $CODEX_HOME/skills or ~/.codex/skills.
+  --dest <path>      Destination skills directory. Default: ~/.agents/skills.
   --help             Show this help.
 `);
 }
@@ -21,7 +21,7 @@ function parseArgs(argv) {
   const options = {
     dryRun: false,
     source: path.join(repoRoot, 'skills'),
-    dest: path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills'),
+    dest: path.join(os.homedir(), '.agents', 'skills'),
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -129,7 +129,7 @@ async function main() {
   const mode = options.dryRun ? 'Dry run complete' : 'Sync complete';
   console.log(`${mode}: ${skills.length} locode skill(s).`);
   if (!options.dryRun) {
-    console.log('Restart Codex to pick up updated skills.');
+    console.log('Restart your agent client to pick up updated skills.');
   }
 }
 

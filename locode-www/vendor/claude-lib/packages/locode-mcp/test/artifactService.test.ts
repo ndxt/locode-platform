@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
@@ -98,47 +97,31 @@ test('LocodeBackendClient binds the default global fetch implementation', async 
 
 test('Locode MCP tool list includes menu management tools', () => {
   const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
-  assert.equal(toolNames.includes(LOCODE_APPLICATION_LIST_TOOL_NAME), true);
-  assert.equal(toolNames.includes('mcp__locode_db__list_resources'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__read_context'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__read_table_data'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__insert_table_rows'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__update_table_rows'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__delete_table_rows'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__seed_mock_data'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__create_draft_table'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__save_draft_table_columns'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__preview_publish_table_sql'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__publish_table'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__sync_metadata'), true);
-  assert.equal(toolNames.includes('mcp__locode_db__save_metadata_relation'), true);
-  assert.equal(toolNames.includes('mcp__locode_file__search'), true);
-  assert.equal(toolNames.includes('mcp__locode_artifact__diff'), true);
-  assert.equal(toolNames.includes('mcp__locode_gateway__run'), true);
-  assert.equal(toolNames.includes('mcp__locode_flow__list_instances'), true);
-  assert.equal(toolNames.includes('mcp__locode_flow__get_instance_graph'), true);
-  assert.equal(toolNames.includes('mcp__locode_flow__list_logs'), true);
-  assert.equal(toolNames.includes('mcp__locode_menu__list'), true);
-  assert.equal(toolNames.includes('mcp__locode_menu__validate'), true);
-  assert.equal(toolNames.includes('mcp__locode_menu__stage'), true);
-  assert.equal(toolNames.includes('mcp__locode_menu__commit'), true);
-  assert.equal(toolNames.includes('mcp__locode_test__read_api_test_context'), true);
-  assert.equal(toolNames.includes('mcp__locode_test__save_api_test_cases'), true);
-  assert.equal(toolNames.includes('mcp__locode_test__validate_api_static'), true);
-  assert.equal(toolNames.includes('mcp__locode_test__read_page_test_context'), true);
-  assert.equal(toolNames.includes('mcp__locode_test__save_page_test_cases'), true);
-  assert.equal(toolNames.includes('mcp__locode_test__validate_page_static'), true);
-  assert.equal(toolNames.includes('mcp__locode_test__run_saved_test_cases'), true);
-  assert.equal(toolNames.includes('mcp__locode_file_tree__list'), true);
-  assert.equal(toolNames.includes('mcp__locode_file_operation__validate'), true);
-  assert.equal(toolNames.includes('mcp__locode_file_operation__stage'), true);
-  assert.equal(toolNames.includes('mcp__locode_file_operation__commit'), true);
+  assert.equal(toolNames.includes('application_list'), true);
+  assert.equal(toolNames.includes('context_get'), true);
+  assert.equal(toolNames.includes('db_list_resources'), true);
+  assert.equal(toolNames.includes('artifact_diff'), true);
+  assert.equal(toolNames.includes('menu_list'), true);
+  assert.equal(toolNames.includes('menu_validate'), true);
+  assert.equal(toolNames.includes('menu_stage'), true);
+  assert.equal(toolNames.includes('menu_commit'), true);
+  assert.equal(toolNames.includes('file_operation_commit'), true);
+  assert.equal(toolNames.includes('skill_list'), true);
+  assert.equal(toolNames.includes('skill_read'), true);
+  assert.equal(toolNames.includes('id_generate'), true);
+  assert.equal(
+    toolNames.some((name) => name.startsWith('mcp__')),
+    false,
+  );
 });
 
 test('all application-scoped MCP tools expose applicationId', () => {
   const applicationIndependentTools = new Set([
-    LOCODE_APPLICATION_LIST_TOOL_NAME,
-    'mcp__locode_artifact__validate',
+    'application_list',
+    'artifact_validate',
+    'skill_list',
+    'skill_read',
+    'id_generate',
   ]);
 
   for (const tool of LOCODE_ARTIFACT_TOOLS) {
@@ -1451,7 +1434,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
   assert.equal(locodeIde.fileTree?.nodes?.find((node) => node.name === '新首页')?.name, '新首页');
 });
 
-test('LocodeArtifactService records MCP heartbeat without replacing file tree state', async () => {
+test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
@@ -1502,32 +1485,13 @@ test('LocodeArtifactService records MCP heartbeat without replacing file tree st
     lastToolName: 'mcp__locode_context__get',
   });
 
-  const heartbeatWrite = requests.find(
-    (request) =>
-      request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+  assert.equal(
+    requests.some(
+      (request) =>
+        request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+    ),
+    false,
   );
-  assert.ok(heartbeatWrite);
-  const locodeIde = (heartbeatWrite.body as { locodeIde?: Record<string, unknown> }).locodeIde;
-  assert.deepEqual(locodeIde?.fileTree, {
-    version: 1,
-    updatedAt: '2026-06-17T10:00:00.000Z',
-    nodes: [],
-    tombstones: [],
-  });
-  assert.deepEqual((heartbeatWrite.body as { otherDesign?: unknown }).otherDesign, {
-    preserved: true,
-  });
-  const connections = locodeIde?.mcpConnections as {
-    clients?: Record<string, Record<string, unknown>>;
-  };
-  assert.equal(connections.clients?.old?.clientName, 'Old Client');
-  const currentClient = Object.values(connections.clients ?? {}).find(
-    (client) => client.clientName === 'Codex Desktop',
-  );
-  assert.equal(currentClient?.source, 'stdio');
-  assert.equal(currentClient?.lastToolName, 'mcp__locode_context__get');
-  assert.equal(typeof currentClient?.lastActivityAt, 'string');
-  assert.equal(typeof currentClient?.lastSeenAt, 'string');
 });
 
 test('LocodeArtifactService posts realtime MCP status when configured', async () => {
@@ -1569,30 +1533,36 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
   assert.equal(body.clientName, 'Codex Desktop');
   assert.equal(body.source, 'stdio');
   assert.equal(body.active, true);
-  assert.equal(body.lastToolName, 'mcp__locode_context__get');
+  assert.equal(body.lastToolName, 'context_get');
   assert.equal(typeof body.lastSeenAt, 'string');
   assert.equal(typeof body.lastActivityAt, 'string');
 });
 
-test('LocodeArtifactService preserves MCP activity fields on plain heartbeat', async () => {
-  let tableDesign: Record<string, unknown> = {
-    locodeIde: {
-      mcpConnections: {
-        version: 1,
-        updatedAt: '2026-06-17T10:00:00.000Z',
-        clients: {},
-      },
+test('LocodeArtifactService does not report status without an isolated status scope', async () => {
+  let statusPosts = 0;
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    fetchImpl: async () => {
+      statusPosts += 1;
+      return jsonResponse({ ok: true });
     },
-  };
+  });
+
+  await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: 'context_get' });
+
+  assert.equal(statusPosts, 0);
+});
+
+test('LocodeArtifactService reports plain heartbeat only through realtime status', async () => {
+  const statusPosts: Record<string, unknown>[] = [];
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
-    const method = init?.method ?? 'GET';
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
-      return jsonResponse({ code: 0, data: tableDesign });
-    }
-    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
-      tableDesign = init?.body ? JSON.parse(String(init.body)) : {};
-      return jsonResponse({ code: 0, data: tableDesign });
+    if (parsed.hostname === 'status.example') {
+      statusPosts.push(init?.body ? JSON.parse(String(init.body)) : {});
+      return jsonResponse({ ok: true });
     }
     return jsonResponse({ code: 0, data: {} });
   };
@@ -1602,6 +1572,8 @@ test('LocodeArtifactService preserves MCP activity fields on plain heartbeat', a
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     mcpClientName: 'Codex Desktop',
+    mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
+    mcpStatusScope: 'scope-user-app',
     fetchImpl,
   });
 
@@ -1609,26 +1581,12 @@ test('LocodeArtifactService preserves MCP activity fields on plain heartbeat', a
     source: 'stdio',
     lastToolName: 'mcp__locode_context__get',
   });
-  const firstLocodeIde = tableDesign.locodeIde as {
-    mcpConnections?: { clients?: Record<string, Record<string, unknown>> };
-  };
-  const firstClient = Object.values(firstLocodeIde.mcpConnections?.clients ?? {}).find(
-    (client) => client.clientName === 'Codex Desktop',
-  );
-  assert.equal(firstClient?.lastToolName, 'mcp__locode_context__get');
-  assert.equal(typeof firstClient?.lastActivityAt, 'string');
-  const firstActivityAt = firstClient?.lastActivityAt;
-
   await service.recordMcpHeartbeat({ source: 'stdio' });
-  const secondLocodeIde = tableDesign.locodeIde as {
-    mcpConnections?: { clients?: Record<string, Record<string, unknown>> };
-  };
-  const secondClient = Object.values(secondLocodeIde.mcpConnections?.clients ?? {}).find(
-    (client) => client.clientName === 'Codex Desktop',
-  );
-  assert.equal(secondClient?.lastToolName, 'mcp__locode_context__get');
-  assert.equal(secondClient?.lastActivityAt, firstActivityAt);
-  assert.equal(typeof secondClient?.lastSeenAt, 'string');
+  assert.equal(statusPosts.length, 2);
+  assert.equal(statusPosts[0]?.active, true);
+  assert.equal(statusPosts[0]?.lastToolName, 'context_get');
+  assert.equal(statusPosts[1]?.active, false);
+  assert.equal(statusPosts[1]?.lastToolName, undefined);
 });
 
 test('LocodeArtifactService ignores MCP heartbeat write failures', async () => {
@@ -1701,6 +1659,11 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
 
   const commit = await service.commitStage(stage.stageId!);
   assert.equal(commit.committed.length, 3);
+  const requestCountAfterCommit = requests.length;
+  const replay = await service.commitStage(stage.stageId!);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.status, 'completed');
+  assert.equal(requests.length, requestCountAfterCommit);
 
   const pageWrite = requests.find((request) => request.pathname.endsWith('/page/info/draft'));
   const apiWrite = requests.find((request) => request.pathname.endsWith('/dde/info/draft'));
@@ -1922,7 +1885,13 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
       return jsonResponse({
         code: 0,
         data: {
+          schemaVersion: 7,
           locodeIde: {
+            customIndex: { keep: true },
+            testCenterStats: {
+              version: 1,
+              statsByTargetId: { api1: { total: 3 } },
+            },
             fileTree: {
               version: 1,
               applicationId: 'app1',
@@ -2002,6 +1971,16 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
       locodeIde?: { fileTree?: { nodes?: unknown[]; tombstones?: unknown[] } };
     }
   ).locodeIde?.fileTree;
+  const manifestBody = manifestWrite?.body as {
+    schemaVersion?: number;
+    locodeIde?: {
+      customIndex?: { keep?: boolean };
+      testCenterStats?: { statsByTargetId?: { api1?: { total?: number } } };
+    };
+  };
+  assert.equal(manifestBody.schemaVersion, 7);
+  assert.equal(manifestBody.locodeIde?.customIndex?.keep, true);
+  assert.equal(manifestBody.locodeIde?.testCenterStats?.statsByTargetId?.api1?.total, 3);
   assert.equal(fileTree?.tombstones?.length, 0);
   assert.equal(
     fileTree?.nodes?.some(
@@ -2022,15 +2001,23 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
   assert.equal(statusPosts.length, 1);
   const statusPost = statusPosts[0] as {
     applicationId?: string;
+    statusScope?: string;
     connected?: boolean;
     active?: boolean;
-    workspaceChange?: { fileTreeUpdatedAt?: string; reason?: string };
+    workspaceChange?: {
+      fileTreeUpdatedAt?: string;
+      fileTreeRevision?: string;
+      changeId?: string;
+      reason?: string;
+    };
   };
   assert.equal(statusPost.applicationId, 'app1');
-  assert.equal((statusPost as { statusScope?: string }).statusScope, 'scope-user-app');
+  assert.equal(statusPost.statusScope, 'scope-user-app');
   assert.equal(statusPost.connected, true);
   assert.equal(statusPost.active, false);
   assert.equal(statusPost.workspaceChange?.fileTreeUpdatedAt, fileTree?.updatedAt);
+  assert.equal(statusPost.workspaceChange?.fileTreeRevision, fileTree?.updatedAt);
+  assert.match(statusPost.workspaceChange?.changeId ?? '', /^workspace-change-/);
   assert.equal(statusPost.workspaceChange?.reason, 'file-tree-manifest-updated');
 });
 
@@ -2253,6 +2240,7 @@ test('Locode API test tools read node context and save AI test cases', async () 
     name: '接口一',
     tests: [existingManualCase, existingAiCase],
   };
+  const sharedFileTree = emptyFileTree();
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -2272,9 +2260,15 @@ test('Locode API test tools read node context and save AI test cases', async () 
       return jsonResponse({
         code: 0,
         data: {
+          topLevelMarker: 'keep',
           locodeIde: {
-            fileTree: emptyFileTree(),
-            testCenterStats: { version: 1, statsByTargetId: {} },
+            customIndex: { keep: true },
+            fileTree: sharedFileTree,
+            testCenterStats: {
+              version: 1,
+              customField: 'keep',
+              statsByTargetId: { other: { total: 9 } },
+            },
           },
         },
       });
@@ -2396,8 +2390,24 @@ test('Locode API test tools read node context and save AI test cases', async () 
       locodeIde?: { testCenterStats?: { statsByTargetId?: Record<string, unknown> } };
     }
   ).locodeIde?.testCenterStats?.statsByTargetId?.api1 as { total?: number; enabled?: number };
+  const statsBody = statsWrite?.body as {
+    topLevelMarker?: string;
+    locodeIde?: {
+      customIndex?: { keep?: boolean };
+      fileTree?: unknown;
+      testCenterStats?: {
+        customField?: string;
+        statsByTargetId?: { other?: { total?: number } };
+      };
+    };
+  };
   assert.equal(stats.total, 2);
   assert.equal(stats.enabled, 2);
+  assert.equal(statsBody.topLevelMarker, 'keep');
+  assert.equal(statsBody.locodeIde?.customIndex?.keep, true);
+  assert.deepEqual(statsBody.locodeIde?.fileTree, sharedFileTree);
+  assert.equal(statsBody.locodeIde?.testCenterStats?.customField, 'keep');
+  assert.equal(statsBody.locodeIde?.testCenterStats?.statsByTargetId?.other?.total, 9);
 
   await assert.rejects(
     () =>
@@ -2412,6 +2422,35 @@ test('Locode API test tools read node context and save AI test cases', async () 
       }),
     /path=\/wrong\/list/,
   );
+});
+
+test('LocodeArtifactService does not PUT tableDesign when the fresh GET fails', async () => {
+  let tableDesignPutCount = 0;
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+        if ((init?.method ?? 'GET') === 'PUT') {
+          tableDesignPutCount += 1;
+          return jsonResponse({ code: 0, data: init?.body });
+        }
+        throw new Error('tableDesign unavailable');
+      }
+      return jsonResponse({ code: 0, data: {} });
+    },
+  });
+  const internalService = service as unknown as {
+    writeTestCenterStats(ref: { fileId: string }, stats: Record<string, unknown>): Promise<void>;
+  };
+
+  await assert.rejects(
+    () => internalService.writeTestCenterStats({ fileId: 'api1' }, { total: 1 }),
+    /tableDesign unavailable/,
+  );
+  assert.equal(tableDesignPutCount, 0);
 });
 
 test('Locode API test tools save safe mutation lifecycle cases and reject raw writes', async () => {

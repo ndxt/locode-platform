@@ -1,8 +1,5 @@
-export const CODEX_MCP_LOCAL_WORKSPACE_PATH_KEY = 'locode.codexMcp.localWorkspacePath';
 export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
-
-export const LOCODE_MCP_SERVER_RELATIVE_SCRIPT =
-  'vendor/claude-lib/packages/locode-mcp/bin/locode-mcp-server.mjs';
+export const LOCODE_MCP_NPM_PACKAGE = '@locode/mcp@1.0.0';
 
 const DEFAULT_LOCODE_AGENT_PREFIX = '/locode2/agents';
 
@@ -18,7 +15,7 @@ declare const process:
     }
   | undefined;
 
-export type CodexMcpSetupMissingField = 'localWorkspacePath' | 'authToken' | 'mcpStatusScope';
+export type CodexMcpSetupMissingField = 'authToken' | 'mcpStatusScope';
 export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
 
 export interface CodexMcpSetupInput {
@@ -129,10 +126,6 @@ function powershellSingleQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-function getPreferredSeparator(workspacePath: string): '\\' | '/' {
-  return workspacePath.includes('\\') ? '\\' : '/';
-}
-
 function normalizePathPrefix(prefix: string | undefined, fallback: string): string {
   const trimmed = prefix?.trim() || fallback;
   const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
@@ -173,33 +166,15 @@ function buildLocodeMcpEnv(
   };
 }
 
-function buildPowerShellLaunchCommand(localWorkspacePath?: string | undefined): string {
-  const workspacePath = normalizeCodexMcpWorkspacePath(localWorkspacePath);
-  const relativeScriptPath = `.${getPreferredSeparator(
-    workspacePath,
-  )}${LOCODE_MCP_SERVER_RELATIVE_SCRIPT.replace(/\//g, getPreferredSeparator(workspacePath))}`;
-
-  return `Set-Location -LiteralPath ${powershellSingleQuote(
-    workspacePath,
-  )}; node ${powershellSingleQuote(relativeScriptPath)}`;
-}
-
 export function buildLocodeMcpServerScriptPath(localWorkspacePath?: string | undefined): string {
-  const workspacePath = normalizeCodexMcpWorkspacePath(localWorkspacePath);
-  if (!workspacePath) {
-    return LOCODE_MCP_SERVER_RELATIVE_SCRIPT;
-  }
-  const separator = getPreferredSeparator(workspacePath);
-  return `${workspacePath}${separator}${LOCODE_MCP_SERVER_RELATIVE_SCRIPT.replace(/\//g, separator)}`;
+  void localWorkspacePath;
+  return LOCODE_MCP_NPM_PACKAGE;
 }
 
 export function getCodexMcpSetupMissingFields(
   input: CodexMcpSetupInput,
 ): CodexMcpSetupMissingField[] {
   const missingFields: CodexMcpSetupMissingField[] = [];
-  if (!normalizeCodexMcpWorkspacePath(input.localWorkspacePath)) {
-    missingFields.push('localWorkspacePath');
-  }
   if (!normalizeText(input.authToken)) {
     missingFields.push('authToken');
   }
@@ -223,14 +198,12 @@ export function maskCodexMcpToken(token?: string | undefined): string {
 }
 
 export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
-  const workspacePath = normalizeCodexMcpWorkspacePath(input.localWorkspacePath);
   const env = buildLocodeMcpEnv(input, 'Codex');
 
   return [
     '[mcp_servers.locode]',
-    'command = "node"',
-    `args = [${tomlString(LOCODE_MCP_SERVER_RELATIVE_SCRIPT)}]`,
-    `cwd = ${tomlString(workspacePath)}`,
+    'command = "npx"',
+    `args = ["--yes", ${tomlString(LOCODE_MCP_NPM_PACKAGE)}, "serve"]`,
     'startup_timeout_sec = 20',
     'tool_timeout_sec = 120',
     'default_tools_approval_mode = "prompt"',
@@ -247,7 +220,6 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
 
 export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'Codex');
-  const command = buildPowerShellLaunchCommand(input.localWorkspacePath);
 
   return [
     'codex mcp add locode `',
@@ -257,13 +229,12 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
-    `  -- powershell -NoProfile -ExecutionPolicy Bypass -Command ${powershellSingleQuote(command)}`,
+    `  -- npx --yes ${LOCODE_MCP_NPM_PACKAGE} serve`,
   ].join('\n');
 }
 
 export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'Claude Code');
-  const command = buildPowerShellLaunchCommand(input.localWorkspacePath);
 
   return [
     'claude mcp add `',
@@ -275,19 +246,17 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
     '  --transport stdio `',
     '  locode `',
-    `  -- powershell -NoProfile -ExecutionPolicy Bypass -Command ${powershellSingleQuote(command)}`,
+    `  -- npx --yes ${LOCODE_MCP_NPM_PACKAGE} serve`,
   ].join('\n');
 }
 
 export function buildClaudeCodeMcpJson(input: LocodeMcpSetupInput): string {
-  const command = buildPowerShellLaunchCommand(input.localWorkspacePath);
-
   return JSON.stringify(
     {
       mcpServers: {
         locode: {
-          command: 'powershell',
-          args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+          command: 'npx',
+          args: ['--yes', LOCODE_MCP_NPM_PACKAGE, 'serve'],
           env: buildLocodeMcpEnv(input, 'Claude Code'),
           timeout: 120000,
         },
@@ -299,16 +268,13 @@ export function buildClaudeCodeMcpJson(input: LocodeMcpSetupInput): string {
 }
 
 export function buildOpenCodeMcpJsonc(input: LocodeMcpSetupInput): string {
-  const workspacePath = normalizeCodexMcpWorkspacePath(input.localWorkspacePath);
-
   return JSON.stringify(
     {
       $schema: 'https://opencode.ai/config.json',
       mcp: {
         locode: {
           type: 'local',
-          command: ['node', LOCODE_MCP_SERVER_RELATIVE_SCRIPT],
-          cwd: workspacePath,
+          command: ['npx', '--yes', LOCODE_MCP_NPM_PACKAGE, 'serve'],
           enabled: true,
           environment: buildLocodeMcpEnv(input, 'OpenCode'),
           timeout: 120000,

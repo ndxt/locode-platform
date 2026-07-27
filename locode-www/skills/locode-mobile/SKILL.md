@@ -21,7 +21,7 @@ components are Ant Design Mobile.
 
 ## ID Generation
 
-Use `skill_locode-mobile_generate_locode_id` with `count` for mobile page document ids. Do not invent
+Use `id_generate` with `count` for mobile page document ids. Do not invent
 mobile page document ids in model text.
 
 ## Progressive Workflow

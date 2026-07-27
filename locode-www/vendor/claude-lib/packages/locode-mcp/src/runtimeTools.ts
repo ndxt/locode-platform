@@ -2,7 +2,7 @@ import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-
 import type { LocodeArtifactService } from './artifactService.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
-  LOCODE_ARTIFACT_TOOLS,
+  LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
@@ -29,7 +29,7 @@ export function createLocodeArtifactRuntimeTools(
   options: LocodeArtifactRuntimeToolOptions = {},
 ): RuntimeTool[] {
   if (!service) return [];
-  return LOCODE_ARTIFACT_TOOLS.map(
+  return LOCODE_INTERNAL_TOOLS.map(
     (definition): RuntimeTool => ({
       ...definition,
       async *execute(input, context) {

@@ -1,6 +1,6 @@
 ---
 name: locode
-description: Creates, reviews, and validates Locode JSON definition workspaces when Codex needs overall file relationships, business-folder organization, metadata/menu defaults, page-to-api references, page workflow coordination, or coordination between Locode db, menu, page, flow, and api-gateway files.
+description: Creates, reviews, and validates Locode JSON definition workspaces when an AI agent needs overall file relationships, business-folder organization, metadata/menu defaults, page-to-api references, page workflow coordination, or coordination between Locode db, menu, page, flow, and api-gateway files.
 ---
 
 # Locode
@@ -15,7 +15,7 @@ standard CRUD, and load detailed references only when the current task needs the
 2. Decide business capability folders before writing files. Use business folders, not root
    technical folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/`.
 3. Generate every DB/page/API/flow/menu document id and DB table node id with
-   `skill_locode_generate_locode_id` in one batch by passing `count`.
+   `id_generate` in one batch by passing `count`.
 4. Use specialized skills only for artifacts actually being written:
    - DB metadata: `locode-db`.
    - Page JSON: `locode-page`; visible backend/admin pages also use `locode-page-theme`.
@@ -36,22 +36,22 @@ standard CRUD, and load detailed references only when the current task needs the
 
 ## Live MCP Mode
 
-Use this mode when MCP tools named `mcp__locode_context__get`, `mcp__locode_file__read`,
-`mcp__locode_artifact__validate`, `mcp__locode_artifact__stage`, or
-`mcp__locode_artifact__commit` are available.
+Use this mode when MCP tools named `context_get`, `file_read`,
+`artifact_validate`, `artifact_stage`, or
+`artifact_commit` are available.
 
-1. Call `mcp__locode_context__get` before generating page/API/flow files so application, module,
+1. Call `context_get` before generating page/API/flow files so application, module,
    current drafts, default module ids, and available Locode skills are grounded in live backend
    state.
 2. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
    generate JSON. Use `locode-react-page` only for explicit or justified TSX code pages. The MCP
    server supplies context and draft IO; it does not replace skill-guided generation.
-3. Call `mcp__locode_artifact__validate` on generated page/API/flow JSON or explicit React Page
+3. Call `artifact_validate` on generated page/API/flow JSON or explicit React Page
    TSX before staging.
-4. Call `mcp__locode_artifact__stage` only for validation-clean artifacts. Treat the returned
+4. Call `artifact_stage` only for validation-clean artifacts. Treat the returned
    `stageId`, target module ids, operations, and file ids as the review summary.
-5. Call `mcp__locode_artifact__commit` only after the user confirms the staged artifacts. Commit
-   writes backend drafts only; it does not publish formal versions.
+5. Call `artifact_commit` only after the user confirms the staged artifacts. Commit writes
+   backend drafts and publishes supported page/API/flow drafts; React Page remains draft-only.
 
 ## Reference Router
 
@@ -71,7 +71,7 @@ Use this mode when MCP tools named `mcp__locode_context__get`, `mcp__locode_file
   in that case use `locode-react-page`.
 - For new Locode files, the generated document id is the real workspace/backend `fileId`; write it
   as the top-level `id`. When editing, preserve the existing real `id`.
-- In live Locode backend mode, sync visible business menu entries through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`; in offline/file-only mode, create one root `菜单.menu.json` unless the user rejects menus.
+- In live Locode backend mode, sync visible business menu entries through `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit`; in offline/file-only mode, create one root `菜单.menu.json` unless the user rejects menus.
 - Do not generate custom metadata, pages, APIs, menus, or workflows for built-in users/personnel,
   organizations/units, roles, permissions, or approval runtime capabilities unless explicitly asked.
 - Keep each business capability's pages, APIs, metadata, and flow files together in the same

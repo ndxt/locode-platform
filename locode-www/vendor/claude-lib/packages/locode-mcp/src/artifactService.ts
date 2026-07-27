@@ -32,6 +32,12 @@ import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
 import {
+  createStageAuthContextHash,
+  createStageRecord,
+  MemoryStageRepository,
+  type StageRepository,
+} from './stageRepository.js';
+import {
   mergeLocodePageDraftToSchema,
   normalizeLocodePageSchema,
   splitPageSchemaForDraft,
@@ -147,6 +153,7 @@ import {
   parseOptionalJsonObject,
 } from './utils.js';
 import { isTruthyEnv } from './debugLog.js';
+import { resolveLocodeToolWireName } from './toolDefinitions.js';
 
 interface StagedArtifact {
   input: LocodeArtifactInput;
@@ -212,21 +219,6 @@ interface SharedFileTreeStorageState {
   exists: boolean;
 }
 
-interface LocodeMcpConnectionClient {
-  clientName: string;
-  source: string;
-  lastSeenAt: string;
-  statusScope?: string;
-  lastToolName?: string;
-  lastActivityAt?: string;
-}
-
-interface LocodeMcpConnectionsState {
-  version: 1;
-  updatedAt: string;
-  clients: Record<string, LocodeMcpConnectionClient>;
-}
-
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
   client?: LocodeBackendClient;
@@ -234,6 +226,7 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
   mcpClientName?: string;
   mcpStatusUrl?: string;
   mcpStatusScope?: string;
+  stageRepository?: StageRepository;
 }
 
 export class LocodeArtifactService {
@@ -243,8 +236,8 @@ export class LocodeArtifactService {
   private readonly mcpStatusUrl?: string;
   private readonly mcpStatusScope?: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly stageStore = new Map<string, StagedArtifact[]>();
-  private readonly fileOperationStageStore = new Map<string, StagedFileOperationBatch>();
+  private readonly stageRepository: StageRepository;
+  private readonly stageAuthContextHash: string;
   private readonly menuService: LocodeMenuService;
   private readonly databaseService: LocodeDatabaseService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
@@ -253,13 +246,21 @@ export class LocodeArtifactService {
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
     this.mcpClientId = normalizeString(options.mcpClientId) ?? createId('mcp-client');
-    this.mcpClientName = normalizeString(options.mcpClientName) ?? 'Codex';
+    this.mcpClientName = normalizeString(options.mcpClientName) ?? 'MCP client';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);
     this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
+    this.stageRepository = options.stageRepository ?? new MemoryStageRepository();
+    this.stageAuthContextHash = createStageAuthContextHash(
+      options.applicationId,
+      options.authToken,
+      this.mcpStatusScope,
+    );
     this.menuService = new LocodeMenuService({
       applicationId: options.applicationId,
       client: this.client,
+      stageRepository: this.stageRepository,
+      authContextHash: this.stageAuthContextHash,
     });
     this.databaseService = new LocodeDatabaseService({
       applicationId: options.applicationId,
@@ -272,6 +273,10 @@ export class LocodeArtifactService {
 
   get applicationId(): string {
     return this.options.applicationId;
+  }
+
+  async cleanupStages(): Promise<void> {
+    await this.stageRepository.cleanup();
   }
 
   async getContext(): Promise<{
@@ -295,7 +300,17 @@ export class LocodeArtifactService {
         api: getLocodeFileModuleId(this.applicationId),
         flow: getLocodeFlowModuleId(this.applicationId),
       },
-      skills: ['locode', 'locode-db', 'locode-page', 'locode-api', 'locode-flow'],
+      skills: [
+        'locode',
+        'locode-api',
+        'locode-db',
+        'locode-flow',
+        'locode-menu',
+        'locode-mobile',
+        'locode-page',
+        'locode-page-theme',
+        'locode-react-page',
+      ],
     };
   }
 
@@ -393,7 +408,16 @@ export class LocodeArtifactService {
       };
     }
     const stageId = createId('locode-stage');
-    this.stageStore.set(stageId, staged);
+    await this.stageRepository.put(
+      createStageRecord({
+        id: stageId,
+        kind: 'artifact',
+        applicationId: this.applicationId,
+        authContextHash: this.stageAuthContextHash,
+        payload: staged,
+        stepIds: staged.map((artifact) => `artifact:${artifact.fileId}`),
+      }),
+    );
     return {
       ...validation,
       stageId,
@@ -402,34 +426,82 @@ export class LocodeArtifactService {
   }
 
   async commitStage(stageId: string): Promise<LocodeCommitResult> {
-    const staged = this.stageStore.get(stageId);
-    if (!staged) throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
-    const application = await this.getApplicationInfo();
-    await this.ensureInternalModules(application);
-    const committed: LocodeCommitResult['committed'] = [];
-    const syncedArtifacts: Array<{ artifact: StagedArtifact; result: unknown }> = [];
-    for (const artifact of staged) {
-      const result = await this.writeArtifact(artifact, application);
-      const shouldPublish = artifact.input.fileType !== REACT_PAGE_FILE_TYPE;
-      const publishResult = shouldPublish ? await this.publishArtifact(artifact) : undefined;
-      syncedArtifacts.push({ artifact, result });
-      committed.push({
-        fileId: artifact.fileId,
-        fileType: artifact.input.fileType,
-        name: artifact.name,
-        moduleId: artifact.moduleId,
-        operation: artifact.operation,
-        result,
-        published: shouldPublish,
-        publishResult,
-      });
-    }
-    const fileTreeUpdatedAt = await this.syncSharedFileTreeManifest(syncedArtifacts, application);
-    if (fileTreeUpdatedAt) {
-      await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
-    }
-    this.stageStore.delete(stageId);
-    return { stageId, committed };
+    return await this.stageRepository.withLease(stageId, async () => {
+      const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
+      if (!stage || stage.kind !== 'artifact' || stage.applicationId !== this.applicationId) {
+        throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+      }
+      if (stage.authContextHash !== this.stageAuthContextHash) {
+        throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+      }
+      if (stage.state === 'completed' && stage.result) {
+        return { ...stage.result, replayed: true };
+      }
+      stage.state = 'running';
+      stage.error = undefined;
+      stage.updatedAt = new Date().toISOString();
+      await this.stageRepository.update(stage);
+      try {
+        const application = await this.getApplicationInfo();
+        await this.ensureInternalModules(application);
+        const committed: LocodeCommitResult['committed'] = [];
+        const syncedArtifacts: Array<{ artifact: StagedArtifact; result: unknown }> = [];
+        for (let index = 0; index < stage.payload.length; index += 1) {
+          const artifact = stage.payload[index]!;
+          const step = stage.steps[index]!;
+          if (step.state === 'completed' && isRecord(step.result)) {
+            const committedEntry =
+              step.result as unknown as LocodeCommitResult['committed'][number];
+            committed.push(committedEntry);
+            syncedArtifacts.push({ artifact, result: committedEntry.result });
+            continue;
+          }
+          const result = await this.writeArtifact(artifact, application);
+          const shouldPublish = artifact.input.fileType !== REACT_PAGE_FILE_TYPE;
+          const publishResult = shouldPublish ? await this.publishArtifact(artifact) : undefined;
+          const committedEntry: LocodeCommitResult['committed'][number] = {
+            fileId: artifact.fileId,
+            fileType: artifact.input.fileType,
+            name: artifact.name,
+            moduleId: artifact.moduleId,
+            operation: artifact.operation,
+            result,
+            published: shouldPublish,
+            publishResult,
+          };
+          committed.push(committedEntry);
+          syncedArtifacts.push({ artifact, result });
+          step.state = 'completed';
+          step.result = committedEntry;
+          step.completedAt = new Date().toISOString();
+          stage.updatedAt = step.completedAt;
+          await this.stageRepository.update(stage);
+        }
+        const fileTreeUpdatedAt = await this.syncSharedFileTreeManifest(
+          syncedArtifacts,
+          application,
+        );
+        if (fileTreeUpdatedAt) await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
+        const result: LocodeCommitResult = {
+          stageId,
+          committed,
+          status: 'completed',
+          replayed: false,
+          expiresAt: stage.expiresAt,
+        };
+        stage.state = 'completed';
+        stage.result = result;
+        stage.updatedAt = new Date().toISOString();
+        await this.stageRepository.update(stage);
+        return result;
+      } catch (error) {
+        stage.state = 'failed';
+        stage.error = error instanceof Error ? error.message : String(error);
+        stage.updatedAt = new Date().toISOString();
+        await this.stageRepository.update(stage);
+        throw error;
+      }
+    });
   }
 
   async listMenus(): Promise<LocodeMenuTreeResult> {
@@ -480,51 +552,102 @@ export class LocodeArtifactService {
       return { ...validation, preview };
     }
     const stageId = createId('locode-file-op-stage');
-    this.fileOperationStageStore.set(stageId, {
-      operations,
-      preview,
-      plannedIds,
-    });
+    await this.stageRepository.put(
+      createStageRecord({
+        id: stageId,
+        kind: 'file-operation',
+        applicationId: this.applicationId,
+        authContextHash: this.stageAuthContextHash,
+        payload: { operations, preview, plannedIds },
+        stepIds: operations.map((_, index) => `operation:${index}`),
+      }),
+    );
     return { ...validation, stageId, preview };
   }
 
   async commitFileOperationStage(stageId: string): Promise<LocodeFileOperationCommitResult> {
-    const staged = this.fileOperationStageStore.get(stageId);
-    if (!staged) throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
-    const application = await this.getApplicationInfo();
-    await this.ensureInternalModules(application);
-    const storageState = await this.readSharedFileTreeManifest(application);
-    let nodes = [...storageState.manifest.nodes];
-    const committed: LocodeFileOperationPreview[] = [];
-    for (let index = 0; index < staged.operations.length; index += 1) {
-      const operation = staged.operations[index]!;
-      const validation = validateFileOperationBatch(nodes, [operation], {
-        0: staged.plannedIds[index] ?? [],
-      });
-      if (!validation.ok) {
-        const message = validation.issues.map((issue) => issue.message).join('; ');
-        throw new Error(message || `Invalid file operation at index ${index}`);
+    return await this.stageRepository.withLease(stageId, async () => {
+      const stage = await this.stageRepository.get<
+        StagedFileOperationBatch,
+        LocodeFileOperationCommitResult
+      >(stageId);
+      if (!stage || stage.kind !== 'file-operation' || stage.applicationId !== this.applicationId) {
+        throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
       }
-      const result = await this.applyFileOperation(nodes, operation, {
-        application,
-        operationIndex: index,
-        plannedIds: staged.plannedIds[index] ?? [],
-      });
-      nodes = result.nodes;
-      committed.push(result.preview);
-    }
-    const fileTreeUpdatedAt = new Date().toISOString();
-    await this.writeSharedFileTreeManifest({
-      ...storageState.manifest,
-      nodes: pruneEmptyDirectories(nodes),
-      updatedAt: fileTreeUpdatedAt,
-      ...(firstString(application.raw, ['lastUpdator', 'creator'])
-        ? { updatedBy: firstString(application.raw, ['lastUpdator', 'creator']) }
-        : {}),
+      if (stage.authContextHash !== this.stageAuthContextHash) {
+        throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
+      }
+      if (stage.state === 'completed' && stage.result) {
+        return { ...stage.result, replayed: true };
+      }
+      const staged = stage.payload;
+      stage.state = 'running';
+      stage.error = undefined;
+      stage.updatedAt = new Date().toISOString();
+      await this.stageRepository.update(stage);
+      try {
+        const application = await this.getApplicationInfo();
+        await this.ensureInternalModules(application);
+        const storageState = await this.readSharedFileTreeManifest(application);
+        let nodes = [...storageState.manifest.nodes];
+        const committed: LocodeFileOperationPreview[] = [];
+        for (let index = 0; index < staged.operations.length; index += 1) {
+          const operation = staged.operations[index]!;
+          const step = stage.steps[index]!;
+          if (step.state === 'completed') {
+            if (step.result) committed.push(step.result as LocodeFileOperationPreview);
+            continue;
+          }
+          const validation = validateFileOperationBatch(nodes, [operation], {
+            0: staged.plannedIds[index] ?? [],
+          });
+          if (!validation.ok) {
+            const message = validation.issues.map((issue) => issue.message).join('; ');
+            throw new Error(message || `Invalid file operation at index ${index}`);
+          }
+          const result = await this.applyFileOperation(nodes, operation, {
+            application,
+            operationIndex: index,
+            plannedIds: staged.plannedIds[index] ?? [],
+          });
+          nodes = result.nodes;
+          committed.push(result.preview);
+          step.state = 'completed';
+          step.result = result.preview;
+          step.completedAt = new Date().toISOString();
+          stage.updatedAt = step.completedAt;
+          await this.stageRepository.update(stage);
+        }
+        const fileTreeUpdatedAt = new Date().toISOString();
+        await this.writeSharedFileTreeManifest({
+          ...storageState.manifest,
+          nodes: pruneEmptyDirectories(nodes),
+          updatedAt: fileTreeUpdatedAt,
+          ...(firstString(application.raw, ['lastUpdator', 'creator'])
+            ? { updatedBy: firstString(application.raw, ['lastUpdator', 'creator']) }
+            : {}),
+        });
+        await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
+        const result: LocodeFileOperationCommitResult = {
+          stageId,
+          committed,
+          status: 'completed',
+          replayed: false,
+          expiresAt: stage.expiresAt,
+        };
+        stage.state = 'completed';
+        stage.result = result;
+        stage.updatedAt = new Date().toISOString();
+        await this.stageRepository.update(stage);
+        return result;
+      } catch (error) {
+        stage.state = 'failed';
+        stage.error = error instanceof Error ? error.message : String(error);
+        stage.updatedAt = new Date().toISOString();
+        await this.stageRepository.update(stage);
+        throw error;
+      }
     });
-    await this.writeMcpWorkspaceChange(fileTreeUpdatedAt);
-    this.fileOperationStageStore.delete(stageId);
-    return { stageId, committed };
   }
 
   async searchFiles(input: LocodeFileSearchInput = {}): Promise<LocodeFileSearchResult> {
@@ -1317,7 +1440,7 @@ export class LocodeArtifactService {
   }
 
   async recordMcpHeartbeat(input: { source?: string; lastToolName?: string } = {}): Promise<void> {
-    await Promise.allSettled([this.writeMcpHeartbeat(input), this.writeMcpStatus(input)]);
+    await this.writeMcpStatus(input);
   }
 
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
@@ -1795,9 +1918,7 @@ export class LocodeArtifactService {
 
   private async writeSharedFileTreeManifest(manifest: SharedFileTreeManifest): Promise<void> {
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
-    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
-      (): Record<string, unknown> => ({}),
-    );
+    const tableDesign = await this.readFileModuleTableDesign();
     const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
     await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
       method: 'PUT',
@@ -1819,13 +1940,10 @@ export class LocodeArtifactService {
       | LocodeTestCaseStats,
   ): Promise<void> {
     const fileModuleId = getLocodeFileModuleId(this.applicationId);
-    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
-      (): Record<string, unknown> => ({}),
-    );
+    const tableDesign = await this.readFileModuleTableDesign();
     const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
-    const previousStats = parseOptionalJsonObject(
-      parseOptionalJsonObject(locodeIde.testCenterStats)?.statsByTargetId,
-    );
+    const testCenterStats = parseOptionalJsonObject(locodeIde.testCenterStats) ?? {};
+    const previousStats = parseOptionalJsonObject(testCenterStats.statsByTargetId) ?? {};
     await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
       method: 'PUT',
       body: {
@@ -1833,7 +1951,7 @@ export class LocodeArtifactService {
         locodeIde: {
           ...locodeIde,
           testCenterStats: {
-            ...(parseOptionalJsonObject(locodeIde.testCenterStats) ?? {}),
+            ...testCenterStats,
             version: 1,
             updatedAt: new Date().toISOString(),
             statsByTargetId: {
@@ -1846,66 +1964,22 @@ export class LocodeArtifactService {
     });
   }
 
-  private async writeMcpHeartbeat(input: {
-    source?: string;
-    lastToolName?: string;
-  }): Promise<void> {
-    const fileModuleId = getLocodeFileModuleId(this.applicationId);
-    const tableDesign: Record<string, unknown> = await this.readFileModuleTableDesign().catch(
-      (): Record<string, unknown> => ({}),
-    );
-    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
-    const existingConnections = normalizeMcpConnectionsState(locodeIde.mcpConnections);
-    const existingClient = existingConnections.clients[this.mcpClientId];
-    const now = new Date().toISOString();
-    const lastToolName = normalizeString(input.lastToolName);
-    const client: LocodeMcpConnectionClient = {
-      clientName: this.mcpClientName,
-      source: normalizeString(input.source) ?? 'stdio',
-      lastSeenAt: now,
-      ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
-      ...(lastToolName
-        ? { lastToolName, lastActivityAt: now }
-        : {
-            ...(existingClient?.lastToolName ? { lastToolName: existingClient.lastToolName } : {}),
-            ...(existingClient?.lastActivityAt
-              ? { lastActivityAt: existingClient.lastActivityAt }
-              : {}),
-          }),
-    };
-    const nextConnections: LocodeMcpConnectionsState = {
-      version: 1,
-      updatedAt: now,
-      clients: {
-        ...existingConnections.clients,
-        [this.mcpClientId]: client,
-      },
-    };
-    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
-      method: 'PUT',
-      body: {
-        ...tableDesign,
-        locodeIde: {
-          ...locodeIde,
-          mcpConnections: nextConnections,
-        },
-      },
-    });
-  }
-
   private async writeMcpStatus(input: { source?: string; lastToolName?: string }): Promise<void> {
-    if (!this.mcpStatusUrl) {
+    if (!this.mcpStatusUrl || !this.mcpStatusScope) {
       return;
     }
     const now = new Date().toISOString();
-    const lastToolName = normalizeString(input.lastToolName);
+    const requestedToolName = normalizeString(input.lastToolName);
+    const lastToolName = requestedToolName
+      ? resolveLocodeToolWireName(requestedToolName)
+      : undefined;
     try {
       await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           applicationId: this.applicationId,
-          ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
+          statusScope: this.mcpStatusScope,
           clientId: this.mcpClientId,
           clientName: this.mcpClientName,
           source: normalizeString(input.source) ?? 'stdio',
@@ -1926,7 +2000,7 @@ export class LocodeArtifactService {
   }
 
   private async writeMcpWorkspaceChange(fileTreeUpdatedAt: string): Promise<void> {
-    if (!this.mcpStatusUrl) {
+    if (!this.mcpStatusUrl || !this.mcpStatusScope) {
       return;
     }
     const now = new Date().toISOString();
@@ -1936,7 +2010,7 @@ export class LocodeArtifactService {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           applicationId: this.applicationId,
-          ...(this.mcpStatusScope ? { statusScope: this.mcpStatusScope } : {}),
+          statusScope: this.mcpStatusScope,
           clientId: this.mcpClientId,
           clientName: this.mcpClientName,
           source: 'stdio',
@@ -1945,6 +2019,8 @@ export class LocodeArtifactService {
           lastSeenAt: now,
           workspaceChange: {
             fileTreeUpdatedAt,
+            fileTreeRevision: fileTreeUpdatedAt,
+            changeId: createId('workspace-change'),
             reason: 'file-tree-manifest-updated',
           },
         }),
@@ -4514,45 +4590,6 @@ function normalizeSharedFileTreeManifestState(
         ? raw.tombstones.flatMap(normalizeSharedFileTreeTombstone)
         : [],
     },
-  };
-}
-
-function normalizeMcpConnectionsState(value: unknown): LocodeMcpConnectionsState {
-  const raw = parseOptionalJsonObject(value);
-  const clients: Record<string, LocodeMcpConnectionClient> = {};
-  const rawClients = parseOptionalJsonObject(raw?.clients);
-  if (rawClients) {
-    for (const [clientId, rawClient] of Object.entries(rawClients)) {
-      const client = normalizeMcpConnectionClient(rawClient);
-      if (client) {
-        clients[clientId] = client;
-      }
-    }
-  }
-  return {
-    version: 1,
-    updatedAt: firstString(raw, ['updatedAt']) ?? new Date().toISOString(),
-    clients,
-  };
-}
-
-function normalizeMcpConnectionClient(value: unknown): LocodeMcpConnectionClient | undefined {
-  const raw = parseOptionalJsonObject(value);
-  const lastSeenAt = firstString(raw, ['lastSeenAt']);
-  if (!lastSeenAt) return undefined;
-  return {
-    clientName: firstString(raw, ['clientName']) ?? 'Codex',
-    source: firstString(raw, ['source']) ?? 'stdio',
-    lastSeenAt,
-    ...(firstString(raw, ['statusScope'])
-      ? { statusScope: firstString(raw, ['statusScope']) }
-      : {}),
-    ...(firstString(raw, ['lastToolName'])
-      ? { lastToolName: firstString(raw, ['lastToolName']) }
-      : {}),
-    ...(firstString(raw, ['lastActivityAt'])
-      ? { lastActivityAt: firstString(raw, ['lastActivityAt']) }
-      : {}),
   };
 }
 

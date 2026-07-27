@@ -11,6 +11,7 @@ import type {
   LocodeMenuValidationResult,
 } from './types.js';
 import { createId, firstNumber, firstString, isRecord, normalizeString } from './utils.js';
+import { createStageRecord, type StageRepository } from './stageRepository.js';
 
 const MENU_PERMISSION_API_SUFFIX = 'show';
 const DEFAULT_MENU_ICON = 'icon-menu';
@@ -19,6 +20,8 @@ const MAX_OPT_API_ID_LENGTH = 32;
 interface LocodeMenuServiceOptions {
   applicationId: string;
   client: LocodeBackendClient;
+  stageRepository: StageRepository;
+  authContextHash: string;
 }
 
 interface StagedMenuOperations {
@@ -40,8 +43,6 @@ interface MenuResourcePreview {
 }
 
 export class LocodeMenuService {
-  private readonly stageStore = new Map<string, StagedMenuOperations>();
-
   constructor(private readonly options: LocodeMenuServiceOptions) {}
 
   async listMenus(): Promise<LocodeMenuTreeResult> {
@@ -60,29 +61,80 @@ export class LocodeMenuService {
       return { ok: false, issues: plan.issues, preview: plan.preview };
     }
     const stageId = createId('locode-menu-stage');
-    this.stageStore.set(stageId, {
-      operations: cloneOperations(operations),
-      preview: plan.preview,
-    });
+    await this.options.stageRepository.put(
+      createStageRecord({
+        id: stageId,
+        kind: 'menu',
+        applicationId: this.options.applicationId,
+        authContextHash: this.options.authContextHash,
+        payload: {
+          operations: cloneOperations(operations),
+          preview: plan.preview,
+        },
+        stepIds: ['menu-plan'],
+      }),
+    );
     return { ok: true, issues: [], stageId, preview: plan.preview };
   }
 
   async commitStage(stageId: string): Promise<LocodeMenuCommitResult> {
-    const staged = this.stageStore.get(stageId);
-    if (!staged) throw new Error(`Unknown or expired Locode menu stage: ${stageId}`);
+    return await this.options.stageRepository.withLease(stageId, async () => {
+      const stage = await this.options.stageRepository.get<
+        StagedMenuOperations,
+        LocodeMenuCommitResult
+      >(stageId);
+      if (!stage || stage.kind !== 'menu' || stage.applicationId !== this.options.applicationId) {
+        throw new Error(`Unknown or expired Locode menu stage: ${stageId}`);
+      }
+      if (stage.authContextHash !== this.options.authContextHash) {
+        throw new Error(`Unknown or expired Locode menu stage: ${stageId}`);
+      }
+      if (stage.state === 'completed' && stage.result) {
+        return { ...stage.result, replayed: true };
+      }
+      const staged = stage.payload;
+      stage.state = 'running';
+      stage.error = undefined;
+      stage.updatedAt = new Date().toISOString();
+      await this.options.stageRepository.update(stage);
 
-    const plan = await this.buildMenuPlan(staged.operations, { includeCascade: true });
-    if (!plan.ok) {
-      throw new Error(
-        `Locode menu stage is no longer valid: ${plan.issues
-          .map((issue) => issue.message)
-          .join('; ')}`,
-      );
-    }
+      try {
+        const plan = await this.buildMenuPlan(staged.operations, { includeCascade: true });
+        if (!plan.ok) {
+          throw new Error(
+            `Locode menu stage is no longer valid: ${plan.issues
+              .map((issue) => issue.message)
+              .join('; ')}`,
+          );
+        }
 
-    await this.commitMenuPlan(plan);
-    this.stageStore.delete(stageId);
-    return { stageId, committed: plan.preview };
+        await this.commitMenuPlan(plan);
+        const result: LocodeMenuCommitResult = {
+          stageId,
+          committed: plan.preview,
+          status: 'completed',
+          replayed: false,
+          expiresAt: stage.expiresAt,
+        };
+        stage.steps[0] = {
+          id: 'menu-plan',
+          state: 'completed',
+          result: plan.preview,
+          completedAt: new Date().toISOString(),
+        };
+        stage.state = 'completed';
+        stage.result = result;
+        stage.updatedAt = new Date().toISOString();
+        await this.options.stageRepository.update(stage);
+        return result;
+      } catch (error) {
+        stage.state = 'failed';
+        stage.error = error instanceof Error ? error.message : String(error);
+        stage.updatedAt = new Date().toISOString();
+        await this.options.stageRepository.update(stage);
+        throw error;
+      }
+    });
   }
 
   private async buildMenuPlan(

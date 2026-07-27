@@ -1,19 +1,31 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  ListToolsRequestSchema,
+  ReadResourceRequestSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import { type LocodeArtifactService } from './artifactService.js';
 import {
   createLocodeMultiApplicationRuntimeFromEnv,
   LocodeMultiApplicationRuntime,
 } from './multiApplicationRuntime.js';
-import { LOCODE_ARTIFACT_TOOLS } from './toolDefinitions.js';
+import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
+import {
+  getLocodeSkillsCatalogText,
+  listLocodeSkills,
+  readLocodeSkillFile,
+} from './skillAssets.js';
 
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
-const MCP_LIST_TOOLS_ACTIVITY_NAME = 'mcp__locode_tools__list';
+const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const MCP_LIST_TOOLS_ACTIVITY_NAME = 'tools_list';
 
 type LocodeServerRuntime = LocodeArtifactService | LocodeMultiApplicationRuntime;
 
@@ -23,14 +35,16 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
   const server = new Server(
     {
       name: 'locode',
-      version: '0.1.0',
+      version: process.env.LOCODE_MCP_SERVER_VERSION?.trim() || '0.1.0',
     },
     {
       capabilities: {
         tools: {},
+        resources: {},
+        prompts: {},
       },
       instructions:
-        'Use Locode skills to generate page/API/flow JSON and manage menu configuration. This server provides live Locode backend context, draft read, validation, staging, and confirmed commit tools.',
+        'Prefer client-native Locode skills when installed. Otherwise call skill_list and skill_read, or read locode://skills resources. Use context_get before generation, validate before staging, and only call commit tools after explicit confirmation.',
     },
   );
 
@@ -66,6 +80,110 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     }
   });
 
+  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+    resources: [
+      {
+        uri: 'locode://skills/catalog',
+        name: 'Locode skills catalog',
+        mimeType: 'application/json',
+      },
+      ...listLocodeSkills().map((skill) => ({
+        uri: skill.uri,
+        name: skill.name,
+        description: skill.description,
+        mimeType: 'text/markdown',
+      })),
+    ],
+  }));
+
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
+    resourceTemplates: [
+      {
+        uriTemplate: 'locode://skills/{name}/{path}',
+        name: 'Locode skill file',
+        description: 'Read a bundled Locode skill or reference file.',
+        mimeType: 'text/markdown',
+      },
+    ],
+  }));
+
+  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    if (request.params.uri === 'locode://skills/catalog') {
+      return {
+        contents: [
+          {
+            uri: request.params.uri,
+            mimeType: 'application/json',
+            text: getLocodeSkillsCatalogText(),
+          },
+        ],
+      };
+    }
+    const url = new URL(request.params.uri);
+    if (url.protocol !== 'locode:' || url.hostname !== 'skills') {
+      throw new Error(`Unknown resource URI: ${request.params.uri}`);
+    }
+    const [name, ...pathParts] = url.pathname.split('/').filter(Boolean);
+    if (!name) throw new Error('Skill resource URI requires a skill name.');
+    const path = pathParts.join('/') || 'SKILL.md';
+    return {
+      contents: [
+        {
+          uri: request.params.uri,
+          mimeType: path.endsWith('.json') ? 'application/json' : 'text/markdown',
+          text: readLocodeSkillFile(name, path),
+        },
+      ],
+    };
+  });
+
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+    prompts: [
+      {
+        name: 'locode_start',
+        description: 'Start a Locode task with the right context and skill.',
+        arguments: [{ name: 'task', description: 'What to build or change', required: true }],
+      },
+      {
+        name: 'locode_skill',
+        description: 'Load one bundled Locode skill.',
+        arguments: [{ name: 'name', description: 'Skill name', required: true }],
+      },
+    ],
+  }));
+
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    if (request.params.name === 'locode_start') {
+      const task = request.params.arguments?.task ?? 'Inspect the current Locode application.';
+      return {
+        description: 'Locode task bootstrap',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: `Use context_get first. Select the matching bundled Locode skill with skill_list/skill_read, then complete this task: ${task}`,
+            },
+          },
+        ],
+      };
+    }
+    if (request.params.name === 'locode_skill') {
+      const name = request.params.arguments?.name;
+      if (!name) throw new Error('name is required.');
+      return {
+        description: `Load ${name}`,
+        messages: [
+          {
+            role: 'user',
+            content: { type: 'text', text: readLocodeSkillFile(name, 'SKILL.md') },
+          },
+        ],
+      };
+    }
+    throw new Error(`Unknown prompt: ${request.params.name}`);
+  });
+
   return server;
 }
 
@@ -79,6 +197,10 @@ export async function startStdioServer(
     void recordConnectionHeartbeat(runtime);
   }, MCP_HEARTBEAT_INTERVAL_MS);
   heartbeatTimer.unref?.();
+  const stageCleanupTimer = setInterval(() => {
+    void runtime.cleanupStages();
+  }, MCP_STAGE_CLEANUP_INTERVAL_MS);
+  stageCleanupTimer.unref?.();
 }
 
 export async function recordMcpToolListActivity(service: LocodeArtifactService): Promise<void> {
@@ -93,7 +215,10 @@ async function executeSingleApplicationTool(
   name: string,
   input: unknown,
 ): Promise<unknown> {
-  await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: name });
+  await service.recordMcpHeartbeat({
+    source: 'stdio',
+    lastToolName: resolveLocodeToolWireName(name),
+  });
   return await executeLocodeArtifactTool(service, name, input);
 }
 
@@ -112,8 +237,4 @@ function getEnvRuntime(): LocodeMultiApplicationRuntime {
 
 function errorToMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  await startStdioServer();
 }
