@@ -26,6 +26,7 @@ export interface BuildApplicationSwaggerEntryUrlOptions extends BuildApplication
 export interface BuildApplicationDocumentsEntryUrlOptions
   extends Pick<BuildApplicationRuntimeEntryUrlOptions, 'currentOrigin'> {
   docId?: string | undefined;
+  topUnit?: string | undefined;
 }
 
 function normalizePublicBase(value: string | undefined, fallback: string): string {
@@ -112,6 +113,8 @@ export function buildApplicationDocumentsEntryUrl(
   params.set('id', normalizedApplicationId);
   const docId = options.docId?.trim();
   if (docId) params.set('docId', docId);
+  const topUnit = options.topUnit?.trim();
+  if (topUnit) params.set('topUnit', topUnit);
   const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
   if (currentOrigin) {
     const url = new URL(DEFAULT_DOCUMENTS_RUNTIME_PATH, currentOrigin);

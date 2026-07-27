@@ -49,6 +49,8 @@ export interface DocumentsHeaderProps {
   onLogin: () => void;
   onLogout?: (() => Promise<void> | void) | undefined;
   logoSrc?: string | undefined;
+  applicationId?: string | undefined;
+  applicationName?: string | undefined;
 }
 
 export interface DocumentsApiClientOptions {

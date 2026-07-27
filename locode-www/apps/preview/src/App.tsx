@@ -436,9 +436,7 @@ function PreviewDocumentsPage() {
   const client = useMemo(() => new LocodeApiClient(), []);
   const applicationId = context.applicationId ?? '';
   const user = auth.state.status === 'authenticated' ? auth.state.user : undefined;
-  const topUnit = auth.state.status === 'authenticated'
-    ? (auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit)
-    : context.bootstrapTopUnit;
+  const topUnit = context.bootstrapTopUnit ?? auth.state.loginInfo?.topUnit;
 
   return (
     <DocumentsShell
@@ -681,6 +679,7 @@ function PreviewShellAppContent({
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
   const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(getAccessToken());
+  const currentProjectTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
   const handleOpenDocuments = useCallback(() => {
     if (onOpenDocuments) {
       onOpenDocuments();
@@ -690,10 +689,19 @@ function PreviewShellAppContent({
     const targetUrl = currentProjectId
       ? buildApplicationDocumentsEntryUrl(currentProjectId, {
           currentOrigin: window.location.origin,
+          topUnit: currentProjectTopUnit,
         })
       : resolvedDocumentsUrl;
     window.open(targetUrl, '_blank', 'noopener,noreferrer');
-  }, [onOpenDocuments, projectId, projectState.activeProjectId, resolvedDocumentsUrl, urlProjectId]);
+  }, [
+    onOpenDocuments,
+    projectId,
+    projectState.activeProjectId,
+    resolvedDocumentsUrl,
+    currentProjectTopUnit,
+    topUnit,
+    urlProjectId,
+  ]);
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.

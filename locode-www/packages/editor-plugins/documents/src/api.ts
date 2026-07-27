@@ -153,6 +153,16 @@ function normalizeOptionalString(value: string | null | undefined): string | und
   return normalized ? normalized : undefined;
 }
 
+function normalizeApplicationDisplayName(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return normalizeOptionalString(value);
+  }
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  return pickString(value, ['appName', 'applicationName', 'displayName', 'projectName', 'name']);
+}
+
 function buildHelpDocMutationBody(
   record: Partial<DocumentNode> & {
     id?: string | undefined;
@@ -319,4 +329,21 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
       });
     },
   };
+}
+
+export async function loadApplicationDisplayName(
+  request: DocumentsRequestExecutor | undefined,
+  applicationId: string,
+  topUnit?: string | undefined,
+): Promise<string | undefined> {
+  const normalizedApplicationId = applicationId.trim();
+  if (!normalizedApplicationId) {
+    return undefined;
+  }
+  const payload = await invoke<unknown>(
+    request,
+    `/app/info/${encodeURIComponent(normalizedApplicationId)}`,
+    withTopUnit(undefined, topUnit),
+  );
+  return normalizeApplicationDisplayName(payload);
 }

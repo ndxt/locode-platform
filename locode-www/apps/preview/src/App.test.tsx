@@ -914,6 +914,31 @@ describe('preview/App integration', () => {
     openSpy.mockRestore();
   });
 
+  it('打开文档时会带上当前租户 topUnit', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(
+      <PreviewShellApp
+        projectId={TEST_PROJECT_ID}
+        topUnit="tenant-1"
+        urlProjectIdOverride={null}
+        disableProjectChrome={true}
+        vfsAdapter={createPreviewTestVfs()}
+        autoOpenFileId={TEST_PAGE_ID}
+      />,
+    );
+
+    await screen.findByRole('button', { name: /Open Documents|打开文档/ });
+    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`/documents?id=${TEST_PROJECT_ID}&topUnit=tenant-1`),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    openSpy.mockRestore();
+  });
+
   it('shell 工具栏的 Figma 弹窗可以打开导出包输入框', async () => {
     await renderAppAndWaitFirstPage();
     const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   App as AntdApp,
   Avatar,
@@ -17,9 +17,7 @@ import {
 } from 'antd';
 import type { DataNode, TreeProps } from 'antd/es/tree';
 import {
-  ArrowDownUp,
   FilePlus2,
-  FolderPlus,
   LogOut,
   PencilLine,
   RefreshCw,
@@ -29,7 +27,7 @@ import {
 import { VditorContent, VditorPreview } from '@shenbi/vditor-tools';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import logoSrc from './logo.png';
-import { createDocumentsApiClient } from './api';
+import { createDocumentsApiClient, loadApplicationDisplayName } from './api';
 import type {
   CreateDraft,
   DocumentNode,
@@ -52,9 +50,12 @@ function DocumentsHeader({
   onLogin,
   onLogout,
   logoSrc: customLogoSrc,
+  applicationId,
+  applicationName,
 }: DocumentsHeaderProps) {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const displayLogo = customLogoSrc ?? logoSrc;
+  const brandName = applicationName?.trim();
 
   const handleLogout = useCallback(async () => {
     if (!onLogout) {
@@ -72,6 +73,11 @@ function DocumentsHeader({
     <Header className="documents-header">
       <div className="documents-header__brand">
         <img alt="logo" className="documents-header__logo" src={displayLogo} />
+        {brandName ? (
+          <span className="documents-header__brand-name" title={brandName}>
+            {brandName}
+          </span>
+        ) : null}
       </div>
       {status === 'checking' ? (
         <span className="documents-header__checking">
@@ -268,6 +274,62 @@ function getRootApplicationId(applicationId?: string | undefined): string {
   return applicationId?.trim() ?? '';
 }
 
+function collectTreeKeys(nodes: DocumentNode[]): string[] {
+  const keys: string[] = [];
+  const walk = (items: DocumentNode[]) => {
+    for (const item of items) {
+      keys.push(item.id);
+      if (item.children?.length) {
+        walk(item.children);
+      }
+    }
+  };
+  walk(nodes);
+  return keys;
+}
+
+function InlineTreeInput({
+  initialValue,
+  placeholder,
+  onCommit,
+}: {
+  initialValue: string;
+  placeholder: string;
+  onCommit: (value: string) => Promise<void> | void;
+}) {
+  const [value, setValue] = useState(initialValue);
+  const committingRef = useRef(false);
+
+  useEffect(() => {
+    setValue(initialValue);
+    committingRef.current = false;
+  }, [initialValue]);
+
+  const handleCommit = useCallback(async () => {
+    if (committingRef.current) {
+      return;
+    }
+    committingRef.current = true;
+    try {
+      await onCommit(value.trim());
+    } finally {
+      committingRef.current = false;
+    }
+  }, [onCommit, value]);
+
+  return (
+    <Input
+      autoFocus
+      size="small"
+      value={value}
+      placeholder={placeholder}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={() => void handleCommit()}
+      onPressEnter={() => void handleCommit()}
+    />
+  );
+}
+
 function DocumentsPage({
   applicationId,
   applicationName,
@@ -293,10 +355,13 @@ function DocumentsPage({
   const [selectedDoc, setSelectedDoc] = useState<DocumentNode | undefined>();
   const [viewContent, setViewContent] = useState('');
   const [editContent, setEditContent] = useState('');
+  const [editContentSnapshot, setEditContentSnapshot] = useState('');
   const [contentEditing, setContentEditing] = useState(false);
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
-  const [inlineValue, setInlineValue] = useState('');
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
+  const expandedKeysInitializedRef = useRef(false);
+  const loadedApplicationIdRef = useRef('');
 
   const loadDocuments = useCallback(async () => {
     const currentApplicationId = getRootApplicationId(applicationId || backend?.applicationId);
@@ -310,6 +375,14 @@ function DocumentsPage({
       const nextTree = await client.loadTree(currentApplicationId);
       setTree(nextTree);
       setSelectedId((current) => current || initialDocumentId?.trim() || nextTree[0]?.id || '');
+      if (
+        !expandedKeysInitializedRef.current ||
+        loadedApplicationIdRef.current !== currentApplicationId
+      ) {
+        setExpandedKeys(collectTreeKeys(nextTree));
+        expandedKeysInitializedRef.current = true;
+        loadedApplicationIdRef.current = currentApplicationId;
+      }
     } catch (error) {
       void message.error(error instanceof Error ? error.message : '文档树加载失败');
       setTree([]);
@@ -334,12 +407,14 @@ function DocumentsPage({
       setSelectedDoc(undefined);
       setViewContent('');
       setEditContent('');
+      setEditContentSnapshot('');
       setContentEditing(false);
       return;
     }
     setSelectedDoc((previous) => (previous?.id === selectedId ? previous : undefined));
     setViewContent('');
     setEditContent('');
+    setEditContentSnapshot('');
     setContentEditing(false);
     let cancelled = false;
     setDetailLoading(true);
@@ -353,6 +428,7 @@ function DocumentsPage({
         setSelectedDoc(detail);
         setViewContent(detail.content ?? '');
         setEditContent(detail.content ?? '');
+        setEditContentSnapshot(detail.content ?? '');
       })
       .catch((error) => {
         if (!cancelled) {
@@ -379,9 +455,13 @@ function DocumentsPage({
     if (!editable) {
       return;
     }
+    if (parentId) {
+      setExpandedKeys((current) =>
+        current.includes(parentId) ? current : [...current, parentId],
+      );
+    }
     setCreateDraft({ parentId });
     setEditingNodeId(null);
-    setInlineValue('');
   }, [editable]);
 
   const beginRename = useCallback((node: DocumentNode) => {
@@ -390,19 +470,16 @@ function DocumentsPage({
     }
     setEditingNodeId(node.id);
     setCreateDraft(null);
-    setInlineValue(node.name);
   }, [editable]);
 
-  const commitInline = useCallback(async () => {
+  const commitInline = useCallback(async (name: string) => {
     if (!editable) {
       return;
     }
-    const name = inlineValue.trim();
     const currentApplicationId = getRootApplicationId(applicationId || backend?.applicationId);
     if (!name || !currentApplicationId) {
       setCreateDraft(null);
       setEditingNodeId(null);
-      setInlineValue('');
       return;
     }
     setSaving(true);
@@ -430,7 +507,6 @@ function DocumentsPage({
       }
       setCreateDraft(null);
       setEditingNodeId(null);
-      setInlineValue('');
     } catch (error) {
       void message.error(error instanceof Error ? error.message : '保存失败');
     } finally {
@@ -443,7 +519,6 @@ function DocumentsPage({
     createDraft,
     editable,
     editingNodeId,
-    inlineValue,
     message,
   ]);
 
@@ -485,6 +560,7 @@ function DocumentsPage({
           setSelectedDoc((previous) => (previous ? { ...previous, content } : previous));
           setViewContent(content);
           setContentEditing(false);
+          setEditContentSnapshot(content);
         }
       } catch (error) {
         void message.error(error instanceof Error ? error.message : '内容保存失败');
@@ -494,6 +570,11 @@ function DocumentsPage({
     },
     [client, editContent, editable, message, selectedDoc],
   );
+
+  const cancelContentEdit = useCallback(() => {
+    setEditContent(editContentSnapshot);
+    setContentEditing(false);
+  }, [editContentSnapshot]);
 
   const handleDrop: TreeProps<DataNode>['onDrop'] = useCallback(
     async (info: DocumentsTreeDropInfo) => {
@@ -542,7 +623,7 @@ function DocumentsPage({
             <Button
               size="small"
               type="text"
-              icon={<FolderPlus size={14} />}
+              icon={<FilePlus2 size={14} />}
               onClick={(event) => {
                 event.stopPropagation();
                 beginCreate(node.id);
@@ -561,9 +642,7 @@ function DocumentsPage({
             />
           </Tooltip>
           <Popconfirm
-            title={`删除"${node.name}"？`}
-            okText="删除"
-            cancelText="取消"
+            title={`删除「${node.name}」？`}
             onConfirm={(event) => {
               event?.stopPropagation();
               void deleteDocument(node.id);
@@ -582,14 +661,10 @@ function DocumentsPage({
 
       if (isDraft || isEditing) {
         return (
-          <Input
-            autoFocus
-            size="small"
-            value={inlineValue}
+          <InlineTreeInput
+            initialValue={isEditing ? node.name : ''}
             placeholder="请输入名称"
-            onChange={(event) => setInlineValue(event.target.value)}
-            onBlur={() => void commitInline()}
-            onPressEnter={() => void commitInline()}
+            onCommit={commitInline}
           />
         );
       }
@@ -611,7 +686,6 @@ function DocumentsPage({
       deleteDocument,
       editable,
       editingNodeId,
-      inlineValue,
       selectedId,
     ],
   );
@@ -634,14 +708,10 @@ function DocumentsPage({
                 sortOrder: 0,
                 isDraft: true,
                 title: (
-                  <Input
-                    autoFocus
-                    size="small"
-                    value={inlineValue}
+                  <InlineTreeInput
+                    initialValue=""
                     placeholder="请输入子文档名称"
-                    onChange={(event) => setInlineValue(event.target.value)}
-                    onBlur={() => void commitInline()}
-                    onPressEnter={() => void commitInline()}
+                    onCommit={commitInline}
                   />
                 ),
               } as DocumentsTreeNode,
@@ -663,14 +733,10 @@ function DocumentsPage({
           sortOrder: 0,
           isDraft: true,
           title: (
-            <Input
-              autoFocus
-              size="small"
-              value={inlineValue}
+            <InlineTreeInput
+              initialValue=""
               placeholder="请输入根文档名称"
-              onChange={(event) => setInlineValue(event.target.value)}
-              onBlur={() => void commitInline()}
-              onPressEnter={() => void commitInline()}
+              onCommit={commitInline}
             />
           ),
         } as DocumentsTreeNode,
@@ -683,7 +749,6 @@ function DocumentsPage({
     backend?.applicationId,
     commitInline,
     createDraft,
-    inlineValue,
     renderTitle,
     treeData,
   ]);
@@ -692,11 +757,11 @@ function DocumentsPage({
   const currentDoc = selectedDoc ?? selectedTreeDoc;
   const treeProps: TreeProps<DataNode> = {
     blockNode: true,
-    defaultExpandAll: true,
+    expandedKeys,
     draggable: editable,
     treeData: renderTree as unknown as DataNode[],
-    switcherIcon: <ArrowDownUp size={12} />,
     titleRender: (node) => (node as unknown as DocumentsTreeNode).title,
+    onExpand: (nextExpandedKeys) => setExpandedKeys(nextExpandedKeys.map(String)),
   };
   if (editable) {
     treeProps.onDrop = handleDrop;
@@ -707,21 +772,16 @@ function DocumentsPage({
       <ResizableSplitPane
         defaultLeftWidth={300}
         minLeftWidth={200}
-        minRightWidth={400}
+        minRightWidth={700}
       >
         <div className="documents-page__sider">
           <div className="documents-page__sidebar-head">
-            <div>
-              <Typography.Title level={4} className="documents-page__title">
-                项目文档
-              </Typography.Title>
-              <Typography.Text type="secondary">
-                {applicationName || applicationId || '当前应用'}
-              </Typography.Text>
-            </div>
+            <Typography.Title level={4} className="documents-page__title">
+              项目文档
+            </Typography.Title>
             <Space>
               {editable ? (
-                <Tooltip title="新增根文档">
+                <Tooltip title="新增文档">
                   <Button
                     size="small"
                     icon={<FilePlus2 size={14} />}
@@ -764,20 +824,27 @@ function DocumentsPage({
                 </div>
                 {editable ? (
                   <Space>
-                    <Button
-                      type={contentEditing ? 'default' : 'primary'}
-                      loading={saving}
-                      onClick={() => {
-                        if (contentEditing) {
-                          void saveContent();
-                        } else {
+                    {contentEditing ? (
+                      <>
+                        <Button disabled={saving} onClick={cancelContentEdit}>
+                          取消
+                        </Button>
+                        <Button type="primary" loading={saving} onClick={() => void saveContent()}>
+                          保存
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        type="primary"
+                        onClick={() => {
                           setEditContent(viewContent);
+                          setEditContentSnapshot(viewContent);
                           setContentEditing(true);
-                        }
-                      }}
-                    >
-                      {contentEditing ? '保存内容' : '编辑内容'}
-                    </Button>
+                        }}
+                      >
+                        编辑
+                      </Button>
+                    )}
                   </Space>
                 ) : null}
               </div>
@@ -792,7 +859,6 @@ function DocumentsPage({
                     value={editContent}
                     onChange={setEditContent}
                     height="100%"
-                    minHeight={420}
                     upload={{
                       backend,
                       applicationId: applicationId || backend?.applicationId,
@@ -842,21 +908,58 @@ export function DocumentsShell({
 }: DocumentsShellProps) {
   const derivedEditable = explicitEditable ?? (status === 'authenticated');
   const initialDocumentId = explicitInitialDocId ?? readOptionalSearchParam('docId');
+  const normalizedApplicationId = applicationId?.trim() || undefined;
+  const normalizedApplicationName = applicationName?.trim() || undefined;
 
-  const resolvedBackend =
-    explicitBackend ??
-    (clientAdapter
-      ? {
-        applicationId,
-        topUnit,
-        userCode,
-        request: (path: string, options?: unknown) => clientAdapter.request(path, options as any) as any,
-      }
-      : undefined);
+  const resolvedBackend = useMemo(
+    () =>
+      explicitBackend ??
+      (clientAdapter
+        ? {
+          applicationId: normalizedApplicationId,
+          topUnit,
+          userCode,
+          request: (path: string, options?: unknown) =>
+            clientAdapter.request(path, options as any) as any,
+        }
+        : undefined),
+    [clientAdapter, explicitBackend, normalizedApplicationId, topUnit, userCode],
+  );
+  const [resolvedApplicationName, setResolvedApplicationName] = useState(normalizedApplicationName);
+
+  useEffect(() => {
+    setResolvedApplicationName(normalizedApplicationName);
+  }, [normalizedApplicationName]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (normalizedApplicationName || !normalizedApplicationId || !resolvedBackend?.request) {
+      return undefined;
+    }
+    void loadApplicationDisplayName(
+      resolvedBackend.request,
+      normalizedApplicationId,
+      resolvedBackend.topUnit,
+    )
+      .then((nextName) => {
+        if (!cancelled && nextName) {
+          setResolvedApplicationName((currentName) => currentName?.trim() || nextName);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    normalizedApplicationId,
+    normalizedApplicationName,
+    resolvedBackend?.request,
+    resolvedBackend?.topUnit,
+  ]);
 
   const pageProps = {
-    applicationId,
-    applicationName,
+    applicationId: normalizedApplicationId,
+    applicationName: resolvedApplicationName,
     initialDocumentId,
     editable: derivedEditable,
     backend: resolvedBackend,
@@ -887,6 +990,8 @@ export function DocumentsShell({
           onLogin={onLogin}
           onLogout={onLogout}
           logoSrc={logoSrc}
+          applicationId={normalizedApplicationId}
+          applicationName={resolvedApplicationName}
         />
         <Content className="documents-shell-content">
           <DocumentsPage {...pageProps} />

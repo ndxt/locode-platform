@@ -1995,8 +1995,9 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openDocuments]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
+      const topUnit = typeof p.topUnit === 'string' ? p.topUnit : undefined;
       return {
-        url: buildApplicationDocumentsEntryUrl(applicationId),
+        url: buildApplicationDocumentsEntryUrl(applicationId, { topUnit }),
       };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.changeManager]: (payload: unknown) => {

@@ -153,6 +153,15 @@ describe('buildApplicationDocumentsEntryUrl', () => {
     ).toBe('http://localhost:5173/documents?id=app%2Fwith+space&docId=doc%2F1');
   });
 
+  it('includes the current tenant topUnit when provided', () => {
+    expect(
+      buildApplicationDocumentsEntryUrl('app-1', {
+        currentOrigin: 'http://localhost:5173',
+        topUnit: 'tenant-1',
+      }),
+    ).toBe('http://localhost:5173/documents?id=app-1&topUnit=tenant-1');
+  });
+
   it('returns an empty string for an empty application id', () => {
     expect(buildApplicationDocumentsEntryUrl('  ')).toBe('');
   });

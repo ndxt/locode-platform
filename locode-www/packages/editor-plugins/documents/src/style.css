@@ -45,7 +45,8 @@ body {
 }
 
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-tree-node-content-wrapper {
-  color: #0f172a;
+  color: #0f172a !important;
+  padding: 0 !important;
 }
 
 /* Empty state light theme */
@@ -223,7 +224,7 @@ body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 8px 8px;
+  padding: 8px;
 }
 
 .documents-page__loading {
@@ -323,7 +324,7 @@ body {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px 20px;
+  padding: 30px;
 }
 
 /* ── Empty State ────────────────────────────────────────────────────────── */
