@@ -99,6 +99,23 @@
 
 **注**：`locode-platform-core` 已 `mvn install` 到本地仓库（含 Phase 3 全部改动），background-apis 可依赖。
 
+## ✅ 集成测试基础设施突破（commits 6ae43a55 / 8850283f / df480ba4）
+
+按上述方案逐步攻克，**已打通**：
+- background-apis pom 加 `spring-boot-starter-test`
+- `schema.sql`：H2 兼容建表（去 COLLATE/CHARSET/ENGINE，75 表）
+- `application-test.yaml`：H2 MODE=MySQL + 禁用 Redis/ES/Mail autoconfigure + centit framework.jdbc 指向 H2 + sql.init 加载 schema
+- `BackgroundApisContextLoadTest`：context 启动通过（centit framework + H2 + 禁用外部，7.5s）
+- `FlowInstanceDaoIntegrationTest`：centit DAO save/get FlowInstance 通过
+
+**集成测试基础设施完全可用**（context 启动 + H2 建表 + centit DAO 端到端）。
+
+## createInstance/submitOpt 集成测试（下一步，需构造流程定义）
+
+initData.sql 无流程定义数据（只有租户/用户/角色等基础数据）。submitOpt/createInstance 集成测试需**手工构造完整流程定义**：`f_flow_define`（含 `flowJsonDesc` JSON）+ `f_flow_node_info`（开始/业务/结束节点 + 人员角色）+ `f_flow_transition`。这是个需要深入 workflow 引擎的工程（流程定义 JSON schema + 节点结构 + createInstance/submitOpt 执行逻辑）。
+
+**建议**：作为下一步专门投入，构造一个最小可运行流程定义 + createInstance/submitOpt 集成测试（覆盖不变式 3/4：完成流程不能再提交、同节点提交一次）。
+
 **已补**（commit `cdb70db3`）：`FlowEngineImplTest` 5 个守卫测试——createInstance/submitOpt 的入口校验（参数缺失、上下文缺失、topUnit 与流程定义租户一致性 = 不变式 2 入口）。工作流测试总数 **34**。
 
 **未补**：submitOpt 核心执行逻辑（路由/人员/节点/状态转换，不变式 3/4）的测试——core 模块搭 DB 集成测试受阻。
