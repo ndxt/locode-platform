@@ -187,6 +187,17 @@
 - **FlowEngineImpl**：注入 flowExecutionService，删 2 private 方法，3 处调用点改委派（closeNodeInstanceInside×2：submitToNextRouterNode/submitToNextOptNode 内；endFlowInstance×1：submitToNextNode 内）
 - **验证**：core install OK + 集成测试 6/6 通过
 
+### 3.5-2 流转核心迁入 FlowExecutionService ✅
+
+把提交流转强连通分量（submitOptInside / createInstanceInside / submitToNextNode / submitToNextRouterNode / submitToNextOptNode + saveValueAndRoleInOptions helper）一并迁入 FlowExecutionService——它们递归互调，同 Service 内调用无循环依赖。FlowEngineImpl 的 createInstance / submitOpt 改 Facade 委派。
+
+- **FlowExecutionService**：接口扩展 6 方法 + Impl 迁入方法体（路由委托 flowRoutingService、人员委托 flowAssigneeResolver、关闭用本类 close+end）
+- **FlowEngineImpl**：删 7 private 方法，2 处 public 入口（createInstance/submitOpt）改委派；清理 11 unused import + 7 unused field（roleRelegateDao/roleFormulaDao/flowStageDefineDao/notificationCenter/flowEventManager/flowScriptRunTime/callDdeApi）
+- **瘦身**：FlowEngineImpl 2249 → 1177 行（净减 1072 行），现为 Facade（保留流程运维类 public 方法：rollBackNode / forceCommit / reStartFlow / resetFlowToThisNode / reclaimNode / createPrepNodeInst 等 + 查询入口，均未调已迁核心，独立）
+- **验证**：core install OK + 集成测试 6/6 通过（createInstance/submitOpt + 不变式 3/4 行为不变）
+
+**3.5 阶段完成**：FlowEngineImpl 流转执行核心已全部迁入 FlowExecutionService。Engine 层拆分（3.4 Routing+AssigneeResolver 纯策略、3.5 Execution 核心）完成。FlowEngine 接口 + Controller/DDE 入口全程未变。
+
 ---
 
 ## Phase 3 后续概览（路线图）
