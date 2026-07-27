@@ -89,6 +89,16 @@
 
 **集成测试总评估**：是个多障碍的独立大工程（独立构建 + H2 SQL 兼容 + Redis/ES/外部 mock + 数据构造），需专门投入，非一蹴而就。本次未强行推进，已清理失败尝试。
 
+**若继续攻克集成测试（background-apis 模块），明确步骤**：
+1. `locode-background-apis/pom.xml` 加 `spring-boot-starter-test`（test scope）——当前为 0。
+2. 预处理 `createTables.sql` 生成 H2 版：去掉 `COLLATE=utf8mb4_0900_ai_ci`、`DEFAULT CHARSET=utf8mb4 COLLATE=...`、列级 `CHARACTER SET utf8mb4 COLLATE ...`（75 表全有）。
+3. `application-test.yaml`（H2 MODE=MySQL + 禁用 Redis/ES/Mail autoconfigure + centit framework.jdbc 指向 H2）。
+4. `@SpringBootTest` context 启动验证（centit framework 能否在 H2 + 禁用外部下启动——这是最大不确定点）。
+5. 通过后：建表 + initData + 手工构造一个最小流程定义（开始→业务→结束 + transition）+ mock 外部服务（NotificationCenter/FlowEventManager/CallDdeApi）。
+6. 写 submitOpt/createInstance 集成测试（不变式 3/4）。
+
+**注**：`locode-platform-core` 已 `mvn install` 到本地仓库（含 Phase 3 全部改动），background-apis 可依赖。
+
 **已补**（commit `cdb70db3`）：`FlowEngineImplTest` 5 个守卫测试——createInstance/submitOpt 的入口校验（参数缺失、上下文缺失、topUnit 与流程定义租户一致性 = 不变式 2 入口）。工作流测试总数 **34**。
 
 **未补**：submitOpt 核心执行逻辑（路由/人员/节点/状态转换，不变式 3/4）的测试——core 模块搭 DB 集成测试受阻。
