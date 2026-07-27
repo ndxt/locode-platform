@@ -1417,3 +1417,10 @@ CREATE TABLE `f_work_group` (
                                 `AUTH_PARAMS` varchar(200) DEFAULT NULL,
                                 PRIMARY KEY (`group_id`,`user_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+
+-- 创建 V_FLOW_INST_STATE 在不支持 group_concat 函数的数据库中
+create view V_FLOW_INST_STATE as select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name
+        from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID)
+         join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)
+         group by aa.FLOW_INST_ID
