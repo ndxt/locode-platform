@@ -90,6 +90,8 @@ public class FlowEngineImpl implements FlowEngine {
     private CallDdeApi callDdeApi;
     @Autowired
     private FlowRoutingService flowRoutingService;
+    @Autowired
+    private FlowAssigneeResolver flowAssigneeResolver;
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
@@ -438,140 +440,6 @@ public class FlowEngineImpl implements FlowEngine {
         nodeInstanceDao.saveNewObject(endNodeInst);
     }
 
-    private UserUnitFilterCalcContext createCalcUserUnitContext(FlowInstance flowInst,
-                                                                NodeInstance preNodeInst,
-                                                                String nodeToken,
-                                                                NodeInfo nextOptNode,
-                                                                FlowOptParamOptions options,
-                                                                FlowVariableTranslate varTrans) {
-
-        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(options.getTopUnit());
-        context.setVarTrans(varTrans);
-        //构建内置变量
-        NodeInstance oldNodeInst = flowInst.findLastCompletedNodeInst(nextOptNode.getNodeId(), preNodeInst);
-        // L 上一次运行到本节点的 用户和机构
-        if (oldNodeInst != null) {
-            context.addUnitParam("L", oldNodeInst.getUnitCode());
-            context.addUserParam("L", oldNodeInst.getLastUpdator());
-        }
-        // P 前面一个节点的 用户和机构
-        NodeInstance preNode = flowInst.getNearestOptNode(preNodeInst/*, nodeToken*/);
-        if (preNode != null) {
-            context.addUnitParam("P", preNode.getUnitCode());
-            context.addUserParam("P", preNode.getUserCode());
-        }
-        // C 参数指定的，就是提交的人和机构
-        String currUnitCode = options.getUnitCode();
-        context.addUnitParam("C", currUnitCode);
-        context.addUserParam("C", StringUtils.isBlank(options.getUserCode()) ? preNodeInst.getUserCode() : options.getUserCode());
-        // F 流程的 用户 和 机构
-        context.addUnitParam("F", flowInst.getUnitCode());
-        context.addUserParam("F", flowInst.getUserCode());
-        return context;
-    }
-
-    private LeftRightPair<Set<String>, Set<String>> calcNodeUnitAndOperator(FlowInstance flowInst, NodeInstance preNodeInst,
-                                                                            String nodeToken, NodeInfo nextOptNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
-        UserUnitFilterCalcContext context = createCalcUserUnitContext(flowInst,
-                preNodeInst, nodeToken, nextOptNode, options, varTrans);
-        return calcNodeUnitAndOperator(context, flowInst,
-                nodeToken, nextOptNode, options, varTrans);
-    }
-
-    private LeftRightPair<Set<String>, Set<String>> calcNodeUnitAndOperator(UserUnitFilterCalcContext context,
-                                                                            FlowInstance flowInst, String nodeToken, NodeInfo nextOptNode,
-                                                                            FlowOptParamOptions options, FlowVariableTranslate varTrans) {
-        // 参数指定
-        Set<String> nodeUnits = null;
-        if (options.getNodeUnits() != null) {
-            String nodeUnit = options.getNodeUnits().get(nextOptNode.getNodeId());
-            if (StringUtils.isBlank(nodeUnit)) {
-                nodeUnit = options.getNodeUnits().get(nextOptNode.getNodeCode());
-            }
-            if (StringUtils.isNotBlank(nodeUnit)) {
-                nodeUnits = CollectionsOpt.createHashSet(nodeUnit);
-            }
-        }
-        //调用机构引擎来计算 unitCode 如果指定机构就不计算
-        if (CollectionUtils.isEmpty(nodeUnits) && StringUtils.isNotBlank(nextOptNode.getUnitExp())
-                && !"null".equals(nextOptNode.getUnitExp())) {
-            nodeUnits = UserUnitCalcEngine.calcUnitsByExp(context,
-                    nextOptNode.getUnitExp());
-        }
-
-        if (CollectionUtils.isNotEmpty(nodeUnits)) {
-            // 将 机构表达式
-            context.addUnitParam("N", nodeUnits);
-        }
-        // 强制锁定用户 优先级最好
-        if (options.isLockOptUser()) {
-            String optUser = options.getWorkUserCode();
-            if (StringUtils.isNotBlank(optUser)) {
-                return new LeftRightPair<>(nodeUnits, CollectionsOpt.createHashSet(optUser));
-            }
-        }
-        // 通过节点 映射
-        Set<String> optUsers = null;
-        if (options.getNodeOptUsers() != null) {
-            optUsers = options.getNodeOptUsers().get(nextOptNode.getNodeId());
-            if (optUsers != null && !optUsers.isEmpty()) {
-                return new LeftRightPair<>(nodeUnits, optUsers);
-            }
-            optUsers = options.getNodeOptUsers().get(nextOptNode.getNodeCode());
-            if (optUsers != null && !optUsers.isEmpty()) {
-                return new LeftRightPair<>(nodeUnits, optUsers);
-            }
-        }
-        // 流程引擎 权限体系
-        if (SysUserFilterEngine.ROLE_TYPE_ENGINE.equalsIgnoreCase(nextOptNode.getRoleType())
-                || SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA.equalsIgnoreCase(nextOptNode.getRoleType())) {
-            // 权限表达式
-            String roleFormula = nextOptNode.getPowerExp();
-            if (SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA.equalsIgnoreCase(nextOptNode.getRoleType())) {
-                RoleFormula rf = roleFormulaDao.getObjectById(nextOptNode.getRoleCode());
-                if (rf != null) {
-                    roleFormula = rf.getRoleFormula();
-                }
-            }
-            //如果节点的角色类别为 权限引擎则要调用权限引擎来分配角色
-            //根据权限表达式创建任务列表
-            optUsers = UserUnitCalcEngine.calcOperators(context, roleFormula);
-            if (optUsers == null || optUsers.isEmpty()) {
-                logger.debug("权限引擎没有识别出符合表达式的操作人员：" + roleFormula + "，flow_inst_id:" + flowInst.getFlowInstId()
-                        + ",node_inst_id:" + nextOptNode.getNodeId() + "；自动运行节点忽略这个信息。");
-            }
-        } else if (SysUserFilterEngine.ROLE_TYPE_ITEM.equalsIgnoreCase(nextOptNode.getRoleType())) {
-            optUsers = new HashSet<>();
-            List<FlowWorkTeam> users = varTrans.listTeamUserByRole(nextOptNode.getRoleCode());
-            //nodeToken
-            String currNodeToken = null;
-            for (FlowWorkTeam u : users) {
-                //匹配令牌
-                if (Strings.CS.equals(currNodeToken, u.getRunToken())) {
-                    optUsers.add(u.getUserCode());
-                } else {
-                    boolean chargeToken = Strings.CS.equals(nodeToken, u.getRunToken())
-                            || currNodeToken == null || StringUtils.isBlank(currNodeToken)
-                            || (nodeToken.startsWith(u.getRunToken())
-                            && (!nodeToken.startsWith(currNodeToken) || u.getRunToken().length() > currNodeToken.length()));
-                    if (chargeToken) {
-                        optUsers.clear();
-                        currNodeToken = u.getRunToken();
-                        optUsers.add(u.getUserCode());
-                    }
-                }
-            }
-            //流程角色（审批角色）待测试
-        } else/*gw xz ro(system)*/
-            if (StringUtils.isNotBlank(nextOptNode.getRoleType())
-                    && StringUtils.isNotBlank(nextOptNode.getRoleCode())) {
-                String unitCode = CollectionUtils.isEmpty(nodeUnits) ? null : nodeUnits.iterator().next();
-                optUsers = SysUserFilterEngine.getUsersByRoleAndUnit(context,
-                        nextOptNode.getRoleType(), nextOptNode.getRoleCode(), unitCode);
-            }
-        return new LeftRightPair<>(nodeUnits, optUsers);
-    }
-
     private void closeNodeInstanceInside(Collection<NodeInstance> sameNodes, Date currentTime, String userCode) {
         for (NodeInstance ni : sameNodes) {
             if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(ni.getNodeState())) { //  "W" 结束子流程
@@ -607,7 +475,7 @@ public class FlowEngineImpl implements FlowEngine {
             //D 分支和 H 并行
             //提交游离分支上的叶子节点 将不会向后流转
             //获取下一批流转节点
-            Set<FlowTransition> selTrans = selectTransitions(flowInst, preNodeInst,
+            Set<FlowTransition> selTrans = flowRoutingService.selectTransitions(flowInst, preNodeInst,
                     nodeToken, nextRouterNode, options, flowVarTrans);
             if (selTrans.isEmpty()) {
                 // 这个表示游离节点如果没有后续节点直接返回
@@ -731,7 +599,7 @@ public class FlowEngineImpl implements FlowEngine {
                                 options.getClientLocale(), nextNodeId));
             }
 
-            LeftRightPair<Set<String>, Set<String>> unitAndUsers = calcNodeUnitAndOperator(
+            LeftRightPair<Set<String>, Set<String>> unitAndUsers = flowAssigneeResolver.calcNodeUnitAndOperator(
                     flowInst, preNodeInst, nodeToken, nextRouterNode, options, flowVarTrans);
 
             //D 机构， U  人员（权限表达式） V 变量
@@ -894,11 +762,11 @@ public class FlowEngineImpl implements FlowEngine {
 
         List<String> createNodes = new ArrayList<>();
         createNodes.add(nodeInst.getNodeInstId());
-        UserUnitFilterCalcContext context = createCalcUserUnitContext(flowInst,
+        UserUnitFilterCalcContext context = flowAssigneeResolver.createCalcUserUnitContext(flowInst,
                 preNodeInst, nodeToken, nextOptNode, options, varTrans);
 
         LeftRightPair<Set<String>, Set<String>> unitAndUser =
-                calcNodeUnitAndOperator(context, flowInst,
+                flowAssigneeResolver.calcNodeUnitAndOperator(context, flowInst,
                         nodeToken, nextOptNode, options, varTrans);
         Set<String> nodeUnits = unitAndUser.getLeft();
         Set<String> optUsers = unitAndUser.getRight();
@@ -1117,53 +985,6 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
 
-    private Set<FlowTransition> selectTransitions(FlowInstance flowInst, NodeInstance preNodeInst, String nodeToken,
-                                                  NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
-        List<FlowTransition> transList = flowTransitionDao.getNodeTrans(currNode.getNodeId());
-        Set<FlowTransition> selTrans = new HashSet<>();
-        if (transList == null || transList.isEmpty()) {
-            return selTrans;
-        }
-        String routerType = currNode.getOptType();
-        if (NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)
-                || NodeInfo.ROUTER_TYPE_PARALLEL.equals(routerType)) {
-            VariableFormula formula = new VariableFormula();
-            formula.setTrans(varTrans);
-            formula.setExtendFuncMap(
-                    FlowOptUtils.createExtendFuncMap(() -> createCalcUserUnitContext(flowInst,
-                            preNodeInst, nodeToken, currNode, options, varTrans)));
-
-            for (FlowTransition trans : transList) {
-                if (StringUtils.isBlank(trans.getTransCondition())) {
-                    throw new ObjectException(WorkflowException.FlowDefineError,
-                            getI18nMessage("workflow.653.miss_trans_condition", options.getClientLocale(),
-                                    currNode.getFlowCode() + ":" + currNode.getFlowVersion(),
-                                    currNode.getNodeName(), trans.getTransName()));
-                }
-                if (BooleanBaseOpt.castObjectToBoolean(formula.calcFormula(trans.getTransCondition()), false)) {
-                    //保存目标节点实例
-                    selTrans.add(trans);
-                    // D:分支节点 只能有一个出口
-                    if (NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)) {
-                        break;
-                    }
-                }
-            }
-            //如果没有后续分支检测是否有else分支
-            if (selTrans.isEmpty()) {
-                for (FlowTransition trans : transList) {
-                    if ("else".equalsIgnoreCase(trans.getTransCondition())) {
-                        selTrans.add(trans);
-                        break;
-                    }
-                }
-            }
-        } else {
-            selTrans.add(transList.get(0));
-        }
-        return selTrans;
-    }
-
     /**
      * 返回下一步节点的节点实例ID
      *
@@ -1266,7 +1087,7 @@ public class FlowEngineImpl implements FlowEngine {
                 nodeInst.setUserCode(options.getUserCode());
                 runAsUser = options.getUserCode();
             } else if (NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())) {
-                runAsUser = checkTaskGrantor(nodeInst, options.getUserCode());
+                runAsUser = flowAssigneeResolver.checkTaskGrantor(nodeInst, options.getUserCode());
                 if (runAsUser == null) {
                     String errorMsg = getI18nMessage("workflow.656.user_without_permission", options.getClientLocale(),
                             options.getUserCode(), options.getNodeInstId());
@@ -1880,7 +1701,7 @@ public class FlowEngineImpl implements FlowEngine {
             NodeInstance preNodeInst,
             NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
         Set<NodeInfo> nextNodes = new HashSet<>();
-        Set<FlowTransition> trans = selectTransitions(flowInst,
+        Set<FlowTransition> trans = flowRoutingService.selectTransitions(flowInst,
                 preNodeInst, preNodeInst.getRunToken(), currNode, options, varTrans);
 
         for (FlowTransition tran : trans) {
@@ -1971,7 +1792,7 @@ public class FlowEngineImpl implements FlowEngine {
             flowVarTrans.setFlowVarTrans(varTrans);
 
             LeftRightPair<Set<String>, Set<String>> unitAndUser =
-                    calcNodeUnitAndOperator(flowInst, nodeInst, nodeInst.getRunToken(),
+                    flowAssigneeResolver.calcNodeUnitAndOperator(flowInst, nodeInst, nodeInst.getRunToken(),
                             nextNode, SubmitOptOptions.create().user(options.getUserCode()).unit(options.getUnitCode()),
                             flowVarTrans);
 
@@ -1979,24 +1800,6 @@ public class FlowEngineImpl implements FlowEngine {
         }
 
         return new HashSet<>();
-    }
-
-    private String checkTaskGrantor(NodeInstance nodeInst, String userCode) {
-        if (Strings.CS.equals(userCode, nodeInst.getUserCode())) {
-            return userCode;
-        }
-        //检验对应的授权信息
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            return null;
-        }
-        int granted = roleRelegateDao.checkGrantee(flowInst.getTopUnit(), nodeInst.getUserCode(),
-            userCode, nodeInst.getUnitCode(), nodeInst.getRoleCode());
-        if (granted > 0) {
-            return nodeInst.getUserCode();
-        } else {
-            return null;
-        }
     }
 
     /**

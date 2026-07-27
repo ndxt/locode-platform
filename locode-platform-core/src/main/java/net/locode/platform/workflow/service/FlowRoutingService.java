@@ -1,16 +1,19 @@
 package net.locode.platform.workflow.service;
 
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+
+import java.util.Set;
 
 /**
  * 工作流路由流转服务：从 FlowEngineImpl 拆出的纯流转计算（节点出口选择），无业务副作用。
- * <p>当前迁移 {@code selectNextNodeByNodeId} / {@code selectOptNodeTransition}。
- * {@code selectTransitions} 因依赖人员上下文（{@code createCalcUserUnitContext}），
- * 留待 AssigneeResolver 拆分时一并迁入。
- *
- * @see FlowOptParamOptions
+ * <p>迁移 {@code selectNextNodeByNodeId} / {@code selectOptNodeTransition} / {@code selectTransitions}。
+ * 其中 {@code selectTransitions} 的分支/并行条件计算依赖人员上下文，通过注入
+ * {@link FlowAssigneeResolver#createCalcUserUnitContext} 获取。
  */
 public interface FlowRoutingService {
 
@@ -30,4 +33,19 @@ public interface FlowRoutingService {
      * @return 唯一出口流转；节点无出口时返回 null
      */
     FlowTransition selectOptNodeTransition(NodeInfo currNode, FlowOptParamOptions options);
+
+    /**
+     * 选择节点出口流转集合。分支节点按条件取首个命中（支持 else 兜底）；并行节点取全部命中；普通节点取首个。
+     * <p>分支/并行条件计算引用的人员变量（L/P/C/F/N）由 {@code assigneeResolver} 构建的上下文提供。
+     *
+     * @param flowInst    流程实例
+     * @param preNodeInst 当前节点实例
+     * @param nodeToken   运行令牌
+     * @param currNode    当前节点定义
+     * @param options     提交参数
+     * @param varTrans    流程变量翻译
+     * @return 命中的出口流转集合（空集合表示无出口）
+     */
+    Set<FlowTransition> selectTransitions(FlowInstance flowInst, NodeInstance preNodeInst, String nodeToken,
+                                          NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans);
 }

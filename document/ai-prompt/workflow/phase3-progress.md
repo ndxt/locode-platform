@@ -162,6 +162,15 @@
 - **getI18nMessage**：仍被 FlowEngineImpl 19 处使用，保留原类不删；FlowRoutingServiceImpl 自带一份（messageSource 一行包装）
 - **验证**：core install BUILD SUCCESS + background-apis `*IntegrationTest` 6/6 通过
 
+### 3.4-2 FlowAssigneeResolver + 补 selectTransitions ✅
+
+抽人员/机构解析到 `FlowAssigneeResolver`，并把 `selectTransitions` 补入 `FlowRoutingService`（收口 3.4-1 留下的路由↔人员耦合点）。
+
+- **新建**：`FlowAssigneeResolver` + `FlowAssigneeResolverImpl`（注入 roleFormulaDao/roleRelegateDao/flowInstanceDao；迁入 createCalcUserUnitContext + calcNodeUnitAndOperator 2 重载 + checkTaskGrantor）
+- **FlowRoutingService**：补入 `selectTransitions`（分支/并行条件计算），注入 flowAssigneeResolver 调 createCalcUserUnitContext（原 extendFuncMap 回调改指向 resolver，不再依赖 FlowEngineImpl）
+- **FlowEngineImpl**：注入 flowAssigneeResolver，删 5 个 private 方法（createCalcUserUnitContext / calcNodeUnitAndOperator ×2 / checkTaskGrantor / selectTransitions），7 处调用点改委派（selectTransitions×2→flowRoutingService；calcNodeUnitAndOperator×3 + createCalcUserUnitContext×1 + checkTaskGrantor×1→flowAssigneeResolver）
+- **验证**：core install OK + 集成测试 6/6 通过（行为不变）
+
 ---
 
 ## Phase 3 后续概览（路线图）
