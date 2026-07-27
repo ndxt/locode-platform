@@ -163,7 +163,6 @@
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .vditor-tools-content .vditor-ir,
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .vditor-tools-content .vditor-sv,
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .vditor-tools-content .vditor-wysiwyg,
-:where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .vditor-tools-content .vditor-reset:empty::before,
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .vditor-tools-content .vditor-ir:empty::before,
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .vditor-tools-content .vditor-sv:empty::before {
   color: #24292e !important;
@@ -177,7 +176,7 @@
 }
 
 .vditor-tools-content .vditor-reset {
-  
+
 }
 
 .vditor-tools-dialog-trigger-textarea {

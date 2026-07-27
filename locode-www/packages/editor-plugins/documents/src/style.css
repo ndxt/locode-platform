@@ -62,6 +62,7 @@ body {
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-tree {
   background: #fff;
   color: #0f172a;
+  align-items: center;
 }
 
 :where(.preview-documents-shell, .locode-documents-entry, .documents-shell) .ant-tree-node-content-wrapper {
@@ -282,24 +283,21 @@ body {
 }
 
 .documents-tree__label {
-  overflow: hidden;
   color: #0f172a;
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-height: 26px;
 }
 
 .documents-tree__actions {
-  opacity: 0;
-  transition: opacity 0.15s ease;
+  display: none;
 }
 
 .documents-tree__row:hover .documents-tree__actions {
-  opacity: 1;
+  display: flex;
 }
 
 .documents-tree__row--selected .documents-tree__actions {
-  opacity: 1;
+  display: flex;
 }
 
 /* ── Content Area ───────────────────────────────────────────────────────── */

@@ -320,7 +320,6 @@ function InlineTreeInput({
   return (
     <Input
       autoFocus
-      size="small"
       value={value}
       placeholder={placeholder}
       onChange={(event) => setValue(event.target.value)}
@@ -630,17 +629,15 @@ function DocumentsPage({
               }}
             />
           </Tooltip>
-          <Tooltip title="编辑">
-            <Button
-              size="small"
-              type="text"
-              icon={<PencilLine size={14} />}
-              onClick={(event) => {
-                event.stopPropagation();
-                beginRename(node);
-              }}
-            />
-          </Tooltip>
+          <Button
+            size="small"
+            type="text"
+            icon={<PencilLine size={14} />}
+            onClick={(event) => {
+              event.stopPropagation();
+              beginRename(node);
+            }}
+          />
           <Popconfirm
             title={`删除「${node.name}」？`}
             onConfirm={(event) => {
@@ -755,10 +752,11 @@ function DocumentsPage({
 
   const currentContent = contentEditing ? editContent : viewContent;
   const currentDoc = selectedDoc ?? selectedTreeDoc;
+  const treeDraggingEnabled = editable && !editingNodeId && !createDraft;
   const treeProps: TreeProps<DataNode> = {
     blockNode: true,
     expandedKeys,
-    draggable: editable,
+    draggable: treeDraggingEnabled,
     treeData: renderTree as unknown as DataNode[],
     titleRender: (node) => (node as unknown as DocumentsTreeNode).title,
     onExpand: (nextExpandedKeys) => setExpandedKeys(nextExpandedKeys.map(String)),
@@ -770,8 +768,8 @@ function DocumentsPage({
   return (
     <div className="documents-page">
       <ResizableSplitPane
-        defaultLeftWidth={300}
-        minLeftWidth={200}
+        defaultLeftWidth={350}
+        minLeftWidth={300}
         minRightWidth={700}
       >
         <div className="documents-page__sider">
