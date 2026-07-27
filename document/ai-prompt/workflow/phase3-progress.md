@@ -198,6 +198,24 @@
 
 **3.5 阶段完成**：FlowEngineImpl 流转执行核心已全部迁入 FlowExecutionService。Engine 层拆分（3.4 Routing+AssigneeResolver 纯策略、3.5 Execution 核心）完成。FlowEngine 接口 + Controller/DDE 入口全程未变。
 
+### 3.1-viewFlowInstance 拆 FlowViewProjectionService ✅
+
+补 3.1 推迟的 viewFlowInstance（195 行无状态只读流程图投影：节点/流转线状态计算）到 FlowViewProjectionService。
+
+- **新建**：`FlowViewProjectionService` + `FlowViewProjectionServiceImpl`（注入 flowInstanceDao/flowInfoDao）
+- **FlowInstManagerImpl**：注入 flowViewProjectionService，viewFlowInstance 改 Facade 委派，删 195 行实现（1352 → 1161 行）
+- **验证**：core install OK + 集成测试 6/6 通过
+
+### 3.6 FlowScriptRunTime 函数注册表 —— 重新评估，暂缓
+
+经重新评估，3.6 不是 Phase 3 的必做项：
+
+- FlowScriptRunTime 的 10 个脚本函数是**编译期固定**的（switch 分派），不像 DDE 组件那样动态扩展，注册表的核心价值（可扩展性）不适用。
+- 5.15 错误语义（null→异常）是行为变化，且集成测试刻意绕开脚本路径（optType=DYNAMIC/roleType=GW），**无测试保护**。
+- 结论：3.6 作为独立阶段后续单独重构，届时先补脚本函数测试网再决定是否上注册表 + 严格错误语义。
+
+**Phase 3 完成（除 3.6）**：3.0 测试网 + 3.1（Query/Stats/ViewProjection）+ 3.2（上下文）+ 3.3（任务）+ 3.4（Routing/AssigneeResolver）+ 3.5（Execution）。FlowEngineImpl 2249→1177 行、FlowInstManagerImpl 1504→1161 行，均瘦身为 Facade。Controller/DDE 入口全程未变。3.6 脚本引擎重构暂缓（独立阶段）。
+
 ---
 
 ## Phase 3 后续概览（路线图）
