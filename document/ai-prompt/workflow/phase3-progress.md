@@ -148,6 +148,22 @@
 
 ---
 
+## 3.4 引擎纯策略拆分（进行中）
+
+按方案 [`phase3-4-5-engine-refactor-plan.md`](./phase3-4-5-engine-refactor-plan.md) §3 渐进式推进：路由 → 人员 → 节点 → Execution，每步跑集成测试（createInstance/submitOpt + 不变式 3/4）验证行为不变。安全前提已具备（core Mockito 守卫 + background-apis H2 集成测试 6/6）。
+
+### 3.4-1 FlowRoutingService（纯路由出口选择）✅
+
+抽 `selectNextNodeByNodeId` + `selectOptNodeTransition` 两个零跨域依赖的纯方法到 `FlowRoutingService`。
+
+- **新建**：`FlowRoutingService` + `FlowRoutingServiceImpl`（注入 flowTransitionDao/nodeInfoDao/messageSource；selectOptNodeTransition 的 i18n 用自带私有 getI18nMessage）
+- **FlowEngineImpl**：注入 flowRoutingService，删 2 private 方法，5 处调用点改委派（selectOptNodeTransition ×4：submitToNextRouterNode 内 3 处 + submitOptInside 1 处；selectNextNodeByNodeId ×1：viewNextNodeOperator）
+- **关键决策（方案1）**：`selectTransitions` 因依赖人员上下文 `createCalcUserUnitContext`（路由↔人员耦合点），留到 3.4-2 AssigneeResolver 抽出后补进 FlowRoutingService，避免引入回调过渡形态
+- **getI18nMessage**：仍被 FlowEngineImpl 19 处使用，保留原类不删；FlowRoutingServiceImpl 自带一份（messageSource 一行包装）
+- **验证**：core install BUILD SUCCESS + background-apis `*IntegrationTest` 6/6 通过
+
+---
+
 ## Phase 3 后续概览（路线图）
 
 - **3.4** 抽引擎纯策略：Routing / AssigneeResolver / NodeFactory（高风险，需测试兜底）

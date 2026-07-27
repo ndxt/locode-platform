@@ -88,6 +88,8 @@ public class FlowEngineImpl implements FlowEngine {
     private FlowScriptRunTime flowScriptRunTime;
     @Autowired
     private CallDdeApi callDdeApi;
+    @Autowired
+    private FlowRoutingService flowRoutingService;
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
@@ -699,7 +701,7 @@ public class FlowEngineImpl implements FlowEngine {
                     closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode());
                 }
 
-                FlowTransition nodeTran = selectOptNodeTransition(nextRouterNode, options);
+                FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
                 if (nodeTran != null) { // == null 说明汇聚节点是最后一个节点，则结束（无法提交）
                     String nextNodeId = nodeTran.getEndNodeId();
                     for (FlowTransition f : flowInfo.getTransList()) {
@@ -714,7 +716,7 @@ public class FlowEngineImpl implements FlowEngine {
                 }
             }
         } else if (NodeInfo.ROUTER_TYPE_MULTI_INST.equals(routerType)) {// G 多实例
-            FlowTransition nodeTran = selectOptNodeTransition(nextRouterNode, options);
+            FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
             if (nodeTran == null) {
                 throw new ObjectException(WorkflowException.NextNodeNotFound,
                         getI18nMessage("workflow.658.next_node_not_found_by_router",
@@ -793,7 +795,7 @@ public class FlowEngineImpl implements FlowEngine {
                                 nextRouterNode.getNodeId()));
             }
         } else if (NodeInfo.ROUTER_TYPE_ISOLATED.equals(routerType)) {// R 游离
-            FlowTransition nodeTran = selectOptNodeTransition(nextRouterNode, options);
+            FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
             String nextNodeId = "";
             if (nodeTran != null) {
                 nextNodeId = nodeTran.getEndNodeId();
@@ -1115,31 +1117,6 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
 
-    private NodeInfo selectNextNodeByNodeId(String nodeId) {
-        List<FlowTransition> transList = flowTransitionDao.getNodeTrans(nodeId);
-        if (transList == null || transList.isEmpty()) {
-            return null;
-        }
-        /*if(transList.size()>1){
-            return null;
-        }*/
-        return nodeInfoDao.getObjectById(transList.get(0).getEndNodeId());
-    }
-
-    private FlowTransition selectOptNodeTransition(NodeInfo currNode, FlowOptParamOptions options) {
-        List<FlowTransition> transList = flowTransitionDao.getNodeTrans(currNode.getNodeId());
-        if (transList == null || transList.isEmpty()) {
-            return null;
-        }
-        if (transList.size() > 1) {
-            throw new ObjectException(WorkflowException.FlowDefineError,
-                    getI18nMessage("workflow.653.note_trans_conflict", options.getClientLocale(),
-                            currNode.getFlowCode() + ":" + currNode.getFlowVersion(),
-                            currNode.getNodeName()));
-        }
-        return transList.get(0);
-    }
-
     private Set<FlowTransition> selectTransitions(FlowInstance flowInst, NodeInstance preNodeInst, String nodeToken,
                                                   NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
         List<FlowTransition> transList = flowTransitionDao.getNodeTrans(currNode.getNodeId());
@@ -1356,7 +1333,7 @@ public class FlowEngineImpl implements FlowEngine {
             return nextNodeInsts;
         }
 
-        FlowTransition nodeTran = selectOptNodeTransition(currNode, options);
+        FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(currNode, options);
         if (nodeTran == null) {
             // 临时节点 和 游离节点都可以不管
             if (nodeInst.getRunToken().contains(NodeInstance.RUN_TOKEN_ISOLATED)) {
@@ -1953,7 +1930,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         NodeInfo currNode = nodeInfoDao.getObjectById(nodeInst.getNodeId());
         Set<NodeInfo> nextNodes = new HashSet<>();
-        NodeInfo nextNode = selectNextNodeByNodeId(currNode.getNodeId());
+        NodeInfo nextNode = flowRoutingService.selectNextNodeByNodeId(currNode.getNodeId());
         if (nextNode != null) {
             if (NodeInfo.NODE_TYPE_OPT.equals(nextNode.getNodeType())) {
                 nextNodes.add(nextNode);
