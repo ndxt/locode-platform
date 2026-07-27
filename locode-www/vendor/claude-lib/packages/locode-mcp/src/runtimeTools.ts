@@ -4,6 +4,8 @@ import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_SKILL_LIST_TOOL_NAME,
+  LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
@@ -29,7 +31,11 @@ export function createLocodeArtifactRuntimeTools(
   options: LocodeArtifactRuntimeToolOptions = {},
 ): RuntimeTool[] {
   if (!service) return [];
-  return LOCODE_INTERNAL_TOOLS.map(
+  return LOCODE_INTERNAL_TOOLS.filter(
+    (definition) =>
+      definition.name !== LOCODE_SKILL_LIST_TOOL_NAME &&
+      definition.name !== LOCODE_SKILL_READ_TOOL_NAME,
+  ).map(
     (definition): RuntimeTool => ({
       ...definition,
       async *execute(input, context) {

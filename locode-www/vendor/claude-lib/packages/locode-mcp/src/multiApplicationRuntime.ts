@@ -16,6 +16,7 @@ import {
 import { executeLocodeArtifactTool } from './toolHandlers.js';
 import { FileStageRepository } from './fileStageRepository.js';
 import { MemoryStageRepository, type StageRepository } from './stageRepository.js';
+import { listLocodeSkills, readLocodeSkillFile } from './skillAssets.js';
 import {
   createId,
   extractList,
@@ -28,6 +29,10 @@ import {
 const DEFAULT_APPLICATION_CACHE_TTL_MS = 5 * 60 * 1000;
 const APPLICATION_PAGE_SIZE = 100;
 const MAX_APPLICATION_PAGES = 100;
+const LOCODE_FILE_SYSTEM_SKILL_PROVIDER = {
+  list: listLocodeSkills,
+  read: readLocodeSkillFile,
+};
 
 export interface LocodeApplicationSummary {
   applicationId: string;
@@ -172,7 +177,12 @@ export class LocodeMultiApplicationRuntime {
         name === LOCODE_ID_GENERATE_TOOL_NAME) &&
       !readApplicationId(input)
     ) {
-      return await executeLocodeArtifactTool(this.validationService, name, input);
+      return await executeLocodeArtifactTool(
+        this.validationService,
+        name,
+        input,
+        LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
+      );
     }
 
     const stageId = readStageId(input);
@@ -191,7 +201,12 @@ export class LocodeMultiApplicationRuntime {
     const service = this.getService(applicationId);
     await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: wireName });
 
-    const result = await executeLocodeArtifactTool(service, name, input);
+    const result = await executeLocodeArtifactTool(
+      service,
+      name,
+      input,
+      LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
+    );
     return annotateApplicationResult(result, applicationId);
   }
 

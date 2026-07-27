@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { LocodeArtifactService } from './artifactService.js';
 import type {
   LocodeApiTestCaseContent,
@@ -58,18 +57,26 @@ import {
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
-import { listLocodeSkills, readLocodeSkillFile } from './skillAssets.js';
+import { sha256Hex } from './sha256.js';
+
+export interface LocodeSkillToolProvider {
+  list(): unknown[];
+  read(name: string, path: string): string;
+}
 
 export async function executeLocodeArtifactTool(
   service: LocodeArtifactService,
   name: string,
   input: unknown,
+  skillProvider?: LocodeSkillToolProvider,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
   if (name === LOCODE_SKILL_LIST_TOOL_NAME) {
-    return { skills: listLocodeSkills() };
+    if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
+    return { skills: skillProvider.list() };
   }
   if (name === LOCODE_SKILL_READ_TOOL_NAME) {
+    if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
     const parsed = isRecord(input) ? input : {};
     if (typeof parsed.name !== 'string' || !parsed.name.trim()) {
       throw new Error('name is required.');
@@ -79,7 +86,7 @@ export async function executeLocodeArtifactTool(
     return {
       name: parsed.name.trim(),
       path,
-      content: readLocodeSkillFile(parsed.name.trim(), path),
+      content: skillProvider.read(parsed.name.trim(), path),
     };
   }
   if (name === LOCODE_ID_GENERATE_TOOL_NAME) {
@@ -95,10 +102,7 @@ export async function executeLocodeArtifactTool(
         ? Math.min(100, Math.max(1, parsed.count))
         : 1;
     const ids = Array.from({ length: count }, (_, index) =>
-      createHash('sha256')
-        .update(count === 1 ? value : `${value}:${index}`)
-        .digest('hex')
-        .slice(0, length),
+      sha256Hex(count === 1 ? value : `${value}:${index}`).slice(0, length),
     );
     return {
       id: ids[0],

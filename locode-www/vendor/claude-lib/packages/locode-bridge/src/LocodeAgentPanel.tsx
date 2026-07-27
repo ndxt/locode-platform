@@ -61,7 +61,7 @@ import {
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   LocodeArtifactService,
-} from '@local/claude-code-agent-locode-mcp';
+} from '@local/claude-code-agent-locode-mcp/browser';
 import {
   createLocodeWorkspaceAdapter,
   type LocodeWorkspaceAdapter,
@@ -1939,7 +1939,9 @@ export function buildLocodePrompt(
       : undefined,
     locode?.applicationId ? LOCODE_ARTIFACT_TOOL_PROMPT_HINT : undefined,
     locode?.applicationId ? LOCODE_TEST_GENERATION_PROMPT_HINT : undefined,
-    locode?.applicationId && pluginContext.commands?.execute ? LOCODE_TEST_RUN_PROMPT_HINT : undefined,
+    locode?.applicationId && pluginContext.commands?.execute
+      ? LOCODE_TEST_RUN_PROMPT_HINT
+      : undefined,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
       ? designMode

@@ -26,6 +26,10 @@ import {
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 const MCP_LIST_TOOLS_ACTIVITY_NAME = 'tools_list';
+const LOCODE_FILE_SYSTEM_SKILL_PROVIDER = {
+  list: listLocodeSkills,
+  read: readLocodeSkillFile,
+};
 
 type LocodeServerRuntime = LocodeArtifactService | LocodeMultiApplicationRuntime;
 
@@ -219,7 +223,7 @@ async function executeSingleApplicationTool(
     source: 'stdio',
     lastToolName: resolveLocodeToolWireName(name),
   });
-  return await executeLocodeArtifactTool(service, name, input);
+  return await executeLocodeArtifactTool(service, name, input, LOCODE_FILE_SYSTEM_SKILL_PROVIDER);
 }
 
 async function recordConnectionHeartbeat(runtime: LocodeServerRuntime): Promise<void> {

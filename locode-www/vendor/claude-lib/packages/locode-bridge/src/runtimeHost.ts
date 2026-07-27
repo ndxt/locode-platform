@@ -42,7 +42,7 @@ import {
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   type LocodeArtifactService,
-} from '@local/claude-code-agent-locode-mcp';
+} from '@local/claude-code-agent-locode-mcp/browser';
 import { createLocodeArtifactRuntimeTools } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import { resolveAgentApiPath } from './agentApi.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';

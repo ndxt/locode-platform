@@ -1,3 +1,5 @@
+import { sha256Hex } from './sha256.js';
+
 export type LocodeStageKind = 'artifact' | 'menu' | 'file-operation';
 export type LocodeStageState = 'pending' | 'running' | 'failed' | 'completed' | 'cancelled';
 
@@ -112,12 +114,11 @@ export function createStageAuthContextHash(
   authToken?: string,
   statusScope?: string,
 ): string {
-  return createHash('sha256')
-    .update(applicationId)
-    .update('\0')
-    .update(authToken?.trim() || 'session-auth')
-    .update('\0')
-    .update(statusScope?.trim() || 'default-scope')
-    .digest('hex');
+  return sha256Hex(
+    [
+      applicationId,
+      authToken?.trim() || 'session-auth',
+      statusScope?.trim() || 'default-scope',
+    ].join('\0'),
+  );
 }
-import { createHash } from 'node:crypto';
