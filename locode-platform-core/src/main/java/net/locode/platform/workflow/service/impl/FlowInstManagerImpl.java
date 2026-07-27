@@ -21,13 +21,7 @@ import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.commons.WorkflowStatsCondition;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.FlowInstManager;
-import net.locode.platform.workflow.service.FlowOrganizeService;
-import net.locode.platform.workflow.service.FlowQueryService;
-import net.locode.platform.workflow.service.FlowStatsService;
-import net.locode.platform.workflow.service.FlowTeamService;
-import net.locode.platform.workflow.service.FlowTimerService;
-import net.locode.platform.workflow.service.FlowVariableService;
+import net.locode.platform.workflow.service.*;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
@@ -78,10 +72,6 @@ public class FlowInstManagerImpl implements FlowInstManager {
     @Autowired
     private FlowVariableDao flowVariableDao;
     @Autowired
-    private FlowWarningDao flowWarningDao;
-    @Autowired
-    private FlowEventDao flowEventDao;
-    @Autowired
     private WorkCalendarManager workDayManager;
     @Autowired
     private FlowStageDefineDao flowStageDefineDao;
@@ -101,6 +91,8 @@ public class FlowInstManagerImpl implements FlowInstManager {
     private FlowTimerService flowTimerService;
     @Autowired
     private FlowViewProjectionService flowViewProjectionService;
+    @Autowired
+    private FlowInstanceCleanupService flowInstanceCleanupService;
 
     /**
      * 查看工作流程实例状态或进度
@@ -937,21 +929,8 @@ public class FlowInstManagerImpl implements FlowInstManager {
             logger.info("流程不存在： {}", flowInstId);
             return false;
         }
-        cleanupFlowInstance(flowInstId);
+        flowInstanceCleanupService.cleanupFlowInstance(flowInstId);
         return true;
-    }
-
-    private void cleanupFlowInstance(String flowInstId) {
-        Map<String, Object> filterMap = CollectionsOpt.createHashMap("flowInstId", flowInstId);
-        // 先清理依赖数据，再删除节点和流程实例，避免遗留孤儿数据或触发外键约束。
-        flowEventDao.deleteObjectsByProperties(filterMap);
-        flowWarningDao.deleteObjectsByProperties(filterMap);
-        flowVariableDao.deleteObjectsByProperties(filterMap);
-        flowOrganizeDao.deleteObjectsByProperties(filterMap);
-        flowWorkTeamDao.deleteObjectsByProperties(filterMap);
-        flowStageDao.deleteObjectsByProperties(filterMap);
-        nodeInstanceDao.deleteObjectsByProperties(filterMap);
-        flowInstanceDao.deleteObjectById(flowInstId);
     }
 
     /**
@@ -1081,7 +1060,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
             if (StringUtils.isBlank(flowInstId)) {
                 continue;
             }
-            cleanupFlowInstance(flowInstId);
+            flowInstanceCleanupService.cleanupFlowInstance(flowInstId);
         }
     }
 
