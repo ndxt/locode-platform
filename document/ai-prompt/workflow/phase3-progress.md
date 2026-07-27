@@ -171,6 +171,22 @@
 - **FlowEngineImpl**：注入 flowAssigneeResolver，删 5 个 private 方法（createCalcUserUnitContext / calcNodeUnitAndOperator ×2 / checkTaskGrantor / selectTransitions），7 处调用点改委派（selectTransitions×2→flowRoutingService；calcNodeUnitAndOperator×3 + createCalcUserUnitContext×1 + checkTaskGrantor×1→flowAssigneeResolver）
 - **验证**：core install OK + 集成测试 6/6 通过（行为不变）
 
+**3.4 阶段性完成**：Routing（selectNextNodeByNodeId/selectOptNodeTransition/selectTransitions）+ AssigneeResolver（人员上下文/节点操作人计算/任务授权）两个纯策略已全部抽出，无副作用、无循环依赖。原计划 NodeFactory（submitToNextNode/submitToNextOptNode/submitToNextRouterNode）经分析与 Execution（submitOptInside/createInstanceInside）双向递归调用形成强连通分量，已并入 3.5 一并迁移（避免循环依赖/回调 hack）。
+
+---
+
+## 3.5 Execution 拆分（进行中）
+
+目标：把 FlowEngineImpl 的流转执行核心迁到 `FlowExecutionService`，FlowEngine 作 Facade。强连通分量（submitOptInside / createInstanceInside / submitToNextNode 系列）必须一并迁移；closeNodeInstanceInside + endFlowInstance 独立可先迁。
+
+### 3.5-1 FlowExecutionService（close+end 独立关闭）✅
+
+先迁独立、无副作用外溢的节点/流程关闭逻辑，建立 FlowExecutionService 框架。
+
+- **新建**：`FlowExecutionService` + `FlowExecutionServiceImpl`（注入 flowInstanceDao/nodeInstanceDao/workCalendarManager；迁入 closeNodeInstanceInside + endFlowInstance）
+- **FlowEngineImpl**：注入 flowExecutionService，删 2 private 方法，3 处调用点改委派（closeNodeInstanceInside×2：submitToNextRouterNode/submitToNextOptNode 内；endFlowInstance×1：submitToNextNode 内）
+- **验证**：core install OK + 集成测试 6/6 通过
+
 ---
 
 ## Phase 3 后续概览（路线图）

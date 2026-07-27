@@ -92,6 +92,8 @@ public class FlowEngineImpl implements FlowEngine {
     private FlowRoutingService flowRoutingService;
     @Autowired
     private FlowAssigneeResolver flowAssigneeResolver;
+    @Autowired
+    private FlowExecutionService flowExecutionService;
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
@@ -413,49 +415,6 @@ public class FlowEngineImpl implements FlowEngine {
         return nodeInstanceDao.getObjectById(nodeInstId);
     }
 
-    private void endFlowInstance(FlowInstance flowInst, FlowInfo flowInfo, NodeInfo endNode,
-                                 String transPath, FlowTransition trans,
-                                 String preNodeInstId, String userCode, String unitCode,
-                                 FlowVariableTranslate varTrans) {
-        FlowOptUtils.endInstance(flowInst, FlowInstance.FLOW_STATE_COMPLETE, userCode, flowInstanceDao);
-        NodeInstance endNodeInst =
-                FlowOptUtils.createNodeInst(unitCode, userCode, flowInst,
-                        null, flowInfo, endNode, trans, varTrans, workCalendarManager);
-        endNodeInst.setNodeInstId(UuidOpt.getUuidAsString32());
-        endNodeInst.setNodeState(NodeInstance.NODE_STATE_COMPLETE);
-        Date updateTime = DatetimeOpt.currentUtilDate();
-        endNodeInst.setUserCode(userCode);
-        endNodeInst.setLastUpdateTime(updateTime);
-        endNodeInst.setLastUpdator(userCode);
-        endNodeInst.setPrevNodeInstId(preNodeInstId);
-        if (trans != null) {
-            if (StringUtils.isBlank(transPath)) {
-                endNodeInst.setTransPath(trans.getTransId());
-            } else {
-                endNodeInst.setTransPath(transPath + "," + trans.getTransId());
-            }
-        } else {
-            endNodeInst.setTransPath(transPath);
-        }
-        nodeInstanceDao.saveNewObject(endNodeInst);
-    }
-
-    private void closeNodeInstanceInside(Collection<NodeInstance> sameNodes, Date currentTime, String userCode) {
-        for (NodeInstance ni : sameNodes) {
-            if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(ni.getNodeState())) { //  "W" 结束子流程
-                FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
-                if (subFlowInst != null) {
-                    FlowOptUtils.endInstance(subFlowInst, "F", userCode, flowInstanceDao);
-                    flowInstanceDao.updateObject(subFlowInst);
-                }
-            }
-            ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为无效
-            ni.setLastUpdateTime(currentTime);
-            ni.setLastUpdator(userCode);
-            nodeInstanceDao.updateObject(ni);
-        }
-    }
-
     private List<String> submitToNextRouterNode(
             NodeInfo nextRouterNode, String nodeToken, FlowInstance flowInst, FlowInfo flowInfo,
             NodeInstance preNodeInst/*创建首节点时为null*/, String transPath, FlowTransition trans,
@@ -566,7 +525,7 @@ public class FlowEngineImpl implements FlowEngine {
                 if (!sameNodes.isEmpty()) {
                     //结束这些节点
                     Date currentTime = new Date(System.currentTimeMillis());
-                    closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode());
+                    flowExecutionService.closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode());
                 }
 
                 FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
@@ -692,7 +651,7 @@ public class FlowEngineImpl implements FlowEngine {
                     varTrans);
         } else if (NodeInfo.NODE_TYPE_END.equals(nextNode.getNodeType())) {
             //如果是最后一个节点，则要结束整个流程 调用 endInstance
-            this.endFlowInstance(flowInst, flowInfo, nextNode, transPath,
+            flowExecutionService.endFlowInstance(flowInst, flowInfo, nextNode, transPath,
                     nodeTran, preNodeInst.getNodeInstId(),
                     options.getUserCode(), options.getUnitCode(), varTrans);
             if (flowInst.getIsSubInst()) {
@@ -840,7 +799,7 @@ public class FlowEngineImpl implements FlowEngine {
                         //将相关的分支节点设置为无效
                         Set<NodeInstance> sameNodes = flowInst.findAllActiveSubNodeInstByToken(thisToken);
                         if (sameNodes != null && !sameNodes.isEmpty()) {
-                            closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode());
+                            flowExecutionService.closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode());
                         }
                     }
                 }
