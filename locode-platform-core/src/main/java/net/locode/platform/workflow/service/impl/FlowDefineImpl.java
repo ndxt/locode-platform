@@ -15,13 +15,17 @@ import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.dto.FlowCopyCommand;
 import net.locode.platform.workflow.po.NodeInfo;
+import jakarta.annotation.PostConstruct;
 import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
 
@@ -35,6 +39,17 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Autowired
     private ModuleInfoDao moduleInfoDao;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private TransactionTemplate transactionTemplate;
+
+    @PostConstruct
+    public void initPublishTransactionTemplate() {
+        // publishFlowDef 需要在 synchronized 块内手动开事务，让锁包住整个事务（含提交）
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
 
     private static class FlowIdMap {
         //这个Map放在这儿有一定的耦合性 重构成一个类
@@ -204,7 +219,17 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    public synchronized int publishFlowDef(String flowCode) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int publishFlowDef(String flowCode) {
+        // synchronized 必须包住整个事务（含提交）：Spring 代理若先开事务再进 synchronized，
+        // 锁会在事务提交前释放，导致并发发布读到旧版本号。此处方法体不进类级事务（NOT_SUPPORTED），
+        // 改在 synchronized 块内由 TransactionTemplate 手动开启并提交事务。
+        synchronized (this) {
+            return transactionTemplate.execute(status -> publishFlowDefInside(flowCode));
+        }
+    }
+
+    private int publishFlowDefInside(String flowCode) {
         // 将流程从 XML 格式中解析出来
         FlowInfo flowDef = flowInfoDao.getFlowDefineWithReferencesById(flowCode, 0);
         if (flowDef == null) {

@@ -14,6 +14,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
@@ -43,12 +46,21 @@ class FlowDefineImplTest {
     @Mock
     private FlowInfoDao flowInfoDao;
 
+    @Mock
+    private TransactionTemplate transactionTemplate;
+
     private FlowDefineImpl flowDefine;
 
     @BeforeEach
     void setUp() {
         flowDefine = new FlowDefineImpl();
         ReflectionTestUtils.setField(flowDefine, "flowInfoDao", flowInfoDao);
+        ReflectionTestUtils.setField(flowDefine, "transactionTemplate", transactionTemplate);
+        // publishFlowDef 通过 transactionTemplate.execute 调用核心逻辑；单测让 execute 直接运行回调
+        lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
     }
 
     // -------------------- publishFlowDef --------------------
