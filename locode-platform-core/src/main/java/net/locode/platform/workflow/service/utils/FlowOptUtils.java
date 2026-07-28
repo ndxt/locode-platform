@@ -25,12 +25,21 @@ import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowTeamService;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.springframework.context.MessageSource;
 
 import java.util.*;
 import java.util.function.Supplier;
 
 public abstract class FlowOptUtils {
     //private static final Logger logger = LoggerFactory.getLogger(FlowOptUtils.class);
+
+    /**
+     * 统一 i18n 消息获取（默认文本 "Message:&lt;code&gt;"），供各 Service 复用，
+     * 消除多个 Impl 各自复制 private getI18nMessage 的重复。
+     */
+    public static String getI18nMessage(MessageSource messageSource, String code, Locale locale, Object... args) {
+        return messageSource.getMessage(code, args, "Message:" + code, locale);
+    }
 
     /**
      * 创建流程实例

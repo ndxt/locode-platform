@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.service.impl;
 
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
@@ -9,13 +10,17 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy;
+import net.locode.platform.workflow.dao.FlowEventDao;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
+import net.locode.platform.workflow.dao.FlowOrganizeDao;
+import net.locode.platform.workflow.dao.FlowStageDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
+import net.locode.platform.workflow.dao.FlowWarningDao;
+import net.locode.platform.workflow.dao.FlowWorkTeamDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowInstanceCleanupService;
 import net.locode.platform.workflow.service.FlowInstanceLifecycleService;
 import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowTeamService;
@@ -39,9 +44,8 @@ import java.util.Set;
  * 与 FlowInstanceMaintenanceServiceImpl（删除级联编排 + 实例字段维护）。
  *
  * <p>状态流转方法沿用 {@link WorkflowStateTransitionPolicy} 的合法状态校验与节点联动规则，
- * 并在服务层记录审计日志。删除级联由 {@link FlowInstanceCleanupService} 承担，
- * 本服务只做参数校验与编排；删除/字段更新的对外审计仍由 Controller 层
- * FlowOptAuthUtil.assertAndLogFlowInstance 负责，与原实现行为一致。</p>
+ * 并在服务层记录审计日志。删除级联（依赖先于主表）在本类 {@code cleanupFlowInstance} 内联完成；
+ * 删除/字段更新的对外审计仍由 Controller 层 FlowOptAuthUtil.assertAndLogFlowInstance 负责，与原实现行为一致。</p>
  */
 @Service
 @Transactional
@@ -64,7 +68,15 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
     @Autowired
     private FlowTeamService flowTeamService;
     @Autowired
-    private FlowInstanceCleanupService flowInstanceCleanupService;
+    private FlowEventDao flowEventDao;
+    @Autowired
+    private FlowWarningDao flowWarningDao;
+    @Autowired
+    private FlowOrganizeDao flowOrganizeDao;
+    @Autowired
+    private FlowWorkTeamDao flowWorkTeamDao;
+    @Autowired
+    private FlowStageDao flowStageDao;
 
     // ===== 状态流转（原 FlowStateServiceImpl） =====
 
@@ -237,7 +249,7 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
             logger.info("流程不存在： {}", flowInstId);
             return false;
         }
-        flowInstanceCleanupService.cleanupFlowInstance(flowInstId);
+        cleanupFlowInstance(flowInstId);
         return true;
     }
 
@@ -250,8 +262,23 @@ public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleSe
             if (StringUtils.isBlank(flowInstId)) {
                 continue;
             }
-            flowInstanceCleanupService.cleanupFlowInstance(flowInstId);
+            cleanupFlowInstance(flowInstId);
         }
+    }
+
+    /**
+     * 级联删除流程实例的依赖数据，再删主表（依赖先于主表，避免孤儿/外键问题）。
+     */
+    private void cleanupFlowInstance(String flowInstId) {
+        Map<String, Object> filterMap = CollectionsOpt.createHashMap("flowInstId", flowInstId);
+        flowEventDao.deleteObjectsByProperties(filterMap);
+        flowWarningDao.deleteObjectsByProperties(filterMap);
+        flowVariableDao.deleteObjectsByProperties(filterMap);
+        flowOrganizeDao.deleteObjectsByProperties(filterMap);
+        flowWorkTeamDao.deleteObjectsByProperties(filterMap);
+        flowStageDao.deleteObjectsByProperties(filterMap);
+        nodeInstanceDao.deleteObjectsByProperties(filterMap);
+        flowInstanceDao.deleteObjectById(flowInstId);
     }
 
     @Override

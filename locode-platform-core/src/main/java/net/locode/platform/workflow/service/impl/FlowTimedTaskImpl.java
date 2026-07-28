@@ -12,6 +12,7 @@ import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowExecutionService;
+import net.locode.platform.workflow.service.FlowEventManager;
 import net.locode.platform.workflow.service.FlowTimedTask;
 import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
@@ -59,7 +60,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
     private FlowInfoDao flowInfoDao;
 
     @Autowired
-    private FlowEventDao flowEventDao;
+    private FlowEventManager flowEventManager;
 
     @Autowired
     private FlowExecutionService flowExecutionService;
@@ -313,7 +314,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
 
     private void runEventTask(int maxRows) {
         // 获取所有事件 来处理
-        List<FlowEventInfo> events = flowEventDao.listEventForOpt(maxRows);
+        List<FlowEventInfo> events = flowEventManager.listEventForOpt(maxRows);
         // 获取所有 时间事件的同步节点
         if (events != null && !events.isEmpty()) {
             for (FlowEventInfo eventInfo : events) {
@@ -353,7 +354,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                     }
                 }
                 // 没有处理的也要更新一下optTime 下一个循环排在后面
-                flowEventDao.updateObject(eventInfo);
+                flowEventManager.updateEvent(eventInfo);
             }
         }
     }

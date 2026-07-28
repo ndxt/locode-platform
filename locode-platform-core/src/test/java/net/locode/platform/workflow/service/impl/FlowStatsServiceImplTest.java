@@ -36,11 +36,11 @@ class FlowStatsServiceImplTest {
     @Mock
     private NodeInstanceDao nodeInstanceDao;
 
-    private FlowStatsServiceImpl statsService;
+    private FlowQueryServiceImpl statsService;
 
     @BeforeEach
     void setUp() {
-        statsService = new FlowStatsServiceImpl();
+        statsService = new FlowQueryServiceImpl();
         ReflectionTestUtils.setField(statsService, "flowInstanceDao", flowInstanceDao);
         ReflectionTestUtils.setField(statsService, "nodeInstanceDao", nodeInstanceDao);
     }

@@ -2,9 +2,7 @@ package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.workflow.dao.FlowWorkTeamDao;
-import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowWorkTeam;
-import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowTeamService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,9 +21,6 @@ public class FlowTeamServiceImpl implements FlowTeamService {
 
     @Autowired
     private FlowWorkTeamDao flowWorkTeamDao;
-
-    @Autowired
-    private NodeInstanceDao nodeInstanceDao;
 
     @Override
     public void assignFlowWorkTeam(String flowInstId, String roleCode, String runToken,

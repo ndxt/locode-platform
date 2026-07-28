@@ -12,7 +12,7 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.commons.WorkflowStatsCondition;
-import net.locode.platform.workflow.service.FlowStatsService;
+import net.locode.platform.workflow.service.FlowQueryService;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -41,7 +41,7 @@ public class FlowStatsOperation implements BizOperation {
         "nodeCode", "nodeName", "createYear", "createMonth", "createDay");
 
     @Autowired
-    private FlowStatsService flowStatsService;
+    private FlowQueryService flowQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -97,8 +97,8 @@ public class FlowStatsOperation implements BizOperation {
         condition.applyTrustTenant(topUnit, applicationId);
 
         JSONArray result = "flow".equals(statsType)
-            ? flowStatsService.statFlowInstances(condition)
-            : flowStatsService.statFlowNodeInstances(condition);
+            ? flowQueryService.statFlowInstances(condition)
+            : flowQueryService.statFlowNodeInstances(condition);
         if (result == null) {
             result = new JSONArray();
         }

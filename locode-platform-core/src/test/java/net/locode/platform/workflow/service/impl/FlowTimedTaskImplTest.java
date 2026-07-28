@@ -4,7 +4,7 @@ import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
-import net.locode.platform.workflow.dao.FlowEventDao;
+import net.locode.platform.workflow.service.FlowEventManager;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowStageDao;
@@ -61,7 +61,7 @@ class FlowTimedTaskImplTest {
     @Mock private NotificationCenter notificationCenter;
     @Mock private FlowInstanceDao flowInstanceDao;
     @Mock private FlowInfoDao flowInfoDao;
-    @Mock private FlowEventDao flowEventDao;
+    @Mock private FlowEventManager flowEventManager;
     @Mock private FlowExecutionService flowExecutionService;
     @Mock private FlowStageDao flowStageDao;
     @Mock private FlowStageDefineDao flowStageDefineDao;
@@ -78,7 +78,7 @@ class FlowTimedTaskImplTest {
         ReflectionTestUtils.setField(flowTimedTask, "notificationCenter", notificationCenter);
         ReflectionTestUtils.setField(flowTimedTask, "flowInstanceDao", flowInstanceDao);
         ReflectionTestUtils.setField(flowTimedTask, "flowInfoDao", flowInfoDao);
-        ReflectionTestUtils.setField(flowTimedTask, "flowEventDao", flowEventDao);
+        ReflectionTestUtils.setField(flowTimedTask, "flowEventManager", flowEventManager);
         ReflectionTestUtils.setField(flowTimedTask, "flowExecutionService", flowExecutionService);
         ReflectionTestUtils.setField(flowTimedTask, "flowStageDao", flowStageDao);
         ReflectionTestUtils.setField(flowTimedTask, "flowStageDefineDao", flowStageDefineDao);

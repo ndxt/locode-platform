@@ -144,7 +144,7 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
     }
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
-        return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
+        return FlowOptUtils.getI18nMessage(messageSource, code, currLocale, args);
     }
 
     // ===== 流转预览（原 FlowEngine.viewNextNode/viewNextNodeOperator） =====

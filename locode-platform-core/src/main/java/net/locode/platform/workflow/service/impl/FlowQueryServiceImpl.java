@@ -6,6 +6,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.commons.WorkflowQueryType;
+import net.locode.platform.workflow.commons.WorkflowStatsCondition;
 import net.locode.platform.workflow.dao.FlowOrganizeDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowWorkTeamDao;
@@ -108,6 +109,22 @@ public class FlowQueryServiceImpl implements FlowQueryService {
         sanitizePageDesc(pageDesc);
         Map<String, Object> filterMap = condition.toFilterMap(WorkflowQueryType.NODE);
         JSONArray result = nodeInstanceDao.listNodeInstances(filterMap, pageDesc);
+        return result == null ? new JSONArray() : result;
+    }
+
+    @Override
+    public JSONArray statFlowInstances(WorkflowStatsCondition condition) {
+        Map<String, Object> filterMap = condition.getQuery().toFilterMap(WorkflowQueryType.FLOW);
+        List<String> groupBy = condition.normalizedGroupBy(WorkflowQueryType.FLOW);
+        JSONArray result = flowInstanceDao.statFlowInstances(filterMap, groupBy);
+        return result == null ? new JSONArray() : result;
+    }
+
+    @Override
+    public JSONArray statFlowNodeInstances(WorkflowStatsCondition condition) {
+        Map<String, Object> filterMap = condition.getQuery().toFilterMap(WorkflowQueryType.NODE);
+        List<String> groupBy = condition.normalizedGroupBy(WorkflowQueryType.NODE);
+        JSONArray result = nodeInstanceDao.statNodeInstances(filterMap, groupBy);
         return result == null ? new JSONArray() : result;
     }
 

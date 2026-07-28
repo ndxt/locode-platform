@@ -69,7 +69,7 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
     private FlowExecutionService flowExecutionService;
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
-        return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
+        return FlowOptUtils.getI18nMessage(messageSource, code, currLocale, args);
     }
 
     private ObjectException workflowException(int exceptionCode, String messageCode, Object... args) {

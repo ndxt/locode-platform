@@ -11,7 +11,7 @@ import java.util.List;
  *
  * <p>合并自原 {@code FlowStateService} 与 {@code FlowInstanceMaintenanceService}——两者调用方高度重叠
  * （FlowStatusOperation、FlowManagerController 均同时注入），事务语义一致，故归并为单一服务。
- * 删除级联实现仍由 {@link FlowInstanceCleanupService} 作为内部协作者承担。</p>
+ * 删除级联（依赖先于主表）在本服务内联完成。</p>
  */
 public interface FlowInstanceLifecycleService {
 
