@@ -18,7 +18,7 @@ import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.ViewFlowManager;
+import net.locode.platform.workflow.service.FlowViewService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -31,10 +31,10 @@ import java.util.Map;
 @Tag(name = "统计、查询流程实例信息")
 @Controller
 @RequestMapping("/flow/view")
-public class ViewFlowController extends BaseController {
+public class FlowViewController extends BaseController {
 
     @Autowired
-    private ViewFlowManager viewFlowManager;
+    private FlowViewService flowViewService;
 
     @Autowired
     private FlowEngine flowEngine;
@@ -50,7 +50,7 @@ public class ViewFlowController extends BaseController {
     @WrapUpResponseBody
     public JSONArray viewFlowNodes(@PathVariable String flowInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
-        return viewFlowManager.viewFlowNodes(flowInstId);
+        return flowViewService.viewFlowNodes(flowInstId);
     }
 
     @Operation(summary = "查看流程实例节点图")
@@ -58,7 +58,7 @@ public class ViewFlowController extends BaseController {
     @WrapUpResponseBody
     public JSONObject viewFlowNodeInstance(@PathVariable String flowInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
-        return viewFlowManager.viewFlowNodeInstance(flowInstId);
+        return flowViewService.viewFlowNodeInstance(flowInstId);
     }
 
     @Operation(summary = "查看空流程图")
@@ -86,19 +86,19 @@ public class ViewFlowController extends BaseController {
             FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(
                 flowEngine, flowInstId, request, false);
             searchColumn.put("topUnit", flowInst.getTopUnit());
-            return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
+            return flowViewService.statNodeInstance(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(flowCode) && !"null".equalsIgnoreCase(flowCode)) {
             FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(
                 flowDefine, flowCode, request, false, "流程定义不存在");
             searchColumn.put("topUnit", flowInfo.getTopUnit());
-            return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
+            return flowViewService.statNodeInstance(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(applicationId) && !"null".equalsIgnoreCase(applicationId)) {
             ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
                 applicationManager, applicationId, request, false);
             searchColumn.put("topUnit", applicationInfo.getTopUnit());
-            return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
+            return flowViewService.statNodeInstance(searchColumn, pageDesc);
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
             I18nSupport.getMessage("workflow.611.flow_query_params_required"));

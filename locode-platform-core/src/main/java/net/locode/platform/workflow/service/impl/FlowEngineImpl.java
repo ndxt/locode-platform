@@ -98,6 +98,10 @@ public class FlowEngineImpl implements FlowEngine {
         if (context == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
         }
+        logger.info("工作流创建流程 flowCode={}, topUnit={}, operator={}, correlationId={}",
+            options.getFlowCode(), context.getTopUnit(),
+            context.getOperator() == null ? null : context.getOperator().getUserCode(),
+            context.getCorrelationId());
         // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
         options.setTopUnit(context.requireTopUnit());
         if (context.getOperator() != null) {
@@ -295,6 +299,10 @@ public class FlowEngineImpl implements FlowEngine {
         if (context == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
         }
+        logger.info("工作流提交节点 nodeInstId={}, topUnit={}, operator={}, correlationId={}",
+            options.getNodeInstId(), context.getTopUnit(),
+            context.getOperator() == null ? null : context.getOperator().getUserCode(),
+            context.getCorrelationId());
         // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
         options.setTopUnit(context.requireTopUnit());
         if (context.getOperator() != null) {

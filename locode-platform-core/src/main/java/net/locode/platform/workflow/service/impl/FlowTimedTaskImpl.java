@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * 流程引擎中的定时任务
@@ -30,6 +31,9 @@ import java.util.List;
 public class FlowTimedTaskImpl implements FlowTimedTask {
 
     private static final Logger logger = LoggerFactory.getLogger(FlowTimedTaskImpl.class);
+
+    /** 当前定时任务批次的追踪 ID；@Scheduled 默认单线程串行，同一次 doFlowTimerJob 内各 step 共享 */
+    private String currentCorrelationId;
 
     @Autowired
     private NodeInstanceDao nodeInstanceDao;
@@ -380,6 +384,8 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
 
     @Override
     public void doFlowTimerJob() {
+        currentCorrelationId = UUID.randomUUID().toString().replace("-", "");
+        logger.info("工作流定时任务批次开始 correlationId={}", currentCorrelationId);
         runTimerStep("event", () -> runEventTask(100));
         runTimerStep("sync-node", this::doTimerSyncNodeEvent);
         runTimerStep("node-warning", this::doNodeAlertWarning);
@@ -394,7 +400,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
         try {
             step.run();
         } catch (Exception e) {
-            logger.error("工作流定时任务步骤 {} 执行失败", stepName, e);
+            logger.error("工作流定时任务步骤 {} 执行失败 correlationId={}", stepName, currentCorrelationId, e);
         }
     }
 

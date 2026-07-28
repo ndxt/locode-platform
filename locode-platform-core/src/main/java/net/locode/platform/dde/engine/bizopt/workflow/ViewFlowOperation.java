@@ -12,7 +12,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowInstManager;
-import net.locode.platform.workflow.service.ViewFlowManager;
+import net.locode.platform.workflow.service.FlowViewService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -27,7 +27,7 @@ public class ViewFlowOperation implements BizOperation {
     private FlowEngine flowEngine;
 
     @Autowired
-    private ViewFlowManager viewFlowManager;
+    private FlowViewService flowViewService;
 
     @Autowired
     private MessageSource messageSource;
@@ -62,7 +62,7 @@ public class ViewFlowOperation implements BizOperation {
         WorkflowDdeTenantGuard.assertFlow(dataOptContext, flowInstance);
         Object result = switch (viewType) {
             case "nodeList" -> flowInstManager.listFlowInstNodes(flowInstId);
-            case "flowGraph" -> viewFlowManager.viewFlowNodeInstance(flowInstId);
+            case "flowGraph" -> flowViewService.viewFlowNodeInstance(flowInstId);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct",
                     new Object[]{"viewType"}, dataOptContext.getLocale()));

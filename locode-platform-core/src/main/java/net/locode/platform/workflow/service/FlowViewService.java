@@ -7,7 +7,7 @@ import net.locode.platform.framework.common.ResponseData;
 
 import java.util.Map;
 
-public interface ViewFlowManager {
+public interface FlowViewService {
 
     /**
      * 获取流程实例的业务节点信息

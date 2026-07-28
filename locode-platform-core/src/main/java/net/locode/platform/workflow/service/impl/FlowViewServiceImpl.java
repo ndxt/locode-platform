@@ -18,7 +18,7 @@ import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowTaskManager;
-import net.locode.platform.workflow.service.ViewFlowManager;
+import net.locode.platform.workflow.service.FlowViewService;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service
-public class ViewFlowManagerImpl implements ViewFlowManager {
+public class FlowViewServiceImpl implements FlowViewService {
 
     @Autowired
     FlowInstanceDao flowInstanceDao;
