@@ -45,30 +45,6 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
     @Autowired private FlowTeamService flowTeamService;
 
     @Override
-    public long resetNodeTimelimt(String nodeInstId, String timeLimit, UserInfo managerUser, String topUnit) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null) return 0;
-        NodeInfo node = flowNodeDao.getObjectById(nodeInst.getNodeId());
-        if (node == null) return 0;
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if (flowInst == null) return 1;
-        Date today = DatetimeOpt.currentUtilDate();
-        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(nodeInst, flowInstanceDao,
-            flowInst, flowVariableDao, flowOrganizeService, flowTeamService, FlowOptParamOptions.create());
-        nodeInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans, topUnit, today, timeLimit, workDayManager, false));
-        nodeInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, topUnit, nodeInst.getDeadlineTime(),
-            node.getWarningParam(), workDayManager, true));
-        nodeInst.setLastUpdateTime(today);
-        nodeInst.setLastUpdator(managerUser.getUserCode());
-        nodeInstanceDao.updateObject(nodeInst);
-        OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(), managerUser.getUserCode(),
-            nodeInst, "重置节点期限：" + new DateTimeSpan(timeLimit).getTimeSpanDesc(), null)
-            .application(flowInst.getApplicationId()).module("workflow").method("updateNodeTimer");
-        OperationLogCenter.log(managerAct);
-        return 1;
-    }
-
-    @Override
     public void updateNodeInstUnit(String nodeInstId, String unitCode, UserInfo managerUser) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) return;
@@ -95,28 +71,6 @@ public class FlowNodeMaintenanceServiceImpl implements FlowNodeMaintenanceServic
             nodeInst, "修改节点：" + nodeInstId + "角色代码为：" + roleType + ":" + roleCode + "。", null)
             .application(flowInst.getApplicationId()).module("workflow").method("updateNodeInfo");
         OperationLogCenter.log(managerAct);
-    }
-
-    @Override
-    public String forceDissociateRuning(String nodeInstId, UserInfo managerUser) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null || !"N".equals(nodeInst.getNodeState())) return null;
-        FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(nodeInst.getFlowInstId());
-        if (flowInst == null) return null;
-        int otherRunNode = 0;
-        for (NodeInstance tNode : flowInst.getFlowNodeInstances()) {
-            if (!tNode.getNodeInstId().equals(nodeInstId) && "N".equals(tNode.getNodeState())) otherRunNode++;
-        }
-        if (otherRunNode == 0) return null;
-        nodeInst.setRunToken(nodeInst.getRunToken() + "." + NodeInstance.RUN_TOKEN_ISOLATED);
-        nodeInst.setLastUpdator(managerUser.getUserCode());
-        nodeInst.setLastUpdateTime(new Date(System.currentTimeMillis()));
-        nodeInstanceDao.updateObject(nodeInst);
-        OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(), managerUser.getUserCode(),
-            nodeInst, "强制节点分支为游离分支:" + nodeInstId, null)
-            .application(flowInst.getApplicationId()).module("workflow").method("updateNodeState");
-        OperationLogCenter.log(managerAct);
-        return nodeInstId;
     }
 
     @Override

@@ -76,7 +76,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     @Autowired
     private FlowOrganizeService flowOrganizeService;
     @Autowired
-    private FlowScriptRunTime flowScriptRunTime;
+    private FlowScriptRuntime flowScriptRuntime;
     @Autowired
     private CallDdeApi callDdeApi;
     @Autowired
@@ -922,7 +922,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             autoSubmitOptions.copy(options);
             if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getOptType())) {
                 //添加脚本的运行
-                Map<String, Object> objectMap = flowScriptRunTime.runFlowScript(nextOptNode.getOptParam(),
+                Map<String, Object> objectMap = flowScriptRuntime.runFlowScript(nextOptNode.getOptParam(),
                         flowInst, nodeInst, varTrans, options);
                 String lockUser = StringBaseOpt.castObjectToString(
                         objectMap.get("_lock_user"));

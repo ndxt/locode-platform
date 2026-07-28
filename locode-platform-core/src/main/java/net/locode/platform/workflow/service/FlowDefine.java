@@ -97,7 +97,7 @@ public interface FlowDefine {
     /**
      * 例举所有节点类别
      */
-    Map<String,String> listAllNoteType();
+    Map<String,String> listAllNodeType();
 
 
     /**

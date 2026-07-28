@@ -365,7 +365,7 @@ public class FlowDefineImpl implements FlowDefine {
      * A:开始 B:首节点 C:一般 D:分支 E:汇聚 F结束
      */
     @Override
-    public Map<String, String> listAllNoteType() {
+    public Map<String, String> listAllNodeType() {
         Map<String, String> nodeType = new HashMap<>();
         nodeType.put("A", I18nSupport.getMessage("workflow.node.type.A"));
         //nodeType.put("B", "首节点");

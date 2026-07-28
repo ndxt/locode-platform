@@ -18,7 +18,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowEventManager;
 import net.locode.platform.workflow.service.FlowOrganizeService;
-import net.locode.platform.workflow.service.FlowScriptRunTime;
+import net.locode.platform.workflow.service.FlowScriptRuntime;
 import net.locode.platform.workflow.service.FlowTeamService;
 import net.locode.platform.workflow.service.FlowVariableService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service
-public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
+public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
 
     @Autowired
     FlowInstanceDao flowInstanceDao;

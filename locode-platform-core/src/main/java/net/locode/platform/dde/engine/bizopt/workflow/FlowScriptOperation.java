@@ -15,7 +15,7 @@ import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowOrganizeService;
-import net.locode.platform.workflow.service.FlowScriptRunTime;
+import net.locode.platform.workflow.service.FlowScriptRuntime;
 import net.locode.platform.workflow.service.FlowTeamService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
@@ -34,7 +34,7 @@ public class FlowScriptOperation implements BizOperation {
     private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
-    private FlowScriptRunTime flowScriptRunTime;
+    private FlowScriptRuntime flowScriptRuntime;
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;
@@ -160,7 +160,7 @@ public class FlowScriptOperation implements BizOperation {
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
             nodeInst, flowInstanceDao, flowInst, flowVariableDao,
             flowOrganizeService, flowTeamService, options);
-        Map<String, Object> result = flowScriptRunTime.runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
+        Map<String, Object> result = flowScriptRuntime.runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
         if (result != null) {
             bizModel.putDataSet(bizOptNode.getId(), result);
             return BizOptUtil.createResponseSuccessData(result.size());

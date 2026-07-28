@@ -56,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ul>
  *
  * <p>外部依赖：submitOpt 路径在本测试只触及 OperationLogCenter（异步队列，不写库）。
- * NotificationCenter/FlowEventManager/callDdeApi/flowScriptRunTime 在 C 节点 noticeType=null、
+ * NotificationCenter/FlowEventManager/callDdeApi/flowScriptRuntime 在 C 节点 noticeType=null、
  * 非自动节点、非同步节点路径下不会被触发，无需 mock。</p>
  */
 @SpringBootTest(classes = IdePlatformApplication.class)

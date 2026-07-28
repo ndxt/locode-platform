@@ -283,7 +283,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public Map<String, String> listAllNodeType(String applicationId, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, false);
-        return flowDefine.listAllNoteType();
+        return flowDefine.listAllNodeType();
     }
 
     @Operation(summary = "角色类型")

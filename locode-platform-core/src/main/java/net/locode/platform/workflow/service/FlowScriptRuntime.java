@@ -7,7 +7,7 @@ import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 
 import java.util.Map;
 
-public interface FlowScriptRunTime {
+public interface FlowScriptRuntime {
     /**
      * 运行流程脚本，流程脚本包括以下几个函数
      * setValue(字符串常量 name, 表达式 formula); // 计算变量
