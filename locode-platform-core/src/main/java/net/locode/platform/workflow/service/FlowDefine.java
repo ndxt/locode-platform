@@ -90,36 +90,6 @@ public interface FlowDefine {
      * 清空回收站， 永久删除应用下的流程
      */
     void deleteFromRecycleBin(String applicationId, List<String> flowCodes);
-    /**
-     * 例举所有节点操作类别
-     */
-    Map<String,String> listAllOptType();
-    /**
-     * 例举所有节点类别
-     */
-    Map<String,String> listAllNodeType();
-
-
-    /**
-     * 列举所有角色类别
-     */
-    Map<String, String> listRoleType();
-
-    /**
-     * 列举所有角色
-     */
-    Map<String, Map<String, String>> listAllRole(String topUnit);
-
-    /**
-     * @param stype 角色类别
-     * @return 角色名称和类别对应列表
-     */
-    Map<String, String> listRoleByType(String stype, String topUnit);
-
-    /**
-     * @return 内置的流程结构表达式
-     */
-    Map<String, String> listInsideUnitExp();
 
     /**
      * 复制流程草稿或版本为一个新的流程
