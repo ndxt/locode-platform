@@ -1,6 +1,5 @@
 package net.locode.platform.workflow.service.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -12,6 +11,9 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.dto.TaskMove;
+import net.locode.platform.workflow.dto.TaskTransferCommand;
+import net.locode.platform.workflow.dto.TaskTransferCommand.SelectionMode;
+import net.locode.platform.workflow.dto.TaskTransferResult;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowTaskTransferService;
@@ -28,7 +30,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 任务迁移服务实现：方法体原样迁移自 FlowTaskManagerImpl。
+ * 任务迁移服务实现：三个历史重载归约为单一 {@link #transfer(TaskTransferCommand)} 核心算法。
+ *
+ * <p>核心算法在一个事务内完成加载、校验、更新、计数与日志：候选节点按来源属主与（静态模式下）
+ * 分配类型过滤后更新，{@code movedCount} 只统计实际更新成功的节点；任一节点更新或日志失败整批回滚。</p>
  */
 @Service
 @Slf4j
@@ -41,129 +46,133 @@ public class FlowTaskTransferServiceImpl implements FlowTaskTransferService {
 
     @Override
     @Transactional
-    public int moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc){
-        params.put("taskAssigned", "S");
-        params.put("userCode", fromUserCode);
-        params.put("nodeState_in", new String[]{"N","P","W","S"});
-        if (StringUtils.isBlank(StringBaseOpt.castObjectToString(params.get("topUnit")))) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移必须指定租户");
-        }
-        List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(params);
-        return innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
-    }
-
-    @Override
-    @Transactional
     public int moveUserTaskToByApp(String applicationId, String fromUserCode, String toUserCode,
                                   UserInfo managerUser, String moveDesc) {
         FlowInstance sample = flowInstanceDao.getObjectByProperties(Map.of("applicationId", applicationId));
         if (sample == null || StringUtils.isBlank(sample.getTopUnit())) {
             return 0;
         }
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("taskAssigned", "S");
-        filterMap.put("userCode", fromUserCode);
-        filterMap.put("nodeState_in", new String[]{"N","P","W","S"});
-        filterMap.put("applicationId", applicationId);
-        filterMap.put("topUnit", sample.getTopUnit());
-        List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(filterMap);
-        return innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
+        return transfer(TaskTransferCommand.byApplication(
+            sample.getTopUnit(), applicationId, fromUserCode, toUserCode, managerUser, moveDesc)).getMovedCount();
     }
 
-    private int innerMoveUserTaskTo(List<NodeInstance> nodeInstIds, String fromUserCode, String toUserCode,
-                                     UserInfo managerUser, String moveDesc) {
-        int movedCount = 0;
-        if (nodeInstIds != null && !nodeInstIds.isEmpty()) {
-            List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdator");
-            for (NodeInstance nodeInstance : nodeInstIds) {
-                //将userCode指向新用户
-                if (Strings.CS.equals(fromUserCode, nodeInstance.getUserCode()) &&
-                        NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInstance.getTaskAssigned())) {
-                    nodeInstance.setUserCode(toUserCode);
-                    nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                    nodeInstance.setLastUpdator(managerUser.getUserCode());
-                    nodeInstanceDao.updateObject(fields, nodeInstance);
-                    movedCount++;
-                    //日志
-                    FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
-                    if(flowInst == null) continue;
-                    OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-                                    managerUser.getUserCode(), nodeInstance,
-                                    "任务从 " + fromUserCode + " 转移到" + toUserCode + ":" + moveDesc, null)
-                            .application(flowInst.getApplicationId())
-                            .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
-                    OperationLogCenter.log(wfactlog);
-                }
-            }
-        }
-        return movedCount;
-    }
-
-    /**
-     * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     *
-     * @param nodeInstIds  任务节点结合
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param moveDesc     迁移描述
-     * @param managerUser  操作人员
-     * @return 返回迁移的任务数
-     */
     @Override
     @Transactional
-    public int moveUserTaskTo(TaskMove taskMove, UserInfo managerUser){
+    public int moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode,
+                              UserInfo managerUser, String moveDesc) {
+        String topUnit = StringBaseOpt.castObjectToString(params.get("topUnit"));
+        return transfer(TaskTransferCommand.byFilter(
+            topUnit, params, fromUserCode, toUserCode, managerUser, moveDesc)).getMovedCount();
+    }
+
+    @Override
+    @Transactional
+    public int moveUserTaskTo(TaskMove taskMove, UserInfo managerUser) {
         if (taskMove == null || StringUtils.isBlank(taskMove.getApplicationId())
                 || StringUtils.isBlank(taskMove.getFromUser()) || StringUtils.isBlank(taskMove.getToUser())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移参数不完整");
         }
-        List<NodeInstance> nodeInstanceList = new ArrayList<>();
         if (taskMove.getNodeInstIds() == null || taskMove.getNodeInstIds().isEmpty()) {
             return 0;
         }
-        for (String id : taskMove.getNodeInstIds()) {
-            NodeInstance nodeInstance = nodeInstanceDao.getObjectById(id);
-            if (nodeInstance != null) {
+        return transfer(TaskTransferCommand.byNodeIds(
+            taskMove.getApplicationId(), taskMove.getNodeInstIds(), taskMove, managerUser)).getMovedCount();
+    }
+
+    /**
+     * 任务迁移唯一核心算法：校验命令 → 加载候选 → 按属主/分配类型更新 → 返回加载与实际更新计数。
+     *
+     * @param command 任务迁移命令
+     * @return 迁移结果（含 loadCount 与 movedCount）
+     */
+    @Transactional
+    public TaskTransferResult transfer(TaskTransferCommand command) {
+        command.validate();
+        List<NodeInstance> candidates = loadCandidates(command);
+        int movedCount = applyTransfer(command, candidates);
+        return new TaskTransferResult(candidates == null ? 0 : candidates.size(), movedCount);
+    }
+
+    private List<NodeInstance> loadCandidates(TaskTransferCommand command) {
+        if (command.getSelectionMode() == SelectionMode.BY_NODE_IDS) {
+            List<NodeInstance> list = new ArrayList<>();
+            for (String id : command.getNodeInstIds()) {
+                NodeInstance nodeInstance = nodeInstanceDao.getObjectById(id);
+                if (nodeInstance == null) {
+                    continue;
+                }
                 FlowInstance flowInstance = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
-                if (flowInstance == null || !StringUtils.equals(taskMove.getApplicationId(), flowInstance.getApplicationId())) {
+                if (flowInstance == null
+                    || !StringUtils.equals(command.getApplicationId(), flowInstance.getApplicationId())) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务节点不属于指定应用");
                 }
-                nodeInstanceList.add(nodeInstance);
+                list.add(nodeInstance);
             }
+            return list;
         }
-        if (nodeInstanceList.isEmpty()) {
+        // BY_APPLICATION / BY_FILTER：构造静态待办加载过滤，topUnit 由命令提供（可信）
+        Map<String, Object> filter = new HashMap<>();
+        if (command.getFilterMap() != null) {
+            filter.putAll(command.getFilterMap());
+        }
+        filter.put("taskAssigned", "S");
+        filter.put("userCode", command.getFromUser());
+        filter.put("nodeState_in", new String[]{"N", "P", "W", "S"});
+        filter.put("topUnit", command.getTopUnit());
+        if (StringUtils.isNotBlank(command.getApplicationId())) {
+            filter.put("applicationId", command.getApplicationId());
+        }
+        return nodeInstanceDao.listObjectsByProperties(filter);
+    }
+
+    private int applyTransfer(TaskTransferCommand command, List<NodeInstance> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
             return 0;
         }
-        if(!Strings.CS.equalsAny(taskMove.getTaskAssigned(),"D","S")){
-            return innerMoveUserTaskTo(nodeInstanceList, taskMove.getFromUser(), taskMove.getToUser(), managerUser, taskMove.getMoveDesc());
-        }
+        boolean overwriteAssigned = Strings.CS.equalsAny(command.getTaskAssigned(), "D", "S");
+        List<String> fields = overwriteAssigned
+            ? CollectionsOpt.createList("userCode", "lastUpdateTime", "lastUpdator",
+                "taskAssigned", "unitCode", "roleType", "roleCode")
+            : CollectionsOpt.createList("userCode", "lastUpdateTime", "lastUpdator");
 
-        List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdator",
-                "taskAssigned", "unitCode", "roleType", "roleCode");
         int movedCount = 0;
-        for (NodeInstance nodeInstance : nodeInstanceList) {
-            //将userCode指向新用户
-            if (Strings.CS.equals(taskMove.getFromUser(), nodeInstance.getUserCode())) {
-                nodeInstance.setUserCode(taskMove.getToUser());
-                nodeInstance.setTaskAssigned(taskMove.getTaskAssigned());
-                nodeInstance.setUnitCode(taskMove.getUnitCode());
-                nodeInstance.setRoleType(taskMove.getRoleType());
-                nodeInstance.setRoleCode(taskMove.getRoleCode());
-                nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                nodeInstance.setLastUpdator(managerUser.getUserCode());
-                nodeInstanceDao.updateObject(fields, nodeInstance);
-                movedCount++;
-                //日志
-                FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
-                if(flowInst == null) continue;
-                OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-                                managerUser.getUserCode(), nodeInstance,
-                                "任务重新分配:" + JSON.toJSONString(taskMove), null)
-                        .application(flowInst.getApplicationId())
-                        .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
-                OperationLogCenter.log(wfactlog);
+        for (NodeInstance nodeInstance : candidates) {
+            // 仅迁移属主为来源用户的节点；静态模式下还要求节点为静态分配
+            if (!Strings.CS.equals(command.getFromUser(), nodeInstance.getUserCode())) {
+                continue;
             }
+            if (!overwriteAssigned
+                && !NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInstance.getTaskAssigned())) {
+                continue;
+            }
+            nodeInstance.setUserCode(command.getToUser());
+            if (overwriteAssigned) {
+                nodeInstance.setTaskAssigned(command.getTaskAssigned());
+                nodeInstance.setUnitCode(command.getUnitCode());
+                nodeInstance.setRoleType(command.getRoleType());
+                nodeInstance.setRoleCode(command.getRoleCode());
+            }
+            nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            nodeInstance.setLastUpdator(command.getManagerUser().getUserCode());
+            nodeInstanceDao.updateObject(fields, nodeInstance);
+            movedCount++;
+            logTransfer(command, nodeInstance, overwriteAssigned);
         }
-
         return movedCount;
+    }
+
+    private void logTransfer(TaskTransferCommand command, NodeInstance nodeInstance, boolean overwriteAssigned) {
+        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
+        if (flowInst == null) {
+            return;
+        }
+        String detail = overwriteAssigned
+            ? "任务重新分配:" + command.getMoveDesc()
+            : "任务从 " + command.getFromUser() + " 转移到" + command.getToUser() + ":" + command.getMoveDesc();
+        OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
+                command.getManagerUser().getUserCode(), nodeInstance, detail, null)
+            .application(flowInst.getApplicationId())
+            .module("workflow").method("updateNodeTask");
+        OperationLogCenter.log(wfactlog);
     }
 }
