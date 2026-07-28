@@ -9,6 +9,7 @@ import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcCont
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.workflow.commons.FlowTaskQueryCondition;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.dao.UserTaskListDao;
@@ -23,7 +24,10 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 
 /**
- * 流程任务查询服务实现：方法体原样迁移自 FlowTaskManagerImpl。
+ * 流程任务查询服务实现：节点操作人查询、用户待办/已办/单位待办等任务列表查询。
+ *
+ * <p>所有 Map 入口在 Service 边界统一经 {@link FlowTaskQueryCondition} 强制校验可信租户，
+ * 空租户一律抛 {@code DATA_VALIDATE_ERROR}，不依赖调用方自觉注入。</p>
  */
 @Service
 public class FlowTaskQueryServiceImpl implements FlowTaskQueryService {
@@ -48,7 +52,7 @@ public class FlowTaskQueryServiceImpl implements FlowTaskQueryService {
                 ! NodeInstance.NODE_STATE_NORMAL.equals(userTask.getInstState())) {
             return CollectionsOpt.createList(userTask);
         }
-        //动态分配的任务
+        //动态分配的任务：从流程实例派生可信租户，实体不存在则返回原任务
         FlowInstance flowInst = flowInstanceDao.getObjectById(userTask.getFlowInstId());
         if(flowInst == null) return CollectionsOpt.createList(userTask);
         UnitInfo ui;
@@ -93,71 +97,86 @@ public class FlowTaskQueryServiceImpl implements FlowTaskQueryService {
 
     @Override
     public List<UserTask> listUserDynamicTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        String userCode = StringBaseOpt.castObjectToString(searchColumn.get("userCode"));
+        FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(searchColumn);
+        String topUnit = condition.requireTopUnit();
+        String userCode = condition.getUserCode();
         if (StringUtils.isBlank(userCode)) {
             return Collections.emptyList();
         }
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
         UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         //动态任务
         //1.找到用户所有机构下的岗位和职务
         List<UserUnit> iUserUnits = context.listUserUnits(userCode);
-        List<UserTask> result = userTaskListDao.listUserDynamicTask(iUserUnits, searchColumn, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserDynamicTask(iUserUnits, condition.toFilterMap(), pageDesc);
         return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUserStaticTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        List<UserTask> result = userTaskListDao.listUserStaticTask(searchColumn, pageDesc);
+        FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(searchColumn);
+        condition.requireTopUnit();
+        List<UserTask> result = userTaskListDao.listUserStaticTask(condition.toFilterMap(), pageDesc);
         return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUserGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        List<UserTask> result = userTaskListDao.listUserGrantorTask(searchColumn, pageDesc);
+        FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(searchColumn);
+        condition.requireTopUnit();
+        List<UserTask> result = userTaskListDao.listUserGrantorTask(condition.toFilterMap(), pageDesc);
         return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUserStaticAndGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        List<UserTask> result = userTaskListDao.listUserStaticAndGrantorTask(searchColumn, pageDesc);
+        FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(searchColumn);
+        condition.requireTopUnit();
+        List<UserTask> result = userTaskListDao.listUserStaticAndGrantorTask(condition.toFilterMap(), pageDesc);
         return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUserAllTask(Map<String, Object> filterMap, PageDesc pageDesc) {
-        String userCode = StringBaseOpt.castObjectToString(filterMap.get("userCode"));
+        FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(filterMap);
+        String topUnit = condition.requireTopUnit();
+        String userCode = condition.getUserCode();
         if (StringUtils.isBlank(userCode)) {
             return Collections.emptyList();
         }
-        String topUnit = StringBaseOpt.castObjectToString(filterMap.get("topUnit"));
         UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         //动态任务
         //1.找到用户所有机构下的岗位和职务
         List<UserUnit> iUserUnits = context.listUserUnits(userCode);
+        //动态任务的机构/岗位匹配参数，由 Service 注入到过滤 Map（与 DAO 的 buildDynamicTaskSql 对应）
+        Map<String, Object> filter = condition.toFilterMap();
         int count = iUserUnits.size();
         for (int i = 0; i < count; i++) {
             UserUnit iUserUnit = iUserUnits.get(i);
-            filterMap.put("userUnitCode" + i, iUserUnit.getUnitCode());
-            filterMap.put("userStation" + i, iUserUnit.getUserStation());
+            filter.put("userUnitCode" + i, iUserUnit.getUnitCode());
+            filter.put("userStation" + i, iUserUnit.getUserStation());
         }
-        List<UserTask> result = userTaskListDao.listUserAllTask(iUserUnits, filterMap, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserAllTask(iUserUnits, filter, pageDesc);
         return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUserCompleteTasks(Map<String, Object> filterMap, PageDesc pageDesc) {
-        Object nodeCodes = filterMap.get("nodeCodes");
+        FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(filterMap);
+        condition.requireTopUnit();
+        Map<String, Object> filter = condition.toFilterMap();
+        Object nodeCodes = filter.get("nodeCodes");
         if (nodeCodes != null) {
-            filterMap.put("nodeCodes", nodeCodes.toString().split(","));
+            filter.put("nodeCodes", nodeCodes.toString().split(","));
         }
-        List<UserTask> result = userTaskListDao.listUserCompletedTask(filterMap, pageDesc);
+        List<UserTask> result = userTaskListDao.listUserCompletedTask(filter, pageDesc);
         return result == null ? Collections.emptyList() : result;
     }
 
     @Override
     public List<UserTask> listUnitTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        List<UserTask> result = userTaskListDao.listUnitTask(searchColumn, pageDesc);
+        FlowTaskQueryCondition condition = FlowTaskQueryCondition.fromMap(searchColumn);
+        condition.requireTopUnit();
+        List<UserTask> result = userTaskListDao.listUnitTask(condition.toFilterMap(), pageDesc);
         return result == null ? Collections.emptyList() : result;
     }
 }
