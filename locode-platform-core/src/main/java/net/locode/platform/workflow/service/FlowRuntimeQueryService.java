@@ -1,7 +1,9 @@
 package net.locode.platform.workflow.service;
 
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowStage;
+import net.locode.platform.workflow.po.FlowWarning;
 import net.locode.platform.workflow.po.NodeInstance;
 
 import java.util.List;
@@ -30,4 +32,14 @@ public interface FlowRuntimeQueryService {
     List<NodeInstance> listFlowActiveNodes(String flowInstId);
 
     List<FlowStage> listStageInstByFlowInstId(String flowInstId);
+
+    // ===== 流程预警查询（原 FlowEngine.listFlowWarning*） =====
+
+    List<FlowWarning> listFlowWarning(Map<String, Object> filterMap, PageDesc pageDesc);
+
+    List<FlowWarning> listFlowWarningByInst(String flowInstId, PageDesc pageDesc);
+
+    List<FlowWarning> listFlowWarningByNodeInst(String nodeInstId, PageDesc pageDesc);
+
+    List<FlowWarning> listFlowWarningByWarningCode(String warningCode, PageDesc pageDesc);
 }

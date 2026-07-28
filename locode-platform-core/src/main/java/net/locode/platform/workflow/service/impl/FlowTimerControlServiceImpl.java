@@ -12,7 +12,7 @@ import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowWarning;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowTimerService;
+import net.locode.platform.workflow.service.FlowTimerControlService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -27,7 +27,7 @@ import java.util.List;
  */
 @Service
 @Transactional
-public class FlowTimerServiceImpl implements FlowTimerService {
+public class FlowTimerControlServiceImpl implements FlowTimerControlService {
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;

@@ -8,7 +8,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowViewProjectionService;
+import net.locode.platform.workflow.service.FlowDiagramProjectionService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -24,7 +24,7 @@ import java.util.Map;
  */
 @Service
 @Transactional(readOnly = true)
-public class FlowViewProjectionServiceImpl implements FlowViewProjectionService {
+public class FlowDiagramProjectionServiceImpl implements FlowDiagramProjectionService {
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;

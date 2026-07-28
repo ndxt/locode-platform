@@ -19,7 +19,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowExecutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * FlowEngine.submitOpt 端到端集成测试（Phase 3.4/3.5 的核心安全前提）。
+ * FlowExecutionService.submitOpt 端到端集成测试（Phase 3.4/3.5 的核心安全前提）。
  *
  * <p>覆盖不变式：</p>
  * <ul>
@@ -76,7 +76,7 @@ class SubmitOptIntegrationTest {
     private static final String NODE_F_ID = "node-submit-f-end-000003";
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowExecutionService flowExecutionService;
     @Autowired
     private FlowInfoDao flowInfoDao;
     @Autowired
@@ -114,7 +114,7 @@ class SubmitOptIntegrationTest {
 
         // 提交 A
         SubmitOptOptions opt = buildSubmitOptions(nodeA.getNodeInstId());
-        List<String> nextNodeInsts = flowEngine.submitOpt(opt, buildContext());
+        List<String> nextNodeInsts = flowExecutionService.submitOpt(opt, buildContext());
 
         // 断言返回下一节点（C）实例ID列表
         assertNotNull(nextNodeInsts);
@@ -165,14 +165,14 @@ class SubmitOptIntegrationTest {
         NodeInstance nodeA = findFirstNodeInstance(instance.getFlowInstId());
 
         // step1：提交 A
-        List<String> afterA = flowEngine.submitOpt(buildSubmitOptions(nodeA.getNodeInstId()), buildContext());
+        List<String> afterA = flowExecutionService.submitOpt(buildSubmitOptions(nodeA.getNodeInstId()), buildContext());
         assertFalse(afterA.isEmpty(), "submitOpt(A) 应返回下一节点实例ID");
         String nodeCInstId = afterA.iterator().next();
 
         // step2：提交 C —— 这里 C 的 roleType=GW，submitOptInside 跳过 checkTaskGrantor，
         // 直接采纳 options.userCode 作为操作人；流转到 F 触发 endFlowInstance。
         SubmitOptOptions submitC = buildSubmitOptions(nodeCInstId);
-        List<String> afterC = flowEngine.submitOpt(submitC, buildContext());
+        List<String> afterC = flowExecutionService.submitOpt(submitC, buildContext());
 
         // 断言返回 ["0"]：submitToNextNode 对 END 节点返回 CollectionsOpt.createList("0")
         assertNotNull(afterC);
@@ -221,7 +221,7 @@ class SubmitOptIntegrationTest {
 
         SubmitOptOptions opt = buildSubmitOptions(nodeA.getNodeInstId());
         ObjectException ex = assertThrows(ObjectException.class,
-            () -> flowEngine.submitOpt(opt, buildContext()),
+            () -> flowExecutionService.submitOpt(opt, buildContext()),
             "已完成流程上 submitOpt 应抛 ObjectException");
         assertEquals(WorkflowException.IncorrectNodeState, ex.getExceptionCode(),
             "不变式 3：错误码应为 IncorrectNodeState(654)，实际=" + ex.getExceptionCode());
@@ -230,7 +230,7 @@ class SubmitOptIntegrationTest {
         instance.setInstState(FlowInstance.FLOW_STATE_FORCE);
         flowInstanceDao.updateObject(instance);
         ObjectException exF = assertThrows(ObjectException.class,
-            () -> flowEngine.submitOpt(opt, buildContext()),
+            () -> flowExecutionService.submitOpt(opt, buildContext()),
             "强制结束(F)状态的流程上 submitOpt 应抛 ObjectException");
         assertEquals(WorkflowException.IncorrectNodeState, exF.getExceptionCode(),
             "不变式 3（F 态）：错误码应为 IncorrectNodeState(654)");
@@ -251,7 +251,7 @@ class SubmitOptIntegrationTest {
         NodeInstance nodeA = findFirstNodeInstance(instance.getFlowInstId());
 
         // 第一次提交 A —— 正常通过
-        List<String> afterA = flowEngine.submitOpt(buildSubmitOptions(nodeA.getNodeInstId()), buildContext());
+        List<String> afterA = flowExecutionService.submitOpt(buildSubmitOptions(nodeA.getNodeInstId()), buildContext());
         assertFalse(afterA.isEmpty(), "首次 submitOpt(A) 应成功并返回下一节点实例ID");
 
         // 此时 A 节点状态应为 C，但流程仍为 N
@@ -265,7 +265,7 @@ class SubmitOptIntegrationTest {
         // 重复 submitOpt(A) —— 必须被拒绝
         SubmitOptOptions dupOpt = buildSubmitOptions(nodeA.getNodeInstId());
         ObjectException ex = assertThrows(ObjectException.class,
-            () -> flowEngine.submitOpt(dupOpt, buildContext()),
+            () -> flowExecutionService.submitOpt(dupOpt, buildContext()),
             "对已完成节点重复 submitOpt 应抛 ObjectException");
         assertEquals(WorkflowException.IncorrectNodeState, ex.getExceptionCode(),
             "不变式 4：错误码应为 IncorrectNodeState(654)，实际=" + ex.getExceptionCode());
@@ -307,7 +307,7 @@ class SubmitOptIntegrationTest {
         options.setFlowOptName("集成测试-提交流程");
         options.setFlowOptId("biz-submit-001");
 
-        FlowInstance instance = flowEngine.createInstance(options, buildContext());
+        FlowInstance instance = flowExecutionService.createInstance(options, buildContext());
         assertNotNull(instance, "createInstance 应返回非空 FlowInstance");
         assertEquals(FlowInstance.FLOW_STATE_NORMAL, instance.getInstState(),
             "新建实例状态应为 N");

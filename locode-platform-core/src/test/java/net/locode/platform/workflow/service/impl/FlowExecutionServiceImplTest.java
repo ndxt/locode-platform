@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 /**
- * FlowEngineImpl 写命令守卫测试（createInstance/submitOpt 的参数与租户一致性校验）。
+ * FlowExecutionServiceImpl 写命令守卫测试（createInstance/submitOpt 的参数与租户一致性校验）。
  *
  * <p>覆盖不变式 2 的入口：topUnit 必须由可信上下文派生，且与流程定义租户一致；
  * 参数缺失/上下文缺失直接拒绝。</p>
@@ -29,17 +29,17 @@ import static org.mockito.Mockito.when;
  * 本类只覆盖入口守卫（mock 少、可测），为核心执行提供最小回归保护。</p>
  */
 @ExtendWith(MockitoExtension.class)
-class FlowEngineImplTest {
+class FlowExecutionServiceImplTest {
 
     @Mock
     private FlowInfoDao flowInfoDao;
 
-    private FlowEngineImpl flowEngine;
+    private FlowExecutionServiceImpl flowExecutionService;
 
     @BeforeEach
     void setUp() {
-        flowEngine = new FlowEngineImpl();
-        ReflectionTestUtils.setField(flowEngine, "flowInfoDao", flowInfoDao);
+        flowExecutionService = new FlowExecutionServiceImpl();
+        ReflectionTestUtils.setField(flowExecutionService, "flowInfoDao", flowInfoDao);
     }
 
     @Test
@@ -48,7 +48,7 @@ class FlowEngineImplTest {
         WorkflowExecutionContext context = WorkflowExecutionContext.builder().topUnit("t1").build();
 
         ObjectException e = assertThrows(ObjectException.class,
-            () -> flowEngine.createInstance(options, context));
+            () -> flowExecutionService.createInstance(options, context));
         assertTrue(e.getMessage().contains("流程代码"));
     }
 
@@ -58,7 +58,7 @@ class FlowEngineImplTest {
         options.setFlowCode("f1");
 
         assertThrows(ObjectException.class,
-            () -> flowEngine.createInstance(options, null));
+            () -> flowExecutionService.createInstance(options, null));
     }
 
     /**
@@ -77,14 +77,14 @@ class FlowEngineImplTest {
         when(flowInfoDao.getFlowDefineWithReferencesById("f1", 1)).thenReturn(flowInfo);
 
         ObjectException e = assertThrows(ObjectException.class,
-            () -> flowEngine.createInstance(options, context));
+            () -> flowExecutionService.createInstance(options, context));
         assertTrue(e.getMessage().contains("租户"));
     }
 
     @Test
     void submitOptRejectsNullOptions() {
         assertThrows(ObjectException.class,
-            () -> flowEngine.submitOpt(null,
+            () -> flowExecutionService.submitOpt(null,
                 WorkflowExecutionContext.builder().topUnit("t1").build()));
     }
 
@@ -93,6 +93,6 @@ class FlowEngineImplTest {
         SubmitOptOptions options = new SubmitOptOptions();
 
         assertThrows(ObjectException.class,
-            () -> flowEngine.submitOpt(options, null));
+            () -> flowExecutionService.submitOpt(options, null));
     }
 }

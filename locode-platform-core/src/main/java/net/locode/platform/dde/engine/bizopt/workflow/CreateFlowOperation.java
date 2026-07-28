@@ -13,7 +13,7 @@ import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowExecutionService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -32,7 +32,7 @@ import java.util.Map;
 public class CreateFlowOperation implements BizOperation {
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowExecutionService flowExecutionService;
 
     @Autowired
     private MessageSource messageSource;
@@ -119,7 +119,7 @@ public class CreateFlowOperation implements BizOperation {
         //字段信息
         Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         createFlowOptions.loadFromMap(optParams);
-        FlowInstance instance = flowEngine.createInstance(createFlowOptions,
+        FlowInstance instance = flowExecutionService.createInstance(createFlowOptions,
             WorkflowExecutionContext.fromDataOptContext(dataOptContext));
         if (instance != null) {
             bizModel.putDataSet(bizOptNode.getId(), instance);

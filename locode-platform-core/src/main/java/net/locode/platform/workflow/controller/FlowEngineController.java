@@ -19,10 +19,12 @@ import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowDefine;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowExecutionService;
+import net.locode.platform.workflow.service.FlowNodeDispatchService;
 import net.locode.platform.workflow.service.FlowOrganizeService;
-import net.locode.platform.workflow.service.FlowInstanceMaintenanceService;
+import net.locode.platform.workflow.service.FlowInstanceLifecycleService;
 import net.locode.platform.workflow.service.FlowNodeMaintenanceService;
+import net.locode.platform.workflow.service.FlowRoutingService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.FlowTeamService;
 import net.locode.platform.workflow.service.FlowVariableService;
@@ -44,7 +46,10 @@ import java.util.Set;
 public class FlowEngineController extends BaseController {
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowExecutionService flowExecutionService;
+
+    @Autowired
+    private FlowNodeDispatchService flowNodeDispatchService;
 
     @Autowired
     private FlowVariableService flowVariableService;
@@ -62,7 +67,10 @@ public class FlowEngineController extends BaseController {
     private FlowNodeMaintenanceService flowNodeMaintenanceService;
 
     @Autowired
-    private FlowInstanceMaintenanceService flowInstanceMaintenanceService;
+    private FlowInstanceLifecycleService flowInstanceLifecycleService;
+
+    @Autowired
+    private FlowRoutingService flowRoutingService;
 
     @Autowired
     private FlowDefine flowDefine;
@@ -78,7 +86,7 @@ public class FlowEngineController extends BaseController {
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         options.setTopUnit(flowInfo.getTopUnit());
-        return flowEngine.createInstance(options, WorkflowExecutionContext.builder()
+        return flowExecutionService.createInstance(options, WorkflowExecutionContext.builder()
             .topUnit(flowInfo.getTopUnit())
             .applicationId(flowInfo.getApplicationId())
             .operator(options.getSessionUser())
@@ -102,7 +110,7 @@ public class FlowEngineController extends BaseController {
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         options.setTopUnit(flowInst.getTopUnit());
-        return flowEngine.submitOpt(options, WorkflowExecutionContext.builder()
+        return flowExecutionService.submitOpt(options, WorkflowExecutionContext.builder()
             .topUnit(flowInst.getTopUnit())
             .applicationId(flowInst.getApplicationId())
             .operator(options.getSessionUser())
@@ -123,7 +131,7 @@ public class FlowEngineController extends BaseController {
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
-        return flowEngine.viewNextNode(options);
+        return flowRoutingService.viewNextNode(options);
     }
 
     @Operation(summary = "查看下一节点可操作人员")
@@ -140,7 +148,7 @@ public class FlowEngineController extends BaseController {
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
-        return flowEngine.viewNextNodeOperator(nextNodeId, options);
+        return flowRoutingService.viewNextNodeOperator(nextNodeId, options);
     }
 
     @Operation(summary = "回退节点")
@@ -151,7 +159,7 @@ public class FlowEngineController extends BaseController {
         FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, true,
             "workflow", "rollBack", "回退节点：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        return flowEngine.rollBackNode(nodeInstId, currentUser);
+        return flowNodeDispatchService.rollBackNode(nodeInstId, currentUser);
     }
 
     @Operation(summary = "检查节点能否撤回")
@@ -159,7 +167,7 @@ public class FlowEngineController extends BaseController {
     @WrapUpResponseBody
     public boolean nodeCanBeReclaim(@PathVariable String nodeInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, false);
-        return flowEngine.nodeCanBeReclaim(nodeInstId);
+        return flowNodeDispatchService.nodeCanBeReclaim(nodeInstId);
     }
 
     @Operation(summary = "撤回节点")
@@ -169,7 +177,7 @@ public class FlowEngineController extends BaseController {
         FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, true,
             "workflow", "reclaim", "撤回节点：" + nodeInstId);
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
-        return flowEngine.reclaimNode(nodeInstId, userCode);
+        return flowNodeDispatchService.reclaimNode(nodeInstId, userCode);
     }
 
     @Operation(summary = "获取流程中可以创建的节点")
@@ -192,7 +200,7 @@ public class FlowEngineController extends BaseController {
         FlowOptAuthUtil.assertAndLogFlowInstance(flowRuntimeQueryService, flowInstId, request, true,
             "workflow", "create", "创建游离节点，流程实例：" + flowInstId);
         String createUser = SessionDataUtils.assertGetSessionUserCode(request);
-        return flowEngine.createIsolatedNodeInst(flowInstId, curNodeInstId, nodeCode, createUser, userCode, unitCode);
+        return flowNodeDispatchService.createIsolatedNodeInst(flowInstId, curNodeInstId, nodeCode, createUser, userCode, unitCode);
     }
 
     @Operation(summary = "复制多实例节点")
@@ -206,7 +214,7 @@ public class FlowEngineController extends BaseController {
         FlowOptAuthUtil.assertAndLogFlowInstance(flowRuntimeQueryService, flowInstId, request, true,
             "workflow", "create", "复制多实例节点，流程实例：" + flowInstId);
         String createUser = SessionDataUtils.assertGetSessionUserCode(request);
-        return flowEngine.duplicateMultiNodeInst(flowInstId, nodeCode, createUser, userCode, unitCode);
+        return flowNodeDispatchService.duplicateMultiNodeInst(flowInstId, nodeCode, createUser, userCode, unitCode);
     }
 
     @Operation(summary = "创建前置节点")
@@ -221,7 +229,7 @@ public class FlowEngineController extends BaseController {
         FlowOptAuthUtil.assertAndLogFlowInstance(flowRuntimeQueryService, flowInstId, request, true,
             "workflow", "create", "创建前置节点，流程实例：" + flowInstId);
         String createUser = SessionDataUtils.assertGetSessionUserCode(request);
-        return flowEngine.createPrepNodeInst(flowInstId, curNodeInstId, nodeCode, createUser, userCode, unitCode);
+        return flowNodeDispatchService.createPrepNodeInst(flowInstId, curNodeInstId, nodeCode, createUser, userCode, unitCode);
     }
 
     @Operation(summary = "更新节点参数")
@@ -257,7 +265,7 @@ public class FlowEngineController extends BaseController {
         String parentNodeInstId = jsonObject.getString("parentNodeInstId");
         FlowOptAuthUtil.assertAndLogFlowInstance(flowRuntimeQueryService, flowInstId, request, true,
             "workflow", "update", "设置流程父节点，流程实例：" + flowInstId);
-        flowInstanceMaintenanceService.updateFlowInstParentNode(flowInstId, parentFlowInstId, parentNodeInstId);
+        flowInstanceLifecycleService.updateFlowInstParentNode(flowInstId, parentFlowInstId, parentNodeInstId);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -269,7 +277,7 @@ public class FlowEngineController extends BaseController {
         String optUserCode = jsonObject.getString("optUserCode");
         FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, true,
             "workflow", "update", "关闭其他分支节点：" + nodeInstId);
-        flowEngine.disableOtherBranchNodes(nodeInstId, optUserCode);
+        flowNodeDispatchService.disableOtherBranchNodes(nodeInstId, optUserCode);
         return ResponseData.makeSuccessResponse();
     }
 

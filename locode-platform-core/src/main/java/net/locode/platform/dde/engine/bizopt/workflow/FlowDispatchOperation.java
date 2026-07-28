@@ -12,7 +12,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowNodeDispatchService;
 import net.locode.platform.workflow.service.FlowNodeMaintenanceService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
@@ -27,7 +27,7 @@ public class FlowDispatchOperation implements BizOperation {
     private FlowNodeMaintenanceService flowNodeMaintenanceService;
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowNodeDispatchService flowNodeDispatchService;
 
     @Autowired
     private FlowRuntimeQueryService flowRuntimeQueryService;
@@ -98,12 +98,12 @@ public class FlowDispatchOperation implements BizOperation {
     }
 
     private ResponseData handleRollbackNode(String nodeInstId, UserInfo managerUser) {
-        flowEngine.rollBackNode(nodeInstId, managerUser);
+        flowNodeDispatchService.rollBackNode(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
     private ResponseData handleReclaimNode(String nodeInstId, UserInfo managerUser) {
-        flowEngine.reclaimNode(nodeInstId, managerUser.getUserCode());
+        flowNodeDispatchService.reclaimNode(nodeInstId, managerUser.getUserCode());
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -111,7 +111,7 @@ public class FlowDispatchOperation implements BizOperation {
                                          String nodeInstId, UserInfo managerUser) {
 
         String closeNodeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "closeNodeType", "A");
-        flowEngine.resetFlowToThisNode(nodeInstId, closeNodeType, managerUser);
+        flowNodeDispatchService.resetFlowToThisNode(nodeInstId, closeNodeType, managerUser);
         String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", null);
         if (StringUtils.isNotBlank(userCode)) {
             flowNodeMaintenanceService.assignNodeTask(nodeInstId, userCode, managerUser, "重置节点时指定");
@@ -140,7 +140,7 @@ public class FlowDispatchOperation implements BizOperation {
         WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, currentNode);
 
         String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
-        NodeInstance nodeInst = flowEngine.createPrepNodeInst(flowInstId, nodeInstId, nodeCode,
+        NodeInstance nodeInst = flowNodeDispatchService.createPrepNodeInst(flowInstId, nodeInstId, nodeCode,
                 managerUser.getUserCode(), userCode, unitCode);
         if (nodeInst != null) {
             bizModel.putDataSet(bizOptNode.getId(), nodeInst);

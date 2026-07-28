@@ -11,7 +11,7 @@ import java.util.Map;
  * 流程任务委托服务（从 FlowTaskManager 拆分）：角色委托记录的 CRUD、批量按模块委托、
  * 有效性切换与查询。方法体迁移自 FlowTaskManagerImpl。
  */
-public interface FlowTaskDelegationService {
+public interface RoleRelegateService {
 
     /**
      * 新建角色委托记录（自动补默认值与最后更新时间）。

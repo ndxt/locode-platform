@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
+import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableTranslate;
 import net.locode.platform.foundation.service.WorkCalendarManager;
@@ -17,6 +18,7 @@ import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
@@ -952,6 +954,100 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
         }
         return createNodes;
+    }
+
+    @Override
+    public FlowInstance createInstance(CreateFlowOptions options, WorkflowExecutionContext context) {
+        if (options == null || StringUtils.isBlank(options.getFlowCode())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程代码不能为空");
+        }
+        if (context == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
+        }
+        logger.info("工作流创建流程 flowCode={}, topUnit={}, operator={}, correlationId={}",
+            options.getFlowCode(), context.getTopUnit(),
+            context.getOperator() == null ? null : context.getOperator().getUserCode(),
+            context.getCorrelationId());
+        // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
+        options.setTopUnit(context.requireTopUnit());
+        if (context.getOperator() != null) {
+            options.setSessionUser(context.getOperator());
+        }
+        if (context.getLocale() != null) {
+            options.setClientLocale(context.getLocale());
+        }
+        if (context.getLoginInfo() != null) {
+            options.setLoginInfo(context.getLoginInfo());
+        }
+        int flowVersion = options.getFlowVersion() == null || options.getFlowVersion() < 1
+            ? flowInfoDao.getLastVersion(options.getFlowCode()) : options.getFlowVersion();
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), flowVersion);
+        if (flowInfo == null) {
+            throw new ObjectException(WorkflowException.FlowDefineError,
+                getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
+        }
+        // 校验可信租户与流程定义租户一致
+        if (!StringUtils.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
+        }
+        options.setFlowVersion(flowVersion);
+        //查询重复的流程
+        HashMap<String, Object> conditions = new HashMap<>(8);
+        conditions.put("flowCode", options.getFlowCode());
+        conditions.put("instState", "N");
+        conditions.put("topUnit", options.getTopUnit());
+        boolean hasCondition = false;
+        if (StringUtils.isNotBlank(options.getFlowInstId())) {
+            conditions.put("flowInstId", options.getFlowInstId());
+            hasCondition = true;
+        }
+        if (StringUtils.isNotBlank(options.getModuleId())) {
+            conditions.put("moduleId", options.getModuleId());
+        }
+        if (StringUtils.isNotBlank(options.getFlowOptTag())) {
+            conditions.put("flowOptTag", options.getFlowOptTag());
+            hasCondition = true;
+        }
+
+        FlowInstance instance = null;
+        if (hasCondition) {
+            instance = flowInstanceDao.getObjectByProperties(conditions);
+        }
+        if (instance == null) {
+            instance = createInstanceInside(options, new ObjectTranslate(
+                    CollectionsOpt.unionTwoMap(
+                            options.getVariables(), options.getGlobalVariables())));
+        }
+        return instance;
+    }
+
+    @Override
+    public List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context) {
+        if (options == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "提交流程选项不能为空");
+        }
+        if (context == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
+        }
+        logger.info("工作流提交节点 nodeInstId={}, topUnit={}, operator={}, correlationId={}",
+            options.getNodeInstId(), context.getTopUnit(),
+            context.getOperator() == null ? null : context.getOperator().getUserCode(),
+            context.getCorrelationId());
+        // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
+        options.setTopUnit(context.requireTopUnit());
+        if (context.getOperator() != null) {
+            options.setSessionUser(context.getOperator());
+        }
+        if (context.getLocale() != null) {
+            options.setClientLocale(context.getLocale());
+        }
+        if (context.getLoginInfo() != null) {
+            options.setLoginInfo(context.getLoginInfo());
+        }
+        return submitOptInside(options,
+                new ObjectTranslate(
+                        CollectionsOpt.unionTwoMap(
+                                options.getVariables(), options.getGlobalVariables())), true, true, false);
     }
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {

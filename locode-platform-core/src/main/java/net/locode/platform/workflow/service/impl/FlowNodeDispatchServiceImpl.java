@@ -1,22 +1,15 @@
 package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.algorithm.*;
-import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
-import com.centit.support.compiler.ObjectTranslate;
-import com.centit.support.compiler.VariableTranslate;
-import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
-import net.locode.platform.framework.notification.NotificationCenter;
-import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
-import net.locode.platform.workflow.commons.WorkflowExecutionContext;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
@@ -34,11 +27,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
+/**
+ * 流程节点调度服务实现：方法体原样迁移自 FlowExecutionServiceImpl 的调度方法。
+ * <p>forceCommit 需要走正常的"提交"入口（含守卫），通过注入 {@link FlowExecutionService} 调用其 submitOpt；
+ * 待批次 4 把 submitOpt 归位到 FlowExecutionService 后，改为直接注入 FlowExecutionService。</p>
+ */
 @Service
 @Transactional
-public class FlowEngineImpl implements FlowEngine {
+public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
 
-    private static final Logger logger = LoggerFactory.getLogger(FlowEngineImpl.class);
+    private static final Logger logger = LoggerFactory.getLogger(FlowNodeDispatchServiceImpl.class);
     public static final String NODE_INST_ZERO = "0";
 
     @Autowired
@@ -56,21 +54,19 @@ public class FlowEngineImpl implements FlowEngine {
     @Autowired
     private FlowVariableDao flowVariableDao;
     @Autowired
-    private FlowWarningDao flowWarningDao;
-    @Autowired
     private WorkCalendarManager workCalendarManager;
     @Autowired
     private FlowRoutingService flowRoutingService;
     @Autowired
     private FlowAssigneeResolver flowAssigneeResolver;
     @Autowired
-    private FlowExecutionService flowExecutionService;
-    @Autowired
     private FlowVariableService flowVariableService;
     @Autowired
     private FlowTeamService flowTeamService;
     @Autowired
     private FlowOrganizeService flowOrganizeService;
+    @Autowired
+    private FlowExecutionService flowExecutionService;
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
@@ -82,125 +78,6 @@ public class FlowEngineImpl implements FlowEngine {
         return new ObjectException(exceptionCode, message);
     }
 
-
-    /**
-     * 创建流程实例或子流程实例
-     *
-     * @param options     NewFlowInstanceOptions   流程编码
-     *                    param nodeInstId 节点实例编号 ,节点编号不为0表示为子流程
-     *                    param userCode   用户编码
-     *                    param unitCode   机构编码
-     * @return FlowInstance
-     */
-    @Override
-    public FlowInstance createInstance(CreateFlowOptions options, WorkflowExecutionContext context) {
-        if (options == null || StringUtils.isBlank(options.getFlowCode())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程代码不能为空");
-        }
-        if (context == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
-        }
-        logger.info("工作流创建流程 flowCode={}, topUnit={}, operator={}, correlationId={}",
-            options.getFlowCode(), context.getTopUnit(),
-            context.getOperator() == null ? null : context.getOperator().getUserCode(),
-            context.getCorrelationId());
-        // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
-        options.setTopUnit(context.requireTopUnit());
-        if (context.getOperator() != null) {
-            options.setSessionUser(context.getOperator());
-        }
-        if (context.getLocale() != null) {
-            options.setClientLocale(context.getLocale());
-        }
-        if (context.getLoginInfo() != null) {
-            options.setLoginInfo(context.getLoginInfo());
-        }
-        int flowVersion = options.getFlowVersion() == null || options.getFlowVersion() < 1
-            ? flowInfoDao.getLastVersion(options.getFlowCode()) : options.getFlowVersion();
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), flowVersion);
-        if (flowInfo == null) {
-            throw new ObjectException(WorkflowException.FlowDefineError,
-                getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
-        }
-        // 校验可信租户与流程定义租户一致
-        if (!StringUtils.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
-        }
-        options.setFlowVersion(flowVersion);
-        //查询重复的流程
-        HashMap<String, Object> conditions = new HashMap<>(8);
-        conditions.put("flowCode", options.getFlowCode());
-        conditions.put("instState", "N");
-        conditions.put("topUnit", options.getTopUnit());
-        boolean hasCondition = false;
-        if (StringUtils.isNotBlank(options.getFlowInstId())) {
-            conditions.put("flowInstId", options.getFlowInstId());
-            hasCondition = true;
-        }
-        if (StringUtils.isNotBlank(options.getModuleId())) {
-            conditions.put("moduleId", options.getModuleId());
-        }
-        if (StringUtils.isNotBlank(options.getFlowOptTag())) {
-            conditions.put("flowOptTag", options.getFlowOptTag());
-            hasCondition = true;
-        }
-
-        FlowInstance instance = null;
-        if (hasCondition) {
-            instance = flowInstanceDao.getObjectByProperties(conditions);
-        }
-        if (instance == null) {
-            instance = flowExecutionService.createInstanceInside(options, new ObjectTranslate(
-                    CollectionsOpt.unionTwoMap(
-                            options.getVariables(), options.getGlobalVariables())));
-        }
-        // 记录日志
-        return instance;
-    }
-
-
-    /**
-     * 返回下一步节点的节点实例ID
-     *
-     * @param options 当前节点实例编号
-     * @return 节点实例编号列表
-     */
-    @Override
-    public List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context) {
-        if (options == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "提交流程选项不能为空");
-        }
-        if (context == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作流执行上下文不能为空");
-        }
-        logger.info("工作流提交节点 nodeInstId={}, topUnit={}, operator={}, correlationId={}",
-            options.getNodeInstId(), context.getTopUnit(),
-            context.getOperator() == null ? null : context.getOperator().getUserCode(),
-            context.getCorrelationId());
-        // 归属字段由可信上下文强制派生，调用方无法通过 options 注入
-        options.setTopUnit(context.requireTopUnit());
-        if (context.getOperator() != null) {
-            options.setSessionUser(context.getOperator());
-        }
-        if (context.getLocale() != null) {
-            options.setClientLocale(context.getLocale());
-        }
-        if (context.getLoginInfo() != null) {
-            options.setLoginInfo(context.getLoginInfo());
-        }
-        return flowExecutionService.submitOptInside(options,
-                new ObjectTranslate(
-                        CollectionsOpt.unionTwoMap(
-                                options.getVariables(), options.getGlobalVariables())), true, true, false);
-    }
-
-
-    /**
-     * 关闭本节点分支以外的其他分支的所有节点,特指和本节点平行的分支，就是同一个父类令牌的分支
-     *
-     * @param nodeInstId  当前活动节点
-     * @param optUserCode 操作人员
-     */
     @Override
     public void disableOtherBranchNodes(String nodeInstId, String optUserCode) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
@@ -241,15 +118,6 @@ public class FlowEngineImpl implements FlowEngine {
         flowInstanceDao.updateObject(flowInst);
     }
 
-    /**
-     * 将流程回滚到上一个节点，如果是汇聚节点则不能回滚（暂不支持），如果是并行分支节点需要管理员配合挂起落空的节点
-     * 暂时忽略流程的状态，但是要判断节点的状态，只有正在运行的节点（状态为N）才可以回退
-     *
-     * @return >0：新节点的ID,-1 找不到节点，-2找不到流程 -3 找不到上一个节点 -4 上一个流程为子流程 不允许回退 -5
-     * 本节点为汇聚节点不允许回退
-     * <p>
-     * 新增子流程退回父流程的方法
-     */
     @Override
     public String rollBackNode(String nodeInstId, UserInfo managerUser) {
         // 添加令牌算法
@@ -390,9 +258,6 @@ public class FlowEngineImpl implements FlowEngine {
         return lastNodeInstId;
     }
 
-    /**
-     * 如果后续节点是 自动运行 和哑元 节点，节点被操作的判断将会误判
-     */
     @Override
     public boolean nodeCanBeReclaim(String nodeInstId) {
         NodeInstance thisnode = nodeInstanceDao.getObjectById(nodeInstId);
@@ -480,10 +345,6 @@ public class FlowEngineImpl implements FlowEngine {
         return nextNodeInst;
     }
 
-    /**
-     * 目前只能提交直接向下流转的节点，暂不支持分支节点，也不支持下一个节点是汇聚类型的流转,机构自动继承上个节点的机构 强行流转无法自动运行
-     * 机构和权限表达式，所以新的节点可能没有人能够对其进行操作，必需要配合任务管理来指定到具体的人
-     */
     @Override
     public String forceCommit(String nodeInstId, UserInfo managerUser) {
 
@@ -495,8 +356,6 @@ public class FlowEngineImpl implements FlowEngine {
         List<FlowTransition> transList = flowTransitionDao.getNodeTrans(nodeInst
                 .getNodeId());
         if (transList == null || transList.isEmpty()) {
-            //if(nodeInst.getRunToken().startsWith("R")){
-            //log.info("游离节点:" + nodeInstId);
             //将节点的状态设置为已完成
             nodeInst.setLastUpdateTime(updateTime);
             nodeInst.setLastUpdator(managerUser.getUserCode());
@@ -510,7 +369,7 @@ public class FlowEngineImpl implements FlowEngine {
                     managerUser.getUserCode(), nodeInst, "强制提交节点:" + nodeInstId, null);
             wfactlog.time(updateTime)
                     .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
-                    .method("updateNodeState");//.loginIp(managerUser.getLoginIp());
+                    .method("updateNodeState");
             OperationLogCenter.log(wfactlog);
             return nodeInst.getRunToken().startsWith("R") ? "" : null;
         }
@@ -533,7 +392,7 @@ public class FlowEngineImpl implements FlowEngine {
         SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
         submitOptOptions.nodeInst(nodeInstId).user(nodeInst.getUserCode())
                 .unit(nodeInst.getUnitCode());
-        List<String> nextNodeInstId = submitOpt(submitOptOptions,
+        List<String> nextNodeInstId = flowExecutionService.submitOpt(submitOptOptions,
                 WorkflowExecutionContext.builder()
                         .topUnit(flowInst == null ? null : flowInst.getTopUnit())
                         .applicationId(flowInst == null ? null : flowInst.getApplicationId())
@@ -546,7 +405,7 @@ public class FlowEngineImpl implements FlowEngine {
                 managerUser.getUserCode(), nodeInst, "强制提交节点:" + nodeInstId, null);
         wfactlog.time(updateTime)
                 .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
-                .method("updateNodeState");//.loginIp(managerUser.getLoginIp());
+                .method("updateNodeState");
         OperationLogCenter.log(wfactlog);
 
         return StringBaseOpt.castObjectToString(nextNodeInstId);
@@ -562,7 +421,7 @@ public class FlowEngineImpl implements FlowEngine {
                 return null;
             }
         }
-        NodeInstance startNodeInst = this.resetFlowToThisNode(
+        NodeInstance startNodeInst = resetFlowToThisNode(
                 flowInstance.fetchFirstNodeInstance() != null ? flowInstance.fetchFirstNodeInstance().getNodeInstId() : null,
                 "O",
                 managerUser);
@@ -571,14 +430,6 @@ public class FlowEngineImpl implements FlowEngine {
         return startNodeInst;
     }
 
-
-    /**
-     * 从这个节点重新运行该流程，包括已经结束的流程
-     * @param nodeInstId     节点实例id
-     * @param closeNodeType  A ： auto自动，就是现在这个， N ： none 一个也不关闭，相当于新建一个， O ：others 关闭所有其他的节点
-     * @param managerUser 管理人员代码
-     * @return 新的节点实例
-     */
     @Override
     public NodeInstance resetFlowToThisNode(String nodeInstId, String closeNodeType, UserInfo managerUser) {
 
@@ -586,19 +437,16 @@ public class FlowEngineImpl implements FlowEngine {
         if (thisNode == null) {
             return null;
         }
-//      return -1;//d大小于
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(thisNode.getFlowInstId());
         if (flowInst == null) {
             return null;
         }
-//      return -2;//d大小于
         // 当前节点状态必需不能为正常，如果是正常则没有必要重置
         if (NodeInstance.NODE_STATE_NORMAL.equals(thisNode.getNodeState())) {
             //先将流程实例的状态变为正常
             flowInst.setInstState(NodeInstance.NODE_STATE_NORMAL);
             flowInstanceDao.updateObject(flowInst);
             return null;
-//            return -6;
         }
 
         if(Strings.CS.equalsAny(thisNode.getNodeState(), NodeInstance.NODE_STATE_SUSPEND,
@@ -612,7 +460,6 @@ public class FlowEngineImpl implements FlowEngine {
                 || NodeInfo.NODE_TYPE_END.equals(nodedef.getNodeType())) {
             // 不能设定到开始或者结束节点
             return null;
-//            return -5;//大小于
         }
 
         for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
@@ -620,7 +467,6 @@ public class FlowEngineImpl implements FlowEngine {
                     && (nodeInst.getNodeId().equals(thisNode.getNodeId()))
                     && nodeInst.getRunToken().equals(thisNode.getRunToken())) {
                 // 已经有一个正在运行的相同节点实例，不能重置到该节点
-//                return -6;//大小于
                 return null;
 
             }
@@ -631,7 +477,6 @@ public class FlowEngineImpl implements FlowEngine {
         String thisToken = thisNode.getRunToken();
         Date updateTime = DatetimeOpt.currentUtilDate();
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
-        //String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
         for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
             String currToken = nodeInst.getRunToken();
             if ("N,W,P,S".contains(nodeInst.getNodeState()) && ( "O".equals(closeNodeType) ||
@@ -651,8 +496,6 @@ public class FlowEngineImpl implements FlowEngine {
                         FlowOptUtils.endInstance(subFlowInst, FlowInstance.FLOW_STATE_FORCE,
                                 updateUser, flowInstanceDao);
                         flowInstanceDao.updateObject(subFlowInst);
-                        //更新子流程下的所有消息为已办
-                        //FlowOptUtils.sendFinishMsg(subFlowInst.getFlowInstId(), managerUser.getUserCode());
                     }
                 }
                 nodeInst.setNodeState(NodeInstance.NODE_STATE_ROLLBACK);
@@ -660,19 +503,10 @@ public class FlowEngineImpl implements FlowEngine {
                 nodeInst.setLastUpdator(updateUser);
                 nodeInst.setLastUpdateTime(updateTime);
                 nodeInstanceDao.updateObject(nodeInst);
-                //更新消息为已办
-                // FlowOptUtils.sendMsg(nodeInst.getNodeInstId(), null, managerUser.getUserCode());
             }
         }
-        /* thisNode.setNodeState(NodeInstance.NODE_STATE_ROLLBACK);
-        // 设置最后更新时间和更新人
-        thisNode.setLastUpdateUser(managerUser.getUserCode());
-        thisNode.setLastUpdateTime(updateTime);
-        nodeInstanceDao.updateObject(thisNode);
-        */
         // 创建新节点
         String lastNodeInstId = UuidOpt.getUuidAsString22();
-//        String lastNodeInstId = nodeInstanceDao.getNextNodeInstId();
         NodeInstance nextNodeInst = flowInst.newNodeInstance();
         nextNodeInst.copyNotNullProperty(thisNode);
         nextNodeInst.setNodeInstId(lastNodeInstId);
@@ -691,137 +525,14 @@ public class FlowEngineImpl implements FlowEngine {
         flowInst.addNodeInstance(nextNodeInst);
         flowInstanceDao.updateObject(flowInst);
         nodeInstanceDao.saveNewObject(nextNodeInst);
-        //FlowOptUtils.sendMsg("", nextNodeInsts, managerUser.getUserCode());
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                         updateUser, nextNodeInst, "重新运行节点：" + nodeInstId, nodedef)
                 .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
-                .method("updateNodeInfo");//.loginIp(loginIp);
+                .method("updateNodeInfo");
         OperationLogCenter.log(managerAct);
         return nextNodeInst;
     }
 
-
-    private Set<NodeInfo> viewRouterNextNodeInside(
-            FlowInstance flowInst,
-            NodeInstance preNodeInst,
-            NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
-        Set<NodeInfo> nextNodes = new HashSet<>();
-        Set<FlowTransition> trans = flowRoutingService.selectTransitions(flowInst,
-                preNodeInst, preNodeInst.getRunToken(), currNode, options, varTrans);
-
-        for (FlowTransition tran : trans) {
-            NodeInfo tempNode = nodeInfoDao.getObjectById(tran.getEndNodeId());
-            if(tempNode == null) continue;
-            if (NodeInfo.NODE_TYPE_OPT.equals(tempNode.getNodeType())) {
-                nextNodes.add(tempNode);
-            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(tempNode.getNodeType())) {
-                nextNodes.addAll(
-                        viewRouterNextNodeInside(flowInst,
-                                preNodeInst, tempNode, options, varTrans));
-            }
-        }
-        return nextNodes;
-    }
-
-    private FlowInstance getFlowInstanceWithNodeInfo(String flowInstId) {
-        FlowInstance flowInstance = flowInstanceDao.getObjectWithReferences(flowInstId);
-        if (flowInstance != null) {
-            if (flowInstance.getFlowNodeInstances() != null) {
-                for (NodeInstance nodeInstance : flowInstance.getFlowNodeInstances()) {
-                    NodeInfo node = nodeInfoDao.getObjectById(nodeInstance.getNodeId());
-                    if (node != null) {
-                        nodeInstance.setNodeName(node.getNodeName());
-                    }
-                    nodeInstance.setFlowOptName(flowInstance.getFlowOptName());
-                    nodeInstance.setFlowOptId(flowInstance.getFlowOptId());
-                }
-            }
-        }
-        return flowInstance;
-    }
-
-    @Override
-    public Set<NodeInfo> viewNextNode(SubmitOptOptions options) {
-        //根据上级节点实例编号获取节点所在父流程实例信息
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + options.getNodeInstId());
-            return null;
-        }
-        FlowInstance flowInst = getFlowInstanceWithNodeInfo(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
-            return null;
-        }
-
-        NodeInfo currNode = nodeInfoDao.getObjectById(nodeInst.getNodeId());
-        Set<NodeInfo> nextNodes = new HashSet<>();
-        NodeInfo nextNode = flowRoutingService.selectNextNodeByNodeId(currNode.getNodeId());
-        if (nextNode != null) {
-            if (NodeInfo.NODE_TYPE_OPT.equals(nextNode.getNodeType())) {
-                nextNodes.add(nextNode);
-            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nextNode.getNodeType())) {
-                FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                        nodeInst, flowInstanceDao, flowInst, flowVariableDao,
-                        flowOrganizeService, flowTeamService, null);
-                // 分支节点的条件
-                VariableTranslate varTrans = new ObjectTranslate(
-                        CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
-                flowVarTrans.setFlowVarTrans(varTrans);
-                nextNodes = viewRouterNextNodeInside(flowInst, nodeInst, nextNode, options, flowVarTrans);
-            }
-        }
-        return nextNodes;
-    }
-
-    @Override
-    public Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + options.getNodeInstId());
-            return null;
-        }
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
-            return null;
-        }
-
-        //判断是否为 结束节点 A:开始 B:首节点 C:一般 D:分支 E:汇聚 F结束
-        NodeInfo nextNode = nodeInfoDao.getObjectById(nextNodeId);
-        //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
-        if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
-            FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                    nodeInst, flowInstanceDao, flowInst, flowVariableDao,
-                    flowOrganizeService, flowTeamService, null);
-            VariableTranslate varTrans = new ObjectTranslate(
-                    CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
-            flowVarTrans.setFlowVarTrans(varTrans);
-
-            LeftRightPair<Set<String>, Set<String>> unitAndUser =
-                    flowAssigneeResolver.calcNodeUnitAndOperator(flowInst, nodeInst, nodeInst.getRunToken(),
-                            nextNode, SubmitOptOptions.create().user(options.getUserCode()).unit(options.getUnitCode()),
-                            flowVarTrans);
-
-            return unitAndUser.getRight();
-        }
-
-        return new HashSet<>();
-    }
-
-    /**
-     * 加签,并指定到人
-     * <p>
-     * 用户手动创建一个节点实例，当前节点实例挂起，等这个新建的节点实例运行完提交时，当前节点实例继续运行.
-     * 同一个节点可以创建多个前置节点，当所有的前置节点都执行提交后，现有的节点才被唤醒
-     *
-     * @param flowInstId    流程实例号
-     * @param curNodeInstId 当前节点实例号
-     * @param nodeCode      节点环节代码，这个节点在这个流程中必需唯一
-     * @param userCode      指定用户
-     * @param unitCode      指定机构
-     * @return 节点实例
-     */
     @Override
     public NodeInstance createPrepNodeInst(String flowInstId, String curNodeInstId,
                                            String nodeCode, String createUser,
@@ -873,21 +584,6 @@ public class FlowEngineImpl implements FlowEngine {
         return nextNodeInst;
     }
 
-
-    /**
-     * 创建孤立节点  知会、关注
-     * <p>
-     * 用户手动创建一个节点实例，当前节点实例挂起，等这个新建的节点实例运行完提交时，当前节点实例继续运行.
-     * 同一个节点可以创建多个前置节点，当所有的前置节点都执行提交后，现有的节点才被唤醒
-     *
-     * @param flowInstId    流程实例号
-     * @param curNodeInstId 当前节点实例号
-     * @param nodeCode      节点环节代码，这个节点在这个流程中必需唯一
-     * @param userCode      指定用户
-     * @param createUser    创建用户
-     * @param unitCode      指定机构
-     * @return 节点实例
-     */
     @Override
     public NodeInstance createIsolatedNodeInst(String flowInstId, String curNodeInstId,
                                                String nodeCode, String createUser,
@@ -938,17 +634,6 @@ public class FlowEngineImpl implements FlowEngine {
         return nextNodeInst;
     }
 
-    /**
-     * 复制一个多实例节点，用于代替以前给一个节点分配多个操作人员
-     * <p>
-     *
-     * @param flowInstId    流程实例号
-     * @param multiNodeCode 需要复制的节点必须要指定nodeCode 并且需要在 多实例循环中
-     * @param createUser    当前创建用户
-     * @param userCode      指定操作用户
-     * @param unitCode      指定机构
-     * @return 节点实例
-     */
     @Override
     public NodeInstance duplicateMultiNodeInst(String flowInstId, String multiNodeCode, String createUser,
                                                String userCode, String unitCode) {
@@ -1003,34 +688,4 @@ public class FlowEngineImpl implements FlowEngine {
         }
         return null;
     }
-
-    @Override
-    public List<FlowWarning> listFlowWarning(Map<String, Object> filterMap,
-                                             PageDesc pageDesc) {
-        return new ArrayList<>(
-                flowWarningDao.listObjectsByProperties(filterMap, pageDesc));
-    }
-
-    @Override
-    public List<FlowWarning> listFlowWarningByInst(String flowInstId,
-                                                   PageDesc pageDesc) {
-        return new ArrayList<>(
-                flowWarningDao.listFlowWarningByInst(flowInstId, pageDesc));
-    }
-
-    @Override
-    public List<FlowWarning> listFlowWarningByNodeInst(String nodeInstId,
-                                                       PageDesc pageDesc) {
-        return new ArrayList<>(
-                flowWarningDao.listFlowWarningByNodeInst(nodeInstId, pageDesc));
-    }
-
-    @Override
-    public List<FlowWarning> listFlowWarningByWarningCode(String warningCode,
-                                                          PageDesc pageDesc) {
-        return new ArrayList<>(
-                flowWarningDao.listFlowWarningByWarningCode(warningCode, pageDesc));
-    }
-
-
 }

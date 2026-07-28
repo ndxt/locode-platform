@@ -11,9 +11,8 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowInstanceMaintenanceService;
+import net.locode.platform.workflow.service.FlowInstanceLifecycleService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
-import net.locode.platform.workflow.service.FlowStateService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -26,10 +25,7 @@ public class FlowStatusOperation implements BizOperation {
     private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
-    private FlowStateService flowStateService;
-
-    @Autowired
-    private FlowInstanceMaintenanceService flowInstanceMaintenanceService;
+    private FlowInstanceLifecycleService flowInstanceLifecycleService;
 
     @Autowired
     private MessageSource messageSource;
@@ -104,9 +100,9 @@ public class FlowStatusOperation implements BizOperation {
             adminDesc = dataOptContext.getOptApiInfo().getOptApiId();
         }
         switch (statusType) {
-            case "stop" -> flowStateService.stopInstance(flowInstId, managerUser, adminDesc);
-            case "suspend" -> flowStateService.suspendInstance(flowInstId, managerUser, adminDesc);
-            case "activate" -> flowStateService.activateInstance(flowInstId, managerUser, adminDesc);
+            case "stop" -> flowInstanceLifecycleService.stopInstance(flowInstId, managerUser, adminDesc);
+            case "suspend" -> flowInstanceLifecycleService.suspendInstance(flowInstId, managerUser, adminDesc);
+            case "activate" -> flowInstanceLifecycleService.activateInstance(flowInstId, managerUser, adminDesc);
             default -> {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("dde.614.parameter_not_correct",
@@ -137,7 +133,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowStateService.suspendNodeInstance(nodeInstId, managerUser);
+        flowInstanceLifecycleService.suspendNodeInstance(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -162,7 +158,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowStateService.activizeNodeInstance(nodeInstId, managerUser);
+        flowInstanceLifecycleService.activizeNodeInstance(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -193,7 +189,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowStateService.updateNodeState(nodeInstId, newState, managerUser);
+        flowInstanceLifecycleService.updateNodeState(nodeInstId, newState, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -217,7 +213,7 @@ public class FlowStatusOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank",
                             new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        boolean deleted = flowInstanceMaintenanceService.deleteFlowInstById(flowInstId, managerUser.getUserCode());
+        boolean deleted = flowInstanceLifecycleService.deleteFlowInstById(flowInstId, managerUser.getUserCode());
         return BizOptUtil.createResponseSuccessData(deleted ? 1 : 0);
     }
 }

@@ -4,6 +4,7 @@ import com.centit.support.compiler.VariableTranslate;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
@@ -24,6 +25,18 @@ import java.util.List;
  * {@code FlowEngine} 接口作 Facade，{@code submitOpt} / {@code createInstance} 委派本服务。
  */
 public interface FlowExecutionService {
+
+    /**
+     * 创建流程实例（公开入口）：校验 options/context、从可信上下文派生归属、加载流程定义并校验租户、
+     * 判断重复实例，然后委派 {@link #createInstanceInside}。对应原 FlowEngine.createInstance。
+     */
+    FlowInstance createInstance(CreateFlowOptions options, WorkflowExecutionContext context);
+
+    /**
+     * 提交节点（公开入口）：校验 options/context、从可信上下文派生归属，然后委派 {@link #submitOptInside}。
+     * 对应原 FlowEngine.submitOpt。
+     */
+    List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context);
 
     /**
      * 关闭一组节点实例：状态置为无效；等待子流程（W 态）的节点先结束其子流程。

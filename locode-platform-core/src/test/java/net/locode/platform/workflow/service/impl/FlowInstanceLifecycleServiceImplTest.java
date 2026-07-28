@@ -28,18 +28,18 @@ import static org.mockito.Mockito.when;
  * stopInstance 联动 N/P/S 节点，终态流程拒绝再次变更。</p>
  */
 @ExtendWith(MockitoExtension.class)
-class FlowStateServiceImplTest {
+class FlowInstanceLifecycleServiceImplTest {
 
     @Mock
     private FlowInstanceDao flowInstanceDao;
     @Mock
     private NodeInstanceDao nodeInstanceDao;
 
-    private FlowStateServiceImpl stateService;
+    private FlowInstanceLifecycleServiceImpl stateService;
 
     @BeforeEach
     void setUp() {
-        stateService = new FlowStateServiceImpl();
+        stateService = new FlowInstanceLifecycleServiceImpl();
         ReflectionTestUtils.setField(stateService, "flowInstanceDao", flowInstanceDao);
         ReflectionTestUtils.setField(stateService, "nodeInstanceDao", nodeInstanceDao);
     }

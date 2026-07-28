@@ -12,7 +12,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowExecutionService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +31,7 @@ import java.util.Map;
 public class SubmitFlowOperation implements BizOperation {
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowExecutionService flowExecutionService;
 
     @Autowired
     private FlowRuntimeQueryService flowRuntimeQueryService;
@@ -130,7 +130,7 @@ public class SubmitFlowOperation implements BizOperation {
         //字段信息
         Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         submitOptOption.loadFromMap(optParams);
-        List<String> nextNodeInstIds = flowEngine.submitOpt(submitOptOption,
+        List<String> nextNodeInstIds = flowExecutionService.submitOpt(submitOptOption,
             WorkflowExecutionContext.fromDataOptContext(dataOptContext));
         if (nextNodeInstIds != null) {
             bizModel.putDataSet(bizOptNode.getId(), nextNodeInstIds);

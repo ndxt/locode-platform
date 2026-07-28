@@ -77,7 +77,7 @@ public class FlowViewController extends BaseController {
     @Operation(summary = "节点实例统计")
     @GetMapping("/nodeStats")
     @WrapUpResponseBody
-    public ResponseData statNodeInstance(PageDesc pageDesc, HttpServletRequest request) {
+    public ResponseData queryNodeInstancesByType(PageDesc pageDesc, HttpServletRequest request) {
         Map<String, Object> searchColumn = collectRequestParameters(request);
         String flowInstId = String.valueOf(searchColumn.getOrDefault("flowInstId", ""));
         String flowCode = String.valueOf(searchColumn.getOrDefault("flowCode", ""));
@@ -86,19 +86,19 @@ public class FlowViewController extends BaseController {
             FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(
                 flowRuntimeQueryService, flowInstId, request, false);
             searchColumn.put("topUnit", flowInst.getTopUnit());
-            return flowViewService.statNodeInstance(searchColumn, pageDesc);
+            return flowViewService.queryNodeInstancesByType(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(flowCode) && !"null".equalsIgnoreCase(flowCode)) {
             FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(
                 flowDefine, flowCode, request, false, "流程定义不存在");
             searchColumn.put("topUnit", flowInfo.getTopUnit());
-            return flowViewService.statNodeInstance(searchColumn, pageDesc);
+            return flowViewService.queryNodeInstancesByType(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(applicationId) && !"null".equalsIgnoreCase(applicationId)) {
             ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
                 applicationManager, applicationId, request, false);
             searchColumn.put("topUnit", applicationInfo.getTopUnit());
-            return flowViewService.statNodeInstance(searchColumn, pageDesc);
+            return flowViewService.queryNodeInstancesByType(searchColumn, pageDesc);
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
             I18nSupport.getMessage("workflow.611.flow_query_params_required"));

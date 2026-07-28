@@ -7,7 +7,7 @@ import java.util.Map;
  * <p>计算流程实例的流程图状态：每个节点的状态（ready/waiting/suspend/complete）
  * 与每条流转线的状态（1 已走过 / -1 未走过），供前端绘制流程图与高亮当前环节。
  */
-public interface FlowViewProjectionService {
+public interface FlowDiagramProjectionService {
 
     /**
      * 投影流程实例的流程图状态。

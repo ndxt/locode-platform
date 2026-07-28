@@ -11,7 +11,7 @@ import java.util.List;
  * 工作流计时服务（从 FlowInstManager 拆分）：流程实例 / 节点实例的计时暂停、恢复，
  * 以及暂停计时态的实例列表查询。
  */
-public interface FlowTimerService {
+public interface FlowTimerControlService {
 
     /**
      * 暂停节点实例计时（isTimer 置为 P，记录 pauseTime）。

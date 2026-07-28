@@ -16,7 +16,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowExecutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,10 +31,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * FlowEngine.createInstance 端到端集成测试（Phase 3.4/3.5 安全前提）。
+ * FlowExecutionService.createInstance 端到端集成测试（Phase 3.4/3.5 安全前提）。
  *
  * <p>在 H2（MODE=MySQL）上构造最小可运行流程定义（开始 A → 业务 C → 结束 F + 2 条流转），
- * 调用 {@code flowEngine.createInstance(options, context)}，断言：</p>
+ * 调用 {@code flowExecutionService.createInstance(options, context)}，断言：</p>
  * <ul>
  *   <li>返回的 FlowInstance 非空，flowCode 与定义一致，instState=N</li>
  *   <li>FlowInstance 已入库（flowInstanceDao 验证）</li>
@@ -58,7 +58,7 @@ class CreateFlowInstanceIntegrationTest {
     private static final String UNIT_CODE = "test-unit-001";
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowExecutionService flowExecutionService;
     @Autowired
     private FlowInfoDao flowInfoDao;
     @Autowired
@@ -116,7 +116,7 @@ class CreateFlowInstanceIntegrationTest {
         options.setFlowOptId("biz-001");
 
         // 3) 执行
-        FlowInstance instance = flowEngine.createInstance(options, context);
+        FlowInstance instance = flowExecutionService.createInstance(options, context);
 
         // 4) 断言返回值
         assertNotNull(instance, "createInstance 应返回非空 FlowInstance");

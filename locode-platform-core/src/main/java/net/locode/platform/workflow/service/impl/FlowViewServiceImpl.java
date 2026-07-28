@@ -78,7 +78,7 @@ public class FlowViewServiceImpl implements FlowViewService {
     }
 
     @Override
-    public ResponseData statNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc) {
+    public ResponseData queryNodeInstancesByType(Map<String, Object> searchColumn, PageDesc pageDesc) {
 
         //queryType C 已完成 N 待办， A（ALL） 所有， V 总揽  S 状态统计
         PageDesc pageDescCopy = new PageDesc();

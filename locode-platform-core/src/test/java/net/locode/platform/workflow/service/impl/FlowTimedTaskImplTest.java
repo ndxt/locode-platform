@@ -16,7 +16,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.FlowWarning;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowExecutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,7 +42,7 @@ import static org.mockito.Mockito.when;
  * FlowTimedTaskImpl 不变式测试：聚焦单项失败隔离（Phase 4 项4 的明显 bug 修复回归）。
  *
  * <p>背景：doNodeExpiredOpt/doFlowExpiredOpt/doStageExpiredOpt 原先 for 循环体无 try/catch，
- * 一条记录的 {@code flowEngine.submitOpt} 或 {@code runOptApi.directCallApi} 抛异常会中断整批，
+ * 一条记录的 {@code flowExecutionService.submitOpt} 或 {@code runOptApi.directCallApi} 抛异常会中断整批，
  * 且失败记录 timerStatus 未置位 → 下次重复触发副作用。修复后须满足：</p>
  * <ul>
  *   <li>单项 submitOpt/API 失败不中断整批，失败记录仍置 timerStatus='E'（不重复触发）</li>
@@ -62,7 +62,7 @@ class FlowTimedTaskImplTest {
     @Mock private FlowInstanceDao flowInstanceDao;
     @Mock private FlowInfoDao flowInfoDao;
     @Mock private FlowEventDao flowEventDao;
-    @Mock private FlowEngine flowEngine;
+    @Mock private FlowExecutionService flowExecutionService;
     @Mock private FlowStageDao flowStageDao;
     @Mock private FlowStageDefineDao flowStageDefineDao;
 
@@ -79,7 +79,7 @@ class FlowTimedTaskImplTest {
         ReflectionTestUtils.setField(flowTimedTask, "flowInstanceDao", flowInstanceDao);
         ReflectionTestUtils.setField(flowTimedTask, "flowInfoDao", flowInfoDao);
         ReflectionTestUtils.setField(flowTimedTask, "flowEventDao", flowEventDao);
-        ReflectionTestUtils.setField(flowTimedTask, "flowEngine", flowEngine);
+        ReflectionTestUtils.setField(flowTimedTask, "flowExecutionService", flowExecutionService);
         ReflectionTestUtils.setField(flowTimedTask, "flowStageDao", flowStageDao);
         ReflectionTestUtils.setField(flowTimedTask, "flowStageDefineDao", flowStageDefineDao);
     }
@@ -98,14 +98,14 @@ class FlowTimedTaskImplTest {
         when(flowInstanceDao.getObjectById("fi1")).thenReturn(flowInstance("fi1"));
         when(flowInstanceDao.getObjectById("fi2")).thenReturn(flowInstance("fi2"));
         // 两条记录的自动提交都失败
-        when(flowEngine.submitOpt(any(SubmitOptOptions.class), any(WorkflowExecutionContext.class)))
+        when(flowExecutionService.submitOpt(any(SubmitOptOptions.class), any(WorkflowExecutionContext.class)))
             .thenThrow(new RuntimeException("submit failed"));
 
         // 整批不抛（runTimerStep 兜底 + 单项 try/catch）
         assertDoesNotThrow(() -> flowTimedTask.doFlowTimerJob());
 
         // 两条都尝试了提交，且都置 timerStatus='E'（失败记录不再重复进入 expire 列表）
-        verify(flowEngine, times(2)).submitOpt(any(SubmitOptOptions.class), any(WorkflowExecutionContext.class));
+        verify(flowExecutionService, times(2)).submitOpt(any(SubmitOptOptions.class), any(WorkflowExecutionContext.class));
         verify(nodeInstanceDao).updateNodeTimerStatus(eq("ni1"), eq("E"));
         verify(nodeInstanceDao).updateNodeTimerStatus(eq("ni2"), eq("E"));
     }

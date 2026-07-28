@@ -17,7 +17,7 @@ import net.locode.platform.workflow.dto.BatchRelegateByModuleCommand;
 import net.locode.platform.workflow.dto.TaskMove;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.RoleRelegate;
-import net.locode.platform.workflow.service.FlowTaskDelegationService;
+import net.locode.platform.workflow.service.RoleRelegateService;
 import net.locode.platform.workflow.service.FlowTaskQueryService;
 import net.locode.platform.workflow.service.FlowTaskTransferService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +39,7 @@ public class FlowTaskController extends BaseController {
     private FlowTaskQueryService flowTaskQueryService;
 
     @Autowired
-    private FlowTaskDelegationService flowTaskDelegationService;
+    private RoleRelegateService roleRelegateService;
 
     @Autowired
     private FlowTaskTransferService flowTaskTransferService;
@@ -166,7 +166,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, roleRelegate.getApplicationId(), request, true);
         roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        flowTaskDelegationService.saveRelegate(roleRelegate);
+        roleRelegateService.saveRelegate(roleRelegate);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -177,7 +177,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, roleRelegate.getApplicationId(), request, true);
         roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        flowTaskDelegationService.updateRelegate(roleRelegate);
+        roleRelegateService.updateRelegate(roleRelegate);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -188,7 +188,7 @@ public class FlowTaskController extends BaseController {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, roleRelegate.getApplicationId(), request, true);
         roleRelegate.setTopUnit(applicationInfo.getTopUnit());
-        flowTaskDelegationService.changeRelegateValid(roleRelegate);
+        roleRelegateService.changeRelegateValid(roleRelegate);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -200,7 +200,7 @@ public class FlowTaskController extends BaseController {
             applicationManager, command.getApplicationId(), request, true);
         command.setTopUnit(applicationInfo.getTopUnit());
         List<String> moduleIds = command.getModuleIds() == null ? List.of() : command.getModuleIds();
-        flowTaskDelegationService.batchRelegateByModule(command, command.getRelateType(), moduleIds);
+        roleRelegateService.batchRelegateByModule(command, command.getRelateType(), moduleIds);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -217,7 +217,7 @@ public class FlowTaskController extends BaseController {
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.put("grantor", grantor);
         filterMap.put("topUnit", applicationInfo.getTopUnit());
-        JSONArray relegates = flowTaskDelegationService.listRelegateListByUser(filterMap, pageDesc);
+        JSONArray relegates = roleRelegateService.listRelegateListByUser(filterMap, pageDesc);
         return PageQueryResult.createJSONArrayResult(relegates, pageDesc);
     }
 
@@ -234,7 +234,7 @@ public class FlowTaskController extends BaseController {
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.put("grantee", grantee);
         filterMap.put("topUnit", applicationInfo.getTopUnit());
-        JSONArray relegates = flowTaskDelegationService.listRelegateListByUser(filterMap, pageDesc);
+        JSONArray relegates = roleRelegateService.listRelegateListByUser(filterMap, pageDesc);
         return PageQueryResult.createJSONArrayResult(relegates, pageDesc);
     }
 
@@ -249,7 +249,7 @@ public class FlowTaskController extends BaseController {
             applicationManager, applicationId, request, false);
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.put("topUnit", applicationInfo.getTopUnit());
-        List<RoleRelegate> relegates = flowTaskDelegationService.listRoleRelegates(filterMap, pageDesc);
+        List<RoleRelegate> relegates = roleRelegateService.listRoleRelegates(filterMap, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), relegates, pageDesc);
     }
 
@@ -262,7 +262,7 @@ public class FlowTaskController extends BaseController {
             HttpServletRequest request) {
         ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
             applicationManager, applicationId, request, true);
-        flowTaskDelegationService.deleteRoleRelegate(applicationInfo.getTopUnit(), relegateNo);
+        roleRelegateService.deleteRoleRelegate(applicationInfo.getTopUnit(), relegateNo);
         return ResponseData.makeSuccessResponse();
     }
 

@@ -31,6 +31,6 @@ public interface FlowViewService {
      * @param pageDesc
      * @return
      */
-    ResponseData statNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc);
+    ResponseData queryNodeInstancesByType(Map<String, Object> searchColumn, PageDesc pageDesc);
 
 }

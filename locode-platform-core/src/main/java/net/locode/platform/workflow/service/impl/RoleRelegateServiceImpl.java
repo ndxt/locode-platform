@@ -10,7 +10,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.workflow.dao.RoleRelegateDao;
 import net.locode.platform.workflow.po.RoleRelegate;
-import net.locode.platform.workflow.service.FlowTaskDelegationService;
+import net.locode.platform.workflow.service.RoleRelegateService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -24,7 +24,7 @@ import java.util.Map;
  * 流程任务委托服务实现：方法体原样迁移自 FlowTaskManagerImpl。
  */
 @Service
-public class FlowTaskDelegationServiceImpl implements FlowTaskDelegationService {
+public class RoleRelegateServiceImpl implements RoleRelegateService {
 
     @Autowired
     private RoleRelegateDao roleRelegateDao;

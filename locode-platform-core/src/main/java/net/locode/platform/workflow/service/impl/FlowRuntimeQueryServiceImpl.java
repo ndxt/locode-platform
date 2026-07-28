@@ -1,12 +1,15 @@
 package net.locode.platform.workflow.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowStageDao;
+import net.locode.platform.workflow.dao.FlowWarningDao;
 import net.locode.platform.workflow.dao.NodeInfoDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowStage;
+import net.locode.platform.workflow.po.FlowWarning;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
@@ -36,6 +39,8 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
     private NodeInfoDao nodeInfoDao;
     @Autowired
     private FlowStageDao flowStageDao;
+    @Autowired
+    private FlowWarningDao flowWarningDao;
 
     @Override
     public FlowInstance getFlowInstById(String flowInstId) {
@@ -130,5 +135,27 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
     @Override
     public List<FlowStage> listStageInstByFlowInstId(String flowInstId) {
         return flowStageDao.listStageInstByFlowInstId(flowInstId);
+    }
+
+    // ===== 流程预警查询（原 FlowEngine.listFlowWarning*） =====
+
+    @Override
+    public List<FlowWarning> listFlowWarning(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return new ArrayList<>(flowWarningDao.listObjectsByProperties(filterMap, pageDesc));
+    }
+
+    @Override
+    public List<FlowWarning> listFlowWarningByInst(String flowInstId, PageDesc pageDesc) {
+        return new ArrayList<>(flowWarningDao.listFlowWarningByInst(flowInstId, pageDesc));
+    }
+
+    @Override
+    public List<FlowWarning> listFlowWarningByNodeInst(String nodeInstId, PageDesc pageDesc) {
+        return new ArrayList<>(flowWarningDao.listFlowWarningByNodeInst(nodeInstId, pageDesc));
+    }
+
+    @Override
+    public List<FlowWarning> listFlowWarningByWarningCode(String warningCode, PageDesc pageDesc) {
+        return new ArrayList<>(flowWarningDao.listFlowWarningByWarningCode(warningCode, pageDesc));
     }
 }

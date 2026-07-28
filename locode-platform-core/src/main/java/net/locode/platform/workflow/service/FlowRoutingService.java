@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.service;
 
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
@@ -48,4 +49,21 @@ public interface FlowRoutingService {
      */
     Set<FlowTransition> selectTransitions(FlowInstance flowInst, NodeInstance preNodeInst, String nodeToken,
                                           NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans);
+
+    /**
+     * 预判提交后的下一步节点集合（路由节点递归展开）。
+     *
+     * @param options 节点提交选项（含当前 nodeInstId 与可选变量）
+     * @return 下一步节点定义集合；节点/流程不存在时返回 null
+     */
+    Set<NodeInfo> viewNextNode(SubmitOptOptions options);
+
+    /**
+     * 预判指定下一节点的可操作人员集合（子流程节点返回空集）。
+     *
+     * @param nextNodeId 目标节点定义编号
+     * @param options    节点提交选项（含当前 nodeInstId 与可选 user/unit）
+     * @return 可操作用户代码集合
+     */
+    Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options);
 }

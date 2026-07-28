@@ -11,7 +11,7 @@ import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowExecutionService;
 import net.locode.platform.workflow.service.FlowTimedTask;
 import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
@@ -62,7 +62,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
     private FlowEventDao flowEventDao;
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowExecutionService flowExecutionService;
 
     @Autowired
     private FlowStageDao flowStageDao;
@@ -207,7 +207,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                         SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
                         submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                                 .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
-                        flowEngine.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                        flowExecutionService.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
                                 .topUnit(flowInst.getTopUnit())
                                 .applicationId(flowInst.getApplicationId())
                                 .system(true).build());
@@ -328,7 +328,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                                     && Strings.CS.equals(eventInfo.getEventName(), nodeInst.getNode().getOptCode())) {
                                 hasOptEvent = true;
                                 FlowInstance eventFlowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-                                Object ret = flowEngine.submitOpt(
+                                Object ret = flowExecutionService.submitOpt(
                                         SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()),
                                         WorkflowExecutionContext.builder()
                                                 .topUnit(eventFlowInst == null ? null : eventFlowInst.getTopUnit())
@@ -371,7 +371,7 @@ public class FlowTimedTaskImpl implements FlowTimedTask {
                 SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
                 submitOptOptions.nodeInst(nodeInst.getNodeInstId())
                         .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
-                flowEngine.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
+                flowExecutionService.submitOpt(submitOptOptions, WorkflowExecutionContext.builder()
                         .topUnit(flowInst.getTopUnit())
                         .applicationId(flowInst.getApplicationId())
                         .system(true).build());

@@ -1,38 +1,72 @@
 package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy;
+import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
+import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowStateService;
+import net.locode.platform.workflow.service.FlowInstanceCleanupService;
+import net.locode.platform.workflow.service.FlowInstanceLifecycleService;
+import net.locode.platform.workflow.service.FlowOrganizeService;
+import net.locode.platform.workflow.service.FlowTeamService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * 流程/节点状态服务：受控暂停、恢复、终止及节点状态联动。
+ * 流程实例生命周期服务实现：合并原 FlowStateServiceImpl（状态流转 + 节点联动）
+ * 与 FlowInstanceMaintenanceServiceImpl（删除级联编排 + 实例字段维护）。
  *
- * <p>合法状态、终态拒绝与节点联动规则统一由 {@link WorkflowStateTransitionPolicy} 提供，
- * 使受控入口（stop/suspend/activate）与强制入口（updateFlowState）共享同一套节点联动规则。</p>
+ * <p>状态流转方法沿用 {@link WorkflowStateTransitionPolicy} 的合法状态校验与节点联动规则，
+ * 并在服务层记录审计日志。删除级联由 {@link FlowInstanceCleanupService} 承担，
+ * 本服务只做参数校验与编排；删除/字段更新的对外审计仍由 Controller 层
+ * FlowOptAuthUtil.assertAndLogFlowInstance 负责，与原实现行为一致。</p>
  */
 @Service
 @Transactional
-public class FlowStateServiceImpl implements FlowStateService {
+public class FlowInstanceLifecycleServiceImpl implements FlowInstanceLifecycleService {
+
+    private static final Logger logger = LoggerFactory.getLogger(FlowInstanceLifecycleServiceImpl.class);
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;
     @Autowired
     private NodeInstanceDao nodeInstanceDao;
+    @Autowired
+    private FlowInfoDao flowInfoDao;
+    @Autowired
+    private FlowVariableDao flowVariableDao;
+    @Autowired
+    private WorkCalendarManager workDayManager;
+    @Autowired
+    private FlowOrganizeService flowOrganizeService;
+    @Autowired
+    private FlowTeamService flowTeamService;
+    @Autowired
+    private FlowInstanceCleanupService flowInstanceCleanupService;
+
+    // ===== 状态流转（原 FlowStateServiceImpl） =====
 
     private int updateInstanceState(String flowInstId, String state, UserInfo managerUser,
                                     String adminDesc) {
@@ -186,5 +220,96 @@ public class FlowStateServiceImpl implements FlowStateService {
     @Override
     public void updateNodeState(String nodeInstId, String newState, UserInfo managerUser) {
         updateNodeInstState(nodeInstId, newState, managerUser);
+    }
+
+    // ===== 实例维护（原 FlowInstanceMaintenanceServiceImpl） =====
+
+    @Override
+    public boolean deleteFlowInstById(String flowInstId, String userCode) {
+        if (StringUtils.isBlank(flowInstId) || StringUtils.isBlank(userCode)) {
+            logger.info("用户 {} 或者流程 {} 参数为空。", userCode, flowInstId);
+            return false;
+        }
+        logger.info("用户 {} 删除流程： {} 。", userCode, flowInstId);
+        Map<String, Object> filterMap = new HashMap<>();
+        filterMap.put("flowInstId", flowInstId);
+        if (flowInstanceDao.getObjectByProperties(filterMap) == null) {
+            logger.info("流程不存在： {}", flowInstId);
+            return false;
+        }
+        flowInstanceCleanupService.cleanupFlowInstance(flowInstId);
+        return true;
+    }
+
+    @Override
+    public void deleteFlowInstByIds(List<String> flowInstIds) {
+        if (flowInstIds == null) {
+            return;
+        }
+        for (String flowInstId : flowInstIds) {
+            if (StringUtils.isBlank(flowInstId)) {
+                continue;
+            }
+            flowInstanceCleanupService.cleanupFlowInstance(flowInstId);
+        }
+    }
+
+    @Override
+    public void updateFlowInstModuleInfoAndUser(String flowInstId, String flowOptName, String flowOptTag,
+                                                String userCode, String unitCode) {
+        flowInstanceDao.updateFlowInstModuleInfoAndUser(flowInstId, flowOptName, flowOptTag, userCode, unitCode);
+    }
+
+    @Override
+    public void updateFlowInstUnit(String flowInstId, String unitCode, UserInfo managerUser) {
+        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        if (flowInst == null) return;
+        flowInst.setUnitCode(unitCode);
+        flowInstanceDao.updateObject(flowInst);
+        OperationLog log = FlowOptUtils.createActionLog(flowInst.getTopUnit(), managerUser.getUserCode(),
+            flowInstId, "修改流程机构代码：" + unitCode)
+            .unit(unitCode).application(flowInst.getApplicationId()).module("workflow").method("updateFlowInfo");
+        OperationLogCenter.log(log);
+    }
+
+    @Override
+    public void updateFlow(FlowInstance flowInstance) {
+        flowInstanceDao.updateObject(flowInstance);
+    }
+
+    @Override
+    public long resetFlowTimeLimit(String flowInstId, String timeLimit, UserInfo managerUser, String adminDesc) {
+        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        if (flowInst == null) return 0;
+        var flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(null, flowInstanceDao, flowInst,
+            flowVariableDao, flowOrganizeService, flowTeamService, FlowOptParamOptions.create());
+        java.util.Date today = DatetimeOpt.currentUtilDate();
+        flowInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans, flowInst.getTopUnit(), today,
+            timeLimit, workDayManager, false));
+        flowInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, flowInst.getTopUnit(),
+            flowInst.getDeadlineTime(), flowInfo.getWarningParam(), workDayManager, true));
+        flowInst.setLastUpdateTime(today);
+        flowInst.setLastUpdator(managerUser.getUserCode());
+        flowInstanceDao.updateObject(flowInst);
+        OperationLog log = FlowOptUtils.createActionLog(flowInst.getTopUnit(), managerUser.getUserCode(), flowInstId,
+            "更改流程期限：" + new DateTimeSpan(timeLimit).getTimeSpanDesc() + ";" + adminDesc)
+            .unit(flowInst.getUnitCode()).application(flowInst.getApplicationId()).module("workflow").method("updateFlowTimer");
+        OperationLogCenter.log(log);
+        return 1;
+    }
+
+    @Override
+    public void updateFlowInstModuleInfo(String flowInstId, String flowOptName, String flowOptTag) {
+        flowInstanceDao.updateFlowInstModuleInfo(flowInstId, flowOptName, flowOptTag);
+    }
+
+    @Override
+    public void updateFlowInstParentNode(String flowInstId, String parentFlowInstId, String parentNodeInstId) {
+        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        if (flowInst == null) return;
+        flowInst.setPreInstId(parentFlowInstId);
+        flowInst.setPreNodeInstId(parentNodeInstId);
+        flowInstanceDao.updateObject(flowInst);
     }
 }

@@ -22,7 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * FlowInstanceMaintenanceServiceImpl 不变式测试：deleteFlowInstById/deleteFlowInstByIds 的参数校验 + 删除委派。
+ * FlowInstanceLifecycleServiceImpl 不变式测试：deleteFlowInstById/deleteFlowInstByIds 的参数校验 + 删除委派。
  *
  * <p>Phase 4 项3 把 cleanup（依赖先于实例删除）抽到 {@link FlowInstanceCleanupService}，
  * 本类验证：参数校验、流程不存在时跳过、存在时委派 cleanup、批量逐项委派。
@@ -36,11 +36,11 @@ class FlowInstManagerImplTest {
     @Mock
     private FlowInstanceCleanupService flowInstanceCleanupService;
 
-    private FlowInstanceMaintenanceServiceImpl manager;
+    private FlowInstanceLifecycleServiceImpl manager;
 
     @BeforeEach
     void setUp() {
-        manager = new FlowInstanceMaintenanceServiceImpl();
+        manager = new FlowInstanceLifecycleServiceImpl();
         ReflectionTestUtils.setField(manager, "flowInstanceDao", flowInstanceDao);
         ReflectionTestUtils.setField(manager, "flowInstanceCleanupService", flowInstanceCleanupService);
     }
