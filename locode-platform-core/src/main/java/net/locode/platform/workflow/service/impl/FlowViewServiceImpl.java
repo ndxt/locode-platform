@@ -17,7 +17,7 @@ import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowTaskManager;
+import net.locode.platform.workflow.service.FlowTaskQueryService;
 import net.locode.platform.workflow.service.FlowViewService;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -37,7 +37,7 @@ public class FlowViewServiceImpl implements FlowViewService {
     @Autowired
     FlowInfoDao flowInfoDao;
     @Autowired
-    FlowTaskManager flowTaskManager;
+    FlowTaskQueryService flowTaskQueryService;
 
     @Override
     public JSONArray viewFlowNodes(String flowInstId) {
@@ -49,7 +49,7 @@ public class FlowViewServiceImpl implements FlowViewService {
             jsonObject.putIfAbsent("nodeState", "0");
             if (NodeInstance.NODE_STATE_NORMAL.equals(jsonObject.getString("nodeState"))) {
                 // 办理中节点添加待办用户
-                List<UserTask> userTasks = flowTaskManager.listNodeOperators(jsonObject.getString("nodeInstId"));
+                List<UserTask> userTasks = flowTaskQueryService.listNodeOperators(jsonObject.getString("nodeInstId"));
                 jsonObject.put("userTasks", DictionaryMapUtils.objectsToJSONArray(flowInst.getTopUnit(), userTasks));
             } else {
                 String lastUpdateUserName = CodeRepositoryUtil.getValue(flowInst.getTopUnit(), "userCode",

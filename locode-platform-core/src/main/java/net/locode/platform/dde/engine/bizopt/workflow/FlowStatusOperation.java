@@ -11,8 +11,9 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowInstanceMaintenanceService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import net.locode.platform.workflow.service.FlowStateService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -22,10 +23,13 @@ import org.springframework.stereotype.Service;
 public class FlowStatusOperation implements BizOperation {
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowStateService flowStateService;
+
+    @Autowired
+    private FlowInstanceMaintenanceService flowInstanceMaintenanceService;
 
     @Autowired
     private MessageSource messageSource;
@@ -83,7 +87,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"flowInstId"}, dataOptContext.getLocale()));
         }
-        FlowInstance flowInstance = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
         if (flowInstance == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -100,9 +104,9 @@ public class FlowStatusOperation implements BizOperation {
             adminDesc = dataOptContext.getOptApiInfo().getOptApiId();
         }
         switch (statusType) {
-            case "stop" -> flowInstManager.stopInstance(flowInstId, managerUser, adminDesc);
-            case "suspend" -> flowInstManager.suspendInstance(flowInstId, managerUser, adminDesc);
-            case "activate" -> flowInstManager.activateInstance(flowInstId, managerUser, adminDesc);
+            case "stop" -> flowStateService.stopInstance(flowInstId, managerUser, adminDesc);
+            case "suspend" -> flowStateService.suspendInstance(flowInstId, managerUser, adminDesc);
+            case "activate" -> flowStateService.activateInstance(flowInstId, managerUser, adminDesc);
             default -> {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("dde.614.parameter_not_correct",
@@ -120,8 +124,8 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInstance = flowEngine.getNodeInstById(nodeInstId);
-        FlowInstance flowInstance = nodeInstance == null ? null : flowEngine.getFlowInstById(nodeInstance.getFlowInstId());
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
         if (nodeInstance == null || flowInstance == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -133,7 +137,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowInstManager.suspendNodeInstance(nodeInstId, managerUser);
+        flowStateService.suspendNodeInstance(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -145,8 +149,8 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInstance = flowEngine.getNodeInstById(nodeInstId);
-        FlowInstance flowInstance = nodeInstance == null ? null : flowEngine.getFlowInstById(nodeInstance.getFlowInstId());
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
         if (nodeInstance == null || flowInstance == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -158,7 +162,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowInstManager.activizeNodeInstance(nodeInstId, managerUser);
+        flowStateService.activizeNodeInstance(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -170,8 +174,8 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInstance = flowEngine.getNodeInstById(nodeInstId);
-        FlowInstance flowInstance = nodeInstance == null ? null : flowEngine.getFlowInstById(nodeInstance.getFlowInstId());
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
         if (nodeInstance == null || flowInstance == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -189,7 +193,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowInstManager.updateNodeState(nodeInstId, newState, managerUser);
+        flowStateService.updateNodeState(nodeInstId, newState, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -201,7 +205,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"flowInstId"}, dataOptContext.getLocale()));
         }
-        FlowInstance flowInstance = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
         if (flowInstance == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -213,7 +217,7 @@ public class FlowStatusOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank",
                             new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        boolean deleted = flowInstManager.deleteFlowInstById(flowInstId, managerUser.getUserCode());
+        boolean deleted = flowInstanceMaintenanceService.deleteFlowInstById(flowInstId, managerUser.getUserCode());
         return BizOptUtil.createResponseSuccessData(deleted ? 1 : 0);
     }
 }

@@ -7,6 +7,7 @@ import net.locode.platform.workflow.service.FlowOrganizeService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -18,6 +19,7 @@ import java.util.Map;
  * 工作流机构服务实现：仅依赖 FlowOrganizeDao，方法体自 FlowInstManagerImpl 原样迁移。
  */
 @Service
+@Transactional
 public class FlowOrganizeServiceImpl implements FlowOrganizeService {
 
     @Autowired

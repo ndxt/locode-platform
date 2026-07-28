@@ -10,8 +10,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.FlowViewService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,10 +20,7 @@ import org.springframework.stereotype.Service;
 @Service("viewFlowOperation")
 public class ViewFlowOperation implements BizOperation {
     @Autowired
-    private FlowInstManager flowInstManager;
-
-    @Autowired
-    private FlowEngine flowEngine;
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private FlowViewService flowViewService;
@@ -54,14 +50,14 @@ public class ViewFlowOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"flowInstId | viewType"}, dataOptContext.getLocale()));
         }
-        FlowInstance flowInstance = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
         if (flowInstance == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
         }
         WorkflowDdeTenantGuard.assertFlow(dataOptContext, flowInstance);
         Object result = switch (viewType) {
-            case "nodeList" -> flowInstManager.listFlowInstNodes(flowInstId);
+            case "nodeList" -> flowRuntimeQueryService.listFlowInstNodes(flowInstId);
             case "flowGraph" -> flowViewService.viewFlowNodeInstance(flowInstId);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct",

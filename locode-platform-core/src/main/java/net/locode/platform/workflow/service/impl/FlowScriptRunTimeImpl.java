@@ -17,8 +17,10 @@ import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowEventManager;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowScriptRunTime;
+import net.locode.platform.workflow.service.FlowTeamService;
+import net.locode.platform.workflow.service.FlowVariableService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
@@ -39,7 +41,11 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
     @Autowired
     NodeInstanceDao nodeInstanceDao;
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowVariableService flowVariableService;
+    @Autowired
+    private FlowTeamService flowTeamService;
+    @Autowired
+    private FlowOrganizeService flowOrganizeService;
     @Autowired
     private FlowEventManager flowEventManager;
     @Autowired
@@ -171,7 +177,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 if(name !=null && value !=null) {
                     LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
                     varTrans.setInnerVariable(retPair.getLeft(), nodeInst.getRunToken(), value);
-                    flowInstManager.saveFlowNodeVariable(nodeInst.getFlowInstId(), nodeInst.getRunToken(),
+                    flowVariableService.saveFlowNodeVariable(nodeInst.getFlowInstId(), nodeInst.getRunToken(),
                             retPair.getLeft(),  value);
                     return retPair;
                 }
@@ -190,7 +196,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 if(name !=null && value !=null) {
                     LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
                     varTrans.setInnerVariable(retPair.getLeft(), NodeInstance.RUN_TOKEN_GLOBAL, value);
-                    flowInstManager.saveFlowNodeVariable(nodeInst.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL,
+                    flowVariableService.saveFlowNodeVariable(nodeInst.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL,
                             retPair.getLeft(),  value);
                     return retPair;
                 }
@@ -212,7 +218,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                     }
                     LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
                     varTrans.setInnerVariable(retPair.getLeft(), token, value);
-                    flowInstManager.saveFlowNodeVariable(nodeInst.getFlowInstId(), token,
+                    flowVariableService.saveFlowNodeVariable(nodeInst.getFlowInstId(), token,
                             retPair.getLeft(),  value);
                     return retPair;
                 }
@@ -237,7 +243,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                         token = NodeInstance.RUN_TOKEN_GLOBAL;
                     }
                     LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
-                    flowInstManager.saveFlowNodeVariable(preNodeInst.getFlowInstId(), token,
+                    flowVariableService.saveFlowNodeVariable(preNodeInst.getFlowInstId(), token,
                             retPair.getLeft(),  value);
                     return retPair;
                 }
@@ -298,7 +304,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 if (param!=null) {
                     String roleCode = StringBaseOpt.castObjectToString(param);
                     if(StringUtils.isNotBlank(roleCode)){
-                        flowInstManager.deleteFlowWorkTeam(flowInst.getFlowInstId(), roleCode);
+                        flowTeamService.deleteFlowWorkTeam(flowInst.getFlowInstId(), roleCode);
                     }
                 }
                 break;
@@ -317,7 +323,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 }
                 String roleCode = StringBaseOpt.castObjectToString(name);
                 if(StringUtils.isNotBlank(roleCode)) {
-                    flowInstManager.assignFlowWorkTeam(flowInst.getFlowInstId(), roleCode,
+                    flowTeamService.assignFlowWorkTeam(flowInst.getFlowInstId(), roleCode,
                             nodeInst.getRunToken(),
                             StringBaseOpt.objectToStringList(value));
                 }
@@ -333,7 +339,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 if (param!=null) {
                     String roleCode = StringBaseOpt.castObjectToString(param);
                     if(StringUtils.isNotBlank(roleCode)){
-                        flowInstManager.deleteFlowOrganize(flowInst.getFlowInstId(), roleCode);
+                        flowOrganizeService.deleteFlowOrganize(flowInst.getFlowInstId(), roleCode);
                     }
                 }
                 break;
@@ -352,7 +358,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 }
                 String roleCode = StringBaseOpt.castObjectToString(name);
                 if(StringUtils.isNotBlank(roleCode)) {
-                    flowInstManager.assignFlowOrganize(flowInst.getFlowInstId(), roleCode,
+                    flowOrganizeService.assignFlowOrganize(flowInst.getFlowInstId(), roleCode,
                             StringBaseOpt.objectToStringList(value), "来自脚本引擎的授权");
                 }
             }

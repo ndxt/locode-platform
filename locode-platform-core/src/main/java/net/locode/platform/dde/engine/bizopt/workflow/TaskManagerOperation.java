@@ -17,8 +17,9 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
-import net.locode.platform.workflow.service.FlowInstManager;
-import net.locode.platform.workflow.service.FlowTaskManager;
+import net.locode.platform.workflow.service.FlowQueryService;
+import net.locode.platform.workflow.service.FlowTaskDelegationService;
+import net.locode.platform.workflow.service.FlowTaskTransferService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -30,10 +31,13 @@ import java.util.*;
 public class TaskManagerOperation implements BizOperation {
 
     @Autowired
-    private FlowTaskManager flowTaskManager;
+    private FlowTaskDelegationService flowTaskDelegationService;
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowTaskTransferService flowTaskTransferService;
+
+    @Autowired
+    private FlowQueryService flowQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -165,7 +169,7 @@ public class TaskManagerOperation implements BizOperation {
             }
             WorkflowQueryCondition condition = WorkflowQueryCondition.fromMap(flowFilters);
             condition.applyTrustTenant(topUnit, isAllApp ? null : applicationId);
-            JSONArray flowInstList = flowInstManager.listFlowInstance(condition, PageDesc.createNotPaging());
+            JSONArray flowInstList = flowQueryService.listFlowInstance(condition, PageDesc.createNotPaging());
             List<String> flowInstIds = new ArrayList<>();
             if (flowInstList != null) {
                 for (int i = 0; i < flowInstList.size(); i++) {
@@ -181,7 +185,7 @@ public class TaskManagerOperation implements BizOperation {
             nodeFilters.put("flowInstIds_in", flowInstIds.toArray(String[]::new));
         }
 
-        int movedCount = flowTaskManager.moveUserTaskTo(nodeFilters, fromUserCode, toUserCode, managerUser, "api");
+        int movedCount = flowTaskTransferService.moveUserTaskTo(nodeFilters, fromUserCode, toUserCode, managerUser, "api");
         return BizOptUtil.createResponseSuccessData(movedCount);
     }
 
@@ -212,7 +216,7 @@ public class TaskManagerOperation implements BizOperation {
         roleRelegate.setApplicationId(dataOptContext.getOptApiInfo().getApplicationId());
         String moduleId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "moduleId", dataOptContext.getOptApiInfo().getModuleId());
         roleRelegate.setModuleId(moduleId);
-        flowTaskManager.saveRelegate(roleRelegate);
+        flowTaskDelegationService.saveRelegate(roleRelegate);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -250,7 +254,7 @@ public class TaskManagerOperation implements BizOperation {
                 messageSource.getMessage("dde.614.parameter_not_correct",
                     new Object[]{"pageNo/pageSize"}, dataOptContext.getLocale()));
         }
-        JSONArray relegateList = flowTaskManager.listRelegateListByUser(filterMap, new PageDesc(pageNo, pageSize));
+        JSONArray relegateList = flowTaskDelegationService.listRelegateListByUser(filterMap, new PageDesc(pageNo, pageSize));
         if (relegateList == null) {
             relegateList = new JSONArray();
         }
@@ -262,7 +266,7 @@ public class TaskManagerOperation implements BizOperation {
                                               DataOptContext dataOptContext) {
         String relegateId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateId", null);
         if (StringUtils.isNotBlank(relegateId)) {
-            RoleRelegate roleRelegate = flowTaskManager.getRoleRelegateById(relegateId);
+            RoleRelegate roleRelegate = flowTaskDelegationService.getRoleRelegateById(relegateId);
             if (roleRelegate == null) {
                 return BizOptUtil.createResponseSuccessData(0);
             }
@@ -270,7 +274,7 @@ public class TaskManagerOperation implements BizOperation {
             if (!StringUtils.equals(topUnit, roleRelegate.getTopUnit())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
             }
-            flowTaskManager.deleteRoleRelegate(topUnit, relegateId);
+            flowTaskDelegationService.deleteRoleRelegate(topUnit, relegateId);
             return BizOptUtil.createResponseSuccessData(1);
         }
 
@@ -287,10 +291,10 @@ public class TaskManagerOperation implements BizOperation {
         filterMap.put("grantee", grantee);
         String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
         filterMap.put("topUnit", topUnit);
-        List<RoleRelegate> relegateList = flowTaskManager.listRoleRelegates(filterMap, PageDesc.createNotPaging());
+        List<RoleRelegate> relegateList = flowTaskDelegationService.listRoleRelegates(filterMap, PageDesc.createNotPaging());
         if (relegateList != null) {
             for (RoleRelegate roleRelegate : relegateList) {
-                flowTaskManager.deleteRoleRelegate(topUnit, roleRelegate.getRelegateId());
+                flowTaskDelegationService.deleteRoleRelegate(topUnit, roleRelegate.getRelegateId());
             }
         }
         return BizOptUtil.createResponseSuccessData(1);

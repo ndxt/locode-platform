@@ -130,7 +130,6 @@ public interface FlowEngine {
      * @param optTag 业务标签
      * @return 流程实例列表
      */
-    List<FlowInstance> listAllFlowInstByOptTag(String optTag);
     //--------------------更改流程业务相关数据接口-----------------------------------
 
     /**
@@ -140,23 +139,6 @@ public interface FlowEngine {
      * @param flowOptName 这个名称用户 查找流程信息
      * @param flowOptTag  流程业务标签
      */
-    void updateFlowInstModuleInfo(String flowInstId, String flowOptName, String flowOptTag);
-
-    /**
-     * 设置节点实例参数
-     *
-     * @param nodeInstId 节点实例id
-     * @param nodeParam  节点实例参数
-     */
-    void updateNodeInstanceParam(String nodeInstId, String nodeParam);
-
-    /**
-     * 针对 抢先类别的 节点， 锁定任务，这个任务后续只能由 他来做
-     *
-     * @param nodeInstId 节点实例id
-     * @param userCode   用户
-     */
-    void lockNodeTask(String nodeInstId, String userCode);
     //--------------------人工控制流程流转和任务分配------------------------------------
 
     /**
@@ -234,66 +216,11 @@ public interface FlowEngine {
                                         String userCode, String unitCode);
 
     /**
-     * 更改流程的父节点，这个函数只是用来手动的将一个流程作为子流程挂到父流程的节点上，一般不会使用。
-     *
-     * @param flowInstId       子流程实例id
-     * @param parentFlowInstId 父流程实例id
-     * @param parentNodeInstId 父流程节点实例id
-     */
-    void updateFlowInstParentNode(String flowInstId, String parentFlowInstId,
-                                  String parentNodeInstId);
-
-
-    /**
      * 关闭本节点分支以外的其他分支的所有节点,特指和本节点平行的分支，就是同一个父类令牌的分支
      *
      * @param nodeInstId  当前活动节点
      * @param optUserCode 操作人员
      */
     void disableOtherBranchNodes(String nodeInstId, String optUserCode);
-
-    //--------------------信息查看相关接口-----------------------------------
-
-    /**
-     * 根据流程编号获得流程实例
-     *
-     * @param flowInstId 工作流实例号
-     * @return 流程实例信息
-     */
-    FlowInstance getFlowInstById(String flowInstId);
-
-
-    /**
-     * 根据节点实例号 获得节点实例
-     *
-     * @param flowInstId 流程实例id
-     * @param nodeCode   节点代码
-     * @return 节点信息列表
-     */
-    List<NodeInstance> listNodeInstanceByNodeCode(String flowInstId, String nodeCode);
-
-    /**
-     * 列举当前流程可以创建的所有节点
-     *
-     * @param flowInstId 流程实例代码
-     * @return Map 节点代码， 节点名称
-     */
-    Map<String, String> listFlowNodeForCreate(String flowInstId);
-
-    /**
-     * 获取节点所在阶段信息
-     *
-     * @param nodeInstId 节点实例id
-     * @return 阶段信息
-     */
-    FlowStage getFlowStageByNodeInstId(String nodeInstId);
-
-    /**
-     * 获取节点实例信息
-     *
-     * @param nodeInstId 节点实例id
-     * @return 节点实例
-     */
-    NodeInstance getNodeInstById(String nodeInstId);
 
 }

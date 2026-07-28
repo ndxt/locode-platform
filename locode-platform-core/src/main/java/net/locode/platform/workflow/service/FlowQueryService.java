@@ -2,12 +2,17 @@ package net.locode.platform.workflow.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 
 /**
  * 工作流实例/节点的只读列表查询服务（从 FlowInstManager 拆分，无状态）。
  */
 public interface FlowQueryService {
+
+    JSONArray listFlowInstDetailed(java.util.Map<String, Object> searchColumn, PageDesc pageDesc);
+
+    java.util.List<NodeInstance> listNodeInstance(java.util.Map<String, Object> searchColumn, PageDesc pageDesc);
 
     /**
      * 按条件查询流程实例列表。

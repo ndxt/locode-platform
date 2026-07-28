@@ -12,6 +12,7 @@ import net.locode.platform.workflow.service.FlowViewProjectionService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,6 +23,7 @@ import java.util.Map;
  * 工作流流程图投影服务实现：无状态只读计算节点/流转线状态。
  */
 @Service
+@Transactional(readOnly = true)
 public class FlowViewProjectionServiceImpl implements FlowViewProjectionService {
 
     @Autowired

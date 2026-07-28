@@ -13,7 +13,8 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowNodeMaintenanceService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -23,10 +24,13 @@ import org.springframework.stereotype.Service;
 public class FlowDispatchOperation implements BizOperation {
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowNodeMaintenanceService flowNodeMaintenanceService;
 
     @Autowired
     private FlowEngine flowEngine;
+
+    @Autowired
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -69,8 +73,8 @@ public class FlowDispatchOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank",
                             new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInstance = flowEngine.getNodeInstById(nodeInstId);
-        FlowInstance flowInstance = nodeInstance == null ? null : flowEngine.getFlowInstById(nodeInstance.getFlowInstId());
+        NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = nodeInstance == null ? null : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
         if (nodeInstance == null || flowInstance == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -110,7 +114,7 @@ public class FlowDispatchOperation implements BizOperation {
         flowEngine.resetFlowToThisNode(nodeInstId, closeNodeType, managerUser);
         String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", null);
         if (StringUtils.isNotBlank(userCode)) {
-            flowInstManager.assignNodeTask(nodeInstId, userCode, managerUser, "重置节点时指定");
+            flowNodeMaintenanceService.assignNodeTask(nodeInstId, userCode, managerUser, "重置节点时指定");
         }
         return BizOptUtil.createResponseSuccessData(1);
     }
@@ -127,8 +131,8 @@ public class FlowDispatchOperation implements BizOperation {
                     new Object[]{"flowInstId | nodeInstId | nodeCode | userCode"}, dataOptContext.getLocale()));
         }
 
-        FlowInstance flowInstance = flowEngine.getFlowInstById(flowInstId);
-        NodeInstance currentNode = flowEngine.getNodeInstById(nodeInstId);
+        FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
+        NodeInstance currentNode = flowRuntimeQueryService.getNodeInstById(nodeInstId);
         if (flowInstance == null || currentNode == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));

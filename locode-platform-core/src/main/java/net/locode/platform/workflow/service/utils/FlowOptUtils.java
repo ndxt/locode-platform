@@ -21,7 +21,8 @@ import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowOrganizeService;
+import net.locode.platform.workflow.service.FlowTeamService;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
@@ -267,7 +268,8 @@ public abstract class FlowOptUtils {
 
     public static FlowVariableTranslate createVariableTranslate(
             NodeInstance nodeInstance, FlowInstanceDao flowInstanceDao, FlowInstance flowInstance,
-            FlowVariableDao flowVariableDao, FlowInstManager flowInstManager,
+            FlowVariableDao flowVariableDao, FlowOrganizeService flowOrganizeService,
+            FlowTeamService flowTeamService,
             FlowOptParamOptions options) {
         assert flowInstance != null;
         FlowVariableTranslate flowVarTrans = new FlowVariableTranslate(nodeInstance, flowInstance);
@@ -326,7 +328,7 @@ public abstract class FlowOptUtils {
 
         Map<String, List<String>> flowOrgs = new HashMap<>(64);
         for(int i = flowInstPath.size()-1; i>=0; i--){
-            Map<String, List<String>> tempOrgs = flowInstManager.viewFlowOrganize(flowInstPath.get(i));
+            Map<String, List<String>> tempOrgs = flowOrganizeService.viewFlowOrganize(flowInstPath.get(i));
             if (tempOrgs != null && !tempOrgs.isEmpty())
                 flowOrgs.putAll(tempOrgs);
         }
@@ -334,7 +336,7 @@ public abstract class FlowOptUtils {
 
         List<FlowWorkTeam> flowTeams =  new ArrayList<>(64);
         for(int i = flowInstPath.size()-1; i>=0; i--){
-            List<FlowWorkTeam> tempTeams = flowInstManager.viewFlowWorkTeam(flowInstPath.get(i));
+            List<FlowWorkTeam> tempTeams = flowTeamService.viewFlowWorkTeam(flowInstPath.get(i));
             if (null!=tempTeams)
                 flowTeams.addAll(tempTeams);
         }

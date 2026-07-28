@@ -18,8 +18,8 @@ import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowTaskManager;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import net.locode.platform.workflow.service.FlowTaskQueryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -63,10 +63,10 @@ public class TaskListOperation implements BizOperation {
      * nodeOperators 需要 flowInstId 或 nodeInstId
      */
     @Autowired
-    private FlowTaskManager flowTaskManager;
+    private FlowTaskQueryService flowTaskQueryService;
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -101,31 +101,31 @@ public class TaskListOperation implements BizOperation {
 
         return switch (taskType) {
             case "static" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUserStaticTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                flowTaskQueryService.listUserStaticTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             case "grantor" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUserGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                flowTaskQueryService.listUserGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             case "dynamic" -> {
                 ResponseData error = validateUserCode(queryParams, dataOptContext);
                 if (error != null) {
                     yield error;
                 }
                 yield handleTaskQuery(bizModel, bizOptNode, topUnit,
-                    flowTaskManager.listUserDynamicTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                    flowTaskQueryService.listUserDynamicTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             }
             case "staticGrantor" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUserStaticAndGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                flowTaskQueryService.listUserStaticAndGrantorTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             case "all" -> {
                 ResponseData error = validateUserCode(queryParams, dataOptContext);
                 if (error != null) {
                     yield error;
                 }
                 yield handleTaskQuery(bizModel, bizOptNode, topUnit,
-                    flowTaskManager.listUserAllTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                    flowTaskQueryService.listUserAllTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             }
             case "nodeOperators" -> handleNodeOperators(bizModel, bizOptNode, topUnit,
                 queryParams, pageDesc, isReturnPageInfo, dataOptContext);
             case "unit" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
-                flowTaskManager.listUnitTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
+                    flowTaskQueryService.listUnitTask(queryParams, pageDesc), pageDesc, isReturnPageInfo);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct", new Object[]{"taskType"},
                     dataOptContext.getLocale()));
@@ -144,16 +144,16 @@ public class TaskListOperation implements BizOperation {
         }
 
         if (StringUtils.isNotBlank(nodeInstId)) {
-            NodeInstance nodeInstance = flowEngine.getNodeInstById(nodeInstId);
+            NodeInstance nodeInstance = flowRuntimeQueryService.getNodeInstById(nodeInstId);
             FlowInstance flowInstance = nodeInstance == null ? null
-                : flowEngine.getFlowInstById(nodeInstance.getFlowInstId());
+                : flowRuntimeQueryService.getFlowInstById(nodeInstance.getFlowInstId());
             if (nodeInstance == null || flowInstance == null) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
             }
             WorkflowDdeTenantGuard.assertNode(dataOptContext, flowInstance, nodeInstance);
         } else {
-            FlowInstance flowInstance = flowEngine.getFlowInstById(flowInstId);
+            FlowInstance flowInstance = flowRuntimeQueryService.getFlowInstById(flowInstId);
             if (flowInstance == null) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -162,8 +162,8 @@ public class TaskListOperation implements BizOperation {
         }
 
         List<UserTask> tasks = StringUtils.isNotBlank(nodeInstId)
-            ? flowTaskManager.listNodeOperators(nodeInstId)
-            : flowTaskManager.listFlowActiveNodeOperators(flowInstId);
+            ? flowTaskQueryService.listNodeOperators(nodeInstId)
+            : flowTaskQueryService.listFlowActiveNodeOperators(flowInstId);
         return handleTaskQuery(bizModel, bizOptNode, topUnit, tasks, pageDesc, isReturnPageInfo);
     }
 

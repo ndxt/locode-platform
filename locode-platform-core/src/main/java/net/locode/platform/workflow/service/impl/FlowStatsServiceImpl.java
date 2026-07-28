@@ -8,6 +8,7 @@ import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.service.FlowStatsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import java.util.Map;
  * 工作流统计服务实现：分组字段经白名单校验，过滤条件强制租户派生。
  */
 @Service
+@Transactional(readOnly = true)
 public class FlowStatsServiceImpl implements FlowStatsService {
 
     @Autowired

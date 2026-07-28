@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,6 +23,7 @@ import java.util.Map;
  * 工作流变量服务实现：变量类型按值形态判定（标量 S / 列表 E），空变量名直接忽略。
  */
 @Service
+@Transactional
 public class FlowVariableServiceImpl implements FlowVariableService {
 
     private static final Logger logger = LoggerFactory.getLogger(FlowVariableServiceImpl.class);

@@ -58,17 +58,19 @@ public class FlowEngineImpl implements FlowEngine {
     @Autowired
     private FlowWarningDao flowWarningDao;
     @Autowired
-    private  FlowStageDao flowStageDao;
-    @Autowired
     private WorkCalendarManager workCalendarManager;
-    @Autowired
-    private FlowInstManager flowInstManager;
     @Autowired
     private FlowRoutingService flowRoutingService;
     @Autowired
     private FlowAssigneeResolver flowAssigneeResolver;
     @Autowired
     private FlowExecutionService flowExecutionService;
+    @Autowired
+    private FlowVariableService flowVariableService;
+    @Autowired
+    private FlowTeamService flowTeamService;
+    @Autowired
+    private FlowOrganizeService flowOrganizeService;
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
@@ -155,134 +157,6 @@ public class FlowEngineImpl implements FlowEngine {
         // 记录日志
         return instance;
     }
-
-
-    @Override
-    public FlowInstance getFlowInstById(String flowInstId) {
-        return flowInstanceDao.getObjectWithReferences(flowInstId);
-    }
-
-    @Override
-    public List<FlowInstance> listAllFlowInstByOptTag(String flowOptTag) {
-        return flowInstanceDao.listAllFlowInstByOptTag(flowOptTag);
-    }
-
-    @Override
-    public void updateFlowInstModuleInfo(String flowInstId, String flowOptName, String flowOptTag) {
-        flowInstanceDao.updateFlowInstModuleInfo(flowInstId, flowOptName, flowOptTag);
-    }
-
-    /**
-     * 设置节点实例参数
-     *
-     * @param nodeInstId 节点实例id
-     * @param nodeParam  节点实例参数
-     */
-    @Override
-    public void updateNodeInstanceParam(String nodeInstId, String nodeParam) {
-        nodeInstanceDao.updateNodeInstParam(nodeInstId, nodeParam);
-    }
-
-    /**
-     * 针对 抢先类别的 节点， 锁定任务，这个任务后续只能由 他来做
-     *
-     * @param nodeInstId 节点实例id
-     * @param userCode   用户
-     */
-    @Override
-    public void lockNodeTask(String nodeInstId, String userCode) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if(nodeInst == null) return;
-        if (!NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInst.getTaskAssigned())) {
-            NodeInfo node = nodeInfoDao.getObjectById(nodeInst.getNodeId());
-            //B: 动态分配
-            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(node.getOptType())) {
-                nodeInst.setUserCode(userCode);
-                nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
-                nodeInstanceDao.updateObject(nodeInst);
-            }
-        }
-    }
-
-    @Override
-    public void updateFlowInstParentNode(String flowInstId, String parentFlowInstId,
-                                         String parentNodeInstId) {
-        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-        if (flowInst == null) {
-            return;
-        }
-        flowInst.setPreInstId(parentFlowInstId);
-        flowInst.setPreNodeInstId(parentNodeInstId);
-        flowInstanceDao.updateObject(flowInst);
-    }
-
-
-    /**
-     * 列举当前流程可以创建的所有节点
-     *
-     * @param flowInstId 流程实例代码
-     * @return Map 节点代码， 节点名称
-     */
-    @Override
-    public Map<String, String> listFlowNodeForCreate(String flowInstId) {
-        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-        if (flowInst == null) {
-            return null;
-        }
-        List<NodeInfo> nodeList = nodeInfoDao.listObjectsByProperties(
-                CollectionsOpt.createHashMap("flowCode", flowInst.getFlowCode(),
-                        "version", flowInst.getFlowVersion()));
-        Map<String, String> nodes = new HashMap<>();
-        for (NodeInfo node : nodeList) {
-            if (StringUtils.isNotBlank(node.getNodeCode())) {
-                nodes.put(node.getNodeCode(), node.getNodeName());
-            }
-        }
-        return nodes;
-    }
-
-    @Override
-    public List<NodeInstance> listNodeInstanceByNodeCode(String flowInstId, String nodeCode) {
-        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-        if (flowInst == null) {
-            return null;
-        }
-        List<NodeInfo> nodeList = nodeInfoDao.listNodeByNodecode(flowInst.getFlowCode(),
-                flowInst.getFlowVersion(), nodeCode);
-        if (nodeList == null) {
-            return null;
-        }
-        List<NodeInstance> nodeInstList = new ArrayList<>();
-        for (NodeInfo node : nodeList) {
-            nodeInstList.addAll(
-                    flowInst.getAllNodeInstancesByNodeid(node.getNodeId()));
-        }
-        return nodeInstList;
-    }
-
-    @Override
-    public FlowStage getFlowStageByNodeInstId(String nodeInstId) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null) {
-            return null;
-        }
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            return null;
-        }
-        flowInstanceDao.fetchObjectReference(flowInst, "flowStages");
-        NodeInfo nodeInfo = nodeInfoDao.getObjectById(nodeInst.getNodeId());
-        if (nodeInfo == null) {
-            return null;
-        }
-        return flowInst.getFlowStageByCode(nodeInfo.getStageCode());
-    }
-
-    @Override
-    public NodeInstance getNodeInstById(String nodeInstId) {
-        return nodeInstanceDao.getObjectById(nodeInstId);
-    }
-
 
 
     /**
@@ -693,7 +567,7 @@ public class FlowEngineImpl implements FlowEngine {
                 "O",
                 managerUser);
         //退回首节点之后，删除流程变量
-        flowInstManager.deleteFlowVariable(flowInstId, "", "");
+        flowVariableService.deleteFlowVariable(flowInstId, "", "");
         return startNodeInst;
     }
 
@@ -810,7 +684,8 @@ public class FlowEngineImpl implements FlowEngine {
 
         FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
         FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
-                nextNodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, CreateFlowOptions.create());
+                nextNodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                flowOrganizeService, flowTeamService, CreateFlowOptions.create());
         FlowOptUtils.calcNodeInstTimeLimit(nextNodeInst, nodedef.getTimeLimit(),
                 flowInst, null, flowInfo, nodedef, varTrans, workCalendarManager);
         flowInst.addNodeInstance(nextNodeInst);
@@ -887,7 +762,8 @@ public class FlowEngineImpl implements FlowEngine {
                 nextNodes.add(nextNode);
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nextNode.getNodeType())) {
                 FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, null);
+                        nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                        flowOrganizeService, flowTeamService, null);
                 // 分支节点的条件
                 VariableTranslate varTrans = new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
@@ -916,7 +792,8 @@ public class FlowEngineImpl implements FlowEngine {
         //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
         if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
             FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, null);
+                    nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                    flowOrganizeService, flowTeamService, null);
             VariableTranslate varTrans = new ObjectTranslate(
                     CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
             flowVarTrans.setFlowVarTrans(varTrans);

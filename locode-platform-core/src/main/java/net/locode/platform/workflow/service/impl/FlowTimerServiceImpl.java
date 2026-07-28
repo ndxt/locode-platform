@@ -16,6 +16,7 @@ import net.locode.platform.workflow.service.FlowTimerService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -25,6 +26,7 @@ import java.util.List;
  * 工作流计时服务实现：方法体从 FlowInstManagerImpl 原样迁移。
  */
 @Service
+@Transactional
 public class FlowTimerServiceImpl implements FlowTimerService {
 
     @Autowired

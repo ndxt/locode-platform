@@ -13,7 +13,7 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowQueryService;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -39,7 +39,7 @@ public class FlowQueryOperation implements BizOperation {
         "createTime", "lastUpdateTime", "nodeState", "unitCode", "userCode", "applicationId");
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowQueryService flowQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -108,9 +108,9 @@ public class FlowQueryOperation implements BizOperation {
 
         JSONArray result;
         if ("flow".equals(queryType)) {
-            result = flowInstManager.listFlowInstance(condition, pageDesc);
+            result = flowQueryService.listFlowInstance(condition, pageDesc);
         } else {
-            result = flowInstManager.listFlowNodeInstances(condition, pageDesc);
+            result = flowQueryService.listFlowNodeInstances(condition, pageDesc);
         }
         if (result == null) {
             result = new JSONArray();

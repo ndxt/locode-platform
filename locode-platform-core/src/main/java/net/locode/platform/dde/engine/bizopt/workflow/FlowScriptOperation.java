@@ -14,9 +14,10 @@ import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowScriptRunTime;
+import net.locode.platform.workflow.service.FlowTeamService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
@@ -30,7 +31,7 @@ import java.util.Map;
 public class FlowScriptOperation implements BizOperation {
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private FlowScriptRunTime flowScriptRunTime;
@@ -42,7 +43,10 @@ public class FlowScriptOperation implements BizOperation {
     private FlowVariableDao flowVariableDao;
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowOrganizeService flowOrganizeService;
+
+    @Autowired
+    private FlowTeamService flowTeamService;
 
     @Autowired
     private MessageSource messageSource;
@@ -119,12 +123,12 @@ public class FlowScriptOperation implements BizOperation {
                     new Object[]{"flowInstId | nodeInstId | userCode"}, dataOptContext.getLocale()));
         }
 
-        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInst = flowRuntimeQueryService.getFlowInstById(flowInstId);
         if (flowInst == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
         }
-        NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
+        NodeInstance nodeInst = flowRuntimeQueryService.getNodeInstById(nodeInstId);
         if (nodeInst == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -154,7 +158,8 @@ public class FlowScriptOperation implements BizOperation {
         }
 
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-            nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);
+            nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+            flowOrganizeService, flowTeamService, options);
         Map<String, Object> result = flowScriptRunTime.runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
         if (result != null) {
             bizModel.putDataSet(bizOptNode.getId(), result);

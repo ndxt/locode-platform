@@ -17,7 +17,7 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.service.FlowDefine;
-import net.locode.platform.workflow.service.FlowEngine;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.FlowViewService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,7 +37,7 @@ public class FlowViewController extends BaseController {
     private FlowViewService flowViewService;
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private FlowDefine flowDefine;
@@ -49,7 +49,7 @@ public class FlowViewController extends BaseController {
     @GetMapping("/nodes/{flowInstId}")
     @WrapUpResponseBody
     public JSONArray viewFlowNodes(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
+        FlowOptAuthUtil.assertFlowInstance(flowRuntimeQueryService, flowInstId, request, false);
         return flowViewService.viewFlowNodes(flowInstId);
     }
 
@@ -57,7 +57,7 @@ public class FlowViewController extends BaseController {
     @GetMapping("/flowGraph/{flowInstId}")
     @WrapUpResponseBody
     public JSONObject viewFlowNodeInstance(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
+        FlowOptAuthUtil.assertFlowInstance(flowRuntimeQueryService, flowInstId, request, false);
         return flowViewService.viewFlowNodeInstance(flowInstId);
     }
 
@@ -84,7 +84,7 @@ public class FlowViewController extends BaseController {
         String applicationId = String.valueOf(searchColumn.getOrDefault("applicationId", ""));
         if (StringUtils.isNotBlank(flowInstId) && !"null".equalsIgnoreCase(flowInstId)) {
             FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(
-                flowEngine, flowInstId, request, false);
+                flowRuntimeQueryService, flowInstId, request, false);
             searchColumn.put("topUnit", flowInst.getTopUnit());
             return flowViewService.statNodeInstance(searchColumn, pageDesc);
         }

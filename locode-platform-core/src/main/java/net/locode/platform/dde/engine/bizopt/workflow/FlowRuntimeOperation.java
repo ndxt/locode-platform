@@ -12,8 +12,10 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowOrganizeService;
+import net.locode.platform.workflow.service.FlowRuntimeQueryService;
+import net.locode.platform.workflow.service.FlowTeamService;
+import net.locode.platform.workflow.service.FlowVariableService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -26,10 +28,16 @@ import java.util.*;
 public class FlowRuntimeOperation implements BizOperation {
 
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowVariableService flowVariableService;
 
     @Autowired
-    private FlowEngine flowEngine;
+    private FlowTeamService flowTeamService;
+
+    @Autowired
+    private FlowOrganizeService flowOrganizeService;
+
+    @Autowired
+    private FlowRuntimeQueryService flowRuntimeQueryService;
 
     @Autowired
     private MessageSource messageSource;
@@ -80,7 +88,7 @@ public class FlowRuntimeOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank",
                         new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
             }
-            nodeInst = flowEngine.getNodeInstById(nodeInstId);
+            nodeInst = flowRuntimeQueryService.getNodeInstById(nodeInstId);
             if (nodeInst == null) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -97,7 +105,7 @@ public class FlowRuntimeOperation implements BizOperation {
             runToken = NodeInstance.RUN_TOKEN_GLOBAL;
         }
 
-        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInst = flowRuntimeQueryService.getFlowInstById(flowInstId);
         if (flowInst == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
@@ -119,9 +127,9 @@ public class FlowRuntimeOperation implements BizOperation {
                 }
                 Object value = entry.getValue();
                 if (isBlankValue(value)) {
-                    flowInstManager.deleteFlowVariable(flowInstId, runToken, varName);
+                    flowVariableService.deleteFlowVariable(flowInstId, runToken, varName);
                 } else {
-                    flowInstManager.saveFlowNodeVariable(flowInstId, runToken, varName, value);
+                    flowVariableService.saveFlowNodeVariable(flowInstId, runToken, varName, value);
                 }
                 optCount++;
             }
@@ -136,9 +144,9 @@ public class FlowRuntimeOperation implements BizOperation {
                 }
                 List<String> users = normalizeStringList(entry.getValue());
                 if (users == null || users.isEmpty()) {
-                    flowInstManager.assignFlowWorkTeam(flowInstId, roleCode, runToken, Collections.emptyList());
+                    flowTeamService.assignFlowWorkTeam(flowInstId, roleCode, runToken, Collections.emptyList());
                 } else {
-                    flowInstManager.assignFlowWorkTeam(flowInstId, roleCode, runToken, users);
+                    flowTeamService.assignFlowWorkTeam(flowInstId, roleCode, runToken, users);
                 }
                 optCount++;
             }
@@ -153,9 +161,9 @@ public class FlowRuntimeOperation implements BizOperation {
                 }
                 List<String> unitCodes = normalizeStringList(entry.getValue());
                 if (unitCodes == null || unitCodes.isEmpty()) {
-                    flowInstManager.deleteFlowOrganize(flowInstId, roleCode);
+                    flowOrganizeService.deleteFlowOrganize(flowInstId, roleCode);
                 } else {
-                    flowInstManager.assignFlowOrganize(flowInstId, roleCode, unitCodes);
+                    flowOrganizeService.assignFlowOrganize(flowInstId, roleCode, unitCodes);
                 }
                 optCount++;
             }

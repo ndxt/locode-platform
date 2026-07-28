@@ -70,7 +70,11 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     @Autowired
     private WorkCalendarManager workCalendarManager;
     @Autowired
-    private FlowInstManager flowInstManager;
+    private FlowVariableService flowVariableService;
+    @Autowired
+    private FlowTeamService flowTeamService;
+    @Autowired
+    private FlowOrganizeService flowOrganizeService;
     @Autowired
     private FlowScriptRunTime flowScriptRunTime;
     @Autowired
@@ -132,25 +136,25 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         // 设置流程变量
         if (options.getVariables() != null && !options.getVariables().isEmpty()) {
             for (Map.Entry<String, Object> ent : options.getVariables().entrySet()) {
-                flowInstManager.saveFlowNodeVariable(flowInstId, runToken, ent.getKey(), ent.getValue());
+                flowVariableService.saveFlowNodeVariable(flowInstId, runToken, ent.getKey(), ent.getValue());
             }
         }
         // 设置全局流程变量
         if (options.getGlobalVariables() != null && !options.getGlobalVariables().isEmpty()) {
             for (Map.Entry<String, Object> ent : options.getGlobalVariables().entrySet()) {
-                flowInstManager.saveFlowVariable(flowInstId, ent.getKey(), ent.getValue());
+                flowVariableService.saveFlowVariable(flowInstId, ent.getKey(), ent.getValue());
             }
         }
         // 设置办件角色
         if (options.getFlowRoleUsers() != null && !options.getFlowRoleUsers().isEmpty()) {
             for (Map.Entry<String, List<String>> ent : options.getFlowRoleUsers().entrySet()) {
-                flowInstManager.assignFlowWorkTeam(flowInstId, ent.getKey(), runToken, ent.getValue());
+                flowTeamService.assignFlowWorkTeam(flowInstId, ent.getKey(), runToken, ent.getValue());
             }
         }
         // 设置流程机构
         if (options.getFlowOrganizes() != null && !options.getFlowOrganizes().isEmpty()) {
             for (Map.Entry<String, List<String>> ent : options.getFlowOrganizes().entrySet()) {
-                flowInstManager.assignFlowOrganize(flowInstId, ent.getKey(), ent.getValue());
+                flowOrganizeService.assignFlowOrganize(flowInstId, ent.getKey(), ent.getValue());
             }
         }
     }
@@ -215,7 +219,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                     getI18nMessage("workflow.653.first_node_not_found", options.getClientLocale()));
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                null, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);
+                null, flowInstanceDao, flowInst, flowVariableDao,
+                flowOrganizeService, flowTeamService, options);
         flowVarTrans.setFlowVarTrans(varTrans);
 
         List<String> nodeInsts = submitToNextNode(node, flowToken, flowInst, wf,
@@ -405,7 +410,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);
+                nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                flowOrganizeService, flowTeamService, options);
         flowVarTrans.setFlowVarTrans(varTrans);
         String nextNodeId = nodeTran.getEndNodeId();
         nextNodeInsts = submitToNextNode(
@@ -612,7 +618,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                     int nRn = 1;
                     for (String uc : nextNodeUnits) {
                         // 持久变量，供后续节点使用
-                        flowInstManager.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
+                        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
                                 "cd_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "unit"), uc);
                         String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
                         flowVarTrans.setInnerVariable("cursor", runToken, uc);
@@ -637,7 +643,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                     String unitCode = options.getUnitCode();
                     for (String uc : optUsers) {
                         // 持久变量，供后续节点使用
-                        flowInstManager.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
+                        flowVariableService.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
                                 "cu_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "user"), uc);
                         // 创建首节点时preNodeInst为null， 默认token为T
                         String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
