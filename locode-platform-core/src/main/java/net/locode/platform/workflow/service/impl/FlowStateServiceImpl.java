@@ -5,6 +5,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
@@ -18,20 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.util.Set;
 
+/**
+ * 流程/节点状态服务：受控暂停、恢复、终止及节点状态联动。
+ *
+ * <p>合法状态、终态拒绝与节点联动规则统一由 {@link WorkflowStateTransitionPolicy} 提供，
+ * 使受控入口（stop/suspend/activate）与强制入口（updateFlowState）共享同一套节点联动规则。</p>
+ */
 @Service
 @Transactional
 public class FlowStateServiceImpl implements FlowStateService {
-
-    private static final Set<String> MANAGED_FLOW_STATES = Set.of(
-        FlowInstance.FLOW_STATE_NORMAL,
-        FlowInstance.FLOW_STATE_PAUSE,
-        FlowInstance.FLOW_STATE_COMPLETE,
-        FlowInstance.FLOW_STATE_FORCE);
-    private static final Set<String> MANAGED_NODE_STATES = Set.of(
-        NodeInstance.NODE_STATE_NORMAL,
-        NodeInstance.NODE_STATE_PAUSE,
-        NodeInstance.NODE_STATE_COMPLETE,
-        NodeInstance.NODE_STATE_FORCE);
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;
@@ -40,7 +36,7 @@ public class FlowStateServiceImpl implements FlowStateService {
 
     private int updateInstanceState(String flowInstId, String state, UserInfo managerUser,
                                     String adminDesc) {
-        if (!MANAGED_FLOW_STATES.contains(state)) {
+        if (!WorkflowStateTransitionPolicy.MANAGED_FLOW_STATES.contains(state)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + state);
         }
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(flowInstId);
@@ -52,41 +48,17 @@ public class FlowStateServiceImpl implements FlowStateService {
         flowInst.setLastUpdateTime(updateTime);
         flowInst.setLastUpdator(updateUser);
 
-        String actionDesc = "U";
-        if (FlowInstance.FLOW_STATE_PAUSE.equals(state)
-            && FlowInstance.FLOW_STATE_NORMAL.equals(flowInst.getInstState())) {
-            actionDesc = "挂起流程；";
-        } else if (FlowInstance.FLOW_STATE_FORCE.equals(state)
-            && !FlowInstance.FLOW_STATE_COMPLETE.equals(flowInst.getInstState())
-            && !FlowInstance.FLOW_STATE_FORCE.equals(flowInst.getInstState())) {
-            actionDesc = "强制结束流程；";
-        } else if (FlowInstance.FLOW_STATE_NORMAL.equals(state)
-            && FlowInstance.FLOW_STATE_PAUSE.equals(flowInst.getInstState())) {
-            actionDesc = "唤醒流程；";
-        }
-        if ("U".equals(actionDesc)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "不允许从状态 " + flowInst.getInstState() + " 转换为 " + state);
-        }
+        String actionDesc = WorkflowStateTransitionPolicy.controlledFlowTransitionDesc(
+            flowInst.getInstState(), state);
 
         flowInst.setInstState(state);
-        if (FlowInstance.FLOW_STATE_NORMAL.equals(state)) {
-            for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
-                if (NodeInstance.NODE_STATE_PAUSE.equals(nodeInst.getNodeState())) {
-                    nodeInst.setNodeState(state);
-                    nodeInst.setLastUpdateTime(updateTime);
-                    nodeInst.setLastUpdator(updateUser);
-                    nodeInstanceDao.updateObject(nodeInst);
-                }
-            }
-        } else if (FlowInstance.FLOW_STATE_PAUSE.equals(state)) {
-            for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
-                if (NodeInstance.NODE_STATE_NORMAL.equals(nodeInst.getNodeState())) {
-                    nodeInst.setNodeState(state);
-                    nodeInst.setLastUpdateTime(updateTime);
-                    nodeInst.setLastUpdator(updateUser);
-                    nodeInstanceDao.updateObject(nodeInst);
-                }
+        Set<String> cascadeSources = WorkflowStateTransitionPolicy.nodeCascadeSources(state);
+        for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
+            if (cascadeSources.contains(nodeInst.getNodeState())) {
+                nodeInst.setNodeState(state);
+                nodeInst.setLastUpdateTime(updateTime);
+                nodeInst.setLastUpdator(updateUser);
+                nodeInstanceDao.updateObject(nodeInst);
             }
         }
         flowInstanceDao.updateObject(flowInst);
@@ -101,7 +73,7 @@ public class FlowStateServiceImpl implements FlowStateService {
     }
 
     private long updateNodeInstState(String nodeInstId, String newState, UserInfo managerUser) {
-        if (!MANAGED_NODE_STATES.contains(newState)) {
+        if (!WorkflowStateTransitionPolicy.MANAGED_NODE_STATES.contains(newState)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "节点状态不正确: " + newState);
         }
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
@@ -109,27 +81,11 @@ public class FlowStateServiceImpl implements FlowStateService {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "节点实例不存在: " + nodeInstId);
         }
         String updateUser = managerUser == null ? "admin" : managerUser.getUserCode();
-        nodeInst.setLastUpdator(updateUser);
-        nodeInst.setLastUpdateTime(new Date(System.currentTimeMillis()));
-
-        String actionDesc = "U";
-        if (NodeInstance.NODE_STATE_PAUSE.equals(newState)
-            && NodeInstance.NODE_STATE_NORMAL.equals(nodeInst.getNodeState())) {
-            actionDesc = "挂起节点。";
-        } else if (NodeInstance.NODE_STATE_FORCE.equals(newState)
-            && !NodeInstance.NODE_STATE_COMPLETE.equals(nodeInst.getNodeState())
-            && !NodeInstance.NODE_STATE_FORCE.equals(nodeInst.getNodeState())) {
-            actionDesc = "强制结束节点。";
-        } else if (NodeInstance.NODE_STATE_NORMAL.equals(newState)
-            && (NodeInstance.NODE_STATE_SUSPEND.equals(nodeInst.getNodeState())
-            || NodeInstance.NODE_STATE_PAUSE.equals(nodeInst.getNodeState()))) {
-            actionDesc = "唤醒节点；";
-        }
-        if ("U".equals(actionDesc)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "不允许从节点状态 " + nodeInst.getNodeState() + " 转换为 " + newState);
-        }
+        String actionDesc = WorkflowStateTransitionPolicy.controlledNodeTransitionDesc(
+            nodeInst.getNodeState(), newState);
         nodeInst.setNodeState(newState);
+        nodeInst.setLastUpdator(updateUser);
+        nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         nodeInstanceDao.updateObject(nodeInst);
 
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
@@ -137,7 +93,7 @@ public class FlowStateServiceImpl implements FlowStateService {
             return 1;
         }
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            updateUser, nodeInst, "唤醒流程节点；" + actionDesc, null)
+            updateUser, nodeInst, actionDesc, null)
             .application(flowInst.getApplicationId())
             .module("workflow").method("updateNodeState");
         OperationLogCenter.log(managerAct);
@@ -150,8 +106,7 @@ public class FlowStateServiceImpl implements FlowStateService {
         if (flowInst == null) {
             return 0;
         }
-        if (FlowInstance.FLOW_STATE_COMPLETE.equals(flowInst.getInstState())
-            || FlowInstance.FLOW_STATE_FORCE.equals(flowInst.getInstState())) {
+        if (WorkflowStateTransitionPolicy.TERMINAL_FLOW_STATES.contains(flowInst.getInstState())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能再次终止");
         }
 
@@ -162,10 +117,9 @@ public class FlowStateServiceImpl implements FlowStateService {
         flowInst.setFlowInstId(flowInstId);
         flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
         flowInstanceDao.updtFlowInstInfo(flowInst);
+        Set<String> cascadeSources = WorkflowStateTransitionPolicy.nodeCascadeSources(FlowInstance.FLOW_STATE_FORCE);
         for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
-            if (NodeInstance.NODE_STATE_NORMAL.equals(nodeInst.getNodeState())
-                || NodeInstance.NODE_STATE_PAUSE.equals(nodeInst.getNodeState())
-                || NodeInstance.NODE_STATE_SUSPEND.equals(nodeInst.getNodeState())) {
+            if (cascadeSources.contains(nodeInst.getNodeState())) {
                 nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);
                 nodeInst.setLastUpdateTime(updateTime);
                 nodeInst.setLastUpdator(updateUser);
@@ -192,15 +146,14 @@ public class FlowStateServiceImpl implements FlowStateService {
 
     @Override
     public void updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc) {
-        if (!MANAGED_FLOW_STATES.contains(instState)) {
+        if (!WorkflowStateTransitionPolicy.MANAGED_FLOW_STATES.contains(instState)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确: " + instState);
         }
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
             return;
         }
-        if (FlowInstance.FLOW_STATE_COMPLETE.equals(flowInst.getInstState())
-            || FlowInstance.FLOW_STATE_FORCE.equals(flowInst.getInstState())) {
+        if (WorkflowStateTransitionPolicy.TERMINAL_FLOW_STATES.contains(flowInst.getInstState())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "已结束流程不能修改状态");
         }
 
@@ -210,10 +163,11 @@ public class FlowStateServiceImpl implements FlowStateService {
         flowInst.setLastUpdateTime(updateTime);
         flowInst.setLastUpdator(updateUser);
         flowInstanceDao.updtFlowInstInfo(flowInst);
-        nodeInstanceDao.updateNodeStateById(flowInst);
+        int nodeUpdated = nodeInstanceDao.updateNodeStateById(flowInst,
+            WorkflowStateTransitionPolicy.nodeCascadeSources(instState));
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-            updateUser, flowInstId, "强制修改流程状态为" + instState + ";" + desc)
+            updateUser, flowInstId, "强制修改流程状态为" + instState + ";联动节点" + nodeUpdated + "个;" + desc)
             .application(flowInst.getApplicationId())
             .module("workflow").method("updateFlowState");
         OperationLogCenter.log(managerAct);

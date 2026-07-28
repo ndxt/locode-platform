@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Repository("nodeInstanceDao")
 public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
@@ -248,11 +249,39 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams());
     }
 
-    public void updateNodeStateById(FlowInstance wfFlowInst) {
+    /**
+     * 按流程实例批量联动节点状态：将指定源状态集合内的节点统一改为目标状态。
+     *
+     * <p>源状态集合由 {@code WorkflowStateTransitionPolicy.nodeCascadeSources} 派生，
+     * 不再硬编码 {@code NODE_STATE='N'}，使 {@code updateFlowState} 与受控入口
+     * （stop/suspend/activate）的节点联动规则一致。</p>
+     *
+     * @param wfFlowInst    流程实例（提供 flowInstId、目标 instState、更新时间与操作人）
+     * @param sourceStates  需要联动的节点源状态集合（如终止时为 N/P/S）
+     * @return 实际更新的节点行数
+     */
+    @Transactional
+    public int updateNodeStateById(FlowInstance wfFlowInst, Set<String> sourceStates) {
+        if (sourceStates == null || sourceStates.isEmpty()) {
+            return 0;
+        }
+        StringBuilder placeholders = new StringBuilder();
+        Object[] params = new Object[3 + sourceStates.size() + 1];
+        params[0] = wfFlowInst.getInstState();
+        params[1] = wfFlowInst.getLastUpdateTime();
+        params[2] = wfFlowInst.getLastUpdator();
+        int idx = 3;
+        for (String state : sourceStates) {
+            if (placeholders.length() > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+            params[idx++] = state;
+        }
+        params[idx] = wfFlowInst.getFlowInstId();
         String sql = "update f_flow_node_instance set NODE_STATE=?, LAST_UPDATE_TIME=?,last_updator=? " +
-                "where NODE_STATE = 'N' and FLOW_INST_ID=?";
-        DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{wfFlowInst.getInstState(),
-                wfFlowInst.getLastUpdateTime(), wfFlowInst.getLastUpdator(), wfFlowInst.getFlowInstId()});
+                "where NODE_STATE in (" + placeholders + ") and FLOW_INST_ID=?";
+        return DatabaseOptUtils.doExecuteSql(this, sql, params);
     }
 
    /* public void saveModuleIdeaForAutoSubmit(Map<String,Object> paraMap){
