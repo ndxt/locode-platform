@@ -3,13 +3,13 @@ package net.locode.platform.system.service.impl;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.system.dao.McpAccessTokenDao;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.McpAccessTokenCreateRequest;
 import net.locode.platform.system.dto.McpAccessTokenCreateResponse;
 import net.locode.platform.system.dto.McpAccessTokenPrincipal;
-import net.locode.platform.system.po.McpAccessToken;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.store.McpAccessTokenRecord;
+import net.locode.platform.system.store.McpAccessTokenStore;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -19,20 +19,24 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 class McpAccessTokenManagerImplTest {
 
     @Test
     void createsHashOnlyTokenAndAuthenticatesRealUser() {
-        MemoryTokenDao tokenDao = new MemoryTokenDao();
-        McpAccessTokenManagerImpl manager = manager(tokenDao, activeUser());
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
         McpAccessTokenCreateRequest request = new McpAccessTokenCreateRequest();
         request.setTokenName("Codex");
         request.setClientName("Codex");
 
         McpAccessTokenCreateResponse response = manager.createToken(
                 "user-1", request, "127.0.0.1");
-        McpAccessToken stored = tokenDao.getObjectById(response.getTokenId());
+        McpAccessTokenRecord stored = tokenStore.getById(response.getTokenId());
         McpAccessTokenPrincipal principal = manager.authenticate(response.getToken(), "127.0.0.2");
 
         Assertions.assertTrue(response.getToken().startsWith("loc_pat_"));
@@ -49,8 +53,8 @@ class McpAccessTokenManagerImplTest {
 
     @Test
     void revokedTokenStopsAuthenticatingWithoutChangingUser() {
-        MemoryTokenDao tokenDao = new MemoryTokenDao();
-        McpAccessTokenManagerImpl manager = manager(tokenDao, activeUser());
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
         McpAccessTokenCreateRequest request = new McpAccessTokenCreateRequest();
         request.setTokenName("Codex");
         request.setClientName("Codex");
@@ -58,34 +62,46 @@ class McpAccessTokenManagerImplTest {
                 "user-1", request, "127.0.0.1");
 
         manager.revokeToken("user-1", response.getTokenId());
+        manager.revokeToken("user-1", response.getTokenId());
 
         Assertions.assertNull(manager.authenticate(response.getToken(), "127.0.0.2"));
         Assertions.assertEquals("REVOKED", manager.listTokens("user-1").get(0).getStatus());
     }
 
     @Test
-    void rejectsDisabledUserAndInvalidExpiry() {
-        UserInfo disabledUser = activeUser();
-        disabledUser.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
-        McpAccessTokenManagerImpl disabledManager = manager(new MemoryTokenDao(), disabledUser);
+    void disabledUserCannotCreateOrUseToken() {
+        UserInfo user = activeUser();
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, user);
         McpAccessTokenCreateRequest request = new McpAccessTokenCreateRequest();
         request.setTokenName("Codex");
         request.setClientName("Codex");
+        McpAccessTokenCreateResponse response = manager.createToken(
+                "user-1", request, "127.0.0.1");
 
-        Assertions.assertThrows(ObjectException.class,
-                () -> disabledManager.createToken("user-1", request, "127.0.0.1"));
+        user.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
 
-        UserInfo activeUser = activeUser();
-        McpAccessTokenManagerImpl activeManager = manager(new MemoryTokenDao(), activeUser);
-        request.setExpiresInDays(366);
+        Assertions.assertNull(manager.authenticate(response.getToken(), "127.0.0.2"));
         Assertions.assertThrows(ObjectException.class,
-                () -> activeManager.createToken("user-1", request, "127.0.0.1"));
+                () -> manager.createToken("user-1", request, "127.0.0.1"));
     }
 
     @Test
-    void enforcesTheConfiguredActiveTokenLimit() {
-        MemoryTokenDao tokenDao = new MemoryTokenDao();
-        McpAccessTokenManagerImpl manager = manager(tokenDao, activeUser());
+    void rejectsInvalidExpiry() {
+        McpAccessTokenManagerImpl manager = manager(new MemoryTokenStore(), activeUser());
+        McpAccessTokenCreateRequest request = new McpAccessTokenCreateRequest();
+        request.setTokenName("Codex");
+        request.setClientName("Codex");
+        request.setExpiresInDays(366);
+
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.createToken("user-1", request, "127.0.0.1"));
+    }
+
+    @Test
+    void enforcesTheConfiguredActiveTokenLimitAtomicallyInStore() {
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
         AuthProperties properties =
                 (AuthProperties) ReflectionTestUtils.getField(manager, "authProperties");
         Assertions.assertNotNull(properties);
@@ -99,7 +115,45 @@ class McpAccessTokenManagerImplTest {
                 () -> manager.createToken("user-1", request, "127.0.0.1"));
     }
 
-    private static McpAccessTokenManagerImpl manager(MemoryTokenDao tokenDao, UserInfo userInfo) {
+    @Test
+    void concurrentCreatesCannotExceedTheConfiguredActiveTokenLimit() throws Exception {
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
+        McpAccessTokenCreateRequest request = new McpAccessTokenCreateRequest();
+        request.setClientName("Codex");
+        int workers = 24;
+        ExecutorService executor = Executors.newFixedThreadPool(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Boolean>> futures = new ArrayList<>(workers);
+            for (int i = 0; i < workers; i++) {
+                futures.add(executor.submit(() -> {
+                    start.await();
+                    try {
+                        manager.createToken("user-1", request, "127.0.0.1");
+                        return true;
+                    } catch (ObjectException e) {
+                        return false;
+                    }
+                }));
+            }
+            start.countDown();
+
+            long created = 0;
+            for (Future<Boolean> future : futures) {
+                if (future.get()) {
+                    created++;
+                }
+            }
+            Assertions.assertEquals(10, created);
+            Assertions.assertEquals(10, manager.listTokens("user-1").size());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static McpAccessTokenManagerImpl manager(
+            MemoryTokenStore tokenStore, UserInfo userInfo) {
         McpAccessTokenManagerImpl manager = new McpAccessTokenManagerImpl();
         UserInfoDao userInfoDao = new UserInfoDao() {
             @Override
@@ -109,10 +163,7 @@ class McpAccessTokenManagerImplTest {
         };
         AuthProperties properties = new AuthProperties();
         properties.getMcpToken().setEnabled(true);
-        properties.getMcpToken().setDefaultExpireDays(90);
-        properties.getMcpToken().setMaxExpireDays(365);
-        properties.getMcpToken().setMaxActiveTokens(10);
-        ReflectionTestUtils.setField(manager, "mcpAccessTokenDao", tokenDao);
+        ReflectionTestUtils.setField(manager, "mcpAccessTokenStore", tokenStore);
         ReflectionTestUtils.setField(manager, "userInfoDao", userInfoDao);
         ReflectionTestUtils.setField(manager, "authProperties", properties);
         return manager;
@@ -126,35 +177,76 @@ class McpAccessTokenManagerImplTest {
         return userInfo;
     }
 
-    private static class MemoryTokenDao extends McpAccessTokenDao {
+    private static class MemoryTokenStore implements McpAccessTokenStore {
 
-        private final Map<String, McpAccessToken> store = new LinkedHashMap<>();
+        private final Map<String, McpAccessTokenRecord> store = new LinkedHashMap<>();
 
         @Override
-        public McpAccessToken getObjectById(Object tokenId) {
+        public synchronized CreateResult create(
+                McpAccessTokenRecord token,
+                int maxActiveTokens,
+                int maxRetainedTokens,
+                int maxExpireDays,
+                int historyRetentionDays) {
+            Date now = new Date();
+            long activeCount = store.values().stream()
+                    .filter(value -> value.getUserCode().equals(token.getUserCode()))
+                    .filter(value -> ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(value.getStatus()))
+                    .filter(value -> value.getExpireTime().after(now))
+                    .count();
+            if (activeCount >= maxActiveTokens) {
+                return CreateResult.ACTIVE_LIMIT_REACHED;
+            }
+            if (store.containsKey(token.getTokenId())) {
+                return CreateResult.TOKEN_ID_CONFLICT;
+            }
+            store.put(token.getTokenId(), token);
+            return CreateResult.CREATED;
+        }
+
+        @Override
+        public McpAccessTokenRecord getById(String tokenId) {
             return store.get(tokenId);
         }
 
         @Override
-        public void saveNewObject(McpAccessToken token) {
-            store.put(token.getTokenId(), token);
-        }
-
-        @Override
-        public int updateObject(String[] fields, McpAccessToken token) {
-            store.put(token.getTokenId(), token);
-            return 1;
-        }
-
-        @Override
-        public List<McpAccessToken> listObjectsByProperties(Map<String, Object> properties) {
-            List<McpAccessToken> result = new ArrayList<>();
-            for (McpAccessToken token : store.values()) {
-                if (properties.get("userCode").equals(token.getUserCode())) {
+        public List<McpAccessTokenRecord> listByUser(String userCode, Date now) {
+            List<McpAccessTokenRecord> result = new ArrayList<>();
+            for (McpAccessTokenRecord token : store.values()) {
+                if (userCode.equals(token.getUserCode())) {
                     result.add(token);
                 }
             }
             return result;
+        }
+
+        @Override
+        public synchronized RevokeResult revoke(String userCode, String tokenId, Date now) {
+            McpAccessTokenRecord token = store.get(tokenId);
+            if (token == null) {
+                return RevokeResult.NOT_FOUND;
+            }
+            if (!userCode.equals(token.getUserCode())) {
+                return RevokeResult.OWNER_MISMATCH;
+            }
+            if (ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(token.getStatus())) {
+                token.setStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
+                token.setRevokeTime(now);
+            }
+            return RevokeResult.REVOKED;
+        }
+
+        @Override
+        public synchronized void updateLastUsedIfDue(
+                String tokenId, Date now, String lastUsedIp, long writeIntervalMillis) {
+            McpAccessTokenRecord token = store.get(tokenId);
+            if (token == null
+                    || token.getLastUsedTime() != null
+                    && now.getTime() - token.getLastUsedTime().getTime() < writeIntervalMillis) {
+                return;
+            }
+            token.setLastUsedTime(now);
+            token.setLastUsedIp(lastUsedIp);
         }
     }
 }

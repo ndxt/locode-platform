@@ -21,6 +21,16 @@ service. Existing configurations remain compatible: when `LOCODE_AUTH_MODE` is
 omitted, the server uses `session` mode and sends only `x-auth-token`.
 Authentication failures never trigger an automatic fallback between modes.
 
+The backend stores PAT metadata in its existing cache Redis through a dedicated
+`locode:mcp:pat:v1` key namespace; no database table or schema migration is
+required. Redis must be persistent enough for the desired token lifetime.
+Clearing/evicting these keys or switching the cache Redis database invalidates
+the affected PATs and requires reissuing them, but does not sign users out of
+their browser sessions.
+Tokens issued by the earlier database-backed preview are not migrated
+automatically. Its table, if present, can remain in place but is no longer read
+or written.
+
 Validate a new credential before replacing an existing client configuration:
 
 ```bash

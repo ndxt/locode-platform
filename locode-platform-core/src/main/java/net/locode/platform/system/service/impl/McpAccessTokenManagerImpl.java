@@ -7,20 +7,19 @@ import net.locode.platform.config.AuthProperties;
 import net.locode.platform.config.OnMcpTokenEnabledCondition;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.system.dao.McpAccessTokenDao;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.McpAccessTokenCreateRequest;
 import net.locode.platform.system.dto.McpAccessTokenCreateResponse;
 import net.locode.platform.system.dto.McpAccessTokenPrincipal;
 import net.locode.platform.system.dto.McpAccessTokenView;
-import net.locode.platform.system.po.McpAccessToken;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
+import net.locode.platform.system.store.McpAccessTokenRecord;
+import net.locode.platform.system.store.McpAccessTokenStore;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,11 +30,9 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @Service("mcpAccessTokenManager")
-@Transactional
 @Conditional(OnMcpTokenEnabledCondition.class)
 public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
 
@@ -45,10 +42,11 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
     private static final int SECRET_BYTES = 32;
     private static final long LAST_USED_WRITE_INTERVAL_MILLIS = TimeUnit.MINUTES.toMillis(5);
     private static final int MAX_NAME_LENGTH = 64;
+    private static final int TOKEN_ID_CREATE_ATTEMPTS = 3;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Autowired
-    private McpAccessTokenDao mcpAccessTokenDao;
+    private McpAccessTokenStore mcpAccessTokenStore;
 
     @Autowired
     private UserInfoDao userInfoDao;
@@ -67,14 +65,6 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         validateConfiguration(config);
 
         Date now = DatetimeOpt.currentUtilDate();
-        long activeCount = listUserTokens(userInfo.getUserCode()).stream()
-                .filter(token -> isActive(token, now))
-                .count();
-        if (activeCount >= config.getMaxActiveTokens()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "有效MCP访问令牌数量已达到上限，请先撤销不再使用的令牌");
-        }
-
         String clientName = normalizeName(request.getClientName(), "MCP Client");
         String tokenName = normalizeName(request.getTokenName(), clientName);
         int expiresInDays = request.getExpiresInDays() == null
@@ -85,34 +75,47 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
                     "MCP访问令牌有效期必须在1到" + config.getMaxExpireDays() + "天之间");
         }
 
-        String tokenId = UuidOpt.getUuidAsString22();
-        String secret = generateSecret();
-        McpAccessToken token = new McpAccessToken();
-        token.setTokenId(tokenId);
-        token.setTokenSecretHash(hashSecret(secret));
-        token.setUserCode(userInfo.getUserCode());
-        token.setTokenName(tokenName);
-        token.setClientName(clientName);
-        token.setScopes(MCP_SCOPE);
-        token.setStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
-        token.setCreateTime(now);
-        token.setExpireTime(new Date(now.getTime() + TimeUnit.DAYS.toMillis(expiresInDays)));
-        token.setCreateIp(StringUtils.trimToNull(createIp));
-        mcpAccessTokenDao.saveNewObject(token);
+        for (int attempt = 0; attempt < TOKEN_ID_CREATE_ATTEMPTS; attempt++) {
+            String tokenId = UuidOpt.getUuidAsString22();
+            String secret = generateSecret();
+            McpAccessTokenRecord token = new McpAccessTokenRecord();
+            token.setTokenId(tokenId);
+            token.setTokenSecretHash(hashSecret(secret));
+            token.setUserCode(userInfo.getUserCode());
+            token.setTokenName(tokenName);
+            token.setClientName(clientName);
+            token.setScopes(MCP_SCOPE);
+            token.setStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
+            token.setCreateTime(now);
+            token.setExpireTime(new Date(now.getTime() + TimeUnit.DAYS.toMillis(expiresInDays)));
+            token.setCreateIp(StringUtils.trimToNull(createIp));
 
-        McpAccessTokenCreateResponse response = new McpAccessTokenCreateResponse();
-        copyView(token, response, now);
-        response.setToken(TOKEN_PREFIX + tokenId + "." + secret);
-        return response;
+            McpAccessTokenStore.CreateResult result = mcpAccessTokenStore.create(
+                    token,
+                    config.getMaxActiveTokens(),
+                    config.getMaxRetainedTokens(),
+                    config.getMaxExpireDays(),
+                    config.getHistoryRetentionDays());
+            if (result == McpAccessTokenStore.CreateResult.ACTIVE_LIMIT_REACHED) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "有效MCP访问令牌数量已达到上限，请先撤销不再使用的令牌");
+            }
+            if (result == McpAccessTokenStore.CreateResult.CREATED) {
+                McpAccessTokenCreateResponse response = new McpAccessTokenCreateResponse();
+                copyView(token, response, now);
+                response.setToken(TOKEN_PREFIX + tokenId + "." + secret);
+                return response;
+            }
+        }
+        throw new IllegalStateException("MCP访问令牌ID生成冲突，请重试");
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<McpAccessTokenView> listTokens(String userCode) {
         Date now = DatetimeOpt.currentUtilDate();
         return listUserTokens(userCode).stream()
                 .sorted(Comparator.comparing(
-                        McpAccessToken::getCreateTime,
+                        McpAccessTokenRecord::getCreateTime,
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(token -> toView(token, now))
                 .toList();
@@ -123,16 +126,12 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         if (StringUtils.isAnyBlank(userCode, tokenId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "MCP访问令牌参数不完整");
         }
-        McpAccessToken token = mcpAccessTokenDao.getObjectById(tokenId);
-        if (token == null || !userCode.equals(token.getUserCode())) {
+        McpAccessTokenStore.RevokeResult result = mcpAccessTokenStore.revoke(
+                userCode, tokenId, DatetimeOpt.currentUtilDate());
+        if (result == McpAccessTokenStore.RevokeResult.OWNER_MISMATCH) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "MCP访问令牌不存在");
         }
-        if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(token.getStatus())) {
-            return;
-        }
-        token.setStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
-        token.setRevokeTime(DatetimeOpt.currentUtilDate());
-        mcpAccessTokenDao.updateObject(new String[]{"status", "revokeTime"}, token);
+        // 不存在或已因 TTL 清理的令牌也视为撤销成功，保证重复撤销幂等。
     }
 
     @Override
@@ -141,7 +140,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         if (parsed == null) {
             return null;
         }
-        McpAccessToken token = mcpAccessTokenDao.getObjectById(parsed.tokenId());
+        McpAccessTokenRecord token = mcpAccessTokenStore.getById(parsed.tokenId());
         Date now = DatetimeOpt.currentUtilDate();
         if (!isActive(token, now) || !matchesSecret(token.getTokenSecretHash(), parsed.secret())) {
             return null;
@@ -152,7 +151,11 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
             return null;
         }
 
-        updateLastUsedIfNeeded(token, now, lastUsedIp);
+        mcpAccessTokenStore.updateLastUsedIfDue(
+                token.getTokenId(),
+                now,
+                StringUtils.trimToNull(lastUsedIp),
+                LAST_USED_WRITE_INTERVAL_MILLIS);
         McpAccessTokenPrincipal principal = new McpAccessTokenPrincipal();
         principal.setTokenId(token.getTokenId());
         principal.setClientName(token.getClientName());
@@ -161,11 +164,11 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         return principal;
     }
 
-    private List<McpAccessToken> listUserTokens(String userCode) {
+    private List<McpAccessTokenRecord> listUserTokens(String userCode) {
         if (StringUtils.isBlank(userCode)) {
             return List.of();
         }
-        return mcpAccessTokenDao.listObjectsByProperties(Map.of("userCode", userCode));
+        return mcpAccessTokenStore.listByUser(userCode, DatetimeOpt.currentUtilDate());
     }
 
     private UserInfo requireActiveUser(String userCode) {
@@ -182,7 +185,10 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         if (config == null
                 || config.getDefaultExpireDays() < 1
                 || config.getMaxExpireDays() < config.getDefaultExpireDays()
-                || config.getMaxActiveTokens() < 1) {
+                || config.getMaxActiveTokens() < 1
+                || config.getMaxRetainedTokens() < config.getMaxActiveTokens()
+                || config.getHistoryRetentionDays() < 0
+                || StringUtils.isBlank(config.getRedisKeyPrefix())) {
             throw new IllegalStateException("auth.mcp-token 配置无效");
         }
     }
@@ -245,31 +251,20 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         return new ParsedToken(tokenId, secret);
     }
 
-    private boolean isActive(McpAccessToken token, Date now) {
+    private boolean isActive(McpAccessTokenRecord token, Date now) {
         return token != null
                 && ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(token.getStatus())
                 && token.getExpireTime() != null
                 && token.getExpireTime().after(now);
     }
 
-    private void updateLastUsedIfNeeded(McpAccessToken token, Date now, String lastUsedIp) {
-        Date lastUsedTime = token.getLastUsedTime();
-        if (lastUsedTime != null
-                && now.getTime() - lastUsedTime.getTime() < LAST_USED_WRITE_INTERVAL_MILLIS) {
-            return;
-        }
-        token.setLastUsedTime(now);
-        token.setLastUsedIp(StringUtils.trimToNull(lastUsedIp));
-        mcpAccessTokenDao.updateObject(new String[]{"lastUsedTime", "lastUsedIp"}, token);
-    }
-
-    private McpAccessTokenView toView(McpAccessToken token, Date now) {
+    private McpAccessTokenView toView(McpAccessTokenRecord token, Date now) {
         McpAccessTokenView view = new McpAccessTokenView();
         copyView(token, view, now);
         return view;
     }
 
-    private void copyView(McpAccessToken token, McpAccessTokenView view, Date now) {
+    private void copyView(McpAccessTokenRecord token, McpAccessTokenView view, Date now) {
         view.setTokenId(token.getTokenId());
         view.setTokenName(token.getTokenName());
         view.setClientName(token.getClientName());
@@ -281,7 +276,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         view.setLastUsedAt(token.getLastUsedTime());
     }
 
-    private String resolveViewStatus(McpAccessToken token, Date now) {
+    private String resolveViewStatus(McpAccessTokenRecord token, Date now) {
         if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(token.getStatus())) {
             return "REVOKED";
         }

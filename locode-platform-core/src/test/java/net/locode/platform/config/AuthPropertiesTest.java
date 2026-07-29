@@ -40,6 +40,9 @@ class AuthPropertiesTest {
         values.put("auth.mcp-token.default-expire-days", 60);
         values.put("auth.mcp-token.max-expire-days", 180);
         values.put("auth.mcp-token.max-active-tokens", 5);
+        values.put("auth.mcp-token.redis-key-prefix", "locode:test:pat");
+        values.put("auth.mcp-token.history-retention-days", 14);
+        values.put("auth.mcp-token.max-retained-tokens", 25);
         values.put("auth.third-party.wx.enabled", true);
         values.put("auth.third-party.wx.app-id", "wx-app-id");
         values.put("auth.third-party.qrcode.expire-minutes", 8);
@@ -65,6 +68,9 @@ class AuthPropertiesTest {
         Assertions.assertEquals(60, properties.getMcpToken().getDefaultExpireDays());
         Assertions.assertEquals(180, properties.getMcpToken().getMaxExpireDays());
         Assertions.assertEquals(5, properties.getMcpToken().getMaxActiveTokens());
+        Assertions.assertEquals("locode:test:pat", properties.getMcpToken().getRedisKeyPrefix());
+        Assertions.assertEquals(14, properties.getMcpToken().getHistoryRetentionDays());
+        Assertions.assertEquals(25, properties.getMcpToken().getMaxRetainedTokens());
         Assertions.assertTrue(properties.getThirdParty().getWx().isEnabled());
         Assertions.assertEquals("wx-app-id", properties.getThirdParty().getWx().getAppId());
         Assertions.assertEquals(8, properties.getThirdParty().getQrcode().getExpireMinutes());

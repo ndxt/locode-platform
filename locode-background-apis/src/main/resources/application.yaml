@@ -232,12 +232,16 @@ auth:
     signing-key-base64: ${LOCODE_M2M_JWT_SIGNING_KEY:}
     access-token-seconds: 7200
     resource-path-prefix: /dde/gateway
-  # Locode MCP 用户个人访问令牌（执行 F_MCP_ACCESS_TOKEN DDL 后再开启）
+  # Locode MCP 用户个人访问令牌。仅使用 cacheRedisTemplate，不创建数据库表，
+  # Redis 清空、淘汰或切换 DB 后令牌会失效，但浏览器 Session 不受影响。
   mcp-token:
     enabled: ${LOCODE_MCP_TOKEN_ENABLED:false}
     default-expire-days: 90
     max-expire-days: 365
     max-active-tokens: 10
+    redis-key-prefix: locode:mcp:pat:v1
+    history-retention-days: 30
+    max-retained-tokens: 50
   # 消费级第三方账号绑定与登录
   third-party:
     # 微信配置

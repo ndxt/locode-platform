@@ -11,6 +11,7 @@ import net.locode.platform.system.service.McpAccessTokenManager;
 import net.locode.platform.system.service.impl.McpAccessTokenManagerImpl;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
+import org.springframework.dao.DataAccessException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -64,8 +65,15 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String rawToken = bearerPat ? bearerToken : sessionHeader;
-        McpAccessTokenPrincipal principal = mcpAccessTokenManager.authenticate(
-                rawToken, WebOptUtils.getRequestAddr(request));
+        McpAccessTokenPrincipal principal;
+        try {
+            principal = mcpAccessTokenManager.authenticate(
+                    rawToken, WebOptUtils.getRequestAddr(request));
+        } catch (DataAccessException e) {
+            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "temporarily_unavailable", "MCP访问令牌服务暂时不可用");
+            return;
+        }
         if (principal == null) {
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "invalid_token", "MCP访问令牌无效、已过期或已撤销");

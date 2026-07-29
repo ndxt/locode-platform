@@ -11,7 +11,9 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -50,6 +52,18 @@ class McpAccessTokenControllerTest {
 
         Assertions.assertThrows(ObjectException.class, () -> controller.listTokens(request));
         Assertions.assertNull(manager.listedForUserCode);
+    }
+
+    @Test
+    void mapsOnlyPatStoreFailuresTo503() {
+        McpAccessTokenController controller = controller(new CapturingManager());
+
+        var response = controller.handlePatStoreUnavailable(
+                new DataAccessResourceFailureException("redis unavailable"));
+
+        Assertions.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        Assertions.assertNotNull(response.getBody());
+        Assertions.assertEquals("temporarily_unavailable", response.getBody().get("error"));
     }
 
     private static McpAccessTokenController controller(CapturingManager manager) {

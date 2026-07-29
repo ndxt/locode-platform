@@ -9,6 +9,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -60,6 +61,24 @@ class McpAccessTokenAuthenticationFilterTest {
         filter.doFilter(request, response, new MockFilterChain());
 
         Assertions.assertEquals(200, response.getStatus());
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
+    void passesCookieOnlyNoCredentialAndM2mRequestsWithoutCallingPatManager() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        List<MockHttpServletRequest> requests = List.of(
+                request("GET", "/apis/sys/auth/currentUser"),
+                requestWithHeader("Cookie", "SESSION=browser-session"),
+                requestWithHeader("Authorization", "Bearer ordinary-m2m-jwt"));
+
+        for (MockHttpServletRequest request : requests) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            Assertions.assertEquals(200, response.getStatus());
+            Assertions.assertNull(request.getSession(false));
+        }
         Assertions.assertEquals(0, manager.calls.get());
     }
 
@@ -126,9 +145,36 @@ class McpAccessTokenAuthenticationFilterTest {
         Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
     }
 
+    @Test
+    void returns503ForPatWhenRedisIsUnavailableWithoutFallingBackOrCreatingSession()
+            throws Exception {
+        StubManager manager = new StubManager();
+        manager.redisUnavailable = true;
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        MockHttpServletRequest request = request("GET", "/apis/sys/auth/currentUser");
+        request.addHeader("Authorization",
+                "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicInteger chainCalls = new AtomicInteger();
+
+        filter.doFilter(request, response, (req, res) -> chainCalls.incrementAndGet());
+
+        Assertions.assertEquals(503, response.getStatus());
+        Assertions.assertTrue(response.getContentAsString().contains("temporarily_unavailable"));
+        Assertions.assertEquals(0, chainCalls.get());
+        Assertions.assertNull(request.getSession(false));
+        Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+    }
+
     private static MockHttpServletRequest request(String method, String uri) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
         request.setContextPath("/apis");
+        return request;
+    }
+
+    private static MockHttpServletRequest requestWithHeader(String name, String value) {
+        MockHttpServletRequest request = request("GET", "/apis/sys/auth/currentUser");
+        request.addHeader(name, value);
         return request;
     }
 
@@ -136,6 +182,7 @@ class McpAccessTokenAuthenticationFilterTest {
 
         private final AtomicInteger calls = new AtomicInteger();
         private boolean valid = true;
+        private boolean redisUnavailable;
 
         @Override
         public McpAccessTokenCreateResponse createToken(
@@ -156,6 +203,9 @@ class McpAccessTokenAuthenticationFilterTest {
         @Override
         public McpAccessTokenPrincipal authenticate(String rawToken, String lastUsedIp) {
             calls.incrementAndGet();
+            if (redisUnavailable) {
+                throw new DataAccessResourceFailureException("redis unavailable");
+            }
             if (!valid) {
                 return null;
             }
