@@ -15,6 +15,7 @@ class TransactionOutcomeTest {
 
     @Test
     void commitFailureReportsCommittedAndInDoubtResources() throws Exception {
+        TransactionScopeMetrics.Snapshot before = TransactionScopeMetrics.snapshot();
         SourceConnectThreadWrapper wrapper = new SourceConnectThreadWrapper();
         resourceMap(wrapper).put("D:success", connection(false));
         resourceMap(wrapper).put("D:failed", connection(true));
@@ -25,6 +26,9 @@ class TransactionOutcomeTest {
         assertEquals("PARTIALLY_COMMITTED", exception.getOutcome().getStatus());
         assertTrue(exception.getOutcome().getCommittedResources().contains("D:success"));
         assertTrue(exception.getOutcome().getInDoubtResources().contains("D:failed(commit failed)"));
+        TransactionScopeMetrics.Snapshot after = TransactionScopeMetrics.snapshot();
+        assertEquals(before.partialCommits() + 1, after.partialCommits());
+        assertEquals(before.inDoubtResources() + 1, after.inDoubtResources());
     }
 
     @Test

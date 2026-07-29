@@ -11,94 +11,90 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
-
-/**
- * @author zhf
- */
+/** 数据库连接池注册表，支持按版本 draining。 */
 public abstract class AbstractDBConnectPools {
     private static final Logger logger = LoggerFactory.getLogger(AbstractDBConnectPools.class);
-    /** connectionTimeout 保护上限：Hikari 的 borrow 循环在 elapsed >= connectionTimeout 时才抛超时，
-     *  若被配成几十万毫秒（常见于把秒当毫秒），单次获取连接即可把业务线程挂死十几分钟。
-     *  超过此值视为配置错误，夹紧到上限并告警。 */
     private static final int MAX_CONNECTION_TIMEOUT_MS = 60000;
-    private static final
-    ConcurrentHashMap<String, HikariDataSource> DATABASE_SOURCE_POOLS
+    private static final long DEFAULT_DRAIN_TIMEOUT_MS = 60000L;
+    private static final AtomicLong POOL_VERSION = new AtomicLong();
+    private static final ConcurrentHashMap<String, PoolEntry<HikariDataSource>> DATABASE_SOURCE_POOLS
         = new ConcurrentHashMap<>();
+    private static final Set<PoolEntry<HikariDataSource>> DRAINING_POOLS
+        = ConcurrentHashMap.newKeySet();
 
     private AbstractDBConnectPools() {
         throw new IllegalAccessError("Utility class");
     }
 
-    private static HikariDataSource createDataSource(DataService dsDesc) {
+    private static PoolEntry<HikariDataSource> createPoolEntry(DataService dsDesc) {
+        String key = resourceKey(dsDesc);
+        long version = POOL_VERSION.incrementAndGet();
+        HikariDataSource dataSource = createDataSource(dsDesc, version);
+        PoolEntry<HikariDataSource> entry = new PoolEntry<>(key, version, dataSource,
+            AbstractDBConnectPools::closeDataSource, null);
+        entry.setClosedCallback(() -> DRAINING_POOLS.remove(entry));
+        return entry;
+    }
+
+    private static HikariDataSource createDataSource(DataService dsDesc, long version) {
         HikariDataSource ds = new HikariDataSource();
-        //ds.setConnectionErrorRetryAttempts(3);
-        DBType dbType=DBType.mapDBType(dsDesc.getDatabaseUrl());
+        DBType dbType = DBType.mapDBType(dsDesc.getDatabaseUrl());
         ds.setDriverClassName(DBType.getDbDriver(dbType));
         ds.setUsername(dsDesc.getUsername());
         ds.setPassword(dsDesc.getClearPassword());
         String jdbcUrl = dsDesc.getDatabaseUrl();
-        // 为 MySQL 连接添加必要的参数以解决 Public Key Retrieval 问题
         if (dbType == DBType.MySql && !jdbcUrl.contains("allowPublicKeyRetrieval")) {
             jdbcUrl += (jdbcUrl.contains("?") ? "&" : "?") + "allowPublicKeyRetrieval=true";
         }
         ds.setJdbcUrl(jdbcUrl);
 
-        ds.setPoolName("locode-" + dsDesc.getDatabaseCode());
+        ds.setPoolName("locode-" + dsDesc.getDatabaseCode() + "-v" + version);
         int leakDetectionThreshold = NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("leakDetectionThreshold"), 0);
         if (leakDetectionThreshold >= 2000) {
             ds.setLeakDetectionThreshold(leakDetectionThreshold);
         }
-
-        // 事务连接统一由 scope 在结束时提交/回滚，池默认关闭自动提交，
-        // 避免借出连接后再次 setAutoCommit 失败而无法归还连接。
         ds.setAutoCommit(false);
-
         ds.setMaximumPoolSize(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("maxActive"), 50));
         ds.setMaxLifetime(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("maxLifetime"), 1800000));
         ds.setIdleTimeout(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("idleTimeout"), 600000));
-
         ds.setConnectionTimeout(resolveConnectionTimeout(dsDesc));
-
         ds.setMinimumIdle(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("minIdle"), 5));
-
         ds.setValidationTimeout(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("validationTimeout"), 5000));
 
         boolean testWhileIdle = BooleanBaseOpt.castObjectToBoolean(
             dsDesc.getExtProp("testWhileIdle"), true);
-        // 不再按 dbType 自动填默认 validationQuery：HikariCP 在未设置 connectionTestQuery 时
-        // 会用 JDBC4 Connection.isValid(validationTimeout) 校验，这是官方推荐路径；且 isValid 通常
-        // 能正确遵守 validationTimeout，避免在僵尸连接上靠 Statement.setQueryTimeout 限时被驱动忽略而挂死。
-        // 仅当用户在 extProp 显式配置了 validationQuery 时才作为测试查询（给怪驱动留 override 口子）。
         String validationQuery = StringBaseOpt.castObjectToString(dsDesc.getExtProp("validationQuery"));
-        if(testWhileIdle && StringUtils.isNotBlank(validationQuery)){
+        if (testWhileIdle && StringUtils.isNotBlank(validationQuery)) {
             ds.setConnectionTestQuery(validationQuery);
         }
         return ds;
     }
 
-    /**
-     * 解析 connectionTimeout，并对异常大的值做夹紧保护。
-     */
     private static int resolveConnectionTimeout(DataService dsDesc) {
         int configured = NumberBaseOpt.castObjectToInteger(
-                dsDesc.getExtProp("connectionTimeout"), 5000);
+            dsDesc.getExtProp("connectionTimeout"), 5000);
         if (configured > MAX_CONNECTION_TIMEOUT_MS) {
-            logger.warn("数据源 [{}] 的 connectionTimeout 配置为 {}ms，超过保护上限 {}ms，已夹紧为上限。" +
-                            "过大的 connectionTimeout 会让单次获取连接挂住线程数分钟，请检查是否把秒当成了毫秒。",
-                    dsDesc.getDatabaseCode(), configured, MAX_CONNECTION_TIMEOUT_MS);
+            logger.warn("数据源 [{}] 的 connectionTimeout 配置为 {}ms，超过保护上限 {}ms，已夹紧为上限。"
+                    + "过大的 connectionTimeout 会让单次获取连接挂住线程数分钟，请检查是否把秒当成了毫秒。",
+                dsDesc.getDatabaseCode(), configured, MAX_CONNECTION_TIMEOUT_MS);
             return MAX_CONNECTION_TIMEOUT_MS;
         }
         return configured;
@@ -106,83 +102,140 @@ public abstract class AbstractDBConnectPools {
 
     public static synchronized void refreshDataSource(DataService dsDesc) {
         String key = resourceKey(dsDesc);
-        if(DATABASE_SOURCE_POOLS.containsKey(key)){
-            HikariDataSource ds = createDataSource(dsDesc);
-            HikariDataSource oldDs = DATABASE_SOURCE_POOLS.put(key, ds);
-            if(oldDs!=null) {
-                warnIfPoolActive(key, oldDs);
-                oldDs.close();
-            }
+        PoolEntry<HikariDataSource> oldEntry = DATABASE_SOURCE_POOLS.get(key);
+        if (oldEntry == null) {
+            return;
         }
+        PoolEntry<HikariDataSource> newEntry = createPoolEntry(dsDesc);
+        DATABASE_SOURCE_POOLS.put(key, newEntry);
+        beginDraining(oldEntry, dsDesc, "刷新");
     }
+
     public static synchronized void delDataSource(DataService dsDesc) {
-        HikariDataSource oldDs = DATABASE_SOURCE_POOLS.remove(resourceKey(dsDesc));
-        if(oldDs!=null) {
-            oldDs.close();
+        PoolEntry<HikariDataSource> oldEntry = DATABASE_SOURCE_POOLS.remove(resourceKey(dsDesc));
+        if (oldEntry != null) {
+            beginDraining(oldEntry, dsDesc, "删除");
         }
     }
 
     public static Connection getDbcpConnect(DataService dsDesc) throws SQLException {
-        // 使用 computeIfAbsent 保证池的懒创建线程安全，无需 synchronized 全局锁。
-        // 之前的 synchronized 会让所有数据源、所有线程串行获取连接，一旦某个线程因池耗尽而
-        // 阻塞（最长 connectionTimeout），其余线程全部被锁死，引发雪崩式超时。
-        HikariDataSource ds = DATABASE_SOURCE_POOLS.computeIfAbsent(resourceKey(dsDesc),
-            key -> createDataSource(dsDesc));
-        try {
-            return ds.getConnection();
-        }catch (SQLException e) {
-            // 池耗尽时快速失败并打印池状态，便于定位是连接泄漏还是慢查询。
-            // 不再 sleep+重试：池耗尽期间重试只会再次阻塞 connectionTimeout，
-            // 且原先重试发生在 synchronized 方法内，归还连接的线程也进不来，雪崩被锁死。
-            logPoolStatus(dsDesc, ds, e);
-            throw e;
+        String key = resourceKey(dsDesc);
+        while (true) {
+            PoolEntry<HikariDataSource> entry = DATABASE_SOURCE_POOLS.computeIfAbsent(key,
+                ignored -> createPoolEntry(dsDesc));
+            if (!entry.tryAcquire()) {
+                DATABASE_SOURCE_POOLS.remove(key, entry);
+                continue;
+            }
+            try {
+                Connection connection = entry.getResource().getConnection();
+                return leasedConnection(connection, entry);
+            } catch (SQLException e) {
+                entry.release();
+                logPoolStatus(dsDesc, entry, e);
+                throw e;
+            } catch (RuntimeException e) {
+                entry.release();
+                throw e;
+            }
         }
     }
 
-    /**
-     * 关闭所有数据库池。应用上下文关闭、测试上下文重建和热部署都必须调用此方法，
-     * 不能依赖 JVM 退出时操作系统回收连接。
-     */
     public static synchronized void closeAllDataSources() {
-        for (HikariDataSource dataSource : DATABASE_SOURCE_POOLS.values()) {
-            try {
-                dataSource.close();
-            } catch (Exception e) {
-                logger.error("关闭数据库连接池异常", e);
-            }
+        for (PoolEntry<HikariDataSource> entry : DATABASE_SOURCE_POOLS.values()) {
+            entry.forceClose();
+        }
+        for (PoolEntry<HikariDataSource> entry : DRAINING_POOLS) {
+            entry.forceClose();
         }
         DATABASE_SOURCE_POOLS.clear();
+        DRAINING_POOLS.clear();
     }
 
-    /** 返回不包含连接凭据的池状态快照，供健康检查和故障排查使用。 */
+    /** 返回包含所有当前版本和 draining 版本的池状态快照。 */
     public static Map<String, PoolStatus> snapshotPoolStatus() {
-        Map<String, PoolStatus> snapshot = new HashMap<>();
-        for (Map.Entry<String, HikariDataSource> entry : DATABASE_SOURCE_POOLS.entrySet()) {
-            HikariDataSource dataSource = entry.getValue();
-            HikariPoolMXBean mxBean = dataSource.getHikariPoolMXBean();
-            if (mxBean == null) {
-                snapshot.put(entry.getKey(), new PoolStatus(entry.getKey(), dataSource.isClosed(),
-                    0, 0, 0, 0));
-            } else {
-                snapshot.put(entry.getKey(), new PoolStatus(entry.getKey(), dataSource.isClosed(),
-                    mxBean.getActiveConnections(), mxBean.getIdleConnections(),
-                    mxBean.getTotalConnections(), mxBean.getThreadsAwaitingConnection()));
-            }
+        cleanupClosedDrainingPools();
+        Map<String, PoolStatus> snapshot = new LinkedHashMap<>();
+        for (Map.Entry<String, PoolEntry<HikariDataSource>> entry : DATABASE_SOURCE_POOLS.entrySet()) {
+            snapshot.put(entry.getKey(), poolStatus(entry.getValue(), true));
+        }
+        for (PoolEntry<HikariDataSource> entry : DRAINING_POOLS) {
+            snapshot.put(entry.getServiceId() + "#" + entry.getVersion(), poolStatus(entry, false));
         }
         return snapshot;
     }
 
-    private static void warnIfPoolActive(String key, HikariDataSource dataSource) {
+    private static PoolStatus poolStatus(PoolEntry<HikariDataSource> entry, boolean current) {
+        HikariDataSource dataSource = entry.getResource();
         HikariPoolMXBean mxBean = dataSource.getHikariPoolMXBean();
-        if (mxBean != null && mxBean.getActiveConnections() > 0) {
-            logger.warn("刷新数据库池 [{}] 时仍有 {} 个活跃连接；当前实现会立即关闭旧池，"
-                    + "建议等待事务 scope 结束后再刷新。", key, mxBean.getActiveConnections());
+        int active = 0;
+        int idle = 0;
+        int total = 0;
+        int awaiting = 0;
+        if (mxBean != null) {
+            active = mxBean.getActiveConnections();
+            idle = mxBean.getIdleConnections();
+            total = mxBean.getTotalConnections();
+            awaiting = mxBean.getThreadsAwaitingConnection();
         }
+        return new PoolStatus(entry.getServiceId(), entry.getVersion(), current,
+            entry.getState(), dataSource.isClosed(), entry.getReferences(),
+            entry.getDrainDeadline(), active, idle, total, awaiting);
     }
 
-    public record PoolStatus(String resourceKey, boolean closed, int activeConnections,
+    public record PoolStatus(String resourceKey, long version, boolean current,
+                             PoolEntry.State state, boolean closed, int references,
+                             long drainDeadline, int activeConnections,
                              int idleConnections, int totalConnections,
                              int threadsAwaitingConnection) {
+    }
+
+    private static void beginDraining(PoolEntry<HikariDataSource> entry,
+                                      DataService dsDesc, String reason) {
+        DRAINING_POOLS.add(entry);
+        long timeout = NumberBaseOpt.castObjectToLong(
+            dsDesc.getExtProp("drainTimeout"), DEFAULT_DRAIN_TIMEOUT_MS);
+        boolean forceClose = BooleanBaseOpt.castObjectToBoolean(
+            dsDesc.getExtProp("forceCloseOnDrainTimeout"), true);
+        entry.beginDraining(timeout, forceClose, timedOut ->
+            logger.warn("{}数据库池 [{}] 版本 {} draining 超时，仍有 {} 个引用；forceClose={}",
+                reason, timedOut.getServiceId(), timedOut.getVersion(),
+                timedOut.getReferences(), forceClose));
+        cleanupClosedDrainingPools();
+    }
+
+    private static Connection leasedConnection(Connection connection,
+                                                PoolEntry<HikariDataSource> entry) {
+        AtomicBoolean released = new AtomicBoolean();
+        return (Connection) Proxy.newProxyInstance(
+            connection.getClass().getClassLoader(), new Class[]{Connection.class},
+            (proxy, method, args) -> {
+                if ("close".equals(method.getName()) && method.getParameterCount() == 0) {
+                    if (released.compareAndSet(false, true)) {
+                        try {
+                            return method.invoke(connection, args);
+                        } catch (InvocationTargetException exception) {
+                            throw exception.getCause();
+                        } finally {
+                            entry.release();
+                        }
+                    }
+                    return null;
+                }
+                if ("isClosed".equals(method.getName()) && released.get()) {
+                    return true;
+                }
+                try {
+                    return method.invoke(connection, args);
+                } catch (InvocationTargetException exception) {
+                    throw exception.getCause();
+                }
+            });
+    }
+
+    private static void cleanupClosedDrainingPools() {
+        DRAINING_POOLS.removeIf(entry -> entry.getState() == PoolEntry.State.CLOSED
+            || entry.getState() == PoolEntry.State.FORCED_CLOSED);
     }
 
     private static String resourceKey(DataService dsDesc) {
@@ -194,29 +247,29 @@ public abstract class AbstractDBConnectPools {
         return key;
     }
 
-    /**
-     * 打印 HikariCP 池状态，用于连接获取失败时的诊断。
-     */
-    private static void logPoolStatus(DataService dsDesc, HikariDataSource ds, SQLException e) {
+    private static void logPoolStatus(DataService dsDesc, PoolEntry<HikariDataSource> entry,
+                                      SQLException exception) {
         try {
+            HikariDataSource ds = entry.getResource();
             if (ds.isClosed()) {
-                logger.error("获取数据库连接失败，数据源 [{}] 的连接池已关闭: {}",
-                        dsDesc.getDatabaseCode(), e.getMessage(), e);
+                logger.error("获取数据库连接失败，数据源 [{}] 版本 {} 的连接池已关闭: {}",
+                    dsDesc.getDatabaseCode(), entry.getVersion(), exception.getMessage(), exception);
                 return;
             }
-            // getHikariPoolMXBean 在池启动后才可用
             HikariPoolMXBean mxBean = ds.getHikariPoolMXBean();
             if (mxBean != null) {
-                logger.error("获取数据库连接失败，数据源 [{}] 池状态: active={}, idle={}, 等待线程数={}, 总连接={}, max={}, 错误: {}",
-                        dsDesc.getDatabaseCode(),
-                        mxBean.getActiveConnections(), mxBean.getIdleConnections(),
-                        mxBean.getThreadsAwaitingConnection(), mxBean.getTotalConnections(),
-                        ds.getMaximumPoolSize(), e.getMessage(), e);
+                logger.error("获取数据库连接失败，数据源 [{}] 版本 {} 池状态: active={}, idle={}, "
+                        + "等待线程数={}, 总连接={}, max={}, 引用={}, 错误: {}",
+                    dsDesc.getDatabaseCode(), entry.getVersion(), mxBean.getActiveConnections(),
+                    mxBean.getIdleConnections(), mxBean.getThreadsAwaitingConnection(),
+                    mxBean.getTotalConnections(), ds.getMaximumPoolSize(), entry.getReferences(),
+                    exception.getMessage(), exception);
             } else {
-                logger.error("获取数据库连接失败，数据源 [{}]: {}", dsDesc.getDatabaseCode(), e.getMessage(), e);
+                logger.error("获取数据库连接失败，数据源 [{}] 版本 {}: {}",
+                    dsDesc.getDatabaseCode(), entry.getVersion(), exception.getMessage(), exception);
             }
         } catch (Exception ignore) {
-            logger.error(e.getMessage(), e);
+            logger.error(exception.getMessage(), exception);
         }
     }
 
@@ -230,10 +283,19 @@ public abstract class AbstractDBConnectPools {
         }
     }
 
-    public static void testConnect(DataService sourceInfo) throws SQLException {
-        try (HikariDataSource ds = createDataSource(sourceInfo);
-             Connection conn = ds.getConnection()) {
+    private static void closeDataSource(HikariDataSource dataSource) {
+        try {
+            dataSource.close();
+        } catch (Exception e) {
+            logger.error("关闭数据库连接池异常", e);
         }
     }
 
+    public static void testConnect(DataService sourceInfo) throws SQLException {
+        long version = POOL_VERSION.incrementAndGet();
+        try (HikariDataSource ds = createDataSource(sourceInfo, version);
+             Connection conn = ds.getConnection()) {
+            // 成功取得连接即表示测试通过。
+        }
+    }
 }

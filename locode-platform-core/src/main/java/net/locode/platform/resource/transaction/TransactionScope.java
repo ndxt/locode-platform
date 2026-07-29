@@ -6,7 +6,7 @@ import java.util.concurrent.CompletionStage;
  * 非 Spring 调用方使用的事务资源 scope。只有最外层 owner 可以提交、回滚和释放；
  * 嵌套调用只加入当前 scope，并在失败时把外层标记为 rollback-only。
  */
-public final class TransactionScope implements AutoCloseable {
+public final class TransactionScope implements ResourceScope, JdbcTransaction {
     private final boolean owner;
     private final long ownerThreadId;
     private boolean completed;
@@ -21,6 +21,7 @@ public final class TransactionScope implements AutoCloseable {
         return owner;
     }
 
+    @Override
     public void commit() throws Exception {
         assertOwnerThread();
         if (completed) {
@@ -37,6 +38,7 @@ public final class TransactionScope implements AutoCloseable {
      * 注册由当前流程显式管理的异步任务。owner 提交前会等待所有任务完成；
      * 未注册的异步任务不会自动继承当前线程的资源 scope。
      */
+    @Override
     public void registerAsyncTask(CompletionStage<?> task) {
         assertOwnerThread();
         if (task == null) {
@@ -48,6 +50,7 @@ public final class TransactionScope implements AutoCloseable {
         AbstractSourceConnectThreadHolder.registerAsyncTask(task);
     }
 
+    @Override
     public void rollback(Throwable originalException) {
         assertOwnerThread();
         if (completed) {

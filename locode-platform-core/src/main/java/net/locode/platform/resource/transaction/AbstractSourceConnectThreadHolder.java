@@ -44,9 +44,8 @@ public abstract class AbstractSourceConnectThreadHolder {
                 TransactionScopeMetrics.dirtyEntryRejected();
                 throw new IllegalStateException("当前线程存在未清理的资源连接，不能开启新的 DDE 事务");
             }
-            state = new ScopeState();
+            state = new ScopeState(TransactionScopeMetrics.scopeOpened());
             scopeState.set(state);
-            TransactionScopeMetrics.scopeOpened();
         }
         state.depth++;
         return new TransactionScope(state.depth == 1);
@@ -76,10 +75,10 @@ public abstract class AbstractSourceConnectThreadHolder {
         try {
             if (state.rollbackOnly) {
                 rollbackWithSuppressed(wrapper, originalException);
-                TransactionScopeMetrics.scopeRolledBack();
+                TransactionScopeMetrics.scopeRolledBack(state.scopeId);
             } else {
                 wrapper.commitAllWork();
-                TransactionScopeMetrics.scopeCommitted();
+                TransactionScopeMetrics.scopeCommitted(state.scopeId);
             }
         } catch (Exception completionException) {
             // commit 失败时已提交的数据源无法回滚；对其余连接执行 best-effort rollback，
@@ -90,7 +89,7 @@ public abstract class AbstractSourceConnectThreadHolder {
                 completionException.addSuppressed(rollbackException);
             }
             // commit 失败时 scope 仍然结束，计数必须归入失败/回滚，不能永久显示 active。
-            TransactionScopeMetrics.scopeRolledBack();
+            TransactionScopeMetrics.scopeRolledBack(state.scopeId);
             throw completionException;
         } finally {
             wrapper.releaseAllConnect();
@@ -160,22 +159,30 @@ public abstract class AbstractSourceConnectThreadHolder {
 
     public static Connection fetchConnect(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        return wrapper.fetchConnect(description, true);
+        Connection connection = wrapper.fetchConnect(description, true);
+        registerScopeResource(description);
+        return connection;
     }
 
     public static StatefulRedisConnection<String, String> fetchRedisConnect(DataService description)  {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        return wrapper.fetchRedisClient(description);
+        StatefulRedisConnection<String, String> connection = wrapper.fetchRedisClient(description);
+        registerScopeResource(description);
+        return connection;
     }
 
     public static HttpExecutorContext fetchHttpContext(DataService description) throws Exception {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        return wrapper.fetchHttpContext(description);
+        HttpExecutorContext context = wrapper.fetchHttpContext(description);
+        registerScopeResource(description);
+        return context;
     }
 
     public static ElasticsearchClient fetchESClient(DataService description) throws Exception {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        return wrapper.fetchESClient(description);
+        ElasticsearchClient client = wrapper.fetchESClient(description);
+        registerScopeResource(description);
+        return client;
     }
 
     public static void commitAndRelease() throws SQLException {
@@ -242,9 +249,22 @@ public abstract class AbstractSourceConnectThreadHolder {
         }
     }
 
+    private static void registerScopeResource(DataService description) {
+        ScopeState state = scopeState.get();
+        if (state != null && description != null) {
+            TransactionScopeMetrics.scopeResourceUsed(state.scopeId,
+                description.getServiceType() + ":" + description.getDatabaseCode());
+        }
+    }
+
     private static final class ScopeState {
+        private final long scopeId;
         private int depth;
         private boolean rollbackOnly;
         private final List<CompletionStage<?>> asyncTasks = new ArrayList<>();
+
+        private ScopeState(long scopeId) {
+            this.scopeId = scopeId;
+        }
     }
 }

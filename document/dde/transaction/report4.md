@@ -204,6 +204,22 @@ JDBC savepoint、未注册异步任务的运行时探测，以及跨资源幂等
 
 跨资源流程应使用幂等、Outbox、Saga 或补偿操作，不能假定所有资源支持统一 rollback。
 
+## 3. P2 实施状态（2026-07-29）
+
+P2 已完成以下整改：
+
+* 增加 `ResourceScope` 与 `JdbcTransaction` 两个独立 API，`TransactionScope` 组合二者；
+  因此资源 scope 的关闭不再暗示 Redis、HTTP、ES、FTP 的远端副作用可被 JDBC rollback 撤销；
+* Hikari 和 Redis 全局资源池改为 `PoolEntry` 版本条目。刷新将旧版本标记为 draining，
+  新 scope/新借用使用新版本；旧版本等待全部连接归还后关闭；
+* `drainTimeout` 默认 60000ms。超过该期限会告警；`forceCloseOnDrainTimeout` 默认 `true`，
+  用于防止泄露 scope 永久占用旧池；
+* 资源池状态快照可按 serviceId 查看 Hikari active/idle/total/等待线程/引用数和版本状态；
+  scope 快照记录创建线程、开始时间和已借用 serviceId；部分提交及 in-doubt 资源计数已暴露；
+* H2 集成测试已覆盖刷新中的连接持续使用、超时强制关闭、池耗尽和 Spring Context 关闭后的池清理。
+
+仍不承诺 XA/JTA 原子提交，也不对 Redis/HTTP/ES/FTP 的副作用提供自动补偿。
+
 ## 4. 建议的目标结构
 
 建议将公共 `run()` 改为显式 scope owner 模型：

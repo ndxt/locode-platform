@@ -148,8 +148,8 @@ Errors: 0
 | R-03 | `exitWhenError=false` 的提交策略未显式配置 | P1 已完成：`transactionErrorPolicy` 支持 `commitPartial`/`rollbackOnError`，未知值回退兼容默认（commitPartial） |
 | R-04 | 异步节点无法自动纳入 scope | 需要禁止或显式注册子任务                                                                     |
 | R-05 | 重试没有 savepoint/幂等声明 | P1 已完成幂等声明门槛；JDBC savepoint 仍需后续专项实现                                             |
-| R-06 | JDBC Transaction 与 ResourceScope API 尚未完全分层 | 当前仍共享 wrapper                                                                    |
-| R-07 | 资源池刷新会立即关闭旧池 | 需要版本化和 draining                                                                  |
+| R-06 | JDBC Transaction 与 ResourceScope API 尚未完全分层 | P2 已完成：`JdbcTransaction` 与 `ResourceScope` 为独立 API，`TransactionScope` 组合两者以保持兼容 |
+| R-07 | 资源池刷新会立即关闭旧池 | P2 已完成：Hikari/Redis 使用带版本、引用计数的 `PoolEntry`，旧版本 draining 后再关闭 |
 | R-08 | 多数据库提交/回滚缺少故障注入测试 | 已完成提交和回滚故障注入测试                                                                   |
 
 ## 6. 分阶段开发计划
@@ -196,6 +196,8 @@ savepoint 仍需后续迭代。
 
 ### 阶段 P2：资源分层、刷新安全和监控
 
+状态：已完成。
+
 开发项：
 
 1. 将 JDBC Transaction 与通用 ResourceScope 拆成明确 API。
@@ -210,6 +212,21 @@ savepoint 仍需后续迭代。
 * draining 超时有明确告警和强制关闭策略；
 * 能按 serviceId 定位池状态和未释放 scope；
 * Spring Context 关闭后全局资源全部关闭。
+
+实现与验收记录：
+
+* `ResourceScope` 只表达资源生命周期，`JdbcTransaction` 只表达 JDBC 的 commit/rollback；
+  `TransactionScope` 同时实现两者，避免将 Redis、HTTP、ES、FTP 的关闭误解为可回滚事务。
+* Hikari 与 Redis 均使用 `PoolEntry(serviceId, version)` 记录引用数和状态。刷新后新借用使用新版本；
+  旧版本在引用归零后关闭。`drainTimeout`（默认 60000ms）超时时记录告警，
+  `forceCloseOnDrainTimeout`（默认 `true`）决定是否强制关闭。
+* `AbstractDBConnectPools.snapshotPoolStatus()` 可按 serviceId 查看当前及 draining 版本的
+  active/idle/total/等待线程/引用数；`AbstractRedisConnectPools.snapshotClientStatus()` 提供 Redis
+  版本和引用数；`TransactionScopeMetrics.snapshot()` 提供活跃 scope 的线程、开始时间、serviceId
+  资源键、部分提交次数和 in-doubt 资源数。
+* `ResourcePoolLifecycleTest` 使用 H2 验证刷新中的长连接继续执行、draining 超时强制关闭、
+  池耗尽、Spring Context 的 `@PreDestroy` 清理和 scope 资源定位；`TransactionOutcomeTest`
+  验证部分提交/in-doubt 指标递增。
 
 ## 7. 测试计划
 
