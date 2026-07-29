@@ -105,8 +105,13 @@ public class BizOptFlowImpl implements BizOptFlow {
             DataOptResult result = runInner(optApiInfo, dataOptContext);
             AbstractSourceConnectThreadHolder.commitAndRelease();
             return result;
-        } catch (Exception exception) {
-            AbstractSourceConnectThreadHolder.rollbackAndRelease();
+        } catch (Exception | Error exception) {
+            try { //清理失败不能覆盖 DDE 原始异常；将清理异常作为 suppressed exception 保留。
+                AbstractSourceConnectThreadHolder.rollbackAndRelease();
+            } catch (Exception cleanupException) {
+                exception.addSuppressed(cleanupException);
+                logger.error("DDE 事务回滚或资源释放异常", cleanupException);
+            }
             throw exception;
         }
     }

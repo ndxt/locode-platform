@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 
@@ -26,7 +27,7 @@ public abstract class AbstractDBConnectPools {
      *  超过此值视为配置错误，夹紧到上限并告警。 */
     private static final int MAX_CONNECTION_TIMEOUT_MS = 60000;
     private static final
-    ConcurrentHashMap<DataService, HikariDataSource> DATABASE_SOURCE_POOLS
+    ConcurrentHashMap<String, HikariDataSource> DATABASE_SOURCE_POOLS
         = new ConcurrentHashMap<>();
 
     private AbstractDBConnectPools() {
@@ -46,6 +47,10 @@ public abstract class AbstractDBConnectPools {
             jdbcUrl += (jdbcUrl.contains("?") ? "&" : "?") + "allowPublicKeyRetrieval=true";
         }
         ds.setJdbcUrl(jdbcUrl);
+
+        // 事务连接统一由 scope 在结束时提交/回滚，池默认关闭自动提交，
+        // 避免借出连接后再次 setAutoCommit 失败而无法归还连接。
+        ds.setAutoCommit(false);
 
         ds.setMaximumPoolSize(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("maxActive"), 50));
@@ -91,30 +96,30 @@ public abstract class AbstractDBConnectPools {
     }
 
     public static synchronized void refreshDataSource(DataService dsDesc) {
-        if(DATABASE_SOURCE_POOLS.containsKey(dsDesc)){
+        String key = resourceKey(dsDesc);
+        if(DATABASE_SOURCE_POOLS.containsKey(key)){
             HikariDataSource ds = createDataSource(dsDesc);
-            HikariDataSource oldDs = DATABASE_SOURCE_POOLS.put(dsDesc, ds);
+            HikariDataSource oldDs = DATABASE_SOURCE_POOLS.put(key, ds);
             if(oldDs!=null) {
                 oldDs.close();
             }
         }
     }
     public static synchronized void delDataSource(DataService dsDesc) {
-        HikariDataSource oldDs = DATABASE_SOURCE_POOLS.remove(dsDesc);
+        HikariDataSource oldDs = DATABASE_SOURCE_POOLS.remove(resourceKey(dsDesc));
         if(oldDs!=null) {
             oldDs.close();
         }
     }
 
-    public static synchronized Connection getDbcpConnect(DataService dsDesc) throws SQLException {
+    public static Connection getDbcpConnect(DataService dsDesc) throws SQLException {
         // 使用 computeIfAbsent 保证池的懒创建线程安全，无需 synchronized 全局锁。
         // 之前的 synchronized 会让所有数据源、所有线程串行获取连接，一旦某个线程因池耗尽而
         // 阻塞（最长 connectionTimeout），其余线程全部被锁死，引发雪崩式超时。
-        HikariDataSource ds = DATABASE_SOURCE_POOLS.computeIfAbsent(dsDesc, AbstractDBConnectPools::createDataSource);
+        HikariDataSource ds = DATABASE_SOURCE_POOLS.computeIfAbsent(resourceKey(dsDesc),
+            key -> createDataSource(dsDesc));
         try {
-            Connection conn = ds.getConnection();
-            conn.setAutoCommit(false);
-            return conn;
+            return ds.getConnection();
         }catch (SQLException e) {
             // 池耗尽时快速失败并打印池状态，便于定位是连接泄漏还是慢查询。
             // 不再 sleep+重试：池耗尽期间重试只会再次阻塞 connectionTimeout，
@@ -122,6 +127,30 @@ public abstract class AbstractDBConnectPools {
             logPoolStatus(dsDesc, ds, e);
             throw e;
         }
+    }
+
+    /**
+     * 关闭所有数据库池。应用上下文关闭、测试上下文重建和热部署都必须调用此方法，
+     * 不能依赖 JVM 退出时操作系统回收连接。
+     */
+    public static synchronized void closeAllDataSources() {
+        for (HikariDataSource dataSource : DATABASE_SOURCE_POOLS.values()) {
+            try {
+                dataSource.close();
+            } catch (Exception e) {
+                logger.error("关闭数据库连接池异常", e);
+            }
+        }
+        DATABASE_SOURCE_POOLS.clear();
+    }
+
+    private static String resourceKey(DataService dsDesc) {
+        Objects.requireNonNull(dsDesc, "数据资源不能为空");
+        String key = dsDesc.getDatabaseCode();
+        if (StringUtils.isBlank(key)) {
+            throw new IllegalArgumentException("数据资源代码不能为空");
+        }
+        return key;
     }
 
     /**

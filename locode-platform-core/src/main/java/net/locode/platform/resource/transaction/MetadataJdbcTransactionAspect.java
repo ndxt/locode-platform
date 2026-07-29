@@ -1,8 +1,7 @@
 package net.locode.platform.resource.transaction;
 
-import org.aspectj.lang.JoinPoint;
-import org.aspectj.lang.annotation.AfterReturning;
-import org.aspectj.lang.annotation.AfterThrowing;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Pointcut;
 import org.slf4j.Logger;
@@ -12,7 +11,9 @@ import org.springframework.stereotype.Component;
 import java.sql.SQLException;
 
 /**
- * @author codefan@sina.com
+ * JDBC 事务边界。提交、回滚和释放必须在同一个 advice 中完成，避免
+ * {@code @AfterReturning}/{@code @AfterThrowing} 分离后遗漏 checked exception、Error
+ * 或吞掉提交异常。
  */
 @Aspect
 @Component
@@ -20,44 +21,25 @@ public class MetadataJdbcTransactionAspect {
 
     protected static final Logger logger = LoggerFactory.getLogger(MetadataJdbcTransactionAspect.class);
 
-    /**
-     * 注册 注入点
-     */
     @Pointcut("@annotation(net.locode.platform.resource.transaction.MetadataJdbcTransaction)")
     public void transactionAspect() {
     }
 
-    /**
-     * 执行错误时记录错误日志
-     *
-     * @param joinPoint   joinPoint 切入点
-     * @param transaction JdbcTransaction 注解
-     * @param ex          如果为null没有异常说明执行成功，否在记录异常信息
-     */
-    @AfterThrowing(pointcut = "transactionAspect() && @annotation(transaction)", throwing = "ex")
-    public void doAfterThrowing(JoinPoint joinPoint, MetadataJdbcTransaction transaction, Throwable ex) {
-        if (ex instanceof RuntimeException) {
+    @Around("transactionAspect() && @annotation(transaction)")
+    public Object doAround(ProceedingJoinPoint joinPoint, MetadataJdbcTransaction transaction)
+            throws Throwable {
+        try {
+            Object result = joinPoint.proceed();
+            AbstractSourceConnectThreadHolder.commitAndRelease();
+            return result;
+        } catch (Throwable exception) {
             try {
                 AbstractSourceConnectThreadHolder.rollbackAndRelease();
-            } catch (SQLException e) {
-                logger.error(e.getLocalizedMessage());
+            } catch (SQLException cleanupException) {
+                exception.addSuppressed(cleanupException);
+                logger.error("事务回滚或资源释放异常", cleanupException);
             }
-        }
-    }
-
-    /**
-     * 正常完成时记录日志
-     *
-     * @param joinPoint   joinPoint 切入点
-     * @param transaction JdbcTransaction 注解
-     *                    param returningValue Object 函数返回的结果
-     */
-    @AfterReturning(pointcut = "transactionAspect() && @annotation(transaction)")
-    public void doAfterReturning(JoinPoint joinPoint, MetadataJdbcTransaction transaction) {
-        try {
-            AbstractSourceConnectThreadHolder.commitAndRelease();
-        } catch (SQLException e) {
-            logger.error(e.getLocalizedMessage());
+            throw exception;
         }
     }
 }

@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Map;
 /**
  * @author zhf
@@ -30,20 +31,33 @@ public abstract class AbstractHttpContextCreator {
     }
 
     static synchronized HttpExecutorContext createHttpConnect(DataService dsDesc) throws Exception {
-        Map<String, Object> extProps = dsDesc.getExtProps();
+        Map<String, Object> extProps = dsDesc.getExtProps() == null
+            ? Collections.emptyMap() : dsDesc.getExtProps();
         HttpExecutorContext context =  HttpExecutorContext.create();
+        CloseableHttpClient httpClient = null;
 
-        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("useSSL"), false)) {
-            context.enableSSL(true);
+        try {
+            if(BooleanBaseOpt.castObjectToBoolean(extProps.get("useSSL"), false)) {
+                context.enableSSL(true);
+            }
+            if(BooleanBaseOpt.castObjectToBoolean(extProps.get("storeCookie"),false)) {
+                context.enableCookie(true);
+            }
+            context.timeout(NumberBaseOpt.castObjectToInteger(extProps.get("connectTimeout"), 30000));
+            httpClient = HttpExecutor.createHttpClient(context);
+            context.client(httpClient);
+            loginOpt(dsDesc, context);
+            return context;
+        } catch (Exception e) {
+            if (httpClient != null) {
+                try {
+                    httpClient.close();
+                } catch (IOException closeException) {
+                    e.addSuppressed(closeException);
+                }
+            }
+            throw e;
         }
-        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("storeCookie"),false)) {
-            context.enableCookie(true);
-        }
-        context.timeout(NumberBaseOpt.castObjectToInteger(extProps.get("connectTimeout"), 30000));
-        CloseableHttpClient httpClient = HttpExecutor.createHttpClient(context);
-        context.client(httpClient);
-        loginOpt(dsDesc, context);
-        return context;
     }
 
     static void closeHttpConnect(HttpExecutorContext  context)  {

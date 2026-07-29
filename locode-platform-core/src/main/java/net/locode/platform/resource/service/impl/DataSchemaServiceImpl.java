@@ -6,6 +6,7 @@ import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.DataSchemaService;
 import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.transaction.MetadataJdbcTransaction;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.resource.vo.ColumnSchema;
 import org.apache.commons.lang3.StringUtils;
@@ -53,6 +54,7 @@ public class DataSchemaServiceImpl implements DataSchemaService {
     }
 
     @Override
+    @MetadataJdbcTransaction
     public List<ColumnSchema> generateSqlFields(String databaseCode, String sql, Map<String, Object> params) {
         if(StringUtils.isBlank(databaseCode)){
             return buildColumnSchemas(QueryUtils.getSqlFiledNames(sql));
@@ -66,8 +68,9 @@ public class DataSchemaServiceImpl implements DataSchemaService {
         QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));
         String limitSql = QueryUtils.buildLimitQuerySQL(qap.getQuery(), 0, 2, false,
             DBType.mapDBType(databaseInfo.getDatabaseUrl()));
-        try (Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
-             PreparedStatement stmt = conn.prepareStatement(limitSql)) {
+        try {
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
+            try (PreparedStatement stmt = conn.prepareStatement(limitSql)) {
             DatabaseAccess.setQueryStmtParameters(stmt, qap.getParams());
             try (ResultSet rs = stmt.executeQuery()) {
                 ResultSetMetaData rsd = rs.getMetaData();
@@ -81,6 +84,7 @@ public class DataSchemaServiceImpl implements DataSchemaService {
                     columnSchema.setFieldLabelName( rsd.getColumnLabel(i));
                     columns.add(columnSchema);
                 }
+            }
             }
         } catch (SQLException e) {
             logger.error("执行查询出错，SQL：{},Param:{}", limitSql, qap.getParams());

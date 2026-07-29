@@ -69,19 +69,18 @@ public class RedisWriteOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
 
-        try(StatefulRedisConnection<String, String> rc = AbstractSourceConnectThreadHolder.fetchRedisConnect(redisInfo)) {
-            RedisCommands<String, String> commands = rc.sync();
-            commands.set(redisKey, JSON.toJSONString(writeData));
-            //按分
-            switch (expireTimeUnit){
-                case "S" -> commands.expire(redisKey, expireTime);
-                case "M" -> commands.expire(redisKey, expireTime * 60);
-                    //按小时
-                case "H" -> commands.expire(redisKey, expireTime * 3600);
-                    //按天
-                case "D" -> commands.expire(redisKey, expireTime * 24 * 3600);
-            }
-            return BizOptUtil.createResponseSuccessData(1);
+        StatefulRedisConnection<String, String> rc = AbstractSourceConnectThreadHolder.fetchRedisConnect(redisInfo);
+        RedisCommands<String, String> commands = rc.sync();
+        commands.set(redisKey, JSON.toJSONString(writeData));
+        //按分
+        switch (expireTimeUnit){
+            case "S" -> commands.expire(redisKey, expireTime);
+            case "M" -> commands.expire(redisKey, expireTime * 60);
+                //按小时
+            case "H" -> commands.expire(redisKey, expireTime * 3600);
+                //按天
+            case "D" -> commands.expire(redisKey, expireTime * 24 * 3600);
         }
+        return BizOptUtil.createResponseSuccessData(1);
     }
 }

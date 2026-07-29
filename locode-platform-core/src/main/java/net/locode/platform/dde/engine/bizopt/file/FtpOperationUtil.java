@@ -18,28 +18,35 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class FtpOperationUtil {
-
-    private static final Map<DataService, FTPClient> ftpClientPools = new ConcurrentHashMap<>(16);
 
     @Autowired
     protected MetaDataCache metaDataCache;
 
     public FTPClient getFtp(DataService ftpService) throws IOException {
-        FTPClient ftpClient = ftpClientPools.computeIfAbsent(ftpService, this::connectFtp);
-        if (!ftpClient.isConnected()) {
-            reconnect(ftpClient, ftpService);
-        }
-        try {
-            ftpClient.sendNoOp();
-        } catch (IOException io) {
-            reconnect(ftpClient, ftpService);
-        }
+        // FTPClient 不是线程安全对象，不能按可变 DataService 放入全局 Map 与多个 DDE
+        // 请求共享。FTP 节点使用短生命周期客户端，并由调用方 finally 关闭。
+        FTPClient ftpClient = connectFtp(ftpService);
         ftpClient.changeWorkingDirectory("/");
         return ftpClient;
+    }
+
+    public static void closeFtp(FTPClient ftpClient) {
+        if (ftpClient == null) {
+            return;
+        }
+        try {
+            if (ftpClient.isConnected()) {
+                try {
+                    ftpClient.logout();
+                } finally {
+                    ftpClient.disconnect();
+                }
+            }
+        } catch (IOException ignored) {
+            // 关闭阶段不覆盖业务异常。
+        }
     }
 
     private void reconnect(FTPClient ftp, DataService ftpService) throws IOException {
@@ -94,13 +101,17 @@ public abstract class FtpOperationUtil {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("dde.604.ftp_service_not_found"));
         }
+        FTPClient ftp = new FTPClient();
         try {
-            FTPClient ftp = new FTPClient();
             reconnect(ftp, ftpService);
             return ftp;
         } catch (IOException e) {
+            closeFtp(ftp);
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("dde.611.ftp_login_failed_with_reason", e.getMessage()), e);
+        } catch (RuntimeException e) {
+            closeFtp(ftp);
+            throw e;
         }
     }
 

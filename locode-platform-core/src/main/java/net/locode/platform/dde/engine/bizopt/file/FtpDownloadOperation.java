@@ -66,21 +66,24 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
 
         try {
             FTPClient ftpClient = getFtp(ftpService);
-            String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileName);
-            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-            boolean retrieved = ftpClient.retrieveFile(fullFileName, outputStream);
-            if (!retrieved) {
-                logger.error("Failed to download file: {} from FTP path: {}", fileName, filePath);
-                return BizOptUtil.createResponseData(0, 1,
-                        ResponseData.ERROR_PROCESS_FAILED,
-                        messageSource.getMessage("error.download.failed", null, dataOptContext.getLocale()));
+            try {
+                String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileName);
+                ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+                boolean retrieved = ftpClient.retrieveFile(fullFileName, outputStream);
+                if (!retrieved) {
+                    logger.error("Failed to download file: {} from FTP path: {}", fileName, filePath);
+                    return BizOptUtil.createResponseData(0, 1,
+                            ResponseData.ERROR_PROCESS_FAILED,
+                            messageSource.getMessage("error.download.failed", null, dataOptContext.getLocale()));
+                }
 
+                FileDataSet fileDataSet = new FileDataSet(fileName, outputStream.size(), outputStream);
+                //fileDataSet.setFieldValue("changeDir", changeDir);
+                bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
+                return BizOptUtil.createResponseSuccessData(1);
+            } finally {
+                FtpOperationUtil.closeFtp(ftpClient);
             }
-
-            FileDataSet fileDataSet = new FileDataSet(fileName, outputStream.size(), outputStream);
-            //fileDataSet.setFieldValue("changeDir", changeDir);
-            bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
-            return BizOptUtil.createResponseSuccessData(1);
         } catch (IOException e) {
             logger.error("FTP download error: {}", e.getMessage(), e);
             return BizOptUtil.createResponseData(0, 1,

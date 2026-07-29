@@ -68,20 +68,23 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
         String filePath = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filePath", null);
         try {
             FTPClient ftpClient = getFtp(ftpService);
-            String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());
-            boolean uploaded;
-            try (InputStream inputStream = fileData.getFileInputStream()) {
-                uploaded = ftpClient.storeFile(fullFileName, inputStream);
+            try {
+                String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());
+                boolean uploaded;
+                try (InputStream inputStream = fileData.getFileInputStream()) {
+                    uploaded = ftpClient.storeFile(fullFileName, inputStream);
+                }
+                if (!uploaded) {
+                    logger.error("Failed to upload file: {} to FTP path: {}", fileData.getFileName(), filePath);
+                    return BizOptUtil.createResponseData(0, 1,
+                            ResponseData.ERROR_PROCESS_FAILED,
+                            messageSource.getMessage("error.upload.failed", null, dataOptContext.getLocale()));
+                }
+                bizModel.putDataSet(bizOptNode.getId(), fileData.getData());
+                return BizOptUtil.createResponseSuccessData(1);
+            } finally {
+                FtpOperationUtil.closeFtp(ftpClient);
             }
-            if (!uploaded) {
-                logger.error("Failed to upload file: {} to FTP path: {}", fileData.getFileName(), filePath);
-                return BizOptUtil.createResponseData(0, 1,
-                        ResponseData.ERROR_PROCESS_FAILED,
-                        messageSource.getMessage("error.upload.failed", null, dataOptContext.getLocale()));
-
-            }
-            bizModel.putDataSet(bizOptNode.getId(), fileData.getData());
-            return BizOptUtil.createResponseSuccessData(1);
         } catch (Exception e) {
             logger.error("FTP upload error: {}", e.getMessage(), e);
             return BizOptUtil.createResponseData(0, 1,

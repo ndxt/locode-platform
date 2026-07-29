@@ -55,17 +55,16 @@ public class RedisReadOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"key"}, dataOptContext.getLocale()));
         }
-        try(StatefulRedisConnection<String, String> rc = AbstractSourceConnectThreadHolder.fetchRedisConnect(redisInfo)) {
-            RedisCommands<String, String> commands = rc.sync();
-            String strData = commands.get(redisKey);
-            if (StringUtils.isBlank(strData)) {
-                return BizOptUtil.createResponseData(0, 1,
-                        ObjectException.PARAMETER_NOT_CORRECT,
-                        messageSource.getMessage("dde.614.parameter_not_correct", new String[]{"redisKey:"+redisKey},
-                                dataOptContext.getLocale()));
-            }
-            bizModel.putDataSet(bizOptNode.getId(), JSON.parse(strData));
-            return BizOptUtil.createResponseSuccessData(1);
+        StatefulRedisConnection<String, String> rc = AbstractSourceConnectThreadHolder.fetchRedisConnect(redisInfo);
+        RedisCommands<String, String> commands = rc.sync();
+        String strData = commands.get(redisKey);
+        if (StringUtils.isBlank(strData)) {
+            return BizOptUtil.createResponseData(0, 1,
+                    ObjectException.PARAMETER_NOT_CORRECT,
+                    messageSource.getMessage("dde.614.parameter_not_correct", new String[]{"redisKey:"+redisKey},
+                            dataOptContext.getLocale()));
         }
+        bizModel.putDataSet(bizOptNode.getId(), JSON.parse(strData));
+        return BizOptUtil.createResponseSuccessData(1);
     }
 }
