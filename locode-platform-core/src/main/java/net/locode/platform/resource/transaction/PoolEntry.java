@@ -1,11 +1,10 @@
 package net.locode.platform.resource.transaction;
 
+import lombok.Getter;
+import org.jetbrains.annotations.NotNull;
+
 import java.util.Objects;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -23,15 +22,20 @@ public final class PoolEntry<T> {
         FORCED_CLOSED
     }
 
+    @Getter
     private final String serviceId;
+    @Getter
     private final long version;
+    @Getter
+    private volatile long drainDeadline;
+    @Getter
     private final T resource;
+
     private final Consumer<T> closeAction;
     private volatile Runnable closedCallback;
     private final AtomicInteger references = new AtomicInteger();
     private final AtomicReference<State> state = new AtomicReference<>(State.ACTIVE);
     private final AtomicBoolean resourceClosed = new AtomicBoolean();
-    private volatile long drainDeadline;
     private volatile ScheduledFuture<?> drainTimeoutTask;
 
     public PoolEntry(String serviceId, long version, T resource,
@@ -129,18 +133,6 @@ public final class PoolEntry<T> {
         }
     }
 
-    public String getServiceId() {
-        return serviceId;
-    }
-
-    public long getVersion() {
-        return version;
-    }
-
-    public T getResource() {
-        return resource;
-    }
-
     public int getReferences() {
         return references.get();
     }
@@ -149,13 +141,9 @@ public final class PoolEntry<T> {
         return state.get();
     }
 
-    public long getDrainDeadline() {
-        return drainDeadline;
-    }
-
     private static final class DrainThreadFactory implements ThreadFactory {
         @Override
-        public Thread newThread(Runnable runnable) {
+        public Thread newThread(@NotNull Runnable runnable) {
             Thread thread = new Thread(runnable, "locode-resource-pool-drainer");
             thread.setDaemon(true);
             return thread;

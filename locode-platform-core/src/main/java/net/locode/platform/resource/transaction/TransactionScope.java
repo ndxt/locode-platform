@@ -17,6 +17,7 @@ public final class TransactionScope implements ResourceScope, JdbcTransaction {
         this.ownerThreadId = Thread.currentThread().getId();
     }
 
+    @Override
     public boolean isOwner() {
         return owner;
     }
