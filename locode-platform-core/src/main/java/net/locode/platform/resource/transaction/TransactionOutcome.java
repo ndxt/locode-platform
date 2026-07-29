@@ -1,7 +1,9 @@
 package net.locode.platform.resource.transaction;
 
+import lombok.Getter;
+
+import java.io.Serial;
 import java.io.Serializable;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,7 +12,9 @@ import java.util.Map;
 /**
  * 多资源事务的可序列化结果。它描述本地逐资源提交/回滚的结果，不代表跨数据库原子性。
  */
+@Getter
 public final class TransactionOutcome implements Serializable {
+    @Serial
     private static final long serialVersionUID = 1L;
 
     private final String operation;
@@ -31,30 +35,6 @@ public final class TransactionOutcome implements Serializable {
         this.rolledBackResources = immutableCopy(rolledBackResources);
         this.failedResources = immutableCopy(failedResources);
         this.inDoubtResources = immutableCopy(inDoubtResources);
-    }
-
-    public String getOperation() {
-        return operation;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public List<String> getCommittedResources() {
-        return committedResources;
-    }
-
-    public List<String> getRolledBackResources() {
-        return rolledBackResources;
-    }
-
-    public List<String> getFailedResources() {
-        return failedResources;
-    }
-
-    public List<String> getInDoubtResources() {
-        return inDoubtResources;
     }
 
     public Map<String, Object> toMap() {
@@ -80,6 +60,6 @@ public final class TransactionOutcome implements Serializable {
         if (values == null || values.isEmpty()) {
             return Collections.emptyList();
         }
-        return Collections.unmodifiableList(new ArrayList<>(values));
+        return List.copyOf(values);
     }
 }
