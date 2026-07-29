@@ -8,7 +8,7 @@ import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy;
 import net.locode.platform.workflow.dao.FlowEventDao;
 import net.locode.platform.workflow.dao.FlowInfoDao;

@@ -10,22 +10,23 @@ import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowEventManager;
+import net.locode.platform.workflow.service.FlowExecutionService;
 import net.locode.platform.workflow.service.FlowOrganizeService;
 import net.locode.platform.workflow.service.FlowScriptRuntime;
 import net.locode.platform.workflow.service.FlowTeamService;
 import net.locode.platform.workflow.service.FlowVariableService;
-import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -50,6 +51,13 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
     private FlowEventManager flowEventManager;
     @Autowired
     private NotificationCenter notificationCenter;
+    /**
+     * 关闭节点能力统一委托 {@link FlowExecutionService#closeNodeInstanceInside}。
+     * Execution→Script（自动节点脚本执行）为正常依赖方向，Script→Execution 为反向依赖，用 @Lazy 破环。
+     */
+    @Autowired
+    @Lazy
+    private FlowExecutionService flowExecutionService;
 
     private boolean beginFunction(VariableFormula formula){
         String currWord = formula.skipAWord();
@@ -454,21 +462,6 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
         return null;
     }
 
-    private void closeNodeInstanceInside(NodeInstance ni) {
-
-        if ("W".equals(ni.getNodeState())) { //结束子流程
-            FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
-            if (subFlowInst != null) {
-                FlowOptUtils.endInstance(subFlowInst, "F", "system", flowInstanceDao);
-                flowInstanceDao.updateObject(subFlowInst);
-            }
-        }
-        ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为无效
-        ni.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        ni.setLastUpdator("system");
-        nodeInstanceDao.updateObject(ni);
-    }
-
     private void closeNodes(String nodeCode, FlowInstance flowInst) {
         if(flowInst.getFlowNodeInstances().isEmpty()){
             flowInstanceDao.fetchObjectReference(flowInst, "flowNodeInstances");
@@ -481,7 +474,8 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                 nc = ni.getNodeCode();
             }
             if(Strings.CS.equals(nodeCode, nc)){
-                closeNodeInstanceInside(ni);
+                flowExecutionService.closeNodeInstanceInside(List.of(ni), DatetimeOpt.currentUtilDate(),
+                        "system", NodeInstance.NODE_STATE_FORCE);
             }
         }
     }
@@ -493,7 +487,8 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
         List<NodeInstance> activeNodes = flowInst.getActiveNodeInstances();
         for(NodeInstance ni : activeNodes){
             if (ni.getRunToken().contains(NodeInstance.RUN_TOKEN_ISOLATED)) {
-                closeNodeInstanceInside(ni);
+                flowExecutionService.closeNodeInstanceInside(List.of(ni), DatetimeOpt.currentUtilDate(),
+                        "system", NodeInstance.NODE_STATE_FORCE);
             }
         }
     }
@@ -505,7 +500,8 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
         List<NodeInstance> activeNodes = flowInst.getActiveNodeInstances();
         for(NodeInstance ni : activeNodes){
             if (! Strings.CS.equals(ni.getRunToken(), nodeInst.getRunToken())) {
-                closeNodeInstanceInside(ni);
+                flowExecutionService.closeNodeInstanceInside(List.of(ni), DatetimeOpt.currentUtilDate(),
+                        "system", NodeInstance.NODE_STATE_FORCE);
             }
         }
     }

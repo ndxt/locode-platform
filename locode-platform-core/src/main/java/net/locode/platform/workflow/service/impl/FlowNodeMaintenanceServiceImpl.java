@@ -5,7 +5,7 @@ import com.centit.support.common.DateTimeSpan;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowStageDao;
 import net.locode.platform.workflow.dao.FlowStageDefineDao;

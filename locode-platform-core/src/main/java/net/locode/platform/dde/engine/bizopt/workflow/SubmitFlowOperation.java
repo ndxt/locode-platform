@@ -10,7 +10,7 @@ import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.service.FlowExecutionService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;

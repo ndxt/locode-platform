@@ -14,7 +14,7 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dto.BatchRelegateByModuleCommand;
-import net.locode.platform.workflow.dto.TaskMove;
+import net.locode.platform.workflow.dto.TaskTransfer;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.service.RoleRelegateService;
@@ -269,7 +269,7 @@ public class FlowTaskController extends BaseController {
     @Operation(summary = "任务转移")
     @PostMapping("/moveUserTaskTo")
     @WrapUpResponseBody
-    public ResponseData moveUserTaskTo(@RequestBody TaskMove taskMove, HttpServletRequest request) {
+    public ResponseData moveUserTaskTo(@RequestBody TaskTransfer taskMove, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, taskMove.getApplicationId(), request, true);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         int count = flowTaskTransferService.moveUserTaskTo(taskMove, currentUser);
@@ -279,7 +279,7 @@ public class FlowTaskController extends BaseController {
     @Operation(summary = "任务转移(应用内)")
     @PostMapping("/moveUserTaskToByApp")
     @WrapUpResponseBody
-    public ResponseData moveUserTaskToByApp(@RequestBody TaskMove taskMove, HttpServletRequest request) {
+    public ResponseData moveUserTaskToByApp(@RequestBody TaskTransfer taskMove, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, taskMove.getApplicationId(), request, true);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         int count = flowTaskTransferService.moveUserTaskToByApp(taskMove.getApplicationId(),
@@ -290,7 +290,7 @@ public class FlowTaskController extends BaseController {
     @Operation(summary = "任务转移(选定节点)")
     @PostMapping("/moveSelectedUserTaskTo")
     @WrapUpResponseBody
-    public ResponseData moveSelectedUserTaskTo(@RequestBody TaskMove taskMove, HttpServletRequest request) {
+    public ResponseData moveSelectedUserTaskTo(@RequestBody TaskTransfer taskMove, HttpServletRequest request) {
         FlowOptAuthUtil.assertApplication(applicationManager, taskMove.getApplicationId(), request, true);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         int count = flowTaskTransferService.moveUserTaskTo(taskMove, currentUser);

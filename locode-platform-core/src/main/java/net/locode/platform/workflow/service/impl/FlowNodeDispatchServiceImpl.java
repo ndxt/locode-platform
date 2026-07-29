@@ -7,8 +7,8 @@ import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.commons.CreateFlowOptions;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dto.CreateFlowOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
@@ -93,26 +93,18 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
         Date updateTime = DatetimeOpt.currentUtilDate();
         //一个分支只有一个活动节点
         String preToken = NodeInstance.calcSuperToken(nodeInst.getRunToken());
+        List<NodeInstance> toClose = new ArrayList<>();
         for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
             if (!ni.getNodeInstId().equals(nodeInstId) &&
                     ("N".equals(ni.getNodeState()) || "S".equals(ni.getNodeState()) ||
                             "W".equals(ni.getNodeState()) || "P".equals(ni.getNodeState())) &&
                     preToken.equals(NodeInstance.calcSuperToken(ni.getRunToken()))
             ) {
-                if ("W".equals(ni.getNodeState())) {
-                    FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
-                    if (subFlowInst != null) {
-                        FlowOptUtils.endInstance(subFlowInst, "F", optUserCode, flowInstanceDao);
-                        subFlowInst.setLastUpdator(optUserCode);
-                        flowInstanceDao.updateObject(subFlowInst);
-                    }
-                }
-                ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为强制结束 "F"
-                ni.setLastUpdator(optUserCode);
-                ni.setLastUpdateTime(updateTime);
-                nodeInstanceDao.updateObject(ni);
+                toClose.add(ni);
             }
         }
+        flowExecutionService.closeNodeInstanceInside(toClose, updateTime, optUserCode,
+                NodeInstance.NODE_STATE_FORCE);
         flowInst.setLastUpdator(optUserCode);
         flowInst.setLastUpdateTime(updateTime);
         flowInstanceDao.updateObject(flowInst);
@@ -477,6 +469,7 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
         String thisToken = thisNode.getRunToken();
         Date updateTime = DatetimeOpt.currentUtilDate();
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
+        List<NodeInstance> toClose = new ArrayList<>();
         for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
             String currToken = nodeInst.getRunToken();
             if ("N,W,P,S".contains(nodeInst.getNodeState()) && ( "O".equals(closeNodeType) ||
@@ -487,24 +480,11 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
                             || thisToken.startsWith(currToken + '.')
                             || currToken.startsWith(thisToken + '.' + NodeInstance.RUN_TOKEN_ISOLATED)) ) )
             ) {
-                if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(nodeInst.getNodeState())
-                        && StringUtils.isNotBlank(nodeInst.getSubFlowInstId())) { // 结束子流程
-                    FlowInstance subFlowInst = flowInstanceDao
-                            .getObjectById(nodeInst.getSubFlowInstId());
-                    if (subFlowInst != null) {
-                        subFlowInst.setLastUpdator(updateUser);
-                        FlowOptUtils.endInstance(subFlowInst, FlowInstance.FLOW_STATE_FORCE,
-                                updateUser, flowInstanceDao);
-                        flowInstanceDao.updateObject(subFlowInst);
-                    }
-                }
-                nodeInst.setNodeState(NodeInstance.NODE_STATE_ROLLBACK);
-                // 设置最后更新时间和更新人
-                nodeInst.setLastUpdator(updateUser);
-                nodeInst.setLastUpdateTime(updateTime);
-                nodeInstanceDao.updateObject(nodeInst);
+                toClose.add(nodeInst);
             }
         }
+        flowExecutionService.closeNodeInstanceInside(toClose, updateTime, updateUser,
+                NodeInstance.NODE_STATE_ROLLBACK);
         // 创建新节点
         String lastNodeInstId = UuidOpt.getUuidAsString22();
         NodeInstance nextNodeInst = flowInst.newNodeInstance();

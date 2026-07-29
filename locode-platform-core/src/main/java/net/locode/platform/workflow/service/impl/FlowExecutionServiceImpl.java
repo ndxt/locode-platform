@@ -15,9 +15,9 @@ import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
-import net.locode.platform.workflow.commons.CreateFlowOptions;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dto.CreateFlowOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
@@ -89,7 +89,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     private MessageSource messageSource;
 
     @Override
-    public void closeNodeInstanceInside(Collection<NodeInstance> sameNodes, Date currentTime, String userCode) {
+    public void closeNodeInstanceInside(Collection<NodeInstance> sameNodes, Date currentTime,
+                                        String userCode, String targetState) {
         for (NodeInstance ni : sameNodes) {
             if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(ni.getNodeState())) { //  "W" 结束子流程
                 FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
@@ -98,7 +99,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                     flowInstanceDao.updateObject(subFlowInst);
                 }
             }
-            ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为无效
+            ni.setNodeState(targetState);// 节点设置为目标状态（F 强制结束 / B 回退）
             ni.setLastUpdateTime(currentTime);
             ni.setLastUpdator(userCode);
             nodeInstanceDao.updateObject(ni);
@@ -571,7 +572,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 if (!sameNodes.isEmpty()) {
                     //结束这些节点
                     Date currentTime = new Date(System.currentTimeMillis());
-                    closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode());
+                    closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode(), NodeInstance.NODE_STATE_FORCE);
                 }
 
                 FlowTransition nodeTran = flowRoutingService.selectOptNodeTransition(nextRouterNode, options);
@@ -812,7 +813,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                         //将相关的分支节点设置为无效
                         Set<NodeInstance> sameNodes = flowInst.findAllActiveSubNodeInstByToken(thisToken);
                         if (sameNodes != null && !sameNodes.isEmpty()) {
-                            closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode());
+                            closeNodeInstanceInside(sameNodes, currentTime, options.getUserCode(), NodeInstance.NODE_STATE_FORCE);
                         }
                     }
                 }

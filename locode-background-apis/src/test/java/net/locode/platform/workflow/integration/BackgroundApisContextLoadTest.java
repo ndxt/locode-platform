@@ -4,8 +4,14 @@ import net.locode.platform.config.IdePlatformApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -14,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
+@Import(BackgroundApisContextLoadTest.TestSessionConfiguration.class)
+@TestPropertySource(properties = "spring.sql.init.mode=never")
 class BackgroundApisContextLoadTest {
 
     @Autowired
@@ -22,5 +30,32 @@ class BackgroundApisContextLoadTest {
     @Test
     void contextLoads() {
         assertNotNull(context, "主应用应以 H2 + 禁用 Redis/ES 启动");
+    }
+
+    /** 测试环境不连接 Redis，但保留 SessionDataManager 的仓库类型依赖。 */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestSessionConfiguration {
+
+        @Bean
+        RedisIndexedSessionRepository sessionRepository() {
+            return new NoOpRedisIndexedSessionRepository();
+        }
+    }
+
+    private static final class NoOpRedisIndexedSessionRepository extends RedisIndexedSessionRepository {
+
+        private NoOpRedisIndexedSessionRepository() {
+            super(new RedisTemplate<String, Object>());
+        }
+
+        @Override
+        public void afterPropertiesSet() {
+            // 测试仓库不连接 Redis，也不注册过期监听器。
+        }
+
+        @Override
+        public void destroy() {
+            // 无外部资源需要释放。
+        }
     }
 }

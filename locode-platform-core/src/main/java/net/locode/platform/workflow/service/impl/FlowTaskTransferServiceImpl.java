@@ -10,7 +10,7 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
-import net.locode.platform.workflow.dto.TaskMove;
+import net.locode.platform.workflow.dto.TaskTransfer;
 import net.locode.platform.workflow.dto.TaskTransferCommand;
 import net.locode.platform.workflow.dto.TaskTransferCommand.SelectionMode;
 import net.locode.platform.workflow.dto.TaskTransferResult;
@@ -67,7 +67,7 @@ public class FlowTaskTransferServiceImpl implements FlowTaskTransferService {
 
     @Override
     @Transactional
-    public int moveUserTaskTo(TaskMove taskMove, UserInfo managerUser) {
+    public int moveUserTaskTo(TaskTransfer taskMove, UserInfo managerUser) {
         if (taskMove == null || StringUtils.isBlank(taskMove.getApplicationId())
                 || StringUtils.isBlank(taskMove.getFromUser()) || StringUtils.isBlank(taskMove.getToUser())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移参数不完整");

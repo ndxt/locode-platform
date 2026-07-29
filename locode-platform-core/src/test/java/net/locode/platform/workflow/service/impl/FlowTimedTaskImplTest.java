@@ -2,7 +2,7 @@ package net.locode.platform.workflow.service.impl;
 
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.framework.notification.NotificationCenter;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.service.FlowEventManager;
 import net.locode.platform.workflow.dao.FlowInfoDao;

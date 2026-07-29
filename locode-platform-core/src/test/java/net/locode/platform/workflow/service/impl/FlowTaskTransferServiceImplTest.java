@@ -4,7 +4,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
-import net.locode.platform.workflow.dto.TaskMove;
+import net.locode.platform.workflow.dto.TaskTransfer;
 import net.locode.platform.workflow.dto.TaskTransferCommand;
 import net.locode.platform.workflow.dto.TaskTransferResult;
 import net.locode.platform.workflow.po.FlowInstance;
@@ -70,7 +70,7 @@ class FlowTaskTransferServiceImplTest {
         when(nodeInstanceDao.getObjectById("n3")).thenReturn(n3);
         when(flowInstanceDao.getObjectById("flow-1")).thenReturn(flowInst);
 
-        TaskMove taskMove = taskMove("app-a", "u1", "u2", List.of("n1", "n2", "n3"));
+        TaskTransfer taskMove = taskMove("app-a", "u1", "u2", List.of("n1", "n2", "n3"));
 
         int moved = flowTaskTransferService.moveUserTaskTo(taskMove, user("manager01"));
 
@@ -99,7 +99,7 @@ class FlowTaskTransferServiceImplTest {
         when(nodeInstanceDao.getObjectById("n1")).thenReturn(n1);
         when(flowInstanceDao.getObjectById("flow-1")).thenReturn(foreignFlow);
 
-        TaskMove taskMove = taskMove("app-a", "u1", "u2", List.of("n1"));
+        TaskTransfer taskMove = taskMove("app-a", "u1", "u2", List.of("n1"));
 
         ObjectException error = assertThrows(ObjectException.class,
             () -> flowTaskTransferService.moveUserTaskTo(taskMove, user("manager01")));
@@ -110,7 +110,7 @@ class FlowTaskTransferServiceImplTest {
 
     @Test
     void emptyNodeInstIdsReturnsZero() {
-        TaskMove taskMove = taskMove("app-a", "u1", "u2", Collections.emptyList());
+        TaskTransfer taskMove = taskMove("app-a", "u1", "u2", Collections.emptyList());
 
         int moved = flowTaskTransferService.moveUserTaskTo(taskMove, user("manager01"));
 
@@ -122,15 +122,15 @@ class FlowTaskTransferServiceImplTest {
 
     @Test
     void rejectsIncompleteTaskMoveParameters() {
-        TaskMove missingApp = taskMove(null, "u1", "u2", List.of("n1"));
+        TaskTransfer missingApp = taskMove(null, "u1", "u2", List.of("n1"));
         assertThrows(ObjectException.class,
             () -> flowTaskTransferService.moveUserTaskTo(missingApp, user("manager01")));
 
-        TaskMove missingFromUser = taskMove("app-a", "  ", "u2", List.of("n1"));
+        TaskTransfer missingFromUser = taskMove("app-a", "  ", "u2", List.of("n1"));
         assertThrows(ObjectException.class,
             () -> flowTaskTransferService.moveUserTaskTo(missingFromUser, user("manager01")));
 
-        TaskMove missingToUser = taskMove("app-a", "u1", null, List.of("n1"));
+        TaskTransfer missingToUser = taskMove("app-a", "u1", null, List.of("n1"));
         assertThrows(ObjectException.class,
             () -> flowTaskTransferService.moveUserTaskTo(missingToUser, user("manager01")));
 
@@ -172,7 +172,7 @@ class FlowTaskTransferServiceImplTest {
         when(nodeInstanceDao.getObjectById("n1")).thenReturn(n1);
         when(flowInstanceDao.getObjectById("flow-1")).thenReturn(flowInst);
 
-        TaskMove taskMove = taskMove("app-a", "u1", "u2", List.of("n1"));
+        TaskTransfer taskMove = taskMove("app-a", "u1", "u2", List.of("n1"));
         taskMove.setTaskAssigned("D");
         taskMove.setUnitCode("unitX");
         taskMove.setRoleType("GW");
@@ -216,9 +216,9 @@ class FlowTaskTransferServiceImplTest {
         return flow;
     }
 
-    private static TaskMove taskMove(String applicationId, String fromUser, String toUser,
-                                     List<String> nodeInstIds) {
-        TaskMove move = new TaskMove();
+    private static TaskTransfer taskMove(String applicationId, String fromUser, String toUser,
+                                         List<String> nodeInstIds) {
+        TaskTransfer move = new TaskTransfer();
         move.setApplicationId(applicationId);
         move.setFromUser(fromUser);
         move.setToUser(toUser);

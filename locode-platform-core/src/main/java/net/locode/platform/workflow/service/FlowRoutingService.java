@@ -1,7 +1,7 @@
 package net.locode.platform.workflow.service;
 
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;

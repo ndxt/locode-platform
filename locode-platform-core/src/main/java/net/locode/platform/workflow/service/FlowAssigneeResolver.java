@@ -2,7 +2,7 @@ package net.locode.platform.workflow.service;
 
 import com.centit.support.common.LeftRightPair;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;

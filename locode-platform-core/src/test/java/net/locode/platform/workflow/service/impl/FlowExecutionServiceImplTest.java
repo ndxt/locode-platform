@@ -1,8 +1,8 @@
 package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.common.ObjectException;
-import net.locode.platform.workflow.commons.CreateFlowOptions;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dto.CreateFlowOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;

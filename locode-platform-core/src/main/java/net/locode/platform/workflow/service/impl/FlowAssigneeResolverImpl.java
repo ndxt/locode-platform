@@ -7,7 +7,7 @@ import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcCont
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.resource.po.RoleFormula;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.RoleRelegateDao;
 import net.locode.platform.workflow.po.FlowInstance;

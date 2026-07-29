@@ -10,7 +10,7 @@ import java.util.List;
  */
 @Schema(description = "任务转移传输对象DTO")
 @Data
-public class TaskMove {
+public class TaskTransfer {
     @Schema(title =  "任务转移来源用户")
     private String fromUser;
 

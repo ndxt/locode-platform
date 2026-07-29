@@ -1,9 +1,9 @@
 package net.locode.platform.workflow.service;
 
 import com.centit.support.compiler.VariableTranslate;
-import net.locode.platform.workflow.commons.CreateFlowOptions;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dto.CreateFlowOptions;
+import net.locode.platform.workflow.dto.FlowOptParamOptions;
+import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
@@ -39,9 +39,15 @@ public interface FlowExecutionService {
     List<String> submitOpt(SubmitOptOptions options, WorkflowExecutionContext context);
 
     /**
-     * 关闭一组节点实例：状态置为无效；等待子流程（W 态）的节点先结束其子流程。
+     * 关闭一组节点实例：状态置为 {@code targetState}（通常 {@link NodeInstance#NODE_STATE_FORCE} 强制结束 /
+     * {@link NodeInstance#NODE_STATE_ROLLBACK} 回退）；等待子流程（W 态）的节点先结束其子流程。
+     *
+     * @param sameNodes   待关闭的节点实例
+     * @param currentTime 关闭时间，写入 lastUpdateTime
+     * @param userCode    操作人，写入 lastUpdator 及子流程结束人
+     * @param targetState 目标节点状态（NODE_STATE_FORCE / NODE_STATE_ROLLBACK）
      */
-    void closeNodeInstanceInside(Collection<NodeInstance> sameNodes, Date currentTime, String userCode);
+    void closeNodeInstanceInside(Collection<NodeInstance> sameNodes, Date currentTime, String userCode, String targetState);
 
     /**
      * 结束流程实例（置完成态）并创建结束节点实例。

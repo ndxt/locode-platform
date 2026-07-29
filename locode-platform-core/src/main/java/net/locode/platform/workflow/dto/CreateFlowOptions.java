@@ -1,4 +1,4 @@
-package net.locode.platform.workflow.commons;
+package net.locode.platform.workflow.dto;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.NumberBaseOpt;

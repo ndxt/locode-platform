@@ -3,7 +3,9 @@ package net.locode.platform.workflow.dto;
 import com.centit.support.common.ObjectException;
 import lombok.Data;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.service.FlowTaskTransferService;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.List;
 import java.util.Map;
@@ -80,7 +82,7 @@ public class TaskTransferCommand {
     }
 
     public static TaskTransferCommand byNodeIds(String applicationId, List<String> nodeInstIds,
-                                                TaskMove taskMove, UserInfo managerUser) {
+                                                TaskTransfer taskMove, UserInfo managerUser) {
         TaskTransferCommand command = new TaskTransferCommand();
         command.selectionMode = SelectionMode.BY_NODE_IDS;
         command.applicationId = applicationId;
@@ -110,7 +112,7 @@ public class TaskTransferCommand {
         if (StringUtils.isBlank(toUser)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移目标用户不能为空");
         }
-        if (StringUtils.equals(fromUser, toUser)) {
+        if (Strings.CS.equals(fromUser, toUser)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务迁移来源与目标用户不能相同");
         }
         if (managerUser == null) {

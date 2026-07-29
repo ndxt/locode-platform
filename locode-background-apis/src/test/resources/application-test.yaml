@@ -11,6 +11,8 @@ spring:
       - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
 
 framework:
+  session-redis:
+    enabled: false
   app:
     home: ${java.io.tmpdir}/locode-test
     temp-dir: ${java.io.tmpdir}/locode-test/temp

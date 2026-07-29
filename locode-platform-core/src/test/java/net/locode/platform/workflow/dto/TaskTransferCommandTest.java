@@ -36,7 +36,7 @@ class TaskTransferCommandTest {
 
     @Test
     void validate_rejectsEmptyNodeInstIdsForNodeIdsMode() {
-        TaskMove taskMove = new TaskMove();
+        TaskTransfer taskMove = new TaskTransfer();
         taskMove.setFromUser("u1");
         taskMove.setToUser("u2");
         TaskTransferCommand command = TaskTransferCommand.byNodeIds("app1", List.of(), taskMove, manager());
@@ -58,7 +58,7 @@ class TaskTransferCommandTest {
     @Test
     void validate_passesForValidNodeIdsCommandWithoutTopUnit() {
         // BY_NODE_IDS 模式 topUnit 由节点归属派生，命令本身不要求预置
-        TaskMove taskMove = new TaskMove();
+        TaskTransfer taskMove = new TaskTransfer();
         taskMove.setFromUser("u1");
         taskMove.setToUser("u2");
         TaskTransferCommand command = TaskTransferCommand.byNodeIds("app1", List.of("n1"), taskMove, manager());

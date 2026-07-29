@@ -1,7 +1,7 @@
 package net.locode.platform.workflow.service;
 
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.dto.TaskMove;
+import net.locode.platform.workflow.dto.TaskTransfer;
 
 import java.util.Map;
 
@@ -43,5 +43,5 @@ public interface FlowTaskTransferService {
      * @param managerUser 操作人员
      * @return 迁移的任务数量
      */
-    int moveUserTaskTo(TaskMove taskMove, UserInfo managerUser);
+    int moveUserTaskTo(TaskTransfer taskMove, UserInfo managerUser);
 }
