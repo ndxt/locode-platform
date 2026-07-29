@@ -14,6 +14,8 @@ import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolde
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 
@@ -49,9 +51,21 @@ public class CommitTransactionOperation implements BizOperation {
             }
             List<String> databaseCodeArray = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
             assert databaseCodeArray != null;
+            List<String> success = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            List<SQLException> failures = new ArrayList<>();
             for (String databaseCode : databaseCodeArray) {//回滚选中库的事物
-                DataService sourceInfo = metaDataCache.getDataService(databaseCode);
-                AbstractSourceConnectThreadHolder.rollback(sourceInfo);
+                try {
+                    DataService sourceInfo = metaDataCache.getDataService(databaseCode);
+                    AbstractSourceConnectThreadHolder.rollback(sourceInfo);
+                    success.add(databaseCode);
+                } catch (Exception e) {
+                    failed.add(databaseCode + "(" + e.getMessage() + ")");
+                    failures.add(asSqlException(databaseCode, e));
+                }
+            }
+            if (!failures.isEmpty()) {
+                throw transactionSegmentException("回滚", success, failed, failures);
             }
             return BizOptUtil.createResponseSuccessData(databaseCodeArray.size());
         } else {
@@ -61,11 +75,39 @@ public class CommitTransactionOperation implements BizOperation {
             }
             List<String> databaseCodeArray = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
             assert databaseCodeArray != null;
-            for (String databaseCode : databaseCodeArray) {//回滚选中库的事物
-                DataService sourceInfo = metaDataCache.getDataService(databaseCode);
-                AbstractSourceConnectThreadHolder.commit(sourceInfo);
+            List<String> success = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            List<SQLException> failures = new ArrayList<>();
+            for (String databaseCode : databaseCodeArray) {//提交选中库的事务
+                try {
+                    DataService sourceInfo = metaDataCache.getDataService(databaseCode);
+                    AbstractSourceConnectThreadHolder.commit(sourceInfo);
+                    success.add(databaseCode);
+                } catch (Exception e) {
+                    failed.add(databaseCode + "(" + e.getMessage() + ")");
+                    failures.add(asSqlException(databaseCode, e));
+                }
+            }
+            if (!failures.isEmpty()) {
+                throw transactionSegmentException("提交", success, failed, failures);
             }
             return BizOptUtil.createResponseSuccessData(databaseCodeArray.size());
         }
+    }
+
+    private static SQLException transactionSegmentException(String operation,
+                                                             List<String> success,
+                                                             List<String> failed,
+                                                             List<SQLException> failures) {
+        SQLException result = new SQLException(
+            "事务分段" + operation + "结果：成功=" + success + "，失败=" + failed);
+        for (SQLException failure : failures) {
+            result.addSuppressed(failure);
+        }
+        return result;
+    }
+
+    private static SQLException asSqlException(String databaseCode, Exception cause) {
+        return new SQLException("事务分段操作失败，resource=" + databaseCode, cause);
     }
 }
