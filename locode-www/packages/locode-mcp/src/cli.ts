@@ -116,7 +116,7 @@ async function doctor(argv: string[]): Promise<void> {
 
 async function installNativeSkills(): Promise<void> {
   if (!existsSync(BUNDLED_SKILLS_ROOT)) {
-    throw new Error('Bundled Locode skills are missing. Reinstall @locode/mcp.');
+    throw new Error('Bundled Locode skills are missing. Reinstall @locode2/mcp.');
   }
   await mkdir(NATIVE_SKILLS_ROOT, { recursive: true });
   for (const name of await bundledSkillNames()) {
@@ -162,7 +162,7 @@ function printSetup(argv: string[]): void {
   const clientName = clientNames[client ?? ''] ?? 'MCP client';
   const config = {
     command: 'npx',
-    args: ['--yes', `@locode/mcp@${PACKAGE_VERSION}`, 'serve'],
+    args: ['--yes', `@locode2/mcp@${PACKAGE_VERSION}`, 'serve'],
     env: {
       LOCODE_BASE_URL: '${LOCODE_BASE_URL}',
       LOCODE_API_PREFIX: '${LOCODE_API_PREFIX}',
