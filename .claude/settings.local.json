@@ -100,7 +100,9 @@
       "Read(//Users/codefan/.m2/repository/net/**)",
       "Read(//Users/codefan/.m2/repository/org/**)",
       "Bash(mvn -pl locode-platform-core dependency:tree)",
-      "Read(//tmp/**)"
+      "Read(//tmp/**)",
+      "Bash(cd /Users/codefan/projects/centit/locode)",
+      "Bash(export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk21/Contents/Home)"
     ],
     "deny": [],
     "ask": []

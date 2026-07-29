@@ -31,7 +31,7 @@ import java.util.Map;
 @Service("callDdeApi")
 public class CallDdeApiImpl implements CallDdeApi {
 
-    private static Logger logger = LoggerFactory.getLogger(CallDdeApiImpl.class);
+    private static final Logger logger = LoggerFactory.getLogger(CallDdeApiImpl.class);
 
     @Autowired
     private RunOptApi runOptApi;

@@ -30,6 +30,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.WorkGroupManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -102,8 +103,8 @@ public class ApplicationController  extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertTenantOrSystemAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
-        if (!StringUtils.equals(applicationId, confirmApplicationId) ||
-                !StringUtils.equals(applicationInfo.getAppName(), confirmAppName)) {
+        if (!Strings.CS.equals(applicationId, confirmApplicationId) ||
+                !Strings.CS.equals(applicationInfo.getAppName(), confirmAppName)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "删除确认信息与应用不匹配");
         }
         applicationManager.deleteApplication(applicationId, currentUser);

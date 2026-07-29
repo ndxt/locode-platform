@@ -3,11 +3,7 @@ package net.locode.platform.workflow.service.impl;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowTransition;
-import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowDiagramProjectionService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -189,16 +185,17 @@ public class FlowDiagramProjectionServiceImpl implements FlowDiagramProjectionSe
                                             //那么说明并不冲突矛盾，因为存在同一节点路由经过不同流转得情况
                                             //问题在于结束节点没有准确找到，可以根据节点次数来判断
                                             if (trans.getStartNodeId().equals(tr.getStartNodeId())
-                                                && (!trans.getEndNodeId().equals(tr.getEndNodeId())
-                                                || trans.getEndNodeId().equals(endNodeID))) {
+                                                    && (!trans.getEndNodeId().equals(tr.getEndNodeId())
+                                                    || trans.getEndNodeId().equals(endNodeID))) {
                                                 trueTrans = false;
+                                                break;
                                             }
                                         }
                                         if (trueTrans) {
                                             transState.put(String.valueOf(trans.getTransId()), "1");
                                             transState.put(String.valueOf(map.get(no).getTransId()), "1");
                                             nodeState.put(no.getNodeId(), "complete");
-                                            findTran = false;
+                                            //findTran = false;
                                             break loop;
                                         }
                                     } else {
@@ -206,7 +203,7 @@ public class FlowDiagramProjectionServiceImpl implements FlowDiagramProjectionSe
                                         transState.put(String.valueOf(trans.getTransId()), "1");
                                         transState.put(String.valueOf(map.get(no).getTransId()), "1");
                                         nodeState.put(no.getNodeId(), "complete");
-                                        findTran = false;
+                                        //findTran = false;
                                         break loop;
                                     }
                                 }

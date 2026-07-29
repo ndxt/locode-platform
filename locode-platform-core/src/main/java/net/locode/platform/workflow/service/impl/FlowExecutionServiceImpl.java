@@ -15,12 +15,12 @@ import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
+import net.locode.platform.workflow.commons.WorkflowException;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
+import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
-import net.locode.platform.workflow.commons.WorkflowExecutionContext;
-import net.locode.platform.workflow.commons.WorkflowException;
-import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.*;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
@@ -174,7 +174,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         FlowInfo wf = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), options.getFlowVersion());
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(wf.getTopUnit());
-        } else if (!StringUtils.equals(options.getTopUnit(), wf.getTopUnit())) {
+        } else if (!Strings.CS.equals(options.getTopUnit(), wf.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
         }
         //获取流程实例编号
@@ -286,7 +286,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
 
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(flowInst.getTopUnit());
-        } else if (!StringUtils.equals(options.getTopUnit(), flowInst.getTopUnit())) {
+        } else if (!Strings.CS.equals(options.getTopUnit(), flowInst.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
         }
         FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
@@ -988,7 +988,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
         }
         // 校验可信租户与流程定义租户一致
-        if (!StringUtils.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
+        if (!Strings.CS.equals(options.getTopUnit(), flowInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程租户与当前执行租户不一致");
         }
         options.setFlowVersion(flowVersion);

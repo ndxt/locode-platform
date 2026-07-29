@@ -2,9 +2,9 @@ package net.locode.platform.workflow.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.commons.WorkflowStatsCondition;
+import net.locode.platform.workflow.po.NodeInstance;
 
 /**
  * 工作流实例/节点的只读列表查询服务（从 FlowInstManager 拆分，无状态）。

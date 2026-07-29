@@ -103,7 +103,7 @@ public class FlowTaskTransferServiceImpl implements FlowTaskTransferService {
                 }
                 FlowInstance flowInstance = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
                 if (flowInstance == null
-                    || !StringUtils.equals(command.getApplicationId(), flowInstance.getApplicationId())) {
+                    || !Strings.CS.equals(command.getApplicationId(), flowInstance.getApplicationId())) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "任务节点不属于指定应用");
                 }
                 list.add(nodeInstance);

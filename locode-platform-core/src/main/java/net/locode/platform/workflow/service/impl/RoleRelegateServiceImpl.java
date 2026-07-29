@@ -12,6 +12,7 @@ import net.locode.platform.workflow.dao.RoleRelegateDao;
 import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.service.RoleRelegateService;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +56,7 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托参数缺少租户或委托 ID");
         }
         RoleRelegate existing = roleRelegateDao.getObjectById(roleRelegate.getRelegateId());
-        if (existing == null || !StringUtils.equals(roleRelegate.getTopUnit(), existing.getTopUnit())) {
+        if (existing == null || !Strings.CS.equals(roleRelegate.getTopUnit(), existing.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
         }
     }
@@ -124,7 +125,7 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
         if (roleRelegate == null) {
             return;
         }
-        if (StringUtils.isBlank(topUnit) || !StringUtils.equals(topUnit, roleRelegate.getTopUnit())) {
+        if (StringUtils.isBlank(topUnit) || !Strings.CS.equals(topUnit, roleRelegate.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
         }
         roleRelegateDao.deleteObjectById(relegateNo);
@@ -136,7 +137,7 @@ public class RoleRelegateServiceImpl implements RoleRelegateService {
         RoleRelegate relegate = roleRelegateDao.getObjectById(roleRelegate.getRelegateId());
         if(relegate == null) return;
         if (StringUtils.isBlank(roleRelegate.getTopUnit())
-                || !StringUtils.equals(roleRelegate.getTopUnit(), relegate.getTopUnit())) {
+                || !Strings.CS.equals(roleRelegate.getTopUnit(), relegate.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
         }
         String isValid = relegate.getRelegateStatus();

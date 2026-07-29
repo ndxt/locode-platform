@@ -6,7 +6,10 @@ import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.*;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 工作流实例/节点查询条件。

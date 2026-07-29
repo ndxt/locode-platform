@@ -7,10 +7,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
-import static net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy.controlledFlowTransitionDesc;
-import static net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy.controlledNodeTransitionDesc;
-import static net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy.nodeCascadeSources;
-import static org.junit.jupiter.api.Assertions.*;
+import static net.locode.platform.workflow.commons.WorkflowStateTransitionPolicy.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * 状态转换策略不变式测试：受控转换合法性、节点联动矩阵、终态拒绝。

@@ -15,12 +15,13 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
+import net.locode.platform.workflow.po.RoleRelegate;
 import net.locode.platform.workflow.service.FlowQueryService;
-import net.locode.platform.workflow.service.RoleRelegateService;
 import net.locode.platform.workflow.service.FlowTaskTransferService;
+import net.locode.platform.workflow.service.RoleRelegateService;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -271,7 +272,7 @@ public class TaskManagerOperation implements BizOperation {
                 return BizOptUtil.createResponseSuccessData(0);
             }
             String topUnit = WorkflowDdeTenantGuard.requireTopUnit(dataOptContext);
-            if (!StringUtils.equals(topUnit, roleRelegate.getTopUnit())) {
+            if (!Strings.CS.equals(topUnit, roleRelegate.getTopUnit())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "委托记录不属于当前租户");
             }
             roleRelegateService.deleteRoleRelegate(topUnit, relegateId);

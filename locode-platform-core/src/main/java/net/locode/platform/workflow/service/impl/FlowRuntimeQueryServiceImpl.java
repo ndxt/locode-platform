@@ -2,27 +2,15 @@ package net.locode.platform.workflow.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.dao.FlowStageDao;
-import net.locode.platform.workflow.dao.FlowWarningDao;
-import net.locode.platform.workflow.dao.NodeInfoDao;
-import net.locode.platform.workflow.dao.NodeInstanceDao;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowStage;
-import net.locode.platform.workflow.po.FlowWarning;
-import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * 运行时实体读取和节点列表投影实现。

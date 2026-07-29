@@ -141,16 +141,16 @@ Errors: 0
 
 ## 5. 待完成问题
 
-| 编号 | 问题 | 当前状态 |
-| --- | --- | --- |
-| R-01 | 多数据库没有 XA/JTA 原子性 | 已明确为非目标，需记录部分提交/in-doubt |
-| R-02 | 部分提交结果仍主要以字符串异常表达 | 已完成：结构化 `TransactionOutcome` 已接入响应、日志和调试错误数据 |
-| R-03 | `exitWhenError=false` 的提交策略未显式配置 | P1 已完成：`transactionErrorPolicy` 支持 `commitPartial`/`rollbackOnError`，未知值回退兼容默认 |
-| R-04 | 异步节点无法自动纳入 scope | 需要禁止或显式注册子任务 |
-| R-05 | 重试没有 savepoint/幂等声明 | P1 已完成幂等声明门槛；JDBC savepoint 仍需后续专项实现 |
-| R-06 | JDBC Transaction 与 ResourceScope API 尚未完全分层 | 当前仍共享 wrapper |
-| R-07 | 资源池刷新会立即关闭旧池 | 需要版本化和 draining |
-| R-08 | 多数据库提交/回滚缺少故障注入测试 | 已完成提交和回滚故障注入测试 |
+| 编号 | 问题 | 当前状态                                                                             |
+| --- | --- |----------------------------------------------------------------------------------|
+| R-01 | 多数据库没有 XA/JTA 原子性 | 已明确为非目标，需记录部分提交/in-doubt                                                         |
+| R-02 | 部分提交结果仍主要以字符串异常表达 | 已完成：结构化 `TransactionOutcome` 已接入响应、日志和调试错误数据                                     |
+| R-03 | `exitWhenError=false` 的提交策略未显式配置 | P1 已完成：`transactionErrorPolicy` 支持 `commitPartial`/`rollbackOnError`，未知值回退兼容默认（commitPartial） |
+| R-04 | 异步节点无法自动纳入 scope | 需要禁止或显式注册子任务                                                                     |
+| R-05 | 重试没有 savepoint/幂等声明 | P1 已完成幂等声明门槛；JDBC savepoint 仍需后续专项实现                                             |
+| R-06 | JDBC Transaction 与 ResourceScope API 尚未完全分层 | 当前仍共享 wrapper                                                                    |
+| R-07 | 资源池刷新会立即关闭旧池 | 需要版本化和 draining                                                                  |
+| R-08 | 多数据库提交/回滚缺少故障注入测试 | 已完成提交和回滚故障注入测试                                                                   |
 
 ## 6. 分阶段开发计划
 

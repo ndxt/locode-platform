@@ -7,13 +7,11 @@ import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
 import net.locode.platform.workflow.commons.WorkflowQueryType;
 import net.locode.platform.workflow.commons.WorkflowStatsCondition;
-import net.locode.platform.workflow.dao.FlowOrganizeDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
+import net.locode.platform.workflow.dao.FlowOrganizeDao;
 import net.locode.platform.workflow.dao.FlowWorkTeamDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowOrganize;
-import net.locode.platform.workflow.po.FlowWorkTeam;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,17 +64,13 @@ public class FlowQueryServiceImpl implements FlowQueryService {
         JSONArray organizeArray = DictionaryMapUtils.objectsToJSONArray(topUnit, flowOrganizeDao.listFlowOrganize(ids));
         JSONArray workTeamArray = DictionaryMapUtils.objectsToJSONArray(topUnit, flowWorkTeamDao.listFlowWorkTeam(ids));
         Map<String, Map<String, String>> relationValues = new HashMap<>();
-        if (organizeArray != null) {
-            for (Object item : organizeArray) {
-                JSONObject json = (JSONObject) item;
-                appendDetailedRelation(relationValues, json.getString("flowInstId"), json.getString("roleCode"), json.getString("unitName"));
-            }
+        for (Object item : organizeArray) {
+            JSONObject json = (JSONObject) item;
+            appendDetailedRelation(relationValues, json.getString("flowInstId"), json.getString("roleCode"), json.getString("unitName"));
         }
-        if (workTeamArray != null) {
-            for (Object item : workTeamArray) {
-                JSONObject json = (JSONObject) item;
-                appendDetailedRelation(relationValues, json.getString("flowInstId"), json.getString("roleCode"), json.getString("userName"));
-            }
+        for (Object item : workTeamArray) {
+            JSONObject json = (JSONObject) item;
+            appendDetailedRelation(relationValues, json.getString("flowInstId"), json.getString("roleCode"), json.getString("userName"));
         }
         for (Object item : flowInstArray) {
             JSONObject flowJson = (JSONObject) item;

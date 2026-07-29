@@ -6,18 +6,17 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import jakarta.annotation.PostConstruct;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.workflow.dao.FlowInfoDao;
+import net.locode.platform.workflow.dto.FlowCopyCommand;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowTransition;
-import net.locode.platform.workflow.dto.FlowCopyCommand;
 import net.locode.platform.workflow.po.NodeInfo;
-import jakarta.annotation.PostConstruct;
 import net.locode.platform.workflow.service.FlowDefine;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -225,7 +224,8 @@ public class FlowDefineImpl implements FlowDefine {
         // 锁会在事务提交前释放，导致并发发布读到旧版本号。此处方法体不进类级事务（NOT_SUPPORTED），
         // 改在 synchronized 块内由 TransactionTemplate 手动开启并提交事务。
         synchronized (this) {
-            return transactionTemplate.execute(status -> publishFlowDefInside(flowCode));
+            Integer execute = transactionTemplate.execute(status -> publishFlowDefInside(flowCode));
+            return execute==null?0:execute;
         }
     }
 

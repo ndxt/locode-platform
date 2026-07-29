@@ -7,14 +7,10 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.compiler.VariableTranslate;
+import net.locode.platform.workflow.commons.WorkflowException;
+import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
-import net.locode.platform.workflow.commons.WorkflowException;
-import net.locode.platform.workflow.dao.FlowInstanceDao;
-import net.locode.platform.workflow.dao.FlowTransitionDao;
-import net.locode.platform.workflow.dao.FlowVariableDao;
-import net.locode.platform.workflow.dao.NodeInfoDao;
-import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
@@ -192,12 +188,12 @@ public class FlowRoutingServiceImpl implements FlowRoutingService {
     public Set<NodeInfo> viewNextNode(SubmitOptOptions options) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
         if (nodeInst == null) {
-            logger.error("找不到节点实例：" + options.getNodeInstId());
+            logger.error("找不到节点实例：{}", options.getNodeInstId());
             return null;
         }
         FlowInstance flowInst = getFlowInstanceWithNodeInfo(nodeInst.getFlowInstId());
         if (flowInst == null) {
-            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
+            logger.error("找不到流程实例：{}", nodeInst.getFlowInstId());
             return null;
         }
 
