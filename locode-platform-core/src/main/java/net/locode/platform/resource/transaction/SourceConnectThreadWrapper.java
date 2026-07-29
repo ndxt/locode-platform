@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -22,6 +24,10 @@ class SourceConnectThreadWrapper {
 
     SourceConnectThreadWrapper() {
         this.connectPools = new ConcurrentHashMap<>(4);
+    }
+
+    boolean isEmpty() {
+        return connectPools.isEmpty();
     }
 
     Connection fetchConnect(DataService description, boolean createIfNull) throws SQLException {
@@ -99,11 +105,34 @@ class SourceConnectThreadWrapper {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Object resource : connectPools.values()) {
-            if (resource instanceof Connection conn) {
-                if(!conn.isClosed())
-                    conn.commit();
+        List<String> committedResources = new ArrayList<>();
+        List<String> failedResources = new ArrayList<>();
+        List<SQLException> failures = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
+            if (entry.getValue() instanceof Connection conn) {
+                try {
+                    if (!conn.isClosed()) {
+                        conn.commit();
+                        committedResources.add(entry.getKey());
+                    } else {
+                        failedResources.add(entry.getKey() + "(closed)");
+                    }
+                } catch (SQLException e) {
+                    failedResources.add(entry.getKey() + "(" + e.getMessage() + ")");
+                    failures.add(new SQLException(
+                        "提交数据库事务失败，resource=" + entry.getKey(), e));
+                }
             }
+        }
+        if (!failures.isEmpty()) {
+            SQLException result = new SQLException(
+                "多数据库事务提交结果：成功=" + committedResources
+                    + "，失败=" + failedResources);
+            for (SQLException failure : failures) {
+                result.addSuppressed(failure);
+            }
+            logger.error(result.getMessage(), result);
+            throw result;
         }
     }
 
@@ -111,11 +140,24 @@ class SourceConnectThreadWrapper {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Object resource : connectPools.values()) {
-            if (resource instanceof Connection conn) {
-                if(!conn.isClosed())
-                    conn.rollback();
+        SQLException failure = null;
+        for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
+            if (entry.getValue() instanceof Connection conn) {
+                try {
+                    if (!conn.isClosed()) {
+                        conn.rollback();
+                    }
+                } catch (SQLException e) {
+                    if (failure == null) {
+                        failure = new SQLException("回滚数据库事务失败");
+                    }
+                    failure.addSuppressed(new SQLException(
+                        "回滚数据库事务失败，resource=" + entry.getKey(), e));
+                }
             }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 

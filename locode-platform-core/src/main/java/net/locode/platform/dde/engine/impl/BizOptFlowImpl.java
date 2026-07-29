@@ -20,6 +20,7 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpRespondData;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
+import net.locode.platform.resource.transaction.TransactionScope;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
@@ -101,18 +102,16 @@ public class BizOptFlowImpl implements BizOptFlow {
 
     @Override
     public DataOptResult run(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
+        TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
         try {
             DataOptResult result = runInner(optApiInfo, dataOptContext);
-            AbstractSourceConnectThreadHolder.commitAndRelease();
+            scope.commit();
             return result;
         } catch (Exception | Error exception) {
-            try { //清理失败不能覆盖 DDE 原始异常；将清理异常作为 suppressed exception 保留。
-                AbstractSourceConnectThreadHolder.rollbackAndRelease();
-            } catch (Exception cleanupException) {
-                exception.addSuppressed(cleanupException);
-                logger.error("DDE 事务回滚或资源释放异常", cleanupException);
-            }
+            scope.rollback(exception);
             throw exception;
+        } finally {
+            scope.close();
         }
     }
 
@@ -549,7 +548,10 @@ public class BizOptFlowImpl implements BizOptFlow {
                 return opt.runOpt(bizModel, bizOptNode, dataOptContext);
             } catch (Exception e) {
                 lastException = e;
-                if (!isRetryable(e) || i == attempts - 1) {
+                // 事务 scope 已持有资源时禁止自动重试：第一次操作可能已经产生部分
+                // 写入或远端副作用，继续复用同一 scope 会导致重复执行。
+                if (!isRetryable(e) || i == attempts - 1
+                        || AbstractSourceConnectThreadHolder.hasActiveResources()) {
                     break;
                 }
                 long wait = calcRetryBackoff(bizOptNode.getRetryInterval(), bizOptNode.getRetryBackoff(), i);

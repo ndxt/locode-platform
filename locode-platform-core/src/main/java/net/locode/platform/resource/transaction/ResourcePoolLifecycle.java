@@ -1,6 +1,8 @@
 package net.locode.platform.resource.transaction;
 
 import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,9 +14,15 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ResourcePoolLifecycle {
+    private static final Logger logger = LoggerFactory.getLogger(ResourcePoolLifecycle.class);
 
     @PreDestroy
     public void closeAll() {
+        TransactionScopeMetrics.Snapshot snapshot = TransactionScopeMetrics.snapshot();
+        if (snapshot.active() > 0) {
+            logger.warn("应用关闭时仍有 {} 个 DDE 事务 scope 活跃，已关闭全局池；请检查线程泄露。",
+                snapshot.active());
+        }
         AbstractDBConnectPools.closeAllDataSources();
         AbstractRedisConnectPools.closeAllRedisClients();
     }

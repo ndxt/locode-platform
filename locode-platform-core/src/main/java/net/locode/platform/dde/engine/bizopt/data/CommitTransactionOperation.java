@@ -47,23 +47,25 @@ public class CommitTransactionOperation implements BizOperation {
                 AbstractSourceConnectThreadHolder.rollbackAll();
                 return BizOptUtil.createResponseSuccessData(1);
             }
-            List<String> databaseCodeArr = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
-            for (String databaseCode : databaseCodeArr) {//回滚选中库的事物
+            List<String> databaseCodeArray = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
+            assert databaseCodeArray != null;
+            for (String databaseCode : databaseCodeArray) {//回滚选中库的事物
                 DataService sourceInfo = metaDataCache.getDataService(databaseCode);
                 AbstractSourceConnectThreadHolder.rollback(sourceInfo);
             }
-            return BizOptUtil.createResponseSuccessData(databaseCodeArr.size());
+            return BizOptUtil.createResponseSuccessData(databaseCodeArray.size());
         } else {
             if ("all".equals(databaseType)) {//默认提交当前线程所有事物
                 AbstractSourceConnectThreadHolder.commitAll();
                 return BizOptUtil.createResponseSuccessData(1);
             }
-            List<String> databaseCodeArr = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
-            for (String databaseCode : databaseCodeArr) {//回滚选中库的事物
+            List<String> databaseCodeArray = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
+            assert databaseCodeArray != null;
+            for (String databaseCode : databaseCodeArray) {//回滚选中库的事物
                 DataService sourceInfo = metaDataCache.getDataService(databaseCode);
                 AbstractSourceConnectThreadHolder.commit(sourceInfo);
             }
-            return BizOptUtil.createResponseSuccessData(databaseCodeArr.size());
+            return BizOptUtil.createResponseSuccessData(databaseCodeArray.size());
         }
     }
 }

@@ -13,6 +13,8 @@ import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,6 +49,13 @@ public abstract class AbstractDBConnectPools {
             jdbcUrl += (jdbcUrl.contains("?") ? "&" : "?") + "allowPublicKeyRetrieval=true";
         }
         ds.setJdbcUrl(jdbcUrl);
+
+        ds.setPoolName("locode-" + dsDesc.getDatabaseCode());
+        int leakDetectionThreshold = NumberBaseOpt.castObjectToInteger(
+            dsDesc.getExtProp("leakDetectionThreshold"), 0);
+        if (leakDetectionThreshold >= 2000) {
+            ds.setLeakDetectionThreshold(leakDetectionThreshold);
+        }
 
         // 事务连接统一由 scope 在结束时提交/回滚，池默认关闭自动提交，
         // 避免借出连接后再次 setAutoCommit 失败而无法归还连接。
@@ -101,6 +110,7 @@ public abstract class AbstractDBConnectPools {
             HikariDataSource ds = createDataSource(dsDesc);
             HikariDataSource oldDs = DATABASE_SOURCE_POOLS.put(key, ds);
             if(oldDs!=null) {
+                warnIfPoolActive(key, oldDs);
                 oldDs.close();
             }
         }
@@ -142,6 +152,37 @@ public abstract class AbstractDBConnectPools {
             }
         }
         DATABASE_SOURCE_POOLS.clear();
+    }
+
+    /** 返回不包含连接凭据的池状态快照，供健康检查和故障排查使用。 */
+    public static Map<String, PoolStatus> snapshotPoolStatus() {
+        Map<String, PoolStatus> snapshot = new HashMap<>();
+        for (Map.Entry<String, HikariDataSource> entry : DATABASE_SOURCE_POOLS.entrySet()) {
+            HikariDataSource dataSource = entry.getValue();
+            HikariPoolMXBean mxBean = dataSource.getHikariPoolMXBean();
+            if (mxBean == null) {
+                snapshot.put(entry.getKey(), new PoolStatus(entry.getKey(), dataSource.isClosed(),
+                    0, 0, 0, 0));
+            } else {
+                snapshot.put(entry.getKey(), new PoolStatus(entry.getKey(), dataSource.isClosed(),
+                    mxBean.getActiveConnections(), mxBean.getIdleConnections(),
+                    mxBean.getTotalConnections(), mxBean.getThreadsAwaitingConnection()));
+            }
+        }
+        return snapshot;
+    }
+
+    private static void warnIfPoolActive(String key, HikariDataSource dataSource) {
+        HikariPoolMXBean mxBean = dataSource.getHikariPoolMXBean();
+        if (mxBean != null && mxBean.getActiveConnections() > 0) {
+            logger.warn("刷新数据库池 [{}] 时仍有 {} 个活跃连接；当前实现会立即关闭旧池，"
+                    + "建议等待事务 scope 结束后再刷新。", key, mxBean.getActiveConnections());
+        }
+    }
+
+    public record PoolStatus(String resourceKey, boolean closed, int activeConnections,
+                             int idleConnections, int totalConnections,
+                             int threadsAwaitingConnection) {
     }
 
     private static String resourceKey(DataService dsDesc) {

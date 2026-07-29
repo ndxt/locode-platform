@@ -13,6 +13,7 @@ import java.sql.SQLException;
  */
 public abstract class AbstractSourceConnectThreadHolder {
     private static final SourceConnectThreadLocal threadLocal = new SourceConnectThreadLocal();
+    private static final ThreadLocal<ScopeState> scopeState = new ThreadLocal<>();
 
     private AbstractSourceConnectThreadHolder() {
         super();
@@ -25,6 +26,98 @@ public abstract class AbstractSourceConnectThreadHolder {
             threadLocal.set(wrapper);
         }
         return wrapper;
+    }
+
+    /**
+     * 开启非 Spring 事务 scope。已有未登记资源时直接拒绝，避免把上一次调用遗留的
+     * 连接误提交到本次 DDE API。
+     */
+    public static TransactionScope beginScope() {
+        ScopeState state = scopeState.get();
+        if (state == null) {
+            SourceConnectThreadWrapper existing = threadLocal.peek();
+            if (existing != null && !existing.isEmpty()) {
+                TransactionScopeMetrics.dirtyEntryRejected();
+                throw new IllegalStateException("当前线程存在未清理的资源连接，不能开启新的 DDE 事务");
+            }
+            state = new ScopeState();
+            scopeState.set(state);
+            TransactionScopeMetrics.scopeOpened();
+        }
+        state.depth++;
+        return new TransactionScope(state.depth == 1);
+    }
+
+    public static boolean isManagedScopeActive() {
+        return scopeState.get() != null;
+    }
+
+    public static boolean hasActiveResources() {
+        SourceConnectThreadWrapper wrapper = threadLocal.peek();
+        return wrapper != null && !wrapper.isEmpty();
+    }
+
+    static void completeScope(boolean success, Throwable originalException) throws Exception {
+        ScopeState state = scopeState.get();
+        if (state == null) {
+            return;
+        }
+        if (!success) {
+            state.rollbackOnly = true;
+        }
+        if (state.depth > 1) {
+            return;
+        }
+        SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
+        try {
+            if (state.rollbackOnly) {
+                rollbackWithSuppressed(wrapper, originalException);
+                TransactionScopeMetrics.scopeRolledBack();
+            } else {
+                wrapper.commitAllWork();
+                TransactionScopeMetrics.scopeCommitted();
+            }
+        } catch (Exception completionException) {
+            // commit 失败时已提交的数据源无法回滚；对其余连接执行 best-effort rollback，
+            // 并把回滚失败作为 suppressed exception 保留。
+            try {
+                wrapper.rollbackAllWork();
+            } catch (Exception rollbackException) {
+                completionException.addSuppressed(rollbackException);
+            }
+            // commit 失败时 scope 仍然结束，计数必须归入失败/回滚，不能永久显示 active。
+            TransactionScopeMetrics.scopeRolledBack();
+            throw completionException;
+        } finally {
+            wrapper.releaseAllConnect();
+            scopeState.remove();
+            threadLocal.superRemove();
+        }
+    }
+
+    static void exitScope(boolean owner) {
+        ScopeState state = scopeState.get();
+        if (state == null) {
+            return;
+        }
+        state.depth--;
+        if (state.depth <= 0) {
+            scopeState.remove();
+            if (owner) {
+                threadLocal.superRemove();
+            }
+        }
+    }
+
+    private static void rollbackWithSuppressed(SourceConnectThreadWrapper wrapper,
+                                               Throwable originalException) {
+        try {
+            wrapper.rollbackAllWork();
+        } catch (Exception cleanupException) {
+            if (originalException != null) {
+                originalException.addSuppressed(cleanupException);
+            }
+        }
     }
 
     public static Connection fetchConnect(DataService description) throws SQLException {
@@ -54,19 +147,36 @@ public abstract class AbstractSourceConnectThreadHolder {
         } finally {
             wrapper.releaseAllConnect();
             threadLocal.superRemove();
+            scopeState.remove();
         }
     }
 
     public static void commitAll() throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        wrapper.commitAllWork();
+        try {
+            wrapper.commitAllWork();
+        } catch (SQLException e) {
+            ScopeState state = scopeState.get();
+            if (state != null) {
+                state.rollbackOnly = true;
+            }
+            throw e;
+        }
     }
 
     public static void commit(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         Connection conn = wrapper.fetchConnect(description, false);
         if(conn!=null) {
-            conn.commit();
+            try {
+                conn.commit();
+            } catch (SQLException e) {
+                ScopeState state = scopeState.get();
+                if (state != null) {
+                    state.rollbackOnly = true;
+                }
+                throw e;
+            }
         }
     }
 
@@ -90,6 +200,12 @@ public abstract class AbstractSourceConnectThreadHolder {
         } finally {
             wrapper.releaseAllConnect();
             threadLocal.superRemove();
+            scopeState.remove();
         }
+    }
+
+    private static final class ScopeState {
+        private int depth;
+        private boolean rollbackOnly;
     }
 }
