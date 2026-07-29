@@ -107,6 +107,7 @@ class SourceConnectThreadWrapper {
         }
         List<String> committedResources = new ArrayList<>();
         List<String> failedResources = new ArrayList<>();
+        List<String> inDoubtResources = new ArrayList<>();
         List<SQLException> failures = new ArrayList<>();
         for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
             if (entry.getValue() instanceof Connection conn) {
@@ -118,16 +119,19 @@ class SourceConnectThreadWrapper {
                         failedResources.add(entry.getKey() + "(closed)");
                     }
                 } catch (SQLException e) {
-                    failedResources.add(entry.getKey() + "(" + e.getMessage() + ")");
+                    // commit 返回异常时，数据库实际是否已经提交无法确定，必须记录为 in-doubt。
+                    inDoubtResources.add(entry.getKey() + "(" + e.getMessage() + ")");
                     failures.add(new SQLException(
                         "提交数据库事务失败，resource=" + entry.getKey(), e));
                 }
             }
         }
         if (!failures.isEmpty()) {
-            SQLException result = new SQLException(
-                "多数据库事务提交结果：成功=" + committedResources
-                    + "，失败=" + failedResources);
+            String status = committedResources.isEmpty()
+                ? "COMMIT_FAILED" : "PARTIALLY_COMMITTED";
+            TransactionOutcomeException result = new TransactionOutcomeException(
+                new TransactionOutcome("commit", status, committedResources,
+                    List.of(), failedResources, inDoubtResources));
             for (SQLException failure : failures) {
                 result.addSuppressed(failure);
             }
@@ -140,24 +144,35 @@ class SourceConnectThreadWrapper {
         if (connectPools.isEmpty()) {
             return;
         }
-        SQLException failure = null;
+        List<String> rolledBackResources = new ArrayList<>();
+        List<String> failedResources = new ArrayList<>();
+        List<SQLException> failures = new ArrayList<>();
         for (Map.Entry<String, Object> entry : connectPools.entrySet()) {
             if (entry.getValue() instanceof Connection conn) {
                 try {
                     if (!conn.isClosed()) {
                         conn.rollback();
+                        rolledBackResources.add(entry.getKey());
+                    } else {
+                        failedResources.add(entry.getKey() + "(closed)");
                     }
                 } catch (SQLException e) {
-                    if (failure == null) {
-                        failure = new SQLException("回滚数据库事务失败");
-                    }
-                    failure.addSuppressed(new SQLException(
+                    failedResources.add(entry.getKey() + "(" + e.getMessage() + ")");
+                    failures.add(new SQLException(
                         "回滚数据库事务失败，resource=" + entry.getKey(), e));
                 }
             }
         }
-        if (failure != null) {
-            throw failure;
+        if (!failures.isEmpty()) {
+            String status = rolledBackResources.isEmpty()
+                ? "ROLLBACK_FAILED" : "PARTIALLY_ROLLED_BACK";
+            TransactionOutcomeException result = new TransactionOutcomeException(
+                new TransactionOutcome("rollback", status, List.of(),
+                    rolledBackResources, failedResources, List.of()));
+            for (SQLException failure : failures) {
+                result.addSuppressed(failure);
+            }
+            throw result;
         }
     }
 

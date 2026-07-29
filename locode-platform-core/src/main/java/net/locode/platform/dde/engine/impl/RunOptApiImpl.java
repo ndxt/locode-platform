@@ -20,6 +20,7 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.CallApiLogManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -83,6 +84,11 @@ public class RunOptApiImpl implements RunOptApi {
             if(e instanceof ObjectException objectException){
                 return DataOptResult.createExceptionResult(ResponseData.makeErrorMessageWithData(
                         objectException.getObjectData(), objectException.getExceptionCode(), objectException.getMessage()));
+            }
+            if (e instanceof TransactionOutcomeException transactionException) {
+                return DataOptResult.createExceptionResult(ResponseData.makeErrorMessageWithData(
+                        transactionException.getOutcome().toMap(), ResponseData.ERROR_PROCESS_FAILED,
+                        transactionException.getMessage()));
             }
             return DataOptResult.createExceptionResult(ResponseData.makeErrorMessageWithData(
                     null, ResponseData.ERROR_OPERATION, ObjectException.extortExceptionOriginMessage(e)));
@@ -228,7 +234,11 @@ public class RunOptApiImpl implements RunOptApi {
         detailLog.setRunBeginTime(DatetimeOpt.currentUtilDate());
         detailLog.setOptNodeId("api");
         detailLog.setLogType("error");
-        if(e instanceof ObjectException objectException){
+        if(e instanceof TransactionOutcomeException transactionException){
+            String outcomeJson = JSON.toJSONString(transactionException.getOutcome().toMap());
+            callApiLog.setOtherMessage(transactionException.getMessage());
+            detailLog.setLogInfo(outcomeJson);
+        } else if(e instanceof ObjectException objectException){
             detailLog.setLogInfo(objectException.toJSONString());
         } else {
             detailLog.setLogInfo(ObjectException.extortExceptionMessage(e));

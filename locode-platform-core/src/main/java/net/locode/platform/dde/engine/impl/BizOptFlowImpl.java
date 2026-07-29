@@ -21,6 +21,7 @@ import net.locode.platform.framework.common.HttpRespondData;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.resource.transaction.TransactionScope;
+import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
@@ -485,6 +486,10 @@ public class BizOptFlowImpl implements BizOptFlow {
                 if (runOptException instanceof ObjectException objectException) {
                     responseData = ResponseData.makeErrorMessageWithData(objectException.getObjectData(),
                         objectException.getExceptionCode(), objectException.getMessage());
+                } else if (runOptException instanceof TransactionOutcomeException transactionException) {
+                    responseData = ResponseData.makeErrorMessageWithData(
+                        transactionException.getOutcome().toMap(), ResponseData.ERROR_PROCESS_FAILED,
+                        transactionException.getMessage());
                 } else {
                     responseData = ResponseData.makeErrorMessageWithData(
                         CollectionsOpt.createHashMap("exception", runOptException.getClass().getName(),

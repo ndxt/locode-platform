@@ -11,6 +11,8 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
+import net.locode.platform.resource.transaction.TransactionOutcome;
+import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -95,12 +97,18 @@ public class CommitTransactionOperation implements BizOperation {
         }
     }
 
-    private static SQLException transactionSegmentException(String operation,
-                                                             List<String> success,
-                                                             List<String> failed,
-                                                             List<SQLException> failures) {
-        SQLException result = new SQLException(
-            "事务分段" + operation + "结果：成功=" + success + "，失败=" + failed);
+    private static TransactionOutcomeException transactionSegmentException(String operation,
+                                                                           List<String> success,
+                                                                           List<String> failed,
+                                                                           List<SQLException> failures) {
+        String status = success.isEmpty()
+            ? operation.equals("提交") ? "COMMIT_FAILED" : "ROLLBACK_FAILED"
+            : operation.equals("提交") ? "PARTIALLY_COMMITTED" : "PARTIALLY_ROLLED_BACK";
+        TransactionOutcomeException result = new TransactionOutcomeException(
+            new TransactionOutcome(operation.equals("提交") ? "commit" : "rollback", status,
+                operation.equals("提交") ? success : List.of(),
+                operation.equals("回滚") ? success : List.of(),
+                failed, List.of()));
         for (SQLException failure : failures) {
             result.addSuppressed(failure);
         }

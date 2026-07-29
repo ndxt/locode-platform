@@ -7,6 +7,7 @@ import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -143,6 +144,9 @@ public class DdeDebugSessionManager {
             DdeDebugSessionState errorState = baseState(record);
             errorState.setStatus(DdeDebugSessionState.STATUS_ERROR);
             errorState.setErrorMessage(ObjectException.extortExceptionOriginMessage(e));
+            if (e instanceof TransactionOutcomeException transactionException) {
+                errorState.setErrorData(transactionException.getOutcome().toMap());
+            }
             errorState.setControls(Collections.emptyList());
             addTrace(errorState, command);
             record.state = errorState;
