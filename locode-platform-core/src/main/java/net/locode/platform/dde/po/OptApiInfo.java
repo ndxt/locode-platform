@@ -177,6 +177,11 @@ public class OptApiInfo implements IOptApiInfo {
     }
 
     @Override
+    public String getTransactionErrorPolicy() {
+        return extProps == null ? null : extProps.getString("transactionErrorPolicy");
+    }
+
+    @Override
     public Boolean isAsyncRun() {
         return asyncRun != null && asyncRun;
     }

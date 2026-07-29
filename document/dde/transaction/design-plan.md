@@ -88,8 +88,8 @@ DB-C commit 成功或未尝试
 * `rolledBackResources`
 * `inDoubtResources`（提交结果未知时）
 
-当前实现已经在日志和 `SQLException` 消息中记录成功/失败资源，但结构化
-`TransactionOutcome` 仍属于后续开发项。
+当前实现已经在日志、错误响应和 `SQLException` 消息中记录成功/失败资源，
+并通过结构化 `TransactionOutcome` 暴露提交、回滚和 in-doubt 结果。
 
 ### 3.3 手工事务段
 
@@ -144,13 +144,13 @@ Errors: 0
 | 编号 | 问题 | 当前状态 |
 | --- | --- | --- |
 | R-01 | 多数据库没有 XA/JTA 原子性 | 已明确为非目标，需记录部分提交/in-doubt |
-| R-02 | 部分提交结果仍主要以字符串异常表达 | 需要结构化 `TransactionOutcome` |
-| R-03 | `exitWhenError=false` 的提交策略未显式配置 | 需要定义并测试策略 |
+| R-02 | 部分提交结果仍主要以字符串异常表达 | 已完成：结构化 `TransactionOutcome` 已接入响应、日志和调试错误数据 |
+| R-03 | `exitWhenError=false` 的提交策略未显式配置 | P1 已完成：`transactionErrorPolicy` 支持 `commitPartial`/`rollbackOnError`，未知值回退兼容默认 |
 | R-04 | 异步节点无法自动纳入 scope | 需要禁止或显式注册子任务 |
-| R-05 | 重试没有 savepoint/幂等声明 | 当前只在已有资源时保守禁止重试 |
+| R-05 | 重试没有 savepoint/幂等声明 | P1 已完成幂等声明门槛；JDBC savepoint 仍需后续专项实现 |
 | R-06 | JDBC Transaction 与 ResourceScope API 尚未完全分层 | 当前仍共享 wrapper |
 | R-07 | 资源池刷新会立即关闭旧池 | 需要版本化和 draining |
-| R-08 | 多数据库提交/回滚缺少故障注入测试 | 需要补充验收测试 |
+| R-08 | 多数据库提交/回滚缺少故障注入测试 | 已完成提交和回滚故障注入测试 |
 
 ## 6. 分阶段开发计划
 
@@ -175,20 +175,24 @@ Errors: 0
 
 ### 阶段 P1：错误策略、重试和异步边界
 
+状态：错误策略、重试幂等门槛、scope 跨线程完成保护及显式异步任务注册/等待已完成；JDBC
+savepoint 仍需后续迭代。
+
 开发项：
 
 1. 明确 `exitWhenError=false` 的策略：部分成功提交或 rollback-only，不能隐式决定。
-2. 为节点增加幂等性声明；非幂等写节点默认禁止自动重试。
-3. 对允许重试的 JDBC 写操作引入 savepoint。
-4. 禁止事务 scope 内部启动未注册的异步资源操作。
-5. 为允许异步的节点提供显式子任务注册和 owner 等待机制。
+2. 为节点增加幂等性声明；非幂等写节点默认禁止自动重试（`retrySafe=true` 才允许）。
+3. 对允许重试的 JDBC 写操作引入 savepoint（待完成）。
+4. 禁止事务 scope 内部启动未注册的异步资源操作（异步线程不会自动继承 ThreadLocal scope）。
+5. 为允许异步的节点提供 `TransactionScope.registerAsyncTask(CompletionStage)` 显式子任务注册，
+   owner 提交前等待任务完成；任务自身需要另行创建 scope 才能访问资源。
 
 验收：
 
 * 错误结果的事务行为由配置决定且有测试覆盖；
 * 写操作不会因网络异常被无条件重复执行；
 * `run()` 返回前所有注册子任务均已结束；
-* 未注册异步资源操作能够被拒绝或告警。
+* scope 只能由创建线程完成，未注册异步资源操作不会加入主事务。
 
 ### 阶段 P2：资源分层、刷新安全和监控
 
@@ -216,8 +220,8 @@ Errors: 0
 * 多数据库提交成功/失败组合；
 * 多数据库 rollback 多点失败；
 * 手工事务段 list 模式；
-* retry 幂等和 savepoint；
-* `exitWhenError=false` 各策略。
+* retry 幂等门槛（已完成）和 savepoint（待完成）；
+* `exitWhenError=false` 各策略（已完成）。
 
 ### 集成测试
 

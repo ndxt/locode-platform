@@ -5,6 +5,8 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.resource.transaction.TransactionScopeMetrics;
+import com.alibaba.fastjson2.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,5 +60,35 @@ public class BizOptFlowExceptionExtendTest extends BizOptFlowTestBase {
         assertNotNull(result);
         assertTrue(result.hasErrors(), "流程应该有错误记录");
         assertTrue(result.errorCount() >= 1, "至少有一个错误");
+    }
+
+    @Test
+    public void testTransactionPolicyRollbackOnErrorWithExitWhenErrorFalse() throws Exception {
+        OptApiInfo apiInfo = loadFlowFromJson("tc504_exit_when_error.json");
+        apiInfo.setExitWhenError(false);
+        apiInfo.setExtProps(JSONObject.of("transactionErrorPolicy", "rollbackOnError"));
+        DataOptContext context = createContext();
+        TransactionScopeMetrics.Snapshot before = TransactionScopeMetrics.snapshot();
+
+        DataOptResult result = bizOptFlow.run(apiInfo, context);
+
+        assertTrue(result.hasErrors(), "流程错误仍应返回给调用方");
+        TransactionScopeMetrics.Snapshot after = TransactionScopeMetrics.snapshot();
+        assertTrue(after.rolledBack() > before.rolledBack(), "rollbackOnError 应回滚 scope");
+    }
+
+    @Test
+    public void testUnknownTransactionPolicyKeepsCommitPartialCompatibility() throws Exception {
+        OptApiInfo apiInfo = loadFlowFromJson("tc504_exit_when_error.json");
+        apiInfo.setExitWhenError(false);
+        apiInfo.setExtProps(JSONObject.of("transactionErrorPolicy", "unsupported"));
+        DataOptContext context = createContext();
+        TransactionScopeMetrics.Snapshot before = TransactionScopeMetrics.snapshot();
+
+        DataOptResult result = bizOptFlow.run(apiInfo, context);
+
+        assertTrue(result.hasErrors());
+        TransactionScopeMetrics.Snapshot after = TransactionScopeMetrics.snapshot();
+        assertTrue(after.committed() > before.committed(), "未知策略应回退到兼容的部分提交策略");
     }
 }

@@ -189,6 +189,19 @@ run() rollback
 JDBC transaction + multi-resource lifetime scope
 ```
 
+## 5. P1 实施状态（2026-07-29）
+
+本阶段已落地以下保护措施：
+
+* `transactionErrorPolicy` 明确 `commitPartial`（默认）与 `rollbackOnError`，未知值记录告警并回退默认行为；
+* 节点重试增加 `retrySafe=true` 幂等声明门槛，未声明的节点即使配置 `retryCount` 也只执行一次；
+* `TransactionScope` 只能由创建线程完成，避免异步线程误提交或释放主线程资源；
+* 提供 `TransactionScope.registerAsyncTask(CompletionStage)`，owner 提交前等待显式注册的任务；
+  异步任务不会自动继承 ThreadLocal 资源，需自行建立 scope。
+
+JDBC savepoint、未注册异步任务的运行时探测，以及跨资源幂等键仍属于后续专项工作，
+不能据此宣称已经实现跨资源原子性。
+
 跨资源流程应使用幂等、Outbox、Saga 或补偿操作，不能假定所有资源支持统一 rollback。
 
 ## 4. 建议的目标结构

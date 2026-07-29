@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class TransactionScopeTest {
 
@@ -29,5 +30,43 @@ class TransactionScopeTest {
         TransactionScopeMetrics.Snapshot after = TransactionScopeMetrics.snapshot();
         assertTrue(after.rolledBack() > before.rolledBack());
         assertTrue(after.active() == before.active());
+    }
+
+    @Test
+    void scopeCannotBeCompletedFromAnotherThread() throws Exception {
+        TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<?> future = executor
+                .submit(() -> assertThrows(IllegalStateException.class, () -> scope.rollback(null)));
+            future.get();
+        } finally {
+            executor.shutdownNow();
+            scope.rollback(null);
+            scope.close();
+        }
+    }
+
+    @Test
+    void ownerWaitsForRegisteredAsyncTaskBeforeCommit() throws Exception {
+        TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
+        java.util.concurrent.CompletableFuture<Void> task = new java.util.concurrent.CompletableFuture<>();
+        scope.registerAsyncTask(task);
+        task.complete(null);
+        scope.commit();
+        scope.close();
+        assertFalse(AbstractSourceConnectThreadHolder.isManagedScopeActive());
+    }
+
+    @Test
+    void failedRegisteredAsyncTaskCausesCommitToFailAndScopeCanRollback() {
+        TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
+        java.util.concurrent.CompletableFuture<Void> task = new java.util.concurrent.CompletableFuture<>();
+        scope.registerAsyncTask(task);
+        task.completeExceptionally(new IllegalStateException("async failure"));
+        assertThrows(IllegalStateException.class, scope::commit);
+        scope.rollback(null);
+        scope.close();
+        assertFalse(AbstractSourceConnectThreadHolder.isManagedScopeActive());
     }
 }

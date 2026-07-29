@@ -39,6 +39,11 @@ public class OptNode {
      * 指数退避系数，重试间隔 = retryInterval × retryBackoff^i ± jitter
      */
     private final double retryBackoff;
+    /**
+     * 是否声明节点可安全重试。未声明时即使配置 retryCount 也只执行一次，
+     * 避免写操作或外部副作用被无条件重复执行。
+     */
+    private final boolean retrySafe;
 
     /**
      * 节点的入度， 默认为0，仅用于参数依赖时
@@ -64,7 +69,7 @@ public class OptNode {
         this.retryCount = NumberBaseOpt.castObjectToInteger(nodeJson.get("retryCount"), 0);
         this.retryInterval = NumberBaseOpt.castObjectToLong(nodeJson.get("retryInterval"), 1000L);
         this.retryBackoff = NumberBaseOpt.castObjectToDouble(nodeJson.get("retryBackoff"), 2.0);
+        this.retrySafe = BooleanBaseOpt.castObjectToBoolean(nodeJson.get("retrySafe"), false);
         this.callParams = nodeJson.getJSONObject("callParams");
     }
 }
-

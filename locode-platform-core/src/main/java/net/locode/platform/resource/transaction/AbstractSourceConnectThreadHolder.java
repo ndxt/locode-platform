@@ -7,6 +7,10 @@ import net.locode.platform.resource.po.DataService;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 
 /**
  * @author zhf
@@ -92,6 +96,40 @@ public abstract class AbstractSourceConnectThreadHolder {
             wrapper.releaseAllConnect();
             scopeState.remove();
             threadLocal.superRemove();
+        }
+    }
+
+    static void registerAsyncTask(CompletionStage<?> task) {
+        ScopeState state = scopeState.get();
+        if (state == null) {
+            throw new IllegalStateException("当前线程没有活动的 DDE 事务 scope");
+        }
+        state.asyncTasks.add(task);
+    }
+
+    static void awaitAsyncTasks() throws Exception {
+        ScopeState state = scopeState.get();
+        if (state == null || state.asyncTasks.isEmpty()) {
+            return;
+        }
+        List<CompletionStage<?>> tasks = new ArrayList<>(state.asyncTasks);
+        state.asyncTasks.clear();
+        for (CompletionStage<?> task : tasks) {
+            try {
+                task.toCompletableFuture().get();
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread().interrupt();
+                throw interruptedException;
+            } catch (ExecutionException executionException) {
+                Throwable cause = executionException.getCause();
+                if (cause instanceof Exception exception) {
+                    throw exception;
+                }
+                if (cause instanceof Error error) {
+                    throw error;
+                }
+                throw new IllegalStateException("DDE 异步任务执行失败", cause);
+            }
         }
     }
 
@@ -207,5 +245,6 @@ public abstract class AbstractSourceConnectThreadHolder {
     private static final class ScopeState {
         private int depth;
         private boolean rollbackOnly;
+        private final List<CompletionStage<?>> asyncTasks = new ArrayList<>();
     }
 }

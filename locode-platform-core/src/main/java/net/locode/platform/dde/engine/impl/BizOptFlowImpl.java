@@ -95,6 +95,14 @@ public class BizOptFlowImpl implements BizOptFlow {
         bizModel.setCallStackData(dataOptContext.getCallStackData());
         DataOptStep dataOptStep = optApiInfo.attainDataOptStep();
         dataOptContext.setExitWhenError(optApiInfo.getExitWhenError());
+        String transactionErrorPolicy = optApiInfo.getTransactionErrorPolicy();
+        if (StringUtils.isNotBlank(transactionErrorPolicy)
+            && !DataOptContext.TRANSACTION_POLICY_COMMIT_PARTIAL.equalsIgnoreCase(transactionErrorPolicy.trim())
+            && !DataOptContext.TRANSACTION_POLICY_ROLLBACK_ON_ERROR.equalsIgnoreCase(transactionErrorPolicy.trim())) {
+            logger.warn("未知 DDE 事务错误策略，回退到 commitPartial: apiId={}, policy={}",
+                optApiInfo.getOptApiId(), transactionErrorPolicy);
+        }
+        dataOptContext.setTransactionErrorPolicy(transactionErrorPolicy);
         dataOptContext.setOptApiInfo(optApiInfo);
         dataOptContext.setLogLevel(optApiInfo.getLogLevel());
         runModule(bizModel, dataOptStep, dataOptContext);
@@ -106,6 +114,11 @@ public class BizOptFlowImpl implements BizOptFlow {
         TransactionScope scope = AbstractSourceConnectThreadHolder.beginScope();
         try {
             DataOptResult result = runInner(optApiInfo, dataOptContext);
+            if (result.hasErrors() && dataOptContext.isRollbackOnError()) {
+                scope.rollback(new ObjectException(ResponseData.ERROR_OPERATION,
+                    "DDE 流程包含节点错误，事务策略要求回滚"));
+                return result;
+            }
             scope.commit();
             return result;
         } catch (Exception | Error exception) {
@@ -544,6 +557,11 @@ public class BizOptFlowImpl implements BizOptFlow {
      */
     private ResponseData runOptWithRetry(BizOperation opt, BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         int attempts = bizOptNode.getRetryCount() + 1;
+        if (attempts > 1 && !bizOptNode.isRetrySafe()) {
+            logger.warn("DDE 节点未声明 retrySafe，忽略 retryCount 以避免重复副作用: nodeId={}, type={}",
+                bizOptNode.getId(), bizOptNode.getType());
+            attempts = 1;
+        }
         if (attempts <= 1) {
             return opt.runOpt(bizModel, bizOptNode, dataOptContext);
         }

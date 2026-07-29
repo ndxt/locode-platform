@@ -23,8 +23,11 @@ import java.util.Map;
 
 @Data
 public class DataOptContext {
+    public static final String TRANSACTION_POLICY_COMMIT_PARTIAL = "commitPartial";
+    public static final String TRANSACTION_POLICY_ROLLBACK_ON_ERROR = "rollbackOnError";
     private String runType;
     private Boolean exitWhenError;
+    private String transactionErrorPolicy;
     private CallApiLog callApiLog;
     private String debugId;
     private IOptApiInfo optApiInfo;
@@ -57,6 +60,24 @@ public class DataOptContext {
 
     public Boolean getExitWhenError(){
         return exitWhenError == null || exitWhenError;
+    }
+
+    public String getTransactionErrorPolicy() {
+        if (StringUtils.isBlank(transactionErrorPolicy)) {
+            return TRANSACTION_POLICY_COMMIT_PARTIAL;
+        }
+        if (TRANSACTION_POLICY_ROLLBACK_ON_ERROR.equalsIgnoreCase(transactionErrorPolicy.trim())) {
+            return TRANSACTION_POLICY_ROLLBACK_ON_ERROR;
+        }
+        if (TRANSACTION_POLICY_COMMIT_PARTIAL.equalsIgnoreCase(transactionErrorPolicy.trim())) {
+            return TRANSACTION_POLICY_COMMIT_PARTIAL;
+        }
+        // 未知策略不能改变既有的“部分提交”兼容行为。
+        return TRANSACTION_POLICY_COMMIT_PARTIAL;
+    }
+
+    public boolean isRollbackOnError() {
+        return TRANSACTION_POLICY_ROLLBACK_ON_ERROR.equalsIgnoreCase(getTransactionErrorPolicy());
     }
 
     public String fetchTopUnit(){

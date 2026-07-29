@@ -53,6 +53,12 @@ public interface IOptApiInfo {
 
     Boolean getExitWhenError();
 
+    /**
+     * 事务错误策略：commitPartial（兼容旧行为）或 rollbackOnError。
+     * 配置为空时由 DataOptContext 使用兼容默认值。
+     */
+    String getTransactionErrorPolicy();
+
     int getLogLevel();
 
     Boolean isAsyncRun();
