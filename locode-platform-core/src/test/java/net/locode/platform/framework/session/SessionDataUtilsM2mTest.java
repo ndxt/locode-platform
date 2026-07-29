@@ -2,6 +2,8 @@ package net.locode.platform.framework.session;
 
 import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
 import net.locode.platform.framework.certification.JwtTokenServiceTest;
+import net.locode.platform.framework.certification.McpAccessTokenAuthenticationContext;
+import net.locode.platform.system.dto.McpAccessTokenPrincipal;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,26 @@ class SessionDataUtilsM2mTest {
 
         Assertions.assertEquals("m2mApi:client-1",
                 SessionDataUtils.getSessionUserCode(request));
+        Assertions.assertNull(SessionDataUtils.getSessionLoginInfo(request));
+        Assertions.assertNull(request.getSession(false));
+    }
+
+    @Test
+    void mcpPatUsesRealUserWithoutCreatingHttpSession() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        UserInfo userInfo = new UserInfo();
+        userInfo.setUserCode("user-pat");
+        userInfo.setUserName("PAT用户");
+        userInfo.setUserPin("sensitive");
+        McpAccessTokenPrincipal principal = new McpAccessTokenPrincipal();
+        principal.setTokenId("token-1");
+        principal.setUserInfo(userInfo);
+        McpAccessTokenAuthenticationContext.setPrincipal(request, principal);
+
+        UserInfo current = SessionDataUtils.getSessionUser(request);
+
+        Assertions.assertEquals("user-pat", current.getUserCode());
+        Assertions.assertNull(current.getUserPin());
         Assertions.assertNull(SessionDataUtils.getSessionLoginInfo(request));
         Assertions.assertNull(request.getSession(false));
     }

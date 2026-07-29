@@ -36,6 +36,10 @@ class AuthPropertiesTest {
         values.put("auth.m2m.signing-key-base64", "dGVzdC1zaWduaW5nLWtleQ==");
         values.put("auth.m2m.access-token-seconds", 1800);
         values.put("auth.m2m.resource-path-prefix", "/dde/gateway");
+        values.put("auth.mcp-token.enabled", true);
+        values.put("auth.mcp-token.default-expire-days", 60);
+        values.put("auth.mcp-token.max-expire-days", 180);
+        values.put("auth.mcp-token.max-active-tokens", 5);
         values.put("auth.third-party.wx.enabled", true);
         values.put("auth.third-party.wx.app-id", "wx-app-id");
         values.put("auth.third-party.qrcode.expire-minutes", 8);
@@ -57,6 +61,10 @@ class AuthPropertiesTest {
         Assertions.assertEquals("locode-test", properties.getM2m().getIssuer());
         Assertions.assertEquals(1800, properties.getM2m().getAccessTokenSeconds());
         Assertions.assertEquals("/dde/gateway", properties.getM2m().getResourcePathPrefix());
+        Assertions.assertTrue(properties.getMcpToken().isEnabled());
+        Assertions.assertEquals(60, properties.getMcpToken().getDefaultExpireDays());
+        Assertions.assertEquals(180, properties.getMcpToken().getMaxExpireDays());
+        Assertions.assertEquals(5, properties.getMcpToken().getMaxActiveTokens());
         Assertions.assertTrue(properties.getThirdParty().getWx().isEnabled());
         Assertions.assertEquals("wx-app-id", properties.getThirdParty().getWx().getAppId());
         Assertions.assertEquals(8, properties.getThirdParty().getQrcode().getExpireMinutes());
@@ -86,6 +94,16 @@ class AuthPropertiesTest {
         boolean matches = new OnM2mEnabledCondition().matches(context, null);
 
         Assertions.assertTrue(matches);
+    }
+
+    @Test
+    void mcpTokenConditionIsDisabledByDefaultAndUsesUnifiedPrefix() {
+        ConditionContext disabledContext = new TestConditionContext(new MockEnvironment());
+        ConditionContext enabledContext = new TestConditionContext(
+                new MockEnvironment().withProperty("auth.mcp-token.enabled", "true"));
+
+        Assertions.assertFalse(new OnMcpTokenEnabledCondition().matches(disabledContext, null));
+        Assertions.assertTrue(new OnMcpTokenEnabledCondition().matches(enabledContext, null));
     }
 
     private static class TestConditionContext implements ConditionContext {

@@ -3,6 +3,9 @@ package net.locode.platform.framework.filter;
 import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
 import net.locode.platform.framework.certification.JwtTokenService;
 import net.locode.platform.framework.certification.JwtTokenServiceTest;
+import net.locode.platform.framework.certification.McpAccessTokenAuthenticationContext;
+import net.locode.platform.system.dto.McpAccessTokenPrincipal;
+import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -73,5 +76,25 @@ class JwtAuthenticationFilterTest {
         filter.doFilter(request, response, new MockFilterChain());
 
         Assertions.assertEquals(200, response.getStatus());
+    }
+
+    @Test
+    void passThroughWhenMcpPatAlreadyAuthenticated() throws Exception {
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(
+                JwtTokenServiceTest.createService("locode-test"), "/dde/gateway");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/apis/app/module/list/app-1");
+        request.setContextPath("/apis");
+        request.addHeader("Authorization", "Bearer loc_pat_token.secret");
+        McpAccessTokenPrincipal principal = new McpAccessTokenPrincipal();
+        UserInfo userInfo = new UserInfo();
+        userInfo.setUserCode("user-1");
+        principal.setUserInfo(userInfo);
+        McpAccessTokenAuthenticationContext.setPrincipal(request, principal);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, new MockFilterChain());
+
+        Assertions.assertEquals(200, response.getStatus());
+        Assertions.assertNull(ApiClientAuthenticationContext.getPrincipal(request));
     }
 }

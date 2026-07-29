@@ -17,6 +17,7 @@ import {
 const completeInput = {
   baseUrl: 'http://localhost:5173',
   apiPrefix: '/locode2/api',
+  authMode: 'bearer' as const,
   authToken: 'token-secret-1234',
   mcpStatusScope: 'scope-user-app',
 };
@@ -34,6 +35,7 @@ describe('codex-mcp-setup', () => {
     expect(toml).not.toContain('cwd =');
     expect(toml).toContain('LOCODE_BASE_URL = "http://localhost:5173"');
     expect(toml).toContain('LOCODE_API_PREFIX = "/locode2/api"');
+    expect(toml).toContain('LOCODE_AUTH_MODE = "bearer"');
     expect(toml).toContain('LOCODE_AUTH_TOKEN = "token-secret-1234"');
     expect(toml).not.toContain('LOCODE_APPLICATION_ID');
     expect(toml).toContain(
@@ -43,12 +45,18 @@ describe('codex-mcp-setup', () => {
     expect(toml).toContain('LOCODE_MCP_CLIENT_NAME = "Codex"');
   });
 
-  it('builds a PowerShell codex mcp add command', () => {
+  it('builds a replacement-safe PowerShell Codex setup command', () => {
     const command = buildCodexMcpAddCommand(completeInput);
 
     expect(command).toContain('codex mcp add locode');
+    expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
+    expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`);
+    expect(command).toContain('codex mcp get locode');
+    expect(command).toContain('codex mcp remove locode');
     expect(command).toContain("--env 'LOCODE_BASE_URL=http://localhost:5173'");
+    expect(command).toContain("--env 'LOCODE_AUTH_MODE=bearer'");
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
+    expect(command).toContain("--env 'LOCODE_AUTH_MODE=bearer'");
     expect(command).not.toContain('LOCODE_APPLICATION_ID');
     expect(command).toContain(
       "--env 'LOCODE_MCP_STATUS_URL=http://localhost:5173/locode2/agents/mcp/status'",
@@ -84,6 +92,9 @@ describe('codex-mcp-setup', () => {
     const json = buildClaudeCodeMcpJson(completeInput);
 
     expect(command).toContain('claude mcp add');
+    expect(command).toContain('claude mcp remove locode');
+    expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
+    expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`);
     expect(command).toContain('--transport stdio');
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
     expect(command).toContain("--env 'LOCODE_MCP_STATUS_SCOPE=scope-user-app'");
@@ -94,6 +105,7 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcpServers.locode.command).toBe('npx');
     expect(parsed.mcpServers.locode.args).toEqual(['--yes', LOCODE_MCP_NPM_PACKAGE, 'serve']);
     expect(parsed.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBeUndefined();
+    expect(parsed.mcpServers.locode.env.LOCODE_AUTH_MODE).toBe('bearer');
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_CLIENT_NAME).toBe('Claude Code');
     expect(parsed.mcpServers.locode.timeout).toBe(120000);
@@ -108,6 +120,7 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.command).toEqual(['npx', '--yes', LOCODE_MCP_NPM_PACKAGE, 'serve']);
     expect(parsed.mcp.locode.cwd).toBeUndefined();
     expect(parsed.mcp.locode.environment.LOCODE_AUTH_TOKEN).toBe('token-secret-1234');
+    expect(parsed.mcp.locode.environment.LOCODE_AUTH_MODE).toBe('bearer');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_NAME).toBe('OpenCode');
     expect(parsed.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
@@ -148,6 +161,15 @@ describe('codex-mcp-setup', () => {
     expect(maskCodexMcpToken('token-secret-1234')).toBe('toke***1234');
     expect(maskCodexMcpToken()).toBe('未读取');
     expect(buildCodexMcpToml(completeInput)).toContain('token-secret-1234');
+  });
+
+  it('keeps legacy configurations in session mode when auth mode is omitted', () => {
+    const toml = buildCodexMcpToml({
+      ...completeInput,
+      authMode: undefined,
+    });
+
+    expect(toml).toContain('LOCODE_AUTH_MODE = "session"');
   });
 
   it('keeps the legacy path helper harmless while resolving the npm package', () => {

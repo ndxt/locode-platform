@@ -1,6 +1,8 @@
 import { LocodeArtifactService, type LocodeArtifactServiceOptions } from './artifactService.js';
 import {
   LocodeBackendClient,
+  resolveLocodeAuthCredential,
+  resolveLocodeAuthFromEnv,
   type LocodeBackendClientOptions,
   resolveLocodeFetch,
 } from './client.js';
@@ -94,14 +96,13 @@ export class LocodeMultiApplicationRuntime {
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);
     this.stageRepository = options.stageRepository ?? new MemoryStageRepository();
     void this.stageRepository.cleanup();
+    const auth = resolveLocodeAuthCredential(options);
     this.serviceOptions = {
       ...(normalizeString(options.baseUrl) ? { baseUrl: normalizeString(options.baseUrl) } : {}),
       ...(normalizeString(options.apiPrefix)
         ? { apiPrefix: normalizeString(options.apiPrefix) }
         : {}),
-      ...(normalizeString(options.authToken)
-        ? { authToken: normalizeString(options.authToken) }
-        : {}),
+      ...(auth ? { auth } : {}),
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
       ...(options.credentials ? { credentials: options.credentials } : {}),
       ...(options.debug ? { debug: options.debug } : {}),
@@ -397,6 +398,7 @@ export class LocodeMultiApplicationRuntime {
 export function createLocodeMultiApplicationRuntimeFromEnv(
   env = process.env,
 ): LocodeMultiApplicationRuntime {
+  const auth = resolveLocodeAuthFromEnv(env);
   return new LocodeMultiApplicationRuntime({
     ...(normalizeString(env.LOCODE_APPLICATION_ID)
       ? { defaultApplicationId: normalizeString(env.LOCODE_APPLICATION_ID) }
@@ -407,9 +409,7 @@ export function createLocodeMultiApplicationRuntimeFromEnv(
     ...(normalizeString(env.LOCODE_API_PREFIX)
       ? { apiPrefix: normalizeString(env.LOCODE_API_PREFIX) }
       : {}),
-    ...(normalizeString(env.LOCODE_AUTH_TOKEN)
-      ? { authToken: normalizeString(env.LOCODE_AUTH_TOKEN) }
-      : {}),
+    ...(auth ? { auth } : {}),
     ...(normalizeString(env.LOCODE_MCP_CLIENT_NAME)
       ? { mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME) }
       : {}),

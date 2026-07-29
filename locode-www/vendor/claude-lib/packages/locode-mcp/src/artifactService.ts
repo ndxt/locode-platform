@@ -6,6 +6,8 @@ import {
 } from '@shenbi/schema';
 import {
   LocodeBackendClient,
+  resolveLocodeAuthCredential,
+  resolveLocodeAuthFromEnv,
   resolveLocodeFetch,
   type LocodeBackendClientOptions,
 } from './client.js';
@@ -251,10 +253,12 @@ export class LocodeArtifactService {
     this.mcpStatusScope = normalizeString(options.mcpStatusScope);
     this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
     this.stageRepository = options.stageRepository ?? new MemoryStageRepository();
+    const auth = resolveLocodeAuthCredential(options);
     this.stageAuthContextHash = createStageAuthContextHash(
       options.applicationId,
-      options.authToken,
+      auth?.token,
       this.mcpStatusScope,
+      auth?.kind,
     );
     this.menuService = new LocodeMenuService({
       applicationId: options.applicationId,
@@ -2044,7 +2048,7 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
     applicationId,
     baseUrl: normalizeString(env.LOCODE_BASE_URL),
     apiPrefix: normalizeString(env.LOCODE_API_PREFIX),
-    authToken: normalizeString(env.LOCODE_AUTH_TOKEN),
+    auth: resolveLocodeAuthFromEnv(env),
     debug: {
       enabled: isTruthyEnv(env.LOCODE_MCP_DEBUG),
       logFile: normalizeString(env.LOCODE_MCP_LOG_FILE),

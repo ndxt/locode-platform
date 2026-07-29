@@ -6,6 +6,10 @@ export {
 export {
   LocodeBackendClient,
   LocodeBackendError,
+  resolveLocodeAuthCredential,
+  resolveLocodeAuthFromEnv,
+  type LocodeAuthCredential,
+  type LocodeAuthKind,
   type LocodeBackendClientOptions,
 } from './client.js';
 export {

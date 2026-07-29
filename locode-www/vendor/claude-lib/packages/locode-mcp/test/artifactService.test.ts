@@ -57,6 +57,37 @@ test('LocodeBackendClient sends x-auth-token and unwraps Locode responses', asyn
   assert.deepEqual(result, { ok: true });
   assert.equal(captured?.url, 'https://locode.example/apis/locode/app/info/app1?pageNo=1');
   assert.equal(new Headers(captured?.init.headers).get('x-auth-token'), 'token-1');
+  assert.equal(new Headers(captured?.init.headers).get('Authorization'), null);
+});
+
+test('LocodeBackendClient sends bearer PAT without a session header', async () => {
+  let captured: { url: string; init: RequestInit } | undefined;
+  const client = new LocodeBackendClient({
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis/locode',
+    auth: { kind: 'bearer', token: 'loc_pat_secret' },
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), init: init ?? {} };
+      return jsonResponse({ code: 0, data: { ok: true } });
+    },
+  });
+
+  await client.request('/sys/auth/currentUser');
+
+  const headers = new Headers(captured?.init.headers);
+  assert.equal(headers.get('Authorization'), 'Bearer loc_pat_secret');
+  assert.equal(headers.get('x-auth-token'), null);
+});
+
+test('LocodeBackendClient rejects conflicting auth identities', () => {
+  assert.throws(
+    () =>
+      new LocodeBackendClient({
+        auth: { kind: 'bearer', token: 'loc_pat_secret' },
+        authToken: 'session-token',
+      }),
+    /conflict/,
+  );
 });
 
 test('LocodeBackendClient binds the default global fetch implementation', async () => {
@@ -1495,13 +1526,13 @@ test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', asyn
 });
 
 test('LocodeArtifactService posts realtime MCP status when configured', async () => {
-  const statusPosts: unknown[] = [];
+  const statusPosts: Array<{ body: unknown; headers: Headers }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (parsed.hostname === 'status.example') {
-      statusPosts.push(body);
+      statusPosts.push({ body, headers: new Headers(init?.headers) });
       return jsonResponse({ ok: true });
     }
     if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
@@ -1517,6 +1548,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
     mcpClientName: 'Codex Desktop',
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
     mcpStatusScope: 'scope-user-app',
+    auth: { kind: 'bearer', token: 'loc_pat_status-must-not-see.secret' },
     fetchImpl,
   });
 
@@ -1526,7 +1558,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
   });
 
   assert.equal(statusPosts.length, 1);
-  const body = statusPosts[0] as Record<string, unknown>;
+  const body = statusPosts[0]!.body as Record<string, unknown>;
   assert.equal(body.applicationId, 'app1');
   assert.equal(body.statusScope, 'scope-user-app');
   assert.equal(typeof body.clientId, 'string');
@@ -1536,6 +1568,9 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
   assert.equal(body.lastToolName, 'context_get');
   assert.equal(typeof body.lastSeenAt, 'string');
   assert.equal(typeof body.lastActivityAt, 'string');
+  assert.equal(statusPosts[0]!.headers.has('Authorization'), false);
+  assert.equal(statusPosts[0]!.headers.has('x-auth-token'), false);
+  assert.equal(JSON.stringify(body).includes('loc_pat_status-must-not-see.secret'), false);
 });
 
 test('LocodeArtifactService does not report status without an isolated status scope', async () => {

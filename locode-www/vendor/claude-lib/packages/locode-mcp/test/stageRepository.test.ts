@@ -29,6 +29,15 @@ test('stage auth context hashes isolate tokens and status scopes without persist
   assert.equal(first.includes('secret-token'), false);
 });
 
+test('bearer stage ownership is domain-separated while session hashes stay compatible', () => {
+  const legacySession = createStageAuthContextHash('app-1', 'secret-token', 'scope-a');
+  const explicitSession = createStageAuthContextHash('app-1', 'secret-token', 'scope-a', 'session');
+  const bearer = createStageAuthContextHash('app-1', 'secret-token', 'scope-a', 'bearer');
+
+  assert.equal(explicitSession, legacySession);
+  assert.notEqual(bearer, legacySession);
+});
+
 test('FileStageRepository persists stages across instances and serializes leases', async () => {
   const root = await mkdtemp(join(tmpdir(), 'locode-stage-repository-'));
   try {

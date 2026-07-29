@@ -1,5 +1,9 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import * as antd from 'antd';
+import type {
+  LocodeMcpAccessTokenCreateResponse,
+  LocodeMcpAccessTokenView,
+} from '../../../locode-shell/src/locode/client';
 import {
   buildClaudeCodeMcpAddCommand,
   buildClaudeCodeMcpJson,
@@ -13,35 +17,39 @@ import {
 } from './codex-mcp-setup';
 
 type McpClientKey = 'codex' | 'claudeCode' | 'openCode';
+type McpTokenApiAvailability = 'loading' | 'available' | 'unavailable' | 'error';
 
 interface CodexMcpSetupDialogProps {
   open: boolean;
   onClose: () => void;
   baseUrl?: string | undefined;
   apiPrefix?: string | undefined;
-  authToken?: string | undefined;
+  legacyAuthToken?: string | undefined;
   mcpStatusScope?: string | undefined;
   onRegenerateMcpStatusScope?: (() => string | undefined) | undefined;
+  onCreateMcpToken?: (input: {
+    tokenName: string;
+    clientName: string;
+  }) => Promise<LocodeMcpAccessTokenCreateResponse>;
+  onListMcpTokens?: () => Promise<LocodeMcpAccessTokenView[]>;
+  onRevokeMcpToken?: (tokenId: string) => Promise<void>;
 }
 
 const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
-  authToken: '登录 token',
+  authToken: 'MCP 访问令牌',
   mcpStatusScope: '账号连接范围',
 };
 
+const clientLabels: Record<McpClientKey, string> = {
+  codex: 'Codex',
+  claudeCode: 'Claude Code',
+  openCode: 'OpenCode',
+};
+
 const clientBadgeStyles: Record<McpClientKey, CSSProperties> = {
-  codex: {
-    background: '#111827',
-    color: '#ffffff',
-  },
-  claudeCode: {
-    background: '#d97706',
-    color: '#fff7ed',
-  },
-  openCode: {
-    background: '#2563eb',
-    color: '#eff6ff',
-  },
+  codex: { background: '#111827', color: '#ffffff' },
+  claudeCode: { background: '#d97706', color: '#fff7ed' },
+  openCode: { background: '#2563eb', color: '#eff6ff' },
 };
 
 function ClientTabLabel({ client, label }: { client: McpClientKey; label: string }) {
@@ -69,14 +77,21 @@ function ClientTabLabel({ client, label }: { client: McpClientKey; label: string
   );
 }
 
+function redactToken(value: string, token?: string): string {
+  const normalized = token?.trim();
+  return normalized ? value.split(normalized).join(maskCodexMcpToken(normalized)) : value;
+}
+
 function CopyBlock({
   title,
   value,
+  displayValue,
   disabled,
   onCopy,
 }: {
   title: string;
   value: string;
+  displayValue: string;
   disabled: boolean;
   onCopy: () => void;
 }) {
@@ -101,7 +116,7 @@ function CopyBlock({
       </div>
       <textarea
         readOnly
-        value={value}
+        value={displayValue}
         aria-label={title}
         style={{
           width: '100%',
@@ -123,26 +138,80 @@ function CopyBlock({
   );
 }
 
+function getErrorStatus(error: unknown): number | undefined {
+  return typeof error === 'object' && error !== null && 'status' in error
+    ? Number((error as { status?: unknown }).status)
+    : undefined;
+}
+
+function formatDate(value?: string): string {
+  if (!value) {
+    return '从未';
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
 export function CodexMcpSetupDialog({
   open,
   onClose,
   baseUrl,
   apiPrefix,
-  authToken,
+  legacyAuthToken,
   mcpStatusScope,
   onRegenerateMcpStatusScope,
+  onCreateMcpToken,
+  onListMcpTokens,
+  onRevokeMcpToken,
 }: CodexMcpSetupDialogProps) {
   const { message } = antd.App.useApp();
   const [activeClient, setActiveClient] = useState<McpClientKey>('codex');
+  const [issuedToken, setIssuedToken] = useState<LocodeMcpAccessTokenCreateResponse>();
+  const [tokens, setTokens] = useState<LocodeMcpAccessTokenView[]>([]);
+  const [apiAvailability, setApiAvailability] = useState<McpTokenApiAvailability>('loading');
+  const [creating, setCreating] = useState(false);
+  const [revokingTokenId, setRevokingTokenId] = useState<string>();
+  const [legacyMode, setLegacyMode] = useState(false);
 
+  const refreshTokens = async () => {
+    if (!onListMcpTokens) {
+      setApiAvailability('unavailable');
+      return;
+    }
+    setApiAvailability('loading');
+    try {
+      const nextTokens = await onListMcpTokens();
+      setTokens(nextTokens);
+      setApiAvailability('available');
+    } catch (error) {
+      const status = getErrorStatus(error);
+      setApiAvailability(
+        status === 404 || status === 405 || status === 501 ? 'unavailable' : 'error',
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setIssuedToken(undefined);
+      setLegacyMode(false);
+      return;
+    }
+    void refreshTokens();
+    // The callback is stable in App; reloading is intentionally tied to opening the dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const rawAuthToken = legacyMode ? legacyAuthToken : issuedToken?.token;
   const setupInput = useMemo<CodexMcpSetupInput>(
     () => ({
       baseUrl,
       apiPrefix,
-      authToken,
+      authMode: legacyMode ? 'session' : 'bearer',
+      authToken: rawAuthToken,
       mcpStatusScope,
     }),
-    [apiPrefix, authToken, baseUrl, mcpStatusScope],
+    [apiPrefix, baseUrl, legacyMode, mcpStatusScope, rawAuthToken],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
   const canCopy = missingFields.length === 0;
@@ -158,32 +227,28 @@ export function CodexMcpSetupDialog({
   const copyBlocks = useMemo(
     () => ({
       codex: [
+        { title: '~/.codex/config.toml 片段', value: toml, copyLabel: 'config.toml 片段' },
         {
-          title: '~/.codex/config.toml 片段',
-          value: toml,
-          copyLabel: 'config.toml 片段',
-        },
-        {
-          title: 'PowerShell codex mcp add 命令',
+          title: 'PowerShell 验证、安装 Skills 并更新 Codex 配置',
           value: addCommand,
-          copyLabel: 'codex mcp add 命令',
+          copyLabel: 'Codex 安装命令',
         },
       ],
       claudeCode: [
         {
-          title: '.mcp.json 片段',
+          title: '.mcp.json 片段（覆盖已有 locode 配置）',
           value: claudeCodeMcpJson,
           copyLabel: 'Claude Code .mcp.json 片段',
         },
         {
-          title: 'PowerShell claude mcp add 命令',
+          title: 'PowerShell 验证、安装 Skills 并更新 Claude Code 配置',
           value: claudeCodeAddCommand,
           copyLabel: 'claude mcp add 命令',
         },
       ],
       openCode: [
         {
-          title: 'opencode.jsonc 片段',
+          title: 'opencode.jsonc 片段（覆盖已有 locode 配置）',
           value: openCodeJsonc,
           copyLabel: 'OpenCode opencode.jsonc 片段',
         },
@@ -194,7 +259,7 @@ export function CodexMcpSetupDialog({
 
   const copyText = async (label: string, value: string) => {
     if (!canCopy) {
-      void message.warning('缺少必要信息，暂不能复制完整配置');
+      void message.warning('请先创建 MCP 访问令牌');
       return;
     }
     if (!navigator.clipboard?.writeText) {
@@ -205,16 +270,62 @@ export function CodexMcpSetupDialog({
     void message.success(`已复制 ${label}`);
   };
 
+  const createToken = async () => {
+    if (!onCreateMcpToken) {
+      return;
+    }
+    setCreating(true);
+    try {
+      const clientName = clientLabels[activeClient];
+      const created = await onCreateMcpToken({
+        tokenName: `${clientName} MCP`,
+        clientName,
+      });
+      setIssuedToken(created);
+      setLegacyMode(false);
+      await refreshTokens();
+      void message.success('访问令牌已创建；明文仅在本次对话框打开期间保留');
+    } catch (error) {
+      void message.error(error instanceof Error ? error.message : '创建访问令牌失败');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const revokeToken = async (tokenId: string) => {
+    if (!onRevokeMcpToken) {
+      return;
+    }
+    setRevokingTokenId(tokenId);
+    try {
+      await onRevokeMcpToken(tokenId);
+      if (issuedToken?.tokenId === tokenId) {
+        setIssuedToken(undefined);
+      }
+      await refreshTokens();
+      void message.success('访问令牌已撤销，不影响当前浏览器登录');
+    } catch (error) {
+      void message.error(error instanceof Error ? error.message : '撤销访问令牌失败');
+    } finally {
+      setRevokingTokenId(undefined);
+    }
+  };
+
+  const closeDialog = () => {
+    setIssuedToken(undefined);
+    setLegacyMode(false);
+    onClose();
+  };
   const normalizedStatusScope = (mcpStatusScope ?? '').trim();
 
   return (
     <antd.Modal
       open={open}
       title="Locode MCP 配置向导"
-      width={860}
-      onCancel={onClose}
+      width={920}
+      onCancel={closeDialog}
       footer={[
-        <antd.Button key="close" onClick={onClose}>
+        <antd.Button key="close" onClick={closeDialog}>
           关闭
         </antd.Button>,
       ]}
@@ -223,7 +334,7 @@ export function CodexMcpSetupDialog({
         <antd.Alert
           type="info"
           showIcon
-          message="使用公开 npm 包启动，无需下载 locode-www 源码或填写本地路径。配置按当前账号生效，可通过 applicationId 操作账号参与的多个应用；复制内容会包含真实 token。"
+          message="MCP 使用独立 PAT，不会读取、替换或轮换浏览器登录 Session。公开 npm 包可直接启动，无需 locode-www 源码或本地路径。"
         />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -238,15 +349,21 @@ export function CodexMcpSetupDialog({
             </div>
           </div>
           <div>
-            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>LOCODE_AUTH_TOKEN</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <antd.Tag color={authToken ? 'green' : 'red'}>
-                {authToken ? '已读取' : '未读取'}
-              </antd.Tag>
-              <span style={{ color: '#111827' }}>{maskCodexMcpToken(authToken)}</span>
-            </div>
+            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>LOCODE_AUTH_MODE</div>
+            <antd.Tag color={legacyMode ? 'orange' : 'green'}>
+              {legacyMode ? 'session（临时兼容）' : 'bearer（PAT）'}
+            </antd.Tag>
           </div>
           <div>
+            <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>LOCODE_AUTH_TOKEN</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <antd.Tag color={rawAuthToken ? 'green' : 'red'}>
+                {rawAuthToken ? '已生成' : '待创建'}
+              </antd.Tag>
+              <span style={{ color: '#111827' }}>{maskCodexMcpToken(rawAuthToken)}</span>
+            </div>
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
             <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>
               LOCODE_MCP_STATUS_SCOPE（账号级）
             </div>
@@ -275,6 +392,68 @@ export function CodexMcpSetupDialog({
           </div>
         </div>
 
+        {apiAvailability === 'unavailable' ? (
+          <antd.Alert
+            type="warning"
+            showIcon
+            message={
+              <span>
+                当前后台未提供 PAT 接口。
+                {legacyAuthToken ? (
+                  <antd.Button
+                    size="small"
+                    onClick={() => {
+                      setIssuedToken(undefined);
+                      setLegacyMode(true);
+                    }}
+                  >
+                    使用旧后台临时 Session 模式
+                  </antd.Button>
+                ) : null}
+              </span>
+            }
+          />
+        ) : null}
+        {apiAvailability === 'error' ? (
+          <antd.Alert
+            type="error"
+            showIcon
+            message="PAT 接口调用失败，请检查登录状态或后台服务；未自动降级到 Session。"
+          />
+        ) : null}
+
+        <antd.Tabs
+          activeKey={activeClient}
+          onChange={(key) => {
+            setActiveClient(key as McpClientKey);
+            setIssuedToken(undefined);
+            setLegacyMode(false);
+          }}
+          items={(Object.keys(clientLabels) as McpClientKey[]).map((key) => ({
+            key,
+            label: <ClientTabLabel client={key} label={clientLabels[key]} />,
+          }))}
+        />
+
+        {apiAvailability === 'available' ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <antd.Button type="primary" loading={creating} onClick={() => void createToken()}>
+              为 {clientLabels[activeClient]} 创建 90 天访问令牌
+            </antd.Button>
+            <span style={{ color: '#6b7280', fontSize: 12 }}>
+              每次创建都会产生新令牌；明文关闭对话框后即清除。
+            </span>
+          </div>
+        ) : null}
+
+        {issuedToken ? (
+          <antd.Alert
+            type="success"
+            showIcon
+            message={`令牌 ${issuedToken.tokenName} 已创建，有效期至 ${formatDate(issuedToken.expiresAt)}。请现在复制配置。`}
+          />
+        ) : null}
+
         {missingFields.length > 0 ? (
           <antd.Alert
             type="warning"
@@ -283,33 +462,62 @@ export function CodexMcpSetupDialog({
           />
         ) : null}
 
-        <antd.Tabs
-          activeKey={activeClient}
-          onChange={(key) => setActiveClient(key as McpClientKey)}
-          items={[
-            {
-              key: 'codex',
-              label: <ClientTabLabel client="codex" label="Codex" />,
-            },
-            {
-              key: 'claudeCode',
-              label: <ClientTabLabel client="claudeCode" label="Claude Code" />,
-            },
-            {
-              key: 'openCode',
-              label: <ClientTabLabel client="openCode" label="OpenCode" />,
-            },
-          ]}
-        />
         {copyBlocks[activeClient].map((block) => (
           <CopyBlock
             key={block.title}
             title={block.title}
             value={block.value}
+            displayValue={redactToken(block.value, rawAuthToken)}
             disabled={!canCopy}
             onCopy={() => void copyText(block.copyLabel, block.value)}
           />
         ))}
+
+        {apiAvailability === 'available' ? (
+          <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 12 }}>
+            <div style={{ fontWeight: 600, marginBottom: 8 }}>已签发的 MCP 访问令牌</div>
+            {tokens.length === 0 ? (
+              <div style={{ color: '#6b7280' }}>暂无令牌</div>
+            ) : (
+              <div style={{ display: 'grid', gap: 8 }}>
+                {tokens.map((token) => {
+                  const active = token.status === 'ACTIVE' && !token.revokedAt;
+                  return (
+                    <div
+                      key={token.tokenId}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns:
+                          'minmax(160px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr) auto',
+                        gap: 12,
+                        alignItems: 'center',
+                        padding: 10,
+                        border: '1px solid #e5e7eb',
+                        borderRadius: 6,
+                      }}
+                    >
+                      <div>
+                        <div>{token.tokenName || token.clientName}</div>
+                        <div style={{ color: '#6b7280', fontSize: 12 }}>{token.clientName}</div>
+                      </div>
+                      <div style={{ fontSize: 12 }}>过期：{formatDate(token.expiresAt)}</div>
+                      <div style={{ fontSize: 12 }}>最后使用：{formatDate(token.lastUsedAt)}</div>
+                      <antd.Button
+                        danger
+                        size="small"
+                        disabled={!active}
+                        loading={revokingTokenId === token.tokenId}
+                        onClick={() => void revokeToken(token.tokenId)}
+                      >
+                        {active ? '撤销' : '已撤销'}
+                      </antd.Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
     </antd.Modal>
   );

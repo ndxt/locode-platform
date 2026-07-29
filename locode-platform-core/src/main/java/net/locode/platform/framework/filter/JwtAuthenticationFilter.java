@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
 import net.locode.platform.framework.certification.JwtTokenService;
+import net.locode.platform.framework.certification.McpAccessTokenAuthenticationContext;
 import net.locode.platform.system.dto.ApiClientPrincipal;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -36,6 +37,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(@NotNull HttpServletRequest request, @NotNull HttpServletResponse response,
                                     @NotNull FilterChain filterChain) throws ServletException, IOException {
+        if (McpAccessTokenAuthenticationContext.getPrincipal(request) != null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         String authorization = request.getHeader("Authorization");
         if (StringUtils.isBlank(authorization)) {
             filterChain.doFilter(request, response);

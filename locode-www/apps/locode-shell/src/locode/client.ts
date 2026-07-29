@@ -332,6 +332,22 @@ export interface LocodeRequestOptions {
   unauthorizedMode?: 'emit' | 'throw';
 }
 
+export interface LocodeMcpAccessTokenView {
+  tokenId: string;
+  tokenName: string;
+  clientName: string;
+  scopes: string[];
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt?: string | undefined;
+  lastUsedAt?: string | undefined;
+}
+
+export interface LocodeMcpAccessTokenCreateResponse extends LocodeMcpAccessTokenView {
+  token: string;
+}
+
 export class LocodeApiClient {
   constructor(private readonly apiPrefix: string = resolveLocodeApiPrefix()) {}
 
@@ -443,4 +459,33 @@ export class LocodeApiClient {
     const blob = await response.blob();
     return URL.createObjectURL(blob);
   }
+}
+
+export async function createLocodeMcpAccessToken(
+  client: LocodeApiClient,
+  input: {
+    tokenName?: string | undefined;
+    clientName: string;
+    expiresInDays?: number | undefined;
+  },
+): Promise<LocodeMcpAccessTokenCreateResponse> {
+  return client.request<LocodeMcpAccessTokenCreateResponse>('/sys/mcp/tokens', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export async function listLocodeMcpAccessTokens(
+  client: LocodeApiClient,
+): Promise<LocodeMcpAccessTokenView[]> {
+  return client.request<LocodeMcpAccessTokenView[]>('/sys/mcp/tokens');
+}
+
+export async function revokeLocodeMcpAccessToken(
+  client: LocodeApiClient,
+  tokenId: string,
+): Promise<void> {
+  await client.request(`/sys/mcp/tokens/${encodeURIComponent(tokenId)}`, {
+    method: 'DELETE',
+  });
 }

@@ -10,10 +10,25 @@ Requires Node.js 20.19 or newer.
 npx --yes @locode/mcp@1.0.0 serve
 ```
 
-Configure `LOCODE_BASE_URL` and `LOCODE_AUTH_TOKEN`. Set
+Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
 `LOCODE_MCP_STATUS_SCOPE` whenever `LOCODE_MCP_STATUS_URL` is enabled; optionally
 set `LOCODE_APPLICATION_ID`.
 No Locode source checkout or working-directory setting is required.
+
+Use `LOCODE_AUTH_MODE=bearer` with a Locode PAT (`loc_pat_...`). Bearer mode
+sends only `Authorization: Bearer ...`; it never sends the PAT to the MCP status
+service. Existing configurations remain compatible: when `LOCODE_AUTH_MODE` is
+omitted, the server uses `session` mode and sends only `x-auth-token`.
+Authentication failures never trigger an automatic fallback between modes.
+
+Validate a new credential before replacing an existing client configuration:
+
+```bash
+npx --yes @locode/mcp@1.0.0 doctor
+```
+
+`doctor` verifies the current user and tenant list and reports network, 401, and
+403 failures separately.
 
 The server uses the existing whole-document
 `GET/PUT /app/module/tableDesign/{moduleId}` endpoints, so no additional Locode
@@ -51,6 +66,6 @@ Stages are retained for 24 hours. Override the state location with
 
 - `serve` (default): run the stdio MCP server.
 - `setup --client <name>`: install native skills and print a path-free MCP config.
-- `doctor`: check Node, bundled skills, and required environment variables.
+- `doctor`: check Node, bundled skills, configuration, backend authentication, and tenant access.
 - `skills status|update|remove`: manage only the Locode skills installed by this package.
 - `version`: print the package version.

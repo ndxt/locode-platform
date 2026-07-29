@@ -3,6 +3,11 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { startStdioServer } from '../../../vendor/claude-lib/packages/locode-mcp/src/server.js';
+import {
+  LocodeBackendClient,
+  LocodeBackendError,
+  resolveLocodeAuthFromEnv,
+} from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 
 declare const __dirname: string;
 
@@ -25,7 +30,7 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
     return;
   }
   if (command === 'doctor') {
-    await doctor();
+    await doctor(argv);
     return;
   }
   if (command === 'setup') {
@@ -50,18 +55,63 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
   throw new Error(`Unknown command: ${command}`);
 }
 
-async function doctor(): Promise<void> {
-  const checks = [
+async function doctor(argv: string[]): Promise<void> {
+  const statusUrlConfigured = Boolean(process.env.LOCODE_MCP_STATUS_URL?.trim());
+  const checks: Array<[string, boolean]> = [
     ['Node.js >= 20.19', isSupportedNode()],
     ['Bundled skills', existsSync(BUNDLED_SKILLS_ROOT)],
     ['LOCODE_BASE_URL', Boolean(process.env.LOCODE_BASE_URL?.trim())],
     ['LOCODE_AUTH_TOKEN', Boolean(process.env.LOCODE_AUTH_TOKEN?.trim())],
-    ['LOCODE_MCP_STATUS_SCOPE', Boolean(process.env.LOCODE_MCP_STATUS_SCOPE?.trim())],
-  ] as const;
+    [
+      'LOCODE_MCP_STATUS_SCOPE',
+      !statusUrlConfigured || Boolean(process.env.LOCODE_MCP_STATUS_SCOPE?.trim()),
+    ],
+  ];
+  let authValid = true;
+  try {
+    resolveLocodeAuthFromEnv(process.env);
+  } catch {
+    authValid = false;
+  }
+  checks.push(['LOCODE_AUTH_MODE', authValid]);
   for (const [label, ok] of checks) {
     process.stdout.write(`${ok ? 'ok' : 'missing'}  ${label}\n`);
   }
-  if (!checks[0][1] || !checks[1][1]) process.exitCode = 1;
+  if (checks.some(([, ok]) => !ok)) {
+    process.exitCode = 1;
+    return;
+  }
+  if (argv.includes('--offline')) {
+    process.stdout.write('ok  offline checks completed\n');
+    return;
+  }
+
+  const client = new LocodeBackendClient({
+    baseUrl: process.env.LOCODE_BASE_URL?.trim(),
+    apiPrefix: process.env.LOCODE_API_PREFIX?.trim(),
+    auth: resolveLocodeAuthFromEnv(process.env),
+  });
+  try {
+    await client.request('/sys/auth/currentUser');
+    process.stdout.write('ok  current user authenticated\n');
+    await client.request('/sys/user/listTenant');
+    process.stdout.write('ok  tenant access verified\n');
+  } catch (error) {
+    process.exitCode = 1;
+    if (error instanceof LocodeBackendError && error.status === 401) {
+      process.stdout.write('failed  authentication token is invalid, expired, or revoked (401)\n');
+      return;
+    }
+    if (error instanceof LocodeBackendError && error.status === 403) {
+      process.stdout.write(
+        'failed  authentication scope or user permission is insufficient (403)\n',
+      );
+      return;
+    }
+    process.stdout.write(
+      `failed  backend connectivity: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+  }
 }
 
 async function installNativeSkills(): Promise<void> {
@@ -116,6 +166,7 @@ function printSetup(argv: string[]): void {
     env: {
       LOCODE_BASE_URL: '${LOCODE_BASE_URL}',
       LOCODE_API_PREFIX: '${LOCODE_API_PREFIX}',
+      LOCODE_AUTH_MODE: '${LOCODE_AUTH_MODE}',
       LOCODE_AUTH_TOKEN: '${LOCODE_AUTH_TOKEN}',
       LOCODE_APPLICATION_ID: '${LOCODE_APPLICATION_ID}',
       LOCODE_MCP_STATUS_URL: '${LOCODE_MCP_STATUS_URL}',

@@ -209,6 +209,24 @@ test('multi-application environment factory no longer requires LOCODE_APPLICATIO
   );
 });
 
+test('multi-application environment factory accepts bearer mode and rejects invalid mode', () => {
+  assert.doesNotThrow(() =>
+    createLocodeMultiApplicationRuntimeFromEnv({
+      LOCODE_BASE_URL: 'https://locode.example',
+      LOCODE_AUTH_MODE: 'bearer',
+      LOCODE_AUTH_TOKEN: 'loc_pat_secret',
+    }),
+  );
+  assert.throws(
+    () =>
+      createLocodeMultiApplicationRuntimeFromEnv({
+        LOCODE_AUTH_MODE: 'automatic',
+        LOCODE_AUTH_TOKEN: 'token-1',
+      }),
+    /LOCODE_AUTH_MODE/,
+  );
+});
+
 test('stage ownership rejects a commit routed to another application', async () => {
   const runtime = createTwoApplicationRuntime();
   const staged = (await runtime.executeTool(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
@@ -251,7 +269,8 @@ test('stage ownership rejects a commit routed to another application', async () 
 
 test('connection heartbeat reports all applications in one batch and activity remains targeted', async () => {
   const statusBodies: Array<Record<string, unknown>> = [];
-  const runtime = createTwoApplicationRuntime(undefined, undefined, statusBodies);
+  const statusHeaders: Headers[] = [];
+  const runtime = createTwoApplicationRuntime(undefined, undefined, statusBodies, statusHeaders);
 
   await runtime.executeTool(LOCODE_APPLICATION_LIST_TOOL_NAME, { refresh: true });
   await runtime.recordConnectionHeartbeat();
@@ -264,23 +283,40 @@ test('connection heartbeat reports all applications in one batch and activity re
     (body) => body.applicationId === 'app-b' && body.active === true,
   );
   assert.equal(activity?.lastToolName, 'context_get');
+  assert.ok(statusHeaders.length > 0);
+  assert.equal(
+    statusHeaders.every((headers) => !headers.has('Authorization')),
+    true,
+  );
+  assert.equal(
+    statusHeaders.every((headers) => !headers.has('x-auth-token')),
+    true,
+  );
+  assert.equal(
+    statusBodies.some((body) => JSON.stringify(body).includes('loc_pat_status.secret')),
+    false,
+  );
 });
 
 function createTwoApplicationRuntime(
   onBackendPath?: ((path: string) => void) | undefined,
   defaultApplicationId?: string | undefined,
   statusBodies?: Array<Record<string, unknown>> | undefined,
+  statusHeaders?: Headers[] | undefined,
 ): LocodeMultiApplicationRuntime {
   return new LocodeMultiApplicationRuntime({
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    authToken: 'token-1',
+    ...(statusHeaders
+      ? { auth: { kind: 'bearer' as const, token: 'loc_pat_status.secret' } }
+      : { authToken: 'token-1' }),
     ...(defaultApplicationId ? { defaultApplicationId } : {}),
     ...(statusBodies ? { mcpStatusUrl: 'https://status.example/api/agent/mcp/status' } : {}),
     mcpStatusScope: 'scope-user',
     fetchImpl: async (url, init) => {
       const parsed = new URL(String(url));
       if (parsed.hostname === 'status.example') {
+        statusHeaders?.push(new Headers(init?.headers));
         statusBodies?.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
         return new Response(JSON.stringify({ ok: true }), {
           status: 200,

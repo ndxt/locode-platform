@@ -40,6 +40,9 @@ public class AuthProperties {
     /** 机器对机器（M2M）认证 */
     private M2m m2m = new M2m();
 
+    /** Locode MCP 个人访问令牌 */
+    private McpToken mcpToken = new McpToken();
+
     /**
      * USBKey 认证配置。enabled=false 时不注册 USBKey 相关 Bean。
      */
@@ -99,6 +102,24 @@ public class AuthProperties {
 
         /** API Client 允许访问的 DDE 网关路径前缀 */
         private String resourcePathPrefix = "/dde/gateway";
+    }
+
+    /**
+     * Locode MCP 用户 PAT 配置。默认关闭，不影响现有 Session 登录链路。
+     */
+    @Data
+    public static class McpToken {
+        /** 是否启用 MCP PAT，默认关闭 */
+        private boolean enabled = false;
+
+        /** 默认有效期（天） */
+        private int defaultExpireDays = 90;
+
+        /** 单个令牌允许的最大有效期（天） */
+        private int maxExpireDays = 365;
+
+        /** 每个用户允许的最大有效令牌数 */
+        private int maxActiveTokens = 10;
     }
 
     /**

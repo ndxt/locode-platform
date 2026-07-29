@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
 import type { PageSchema } from '@shenbi/schema';
-import {
-  DocumentsShell,
-} from '@shenbi/editor-plugin-documents';
+import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import {
   convertFigmaToPageSchema,
   parseFigmaImportPackage,
@@ -130,9 +128,12 @@ import type {
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
 import {
+  createLocodeMcpAccessToken,
   getAccessToken,
+  listLocodeMcpAccessTokens,
   LocodeApiClient,
   resolveLocodeApiPrefix,
+  revokeLocodeMcpAccessToken,
 } from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
@@ -525,6 +526,7 @@ function PreviewShellAppContent({
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
+  const mcpTokenClient = useMemo(() => new LocodeApiClient(), []);
   const [notificationApi, notificationContextHolder] = antd.notification.useNotification({
     placement: 'bottomRight',
   });
@@ -678,7 +680,7 @@ function PreviewShellAppContent({
   const workspaceProjectId = isExplicitAdminEntry
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
-  const canShowCodexMcpSetup = showCodexMcpSetup && Boolean(getAccessToken());
+  const canShowCodexMcpSetup = showCodexMcpSetup;
   const currentProjectTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
   const handleOpenDocuments = useCallback(() => {
     if (onOpenDocuments) {
@@ -2414,9 +2416,12 @@ function PreviewShellAppContent({
         onClose={() => setShowCodexMcpSetupDialog(false)}
         baseUrl={window.location.origin}
         apiPrefix={resolveLocodeApiPrefix()}
-        authToken={getAccessToken()}
+        legacyAuthToken={getAccessToken()}
         mcpStatusScope={codexMcpStatusScope}
         onRegenerateMcpStatusScope={onRegenerateCodexMcpStatusScope}
+        onCreateMcpToken={(input) => createLocodeMcpAccessToken(mcpTokenClient, input)}
+        onListMcpTokens={() => listLocodeMcpAccessTokens(mcpTokenClient)}
+        onRevokeMcpToken={(tokenId) => revokeLocodeMcpAccessToken(mcpTokenClient, tokenId)}
       />
       <MembersModal
         open={showMembersModal}
@@ -2517,7 +2522,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ...(previewShellProps.resolvedTenantRole
         ? { tenantRole: previewShellProps.resolvedTenantRole }
         : {}),
-      ...((auth.state.user?.loginName === 'admin' || auth.state.user?.userCode === 'admin')
+      ...(auth.state.user?.loginName === 'admin' || auth.state.user?.userCode === 'admin'
         ? { isSystemAdmin: true }
         : {}),
     }),

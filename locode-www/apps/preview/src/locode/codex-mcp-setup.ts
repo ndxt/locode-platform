@@ -17,11 +17,13 @@ declare const process:
 
 export type CodexMcpSetupMissingField = 'authToken' | 'mcpStatusScope';
 export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
+export type LocodeMcpAuthMode = 'session' | 'bearer';
 
 export interface CodexMcpSetupInput {
   localWorkspacePath?: string | undefined;
   baseUrl?: string | undefined;
   apiPrefix?: string | undefined;
+  authMode?: LocodeMcpAuthMode | undefined;
   authToken?: string | undefined;
   mcpStatusScope?: string | undefined;
 }
@@ -30,6 +32,7 @@ export type LocodeMcpSetupInput = CodexMcpSetupInput;
 interface LocodeMcpEnv {
   LOCODE_BASE_URL: string;
   LOCODE_API_PREFIX: string;
+  LOCODE_AUTH_MODE: LocodeMcpAuthMode;
   LOCODE_AUTH_TOKEN: string;
   LOCODE_MCP_STATUS_URL: string;
   LOCODE_MCP_STATUS_SCOPE: string;
@@ -159,6 +162,7 @@ function buildLocodeMcpEnv(
   return {
     LOCODE_BASE_URL: normalizeText(input.baseUrl),
     LOCODE_API_PREFIX: normalizeText(input.apiPrefix) || '/locode2/api',
+    LOCODE_AUTH_MODE: input.authMode === 'bearer' ? 'bearer' : 'session',
     LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
     LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),
     LOCODE_MCP_STATUS_SCOPE: normalizeText(input.mcpStatusScope),
@@ -211,6 +215,7 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
     '[mcp_servers.locode.env]',
     `LOCODE_BASE_URL = ${tomlString(env.LOCODE_BASE_URL)}`,
     `LOCODE_API_PREFIX = ${tomlString(env.LOCODE_API_PREFIX)}`,
+    `LOCODE_AUTH_MODE = ${tomlString(env.LOCODE_AUTH_MODE)}`,
     `LOCODE_AUTH_TOKEN = ${tomlString(env.LOCODE_AUTH_TOKEN)}`,
     `LOCODE_MCP_STATUS_URL = ${tomlString(env.LOCODE_MCP_STATUS_URL)}`,
     `LOCODE_MCP_STATUS_SCOPE = ${tomlString(env.LOCODE_MCP_STATUS_SCOPE)}`,
@@ -220,11 +225,28 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
 
 export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'Codex');
+  const envAssignments = [
+    `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
+    `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
+    `$env:LOCODE_AUTH_MODE = ${powershellSingleQuote(env.LOCODE_AUTH_MODE)}`,
+    `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
+    `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
+    `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
+  ];
 
   return [
+    ...envAssignments,
+    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Codex 配置。' }",
+    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Codex 配置。' }",
+    'codex mcp get locode *> $null',
+    'if ($LASTEXITCODE -eq 0) { codex mcp remove locode }',
     'codex mcp add locode `',
     `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${env.LOCODE_BASE_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_API_PREFIX=${env.LOCODE_API_PREFIX}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_AUTH_MODE=${env.LOCODE_AUTH_MODE}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
@@ -237,9 +259,22 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
   const env = buildLocodeMcpEnv(input, 'Claude Code');
 
   return [
+    `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
+    `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
+    `$env:LOCODE_AUTH_MODE = ${powershellSingleQuote(env.LOCODE_AUTH_MODE)}`,
+    `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
+    `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
+    `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
+    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Claude Code 配置。' }",
+    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Claude Code 配置。' }",
+    'claude mcp remove locode *> $null',
     'claude mcp add `',
     `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${env.LOCODE_BASE_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_API_PREFIX=${env.LOCODE_API_PREFIX}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_AUTH_MODE=${env.LOCODE_AUTH_MODE}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,

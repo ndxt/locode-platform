@@ -113,12 +113,13 @@ export function createStageAuthContextHash(
   applicationId: string,
   authToken?: string,
   statusScope?: string,
+  authKind: 'session' | 'bearer' = 'session',
 ): string {
+  const authIdentity =
+    authKind === 'bearer'
+      ? ['bearer', authToken?.trim() || 'bearer-auth'].join('\0')
+      : authToken?.trim() || 'session-auth';
   return sha256Hex(
-    [
-      applicationId,
-      authToken?.trim() || 'session-auth',
-      statusScope?.trim() || 'default-scope',
-    ].join('\0'),
+    [applicationId, authIdentity, statusScope?.trim() || 'default-scope'].join('\0'),
   );
 }
