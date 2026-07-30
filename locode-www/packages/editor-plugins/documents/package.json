@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-ui": "workspace:*",
     "@shenbi/vditor-tools": "workspace:*",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0"

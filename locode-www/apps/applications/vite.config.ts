@@ -119,6 +119,14 @@ export default defineConfig(({ command, mode }) => {
           ),
         },
         {
+          find: '@shenbi/editor-plugin-setter',
+          replacement: path.resolve(__dirname, '../../packages/editor-plugins/setter/src/index.ts'),
+        },
+        {
+          find: '@shenbi/editor-plugin-api',
+          replacement: path.resolve(__dirname, '../../packages/editor-plugins/api/src/index.ts'),
+        },
+        {
           find: '@shenbi/vditor-tools',
           replacement: path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
         },

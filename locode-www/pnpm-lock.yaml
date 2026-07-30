@@ -829,6 +829,9 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
+      '@shenbi/editor-ui':
+        specifier: workspace:*
+        version: link:../../editor-ui
       '@shenbi/vditor-tools':
         specifier: workspace:*
         version: link:../../vditor-tools
