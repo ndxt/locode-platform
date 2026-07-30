@@ -10,13 +10,19 @@ import { DebugEventDrawer } from './DebugEventDrawer.js'
 import type { ModelSelection } from './modelOptions.js'
 import type { ChatModeOption, ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
 
-export type { ChatContextUsage, ChatSessionSummary, ChatSnapshot } from './chatPanelTypes.js'
+export type {
+  ChatContextUsage,
+  ChatEngineOption,
+  ChatSessionSummary,
+  ChatSnapshot,
+} from './chatPanelTypes.js'
 
 export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) {
   return (
     <ChatPanelView
       {...snapshot}
       onChatModeChange={mode => bus.publish({ type: 'chat.mode.select', mode })}
+      onEngineChange={engineId => bus.publish({ type: 'chat.engine.select', engineId })}
       onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
       onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
       onThinkingEnabledChange={enabled => bus.publish({ type: 'chat.thinking.toggle', enabled })}
@@ -45,6 +51,9 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
 
 export function ChatPanelView({
   items,
+  engineId,
+  engineOptions,
+  capabilities,
   rawEvents,
   pendingPermission,
   running,
@@ -77,6 +86,7 @@ export function ChatPanelView({
   sessions,
   canManageSessions,
   onChatModeChange,
+  onEngineChange,
   onModelSelectionChange,
   onSubagentsEnabledChange,
   onThinkingEnabledChange,
@@ -101,6 +111,7 @@ export function ChatPanelView({
   onOpenFile,
 }: ChatSnapshot & {
   onChatModeChange(mode: ChatModeOption): void
+  onEngineChange(engineId: ChatSnapshot['engineId']): void
   onModelSelectionChange(selection: ModelSelection): void
   onSubagentsEnabledChange(enabled: boolean): void
   onThinkingEnabledChange(enabled: boolean): void
@@ -129,6 +140,9 @@ export function ChatPanelView({
   return (
     <aside className="chat-pane">
       <ChatHeader
+        engineId={engineId}
+        engineOptions={engineOptions}
+        capabilities={capabilities}
         hostStatus={hostStatus}
         rawEventCount={rawEvents.length}
         running={running}
@@ -145,6 +159,7 @@ export function ChatPanelView({
         sessions={sessions}
         canManageSessions={canManageSessions}
         onModelSelectionChange={onModelSelectionChange}
+        onEngineChange={onEngineChange}
         onSubagentsEnabledChange={onSubagentsEnabledChange}
         onThinkingEnabledChange={onThinkingEnabledChange}
         onThinkingEffortChange={onThinkingEffortChange}
@@ -167,6 +182,9 @@ export function ChatPanelView({
         onOpenFile={onOpenFile}
       />
       <Composer
+        engineLabel={
+          engineOptions.find((option) => option.id === engineId)?.label ?? engineId
+        }
         prompt={prompt}
         chatMode={chatMode}
         attachments={attachments}

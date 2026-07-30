@@ -3,12 +3,14 @@ import type { PermissionDecision } from '../protocol/permissions.js';
 import type { RuntimeTool } from '../tools/types.js';
 import { QueryEngine } from '../vendor/claude-code-core/QueryEngine.js';
 import type { RuntimeContainer } from './RuntimeContainer.js';
-import { enterPlanModeState } from './planMode.js';
+import { enterPlanModeState, exitPlanModeState } from './planMode.js';
 import type { CompactSessionOptions } from './types.js';
-import type { ClaudeCodeAgentSession } from './types.js';
+import type { AgentCapabilities, AgentSessionMode, ClaudeCodeAgentSession } from './types.js';
 
 export class ClaudeCodeSession implements ClaudeCodeAgentSession {
   readonly id: string;
+  readonly engineId = 'claude' as const;
+  readonly capabilities: AgentCapabilities;
   private readonly container: RuntimeContainer;
   private readonly tools: RuntimeTool[];
   private readonly engine: QueryEngine;
@@ -23,6 +25,20 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
     initialMessages?: RuntimeMessage[];
   }) {
     this.id = input.container.sessionId;
+    this.capabilities = {
+      mcp: Boolean(input.container.adapters.mcp),
+      skills: input.container.skills.length > 0,
+      forkSkills: true,
+      subagents: input.container.subagents?.enabled !== false,
+      planMode: input.container.planMode.enabled,
+      designMode: input.container.planMode.enabled,
+      thinking: true,
+      attachments: Boolean(input.container.attachmentStore),
+      permissions: true,
+      compaction: true,
+      lsp: Boolean(input.container.adapters.lsp),
+      webFetch: Boolean(input.container.webFetchClient),
+    };
     this.container = input.container;
     this.tools = input.tools;
     this.includePartialMessages = input.includePartialMessages;
@@ -31,6 +47,28 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
       tools: input.tools,
       messages: input.initialMessages,
     });
+  }
+
+  async setMode(mode: AgentSessionMode): Promise<void> {
+    this.assertActive();
+    if (this.sending) {
+      throw new Error('Cannot change mode while send() stream is active.');
+    }
+    if (mode === 'design') {
+      this.container.appState.set(enterPlanModeState);
+      return;
+    }
+    const planExists = (
+      await this.container.adapters.workspace
+        .stat(this.container.planMode.planFilePath)
+        .catch(() => ({ exists: false }))
+    ).exists;
+    this.container.appState.set((previous) =>
+      exitPlanModeState(previous, {
+        planFilePath: this.container.planMode.planFilePath,
+        planExists,
+      }),
+    );
   }
 
   enterPlanMode(): void {
@@ -66,6 +104,7 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
       yield {
         type: 'session_init',
         sessionId: this.id,
+        engineId: this.engineId,
         model: this.container.model,
         tools: this.tools.map((tool) => tool.name),
         agents: this.container.agents.map((agent) => ({

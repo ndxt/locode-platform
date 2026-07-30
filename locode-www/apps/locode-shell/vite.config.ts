@@ -173,6 +173,12 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
       ),
+      '@shenbi/editor-plugin-agent': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/agent/src/index.ts',
+      ),
+      '@shenbi/agent-runtime': path.resolve(__dirname, '../../packages/agent-runtime/src/index.ts'),
+      '@shenbi/agent-pi': path.resolve(__dirname, '../../packages/agent-pi/src/index.ts'),
     },
   },
 }));

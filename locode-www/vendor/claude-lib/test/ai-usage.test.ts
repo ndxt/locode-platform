@@ -53,7 +53,22 @@ describe('AI usage logs', () => {
         },
       });
 
-      const events = await collectModelEvents(adapter.stream(modelRequest()));
+      const events = await collectModelEvents(
+        adapter.stream(
+          modelRequest({
+            metadata: {
+              engineId: 'pi',
+              compactionCount: 2,
+              contextComponents: {
+                systemChars: 40,
+                toolSchemaChars: 80,
+                historyChars: 120,
+                toolResultChars: 16,
+              },
+            },
+          }),
+        ),
+      );
       expect(events.map((event) => event.type)).toEqual([
         'message_start',
         'text_delta',
@@ -71,6 +86,7 @@ describe('AI usage logs', () => {
         cwd: '/workspace',
         provider: 'openai',
         model: 'gpt-test',
+        engineId: 'pi',
         streamed: true,
         status: 'success',
         inputTokens: 10,
@@ -78,6 +94,11 @@ describe('AI usage logs', () => {
         inputMissTokens: 7,
         inputCacheTokens: 3,
         totalTokens: 14,
+        systemPromptTokensEstimate: 10,
+        toolSchemaTokensEstimate: 20,
+        historyTokensEstimate: 30,
+        toolResultTokensEstimate: 4,
+        compactionCount: 2,
         creditMultiplier: 0.2,
         credits: 1,
         inputMissCost: 0.000014,

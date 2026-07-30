@@ -116,8 +116,8 @@
     "elapsed": "耗时"
   },
   "composer": {
-    "runningPlaceholder": "助手正在运行；可使用 /context",
-    "placeholder": "消息 Claude...",
+    "runningPlaceholder": "{{agent}} 正在运行；可使用 /context",
+    "placeholder": "消息 {{agent}}...",
     "modeLabel": "聊天模式",
     "mode": {
       "assistant": "助手",

@@ -28,6 +28,7 @@ export type RuntimeMessageRole = 'system' | 'user' | 'assistant' | 'tool';
 
 export interface RuntimeMessage {
   id: string;
+  engineId?: 'claude' | 'pi';
   role: RuntimeMessageRole;
   content: string;
   contentBlocks?: RuntimeContentBlock[];
@@ -70,6 +71,7 @@ export type AgentStreamEvent =
 export interface SessionInitEvent {
   type: 'session_init';
   sessionId: string;
+  engineId?: 'claude' | 'pi';
   model?: string;
   tools: string[];
   agents: AgentDefinitionView[];
@@ -242,6 +244,7 @@ export interface SkillStartEvent {
   skill: string;
   args?: string;
   agentId?: string;
+  parentSessionId?: string;
 }
 
 export interface SkillResultEvent {
@@ -250,6 +253,7 @@ export interface SkillResultEvent {
   result: unknown;
   isError?: boolean;
   agentId?: string;
+  parentSessionId?: string;
 }
 
 export interface SubagentStartEvent {

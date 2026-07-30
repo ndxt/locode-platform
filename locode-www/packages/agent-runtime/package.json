@@ -1,0 +1,29 @@
+{
+  "name": "@shenbi/agent-runtime",
+  "version": "0.1.0",
+  "description": "Engine-neutral runtime contracts and registrations for Locode AI agents.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json",
+    "type-check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@local/claude-code-agent-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

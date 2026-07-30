@@ -30,6 +30,12 @@ declare module '@local/claude-code-agent-locode-bridge' {
   ): import('@shenbi/editor-plugin-api').EditorPluginManifest;
 }
 
+declare module '@shenbi/editor-plugin-agent' {
+  export function createLocodeAgentPlugin(
+    options: import('@local/claude-code-agent-locode-bridge').LocodeAgentPluginOptions,
+  ): import('@shenbi/editor-plugin-api').EditorPluginManifest;
+}
+
 declare module '@local/claude-code-agent-web' {
   export interface WebAiRequestLogRecord {
     id: string;

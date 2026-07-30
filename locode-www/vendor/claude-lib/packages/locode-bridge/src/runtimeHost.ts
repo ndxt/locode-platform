@@ -2,8 +2,7 @@ import {
   ASK_USER_QUESTION_TOOL_NAME,
   createClaudeCodeAgentRuntime,
   createToolPool,
-  type ClaudeCodeAgentRuntime,
-  type ClaudeCodeAgentSession,
+  type CreateRuntimeOptions,
   type ContextRuntimeOptions,
   type PermissionAdapter,
   type RuntimeAttachment,
@@ -12,15 +11,25 @@ import {
   type ToolRegistry,
   type ToolPermissionRequest,
 } from '@local/claude-code-agent-runtime/browser';
+import type {
+  AgentEngineId,
+  AgentRuntime,
+  AgentSession,
+  CreateSessionOptions,
+} from '@shenbi/agent-runtime';
+import type { PiSessionEntryStore } from '@shenbi/agent-pi';
 import {
   ClaudeWebDatabase,
   createBrowserAgentProvider,
   createBrowserLspAdapter,
   createBrowserSkillProvider,
+  createCompositeSkillProvider,
   createBrowserWorkspaceMemoryServiceFactory,
   createIndexedDbAttachmentServiceFactory,
   createIndexedDbStorageAdapter,
   createProxyMcpAdapter,
+  createProxySkillProvider,
+  createProxySkillResourceProvider,
   createProxyModelAdapter,
   createProxyWebFetchServiceFactory,
   runtimeAttachmentFromFile,
@@ -97,16 +106,21 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
 ]);
 
 export interface LocodeRuntimeHost {
-  runtime: ClaudeCodeAgentRuntime;
-  session: ClaudeCodeAgentSession;
+  engineId: AgentEngineId;
+  runtime: AgentRuntime;
+  session: AgentSession;
   workspace: LocodeWorkspaceAdapter;
   db: ClaudeWebDatabase;
   provider?: string | undefined;
   model?: string | undefined;
   projectId: string;
+  createSession(
+    options?: Pick<CreateSessionOptions, 'sessionId' | 'resume'>,
+  ): Promise<AgentSession>;
 }
 
 export interface LocodeRuntimeHostOptions {
+  engineId?: AgentEngineId | undefined;
   projectId: string;
   workspace: LocodeWorkspaceAdapter;
   provider?: string | undefined;
@@ -137,6 +151,7 @@ export async function createLocodeRuntimeHost(
 ): Promise<LocodeRuntimeHost> {
   const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`);
   const storage = createIndexedDbStorageAdapter({ db });
+  const engineId = options.engineId ?? 'claude';
   let activeSessionId = options.sessionId;
   const chatMode = options.chatMode ?? 'assistant';
   const designMode = chatMode === 'design';
@@ -159,10 +174,11 @@ export async function createLocodeRuntimeHost(
     },
   };
 
-  const runtime = await createClaudeCodeAgentRuntime({
+  const localSkillProvider = createBrowserSkillProvider();
+  const sharedRuntimeOptions: CreateRuntimeOptions = {
     defaultModel: options.model,
     thinking: options.thinking ?? { mode: 'provider-blocks' },
-    context: options.context,
+    context: engineId === 'pi' ? piContextOptions(options.context) : options.context,
     attachments: { enabled: true },
     memory: {
       enabled: true,
@@ -172,7 +188,7 @@ export async function createLocodeRuntimeHost(
       includeLocal: false,
     },
     webFetch: { enabled: true },
-    subagents: { enabled: options.subagentsEnabled === true },
+    subagents: { enabled: engineId === 'claude' && options.subagentsEnabled === true },
     toolRegistry: createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
       locodeMenuMcpTools: options.locodeMenuMcpTools,
@@ -195,6 +211,7 @@ export async function createLocodeRuntimeHost(
           userName: options.locodeContext?.userName,
           sessionId: () => activeSessionId,
           cwd: options.workspace.cwd(),
+          engineId,
           creditMultiplier: options.creditMultiplier ?? 1,
           pricing: options.pricing,
         },
@@ -203,14 +220,27 @@ export async function createLocodeRuntimeHost(
       permissions: permissionAdapter,
       storage,
       agents: createBrowserAgentProvider(),
-      skills: createBrowserSkillProvider(),
-      mcp: createProxyMcpAdapter({
-        listEndpoint: resolveAgentApiPath('/api/agent/mcp/resources'),
-        readEndpoint: resolveAgentApiPath('/api/agent/mcp/resource'),
-        listSkillsEndpoint: resolveAgentApiPath('/api/agent/mcp/skills'),
-        loadSkillEndpoint: resolveAgentApiPath('/api/agent/mcp/skill'),
-        enableSkills: true,
-      }),
+      skills:
+        engineId === 'pi'
+          ? createCompositeSkillProvider([
+              localSkillProvider,
+              createProxySkillProvider({
+                listEndpoint: resolveAgentApiPath('/api/agent/skills'),
+                loadEndpoint: resolveAgentApiPath('/api/agent/skill'),
+              }),
+            ])
+          : localSkillProvider,
+      ...(engineId === 'claude'
+        ? {
+            mcp: createProxyMcpAdapter({
+              listEndpoint: resolveAgentApiPath('/api/agent/mcp/resources'),
+              readEndpoint: resolveAgentApiPath('/api/agent/mcp/resource'),
+              listSkillsEndpoint: resolveAgentApiPath('/api/agent/mcp/skills'),
+              loadSkillEndpoint: resolveAgentApiPath('/api/agent/mcp/skill'),
+              enableSkills: true,
+            }),
+          }
+        : {}),
       lsp: createBrowserLspAdapter({ workspace: options.workspace }),
     },
     services: {
@@ -224,40 +254,68 @@ export async function createLocodeRuntimeHost(
         applyEndpoint: resolveAgentApiPath('/api/agent/webfetch/apply'),
       }),
     },
-  });
+  };
+  const runtime =
+    engineId === 'pi'
+      ? await import('@shenbi/agent-pi').then(({ createPiAgentRuntime }) =>
+          createPiAgentRuntime({
+            ...sharedRuntimeOptions,
+            systemPrompt:
+              'You are Pi Agent in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
+            skillResources: createProxySkillResourceProvider({
+              listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
+              readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
+            }),
+            sessionEntryStore: createPiSessionEntryStore(db),
+            toolActivation: { maxActivatedTools: 8 },
+          }),
+        )
+      : await createClaudeCodeAgentRuntime(sharedRuntimeOptions);
 
-  const session = await runtime.createSession({
-    cwd: options.workspace.cwd(),
-    permissionMode: designMode ? 'plan' : 'default',
-    planMode: designMode ? { enabled: true } : undefined,
-    sessionId: options.sessionId,
-    resume: options.resume ?? true,
-    metadata: {
-      ...(options.metadata ?? {}),
-      locodeProjectId: options.projectId,
+  const createSession = async (
+    sessionOptions: Pick<CreateSessionOptions, 'sessionId' | 'resume'> = {},
+  ): Promise<AgentSession> => {
+    const nextSession = await runtime.createSession({
+      cwd: options.workspace.cwd(),
+      permissionMode: designMode ? 'plan' : 'default',
+      planMode: designMode ? { enabled: true } : undefined,
+      sessionId: sessionOptions.sessionId,
+      resume: sessionOptions.resume ?? true,
+      metadata: {
+        ...(options.metadata ?? {}),
+        locodeProjectId: options.projectId,
+        engineId,
+        provider: options.provider,
+        model: options.model,
+        chatMode,
+        subagentsEnabled: options.subagentsEnabled,
+        thinking: options.thinking,
+      },
+    });
+    activeSessionId = nextSession.id;
+    await ensureSessionRecord({
+      db,
+      sessionId: nextSession.id,
+      cwd: options.workspace.cwd(),
       provider: options.provider,
       model: options.model,
-      chatMode,
-      subagentsEnabled: options.subagentsEnabled,
-      thinking: options.thinking,
-    },
-  });
-  activeSessionId = session.id;
+      metadata: {
+        ...(options.metadata ?? {}),
+        locodeProjectId: options.projectId,
+        engineId,
+        chatMode,
+      },
+    });
+    return nextSession;
+  };
 
-  await ensureSessionRecord({
-    db,
-    sessionId: session.id,
-    cwd: options.workspace.cwd(),
-    provider: options.provider,
-    model: options.model,
-    metadata: {
-      ...(options.metadata ?? {}),
-      locodeProjectId: options.projectId,
-      chatMode,
-    },
+  const session = await createSession({
+    sessionId: options.sessionId,
+    resume: options.resume,
   });
 
   return {
+    engineId,
     runtime,
     session,
     workspace: options.workspace,
@@ -265,6 +323,7 @@ export async function createLocodeRuntimeHost(
     provider: options.provider,
     model: options.model,
     projectId: options.projectId,
+    createSession,
   };
 }
 
@@ -379,6 +438,8 @@ async function ensureSessionRecord(input: {
   const now = new Date().toISOString();
   await input.db.sessions.put({
     sessionId: input.sessionId,
+    engineId: input.metadata.engineId === 'pi' ? 'pi' : 'claude',
+    visibility: 'visible',
     cwd: input.cwd,
     createdAt: now,
     updatedAt: now,
@@ -388,6 +449,39 @@ async function ensureSessionRecord(input: {
     metadata: input.metadata,
     messages: [],
   });
+}
+
+function createPiSessionEntryStore(db: ClaudeWebDatabase): PiSessionEntryStore {
+  return {
+    async replaceSession(sessionId, entries) {
+      await db.transaction('rw', db.piSessionEntries, async () => {
+        await db.piSessionEntries.where('sessionId').equals(sessionId).delete();
+        if (entries.length > 0) {
+          await db.piSessionEntries.bulkPut(entries);
+        }
+      });
+    },
+    async deleteSession(sessionId) {
+      await db.piSessionEntries.where('sessionId').equals(sessionId).delete();
+    },
+  };
+}
+
+function piContextOptions(
+  context: ContextRuntimeOptions | undefined,
+): ContextRuntimeOptions | undefined {
+  if (!context?.maxInputTokens) return context;
+  const maxInputTokens = context.maxInputTokens;
+  return {
+    ...context,
+    warnAt: Math.min(context.warnAt ?? maxInputTokens, Math.floor(maxInputTokens * 0.55)),
+    compactAt: Math.min(context.compactAt ?? maxInputTokens, Math.floor(maxInputTokens * 0.7)),
+    toolResultBudget: {
+      maxModelChars: 16_000,
+      preserveFullResult: true,
+      ...(context.toolResultBudget ?? {}),
+    },
+  };
 }
 
 function createLocodeMemoryServiceFactory(): ReturnType<

@@ -1,18 +1,32 @@
 declare module '@local/claude-code-agent-locode-bridge' {
-  export function createLocodeAgentPlugin(...args: any[]): any;
+  export function createLocodeAgentPlugin(
+    ...args: unknown[]
+  ): import('@shenbi/editor-plugin-api').EditorPluginManifest;
   export interface LocodeWorkspaceChange {
     operation: 'create' | 'write' | 'delete' | 'move';
     fileId: string;
     path: string;
     previousPath?: string | undefined;
-    fileType?: any;
-    content?: any;
+    fileType?: unknown;
+    content?: unknown;
   }
 }
 
+declare module '@shenbi/editor-plugin-agent' {
+  export function createLocodeAgentPlugin(
+    ...args: unknown[]
+  ): import('@shenbi/editor-plugin-api').EditorPluginManifest;
+}
+
 declare module '@local/claude-code-agent-web' {
-  export const ClaudeWebDatabase: any;
-  export function listAiRequestLogs(...args: any[]): Promise<WebAiRequestLogRecord[]>;
+  export class ClaudeWebDatabase {
+    constructor(name?: string);
+    readonly aiRequestLogs: {
+      bulkDelete(ids: string[]): Promise<void>;
+    };
+    close(): void;
+  }
+  export function listAiRequestLogs(...args: unknown[]): Promise<WebAiRequestLogRecord[]>;
   export interface WebAiRequestLogRecord {
     id: string;
     provider?: string | undefined;

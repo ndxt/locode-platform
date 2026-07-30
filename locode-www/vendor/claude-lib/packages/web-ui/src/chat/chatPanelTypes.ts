@@ -1,4 +1,8 @@
-import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser';
+import type {
+  AgentCapabilities,
+  AgentEngineId,
+  RuntimeAttachment,
+} from '@local/claude-code-agent-runtime/browser';
 import type { AtSuggestion } from './atSuggestions.js';
 import type { CommandSuggestion } from './commands/commandTypes.js';
 import type { ModelOptions, ModelSelection } from './modelOptions.js';
@@ -6,6 +10,9 @@ import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from '.
 import type { ChatModeOption, ThinkingEffortOption } from '../protocol.js';
 
 export interface ChatSnapshot {
+  engineId: AgentEngineId;
+  engineOptions: ChatEngineOption[];
+  capabilities: AgentCapabilities;
   items: TimelineItem[];
   rawEvents: RuntimeEventRecord[];
   pendingPermission?: PermissionRequestEvent;
@@ -53,8 +60,15 @@ export interface ChatContextUsage {
 
 export interface ChatSessionSummary {
   sessionId: string;
+  engineId?: AgentEngineId;
   title: string;
   updatedAt: string;
   messageCount: number;
   active: boolean;
+}
+
+export interface ChatEngineOption {
+  id: AgentEngineId;
+  label: string;
+  description?: string;
 }

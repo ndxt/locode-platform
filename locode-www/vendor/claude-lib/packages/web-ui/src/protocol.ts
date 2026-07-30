@@ -1,4 +1,5 @@
 import type {
+  AgentEngineId,
   PermissionDecision,
   RuntimeAttachment,
 } from '@local/claude-code-agent-runtime/browser';
@@ -31,6 +32,7 @@ export type WebUiEvent =
   | { type: 'chat.session.rename'; sessionId: string; title: string }
   | { type: 'chat.session.delete'; sessionId: string }
   | { type: 'chat.mode.select'; mode: ChatModeOption }
+  | { type: 'chat.engine.select'; engineId: AgentEngineId }
   | { type: 'chat.model.select'; selection: ModelSelection }
   | { type: 'chat.subagents.toggle'; enabled: boolean }
   | { type: 'chat.thinking.toggle'; enabled: boolean }

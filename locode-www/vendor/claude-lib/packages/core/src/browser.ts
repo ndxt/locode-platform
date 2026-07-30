@@ -21,9 +21,14 @@ export {
   skillToolRuntimeName,
   slashPath,
   substituteSkillArguments,
-} from './core.js'
+} from './core.js';
 
 export type {
+  AgentEngineId,
+  AgentCapabilities,
+  AgentRuntime,
+  AgentSession,
+  AgentSessionMode,
   AgentDefinition,
   AgentDefinitionView,
   ClaudeCodeAgentRuntime,
@@ -40,6 +45,7 @@ export type {
   PlanModeRuntimeOptions,
   SubagentRuntimeOptions,
   RuntimeServiceFactories,
+  RuntimeAppState,
   RuntimeAttachmentService,
   RuntimeMemoryService,
   RuntimeWebFetchService,
@@ -58,6 +64,8 @@ export type {
   WorkspaceAdapter,
   WorkspaceTextEncoding,
   ModelAdapter,
+  ModelRequest,
+  ModelStreamEvent,
   ModelThinkingEffort,
   ModelThinkingRequestType,
   RuntimeAdapters,
@@ -69,6 +77,9 @@ export type {
   ListSessionsOptions,
   AgentDefinitionProvider,
   SkillProvider,
+  SkillResource,
+  SkillResourceProvider,
+  SkillResourceReadResult,
   McpAdapter,
   McpResource,
   LspAdapter,
@@ -109,4 +120,4 @@ export type {
   SkillToolDefinition,
   SkillToolRunnerDefinition,
   SkillToolRunnerKind,
-} from './core.js'
+} from './core.js';

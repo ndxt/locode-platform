@@ -106,16 +106,39 @@ export interface CreateSessionOptions {
   planMode?: PlanModeRuntimeOptions;
 }
 
-export interface ClaudeCodeAgentRuntime {
-  createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession>;
+export type AgentEngineId = 'claude' | 'pi';
+export type AgentSessionMode = 'assistant' | 'design';
+
+export interface AgentCapabilities {
+  mcp: boolean;
+  skills: boolean;
+  forkSkills: boolean;
+  subagents: boolean;
+  planMode: boolean;
+  designMode: boolean;
+  thinking: boolean;
+  attachments: boolean;
+  permissions: boolean;
+  compaction: boolean;
+  lsp: boolean;
+  webFetch: boolean;
+}
+
+export interface AgentRuntime {
+  readonly engineId: AgentEngineId;
+  readonly capabilities: AgentCapabilities;
+  createSession(options: CreateSessionOptions): Promise<AgentSession>;
   listAgents(cwd?: string): Promise<AgentDefinitionView[]>;
   listSkills(cwd?: string): Promise<SkillDefinitionView[]>;
   resolvePermission(requestId: string, decision: PermissionDecision): Promise<void>;
   dispose(): Promise<void>;
 }
 
-export interface ClaudeCodeAgentSession {
-  id: string;
+export interface AgentSession {
+  readonly id: string;
+  readonly engineId: AgentEngineId;
+  readonly capabilities: AgentCapabilities;
+  setMode(mode: AgentSessionMode): Promise<void>;
   enterPlanMode(): void;
   updatePlanFilePath(planFilePath: string): Promise<string>;
   send(input: string | UserInput): AsyncIterable<AgentStreamEvent>;
@@ -126,3 +149,10 @@ export interface ClaudeCodeAgentSession {
   resolvePermission(requestId: string, decision: PermissionDecision): Promise<void>;
   dispose(): Promise<void>;
 }
+
+/**
+ * Compatibility aliases retained for existing Claude integrations. New hosts
+ * should consume AgentRuntime and AgentSession.
+ */
+export type ClaudeCodeAgentRuntime = AgentRuntime;
+export type ClaudeCodeAgentSession = AgentSession;

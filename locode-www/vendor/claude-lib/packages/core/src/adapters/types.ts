@@ -193,11 +193,17 @@ export interface TranscriptMetadata {
   cwd?: string;
   model?: string;
   provider?: string;
+  engineId?: 'claude' | 'pi';
+  parentSessionId?: string;
+  visibility?: 'visible' | 'internal';
   [key: string]: unknown;
 }
 
 export interface StoredSessionSummary {
   sessionId: string;
+  engineId?: 'claude' | 'pi';
+  parentSessionId?: string;
+  visibility?: 'visible' | 'internal';
   cwd?: string;
   createdAt: string;
   updatedAt: string;
@@ -211,6 +217,8 @@ export interface StoredSessionSummary {
 
 export interface ListSessionsOptions {
   cwd?: string;
+  engineId?: 'claude' | 'pi';
+  includeInternal?: boolean;
 }
 
 export interface StorageAdapter {
@@ -253,6 +261,24 @@ export interface SkillProvider {
     context: { cwd: string; workspace: WorkspaceAdapter },
   ): Promise<void>;
   clearCache?(): void;
+}
+
+export interface SkillResource {
+  uri: string;
+  name?: string;
+  description?: string;
+  mimeType?: string;
+}
+
+export interface SkillResourceReadResult {
+  uri: string;
+  resource?: unknown;
+  suggestions?: Array<{ uri: string; reason?: string }>;
+}
+
+export interface SkillResourceProvider {
+  listResources(): Promise<SkillResource[]>;
+  readResource(uri: string): Promise<SkillResourceReadResult>;
 }
 
 export interface McpResource {

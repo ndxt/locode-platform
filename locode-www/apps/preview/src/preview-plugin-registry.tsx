@@ -21,7 +21,7 @@ import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugi
 import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
 import { createImPlugin } from '@shenbi/editor-plugin-im';
 import { createIssuesPlugin } from '@shenbi/editor-plugin-issues';
-import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
+import { createLocodeAgentPlugin } from '@shenbi/editor-plugin-agent';
 import {
   ClaudeWebDatabase,
   listAiRequestLogs,

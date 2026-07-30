@@ -11,6 +11,8 @@ export function RuntimeControls({
   thinkingEnabled,
   thinkingEffort,
   contextUsage,
+  showSubagents = true,
+  showThinking = true,
   onSubagentsEnabledChange,
   onThinkingEnabledChange,
   onThinkingEffortChange,
@@ -22,6 +24,8 @@ export function RuntimeControls({
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffortOption;
   contextUsage?: ChatContextUsage;
+  showSubagents?: boolean;
+  showThinking?: boolean;
   onSubagentsEnabledChange(enabled: boolean): void;
   onThinkingEnabledChange(enabled: boolean): void;
   onThinkingEffortChange(effort: ThinkingEffortOption): void;
@@ -30,25 +34,31 @@ export function RuntimeControls({
   const disabled = running || hostStatus === 'loading';
   return (
     <div className="chat-runtime-controls">
-      <SwitchButton
-        label={t('runtime.subagents')}
-        enabled={subagentsEnabled}
-        disabled={disabled}
-        title={t('runtime.allowSubagents')}
-        onToggle={() => onSubagentsEnabledChange(!subagentsEnabled)}
-      />
-      <ThinkingEffortControl
-        value={thinkingEffort}
-        disabled={!thinkingEnabled || disabled}
-        onChange={onThinkingEffortChange}
-      />
-      <SwitchButton
-        label={t('runtime.think')}
-        enabled={thinkingEnabled}
-        disabled={disabled}
-        title={t('runtime.useThinking')}
-        onToggle={() => onThinkingEnabledChange(!thinkingEnabled)}
-      />
+      {showSubagents && (
+        <SwitchButton
+          label={t('runtime.subagents')}
+          enabled={subagentsEnabled}
+          disabled={disabled}
+          title={t('runtime.allowSubagents')}
+          onToggle={() => onSubagentsEnabledChange(!subagentsEnabled)}
+        />
+      )}
+      {showThinking && (
+        <>
+          <ThinkingEffortControl
+            value={thinkingEffort}
+            disabled={!thinkingEnabled || disabled}
+            onChange={onThinkingEffortChange}
+          />
+          <SwitchButton
+            label={t('runtime.think')}
+            enabled={thinkingEnabled}
+            disabled={disabled}
+            title={t('runtime.useThinking')}
+            onToggle={() => onThinkingEnabledChange(!thinkingEnabled)}
+          />
+        </>
+      )}
       <span className="chat-event-count">
         {hostStatus === 'ready'
           ? t('runtime.events', { count: rawEventCount })

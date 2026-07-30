@@ -285,13 +285,23 @@ app.post('/api/agent/webfetch/apply', async (context) => {
 
 app.post('/api/agent/attachments/extract-text', extractAttachmentResponse);
 
+// Engine-neutral Skill APIs. The legacy MCP-prefixed routes below remain
+// aliases for Claude sessions and retain their original payloads.
+app.get('/api/agent/skills', listAgentSkillsResponse);
+
+app.post('/api/agent/skill', (context) => loadAgentSkillResponse(context, 'generic'));
+
+app.get('/api/agent/skill-resources', listAgentMcpResourcesResponse);
+
+app.post('/api/agent/skill-resource', readAgentMcpResourceResponse);
+
 app.get('/api/agent/mcp/resources', listAgentMcpResourcesResponse);
 
 app.post('/api/agent/mcp/resource', readAgentMcpResourceResponse);
 
 app.get('/api/agent/mcp/skills', listAgentSkillsResponse);
 
-app.post('/api/agent/mcp/skill', loadAgentSkillResponse);
+app.post('/api/agent/mcp/skill', (context) => loadAgentSkillResponse(context, 'mcp'));
 
 app.post('/api/agent/mcp/status', async (context) => {
   let body: McpStatusInput;
@@ -1595,7 +1605,7 @@ async function logStartupAgentSkills(): Promise<void> {
   }
 }
 
-async function loadAgentSkillResponse(context: Context) {
+async function loadAgentSkillResponse(context: Context, resourceMode: 'generic' | 'mcp' = 'mcp') {
   const body = await context.req.json<{
     name?: string;
     cwd?: string;
@@ -1620,7 +1630,10 @@ async function loadAgentSkillResponse(context: Context) {
         404,
       );
     }
-    return context.json({ name: body.name, skill: sanitizeLoadedSkill(skill) });
+    return context.json({
+      name: body.name,
+      skill: sanitizeLoadedSkill(skill, resourceMode),
+    });
   } catch (error) {
     return context.json({ name: body.name, skill: undefined, error: errorToMessage(error) }, 500);
   }
@@ -1666,12 +1679,12 @@ function sanitizeSkillDefinition(skill: SkillDefinition): SkillDefinition {
   };
 }
 
-function sanitizeLoadedSkill(skill: LoadedSkill): LoadedSkill {
+function sanitizeLoadedSkill(skill: LoadedSkill, resourceMode: 'generic' | 'mcp'): LoadedSkill {
   const definition = sanitizeSkillDefinition(skill);
   return {
     ...skill,
     ...definition,
-    content: sanitizeLoadedSkillContent(skill),
+    content: sanitizeLoadedSkillContent(skill, resourceMode),
     files: skill.files?.map((file) => ({
       ...file,
       path: resourceUriForSkillPath(skill, file.path) ?? file.path,
@@ -1692,16 +1705,20 @@ function sanitizeSkillMetadata(skill: SkillDefinition): Record<string, unknown> 
   return metadata;
 }
 
-function sanitizeLoadedSkillContent(skill: LoadedSkill): string {
+function sanitizeLoadedSkillContent(skill: LoadedSkill, resourceMode: 'generic' | 'mcp'): string {
   const content = replaceLocalSkillPaths(
     skill.content.replace(/^Base directory for this skill: .+\n\n/, ''),
     skill,
   );
   return [
     `Base directory for this skill: ${skillRootResourceUri(skill.name)}`,
-    'Sidecar skill files are exposed as MCP resources, not files in `/workspace`.',
+    resourceMode === 'mcp'
+      ? 'Sidecar skill files are exposed as MCP resources, not files in `/workspace`.'
+      : 'Sidecar skill files are exposed as skill:// resources, not files in `/workspace`.',
     `Read ${skillResourceUri(skill.name, 'references/_index.md')} first, then read exact reference URIs from that index.`,
-    `If using Read as a compatibility fallback, pass a ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`,
+    resourceMode === 'mcp'
+      ? `If using Read as a compatibility fallback, pass a ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`
+      : `Use ReadSkillResource with an exact ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`,
     '',
     content,
   ].join('\n');

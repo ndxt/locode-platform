@@ -1,0 +1,28 @@
+{
+  "name": "@shenbi/editor-plugin-agent",
+  "version": "0.1.0",
+  "description": "Engine-neutral Locode AI Agent editor plugin facade.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm --filter @local/claude-code-agent-locode-bridge build && tsc -p tsconfig.json",
+    "type-check": "pnpm --filter @local/claude-code-agent-locode-bridge build && tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@local/claude-code-agent-locode-bridge": "workspace:*",
+    "@shenbi/agent-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

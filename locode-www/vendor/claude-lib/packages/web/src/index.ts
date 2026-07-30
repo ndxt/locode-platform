@@ -1,5 +1,7 @@
 export {
   ClaudeWebDatabase,
+  AgentWebDatabase,
+  getDefaultAgentWebDatabase,
   getDefaultClaudeWebDatabase,
   type WebAiRequestLogRecord,
   type WebAiRequestStatus,
@@ -7,6 +9,7 @@ export {
   type WebAttachmentRecord,
   type WebBlobRecord,
   type WebSessionRecord,
+  type WebPiSessionEntryRecord,
   type WebSidechainRecord,
   type WebWorkspaceEntryRecord,
   type WebWorkspaceRecord,
@@ -58,6 +61,14 @@ export {
 } from './memory.js';
 
 export { createBrowserAgentProvider, createBrowserSkillProvider } from './providers.js';
+
+export {
+  createCompositeSkillProvider,
+  createProxySkillProvider,
+  createProxySkillResourceProvider,
+  type ProxySkillProviderOptions,
+  type ProxySkillResourceProviderOptions,
+} from './proxySkills.js';
 
 export {
   importBrowserSkillZip,
