@@ -321,7 +321,6 @@ type LocodePublicEnvKey =
   | 'VITE_PREVIEW_PUBLIC_BASE';
 
 const DEFAULT_PRODUCTION_LOCODE2_IDE_PATH = '/locode2/';
-const DEFAULT_LOCODE_API_PREFIX = '/locode2/api';
 const LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeModelOptions';
 const LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID = 'locode.agent.listKnowledgeBaseOptions';
 const LOCODE_AGENT_RUNTIME_TOOL_SET_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeToolSetOptions';
@@ -336,11 +335,9 @@ function normalizePublicBase(value: string | undefined, fallback: string): strin
 }
 
 function readPublicEnv(key: LocodePublicEnvKey): string | undefined {
-  const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  return (
-    (import.meta as ImportMetaWithOptionalEnv).env?.[key] ??
-    processEnv?.[key]
-  );
+  const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env;
+  return (import.meta as ImportMetaWithOptionalEnv).env?.[key] ?? processEnv?.[key];
 }
 
 function resolveLocodeIdeUrl(): URL {
@@ -538,7 +535,7 @@ export function createLocodeAdminCommandBindings({
         query.set('unitCode', request.unitCode);
       }
       const token = getAccessToken();
-      return fetch(`${DEFAULT_LOCODE_API_PREFIX}/res/roleFormula/calcUsers?${query.toString()}`, {
+      return fetch(`${resolveLocodeApiPrefix()}/res/roleFormula/calcUsers?${query.toString()}`, {
         headers: {
           Accept: 'application/json',
           ...(token ? { 'x-auth-token': token } : {}),
@@ -1906,7 +1903,7 @@ export function createLocodeAdminCommandBindings({
             return {
               ...record,
               logoPreviewUrl: logoFileId
-                ? `${DEFAULT_LOCODE_API_PREFIX}/file/download/preview/${encodeURIComponent(logoFileId)}`
+                ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(logoFileId)}`
                 : '',
             };
           });
@@ -2125,7 +2122,7 @@ export function createLocodeAdminCommandBindings({
             ...record,
             userInfo: record,
             avatarPreviewUrl: avatarImage
-              ? `${DEFAULT_LOCODE_API_PREFIX}/file/download/preview/${encodeURIComponent(avatarImage)}`
+              ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(avatarImage)}`
               : '',
           };
         });
@@ -2160,7 +2157,7 @@ export function createLocodeAdminCommandBindings({
         ...record,
         fileId,
         previewUrl: fileId
-          ? `${DEFAULT_LOCODE_API_PREFIX}/file/download/preview/${encodeURIComponent(fileId)}`
+          ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(fileId)}`
           : '',
       };
     },
