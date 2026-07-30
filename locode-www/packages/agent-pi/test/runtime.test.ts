@@ -83,6 +83,149 @@ test('Pi streams text and executes a file write exactly once', async () => {
   await runtime.dispose();
 });
 
+test('Pi executes OpenAI-compatible split Glob calls without phantom retries', async () => {
+  const workspace = createMemoryWorkspaceAdapter({
+    'pages/users.page.json': '{}',
+    'gateway/users.gateway.json': '{}',
+  });
+  const model = new ScriptedBrowserModel(async () => {
+    if (model.requests.length === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'split-globs' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'glob-pages',
+          name: 'Glob',
+        },
+        {
+          type: 'tool_use_delta',
+          index: 1,
+          toolUseId: 'glob-gateways',
+          name: 'Glob',
+        },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          inputDelta: '{"pattern":"**/*.page.json"}',
+        },
+        {
+          type: 'tool_use_delta',
+          index: 1,
+          inputDelta: '{"pattern":"**/*.gateway.json"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'split-globs-done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi_split_globs',
+  });
+  const events = await collectBrowserEvents(session.send('list page and gateway files'));
+  const toolStarts = events.filter((event) => event.type === 'tool_use_start');
+  const toolResults = events.filter((event) => event.type === 'tool_result');
+
+  assert.equal(model.requests.length, 2);
+  assert.deepEqual(
+    toolStarts.map((event) => ({
+      id: event.toolUseId,
+      name: event.toolName,
+      input: event.input,
+    })),
+    [
+      {
+        id: 'glob-pages',
+        name: 'Glob',
+        input: { pattern: '**/*.page.json' },
+      },
+      {
+        id: 'glob-gateways',
+        name: 'Glob',
+        input: { pattern: '**/*.gateway.json' },
+      },
+    ],
+  );
+  assert.equal(toolResults.length, 2);
+  assert.equal(
+    toolResults.every((event) => event.isError !== true),
+    true,
+  );
+  assert.equal(
+    events.some((event) => event.type === 'runtime_error'),
+    false,
+  );
+  assert.equal(
+    JSON.stringify(events).includes('unknown') ||
+      JSON.stringify(events).includes('pattern is required'),
+    false,
+  );
+  await runtime.dispose();
+});
+
+test('Pi exposes malformed tool stream codes without rendering or retrying fake tools', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'message_start', messageId: 'malformed-tool-stream' },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'missing-tool-name',
+        inputDelta: '{"pattern":"**/*.page.json"}',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]),
+  );
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi_malformed_tool_stream',
+  });
+  const events = await collectBrowserEvents(session.send('list files'));
+
+  assert.equal(model.requests.length, 1);
+  assert.equal(
+    events.some((event) => event.type === 'tool_use_start'),
+    false,
+  );
+  assert.equal(
+    events.some((event) => event.type === 'tool_result'),
+    false,
+  );
+  assert.equal(
+    events.some(
+      (event) => event.type === 'runtime_error' && event.code === 'PI_MALFORMED_TOOL_CALL',
+    ),
+    true,
+  );
+  assert.equal(
+    events.some((event) => event.type === 'result' && event.isError),
+    true,
+  );
+  await runtime.dispose();
+});
+
 test('ToolSearch keeps specialized schemas out of the initial Pi request and activates at most eight', async () => {
   let specializedExecutionCount = 0;
   const specializedTools = Array.from(

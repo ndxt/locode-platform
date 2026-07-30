@@ -44,6 +44,7 @@ import {
   type PiAssistantTurn,
   type PiHarnessEvent,
   type PiToolCall,
+  PiToolStreamError,
 } from './upstream/agentHarness.js';
 import {
   PI_ALWAYS_ACTIVE_TOOL_NAMES,
@@ -448,7 +449,7 @@ export class PiAgentSession implements AgentSession {
       yield {
         type: 'runtime_error',
         message,
-        code: aborted ? 'PI_ABORTED' : 'PI_RUNTIME_ERROR',
+        code: aborted ? 'PI_ABORTED' : piRuntimeErrorCode(error),
         error: serializeError(error),
       };
       yield {
@@ -1649,9 +1650,22 @@ function errorMessage(error: unknown): string {
 }
 
 function serializeError(error: unknown): unknown {
+  if (error instanceof PiToolStreamError) {
+    return {
+      name: error.name,
+      message: error.message,
+      code: error.code,
+      diagnostics: error.diagnostics,
+      stack: error.stack,
+    };
+  }
   return error instanceof Error
     ? { name: error.name, message: error.message, stack: error.stack }
     : error;
+}
+
+function piRuntimeErrorCode(error: unknown): string {
+  return error instanceof PiToolStreamError ? error.code : 'PI_RUNTIME_ERROR';
 }
 
 function isAbortError(error: unknown): boolean {
