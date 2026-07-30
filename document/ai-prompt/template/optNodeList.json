@@ -338,5 +338,10 @@
   "flowScript": {
     "returnData": true,
     "describe": "流程脚本运行，支持在流程中执行自定义脚本，可操作流程变量、全局变量、办理人员与机构等。"
+  },
+  "htmlParse": {
+    "returnData": true,
+    "describe": "html文件解析：按CSS或XPath选择器，从HTML字符串/文件中抽取结构化数据列表\""
   }
+
 }
