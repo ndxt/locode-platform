@@ -1940,7 +1940,7 @@ function PreviewShellAppContent({
         /* ignore invalid configuration */
       }
     } else if ((import.meta as ImportMetaWithOptionalEnv).env?.DEV) {
-      trustedOrigins.add('http://localhost:8888');
+      trustedOrigins.add('http://localhost:8890');
     }
     const handleMessage = (event: MessageEvent) => {
       if (!trustedOrigins.has(event.origin) || !isPlainRecord(event.data)) return;

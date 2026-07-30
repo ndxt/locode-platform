@@ -1,43 +1,14 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  isApplicationsRuntime,
+  resolveApplicationsPort,
+} from '../../../scripts/applications-runtime-port-utils.mjs';
+import { canBindPort } from '../../../scripts/preview-web-port-utils.mjs';
 
-const DEFAULT_APPLICATIONS_PORT = 8888;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-function resolvePort(value, fallback = DEFAULT_APPLICATIONS_PORT) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : fallback;
-}
-
-function resolveApplicationsPort() {
-  return resolvePort(process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT);
-}
-
-function canBindPort(port) {
-  const hosts = ['127.0.0.1', '::1'];
-  return Promise.all(hosts.map((host) => canBindPortOnHost(port, host))).then((results) =>
-    results.every(Boolean),
-  );
-}
-
-function canBindPortOnHost(port, host) {
-  return new Promise((resolve) => {
-    const server = net.createServer();
-
-    server.once('error', (error) => {
-      resolve(error?.code !== 'EADDRINUSE');
-    });
-
-    server.once('listening', () => {
-      server.close(() => resolve(true));
-    });
-
-    server.listen({ port, host });
-  });
-}
 
 function resolveViteInvocation() {
   const viteBin = path.resolve(__dirname, '../node_modules/vite/bin/vite.js');
@@ -57,6 +28,11 @@ async function main() {
   const shouldStart = await canBindPort(port);
 
   if (!shouldStart) {
+    if (!(await isApplicationsRuntime(port))) {
+      throw new Error(
+        `Port ${port} is occupied by another service. Set APPLICATIONS_PORT to an available port.`,
+      );
+    }
     console.log(
       `[applications] Reusing existing applications runtime on port ${port}; skip start.`,
     );
@@ -68,7 +44,10 @@ async function main() {
     viteInvocation.command,
     [...viteInvocation.args, ...getForwardedArgs(process.argv.slice(2))],
     {
-      env: process.env,
+      env: {
+        ...process.env,
+        APPLICATIONS_PORT: String(port),
+      },
       stdio: 'inherit',
     },
   );

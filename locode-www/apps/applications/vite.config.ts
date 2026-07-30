@@ -9,7 +9,7 @@ import { createLocodeApiProxy } from '../locode-proxy.config';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
-const DEFAULT_APPLICATIONS_PORT = 8888;
+const DEFAULT_APPLICATIONS_PORT = 8890;
 
 function resolvePort(value: string | undefined): number {
   const parsed = Number(value);
@@ -125,6 +125,10 @@ export default defineConfig(({ command, mode }) => {
         {
           find: '@shenbi/editor-plugin-api',
           replacement: path.resolve(__dirname, '../../packages/editor-plugins/api/src/index.ts'),
+        },
+        {
+          find: '@shenbi/editor-ui',
+          replacement: path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
         },
         {
           find: '@shenbi/vditor-tools',

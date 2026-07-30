@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
 const DEFAULT_PREVIEW_PORT = 5173;
-const DEFAULT_APPLICATIONS_PORT = 8888;
+const DEFAULT_APPLICATIONS_PORT = 8890;
 
 function resolvePort(value: string | undefined, fallback: number): number {
   const parsed = Number(value);

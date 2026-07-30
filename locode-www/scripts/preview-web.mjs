@@ -1,6 +1,10 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  isApplicationsRuntime,
+  resolveApplicationsPort,
+} from './applications-runtime-port-utils.mjs';
 import { canBindPort, findAvailablePort, resolvePort } from './preview-web-port-utils.mjs';
 
 const TARGET_PRESETS = {
@@ -116,10 +120,7 @@ if (preset) {
 }
 
 const webApiPort = resolvePort(process.env.WEB_API_PORT ?? process.env.PORT, 3100);
-const applicationsPort = resolvePort(
-  process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
-  8888,
-);
+const applicationsPort = resolveApplicationsPort();
 const previewBasePort = resolvePort(
   process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT,
   5173,
@@ -127,6 +128,14 @@ const previewBasePort = resolvePort(
 const previewPort = await findAvailablePort(previewBasePort);
 const shouldStartWebApi = await canBindPort(webApiPort);
 const shouldStartApplications = await canBindPort(applicationsPort);
+
+if (!shouldStartApplications && !(await isApplicationsRuntime(applicationsPort))) {
+  console.error(
+    `[preview:web] Applications port ${applicationsPort} is occupied by another service. ` +
+      'Set APPLICATIONS_PORT to an available port.',
+  );
+  process.exit(1);
+}
 
 if (previewPort !== previewBasePort) {
   console.log(`[preview:web] Preview port ${previewBasePort} is in use; using ${previewPort}.`);
@@ -156,6 +165,7 @@ try {
   child = spawn(pnpmInvocation.command, pnpmInvocation.args, {
     env: {
       ...process.env,
+      APPLICATIONS_PORT: String(applicationsPort),
       PREVIEW_PORT: String(previewPort),
       ...(preset ? { LOCODE_API_PRESET: preset } : {}),
     },

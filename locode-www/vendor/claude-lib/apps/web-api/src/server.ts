@@ -53,6 +53,7 @@ const DEFAULT_MAX_MARKDOWN_CHARS = 100_000;
 const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024;
 const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_APPLICATIONS_PORT = 8890;
 const MAX_RUNTIME_TOOL_TURNS = 4;
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
@@ -859,10 +860,20 @@ function resolveRuntimeAgentStateFile(): string {
 }
 
 function resolveLocodeApiBaseUrlFromEnv(): string {
+  const configuredApplicationsPort =
+    optionalEnv('APPLICATIONS_PORT') ?? optionalEnv('VITE_APPLICATIONS_PORT');
+  const parsedApplicationsPort = Number(configuredApplicationsPort);
+  const applicationsPort =
+    Number.isInteger(parsedApplicationsPort) &&
+    parsedApplicationsPort > 0 &&
+    parsedApplicationsPort <= 65535
+      ? parsedApplicationsPort
+      : DEFAULT_APPLICATIONS_PORT;
+
   return (
     optionalEnv('LOCODE_API_BASE_URL') ??
     optionalEnv('AGENT_LOCODE_API_BASE_URL') ??
-    'http://localhost:8888/apis/locode'
+    `http://localhost:${applicationsPort}/apis/locode`
   );
 }
 

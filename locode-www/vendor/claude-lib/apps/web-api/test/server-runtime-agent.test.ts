@@ -230,40 +230,84 @@ test('server lists Locode Gateway APIs from application file module', async () =
   );
 });
 
-test('server defaults Locode API base to localhost for runtime integration', async () => {
-  const previousLocodeApiBaseUrl = process.env.LOCODE_API_BASE_URL;
-  const previousAgentLocodeApiBaseUrl = process.env.AGENT_LOCODE_API_BASE_URL;
-  delete process.env.LOCODE_API_BASE_URL;
-  delete process.env.AGENT_LOCODE_API_BASE_URL;
+test('server resolves the runtime Locode API base using the configured precedence', async () => {
+  const envKeys = [
+    'LOCODE_API_BASE_URL',
+    'AGENT_LOCODE_API_BASE_URL',
+    'APPLICATIONS_PORT',
+    'VITE_APPLICATIONS_PORT',
+  ] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
 
   try {
-    const calls: string[] = [];
-    const fetcher = async (input: RequestInfo | URL) => {
-      calls.push(String(input));
-      return new Response(JSON.stringify({ data: [] }), {
-        headers: { 'content-type': 'application/json' },
-      });
-    };
+    const scenarios = [
+      {
+        name: 'default applications port',
+        env: {},
+        expectedBaseUrl: 'http://localhost:8890/apis/locode',
+      },
+      {
+        name: 'Vite applications port',
+        env: { VITE_APPLICATIONS_PORT: '8891' },
+        expectedBaseUrl: 'http://localhost:8891/apis/locode',
+      },
+      {
+        name: 'applications port',
+        env: { APPLICATIONS_PORT: '8892', VITE_APPLICATIONS_PORT: '8891' },
+        expectedBaseUrl: 'http://localhost:8892/apis/locode',
+      },
+      {
+        name: 'agent Locode API base',
+        env: {
+          AGENT_LOCODE_API_BASE_URL: 'https://agent.example/api',
+          APPLICATIONS_PORT: '8892',
+        },
+        expectedBaseUrl: 'https://agent.example/api',
+      },
+      {
+        name: 'primary Locode API base',
+        env: {
+          LOCODE_API_BASE_URL: 'https://primary.example/api',
+          AGENT_LOCODE_API_BASE_URL: 'https://agent.example/api',
+        },
+        expectedBaseUrl: 'https://primary.example/api',
+      },
+    ];
 
-    const apis = await listLocodeGatewayApis(
-      { applicationId: 'demo-app' },
-      { fetcher: fetcher as typeof fetch },
-    );
+    for (const scenario of scenarios) {
+      for (const key of envKeys) {
+        delete process.env[key];
+      }
+      Object.assign(process.env, scenario.env);
 
-    assert.deepEqual(apis, []);
-    assert.deepEqual(calls, [
-      'http://localhost:8888/apis/locode/dde/info/draft/module/demo-app_files',
-    ]);
-  } finally {
-    if (previousLocodeApiBaseUrl === undefined) {
-      delete process.env.LOCODE_API_BASE_URL;
-    } else {
-      process.env.LOCODE_API_BASE_URL = previousLocodeApiBaseUrl;
+      const calls: string[] = [];
+      const fetcher = async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        return new Response(JSON.stringify({ data: [] }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      };
+
+      const apis = await listLocodeGatewayApis(
+        { applicationId: 'demo-app' },
+        { fetcher: fetcher as typeof fetch },
+      );
+
+      assert.deepEqual(apis, [], scenario.name);
+      assert.deepEqual(
+        calls,
+        [`${scenario.expectedBaseUrl}/dde/info/draft/module/demo-app_files`],
+        scenario.name,
+      );
     }
-    if (previousAgentLocodeApiBaseUrl === undefined) {
-      delete process.env.AGENT_LOCODE_API_BASE_URL;
-    } else {
-      process.env.AGENT_LOCODE_API_BASE_URL = previousAgentLocodeApiBaseUrl;
+  } finally {
+    for (const key of envKeys) {
+      const previousValue = previousEnv.get(key);
+      if (previousValue === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = previousValue;
+      }
     }
   }
 });
