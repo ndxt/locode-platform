@@ -439,6 +439,70 @@ describe('applications App', () => {
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
   });
 
+  it('moves Issue feedback into the user dropdown with a bug icon', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+    mocks.locodeRequest.mockImplementation(async (path: string) => {
+      if (path === '/pm/issues/capabilities') {
+        return {
+          userCode: 'user',
+          canCreate: true,
+          canComment: true,
+          canEditAny: false,
+          canAssign: false,
+          canManageLabels: false,
+          canChangeState: false,
+          canCreateBlank: false,
+        };
+      }
+      return [
+        {
+          applicationId: 'app-from-page',
+          moduleId: 'module-page-1',
+          moduleName: '运行菜单',
+          moduleType: 'O',
+          preModuleId: 'app-from-page',
+          pageCode: 'page-1',
+        },
+      ];
+    });
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    renderHashApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
+    expect(screen.queryByRole('button', { name: '反馈 Issue' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('User'));
+
+    const feedbackItem = await screen.findByText('反馈 Issue');
+    expect(feedbackItem.closest('li')?.querySelector('.anticon-bug')).toBeInTheDocument();
+
+    fireEvent.click(feedbackItem);
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining('issueAction=create'),
+      '_blank',
+      'noopener',
+    );
+  });
+
   it('loads and renders a react-page draft through the TSX runtime view', async () => {
     window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/react-page-1');
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({

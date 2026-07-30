@@ -12,6 +12,7 @@ import {
 import * as AntdIcons from '@ant-design/icons';
 import {
   AppstoreOutlined,
+  BugOutlined,
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
@@ -158,6 +159,7 @@ interface AdminLayoutProps {
 interface AdminHeaderProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
+  onIssueFeedback?: (() => void) | undefined;
   title?: string | undefined;
   navigation?: ReactNode | undefined;
   primaryColor?: string | undefined;
@@ -171,6 +173,7 @@ interface ApplicationRuntimeLayoutProps {
   logoFileId?: string | undefined;
   currentPageId?: string | undefined;
   onCurrentMenuNameChange?: ((menuName: string | undefined) => void) | undefined;
+  onIssueFeedback?: (() => void) | undefined;
   children: ReactNode;
 }
 
@@ -542,6 +545,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
 export function AdminHeader({
   user,
   onLogout,
+  onIssueFeedback,
   title,
   navigation,
   primaryColor = '#2563eb',
@@ -567,6 +571,16 @@ export function AdminHeader({
       label: '修改密码',
       onClick: () => setChangePwdOpen(true),
     },
+    ...(onIssueFeedback
+      ? [
+          {
+            key: 'issue-feedback',
+            icon: <BugOutlined />,
+            label: '反馈 Issue',
+            onClick: onIssueFeedback,
+          },
+        ]
+      : []),
     { type: 'divider' },
     {
       key: 'logout',
@@ -613,6 +627,7 @@ export function ApplicationRuntimeLayout({
   logoFileId,
   currentPageId,
   onCurrentMenuNameChange,
+  onIssueFeedback,
   children,
 }: ApplicationRuntimeLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -744,6 +759,7 @@ export function ApplicationRuntimeLayout({
             title={isTopNavigation ? (applicationName ?? '乐扣低代码平台') : undefined}
             user={user}
             onLogout={onLogout}
+            onIssueFeedback={onIssueFeedback}
           />
           <Content className="admin-content application-runtime-content">
             <div className="application-runtime-card">{children}</div>

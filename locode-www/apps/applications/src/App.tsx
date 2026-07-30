@@ -1130,10 +1130,25 @@ export function App() {
   const sourceIssueNo = runtimeViewParams.sourceIssueNo;
   const sourceIssueTaskId = runtimeViewParams.sourceIssueTaskId;
   const sourceIdeOrigin = runtimeViewParams.sourceIdeOrigin;
+  const handleIssueFeedback =
+    runtimeShellApplicationId && runtimeShellPageId && issueCapabilities?.canCreate
+      ? () =>
+          openIssueFeedback(
+            {
+              applicationId: runtimeShellApplicationId,
+              pageId: runtimeShellPageId,
+              pageName: loadState.page?.name ?? runtimeShellPageId,
+            },
+            sourceIdeOrigin,
+          )
+      : undefined;
+  const shouldFloatIssueFeedback = directPageRoute;
   const issueFeedbackActions =
-    runtimeShellApplicationId && runtimeShellPageId ? (
+    runtimeShellApplicationId &&
+    runtimeShellPageId &&
+    ((sourceIssueNo && sourceIssueTaskId) || (shouldFloatIssueFeedback && handleIssueFeedback)) ? (
       <Space
-        className={`runtime-issue-actions ${directPageRoute || loadedRuntimeSurface === 'mobile' ? 'is-floating' : 'is-header'}`}
+        className={`runtime-issue-actions ${shouldFloatIssueFeedback ? 'is-floating' : 'is-header'}`}
       >
         {sourceIssueNo && sourceIssueTaskId ? (
           <Button
@@ -1145,21 +1160,8 @@ export function App() {
             返回 Issue #{sourceIssueNo}
           </Button>
         ) : null}
-        {issueCapabilities?.canCreate ? (
-          <Button
-            type="primary"
-            size="small"
-            onClick={() =>
-              openIssueFeedback(
-                {
-                  applicationId: runtimeShellApplicationId,
-                  pageId: runtimeShellPageId,
-                  pageName: loadState.page?.name ?? runtimeShellPageId,
-                },
-                sourceIdeOrigin,
-              )
-            }
-          >
+        {shouldFloatIssueFeedback && handleIssueFeedback ? (
+          <Button type="primary" size="small" onClick={handleIssueFeedback}>
             反馈 Issue
           </Button>
         ) : null}
@@ -1364,6 +1366,7 @@ export function App() {
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
           onCurrentMenuNameChange={handleCurrentMenuNameChange}
+          onIssueFeedback={handleIssueFeedback}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1385,6 +1388,7 @@ export function App() {
             logoFileId={runtimeShellLogoFileId}
             currentPageId={runtimeShellPageId}
             onCurrentMenuNameChange={handleCurrentMenuNameChange}
+            onIssueFeedback={handleIssueFeedback}
             user={auth.state.user!}
             onLogout={auth.logout}
           >
@@ -1404,6 +1408,7 @@ export function App() {
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
           onCurrentMenuNameChange={handleCurrentMenuNameChange}
+          onIssueFeedback={handleIssueFeedback}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1427,6 +1432,7 @@ export function App() {
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
+        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1451,6 +1457,7 @@ export function App() {
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
+        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1473,6 +1480,7 @@ export function App() {
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
+        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1492,6 +1500,7 @@ export function App() {
       logoFileId={runtimeShellLogoFileId}
       currentPageId={runtimeShellPageId}
       onCurrentMenuNameChange={handleCurrentMenuNameChange}
+      onIssueFeedback={handleIssueFeedback}
       user={auth.state.user!}
       onLogout={auth.logout}
     >
