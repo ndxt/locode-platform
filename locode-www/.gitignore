@@ -19,6 +19,10 @@ release/
 lowcode-agent/
 skills/*.zip
 
+# Locode remote migration workspaces and rollback snapshots
+.locode-work/
+.locode-backups/
+
 # Build artifacts
 *.d.ts
 *.d.ts.map
