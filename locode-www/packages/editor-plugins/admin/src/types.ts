@@ -673,6 +673,7 @@ export interface AdminDatabaseViewProps {
 export interface AdminApplicationRow {
   applicationId: string;
   appName: string;
+  applicationDesc: string;
   creatorName: string;
   createTime: string;
   projectManager: string;

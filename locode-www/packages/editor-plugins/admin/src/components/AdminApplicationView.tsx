@@ -5,7 +5,10 @@ import {
   Form,
   Input,
   Modal,
+  Pagination,
   Popconfirm,
+  Segmented,
+  Spin,
   Table,
   Tooltip,
   type TableColumnsType,
@@ -18,7 +21,10 @@ import {
   Database,
   ExternalLink,
   HardDrive,
+  LayoutGrid,
   Link2Off,
+  List,
+  Play,
   Plus,
   RefreshCw,
   Trash2,
@@ -61,6 +67,41 @@ const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,
 };
+
+const APPLICATION_VIEW_MODE_STORAGE_KEY = 'shenbi:admin:application-list-view-mode:v1';
+
+type AdminApplicationViewMode = 'list' | 'card';
+
+function readStoredViewMode(): AdminApplicationViewMode {
+  if (typeof window === 'undefined') {
+    return 'list';
+  }
+  try {
+    const storedValue = window.localStorage.getItem(APPLICATION_VIEW_MODE_STORAGE_KEY);
+    return storedValue === 'card' || storedValue === 'list' ? storedValue : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
+const APPLICATION_VIEW_MODE_OPTIONS = [
+  {
+    value: 'list',
+    icon: (
+      <Tooltip title="列表视图">
+        <List size={14} />
+      </Tooltip>
+    ),
+  },
+  {
+    value: 'card',
+    icon: (
+      <Tooltip title="卡片视图">
+        <LayoutGrid size={14} />
+      </Tooltip>
+    ),
+  },
+];
 
 const SERVICE_TYPE_LABELS: Record<string, string> = {
   D: '数据库',
@@ -123,22 +164,34 @@ function extractListTotal(value: unknown, fallback: number): number {
   return typeof total === 'number' && Number.isFinite(total) ? total : fallback;
 }
 
+function resolveLocodeApiPrefix(): string {
+  const env = (import.meta as ImportMeta & { env?: { PROD?: boolean } }).env;
+  return env?.PROD ? '/locode2/api' : '/apis/locode';
+}
+
 function normalizeApplication(value: unknown): AdminApplicationRow | undefined {
   if (!isRecord(value)) return undefined;
   const applicationId = pickString(value, 'applicationId').trim();
   const appName = pickString(value, 'appName').trim();
   if (!applicationId && !appName) return undefined;
+  const logoFileId = pickString(value, 'logoFileId');
+  const logoPreviewUrl =
+    pickString(value, 'logoPreviewUrl') ||
+    (logoFileId
+      ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(logoFileId)}`
+      : '');
   return {
     applicationId,
     appName,
+    applicationDesc: pickString(value, 'applicationDesc'),
     creatorName: pickString(value, 'creatorName'),
     createTime: pickString(value, 'createTime'),
     projectManager: pickString(value, 'projectManager'),
     projectManagerName: pickString(value, 'projectManagerName') || pickString(value, 'managerName'),
     managerName: pickString(value, 'managerName'),
     topUnit: pickString(value, 'topUnit'),
-    logoFileId: pickString(value, 'logoFileId'),
-    logoPreviewUrl: pickString(value, 'logoPreviewUrl'),
+    logoFileId,
+    logoPreviewUrl,
     raw: { ...value },
   };
 }
@@ -248,6 +301,7 @@ export function AdminApplicationView({
   const [applications, setApplications] = useState<AdminApplicationRow[]>([]);
   const [total, setTotal] = useState(0);
   const [selectedId, setSelectedId] = useState('');
+  const [viewMode, setViewMode] = useState<AdminApplicationViewMode>(readStoredViewMode);
   const [listLoading, setListLoading] = useState(false);
   const [resourceLoading, setResourceLoading] = useState(false);
   const [resourceSaving, setResourceSaving] = useState(false);
@@ -439,6 +493,14 @@ export function AdminApplicationView({
     }
     void loadResources(selectedApp);
   }, [canViewApplicationDetails, loadResources, selectedApp]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(APPLICATION_VIEW_MODE_STORAGE_KEY, viewMode);
+    } catch {
+      // Ignore storage failures; the view toggle still works for the current session.
+    }
+  }, [viewMode]);
 
   const resetCreateModal = useCallback(() => {
     setCreateOpen(false);
@@ -1110,6 +1172,13 @@ export function AdminApplicationView({
           <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
             重置
           </Button>
+          <Segmented
+            size="small"
+            className="admin-view-mode-segmented"
+            value={viewMode}
+            options={APPLICATION_VIEW_MODE_OPTIONS}
+            onChange={(value) => setViewMode(value === 'card' ? 'card' : 'list')}
+          />
         </div>
       </div>
 
@@ -1121,28 +1190,113 @@ export function AdminApplicationView({
           void loadApplications(filters, nextPagination);
         }}
       >
-        {(paginationConfig) => (
-          <Table
-            className="admin-table--compact"
-            size="small"
-            rowKey="applicationId"
-            columns={applicationTableColumns}
-            dataSource={applications}
-            loading={listLoading}
-            pagination={paginationConfig}
-            tableLayout="fixed"
-            scroll={{ y: '100%' }}
-            locale={{
-              emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
-            }}
-            rowClassName={(record) =>
-              record.applicationId === selectedId ? 'admin-table__row--selected' : ''
-            }
-            onRow={(record) => ({
-              onClick: () => setSelectedId(record.applicationId),
-            })}
-          />
-        )}
+        {(paginationConfig) =>
+          viewMode === 'card' ? (
+            <div className="admin-app-card-view">
+              <Spin spinning={listLoading}>
+                {applications.length > 0 ? (
+                  <div className="admin-app-card-grid">
+                    {applications.map((application) => (
+                      <div
+                        key={application.applicationId || application.appName}
+                        className={`admin-app-card${
+                          application.applicationId === selectedId
+                            ? ' admin-app-card--selected'
+                            : ''
+                        }`}
+                        onClick={() => setSelectedId(application.applicationId)}
+                      >
+                        <Tooltip title={application.applicationDesc || '暂无描述'}>
+                          <div className="admin-app-card__main">
+                            <div
+                              className={`admin-app-card__banner${
+                                application.logoPreviewUrl
+                                  ? ''
+                                  : ' admin-app-card__banner--fallback'
+                              }`}
+                            >
+                              <img
+                                className="admin-app-card__logo"
+                                src={application.logoPreviewUrl || centitIcon}
+                                alt=""
+                                onError={(event) => {
+                                  if (event.currentTarget.src === centitIcon) {
+                                    return;
+                                  }
+                                  event.currentTarget.src = centitIcon;
+                                  event.currentTarget
+                                    .closest('.admin-app-card__banner')
+                                    ?.classList.add('admin-app-card__banner--fallback');
+                                }}
+                              />
+                              <span className="admin-app-card__name">
+                                {application.appName || application.applicationId || '-'}
+                              </span>
+                            </div>
+                          </div>
+                        </Tooltip>
+                        <div className="admin-app-card__actions">
+                          <Tooltip title="运行预览">
+                            <Button
+                              size="small"
+                              aria-label="运行预览"
+                              className="admin-icon-button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void openApplicationUrl('preview', application);
+                              }}
+                            >
+                              <Play size={14} />
+                            </Button>
+                          </Tooltip>
+                          <Tooltip title="进入 IDE">
+                            <Button
+                              size="small"
+                              aria-label="进入 IDE"
+                              className="admin-icon-button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void openApplicationUrl('openIde', application);
+                              }}
+                            >
+                              <ExternalLink size={14} />
+                            </Button>
+                          </Tooltip>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="admin-app-card-view__empty">
+                    {listLoading ? '正在加载...' : '没有匹配的应用。'}
+                  </div>
+                )}
+              </Spin>
+              <Pagination size="small" {...paginationConfig} />
+            </div>
+          ) : (
+            <Table
+              className="admin-table--compact"
+              size="small"
+              rowKey="applicationId"
+              columns={applicationTableColumns}
+              dataSource={applications}
+              loading={listLoading}
+              pagination={paginationConfig}
+              tableLayout="fixed"
+              scroll={{ y: '100%' }}
+              locale={{
+                emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+              }}
+              rowClassName={(record) =>
+                record.applicationId === selectedId ? 'admin-table__row--selected' : ''
+              }
+              onRow={(record) => ({
+                onClick: () => setSelectedId(record.applicationId),
+              })}
+            />
+          )
+        }
       </AdminPaginatedBlock>
     </div>
   );

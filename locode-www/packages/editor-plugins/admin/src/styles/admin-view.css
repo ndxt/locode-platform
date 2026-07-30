@@ -677,3 +677,131 @@
   color: var(--text-secondary);
   margin-top: 15px;
 }
+
+.admin-app-card-view {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.admin-app-card-view > .ant-spin-nested-loading {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.admin-app-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  padding: 10px;
+}
+
+.admin-app-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.admin-app-card:hover {
+  border-color: var(--border-hover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+}
+
+.admin-app-card--selected,
+.admin-app-card--selected:hover {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  box-shadow: none;
+}
+
+.admin-app-card__main {
+  min-width: 0;
+}
+
+.admin-app-card__banner {
+  position: relative;
+  width: 100%;
+  height: 120px;
+  overflow: hidden;
+}
+
+.admin-app-card__logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.admin-app-card__name {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding: 22px 10px 8px;
+  background: linear-gradient(to top, rgb(0 0 0 / 62%), rgb(0 0 0 / 0%));
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-app-card__banner--fallback {
+  background: var(--bg-canvas);
+}
+
+.admin-app-card__banner--fallback .admin-app-card__logo {
+  box-sizing: border-box;
+  padding: 12px;
+  object-fit: contain;
+}
+
+.admin-app-card__banner--fallback .admin-app-card__name {
+  background: linear-gradient(to top, var(--bg-canvas), transparent);
+  color: var(--text-primary);
+}
+
+.admin-app-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border-ide);
+}
+
+.admin-app-card__actions > .admin-icon-button {
+  flex: 1 1 0;
+}
+
+.admin-app-card-view__empty {
+  padding: 24px 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.admin-view-mode-segmented .ant-segmented-item-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-view-mode-segmented .ant-segmented-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
