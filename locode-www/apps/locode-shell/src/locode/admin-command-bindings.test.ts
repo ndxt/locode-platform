@@ -5,9 +5,11 @@ import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/featu
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
+import { clearLocodeAuthCache, setAccessToken } from './client';
 
 describe('createLocodeAdminCommandBindings', () => {
   afterEach(() => {
+    clearLocodeAuthCache();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -422,6 +424,7 @@ describe('createLocodeAdminCommandBindings', () => {
 
   it('returns the application runtime entry URL from the preview command', async () => {
     vi.stubEnv('DEV', false);
+    setAccessToken('token +/=');
     const bindings = createLocodeAdminCommandBindings({
       locodeDatabaseApiClient: undefined,
       locodeDatabaseApi: undefined,
@@ -435,10 +438,11 @@ describe('createLocodeAdminCommandBindings', () => {
 
     const result = await preview({
       applicationId: 'app-1',
+      topUnit: 'tenant/1',
     });
 
     expect(result).toEqual({
-      url: '/locode2/applications/#/app/app-1',
+      url: '/locode2/applications/#/app/app-1?token=token+%2B%2F%3D&unit=tenant%2F1',
     });
   });
 

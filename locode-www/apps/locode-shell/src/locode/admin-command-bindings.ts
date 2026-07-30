@@ -1980,8 +1980,14 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.preview]: (payload: unknown) => {
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
+      const token = getAccessToken();
+      const topUnit =
+        typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
       return {
-        url: buildApplicationRuntimeEntryUrl(applicationId),
+        url: buildApplicationRuntimeEntryUrl(applicationId, {
+          ...(token ? { token } : {}),
+          ...(topUnit ? { unit: topUnit } : {}),
+        }),
       };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openIde]: (payload: unknown) => {

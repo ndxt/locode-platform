@@ -16,15 +16,16 @@ export interface BuildApplicationRuntimeEntryUrlOptions {
   applicationsOrigin?: string | undefined;
   applicationsPublicBase?: string | undefined;
   currentOrigin?: string | undefined;
-}
-
-export interface BuildApplicationSwaggerEntryUrlOptions extends BuildApplicationRuntimeEntryUrlOptions {
   token?: string | undefined;
   unit?: string | undefined;
 }
 
-export interface BuildApplicationDocumentsEntryUrlOptions
-  extends Pick<BuildApplicationRuntimeEntryUrlOptions, 'currentOrigin'> {
+export type BuildApplicationSwaggerEntryUrlOptions = BuildApplicationRuntimeEntryUrlOptions;
+
+export interface BuildApplicationDocumentsEntryUrlOptions extends Pick<
+  BuildApplicationRuntimeEntryUrlOptions,
+  'currentOrigin'
+> {
   docId?: string | undefined;
   topUnit?: string | undefined;
 }
@@ -39,16 +40,15 @@ function normalizePublicBase(value: string | undefined, fallback: string): strin
 function readApplicationsEnv(
   key: 'VITE_APPLICATIONS_ORIGIN' | 'VITE_APPLICATIONS_PUBLIC_BASE' | 'VITE_DOCUMENTS_PUBLIC_BASE',
 ) {
-  const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  return (
-    (import.meta as ImportMetaWithOptionalEnv).env?.[key] ??
-    processEnv?.[key]
-  );
+  const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env;
+  return (import.meta as ImportMetaWithOptionalEnv).env?.[key] ?? processEnv?.[key];
 }
 
 function resolveIsLocalDev(option: boolean | undefined): boolean {
   if (option !== undefined) return option;
-  const processDev = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.DEV;
+  const processDev = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env?.DEV;
   if (processDev !== undefined) {
     return processDev === 'true' || processDev === '1';
   }
@@ -77,6 +77,15 @@ function resolveApplicationsRuntimeBase(options: BuildApplicationRuntimeEntryUrl
   return normalizePublicBase(publicBase, DEFAULT_APPLICATIONS_RUNTIME_PATH);
 }
 
+function buildRuntimeAuthSearch(options: BuildApplicationRuntimeEntryUrlOptions): string {
+  const params = new URLSearchParams();
+  const token = options.token?.trim();
+  const unit = options.unit?.trim();
+  if (token) params.set('token', token);
+  if (unit) params.set('unit', unit);
+  return params.size > 0 ? `?${params.toString()}` : '';
+}
+
 export function buildApplicationRuntimeEntryUrl(
   applicationId: string,
   options: BuildApplicationRuntimeEntryUrlOptions = {},
@@ -84,7 +93,8 @@ export function buildApplicationRuntimeEntryUrl(
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
   const base = resolveApplicationsRuntimeBase(options);
-  return `${base}#/app/${encodeURIComponent(normalizedApplicationId)}`;
+  const search = buildRuntimeAuthSearch(options);
+  return `${base}#/app/${encodeURIComponent(normalizedApplicationId)}${search}`;
 }
 
 export function buildApplicationSwaggerEntryUrl(
@@ -94,12 +104,7 @@ export function buildApplicationSwaggerEntryUrl(
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
   const base = resolveApplicationsRuntimeBase(options);
-  const params = new URLSearchParams();
-  const token = options.token?.trim();
-  const unit = options.unit?.trim();
-  if (token) params.set('token', token);
-  if (unit) params.set('unit', unit);
-  const search = params.size > 0 ? `?${params.toString()}` : '';
+  const search = buildRuntimeAuthSearch(options);
   return `${base}#/swagger/${encodeURIComponent(normalizedApplicationId)}${search}`;
 }
 
