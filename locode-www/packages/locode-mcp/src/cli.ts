@@ -11,7 +11,7 @@ import {
 
 declare const __dirname: string;
 
-const PACKAGE_VERSION = '1.0.0';
+const PACKAGE_VERSION = '1.0.1';
 const PACKAGE_ROOT = resolve(__dirname, '..');
 const BUNDLED_SKILLS_ROOT = resolve(PACKAGE_ROOT, 'skills');
 const NATIVE_SKILLS_ROOT = resolve(homedir(), '.agents', 'skills');

@@ -22,6 +22,7 @@ import {
 import { FileUploadRuntimeContext } from './file-upload-context';
 import { createApplicationRuntimeRouterAdapter } from './runtime-router';
 import { AgentRuntimeContext } from './agent/agent-runtime-context';
+import { SystemPickerRuntimeProvider } from '../../../locode-shell/src/locode/system-pickers';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 
@@ -176,31 +177,33 @@ function RuntimePageViewContent({
 
   const pageElement = (
     <AgentRuntimeContext.Provider value={agentRuntimeContextValue}>
-      <FileUploadRuntimeContext.Provider
-        value={{
-          ...(fileApiPrefix ? { apiPrefix: fileApiPrefix } : {}),
-          ...(applicationId ? { applicationId } : {}),
-          ...(topUnit ? { topUnit } : {}),
-        }}
-      >
-        <ShenbiPage
-          schema={schema}
-          resolver={resolver}
-          runtime={runtime}
-          compiledBody={compiledBody}
-          compiledDialogs={compiledDialogs as any}
-          fileLoader={fileLoader}
-          gatewayExecutor={gatewayExecutor}
-          {...(gatewayDownloader ? { gatewayDownloader } : {})}
-          message={messageApi}
-          notification={notificationApi}
-          router={router}
-          {...(confirm ? { confirm } : {})}
-          onRootReady={setPageRoot}
-          mode="runtime"
-          nestedModuleRegistry={nestedModuleRegistryRef.current}
-        />
-      </FileUploadRuntimeContext.Provider>
+      <SystemPickerRuntimeProvider fetcher={fetcher} topUnit={topUnit}>
+        <FileUploadRuntimeContext.Provider
+          value={{
+            ...(fileApiPrefix ? { apiPrefix: fileApiPrefix } : {}),
+            ...(applicationId ? { applicationId } : {}),
+            ...(topUnit ? { topUnit } : {}),
+          }}
+        >
+          <ShenbiPage
+            schema={schema}
+            resolver={resolver}
+            runtime={runtime}
+            compiledBody={compiledBody}
+            compiledDialogs={compiledDialogs as any}
+            fileLoader={fileLoader}
+            gatewayExecutor={gatewayExecutor}
+            {...(gatewayDownloader ? { gatewayDownloader } : {})}
+            message={messageApi}
+            notification={notificationApi}
+            router={router}
+            {...(confirm ? { confirm } : {})}
+            onRootReady={setPageRoot}
+            mode="runtime"
+            nestedModuleRegistry={nestedModuleRegistryRef.current}
+          />
+        </FileUploadRuntimeContext.Provider>
+      </SystemPickerRuntimeProvider>
     </AgentRuntimeContext.Provider>
   );
 

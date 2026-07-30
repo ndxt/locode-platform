@@ -140,7 +140,7 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain(`LOCODE_AUTH_TOKEN = "${createdToken.token}"`);
     expect(copiedText).toContain('LOCODE_AUTH_MODE = "bearer"');
     expect(copiedText).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
-    expect(copiedText).toContain('@locode2/mcp@1.0.0');
+    expect(copiedText).toContain('@locode2/mcp@1.0.1');
     expect(copiedText).not.toContain('cwd =');
   });
 

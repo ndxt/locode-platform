@@ -55,6 +55,61 @@ describe('validateGatewayApiStaticDocument', () => {
     expect(result.issues).toHaveLength(0);
   });
 
+  it('allows separate success and error end nodes for branch outcomes', () => {
+    const result = validateGatewayApiStaticDocument({
+      ...validDocument,
+      nodes: [
+        ...validDocument.nodes,
+        {
+          id: 'node_branch',
+          kind: 'branch',
+          label: '检查权限',
+          position: { x: 120, y: 80 },
+          config: {
+            conditions: [
+              { id: 'allowed', name: '允许访问', expression: '${input.allowed == true}', order: 1 },
+            ],
+            elseBranch: true,
+          },
+        },
+        {
+          id: 'node_error_end',
+          kind: 'end',
+          label: '权限错误',
+          position: { x: 480, y: 160 },
+          config: { resultType: 'error', returnData: { code: 403, message: '无权访问' } },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge_start_branch',
+          source: 'node_start',
+          sourceHandle: 'request',
+          target: 'node_branch',
+          targetHandle: 'condition',
+        },
+        {
+          id: 'edge_branch_query',
+          source: 'node_branch',
+          sourceHandle: 'allowed',
+          target: 'node_query',
+          targetHandle: 'input',
+        },
+        validDocument.edges[1],
+        {
+          id: 'edge_branch_error',
+          source: 'node_branch',
+          sourceHandle: 'else',
+          target: 'node_error_end',
+          targetHandle: 'result',
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.issues).toHaveLength(0);
+  });
+
   it('reports missing edge targets and invalid handles', () => {
     const result = validateGatewayApiStaticDocument({
       ...validDocument,

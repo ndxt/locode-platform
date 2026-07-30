@@ -39,12 +39,19 @@ import { usePageDebugStore } from '@shenbi/editor-ui';
 import { installMockFetch } from '../mock/mock-fetch';
 import { normalizeAntdTableProps } from './antdTableProps';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
+import {
+  SystemPickerRuntimeProvider,
+  UnitPicker,
+  UserPicker,
+} from '../../../locode-shell/src/locode/system-pickers';
 
 const pageResolver = antdResolver(antd);
 pageResolver.register('Container', Container);
 pageResolver.register('Icon', AntdSchemaIcon);
 pageResolver.register('AgentBubble', AgentBubblePreview);
 pageResolver.register('FileUpload', FileUploadPreview);
+pageResolver.register('UserPicker', UserPicker);
+pageResolver.register('UnitPicker', UnitPicker);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;
@@ -578,6 +585,8 @@ export interface ScenarioRuntimeViewProps {
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
   mockParams?: Record<string, unknown>;
+  systemPickerFetcher?: typeof fetch | undefined;
+  topUnit?: string | undefined;
   /** 编辑画布模式：使用惰性 runtime，不执行副作用 */
   designMode?: boolean;
 }
@@ -593,6 +602,8 @@ export function ScenarioRuntimeView({
   activeSubviewTreeId,
   forcedOpenDialogId,
   mockParams,
+  systemPickerFetcher = globalThis.fetch,
+  topUnit,
   designMode = false,
 }: ScenarioRuntimeViewProps) {
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
@@ -745,21 +756,23 @@ export function ScenarioRuntimeView({
       : { minHeight: '100vh', width: '100%' };
 
   const pageElement = (
-    <ShenbiPage
-      schema={schema}
-      resolver={resolver}
-      runtime={runtime}
-      compiledBody={compiledBody}
-      compiledDialogs={compiledDialogs as any}
-      onRootReady={setPageRoot}
-      mode={designMode ? 'design' : 'runtime'}
-      nestedModuleRegistry={nestedModuleRegistryRef.current}
-      {...(fileLoader ? { fileLoader } : {})}
-      {...(gatewayLoader ? { gatewayLoader } : {})}
-      {...(gatewayExecutor ? { gatewayExecutor } : {})}
-      {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
-      {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
-    />
+    <SystemPickerRuntimeProvider fetcher={systemPickerFetcher} topUnit={topUnit}>
+      <ShenbiPage
+        schema={schema}
+        resolver={resolver}
+        runtime={runtime}
+        compiledBody={compiledBody}
+        compiledDialogs={compiledDialogs as any}
+        onRootReady={setPageRoot}
+        mode={designMode ? 'design' : 'runtime'}
+        nestedModuleRegistry={nestedModuleRegistryRef.current}
+        {...(fileLoader ? { fileLoader } : {})}
+        {...(gatewayLoader ? { gatewayLoader } : {})}
+        {...(gatewayExecutor ? { gatewayExecutor } : {})}
+        {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
+        {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
+      />
+    </SystemPickerRuntimeProvider>
   );
 
   return (

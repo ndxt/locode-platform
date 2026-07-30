@@ -1006,25 +1006,25 @@ function normalizeResource(value: unknown): LocodeDatabaseResourceSummary[] {
   if (!isRecord(value)) return [];
   const serviceId = firstString(value, ['serviceId', 'databaseId', 'id']);
   if (!serviceId) return [];
+  const serviceName = firstString(value, ['serviceName', 'databaseName', 'name']);
+  const dbtype = firstString(value, ['dbtype', 'databaseType']);
+  const serviceDesc = firstString(value, ['serviceDesc', 'description']);
+  const asDefault = firstString(value, ['asDefault']);
+  const safeRaw: Record<string, unknown> = {
+    serviceId,
+    ...(serviceName ? { serviceName } : {}),
+    ...(dbtype ? { dbtype } : {}),
+    ...(serviceDesc ? { serviceDesc } : {}),
+    ...(asDefault ? { asDefault } : {}),
+  };
   return [
     {
       serviceId,
-      ...(firstString(value, ['serviceName', 'databaseName', 'name'])
-        ? { serviceName: firstString(value, ['serviceName', 'databaseName', 'name']) }
-        : {}),
-      ...(firstString(value, ['dbtype', 'databaseType'])
-        ? { dbtype: firstString(value, ['dbtype', 'databaseType']) }
-        : {}),
-      ...(firstString(value, ['serviceUrl', 'jdbcUrl'])
-        ? { serviceUrl: firstString(value, ['serviceUrl', 'jdbcUrl']) }
-        : {}),
-      ...(firstString(value, ['serviceDesc', 'description'])
-        ? { serviceDesc: firstString(value, ['serviceDesc', 'description']) }
-        : {}),
-      ...(firstString(value, ['asDefault'])
-        ? { asDefault: firstString(value, ['asDefault']) }
-        : {}),
-      raw: { ...value },
+      ...(serviceName ? { serviceName } : {}),
+      ...(dbtype ? { dbtype } : {}),
+      ...(serviceDesc ? { serviceDesc } : {}),
+      ...(asDefault ? { asDefault } : {}),
+      raw: safeRaw,
     },
   ];
 }

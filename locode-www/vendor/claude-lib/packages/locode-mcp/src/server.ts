@@ -22,6 +22,7 @@ import {
   listLocodeSkills,
   readLocodeSkillFile,
 } from './skillAssets.js';
+import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -240,5 +241,5 @@ function getEnvRuntime(): LocodeMultiApplicationRuntime {
 }
 
 function errorToMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return sanitizeLocodeMcpMessage(error);
 }

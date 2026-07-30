@@ -63,6 +63,8 @@ describe('runtime component registry', () => {
     expect(resolver.has('Row')).toBe(true);
     expect(resolver.has('Icon')).toBe(true);
     expect(resolver.has('FileUpload')).toBe(true);
+    expect(resolver.has('UserPicker')).toBe(true);
+    expect(resolver.has('UnitPicker')).toBe(true);
     expect(resolver.has('AgentBubble')).toBe(true);
   });
 

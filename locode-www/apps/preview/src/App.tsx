@@ -128,6 +128,9 @@ import type {
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
 import {
+  createLocodeAuthorizedFetch,
+} from '../../locode-shell/src/locode/runtime-api';
+import {
   createLocodeMcpAccessToken,
   getAccessToken,
   listLocodeMcpAccessTokens,
@@ -1300,6 +1303,7 @@ function PreviewShellAppContent({
     },
     [runtimeProjectId, vfs],
   );
+  const systemPickerFetcher = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo<GatewayExecutor | undefined>(() => {
     const executeFile = workspaceState.filesystemService?.executeFile;
     if (!executeFile) {
@@ -2326,6 +2330,8 @@ function PreviewShellAppContent({
           shellGenerationReason={workspaceState.shellGenerationReason}
           fileId={activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario}
           gatewayLoader={gatewayLoader}
+          systemPickerFetcher={systemPickerFetcher}
+          {...(locodeDatabaseHost?.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {})}
           {...(gatewayExecutor ? { gatewayExecutor } : {})}
           fileLoader={fileLoader}
         />

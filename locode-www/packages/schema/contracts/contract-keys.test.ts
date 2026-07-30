@@ -115,6 +115,22 @@ describe('contract-keys snapshot', () => {
     });
   });
 
+  it('system picker contracts expose code-based single and multiple values', () => {
+    const userPicker = builtinContractMap.UserPicker;
+    const unitPicker = builtinContractMap.UnitPicker;
+    const userProps = contractPropsToRecord(userPicker.props);
+    const unitProps = contractPropsToRecord(unitPicker.props);
+
+    expect(userPicker.runtimeType).toBe('locode.UserPicker');
+    expect(unitPicker.runtimeType).toBe('locode.UnitPicker');
+    expect(userProps.mode).toMatchObject({ enum: ['multiple'], setterGroup: 'basic' });
+    expect(unitProps.mode).toMatchObject({ enum: ['multiple'], setterGroup: 'basic' });
+    expect(userProps.topUnit).toMatchObject({ allowExpression: true, setterGroup: 'advanced' });
+    expect(unitProps.topUnit).toMatchObject({ allowExpression: true, setterGroup: 'advanced' });
+    expect(userPicker.events?.onChange?.params[0]?.type).toBe('string | string[]');
+    expect(unitPicker.events?.onChange?.params[0]?.type).toBe('string | string[]');
+  });
+
   it('AgentBubble contract exposes profile-only agent settings', () => {
     const agentBubble = builtinContractMap.AgentBubble;
     const props = contractPropsToRecord(agentBubble.props);

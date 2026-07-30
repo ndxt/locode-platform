@@ -19,6 +19,8 @@ interface PreviewCanvasStageProps {
   fileLoader?: (fileId: string) => Promise<PageSchema>;
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
+  systemPickerFetcher?: typeof fetch;
+  topUnit?: string;
 }
 
 export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
@@ -37,6 +39,8 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
     fileLoader,
     activeSubviewTreeId,
     forcedOpenDialogId,
+    systemPickerFetcher,
+    topUnit,
   } = props;
   const runtimeDebugContext = usePageDebugRuntimeContext();
   const effectiveDebugActive = debugActive ?? runtimeDebugContext.debugActive;
@@ -83,6 +87,8 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
           {...(fileLoader ? { fileLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
+          {...(systemPickerFetcher ? { systemPickerFetcher } : {})}
+          {...(topUnit ? { topUnit } : {})}
           {...(mockParams ? { mockParams } : {})}
         />
       </div>

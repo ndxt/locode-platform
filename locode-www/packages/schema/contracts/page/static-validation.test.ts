@@ -139,6 +139,31 @@ describe('validatePageStaticDocument', () => {
     expect(result.issues.map((issue) => issue.ruleId)).toContain('form-item-name-missing');
   });
 
+  it.each(['UserPicker', 'UnitPicker'])(
+    'treats %s as a value control that requires a named Form.Item',
+    (component) => {
+      const result = validatePageStaticDocument({
+        ...validListPage,
+        body: [
+          {
+            id: 'form',
+            component: 'Form',
+            children: [
+              {
+                id: 'missing-name',
+                component: 'Form.Item',
+                props: { label: '系统目录' },
+                children: [{ id: 'system-picker', component }],
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(result.issues.map((issue) => issue.ruleId)).toContain('form-item-name-missing');
+    },
+  );
+
   it('reports unsafe gateway calls and legacy table expressions', () => {
     const result = validatePageStaticDocument({
       ...validListPage,

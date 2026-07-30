@@ -259,7 +259,6 @@ export interface LocodeDatabaseResourceSummary {
   serviceId: string;
   serviceName?: string;
   dbtype?: string;
-  serviceUrl?: string;
   serviceDesc?: string;
   asDefault?: string;
   raw: Record<string, unknown>;

@@ -2348,7 +2348,9 @@ function collectPageActionChains(document: PageSchema): Array<[string, unknown[]
   };
   if (isRecord(document.methods)) {
     for (const [name, method] of Object.entries(document.methods)) {
-      if (isRecord(method)) add(`methods.${name}.body`, method.body);
+      if (!isRecord(method)) continue;
+      add(`methods.${name}.actions`, method.actions);
+      add(`methods.${name}.body`, method.body);
     }
   }
   if (isRecord(document.lifecycle)) {
@@ -2361,8 +2363,13 @@ function collectPageActionChains(document: PageSchema): Array<[string, unknown[]
     });
   }
   for (const node of walkPageNodes(document)) {
-    for (const [eventName, actions] of Object.entries(node.events ?? {})) {
-      add(`node.${node.id ?? node.component}.events.${eventName}`, actions);
+    for (const [eventName, event] of Object.entries(node.events ?? {})) {
+      const eventPath = `node.${node.id ?? node.component}.events.${eventName}`;
+      add(eventPath, event);
+      if (isRecord(event)) {
+        add(`${eventPath}.actions`, event.actions);
+        add(`${eventPath}.body`, event.body);
+      }
     }
   }
   return chains;
@@ -2377,9 +2384,27 @@ function walkPageActionChain(
     if (!isRecord(action)) return;
     const actionPath = `${path}[${index}]`;
     visit(action, actionPath);
-    for (const key of ['then', 'else', 'body', 'actions', 'onSuccess', 'onError', 'finally']) {
-      if (Array.isArray(action[key]))
-        walkPageActionChain(action[key] as unknown[], `${actionPath}.${key}`, visit);
+    for (const key of [
+      'then',
+      'else',
+      'body',
+      'actions',
+      'onSuccess',
+      'onError',
+      'onFinally',
+      'finally',
+    ]) {
+      const nested = action[key];
+      if (Array.isArray(nested)) {
+        walkPageActionChain(nested, `${actionPath}.${key}`, visit);
+      } else if (isRecord(nested)) {
+        if (Array.isArray(nested.actions)) {
+          walkPageActionChain(nested.actions, `${actionPath}.${key}.actions`, visit);
+        }
+        if (Array.isArray(nested.body)) {
+          walkPageActionChain(nested.body, `${actionPath}.${key}.body`, visit);
+        }
+      }
     }
   });
 }
@@ -4255,7 +4280,8 @@ function validateArtifactInput(
   }
   if (
     (artifact.fileType === 'page' || artifact.fileType === 'mobile') &&
-    !isRecord(artifact.content.body)
+    !isRecord(artifact.content.body) &&
+    !Array.isArray(artifact.content.body)
   ) {
     issues.push({
       artifactIndex,

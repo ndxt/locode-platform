@@ -2,7 +2,7 @@
 
 Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.
 
-Generated from `packages/schema/contracts/page`. Total components: 107.
+Generated from `packages/schema/contracts/page`. Total components: 110.
 
 ## chart
 
@@ -69,6 +69,8 @@ Generated from `packages/schema/contracts/page`. Total components: 107.
 - `Transfer` -> `data-entry/transfer.md` - antd.Transfer
 - `TreeSelect` -> `data-entry/tree-select.md` - antd.TreeSelect
 - `FileUpload` -> `data-entry/file-upload.md` - Locode 后台文件上传组件；文件/附件/头像/图片字段默认优先使用，自动对接 `/file` 上传、信息回显和预览接口，表单值为 fileId 或 fileId[]
+- `UserPicker` -> `data-entry/user-picker.md` - 系统人员选择器；复用租户用户目录，单选值为 userCode，多选值为 userCode[]
+- `UnitPicker` -> `data-entry/unit-picker.md` - 系统机构选择器；复用租户机构树，单选值为 unitCode，多选值为 unitCode[]
 - `Upload` -> `data-entry/upload.md` - antd.Upload
 - `Upload.Dragger` -> `data-entry/upload-dragger.md` - antd.Upload.Dragger
 

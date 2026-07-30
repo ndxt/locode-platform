@@ -139,12 +139,15 @@ export function gatewayDocumentToBackendFlow(
       const target = firstString(edge, ['target']) ?? '';
       const sourceNode = nodeById.get(source);
       const targetNode = nodeById.get(target);
+      const branchInfo = getBranchEdgeInfo(edge, sourceNode, index);
       return {
         id: firstString(edge, ['id']) ?? createFallbackId('edge'),
         sourceNodeId: source,
         targetNodeId: target,
-        stepOrder: String(index + 1),
+        stepOrder: branchInfo.stepOrder,
         edgeType: 'T',
+        ...(branchInfo.label ? { label: branchInfo.label } : {}),
+        ...(branchInfo.expression ? { expression: branchInfo.expression } : {}),
         layout: buildEdgeLayout(sourceNode, targetNode),
       };
     }),
@@ -458,6 +461,48 @@ function sanitizeNodeConfigForBackend(
     nextConfig.endType = 'continue';
   }
   return nextConfig;
+}
+
+function getBranchEdgeInfo(
+  edge: Record<string, unknown>,
+  sourceNode: Record<string, unknown> | undefined,
+  edgeIndex: number,
+): { label?: string; expression?: string; stepOrder: string } {
+  const sourceKind =
+    firstString(sourceNode ?? {}, ['kind']) ?? firstString(sourceNode ?? {}, ['type']) ?? '';
+  if (sourceKind !== 'branch') {
+    return { stepOrder: String(edgeIndex + 1) };
+  }
+
+  const sourceHandle = firstString(edge, ['sourceHandle']) ?? '';
+  const config = isRecord(sourceNode?.config) ? sourceNode.config : {};
+  const conditions = (normalizeArray(config.conditions) ?? [])
+    .filter(isRecord)
+    .map((condition, index) => ({
+      id: firstString(condition, ['id']) ?? `condition-${index + 1}`,
+      name: firstString(condition, ['name', 'label']) ?? `条件 ${index + 1}`,
+      expression: firstString(condition, ['expression']) ?? '',
+      order:
+        typeof condition.order === 'number' && Number.isFinite(condition.order)
+          ? condition.order
+          : index + 1,
+    }))
+    .sort((left, right) => left.order - right.order);
+
+  if (sourceHandle === 'else') {
+    return {
+      label: '否则',
+      expression: 'else',
+      stepOrder: String(Math.max(0, ...conditions.map((item) => item.order)) + 1),
+    };
+  }
+
+  const condition = conditions.find((item) => item.id === sourceHandle);
+  return {
+    label: condition?.name,
+    expression: condition?.expression || sourceHandle,
+    stepOrder: String(condition?.order ?? edgeIndex + 1),
+  };
 }
 
 function getPosition(node: Record<string, unknown> | undefined): { x: number; y: number } {

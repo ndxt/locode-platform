@@ -180,13 +180,37 @@ test('Locode database tools list resources, read metadata context, and sample ro
     if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
       return jsonResponse({
         code: 0,
-        data: { objList: [{ serviceId: 'db1', serviceName: '业务库', asDefault: 'T' }] },
+        data: {
+          objList: [
+            {
+              serviceId: 'db1',
+              serviceName: '业务库',
+              dbtype: 'mysql',
+              serviceDesc: '业务数据源',
+              asDefault: 'T',
+              username: 'database-user',
+              password: 'database-password',
+              serviceUrl: 'jdbc:mysql://database.internal:3306/business',
+              accessToken: 'database-access-token',
+              nested: { secret: 'nested-secret' },
+            },
+          ],
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/service')) {
       return jsonResponse({
         code: 0,
-        data: { objList: [{ serviceId: 'db2', serviceName: '备用库' }] },
+        data: {
+          objList: [
+            {
+              serviceId: 'db2',
+              serviceName: '备用库',
+              jdbcUrl: 'jdbc:postgresql://database.internal:5432/backup',
+              connectionString: 'Server=database.internal;Password=unsafe',
+            },
+          ],
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/tables/db1')) {
@@ -256,6 +280,23 @@ test('Locode database tools list resources, read metadata context, and sample ro
   )) as Awaited<ReturnType<LocodeArtifactService['listDatabaseResources']>>;
   assert.equal(resources.defaultResource?.serviceId, 'db1');
   assert.equal(resources.referenceableResources[0]?.serviceId, 'db2');
+  assert.deepEqual(resources.defaultResource?.raw, {
+    serviceId: 'db1',
+    serviceName: '业务库',
+    dbtype: 'mysql',
+    serviceDesc: '业务数据源',
+    asDefault: 'T',
+  });
+  const serializedResources = JSON.stringify(resources);
+  for (const sensitiveValue of [
+    'database-user',
+    'database-password',
+    'database.internal',
+    'database-access-token',
+    'nested-secret',
+  ]) {
+    assert.equal(serializedResources.includes(sensitiveValue), false, sensitiveValue);
+  }
 
   const context = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_CONTEXT_TOOL_NAME, {
     tableName: 'cert_apply',
@@ -1683,6 +1724,19 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
     { fileType: 'flow', content: flowDoc },
   ]);
   assert.equal(validation.ok, true);
+  assert.equal(
+    service.validateArtifacts([
+      {
+        fileType: 'page',
+        content: {
+          ...pageDoc,
+          id: 'a0000004',
+          body: [{ id: 'root', component: 'Container', children: [] }],
+        },
+      },
+    ]).ok,
+    true,
+  );
 
   const stage = await service.stageArtifacts([
     { fileType: 'page', content: pageDoc },
@@ -3311,7 +3365,32 @@ test('Locode page test tools read context, validate static checks, and save page
             id: 'search-button',
             component: 'Button',
             children: '查询',
-            events: { onClick: [{ type: 'callMethod', name: 'query' }] },
+            events: {
+              onClick: {
+                actions: [
+                  { type: 'callMethod', name: 'query' },
+                  {
+                    type: 'condition',
+                    onSuccess: {
+                      actions: [
+                        {
+                          type: 'callGateway',
+                          gatewayFileId: 'api-event-success',
+                          method: 'POST',
+                        },
+                      ],
+                    },
+                    onFinally: [
+                      {
+                        type: 'callGateway',
+                        gatewayFileId: 'api-event-finally',
+                        method: 'POST',
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
           },
           {
             id: 'reset-button',
@@ -3338,13 +3417,22 @@ test('Locode page test tools read context, validate static checks, and save page
     ],
     methods: {
       query: {
-        body: [
+        actions: [
           {
             type: 'callGateway',
             gatewayFileId: 'api-list',
             method: 'POST',
             data: { batchCode: 'BATCH-HYD' },
             params: { pageNo: 1, pageSize: 20 },
+          },
+        ],
+      },
+      legacyQuery: {
+        body: [
+          {
+            type: 'callGateway',
+            gatewayFileId: 'api-legacy-list',
+            method: 'GET',
           },
         ],
       },
@@ -3451,6 +3539,18 @@ test('Locode page test tools read context, validate static checks, and save page
         call.dataKeys?.includes('batchCode') &&
         call.paramsKeys?.includes('pageNo'),
     ),
+    true,
+  );
+  assert.equal(
+    context.gatewayCalls.some((call) => call.gatewayFileId === 'api-legacy-list'),
+    true,
+  );
+  assert.equal(
+    context.gatewayCalls.some((call) => call.gatewayFileId === 'api-event-success'),
+    true,
+  );
+  assert.equal(
+    context.gatewayCalls.some((call) => call.gatewayFileId === 'api-event-finally'),
     true,
   );
   assert.equal(context.existingTests.length, 3);

@@ -277,13 +277,13 @@ function validateGraph(
       actual: startNodes.length,
     });
   }
-  if (endNodes.length !== 1) {
+  if (endNodes.length === 0) {
     addIssue(issues, {
       ruleId: 'end-node-count-invalid',
       category: 'graph',
-      message: `接口必须且只能有一个结束节点，当前 ${endNodes.length} 个`,
+      message: '接口至少需要一个结束节点',
       target: 'nodes.end',
-      expected: 1,
+      expected: '>= 1',
       actual: endNodes.length,
     });
   }

@@ -91,6 +91,10 @@ document ids in model text.
   APIs, and does not need a Gateway API or manual AntD `action`. Use native `Upload` or
   `Upload.Dragger` only when the user explicitly needs a custom backend, third-party upload, or raw
   AntD upload behavior.
+- Business people fields that refer to platform accounts use `UserPicker`, storing `userCode` or
+  `userCode[]`; organization/department fields use `UnitPicker`, storing `unitCode` or
+  `unitCode[]`. Do not generate local user/organization option tables or free-text person fields
+  when the business meaning is a platform identity.
 - DatePicker default values and edit echoes use `utils.dayjs(...)` in expressions. Do not generate
   bare `dayjs(...)`; the page runtime exposes date helpers under `utils`.
 - DatePicker values sent to Gateway APIs must be formatted before submission, for example

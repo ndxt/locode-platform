@@ -11,6 +11,7 @@ import {
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
 } from './toolDefinitions.js';
 import { executeLocodeArtifactTool } from './toolHandlers.js';
+import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 
 export interface LocodeSavedTestCaseRunInput {
   targetIds: string[];
@@ -150,7 +151,7 @@ function toolError(content: string, data?: unknown): ToolExecutionResult {
 }
 
 function errorToMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return sanitizeLocodeMcpMessage(error);
 }
 
 async function* noToolEvents(shouldYield = false): AsyncGenerator<never, void> {

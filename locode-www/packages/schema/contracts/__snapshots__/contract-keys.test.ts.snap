@@ -43,6 +43,8 @@ exports[`contract-keys snapshot > AgentBubble keys snapshot 1`] = `
     "showSources",
     "title",
     "toolSetId",
+    "uploadDescription",
+    "uploadTitle",
     "welcomeMessage",
     "width",
   ],
@@ -2503,6 +2505,30 @@ exports[`contract-keys snapshot > Typography.Title keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > UnitPicker keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "none",
+  "componentType": "UnitPicker",
+  "eventKeys": [
+    "onChange",
+  ],
+  "propKeys": [
+    "allowClear",
+    "className",
+    "defaultValue",
+    "disabled",
+    "mode",
+    "placeholder",
+    "showSearch",
+    "style",
+    "topUnit",
+    "value",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Upload keys snapshot 1`] = `
 {
   "category": "data-entry",
@@ -2570,6 +2596,30 @@ exports[`contract-keys snapshot > Upload.Dragger keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > UserPicker keys snapshot 1`] = `
+{
+  "category": "data-entry",
+  "childrenType": "none",
+  "componentType": "UserPicker",
+  "eventKeys": [
+    "onChange",
+  ],
+  "propKeys": [
+    "allowClear",
+    "className",
+    "defaultValue",
+    "disabled",
+    "mode",
+    "placeholder",
+    "showSearch",
+    "style",
+    "topUnit",
+    "value",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 {
   "category": "feedback",
@@ -2591,4 +2641,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `108`;
+exports[`contract-keys snapshot > total component count 1`] = `110`;

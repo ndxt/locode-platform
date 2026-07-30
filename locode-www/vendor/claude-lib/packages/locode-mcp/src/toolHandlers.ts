@@ -58,6 +58,7 @@ import {
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
 import { sha256Hex } from './sha256.js';
+import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
 
 export interface LocodeSkillToolProvider {
   list(): unknown[];
@@ -65,6 +66,17 @@ export interface LocodeSkillToolProvider {
 }
 
 export async function executeLocodeArtifactTool(
+  service: LocodeArtifactService,
+  name: string,
+  input: unknown,
+  skillProvider?: LocodeSkillToolProvider,
+): Promise<unknown> {
+  return sanitizeLocodeMcpOutput(
+    await executeLocodeArtifactToolInternal(service, name, input, skillProvider),
+  );
+}
+
+async function executeLocodeArtifactToolInternal(
   service: LocodeArtifactService,
   name: string,
   input: unknown,

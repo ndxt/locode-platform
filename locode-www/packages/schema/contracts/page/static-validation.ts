@@ -68,6 +68,8 @@ const VALUE_COMPONENTS = new Set([
   'Slider',
   'TreeSelect',
   'FileUpload',
+  'UserPicker',
+  'UnitPicker',
   'Upload',
   'Upload.Dragger',
 ]);

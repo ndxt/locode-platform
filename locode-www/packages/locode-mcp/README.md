@@ -7,7 +7,7 @@ Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP cli
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.0.0 serve
+npx --yes @locode2/mcp@1.0.1 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -34,7 +34,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.0.0 doctor
+npx --yes @locode2/mcp@1.0.1 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -52,7 +52,7 @@ The MCP server exposes skills as MCP resources, prompts, and the `skill_list` /
 shared Agent Skills directory:
 
 ```bash
-npx --yes @locode2/mcp@1.0.0 skills update
+npx --yes @locode2/mcp@1.0.1 skills update
 ```
 
 This copies the bundled Locode skills to `~/.agents/skills`, which Codex and

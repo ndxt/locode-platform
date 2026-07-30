@@ -17,6 +17,10 @@ import { Container, createResolver, PageEmbed } from '@shenbi/engine';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 import { FileUpload } from './FileUpload';
 import { AgentBubble } from './agent/AgentBubble';
+import {
+  UnitPicker,
+  UserPicker,
+} from '../../../locode-shell/src/locode/system-pickers';
 
 export { AntdApp, ConfigProvider, Form, message, notification };
 
@@ -551,6 +555,8 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   'Form.List': Form.List,
   PageEmbed,
   FileUpload,
+  UserPicker,
+  UnitPicker,
   AgentBubble,
   Select: SafeSelect as ComponentType<any>,
   Table: SafeTable as ComponentType<any>,
