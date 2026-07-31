@@ -5,6 +5,7 @@ import {
   createMemoryStorageAdapter,
   createToolPool,
   type ModelAdapter,
+  type RuntimeMessage,
   type RuntimeTool,
   type SkillProvider,
   type SkillResourceProvider,
@@ -454,6 +455,209 @@ test('Pi resumes its own transcript and supports manual compaction', async () =>
   await runtime.dispose();
 });
 
+test('Pi compaction retains a complete assistant tool group across an interleaved message', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const storage = createMemoryStorageAdapter();
+  const transcript: RuntimeMessage[] = [
+    {
+      id: 'compact-user',
+      role: 'user',
+      content: 'Inspect page and gateway files.',
+    },
+    {
+      id: 'compact-assistant-tools',
+      role: 'assistant',
+      content: '',
+      toolCalls: [
+        {
+          id: 'compact-page-tool',
+          name: 'Glob',
+          input: { pattern: '**/*.page.json' },
+        },
+        {
+          id: 'compact-gateway-tool',
+          name: 'Glob',
+          input: { pattern: '**/*.gateway.json' },
+        },
+      ],
+    },
+    {
+      id: 'compact-page-result',
+      role: 'tool',
+      name: 'Glob',
+      toolCallId: 'compact-page-tool',
+      content: '/workspace/pages/list.page.json',
+    },
+    {
+      id: 'compact-skill-message',
+      role: 'user',
+      content: 'Additional Skill instructions loaded between tool results.',
+      metadata: { runtime: 'skill', isMeta: true },
+    },
+    {
+      id: 'compact-gateway-result',
+      role: 'tool',
+      name: 'Glob',
+      toolCallId: 'compact-gateway-tool',
+      content: '/workspace/gateways/list.gateway.json',
+    },
+  ];
+  await storage.writeTranscript?.('pi_compact_tool_group', transcript, {
+    cwd: workspace.cwd(),
+    engineId: 'pi',
+  });
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'message_start', messageId: 'unused' },
+      { type: 'text_delta', text: 'unused' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]),
+  );
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage,
+    },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi_compact_tool_group',
+    resume: true,
+  });
+  const boundary = await session.compact({ keepLastMessages: 2 });
+  const messages = await session.getMessages();
+
+  assert.equal(messages[0]?.role, 'user');
+  assert.equal(messages[0]?.metadata?.runtime, 'pi_compaction');
+  assert.deepEqual(
+    messages.slice(1).map((message) => message.id),
+    [
+      'compact-assistant-tools',
+      'compact-page-result',
+      'compact-skill-message',
+      'compact-gateway-result',
+    ],
+  );
+  assert.equal(
+    boundary.type === 'compact_boundary' ? boundary.metadata?.removedMessages : undefined,
+    1,
+  );
+  assert.equal(
+    boundary.type === 'compact_boundary' ? boundary.metadata?.retainedMessages : undefined,
+    4,
+  );
+  await runtime.dispose();
+});
+
+test('Pi resumes legacy system compaction summaries as user context and persists the migration', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const storage = createMemoryStorageAdapter();
+  await storage.writeTranscript?.(
+    'pi_legacy_compaction',
+    [
+      {
+        id: 'legacy-summary',
+        role: 'system',
+        content: 'Legacy compacted context.',
+        metadata: { runtime: 'pi_compaction', removedMessages: 20 },
+      },
+      {
+        id: 'legacy-assistant',
+        role: 'assistant',
+        content: 'Previous progress.',
+      },
+    ],
+    {
+      cwd: workspace.cwd(),
+      engineId: 'pi',
+    },
+  );
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'message_start', messageId: 'legacy-answer' },
+      { type: 'text_delta', text: 'continued' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]),
+  );
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage,
+    },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi_legacy_compaction',
+    resume: true,
+  });
+
+  assert.equal((await session.getMessages())[0]?.role, 'user');
+  await collectBrowserEvents(session.send('Continue the work.'));
+  const persisted = await storage.readTranscript('pi_legacy_compaction');
+  assert.equal(persisted[0]?.role, 'user');
+  assert.equal(persisted[0]?.metadata?.runtime, 'pi_compaction');
+  await runtime.dispose();
+});
+
+test('Pi repeated compaction always keeps the synthetic summary as user context', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const storage = createMemoryStorageAdapter();
+  await storage.writeTranscript?.(
+    'pi_repeated_compaction',
+    Array.from(
+      { length: 6 },
+      (_, index): RuntimeMessage => ({
+        id: `repeat-${index}`,
+        role: index % 2 === 0 ? 'user' : 'assistant',
+        content: `message ${index}`,
+      }),
+    ),
+    {
+      cwd: workspace.cwd(),
+      engineId: 'pi',
+    },
+  );
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'message_start', messageId: `repeat-answer-${model.requests.length}` },
+      { type: 'text_delta', text: 'continued' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]),
+  );
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage,
+    },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi_repeated_compaction',
+    resume: true,
+  });
+
+  await session.compact({ keepLastMessages: 2 });
+  await collectBrowserEvents(session.send('Add another turn.'));
+  await session.compact({ keepLastMessages: 2 });
+  const messages = await session.getMessages();
+
+  assert.equal(messages[0]?.role, 'user');
+  assert.equal(messages[0]?.metadata?.runtime, 'pi_compaction');
+  assert.equal(
+    messages.some(
+      (message) => message.role === 'system' && message.metadata?.runtime === 'pi_compaction',
+    ),
+    false,
+  );
+  await runtime.dispose();
+});
+
 test('fork Skills persist an isolated internal Pi child session linked to the parent', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   const storage = createMemoryStorageAdapter();
@@ -771,6 +975,97 @@ test('Pi automatically compacts at the configured 70% context threshold', async 
   assert.equal(boundary?.type, 'compact_boundary');
   assert.equal(boundary?.type === 'compact_boundary' && boundary.metadata?.compacted, true);
   assert.equal(model.requests[0]?.metadata?.compactionCount, 1);
+  await runtime.dispose();
+});
+
+test('Pi auto compaction keeps an Ark-compatible user-first history after parallel tools', async () => {
+  const workspace = createMemoryWorkspaceAdapter({
+    'pages/list.page.json': '{}',
+    'gateways/list.gateway.json': '{}',
+  });
+  const storage = createMemoryStorageAdapter();
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'compact-parallel-tools' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'compact-page-glob',
+          name: 'Glob',
+          inputDelta: '{"pattern":"**/*.page.json"}',
+        },
+        {
+          type: 'tool_use_delta',
+          index: 1,
+          toolUseId: 'compact-gateway-glob',
+          name: 'Glob',
+          inputDelta: '{"pattern":"**/*.gateway.json"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+
+    const firstConversationMessage = request.messages.find((message) => message.role !== 'system');
+    if (firstConversationMessage?.role !== 'user') {
+      const error = new Error('A parameter specified in the request is not valid');
+      error.name = 'http_400';
+      throw error;
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'compact-parallel-done' },
+      { type: 'text_delta', text: 'continued after compaction' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  let tokenCountCalls = 0;
+  model.countTokens = async () => {
+    tokenCountCalls += 1;
+    return tokenCountCalls === 1 ? 50 : 75;
+  };
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage,
+    },
+    context: {
+      maxInputTokens: 100,
+      compactAt: 70,
+      compact: { keepLastMessages: 2 },
+    },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi_ark_compaction',
+  });
+  const events = await collectBrowserEvents(session.send('Inspect both file types.'));
+  const compactedRequest = model.requests[1];
+
+  assert.equal(model.requests.length, 2);
+  assert.equal(
+    events.some((event) => event.type === 'compact_boundary'),
+    true,
+  );
+  assert.equal(
+    events.some((event) => event.type === 'runtime_error'),
+    false,
+  );
+  assert.equal(compactedRequest?.messages[0]?.role, 'user');
+  assert.deepEqual(
+    compactedRequest?.messages.slice(1).map((message) => message.role),
+    ['assistant', 'tool', 'tool'],
+  );
+  assert.equal(
+    events.some(
+      (event) =>
+        event.type === 'result' &&
+        event.isError === false &&
+        event.text === 'continued after compaction',
+    ),
+    true,
+  );
   await runtime.dispose();
 });
 

@@ -141,7 +141,11 @@ export class PiAgentRuntime implements AgentRuntime {
           })
         )?.sessionId;
       }
-      if (sessionId) initialMessages = await this.storage.readTranscript(sessionId);
+      if (sessionId) {
+        initialMessages = normalizeLegacyPiCompactionMessages(
+          await this.storage.readTranscript(sessionId),
+        );
+      }
     }
     sessionId ??= `pi_session_${randomId()}`;
     const skills = await this.loadSkills(currentDirectory);
@@ -1013,19 +1017,18 @@ export class PiAgentSession implements AgentSession {
         },
       };
     }
-    const removed = messages.slice(0, -keep);
-    const retained = messages.slice(-keep);
+    const { summarized, retained } = partitionPiCompactionMessages(messages, keep);
     const maxSummaryChars = Math.max(1_000, options.summaryMaxChars ?? 12_000);
-    const summary = summarizeMessages(removed, maxSummaryChars);
+    const summary = summarizeMessages(summarized, maxSummaryChars);
     harness.replaceMessages([
       {
         id: `pi_compact_${randomId()}`,
         engineId: 'pi',
-        role: 'system',
+        role: 'user',
         content: summary,
         metadata: {
           runtime: 'pi_compaction',
-          removedMessages: removed.length,
+          removedMessages: summarized.length,
         },
       },
       ...retained,
@@ -1037,7 +1040,7 @@ export class PiAgentSession implements AgentSession {
         engineId: 'pi',
         reason: options.reason ?? 'manual',
         compacted: true,
-        removedMessages: removed.length,
+        removedMessages: summarized.length,
         retainedMessages: retained.length,
         summaryChars: summary.length,
       },
@@ -1570,6 +1573,72 @@ function summarizeMessages(messages: RuntimeMessage[], maxChars: number): string
     ...lines,
   ].join('\n');
   return body.length <= maxChars ? body : `${body.slice(0, maxChars - 16)}\n[truncated]`;
+}
+
+function normalizeLegacyPiCompactionMessages(messages: RuntimeMessage[]): RuntimeMessage[] {
+  return messages.map((message) =>
+    message.role === 'system' && message.metadata?.runtime === 'pi_compaction'
+      ? {
+          ...message,
+          role: 'user',
+          metadata: message.metadata ? { ...message.metadata } : undefined,
+        }
+      : message,
+  );
+}
+
+function partitionPiCompactionMessages(
+  messages: RuntimeMessage[],
+  keepLastMessages: number,
+): { summarized: RuntimeMessage[]; retained: RuntimeMessage[] } {
+  const toolOwnerIndexById = new Map<string, number>();
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (!message || message.role !== 'assistant') continue;
+    for (const call of message.toolCalls ?? []) {
+      if (call.id && !toolOwnerIndexById.has(call.id)) {
+        toolOwnerIndexById.set(call.id, index);
+      }
+    }
+  }
+
+  let retainedStart = Math.max(0, messages.length - keepLastMessages);
+  while (true) {
+    let earlierOwnerIndex = retainedStart;
+    for (let index = retainedStart; index < messages.length; index += 1) {
+      const message = messages[index];
+      if (!message || message.role !== 'tool' || !message.toolCallId) continue;
+      const ownerIndex = toolOwnerIndexById.get(message.toolCallId);
+      if (ownerIndex !== undefined && ownerIndex < earlierOwnerIndex) {
+        earlierOwnerIndex = ownerIndex;
+      }
+    }
+    if (earlierOwnerIndex === retainedStart) break;
+    retainedStart = earlierOwnerIndex;
+  }
+
+  const summarized = messages.slice(0, retainedStart);
+  const retainedCandidates = messages.slice(retainedStart);
+  const retainedToolCallIds = new Set(
+    retainedCandidates.flatMap((message) =>
+      message.role === 'assistant'
+        ? (message.toolCalls ?? []).map((call) => call.id).filter(Boolean)
+        : [],
+    ),
+  );
+  const retained: RuntimeMessage[] = [];
+  for (const message of retainedCandidates) {
+    if (
+      message.role === 'tool' &&
+      (!message.toolCallId || !retainedToolCallIds.has(message.toolCallId))
+    ) {
+      summarized.push(message);
+      continue;
+    }
+    retained.push(message);
+  }
+
+  return { summarized, retained };
 }
 
 function runtimeSkillToolName(tool: SkillToolDefinition): string {
