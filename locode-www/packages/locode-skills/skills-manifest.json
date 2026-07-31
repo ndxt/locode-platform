@@ -7,49 +7,49 @@
       "entry": "SKILL.md",
       "description": "Creates, reviews, and validates Locode JSON definition workspaces when an AI agent needs overall file relationships, business-folder organization, metadata/menu defaults, page-to-api references, page workflow coordination, or coordination between Locode db, menu, page, flow, and api-gateway files.",
       "resourceUri": "locode://skills/locode/SKILL.md",
-      "digest": "66de452bf893f40dc7ddff4e49f55fdc72e625190c4876b8f12749a50f3232f9"
+      "digest": "fec35a3b8ca1687096e5d9e41ef35fb8414f004558a8e1bd6c9388cdd0f749ad"
     },
     {
       "name": "locode-api",
       "entry": "SKILL.md",
       "description": "Creates, reviews, validates, and documents Locode api-gateway JSON files when an AI agent needs Gateway API documents, Swagger generation, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.",
       "resourceUri": "locode://skills/locode-api/SKILL.md",
-      "digest": "e3f0982918cbc205cfc819fd369cd916fae45cd87f104f010e57457f832f643e"
+      "digest": "744fae92945229af7aaea330de3e0421c266b9b722e2bde72b885d171a73a54a"
     },
     {
       "name": "locode-db",
       "entry": "SKILL.md",
       "description": "Create, review, synchronize, save, and publish Locode database ER metadata. Use when an AI agent needs Locode DB resources, ER table structures, table-structure drafts, metadata-backed CRUD tables, physical_only metadata sync, draft table SQL preview/publish, or offline .db JSON fallback output.",
       "resourceUri": "locode://skills/locode-db/SKILL.md",
-      "digest": "04d25efae21cd876252977ca45a1754ba2a0fb2df420359ba21e354f7fb5b2e8"
+      "digest": "add916dd51d75cc225d024fa0313dec7aed5841fdbbb31cc2c453641e4c76406"
     },
     {
       "name": "locode-flow",
       "entry": "SKILL.md",
       "description": "Creates, reviews, and validates Locode page ActionChain JSON, standalone workflow .flow JSON, and workflow instance list/graph behavior when an AI agent needs page methods, lifecycle flows, watchers, datasource callbacks, action nodes, approval workflows, todo approval pages, workflow-flow files, process instance lists, runtime instance graphs, node progress, or workflow instance operations.",
       "resourceUri": "locode://skills/locode-flow/SKILL.md",
-      "digest": "d736c50bb876d7e8ff0a8d1db150d0b0471c01fe687e55da1ba88d9c4c03b283"
+      "digest": "4a51d5bce05d1b99e518d864a3444f068b5dac68d76304daff9d0bf69b40be4f"
     },
     {
       "name": "locode-menu",
       "entry": "SKILL.md",
       "description": "Creates, syncs, reviews, and validates Locode menu definitions when an AI agent needs permission menu entries, ModuleInfo-backed backend menus, route/component/permission naming, visible business menu trees, or menu role grants for generated Locode pages.",
       "resourceUri": "locode://skills/locode-menu/SKILL.md",
-      "digest": "f594ea7bd963ab745fd14f78702a91f08febbef5d18bdf291d1dd3b063bbf21b"
+      "digest": "f90bd7ef40b4939eb097a415097961902be81efc1aba9ccd531304598f48cb48"
     },
     {
       "name": "locode-mobile",
       "entry": "SKILL.md",
       "description": "Creates, reviews, converts, and validates Locode mobile PageSchema JSON files for .mobile.json pages using Ant Design Mobile contracts, mobile-first layouts, mobile list/form/detail workflows, and PC page to mobile page component conversion.",
       "resourceUri": "locode://skills/locode-mobile/SKILL.md",
-      "digest": "be8fc7b2728a667999a8927bea66f4c0f64c8842bfb73d56a9e387eb474c010c"
+      "digest": "58dfac8d5cf7527063bf20a038567eb4e53caa9f714bcb7eacccf911a4ec4c87"
     },
     {
       "name": "locode-page",
       "entry": "SKILL.md",
       "description": "Creates, reviews, and validates Locode PageSchema JSON files when an AI agent needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.",
       "resourceUri": "locode://skills/locode-page/SKILL.md",
-      "digest": "8ee497af7912ebe36d17214c2696c7720d5dccdb8f044a8f3b2118f92094ee4a"
+      "digest": "92498ad40a6b088c56ef8652292036e5d5bc7fa6d5a1c15fe5c4678fa339509d"
     },
     {
       "name": "locode-page-theme",
@@ -63,7 +63,7 @@
       "entry": "SKILL.md",
       "description": "Use when an AI agent is creating Locode React Page TSX drafts for .page.tsx/react-page files after the user explicitly asks for React, TSX, code-page generation, or when a requested page is impractical to express with Locode PageSchema JSON.",
       "resourceUri": "locode://skills/locode-react-page/SKILL.md",
-      "digest": "82e93ac20febf6251f43e8079c480d7df4d6f716ed6a0dc0d9918cb7f11ed1d1"
+      "digest": "40dd63ec98a8a917e3f3ee4fcffdb569c9632fc905339e5e57058c0e60d3f158"
     }
   ],
   "routing": {
