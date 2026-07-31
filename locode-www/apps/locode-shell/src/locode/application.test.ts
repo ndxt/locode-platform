@@ -58,6 +58,33 @@ describe('locode application tenant metadata', () => {
     });
   });
 
+  it('skips tenantName hydration when application detail is loaded for the public runtime', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/info/app-runtime') {
+        return {
+          applicationId: 'app-runtime',
+          appName: '公开运行应用',
+          topUnit: 'tenant-1',
+        };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    await expect(
+      getLocodeApplicationDetail(
+        createClient(request as LocodeApiClient['request']),
+        'app-runtime',
+        { hydrateTenantName: false },
+      ),
+    ).resolves.toMatchObject({
+      applicationId: 'app-runtime',
+      appName: '公开运行应用',
+      topUnit: 'tenant-1',
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('/app/info/app-runtime');
+  });
+
   it('hydrates application list tenantName once per missing topUnit', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/app/info') {

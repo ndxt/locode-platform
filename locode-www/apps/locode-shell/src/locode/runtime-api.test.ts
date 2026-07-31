@@ -412,6 +412,10 @@ export default function Page() {
       applicationId: 'app-string',
       appSetUp: { pageCode: 'page-string' },
     });
+    expect(objectRequest).toHaveBeenCalledTimes(1);
+    expect(objectRequest).toHaveBeenCalledWith('/app/info/app-object');
+    expect(stringRequest).toHaveBeenCalledTimes(1);
+    expect(stringRequest).toHaveBeenCalledWith('/app/info/app-string');
   });
 
   it('executes runtime gateway through locode run endpoint', async () => {

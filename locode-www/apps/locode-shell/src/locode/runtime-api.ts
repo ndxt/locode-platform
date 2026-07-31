@@ -238,7 +238,9 @@ export async function loadLocodeRuntimeApplication(
   applicationId: string,
   client = new LocodeApiClient(),
 ) {
-  return await getLocodeApplicationDetail(client, applicationId);
+  return await getLocodeApplicationDetail(client, applicationId, {
+    hydrateTenantName: false,
+  });
 }
 
 export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): typeof fetch {

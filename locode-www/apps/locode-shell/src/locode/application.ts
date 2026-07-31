@@ -21,6 +21,10 @@ export interface LocodeApplicationListInput {
   involved?: boolean | undefined;
 }
 
+export interface GetLocodeApplicationDetailOptions {
+  hydrateTenantName?: boolean | undefined;
+}
+
 export interface LocodePersonalAppSet {
   topUnit?: string | undefined;
   raw: Record<string, unknown>;
@@ -485,9 +489,13 @@ export async function createLocodeApplication(
 export async function getLocodeApplicationDetail(
   client: LocodeApiClient,
   applicationId: string,
+  options: GetLocodeApplicationDetailOptions = {},
 ): Promise<LocodeApplicationDetail> {
   const payload = await client.request<unknown>(`/app/info/${applicationId}`);
-  return hydrateApplicationTenantName(client, normalizeApplicationInfo(payload));
+  const application = normalizeApplicationInfo(payload);
+  return options.hydrateTenantName === false
+    ? application
+    : hydrateApplicationTenantName(client, application);
 }
 
 export async function listLocodeApplications(

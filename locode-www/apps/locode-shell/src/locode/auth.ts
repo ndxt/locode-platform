@@ -584,7 +584,7 @@ export function useLocodeAuth(
   const loadLdapDirectories = useCallback(async () => {
     setLdapDirectoriesLoading(true);
     try {
-      const response = await client.request<unknown>('/sys/ldap/listCanLogin');
+      const response = await client.request<unknown>('/sys/user-directory/listCanLogin/LDAP');
       const directories = normalizeLdapDirectories(response).filter(
         (item) =>
           item.canLogin !== false &&
@@ -598,15 +598,18 @@ export function useLocodeAuth(
   }, [client]);
 
   useEffect(() => {
-    if (state.status !== 'unauthenticated') {
+    if (!enabled || state.status !== 'unauthenticated') {
       return;
     }
     void loadLdapDirectories().catch(() => {
       setLdapDirectories([]);
     });
-  }, [loadLdapDirectories, state.status]);
+  }, [enabled, loadLdapDirectories, state.status]);
 
   useEffect(() => {
+    if (!enabled || state.status === 'unauthenticated') {
+      return;
+    }
     const handleUnauthorized = () => {
       markUnauthenticated();
     };
@@ -614,7 +617,7 @@ export function useLocodeAuth(
     return () => {
       window.removeEventListener(LOCODE_AUTH_REQUIRED_EVENT, handleUnauthorized);
     };
-  }, [markUnauthenticated]);
+  }, [enabled, markUnauthenticated, state.status]);
 
   const login = useCallback(
     async (payload: LocodeLoginPayload) => {
@@ -648,6 +651,7 @@ export function useLocodeAuth(
           setAccessToken(nextLoginInfo.accessToken);
         }
         persistAuthenticatedSession(nextUser, nextLoginInfo);
+        clearCaptcha();
         setState({
           status: 'authenticated',
           user: nextUser,
@@ -661,7 +665,7 @@ export function useLocodeAuth(
         return false;
       }
     },
-    [client, context],
+    [clearCaptcha, client, context],
   );
 
   const logout = useCallback(async () => {
@@ -674,35 +678,43 @@ export function useLocodeAuth(
   }, [clearCaptcha, client, markUnauthenticated]);
 
   const loadCaptcha = useCallback(async () => {
-    if (!captchaRequestRef.current) {
-      const previousCaptchaUrl = captchaUrlRef.current;
+    while (true) {
       const captchaVersion = captchaVersionRef.current;
-      captchaRequestRef.current = client
-        .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
-        .then((nextCaptchaUrl) => {
-          if (captchaVersionRef.current !== captchaVersion) {
-            if (nextCaptchaUrl.startsWith('blob:')) {
-              URL.revokeObjectURL(nextCaptchaUrl);
+      let request = captchaRequestRef.current;
+      if (!request) {
+        const previousCaptchaUrl = captchaUrlRef.current;
+        request = client
+          .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
+          .then((nextCaptchaUrl) => {
+            if (captchaVersionRef.current !== captchaVersion) {
+              if (nextCaptchaUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(nextCaptchaUrl);
+              }
+              return nextCaptchaUrl;
             }
+            if (
+              previousCaptchaUrl &&
+              previousCaptchaUrl !== nextCaptchaUrl &&
+              previousCaptchaUrl.startsWith('blob:')
+            ) {
+              URL.revokeObjectURL(previousCaptchaUrl);
+            }
+            captchaUrlRef.current = nextCaptchaUrl;
             return nextCaptchaUrl;
-          }
-          if (
-            previousCaptchaUrl &&
-            previousCaptchaUrl !== nextCaptchaUrl &&
-            previousCaptchaUrl.startsWith('blob:')
-          ) {
-            URL.revokeObjectURL(previousCaptchaUrl);
-          }
-          captchaUrlRef.current = nextCaptchaUrl;
-          return nextCaptchaUrl;
-        })
-        .finally(() => {
-          if (captchaVersionRef.current === captchaVersion) {
-            captchaRequestRef.current = null;
-          }
-        });
+          })
+          .finally(() => {
+            if (captchaRequestRef.current === request) {
+              captchaRequestRef.current = null;
+            }
+          });
+        captchaRequestRef.current = request;
+      }
+
+      const captchaUrl = await request;
+      if (captchaVersionRef.current === captchaVersion && captchaUrlRef.current === captchaUrl) {
+        return captchaUrl;
+      }
     }
-    return await captchaRequestRef.current;
   }, [client]);
 
   const loadFreshCaptcha = useCallback(async () => {
