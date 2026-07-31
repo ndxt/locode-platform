@@ -1,0 +1,158 @@
+# Data Shaping With Define Data And Assignment
+
+Use this recipe when an API needs business data shaping: default values, derived fields, save
+payload assembly, max-number/next-code generation, copying request/session fields, merging objects,
+appending list items, or deleting properties.
+
+Prefer `define-data` and `assignment` before `script` for deterministic data changes. Use `script`
+only when the logic needs imperative loops, complex library calls, or behavior that backend
+expressions/functions cannot express.
+
+## Decision Table
+
+| Need                                    | Node pattern                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| Create a scratch object or save payload | `define-data`                                                          |
+| Replace a whole variable/dataset        | `assignment` with `assignType: "assign"`                               |
+| Set one field on an object              | `assignment` with `assignType: "property"`                             |
+| Merge several fields into an object     | `assignment` with `assignType: "merge"`                                |
+| Append an item to a list property       | `assignment` with `assignType: "append"`                               |
+| Delete an object property               | `assignment` with `assignType: "delete"`                               |
+| Compute a max-number next code          | `sql-query` or metadata `query` -> `assignment` using `nextValue(...)` |
+
+Read the `define-data` and `assignment` node contracts after choosing this pattern.
+
+## Value Rules
+
+- `targetData` is always a `leftValue` target and must be a writable dataset name, not a context
+  root beginning with `__`.
+- Use `{ "__type__": "template", "value": "=expr" }` when the assigned value must keep its
+  calculated type, such as number, boolean, object, array, or date.
+- Use `${expr}` only for string interpolation.
+- Use `{ "__type__": "variable", "value": "expr" }` when assigning a whole request body, node
+  output, object, or array.
+- Use backend expressions/functions only: `if(...)`, `nvl(...)`, `isempty(...)`, `nextValue(...)`.
+  Do not use JavaScript ternary, `a || b`, `{{ ... }}`, `request.body`, or `request.query`.
+
+## Max Code / Next Number Pattern
+
+For "get current max number, then generate next number", do not write a script node. Query the max
+value with a stable alias, create or reuse the save payload, then assign the generated field:
+
+See `../examples/next-code-assignment.api.json` for a compact full API anchor.
+
+```json
+{
+  "id": "node_max_code",
+  "kind": "sql-query",
+  "config": {
+    "querySql": "SELECT MAX(cert_no) AS max_code FROM cert_apply",
+    "firstRowAsObject": true
+  }
+}
+```
+
+`sql-query` converts `max_code` to `maxCode`, so assignment reads `node_max_code.maxCode`:
+
+```json
+{
+  "id": "assign_cert_no",
+  "kind": "assignment",
+  "config": {
+    "targetData": { "__type__": "leftValue", "value": "save_payload" },
+    "assignType": "property",
+    "property": "certNo",
+    "data": {
+      "__type__": "template",
+      "value": "=if(isempty(node_max_code.maxCode), \"ORD0001\", nextValue(node_max_code.maxCode))"
+    }
+  }
+}
+```
+
+Then the save/update node should use:
+
+```json
+{ "__type__": "variable", "value": "save_payload" }
+```
+
+`nextValue` is type-aware:
+
+```text
+nextValue(123)                                      -> 124
+nextValue(3.14)                                     -> 4.14
+nextValue("000AZZZ")                                -> "000BAAA"
+nextValue("ORD0001")                                -> "ORD0002"
+formatdate(nextValue(toDate("2026-06-23")), "yyyy-MM-dd") -> "2026-06-24"
+```
+
+Pure numeric strings are treated as numbers, so leading zeroes can be lost. Use a non-numeric
+prefix, a code format stored in the table, or an explicit formatting strategy when width must be
+preserved.
+
+## Common Payload Patterns
+
+Create a save payload from request body plus runtime defaults:
+
+```json
+{
+  "id": "save_payload",
+  "kind": "define-data",
+  "config": {
+    "jsonValue": {
+      "userCode": { "__type__": "template", "value": "=__request_body.userCode" },
+      "userName": { "__type__": "template", "value": "=__request_body.userName" },
+      "createdBy": { "__type__": "template", "value": "=__session_user.userCode" },
+      "createdTime": { "__type__": "template", "value": "=currentDate()" }
+    }
+  }
+}
+```
+
+Merge extra fields into an existing payload:
+
+```json
+{
+  "targetData": { "__type__": "leftValue", "value": "save_payload" },
+  "assignType": "merge",
+  "data": {
+    "updatedBy": { "__type__": "template", "value": "=__session_user.userCode" },
+    "updatedTime": { "__type__": "template", "value": "=currentDate()" }
+  }
+}
+```
+
+Assign one property from an upstream query:
+
+```json
+{
+  "targetData": { "__type__": "leftValue", "value": "save_payload" },
+  "assignType": "property",
+  "property": "customerName",
+  "data": { "__type__": "template", "value": "=node_customer.customerName" }
+}
+```
+
+Delete a property before save:
+
+```json
+{
+  "targetData": { "__type__": "leftValue", "value": "save_payload" },
+  "assignType": "delete",
+  "property": "temporaryFlag"
+}
+```
+
+## Graph Shape
+
+`define-data` has no input port, so it is a source data node. Keep the shaping path serial from
+that source through the nodes that must run after it:
+
+```text
+define-data(save_payload) -> sql-query/query -> assignment -> update/sql-run -> end
+```
+
+The `start` node still declares the route and initializes request context; do not connect an edge
+into `define-data` because the node has no input handle. Do not fan out from one node to both
+`assignment` and `update`. If the update needs the shaped payload, connect through `assignment` and
+bind the downstream node to the writable dataset variable such as `save_payload`.

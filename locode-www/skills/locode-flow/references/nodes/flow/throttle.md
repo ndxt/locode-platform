@@ -25,4 +25,3 @@ Source: `packages/schema/contracts/action-contracts.ts`
   "body": []
 }
 ```
-

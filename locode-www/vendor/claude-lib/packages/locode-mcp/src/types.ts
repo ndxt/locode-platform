@@ -45,6 +45,10 @@ export interface LocodeArtifactInput {
 export interface LocodeArtifactValidationIssue {
   artifactIndex: number;
   severity: 'error' | 'warning';
+  code?: string;
+  target?: string;
+  requiredSkills?: string[];
+  installCommand?: string;
   message: string;
 }
 

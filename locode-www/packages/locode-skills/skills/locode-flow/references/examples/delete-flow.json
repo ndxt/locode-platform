@@ -1,0 +1,41 @@
+{
+  "name": "handleDeleteRow",
+  "category": "method",
+  "params": ["row"],
+  "body": [
+    {
+      "type": "confirm",
+      "confirmType": "confirm",
+      "title": "确认删除",
+      "content": "删除后不可恢复",
+      "onOk": [
+        {
+          "type": "callGateway",
+          "gatewayFileId": "6c5f8d20a003",
+          "data": {
+            "id": "{{ params.row.id }}"
+          },
+          "onSuccess": [
+            {
+              "type": "message",
+              "level": "success",
+              "content": "删除成功"
+            },
+            {
+              "type": "callMethod",
+              "name": "query"
+            }
+          ],
+          "onError": [
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ error.message || '删除失败' }}"
+            }
+          ]
+        }
+      ],
+      "onCancel": []
+    }
+  ]
+}

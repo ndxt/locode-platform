@@ -10,6 +10,7 @@ import {
   buildCodexMcpAddCommand,
   buildCodexMcpToml,
   buildOpenCodeMcpJsonc,
+  buildOpenCodeMcpSetupCommand,
   getCodexMcpSetupMissingFields,
   maskCodexMcpToken,
   type CodexMcpSetupInput,
@@ -223,11 +224,15 @@ export function CodexMcpSetupDialog({
     [setupInput],
   );
   const openCodeJsonc = useMemo(() => buildOpenCodeMcpJsonc(setupInput), [setupInput]);
+  const openCodeSetupCommand = useMemo(
+    () => buildOpenCodeMcpSetupCommand(setupInput),
+    [setupInput],
+  );
 
   const copyBlocks = useMemo(
     () => ({
       codex: [
-        { title: '~/.codex/config.toml 片段', value: toml, copyLabel: 'config.toml 片段' },
+        { title: '~/.codex/config.toml 片段（只复制配置，不安装 Skills）', value: toml, copyLabel: 'config.toml 片段' },
         {
           title: 'PowerShell 验证、安装 Skills 并更新 Codex 配置',
           value: addCommand,
@@ -236,7 +241,7 @@ export function CodexMcpSetupDialog({
       ],
       claudeCode: [
         {
-          title: '.mcp.json 片段（覆盖已有 locode 配置）',
+          title: '.mcp.json 片段（只复制配置，不安装 Skills）',
           value: claudeCodeMcpJson,
           copyLabel: 'Claude Code .mcp.json 片段',
         },
@@ -248,13 +253,18 @@ export function CodexMcpSetupDialog({
       ],
       openCode: [
         {
-          title: 'opencode.jsonc 片段（覆盖已有 locode 配置）',
+          title: 'PowerShell 验证、安装 Skills 并检查 OpenCode 配置',
+          value: openCodeSetupCommand,
+          copyLabel: 'OpenCode 安装命令',
+        },
+        {
+          title: 'opencode.jsonc 片段（只复制配置，不安装 Skills）',
           value: openCodeJsonc,
           copyLabel: 'OpenCode opencode.jsonc 片段',
         },
       ],
     }),
-    [addCommand, claudeCodeAddCommand, claudeCodeMcpJson, openCodeJsonc, toml],
+    [addCommand, claudeCodeAddCommand, claudeCodeMcpJson, openCodeJsonc, openCodeSetupCommand, toml],
   );
 
   const copyText = async (label: string, value: string) => {

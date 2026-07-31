@@ -63,6 +63,10 @@ import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
 export interface LocodeSkillToolProvider {
   list(): unknown[];
   read(name: string, path: string): string;
+  readSkills?: Set<string>;
+  recordRead?: (name: string) => void;
+  nativeSkillsReady?: () => boolean | Promise<boolean>;
+  bundleVersion?: () => string;
 }
 
 export async function executeLocodeArtifactTool(
@@ -85,7 +89,13 @@ async function executeLocodeArtifactToolInternal(
   name = resolveLegacyLocodeToolName(name);
   if (name === LOCODE_SKILL_LIST_TOOL_NAME) {
     if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
-    return { skills: skillProvider.list() };
+    return {
+      bundleVersion: skillProvider.bundleVersion?.(),
+      nativeSkillsReady: skillProvider.nativeSkillsReady
+        ? await skillProvider.nativeSkillsReady()
+        : undefined,
+      skills: skillProvider.list(),
+    };
   }
   if (name === LOCODE_SKILL_READ_TOOL_NAME) {
     if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
@@ -95,10 +105,15 @@ async function executeLocodeArtifactToolInternal(
     }
     const path =
       typeof parsed.path === 'string' && parsed.path.trim() ? parsed.path.trim() : 'SKILL.md';
+    const skillName = parsed.name.trim();
+    const content = skillProvider.read(skillName, path);
+    skillProvider.readSkills?.add(skillName);
+    skillProvider.recordRead?.(skillName);
     return {
-      name: parsed.name.trim(),
+      name: skillName,
       path,
-      content: skillProvider.read(parsed.name.trim(), path),
+      bundleVersion: skillProvider.bundleVersion?.(),
+      content,
     };
   }
   if (name === LOCODE_ID_GENERATE_TOOL_NAME) {
@@ -380,10 +395,18 @@ async function executeLocodeArtifactToolInternal(
     return await service.diffArtifacts({ artifacts: readArtifacts(input) });
   }
   if (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME) {
-    return service.validateArtifacts(readArtifacts(input));
+    const artifacts = readArtifacts(input);
+    const skillGate = await validateSkillReadiness(artifacts, skillProvider);
+    if (skillGate) return skillGate;
+    return service.validateArtifacts(artifacts);
   }
   if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) {
-    return await service.stageArtifacts(readArtifacts(input));
+    const artifacts = readArtifacts(input);
+    const skillGate = await validateSkillReadiness(artifacts, skillProvider);
+    if (skillGate) {
+      return { ...skillGate, artifacts: [] };
+    }
+    return await service.stageArtifacts(artifacts);
   }
   if (name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -452,6 +475,56 @@ async function executeLocodeArtifactToolInternal(
     return await service.commitFileOperationStage(parsed.stageId.trim());
   }
   throw new Error(`Unknown Locode tool: ${name}`);
+}
+
+async function validateSkillReadiness(
+  artifacts: LocodeArtifactInput[],
+  skillProvider?: LocodeSkillToolProvider,
+): Promise<
+  | {
+      ok: false;
+      issues: Array<{
+        artifactIndex: number;
+        severity: 'error';
+        code: 'LOCODE_SKILL_REQUIRED';
+        target: 'skills';
+        requiredSkills: string[];
+        installCommand: string;
+        message: string;
+      }>;
+    }
+  | undefined
+> {
+  if (!skillProvider || artifacts.length === 0) return undefined;
+  if (skillProvider.nativeSkillsReady && (await skillProvider.nativeSkillsReady()))
+    return undefined;
+  const required = new Set<string>(['locode']);
+  for (const artifact of artifacts) {
+    if (artifact.fileType === 'page') {
+      required.add('locode-page');
+      required.add('locode-page-theme');
+    } else if (artifact.fileType === 'mobile') required.add('locode-mobile');
+    else if (artifact.fileType === 'api') required.add('locode-api');
+    else if (artifact.fileType === 'flow') required.add('locode-flow');
+    else if (artifact.fileType === 'react-page') required.add('locode-react-page');
+  }
+  const missing = Array.from(required).filter((name) => !skillProvider.readSkills?.has(name));
+  if (missing.length === 0) return undefined;
+  return {
+    ok: false,
+    issues: [
+      {
+        artifactIndex: 0,
+        severity: 'error',
+        code: 'LOCODE_SKILL_REQUIRED',
+        target: 'skills',
+        requiredSkills: missing,
+        installCommand:
+          'npx --yes @locode2/skills@1.0.0 install --client <codex|opencode|claude-code>',
+        message: `提交前必须读取 Locode Skill：${missing.join(', ')}。请先调用 skill_read，或安装 @locode2/skills@1.0.0。`,
+      },
+    ],
+  };
 }
 
 function readArtifacts(input: unknown): LocodeArtifactInput[] {

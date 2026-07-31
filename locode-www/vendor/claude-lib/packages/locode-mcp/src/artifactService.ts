@@ -4,6 +4,7 @@ import {
   type PageSchema,
   type SchemaNode,
 } from '@shenbi/schema';
+import { inspectInstallation, listSkills, loadManifest } from '@locode2/skills';
 import {
   LocodeBackendClient,
   resolveLocodeAuthCredential,
@@ -289,12 +290,24 @@ export class LocodeArtifactService {
     artifacts: LocodeArtifactRef[];
     defaultModuleIds: { page: string; api: string; flow: string };
     skills: string[];
+    skillBundle: {
+      bundleVersion: string;
+      skills: Array<{ name: string; digest: string }>;
+      clientKind?: string;
+      nativeInstallation?: Record<string, unknown>;
+    };
   }> {
     const [application, modules] = await Promise.all([
       this.getApplicationInfo(),
       this.listModules(),
     ]);
     const artifacts = await this.listArtifacts(modules, application);
+    const manifest = loadManifest();
+    const clientKind = normalizeString(process.env.LOCODE_MCP_CLIENT_KIND);
+    const nativeInstallation =
+      clientKind && ['codex', 'opencode', 'claude-code'].includes(clientKind)
+        ? await inspectInstallation({ client: clientKind }).catch(() => undefined)
+        : undefined;
     return {
       application,
       modules,
@@ -315,6 +328,12 @@ export class LocodeArtifactService {
         'locode-page-theme',
         'locode-react-page',
       ],
+      skillBundle: {
+        bundleVersion: manifest.bundleVersion,
+        skills: listSkills().map((skill) => ({ name: skill.name, digest: skill.digest })),
+        ...(clientKind ? { clientKind } : {}),
+        ...(nativeInstallation ? { nativeInstallation } : {}),
+      },
     };
   }
 
@@ -369,6 +388,7 @@ export class LocodeArtifactService {
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
     });
+    issues.push(...validateGatewayArtifactReferences(artifacts));
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
@@ -378,6 +398,11 @@ export class LocodeArtifactService {
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
     const validation = this.validateArtifacts(artifacts);
     const context = validation.ok ? await this.getContext().catch(() => undefined) : undefined;
+    if (validation.ok && context) {
+      const referenceIssues = validateGatewayArtifactReferences(artifacts, context.artifacts);
+      validation.issues.push(...referenceIssues);
+      validation.ok = !validation.issues.some((issue) => issue.severity === 'error');
+    }
     const existingArtifactKeys = new Set(
       context?.artifacts.map((artifact) => artifactKey(artifact.fileType, artifact.fileId)) ?? [],
     );
@@ -2039,6 +2064,140 @@ export class LocodeArtifactService {
     const payload = await this.client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
     return parseOptionalJsonObject(payload) ?? {};
   }
+}
+
+function validateGatewayArtifactReferences(
+  artifacts: LocodeArtifactInput[],
+  existingArtifacts: LocodeArtifactRef[] = [],
+): LocodeArtifactValidationIssue[] {
+  const availableGatewayMethods = new Map<string, string | undefined>();
+  for (const artifact of existingArtifacts.filter((item) => item.fileType === 'api')) {
+    availableGatewayMethods.set(artifact.fileId, gatewayMethodFromArtifactRef(artifact));
+  }
+  for (const artifact of artifacts.filter((item) => item.fileType === 'api')) {
+    const id = artifactIdFromContent(artifact) ?? normalizeString(artifact.fileId);
+    if (id) availableGatewayMethods.set(id, gatewayMethodFromArtifactInput(artifact));
+  }
+  const availablePageIds = new Set<string>(
+    existingArtifacts
+      .filter(
+        (artifact) =>
+          artifact.fileType === 'page' ||
+          artifact.fileType === 'mobile' ||
+          artifact.fileType === REACT_PAGE_FILE_TYPE,
+      )
+      .map((artifact) => artifact.fileId),
+  );
+  for (const artifact of artifacts.filter(
+    (item) =>
+      item.fileType === 'page' ||
+      item.fileType === 'mobile' ||
+      item.fileType === REACT_PAGE_FILE_TYPE,
+  )) {
+    const id = artifactIdFromContent(artifact) ?? normalizeString(artifact.fileId);
+    if (id) availablePageIds.add(id);
+  }
+  const issues: LocodeArtifactValidationIssue[] = [];
+  artifacts.forEach((artifact, artifactIndex) => {
+    if (artifact.fileType === 'page' || artifact.fileType === 'mobile') {
+      const document = artifact.content as unknown as PageSchema;
+      for (const node of walkPageNodes(document)) {
+        if (node.component !== 'Model') continue;
+        const targetId = firstString(node.props, ['fileId']);
+        if (!targetId || availablePageIds.has(targetId)) continue;
+        issues.push({
+          artifactIndex,
+          severity: 'error',
+          code: 'page-artifact-reference-missing',
+          target: `Model.props.fileId`,
+          message: `Model 引用的页面文件不存在：${targetId}`,
+        });
+      }
+    }
+    if (
+      artifact.fileType !== 'page' &&
+      artifact.fileType !== 'mobile' &&
+      artifact.fileType !== 'flow'
+    )
+      return;
+    walkGatewayActions(artifact.content, '', (action, path) => {
+      if (action.type !== 'callGateway' && action.type !== 'downloadGateway') return;
+      const targetId = typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
+      if (!targetId) {
+        issues.push({
+          artifactIndex,
+          severity: 'error',
+          code: 'gateway-artifact-reference-missing',
+          target: `${path}.gatewayFileId`,
+          message: `${action.type} 必须配置 gatewayFileId`,
+        });
+        return;
+      }
+      if (!availableGatewayMethods.has(targetId)) {
+        issues.push({
+          artifactIndex,
+          severity: 'error',
+          code: 'gateway-artifact-reference-missing',
+          target: `${path}.gatewayFileId`,
+          message: `${action.type} 引用的 Gateway 文件不存在：${targetId}`,
+        });
+        return;
+      }
+      const expectedMethod = availableGatewayMethods.get(targetId);
+      const dynamicMethod = typeof action.method === 'string' && /\$\{|\{\{|^=/.test(action.method);
+      const configuredMethod = dynamicMethod
+        ? undefined
+        : (normalizeHttpMethod(action.method) ??
+          (typeof action.method === 'string' && action.method.trim()
+            ? action.method.trim().toUpperCase()
+            : 'GET'));
+      if (expectedMethod && configuredMethod && expectedMethod !== configuredMethod) {
+        issues.push({
+          artifactIndex,
+          severity: 'error',
+          code: 'gateway-artifact-method-mismatch',
+          target: `${path}.method`,
+          message: `${action.type} 的 method=${configuredMethod} 与 Gateway ${targetId} 的 method=${expectedMethod} 不一致`,
+        });
+      }
+    });
+  });
+  return issues;
+}
+
+function gatewayMethodFromArtifactRef(artifact: LocodeArtifactRef): string | undefined {
+  return (
+    normalizeHttpMethod(firstString(artifact.raw, ['method', 'httpMethod'])) ??
+    methodFromTaskType(firstString(artifact.raw, ['taskType']))
+  );
+}
+
+function gatewayMethodFromArtifactInput(artifact: LocodeArtifactInput): string | undefined {
+  const document = isRecord(artifact.content) ? artifact.content : {};
+  const nodes = Array.isArray(document.nodes) ? document.nodes.filter(isRecord) : [];
+  const start = nodes.find((node) => getGatewayNodeKind(node as GatewayNodeRecord) === 'start');
+  const config = getGatewayNodeConfig(start as GatewayNodeRecord | undefined);
+  return (
+    normalizeHttpMethod(firstString(config, ['httpMethod', 'method'])) ??
+    methodFromTaskType(
+      firstString(isRecord(document.meta) ? document.meta : undefined, ['taskType']),
+    )
+  );
+}
+
+function walkGatewayActions(
+  value: unknown,
+  path: string,
+  visit: (action: Record<string, unknown>, path: string) => void,
+): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => walkGatewayActions(item, `${path}[${index}]`, visit));
+    return;
+  }
+  if (!isRecord(value)) return;
+  if (typeof value.type === 'string') visit(value, path || 'action');
+  for (const [key, child] of Object.entries(value))
+    walkGatewayActions(child, path ? `${path}.${key}` : key, visit);
 }
 
 export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArtifactService {
@@ -4288,6 +4447,34 @@ function validateArtifactInput(
       severity: 'error',
       message: 'page/mobile artifact content.body is required.',
     });
+  }
+  if (artifact.fileType === 'page' && isRecord(artifact.content)) {
+    const validation = validatePageStaticDocument({
+      ...artifact.content,
+      ...(artifact.content.id === undefined && artifact.fileId ? { id: artifact.fileId } : {}),
+      ...(artifact.content.name === undefined && artifact.name ? { name: artifact.name } : {}),
+    });
+    for (const issue of validation.issues) {
+      issues.push({
+        artifactIndex,
+        severity: issue.severity,
+        code: issue.ruleId,
+        target: issue.target,
+        message: issue.message,
+      });
+    }
+  }
+  if (artifact.fileType === 'api' && isRecord(artifact.content)) {
+    const validation = validateGatewayApiStaticDocument(artifact.content);
+    for (const issue of validation.issues) {
+      issues.push({
+        artifactIndex,
+        severity: issue.severity,
+        code: issue.ruleId,
+        target: issue.target,
+        message: issue.message,
+      });
+    }
   }
   return issues;
 }

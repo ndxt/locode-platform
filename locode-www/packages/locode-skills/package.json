@@ -1,0 +1,41 @@
+{
+  "name": "@locode2/skills",
+  "version": "1.0.0",
+  "description": "Portable Locode skills for Codex, OpenCode, Claude Code, and other agents.",
+  "license": "ISC",
+  "type": "module",
+  "bin": {
+    "locode-skills": "dist/cli.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./manifest": {
+      "types": "./dist/index.d.ts",
+      "import": "./skills-manifest.json",
+      "default": "./skills-manifest.json"
+    }
+  },
+  "files": [
+    "dist",
+    "skills",
+    "skills-manifest.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node scripts/prepare-package.mjs",
+    "prepack": "pnpm run build",
+    "type-check": "node --check src/index.mjs && node --check src/cli.mjs",
+    "test": "pnpm run build && node --test test/*.test.mjs"
+  }
+}

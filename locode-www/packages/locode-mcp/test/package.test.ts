@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadManifest, resolveBundledSkillsRoot } from '@locode2/skills';
 
-const packageRoot = resolve(process.cwd());
-
-test('portable package contains the complete skill catalog without maintenance scripts', async () => {
-  const manifest = JSON.parse(
-    await readFile(resolve(packageRoot, 'skills-manifest.json'), 'utf8'),
-  ) as {
-    schemaVersion: number;
-    skills: Array<{ name: string; resourceUri: string }>;
-  };
+test('MCP consumes the complete independent skill catalog', () => {
+  const manifest = loadManifest();
 
   assert.equal(manifest.schemaVersion, 1);
+  assert.equal(manifest.bundleVersion, '1.0.0');
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),
     [
@@ -29,13 +24,8 @@ test('portable package contains the complete skill catalog without maintenance s
     ],
   );
   for (const skill of manifest.skills) {
+    assert.equal(skill.entry, 'SKILL.md');
     assert.equal(skill.resourceUri, `locode://skills/${skill.name}/SKILL.md`);
-    assert.equal(
-      (await stat(resolve(packageRoot, 'skills', skill.name, 'SKILL.md'))).isFile(),
-      true,
-    );
+    assert.equal(existsSync(join(resolveBundledSkillsRoot(), skill.name, 'SKILL.md')), true);
   }
-  await assert.rejects(
-    stat(resolve(packageRoot, 'skills', 'locode-page', 'scripts', 'test-crud-generation.mjs')),
-  );
 });

@@ -1,0 +1,88 @@
+{
+  "id": "9f1b6a72a001",
+  "name": "获取考勤审批列表",
+  "type": "api-gateway",
+  "meta": { "taskType": "G", "routeUrl": "/attendance/approval/list", "requestBodyType": "obj" },
+  "params": {
+    "employeeName": { "type": "string", "description": "员工姓名" },
+    "approvalStatus": { "type": "string", "description": "审批状态" },
+    "sort": { "type": "string", "description": "排序字段" },
+    "order": { "type": "string", "description": "排序方向" },
+    "pageNo": { "type": "number", "description": "页码" },
+    "pageSize": { "type": "number", "description": "每页数量" }
+  },
+  "nodes": [
+    {
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 100, "y": 250 },
+      "config": { "httpMethod": "GET", "path": "/attendance/approval/list" }
+    },
+    {
+      "id": "node_query",
+      "kind": "query",
+      "label": "元数据列表查询",
+      "position": { "x": 380, "y": 250 },
+      "config": {
+        "tableId": "7a3e9b24a008",
+        "queryType": "list",
+        "queryParams": {
+          "(like)employeeName_lk": {
+            "__type__": "template",
+            "value": "${__request_params.employeeName}"
+          },
+          "approvalStatus_eq": {
+            "__type__": "template",
+            "value": "${__request_params.approvalStatus}"
+          }
+        },
+        "isAppendRequestParams": false,
+        "sort": {
+          "__type__": "template",
+          "value": "=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)"
+        },
+        "order": {
+          "__type__": "template",
+          "value": "=if(__request_params.order == null || __request_params.order == '', 'desc', __request_params.order)"
+        },
+        "pageNo": {
+          "__type__": "template",
+          "value": "${__request_params.pageNo}"
+        },
+        "pageSize": {
+          "__type__": "template",
+          "value": "${__request_params.pageSize}"
+        },
+        "isReturnPageInfo": true,
+        "name": "查询考勤审批列表"
+      }
+    },
+    {
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 660, "y": 250 },
+      "config": {
+        "resultType": "data",
+        "returnData": { "__type__": "variable", "value": "node_query" }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-query",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_query",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-query-end",
+      "source": "node_query",
+      "sourceHandle": "result",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ]
+}

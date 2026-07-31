@@ -1,4 +1,7 @@
-import type { ActionChain, SchemaNode } from '../../types';
+import { getBuiltinContractForSurface } from '../index';
+import { getContractPropEntries, type ContractProp } from '../../types/contract';
+import type { ActionChain } from '../../types/action';
+import type { SchemaNode } from '../../types/node';
 
 export type PageStaticCheckCategory =
   | 'schema'
@@ -223,6 +226,67 @@ function validateComponents(issues: PageStaticIssue[], nodes: PageStaticNodeRef[
         actual: node.component,
       });
     }
+    const contract = getBuiltinContractForSurface('page', node.component);
+    if (!contract) continue;
+    const props = node.props ?? {};
+    for (const entry of getContractPropEntries(contract)) {
+      if (
+        entry.prop.required &&
+        (props[entry.key] === undefined || props[entry.key] === null || props[entry.key] === '')
+      ) {
+        addIssue(issues, {
+          ruleId: 'component-required-prop-missing',
+          category: 'components',
+          message: `${node.component} 缺少必填属性 ${entry.key}`,
+          target: `${path}.props.${entry.key}`,
+          nodeId: node.id,
+        });
+      }
+      if (entry.prop.deprecated && Object.hasOwn(props, entry.key)) {
+        addIssue(issues, {
+          ruleId: 'component-deprecated-prop',
+          category: 'components',
+          severity: 'warning',
+          message: `${node.component}.${entry.key} 已废弃${entry.prop.deprecatedMessage ? `：${entry.prop.deprecatedMessage}` : ''}`,
+          target: `${path}.props.${entry.key}`,
+          nodeId: node.id,
+        });
+      }
+      validateContractEnum(
+        issues,
+        entry.prop,
+        props[entry.key],
+        `${path}.props.${entry.key}`,
+        node,
+      );
+    }
+  }
+}
+
+function validateContractEnum(
+  issues: PageStaticIssue[],
+  prop: ContractProp,
+  value: unknown,
+  target: string,
+  node: SchemaNode,
+): void {
+  if (
+    !prop.enum ||
+    (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
+  )
+    return;
+  if (typeof value === 'string' && (value.includes('{{') || value.startsWith('='))) return;
+  const allowed = prop.enum.map((item) => (typeof item === 'object' ? item.value : item));
+  if (!allowed.includes(value as never)) {
+    addIssue(issues, {
+      ruleId: 'component-prop-enum-invalid',
+      category: 'components',
+      message: `${node.component} 属性值不在契约枚举中`,
+      target,
+      nodeId: node.id,
+      expected: allowed,
+      actual: value,
+    });
   }
 }
 
@@ -350,7 +414,10 @@ function collectActionChains(document: Record<string, unknown>): Array<{
   };
   if (isRecord(document.methods)) {
     for (const [name, method] of Object.entries(document.methods)) {
-      if (isRecord(method)) add(`methods.${name}.body`, method.body);
+      if (isRecord(method)) {
+        add(`methods.${name}.body`, method.body);
+        add(`methods.${name}.actions`, method.actions);
+      }
     }
   }
   if (isRecord(document.lifecycle)) {
@@ -366,7 +433,12 @@ function collectActionChains(document: Record<string, unknown>): Array<{
   for (const { node, path } of collectPageStaticNodes(document)) {
     if (!isRecord(node.events)) continue;
     for (const [eventName, actions] of Object.entries(node.events)) {
-      add(`${path}.events.${eventName}`, actions);
+      const eventValue: unknown = actions;
+      if (Array.isArray(eventValue)) add(`${path}.events.${eventName}`, eventValue);
+      else if (isRecord(eventValue)) {
+        add(`${path}.events.${eventName}.actions`, eventValue.actions);
+        add(`${path}.events.${eventName}.body`, eventValue.body);
+      }
     }
   }
   return chains;
@@ -381,7 +453,19 @@ function walkActions(
     if (!isRecord(action)) return;
     const actionPath = `${path}[${index}]`;
     visit(action, actionPath);
-    for (const childKey of ['then', 'else', 'body', 'actions', 'onSuccess', 'onError', 'finally']) {
+    for (const childKey of [
+      'then',
+      'else',
+      'body',
+      'actions',
+      'onSuccess',
+      'onError',
+      'onFinally',
+      'finally',
+      'catch',
+      'onOk',
+      'onCancel',
+    ]) {
       if (Array.isArray(action[childKey])) {
         walkActions(action[childKey] as ActionChain, `${actionPath}.${childKey}`, visit);
       }

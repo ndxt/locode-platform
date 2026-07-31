@@ -42,6 +42,14 @@ Source: `packages/schema/contracts/page`
 - `rootClassName`: string; expression - 根节点类名
 - `style`: object; expression - 表单项样式对象
 
+## Events
+
+- none
+
+## Children
+
+- type: `mixed` - 通常为 Input/Select 等单个子组件
+
 ## Editable Table cells
 
 - In a Table column `render`, wrap editable controls with a named `Form.Item`; otherwise AntD Form

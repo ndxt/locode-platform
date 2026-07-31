@@ -32,4 +32,3 @@ Source: `packages/schema/contracts/action-contracts.ts`
   "url": ""
 }
 ```
-

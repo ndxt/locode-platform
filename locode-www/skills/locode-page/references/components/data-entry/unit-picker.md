@@ -1,7 +1,31 @@
 # UnitPicker
 
-从当前 Locode 租户的系统机构目录选择部门或机构。组件调用
-`/sys/org/list/unit?topUnit=...&pageSize=-1`，并按父机构字段展示层级树。
+Source: `packages/schema/contracts/page`
+
+- category: `data-entry`
+- runtimeType: `locode.UnitPicker`
+- usageScenario: 从当前租户的系统机构树中选择部门或机构，值为 unitCode
+
+## Props
+
+- `value`: any; expression - 当前系统编码；单选为 string，多选为 string[]
+- `defaultValue`: any; expression - 默认系统编码
+- `mode`: enum; expression; enum=multiple - 留空为单选，multiple 为多选
+- `placeholder`: string; expression; default=请选择机构 - 占位提示
+- `allowClear`: boolean; expression; default=true - 是否允许清除
+- `showSearch`: boolean; expression; default=true - 是否允许按名称和编码搜索
+- `disabled`: boolean; expression; default=false - 是否禁用
+- `topUnit`: string; expression - 租户顶级机构编码；留空时使用页面运行时租户
+- `className`: string; expression - 自定义类名
+- `style`: object; expression - 自定义样式
+
+## Events
+
+- `onChange`: 机构编码变化时触发 Params: value:string | string[].
+
+## Children
+
+- type: `none`
 
 ## 值
 

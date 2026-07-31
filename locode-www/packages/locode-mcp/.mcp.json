@@ -11,6 +11,7 @@
         "LOCODE_APPLICATION_ID": "${LOCODE_APPLICATION_ID}",
         "LOCODE_MCP_STATUS_URL": "${LOCODE_MCP_STATUS_URL}",
         "LOCODE_MCP_STATUS_SCOPE": "${LOCODE_MCP_STATUS_SCOPE}",
+        "LOCODE_MCP_CLIENT_KIND": "claude-code",
         "LOCODE_MCP_CLIENT_NAME": "Claude Code"
       }
     }

@@ -1,0 +1,4 @@
+interface:
+  display_name: Locode Page
+  short_description: Create and validate Locode PageSchema definitions
+  default_prompt: Select the page role and matching recipes, use FileUpload/UserPicker/UnitPicker/Model and Locode event conventions where applicable, then validate page structure and route to the theme Skill for visible admin pages.

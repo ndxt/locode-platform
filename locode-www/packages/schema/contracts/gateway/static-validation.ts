@@ -1,4 +1,6 @@
 import type { GatewayNodeContract } from './shared';
+import { getContractPropEntries } from '../../types/contract';
+import { mergeGatewayNodeProps } from './shared';
 import { gatewayNodeContracts } from './nodes';
 
 export type GatewayApiStaticCheckCategory =
@@ -201,7 +203,8 @@ function requireConfig(
 
 function validateNodeConfig(issues: GatewayApiStaticIssue[], nodes: StaticGatewayNode[]): void {
   for (const node of nodes) {
-    if (!getContract(node)) {
+    const contract = getContract(node);
+    if (!contract) {
       addIssue(issues, {
         ruleId: 'node-kind-unknown',
         category: 'node-config',
@@ -212,6 +215,7 @@ function validateNodeConfig(issues: GatewayApiStaticIssue[], nodes: StaticGatewa
       });
       continue;
     }
+    validateContractProps(issues, node, contract);
     if (node.kind === 'start') requireConfig(issues, node, ['httpMethod', 'path']);
     if (node.kind === 'query') requireConfig(issues, node, ['tableId']);
     if (node.kind === 'update') requireConfig(issues, node, ['tableId', 'data']);
@@ -221,6 +225,48 @@ function validateNodeConfig(issues: GatewayApiStaticIssue[], nodes: StaticGatewa
     if (node.kind === 'script') requireConfig(issues, node, ['scriptText']);
     if (node.kind === 'define-data') requireConfig(issues, node, ['jsonValue']);
   }
+}
+
+function validateContractProps(
+  issues: GatewayApiStaticIssue[],
+  node: StaticGatewayNode,
+  contract: GatewayNodeContract,
+): void {
+  for (const { key, prop } of getContractPropEntries({
+    props: mergeGatewayNodeProps(contract.props),
+  })) {
+    const value = node.config[key];
+    const missing = value === undefined || value === null || value === '';
+    if (prop.required && missing) {
+      addIssue(issues, {
+        ruleId: 'node-contract-required-missing',
+        category: 'node-config',
+        message: `节点 ${node.id} 缺少契约必填配置 ${key}`,
+        target: `${node.id}.config.${key}`,
+        nodeId: node.id,
+        expected: '非空',
+        actual: value,
+      });
+    }
+    if (!missing && prop.enum && prop.enum.length > 0 && !isExpressionValue(value)) {
+      const allowed = prop.enum.map((entry) => (typeof entry === 'object' ? entry.value : entry));
+      if (!allowed.some((entry) => Object.is(entry, value))) {
+        addIssue(issues, {
+          ruleId: 'node-contract-enum-invalid',
+          category: 'node-config',
+          message: `节点 ${node.id} 的 ${key} 不在契约枚举范围内`,
+          target: `${node.id}.config.${key}`,
+          nodeId: node.id,
+          expected: allowed,
+          actual: value,
+        });
+      }
+    }
+  }
+}
+
+function isExpressionValue(value: unknown): boolean {
+  return typeof value === 'string' && (value.startsWith('=') || value.includes('${'));
 }
 
 function validateGraph(

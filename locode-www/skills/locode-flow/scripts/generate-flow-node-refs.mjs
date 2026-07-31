@@ -146,7 +146,7 @@ function writeNodeFile(contract) {
   lines.push(JSON.stringify(contract.defaultTemplate ?? { type: contract.type }, null, 2));
   lines.push('```');
   lines.push('');
-  fs.writeFileSync(output, `${lines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(output, `${lines.join('\n').replace(/\n+$/, '')}\n`, 'utf8');
   return relative;
 }
 
@@ -197,7 +197,7 @@ function writeIndex(contracts, fileByType) {
     }
     lines.push('');
   }
-  fs.writeFileSync(path.join(nodesRoot, 'index.md'), `${lines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(path.join(nodesRoot, 'index.md'), `${lines.join('\n').replace(/\n+$/, '')}\n`, 'utf8');
 }
 
 function main() {

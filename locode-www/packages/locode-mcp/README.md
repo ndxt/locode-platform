@@ -7,7 +7,7 @@ Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP cli
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.0.1 serve
+npx --yes @locode2/mcp@1.1.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -34,7 +34,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.0.1 doctor
+npx --yes @locode2/mcp@1.1.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -47,17 +47,23 @@ semantics; concurrent clients can overwrite one another.
 
 ## Portable skills
 
-The MCP server exposes skills as MCP resources, prompts, and the `skill_list` /
-`skill_read` fallback tools. Install native skills for clients that support the
-shared Agent Skills directory:
+The 9 Locode Skills are published independently as `@locode2/skills@1.0.0`.
+The MCP server exposes the same bundle as MCP resources, prompts, and the
+`skill_list` / `skill_read` fallback tools. Install native skills before starting
+an external agent:
 
 ```bash
-npx --yes @locode2/mcp@1.0.1 skills update
+npx --yes @locode2/skills@1.0.0 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@1.0.0 doctor --client codex --strict
 ```
 
-This copies the bundled Locode skills to `~/.agents/skills`, which Codex and
-OpenCode can discover. The package also contains a Claude Code plugin manifest,
-MCP configuration, and `skills/` directory.
+Codex and OpenCode use `~/.agents/skills`; Claude Code uses
+`~/.claude/skills`. The installer records ownership, performs atomic updates,
+and backs up recognized old user-level copies. It never mutates files during
+`serve`; raw MCP JSON/TOML configuration alone does not install Skills.
+
+The compatibility commands `@locode2/mcp skills update|status|remove` remain
+available and delegate to `@locode2/skills`.
 
 ## Tool names and staged commits
 
@@ -75,7 +81,7 @@ Stages are retained for 24 hours. Override the state location with
 ## Commands
 
 - `serve` (default): run the stdio MCP server.
-- `setup --client <name>`: install native skills and print a path-free MCP config.
+- `setup --client <name>`: install the client-specific native skills and print a path-free MCP config.
 - `doctor`: check Node, bundled skills, configuration, backend authentication, and tenant access.
-- `skills status|update|remove`: manage only the Locode skills installed by this package.
+- `skills status|update|remove --client <name>`: compatibility proxy to the independent Skills package.
 - `version`: print the package version.

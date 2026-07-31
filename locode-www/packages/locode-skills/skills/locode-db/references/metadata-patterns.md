@@ -1,0 +1,140 @@
+# Locode Metadata Patterns
+
+Use this reference before creating, modifying, synchronizing, or publishing Locode DB metadata.
+
+## Live Locode Mode
+
+When a live Locode DB resource or hidden DB AI context is available, treat the ER "全部" canvas and hidden context files as the working surface. Do not create a new folder or `.db.json` file for generated metadata.
+
+Use these Agent tools when available:
+
+- `db_create_draft_table`: create a `/res/table` table-structure draft for a new ER table.
+- `db_save_draft_table_columns`: replace the saved draft column list for one table.
+- `db_preview_publish_table_sql`: read the SQL that backend would execute for a saved draft.
+- `db_publish_table`: preview SQL, request confirmation, publish the draft to the real table, and refresh current table context.
+- `db_sync_metadata`: synchronize an existing `physical_only` physical table into platform metadata.
+
+After any create/save/sync/publish operation, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before generating API/page work.
+
+## Database Resource Prerequisite
+
+DB metadata work requires an application-bound database resource.
+
+1. Check already bound database resources for the current application.
+2. If one exists, use it as the DB context and inspect its hidden AI metadata.
+3. If none is bound, inspect referenceable database resources and ask the user to choose.
+4. If no bound or referenceable resource exists, stop DB metadata work for this turn. Do not invent `.db.json`, `tableId`, or table structure state.
+
+Relevant host commands/endpoints include:
+
+- `locode.database.listResources`
+- `locode.database.listReferenceableResources`
+- `locode.database.bindResource`
+- `GET /res/meta/tables/{resourceId}`
+- Module `table-design` snapshot, which the shell uses to generate hidden AI context.
+
+## Existing Metadata Discovery
+
+For a bound DB resource, use only these derived local DB file shapes:
+
+- Index: `__db_resource__<serviceId>__context`, JSON `type: "database-er-ai-context"`.
+- Target table: `__db_resource__<serviceId>__table__<tableKey>`, JSON `type: "database-er-ai-table-context"`.
+- VFS file type remains `db`.
+
+Read the index to locate the target table and its `tableContextFileId` / `tableContextFileName`; then read only that target table context for columns, source ids, and field facts.
+
+The target table context has two field views:
+
+- Runtime view: `columnsSource` plus `columns`. Use this for Page/Gateway/API work. It intentionally prefers metadata, then physical, then draft, because metadata nodes and physical SQL can only read published/runtime structures.
+- Design view: `metadataColumns`, `physicalColumns`, and `draftColumns`. Use this for ER table-structure design, draft-save payloads, and deciding which draft fields still need publish.
+
+Do not inspect ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, file-search misses, or every table context file in bulk to decide metadata state.
+
+If the index or target context is unavailable, say the DB AI context is unavailable and ask the user to open/refresh/sync the DB resource. Do not infer that a table is missing or physical-only.
+
+## Classification Rules
+
+Classification comes from the index plus target table context:
+
+| Context evidence                                              | Meaning                                           | Next step                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------- |
+| `classification: "metadata_backed"` plus `metadataTableId`    | Published metadata exists                         | Gateway metadata nodes use `metadataTableId`                   |
+| `classification: "metadata_backed"` plus `hasPhysical: false` | Metadata exists but physical table may be missing | Use metadata id, warn about missing physical table if relevant |
+| `classification: "physical_only"`                             | Real database table only                          | Ask sync metadata vs SQL node                                  |
+| `hasDraft: true` / `draftTableId`                             | Table-structure draft exists                      | Save/preview/publish through draft tools                       |
+| Missing context/table id                                      | Insufficient evidence                             | Refresh/open resource; do not invent ids                       |
+
+Never use `draftTableId`, `physicalTableId`, `table:<NAME>`, graph/layout ids, generated short ids, Gateway node ids, or API ids as Gateway metadata `query.config.tableId` / `update.config.tableId`.
+
+## Draft Table Creation And Modification
+
+For a new business table in live Locode:
+
+1. Build the complete draft column list.
+2. Call `db_create_draft_table` with `fileId`, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, and optional `position`.
+3. Re-read hidden context before using the table in downstream work.
+
+For modifying an existing table:
+
+1. Read the target table context to get `draftTableId`/state and source-specific columns.
+   Use `draftColumns` as the complete replacement baseline when present; otherwise start from runtime `columns`.
+2. Build the complete replacement `columns` list, including unchanged columns.
+3. Call `db_save_draft_table_columns` with `fileId`, `tableName`, and `columns`.
+4. Re-read hidden context.
+
+Column payloads should use the backend draft structure: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.
+
+Saving only writes `/res/table`. It does not create/alter the real physical table and does not mean draft differences should disappear.
+After saving a draft, Page/Gateway/API generation still uses runtime `columns` until publish and metadata refresh expose the new field through metadata/physical structures.
+
+`defaultValue` is published as a SQL default expression, not a plain display value. Numeric defaults can be `0`; SQL expressions can be `CURRENT_TIMESTAMP`; string defaults must be SQL string literals such as `'abc'` or `'待处理'`.
+
+## Publishing Draft Tables
+
+Publishing is a separate, confirmed operation:
+
+1. Ensure the draft is saved and there are no unsaved local edits.
+2. Call `db_preview_publish_table_sql` with `fileId` and either `tableId` or `tableName`.
+3. Present or inspect the SQL.
+4. Call `db_publish_table` only after confirmation. The tool previews SQL again before requesting permission.
+5. Re-read the hidden DB context and target table context. After successful publish, use the refreshed `metadataTableId` for Gateway metadata nodes.
+
+## Physical Table Without Metadata
+
+Enter this path only when the derived context explicitly says `classification: "physical_only"`.
+
+Ask the user whether to:
+
+1. Run metadata sync, then use metadata `query` / `update` nodes.
+2. Skip metadata sync and use `locode-api` SQL nodes.
+
+If the user chooses sync, call `db_sync_metadata` with the current DB context `fileId` and `tableNames`. If the tool is unavailable, use the ER canvas sync action or host commands `locode.database.syncSingleTableMetadata` / `locode.database.syncTables`, backed by `POST /res/meta/syncTables`.
+
+Only after synchronization succeeds and refreshed context provides a real `metadataTableId` should metadata-backed Gateway nodes use that table.
+
+## Default Creation Rule
+
+When the user asks for a new business capability that needs storage, create live table-structure drafts by default unless the user explicitly rejects DB work. This default rule does not apply to an existing `physical_only` table; sync it or use SQL.
+
+Skip metadata for built-in capabilities:
+
+- Employees, personnel, users, and user management.
+- Organizations, units, and departments.
+- Roles and role management.
+- Permissions and permission management.
+- Approval/workflow runtime metadata.
+
+## Gateway Metadata Nodes
+
+For ordinary single-table CRUD, use Gateway metadata nodes once metadata exists:
+
+- List query: `query` node with `queryType: "list"`, `tableId` from target context `metadataTableId`, pagination enabled.
+- Detail query: `query` node with `queryType: "get"` and request params appended.
+- Save: `update` node with `updateType: "merge"` unless separate create/update behavior is required.
+- Delete: `update` node with `updateType: "delete"` or `softDelete` when needed.
+
+Use `propertyName` as the page/API payload field key. Keep physical names for DB/SQL mapping.
+
+## Offline `.db.json` Fallback
+
+Use one `.db.json` document per business capability only when live Locode DB tools/context are unavailable or the user explicitly requests file output. In offline mode, generate stable 12-character lowercase hex document/table node ids and validate with the bundled checklist/validator.

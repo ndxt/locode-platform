@@ -19,6 +19,8 @@ import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from './toolDefiniti
 import { executeLocodeArtifactTool } from './toolHandlers.js';
 import {
   getLocodeSkillsCatalogText,
+  getLocodeSkillsBundleVersion,
+  hasCurrentNativeSkills,
   listLocodeSkills,
   readLocodeSkillFile,
 } from './skillAssets.js';
@@ -27,16 +29,24 @@ import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 const MCP_LIST_TOOLS_ACTIVITY_NAME = 'tools_list';
-const LOCODE_FILE_SYSTEM_SKILL_PROVIDER = {
-  list: listLocodeSkills,
-  read: readLocodeSkillFile,
-};
+function createSessionSkillProvider() {
+  const readSkills = new Set<string>();
+  return {
+    list: listLocodeSkills,
+    read: readLocodeSkillFile,
+    readSkills,
+    recordRead: (name: string) => readSkills.add(name),
+    nativeSkillsReady: hasCurrentNativeSkills,
+    bundleVersion: getLocodeSkillsBundleVersion,
+  };
+}
 
 type LocodeServerRuntime = LocodeArtifactService | LocodeMultiApplicationRuntime;
 
 let envRuntime: LocodeMultiApplicationRuntime | undefined;
 
 export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRuntime()): Server {
+  const skillProvider = createSessionSkillProvider();
   const server = new Server(
     {
       name: 'locode',
@@ -49,7 +59,7 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
         prompts: {},
       },
       instructions:
-        'Prefer client-native Locode skills when installed. Otherwise call skill_list and skill_read, or read locode://skills resources. Use context_get before generation, validate before staging, and only call commit tools after explicit confirmation.',
+        'Locode generation must follow the bundled Locode Skills. Use locode first, then route page work to locode-page (and locode-page-theme for visible admin pages), ActionChains to locode-flow, Gateway APIs to locode-api, database metadata to locode-db, menus to locode-menu, mobile pages to locode-mobile, and explicit TSX to locode-react-page. Prefer client-native Skills when installed; otherwise call skill_list and skill_read or read locode://skills resources. Use context_get before generation, validate before staging, and only call commit tools after explicit confirmation.',
     },
   );
 
@@ -68,11 +78,12 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     try {
       const result =
         runtime instanceof LocodeMultiApplicationRuntime
-          ? await runtime.executeTool(request.params.name, request.params.arguments)
+          ? await runtime.executeTool(request.params.name, request.params.arguments, skillProvider)
           : await executeSingleApplicationTool(
               runtime,
               request.params.name,
               request.params.arguments,
+              skillProvider,
             );
       return {
         content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
@@ -131,12 +142,14 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     const [name, ...pathParts] = url.pathname.split('/').filter(Boolean);
     if (!name) throw new Error('Skill resource URI requires a skill name.');
     const path = pathParts.join('/') || 'SKILL.md';
+    const text = readLocodeSkillFile(name, path);
+    skillProvider.recordRead?.(name);
     return {
       contents: [
         {
           uri: request.params.uri,
           mimeType: path.endsWith('.json') ? 'application/json' : 'text/markdown',
-          text: readLocodeSkillFile(name, path),
+          text,
         },
       ],
     };
@@ -176,12 +189,13 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     if (request.params.name === 'locode_skill') {
       const name = request.params.arguments?.name;
       if (!name) throw new Error('name is required.');
+      skillProvider.recordRead?.(name);
       return {
         description: `Load ${name}`,
         messages: [
           {
             role: 'user',
-            content: { type: 'text', text: readLocodeSkillFile(name, 'SKILL.md') },
+            content: { type: 'text', text: skillProvider.read(name, 'SKILL.md') },
           },
         ],
       };
@@ -219,12 +233,13 @@ async function executeSingleApplicationTool(
   service: LocodeArtifactService,
   name: string,
   input: unknown,
+  skillProvider: ReturnType<typeof createSessionSkillProvider>,
 ): Promise<unknown> {
   await service.recordMcpHeartbeat({
     source: 'stdio',
     lastToolName: resolveLocodeToolWireName(name),
   });
-  return await executeLocodeArtifactTool(service, name, input, LOCODE_FILE_SYSTEM_SKILL_PROVIDER);
+  return await executeLocodeArtifactTool(service, name, input, skillProvider);
 }
 
 async function recordConnectionHeartbeat(runtime: LocodeServerRuntime): Promise<void> {

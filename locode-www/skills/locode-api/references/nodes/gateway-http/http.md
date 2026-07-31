@@ -24,12 +24,14 @@ Source: `packages/schema/contracts/gateway`
 - `fileFieldName`: string; default=file; dependsOn={"all":[{"field":"method","op":"in","values":["post","put"]},{"field":"bodyType","op":"in","values":["file","multipart"]}]} - 文件字段名,文件上传时的表单字段名,仅bodyType=file或multipart时有效
 - `file`: object; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable; dependsOn={"all":[{"field":"method","op":"in","values":["post","put"]},{"field":"bodyType","op":"in","values":["file","multipart"]}]} - 文件数据,仅bodyType=file或multipart时有效
 - `timeOut`: number; default=300000 - 超时时间,单位毫秒,默认300000(5分钟)
-- `returnAsFile`: boolean; default=false - 是否将响应作为文件返回,默认false
-- `autoUnpack`: boolean; default=false - 是否自动解包返回数据,当返回JSON格式为{code,message,data}结构时自动提取data部分,默认false
+- `respondType`: enum; default=json; enum=json | string | innerJson | file; setter=enum - 响应处理方式:json|string|innerJson|file,默认json
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
 - `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
 
 ## Ports
 

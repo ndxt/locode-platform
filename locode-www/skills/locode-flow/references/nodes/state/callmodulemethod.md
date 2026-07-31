@@ -14,6 +14,20 @@ Source: `packages/schema/contracts/action-contracts.ts`
 - `name`: string; required - 子页面方法名
 - `params`: object; expression - 传入参数
 
+## Sub-Chains
+
+- none
+
+## Default Template
+
+```json
+{
+  "type": "callModuleMethod",
+  "moduleNodeId": "",
+  "name": ""
+}
+```
+
 ## Rules
 
 - This action is awaited by the parent action chain. Use it when a parent Modal/Drawer `onOk` must wait for a child form method such as `submitFromDialog` before refreshing or closing.

@@ -1,7 +1,6 @@
-import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { inspectInstallation, installSkills, loadManifest, removeSkills } from '@locode2/skills';
 import { startStdioServer } from '../../../vendor/claude-lib/packages/locode-mcp/src/server.js';
 import {
   LocodeBackendClient,
@@ -9,16 +8,12 @@ import {
   resolveLocodeAuthFromEnv,
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 
-declare const __dirname: string;
+const PACKAGE_VERSION = '1.1.0';
 
-const PACKAGE_VERSION = '1.0.1';
-const PACKAGE_ROOT = resolve(__dirname, '..');
-const BUNDLED_SKILLS_ROOT = resolve(PACKAGE_ROOT, 'skills');
-const NATIVE_SKILLS_ROOT = resolve(homedir(), '.agents', 'skills');
+type SkillClient = 'codex' | 'opencode' | 'claude-code' | 'all';
 
 async function main(argv = process.argv.slice(2)): Promise<void> {
   const [command = 'serve', subcommand] = argv;
-  process.env.LOCODE_MCP_SKILLS_DIR ||= BUNDLED_SKILLS_ROOT;
   process.env.LOCODE_MCP_SERVER_VERSION ||= PACKAGE_VERSION;
 
   if (command === 'serve') {
@@ -34,22 +29,24 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
     return;
   }
   if (command === 'setup') {
-    await installNativeSkills();
-    printSetup(argv);
+    const client = readClient(argv);
+    await installNativeSkills(client, argv.includes('--migrate-known-legacy'));
+    printSetup(argv, client);
     return;
   }
   if (command === 'skills') {
+    const client = readClient(argv);
     if (subcommand === 'update' || subcommand === 'install') {
-      await installNativeSkills();
-      process.stdout.write(`Locode skills installed in ${NATIVE_SKILLS_ROOT}\n`);
+      await installNativeSkills(client, argv.includes('--migrate-known-legacy'));
+      process.stdout.write(`Locode skills installed for ${client}.\n`);
       return;
     }
     if (subcommand === 'remove') {
-      await removeNativeSkills();
-      process.stdout.write(`Locode skills removed from ${NATIVE_SKILLS_ROOT}\n`);
+      const result = await removeSkills({ client });
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       return;
     }
-    await printSkillStatus();
+    await printSkillStatus(client);
     return;
   }
   throw new Error(`Unknown command: ${command}`);
@@ -57,9 +54,11 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
 
 async function doctor(argv: string[]): Promise<void> {
   const statusUrlConfigured = Boolean(process.env.LOCODE_MCP_STATUS_URL?.trim());
+  const requestedClient =
+    readOptionalClient(argv) ?? normalizeEnvClient(process.env.LOCODE_MCP_CLIENT_KIND);
   const checks: Array<[string, boolean]> = [
     ['Node.js >= 20.19', isSupportedNode()],
-    ['Bundled skills', existsSync(BUNDLED_SKILLS_ROOT)],
+    ['@locode2/skills bundle', isSkillsBundleReady()],
     ['LOCODE_BASE_URL', Boolean(process.env.LOCODE_BASE_URL?.trim())],
     ['LOCODE_AUTH_TOKEN', Boolean(process.env.LOCODE_AUTH_TOKEN?.trim())],
     [
@@ -74,9 +73,18 @@ async function doctor(argv: string[]): Promise<void> {
     authValid = false;
   }
   checks.push(['LOCODE_AUTH_MODE', authValid]);
-  for (const [label, ok] of checks) {
-    process.stdout.write(`${ok ? 'ok' : 'missing'}  ${label}\n`);
+  if (requestedClient) {
+    const installed = await inspectInstallation({ client: requestedClient });
+    const installedOk = installed.ok === true;
+    checks.push([`native skills (${requestedClient})`, installedOk]);
+    if (!installedOk && !argv.includes('--strict-skills')) {
+      process.stdout.write(
+        'warning  native Skills 未安装或存在同名冲突；可运行 skills doctor --client <client>。\n',
+      );
+      checks[checks.length - 1]![1] = true;
+    }
   }
+  for (const [label, ok] of checks) process.stdout.write(`${ok ? 'ok' : 'missing'}  ${label}\n`);
   if (checks.some(([, ok]) => !ok)) {
     process.exitCode = 1;
     return;
@@ -114,52 +122,21 @@ async function doctor(argv: string[]): Promise<void> {
   }
 }
 
-async function installNativeSkills(): Promise<void> {
-  if (!existsSync(BUNDLED_SKILLS_ROOT)) {
-    throw new Error('Bundled Locode skills are missing. Reinstall @locode2/mcp.');
-  }
-  await mkdir(NATIVE_SKILLS_ROOT, { recursive: true });
-  for (const name of await bundledSkillNames()) {
-    await cp(join(BUNDLED_SKILLS_ROOT, name), join(NATIVE_SKILLS_ROOT, name), {
-      recursive: true,
-      force: true,
-    });
-  }
+async function installNativeSkills(
+  client: SkillClient,
+  migrateKnownLegacy: boolean,
+): Promise<void> {
+  await installSkills({ client, migrateKnownLegacy });
 }
 
-async function removeNativeSkills(): Promise<void> {
-  for (const name of await bundledSkillNames()) {
-    const target = resolve(NATIVE_SKILLS_ROOT, name);
-    if (dirname(target) !== NATIVE_SKILLS_ROOT) throw new Error('Unsafe skill target.');
-    await rm(target, { recursive: true, force: true });
-  }
+async function printSkillStatus(client: SkillClient): Promise<void> {
+  const status = await inspectInstallation({ client });
+  process.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
 }
 
-async function printSkillStatus(): Promise<void> {
-  for (const name of await bundledSkillNames()) {
-    const target = join(NATIVE_SKILLS_ROOT, name, 'SKILL.md');
-    process.stdout.write(`${existsSync(target) ? 'installed' : 'missing'}  ${name}\n`);
-  }
-}
-
-async function bundledSkillNames(): Promise<string[]> {
-  const entries = await readdir(BUNDLED_SKILLS_ROOT, { withFileTypes: true });
-  return entries
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith('locode'))
-    .map((entry) => entry.name)
-    .sort();
-}
-
-function printSetup(argv: string[]): void {
-  const clientIndex = argv.indexOf('--client');
-  const client = clientIndex >= 0 ? argv[clientIndex + 1] : 'generic';
-  const clientNames: Record<string, string> = {
-    codex: 'Codex',
-    opencode: 'OpenCode',
-    'claude-code': 'Claude Code',
-    claude: 'Claude Code',
-  };
-  const clientName = clientNames[client ?? ''] ?? 'MCP client';
+function printSetup(argv: string[], client: SkillClient): void {
+  const clientName =
+    client === 'codex' ? 'Codex' : client === 'opencode' ? 'OpenCode' : 'Claude Code';
   const config = {
     command: 'npx',
     args: ['--yes', `@locode2/mcp@${PACKAGE_VERSION}`, 'serve'],
@@ -171,12 +148,50 @@ function printSetup(argv: string[]): void {
       LOCODE_APPLICATION_ID: '${LOCODE_APPLICATION_ID}',
       LOCODE_MCP_STATUS_URL: '${LOCODE_MCP_STATUS_URL}',
       LOCODE_MCP_STATUS_SCOPE: '${LOCODE_MCP_STATUS_SCOPE}',
+      LOCODE_MCP_CLIENT_KIND: client === 'claude-code' ? 'claude-code' : client,
       LOCODE_MCP_CLIENT_NAME: clientName,
     },
   };
   process.stdout.write(
     `${client} MCP configuration:\n${JSON.stringify({ locode: config }, null, 2)}\n`,
   );
+  process.stdout.write(`Skills bundle: @locode2/skills@${loadManifest().bundleVersion}\n`);
+  void argv;
+}
+
+function readClient(argv: string[]): SkillClient {
+  return readOptionalClient(argv) ?? 'codex';
+}
+
+function readOptionalClient(argv: string[]): SkillClient | undefined {
+  const index = argv.indexOf('--client');
+  const value = index >= 0 ? argv[index + 1] : undefined;
+  if (!value) return undefined;
+  if (value === 'claude') return 'claude-code';
+  if (value === 'codex' || value === 'opencode' || value === 'claude-code' || value === 'all')
+    return value;
+  throw new Error(`Unsupported Skill client: ${value}`);
+}
+
+function normalizeEnvClient(value: string | undefined): SkillClient | undefined {
+  if (!value?.trim()) return undefined;
+  if (value === 'claude') return 'claude-code';
+  if (value === 'codex' || value === 'opencode' || value === 'claude-code' || value === 'all')
+    return value;
+  return undefined;
+}
+
+function isSkillsBundleReady(): boolean {
+  try {
+    const manifest = loadManifest();
+    return (
+      manifest.bundleVersion === '1.0.0' &&
+      manifest.skills.length === 9 &&
+      existsSync(resolve(__dirname, '..'))
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isSupportedNode(): boolean {

@@ -6,6 +6,7 @@ import {
   buildCodexMcpToml,
   buildLocodeMcpServerScriptPath,
   buildOpenCodeMcpJsonc,
+  buildOpenCodeMcpSetupCommand,
   buildLocodeMcpStatusScopeStorageKey,
   getCodexMcpSetupMissingFields,
   getOrCreateLocodeMcpStatusScope,
@@ -42,6 +43,7 @@ describe('codex-mcp-setup', () => {
       'LOCODE_MCP_STATUS_URL = "http://localhost:5173/locode2/agents/mcp/status"',
     );
     expect(toml).toContain('LOCODE_MCP_STATUS_SCOPE = "scope-user-app"');
+    expect(toml).toContain('LOCODE_MCP_CLIENT_KIND = "codex"');
     expect(toml).toContain('LOCODE_MCP_CLIENT_NAME = "Codex"');
   });
 
@@ -50,7 +52,8 @@ describe('codex-mcp-setup', () => {
 
     expect(command).toContain('codex mcp add locode');
     expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
-    expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`);
+    expect(command).toContain('npx --yes @locode2/skills@1.0.0 install --client codex');
+    expect(command).toContain('npx --yes @locode2/skills@1.0.0 doctor --client codex --strict');
     expect(command).toContain('codex mcp get locode');
     expect(command).toContain('codex mcp remove locode');
     expect(command).toContain("--env 'LOCODE_BASE_URL=http://localhost:5173'");
@@ -62,6 +65,7 @@ describe('codex-mcp-setup', () => {
       "--env 'LOCODE_MCP_STATUS_URL=http://localhost:5173/locode2/agents/mcp/status'",
     );
     expect(command).toContain("--env 'LOCODE_MCP_STATUS_SCOPE=scope-user-app'");
+    expect(command).toContain("--env 'LOCODE_MCP_CLIENT_KIND=codex'");
     expect(command).toContain("--env 'LOCODE_MCP_CLIENT_NAME=Codex'");
     expect(command).toContain(`-- npx --yes ${LOCODE_MCP_NPM_PACKAGE} serve`);
     expect(command).not.toContain('Set-Location');
@@ -94,10 +98,14 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain('claude mcp add');
     expect(command).toContain('claude mcp remove locode');
     expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
-    expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`);
+    expect(command).toContain('npx --yes @locode2/skills@1.0.0 install --client claude-code');
+    expect(command).toContain(
+      'npx --yes @locode2/skills@1.0.0 doctor --client claude-code --strict',
+    );
     expect(command).toContain('--transport stdio');
     expect(command).toContain("--env 'LOCODE_AUTH_TOKEN=token-secret-1234'");
     expect(command).toContain("--env 'LOCODE_MCP_STATUS_SCOPE=scope-user-app'");
+    expect(command).toContain("--env 'LOCODE_MCP_CLIENT_KIND=claude-code'");
     expect(command).toContain("--env 'LOCODE_MCP_CLIENT_NAME=Claude Code'");
     expect(command).toContain(`-- npx --yes ${LOCODE_MCP_NPM_PACKAGE} serve`);
 
@@ -107,12 +115,14 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcpServers.locode.env.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcpServers.locode.env.LOCODE_AUTH_MODE).toBe('bearer');
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
+    expect(parsed.mcpServers.locode.env.LOCODE_MCP_CLIENT_KIND).toBe('claude-code');
     expect(parsed.mcpServers.locode.env.LOCODE_MCP_CLIENT_NAME).toBe('Claude Code');
     expect(parsed.mcpServers.locode.timeout).toBe(120000);
   });
 
   it('builds OpenCode MCP JSONC configuration', () => {
     const jsonc = buildOpenCodeMcpJsonc(completeInput);
+    const command = buildOpenCodeMcpSetupCommand(completeInput);
     const parsed = JSON.parse(jsonc);
 
     expect(parsed.$schema).toBe('https://opencode.ai/config.json');
@@ -122,9 +132,12 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.environment.LOCODE_AUTH_TOKEN).toBe('token-secret-1234');
     expect(parsed.mcp.locode.environment.LOCODE_AUTH_MODE).toBe('bearer');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_STATUS_SCOPE).toBe('scope-user-app');
+    expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_KIND).toBe('opencode');
     expect(parsed.mcp.locode.environment.LOCODE_MCP_CLIENT_NAME).toBe('OpenCode');
     expect(parsed.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcp.locode.timeout).toBe(120000);
+    expect(command).toContain('npx --yes @locode2/skills@1.0.0 install --client opencode');
+    expect(command).toContain('npx --yes @locode2/skills@1.0.0 doctor --client opencode --strict');
   });
 
   it('reports blocking fields before copying full configuration', () => {

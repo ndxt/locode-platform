@@ -15,10 +15,14 @@ import {
   resolveLegacyLocodeToolName,
   resolveLocodeToolWireName,
 } from './toolDefinitions.js';
-import { executeLocodeArtifactTool } from './toolHandlers.js';
+import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolHandlers.js';
 import { FileStageRepository } from './fileStageRepository.js';
 import { MemoryStageRepository, type StageRepository } from './stageRepository.js';
-import { listLocodeSkills, readLocodeSkillFile } from './skillAssets.js';
+import {
+  getLocodeSkillsBundleVersion,
+  listLocodeSkills,
+  readLocodeSkillFile,
+} from './skillAssets.js';
 import {
   createId,
   extractList,
@@ -34,6 +38,8 @@ const MAX_APPLICATION_PAGES = 100;
 const LOCODE_FILE_SYSTEM_SKILL_PROVIDER = {
   list: listLocodeSkills,
   read: readLocodeSkillFile,
+  nativeSkillsReady: () => true,
+  bundleVersion: getLocodeSkillsBundleVersion,
 };
 
 export interface LocodeApplicationSummary {
@@ -163,7 +169,11 @@ export class LocodeMultiApplicationRuntime {
     }
   }
 
-  async executeTool(name: string, input: unknown): Promise<unknown> {
+  async executeTool(
+    name: string,
+    input: unknown,
+    skillProvider: LocodeSkillToolProvider = LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
+  ): Promise<unknown> {
     const wireName = resolveLocodeToolWireName(name);
     name = resolveLegacyLocodeToolName(name);
     if (name === LOCODE_APPLICATION_LIST_TOOL_NAME) {
@@ -178,12 +188,7 @@ export class LocodeMultiApplicationRuntime {
         name === LOCODE_ID_GENERATE_TOOL_NAME) &&
       !readApplicationId(input)
     ) {
-      return await executeLocodeArtifactTool(
-        this.validationService,
-        name,
-        input,
-        LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
-      );
+      return await executeLocodeArtifactTool(this.validationService, name, input, skillProvider);
     }
 
     const stageId = readStageId(input);
@@ -202,12 +207,7 @@ export class LocodeMultiApplicationRuntime {
     const service = this.getService(applicationId);
     await service.recordMcpHeartbeat({ source: 'stdio', lastToolName: wireName });
 
-    const result = await executeLocodeArtifactTool(
-      service,
-      name,
-      input,
-      LOCODE_FILE_SYSTEM_SKILL_PROVIDER,
-    );
+    const result = await executeLocodeArtifactTool(service, name, input, skillProvider);
     return annotateApplicationResult(result, applicationId);
   }
 

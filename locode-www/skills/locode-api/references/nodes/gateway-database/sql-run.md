@@ -11,14 +11,17 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `databaseId`: string; required; setter=commandEnum, command=locode.database.listBoundResourceOptions - 数据库ID
-- `runSql`: string; required; default=; setter=textarea - 执行单条 SQL 或一次存储过程调用；多条 SQL 请拆分为多个 sql-run 节点
+- `runSql`: string; required; default=; setter=code - 执行单条 SQL 或一次存储过程调用；多条 SQL 请拆分为多个 sql-run 节点
 - `isBatch`: boolean; default=false - 是否批量执行
 - `isAppendRequestParams`: boolean; default=false; dependsOn={"field":"isBatch","op":"falsy"} - 是否添加请求参数，isBatch = false时有效
-- `runParams`: object; default={}; setter=mapTable, keyLabel=参数名, valueLabel=参数值, valueKinds=variable|template|constant - SQL 执行参数 Map；非批量模式下 key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。批量数组执行仍可手写 JSON，但不是默认编辑形态。
+- `runParams`: object; default={}; setter=mapTable, valueKinds=variable|template|constant - SQL 执行参数 Map；非批量模式下 key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。批量数组执行仍可手写 JSON，但不是默认编辑形态。
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
 - `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
 
 ## Ports
 

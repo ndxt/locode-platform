@@ -1,6 +1,6 @@
 {
   "name": "@locode2/mcp",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Standalone Locode MCP server with portable skills for Codex, OpenCode, and Claude Code.",
   "license": "ISC",
   "type": "commonjs",
@@ -9,10 +9,8 @@
   },
   "files": [
     "dist",
-    "skills",
     ".claude-plugin",
     ".mcp.json",
-    "skills-manifest.json",
     "README.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
@@ -24,10 +22,13 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node scripts/prepare-package.mjs && esbuild src/cli.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/cli.cjs --banner:js=\"#!/usr/bin/env node\" --legal-comments=linked",
+    "build": "node scripts/prepare-package.mjs && esbuild src/cli.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/cli.cjs --external:@locode2/skills --banner:js=\"#!/usr/bin/env node\" --legal-comments=linked",
     "prepack": "pnpm run build",
     "type-check": "tsc -p tsconfig.json --noEmit",
     "test": "node scripts/prepare-package.mjs && node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@locode2/skills": "workspace:1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

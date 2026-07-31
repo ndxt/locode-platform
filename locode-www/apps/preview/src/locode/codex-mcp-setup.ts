@@ -1,5 +1,6 @@
 export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
-export const LOCODE_MCP_NPM_PACKAGE = '@locode2/mcp@1.0.1';
+export const LOCODE_MCP_NPM_PACKAGE = '@locode2/mcp@1.1.0';
+export const LOCODE_SKILLS_NPM_PACKAGE = '@locode2/skills@1.0.0';
 
 const DEFAULT_LOCODE_AGENT_PREFIX = '/locode2/agents';
 
@@ -36,6 +37,7 @@ interface LocodeMcpEnv {
   LOCODE_AUTH_TOKEN: string;
   LOCODE_MCP_STATUS_URL: string;
   LOCODE_MCP_STATUS_SCOPE: string;
+  LOCODE_MCP_CLIENT_KIND: 'codex' | 'opencode' | 'claude-code';
   LOCODE_MCP_CLIENT_NAME: string;
 }
 
@@ -166,6 +168,12 @@ function buildLocodeMcpEnv(
     LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
     LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),
     LOCODE_MCP_STATUS_SCOPE: normalizeText(input.mcpStatusScope),
+    LOCODE_MCP_CLIENT_KIND:
+      clientName === 'Claude Code'
+        ? 'claude-code'
+        : clientName === 'OpenCode'
+          ? 'opencode'
+          : 'codex',
     LOCODE_MCP_CLIENT_NAME: clientName,
   };
 }
@@ -219,6 +227,7 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
     `LOCODE_AUTH_TOKEN = ${tomlString(env.LOCODE_AUTH_TOKEN)}`,
     `LOCODE_MCP_STATUS_URL = ${tomlString(env.LOCODE_MCP_STATUS_URL)}`,
     `LOCODE_MCP_STATUS_SCOPE = ${tomlString(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    `LOCODE_MCP_CLIENT_KIND = ${tomlString(env.LOCODE_MCP_CLIENT_KIND)}`,
     `LOCODE_MCP_CLIENT_NAME = ${tomlString(env.LOCODE_MCP_CLIENT_NAME)}`,
   ].join('\n');
 }
@@ -232,15 +241,18 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
     `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
   ];
 
   return [
     ...envAssignments,
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client codex --migrate-known-legacy`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Codex 配置。' }",
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex --strict`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未修改 Codex 配置。' }",
     `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Codex 配置。' }",
-    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Codex 配置。' }",
     'codex mcp get locode *> $null',
     'if ($LASTEXITCODE -eq 0) { codex mcp remove locode }',
     'codex mcp add locode `',
@@ -250,6 +262,7 @@ export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_KIND=${env.LOCODE_MCP_CLIENT_KIND}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
     `  -- npx --yes ${LOCODE_MCP_NPM_PACKAGE} serve`,
   ].join('\n');
@@ -265,11 +278,14 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
     `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
     `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
     `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client claude-code --migrate-known-legacy`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Claude Code 配置。' }",
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code --strict`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未修改 Claude Code 配置。' }",
     `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Claude Code 配置。' }",
-    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} skills update`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Claude Code 配置。' }",
     'claude mcp remove locode *> $null',
     'claude mcp add `',
     `  --env ${powershellSingleQuote(`LOCODE_BASE_URL=${env.LOCODE_BASE_URL}`)} \``,
@@ -278,6 +294,7 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
     `  --env ${powershellSingleQuote(`LOCODE_AUTH_TOKEN=${env.LOCODE_AUTH_TOKEN}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_URL=${env.LOCODE_MCP_STATUS_URL}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_STATUS_SCOPE=${env.LOCODE_MCP_STATUS_SCOPE}`)} \``,
+    `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_KIND=${env.LOCODE_MCP_CLIENT_KIND}`)} \``,
     `  --env ${powershellSingleQuote(`LOCODE_MCP_CLIENT_NAME=${env.LOCODE_MCP_CLIENT_NAME}`)} \``,
     '  --transport stdio `',
     '  locode `',
@@ -319,4 +336,25 @@ export function buildOpenCodeMcpJsonc(input: LocodeMcpSetupInput): string {
     null,
     2,
   );
+}
+
+export function buildOpenCodeMcpSetupCommand(input: LocodeMcpSetupInput): string {
+  const env = buildLocodeMcpEnv(input, 'OpenCode');
+  return [
+    `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
+    `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
+    `$env:LOCODE_AUTH_MODE = ${powershellSingleQuote(env.LOCODE_AUTH_MODE)}`,
+    `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
+    `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
+    `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
+    `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
+    `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client opencode --migrate-known-legacy`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未更新 OpenCode 配置。' }",
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode --strict`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未更新 OpenCode 配置。' }",
+    `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未更新 OpenCode 配置。' }",
+    "Write-Host '验证通过，请将下方 opencode.jsonc 片段合并到现有 locode 配置并重启 OpenCode。'",
+  ].join('\n');
 }

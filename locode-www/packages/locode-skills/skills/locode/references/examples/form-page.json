@@ -1,0 +1,98 @@
+{
+  "id": "5b7d2f10a005",
+  "name": "用户表单",
+  "viewport": { "mode": "content", "widthMode": "fill" },
+  "params": { "userCode": "" },
+  "paramsSchema": {
+    "userCode": { "kind": "string", "description": "编辑时传入的用户编码" }
+  },
+  "state": {
+    "loading": { "type": "boolean", "default": false },
+    "submitting": { "type": "boolean", "default": false },
+    "isEdit": { "type": "boolean", "default": false },
+    "recordId": { "type": "string", "default": "" },
+    "formValues": { "type": "object", "default": {} }
+  },
+  "methods": {
+    "loadDetail": {
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ !!params.userCode }}",
+          "then": [
+            { "type": "setState", "key": "loading", "value": true },
+            {
+              "type": "callGateway",
+              "gatewayFileId": "4d8c2e5fa004",
+              "params": { "userCode": "{{ params.userCode }}" },
+              "onSuccess": [
+                { "type": "setState", "key": "formValues", "value": "{{ response || {} }}" },
+                {
+                  "type": "setFormField",
+                  "formRef": "user-form",
+                  "field": "userCode",
+                  "value": "{{ (response || {}).userCode }}"
+                },
+                {
+                  "type": "setFormField",
+                  "formRef": "user-form",
+                  "field": "userName",
+                  "value": "{{ (response || {}).userName }}"
+                },
+                { "type": "setState", "key": "recordId", "value": "{{ params.userCode }}" },
+                { "type": "setState", "key": "isEdit", "value": true }
+              ],
+              "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
+            }
+          ]
+        }
+      ]
+    },
+    "handleSubmit": {
+      "params": ["values"],
+      "body": [
+        { "type": "setState", "key": "submitting", "value": true },
+        {
+          "type": "callGateway",
+          "gatewayFileId": "e7a30b91a002",
+          "method": "POST",
+          "data": "{{ Object.assign({}, state.isEdit ? {} : { addTime: new Date().toISOString().slice(0, 19).replace('T', ' ') }, params.values, state.isEdit ? { userCode: state.recordId || params.userCode, updateTime: new Date().toISOString().slice(0, 19).replace('T', ' ') } : {}) }}",
+          "onSuccess": [
+            { "type": "message", "level": "success", "content": "保存成功" },
+            { "type": "navigate", "back": true }
+          ],
+          "onFinally": [{ "type": "setState", "key": "submitting", "value": false }]
+        }
+      ]
+    }
+  },
+  "lifecycle": { "onMount": [{ "type": "callMethod", "name": "loadDetail" }] },
+  "body": {
+    "id": "user-form",
+    "component": "Form",
+    "props": {
+      "name": "user-form",
+      "layout": "vertical",
+      "initialValues": "{{ state.formValues }}"
+    },
+    "events": {
+      "onFinish": [
+        { "type": "callMethod", "name": "handleSubmit", "params": { "values": "{{ event }}" } }
+      ]
+    },
+    "children": [
+      {
+        "id": "field-user-code",
+        "component": "Form.Item",
+        "props": { "name": "userCode", "label": "用户编码", "required": true },
+        "children": [{ "id": "input-user-code", "component": "Input" }]
+      },
+      {
+        "id": "field-user-name",
+        "component": "Form.Item",
+        "props": { "name": "userName", "label": "用户姓名", "required": true },
+        "children": [{ "id": "input-user-name", "component": "Input" }]
+      }
+    ]
+  }
+}

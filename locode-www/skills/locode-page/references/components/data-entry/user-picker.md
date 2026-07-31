@@ -1,7 +1,31 @@
 # UserPicker
 
-从当前 Locode 租户的系统用户目录选择人员。组件调用
-`/sys/user?topUnit=...&pageSize=-1`，复用页面运行时认证，不保存或修改登录凭证。
+Source: `packages/schema/contracts/page`
+
+- category: `data-entry`
+- runtimeType: `locode.UserPicker`
+- usageScenario: 从当前租户的系统用户中选择责任人、协办人、审批人等，值为 userCode
+
+## Props
+
+- `value`: any; expression - 当前系统编码；单选为 string，多选为 string[]
+- `defaultValue`: any; expression - 默认系统编码
+- `mode`: enum; expression; enum=multiple - 留空为单选，multiple 为多选
+- `placeholder`: string; expression; default=请选择人员 - 占位提示
+- `allowClear`: boolean; expression; default=true - 是否允许清除
+- `showSearch`: boolean; expression; default=true - 是否允许按名称和编码搜索
+- `disabled`: boolean; expression; default=false - 是否禁用
+- `topUnit`: string; expression - 租户顶级机构编码；留空时使用页面运行时租户
+- `className`: string; expression - 自定义类名
+- `style`: object; expression - 自定义样式
+
+## Events
+
+- `onChange`: 人员编码变化时触发 Params: value:string | string[].
+
+## Children
+
+- type: `none`
 
 ## 值
 

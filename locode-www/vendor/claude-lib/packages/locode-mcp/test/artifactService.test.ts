@@ -2297,6 +2297,76 @@ test('LocodeArtifactService rejects invalid api artifacts before stage', async (
   assert.equal(stage.stageId, undefined);
 });
 
+test('LocodeArtifactService validates cross-artifact page and Gateway references', () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    fetchImpl: async () => jsonResponse({ code: 0, data: {} }),
+  });
+  const api = {
+    ...apiDoc,
+    id: 'api-post',
+    meta: { ...apiDoc.meta, taskType: 'P' },
+    nodes: apiDoc.nodes.map((node) =>
+      node.kind === 'start' ? { ...node, config: { ...node.config, httpMethod: 'POST' } } : node,
+    ),
+  };
+  const page = {
+    id: 'page-main',
+    name: '主页面',
+    body: {
+      id: 'root',
+      component: 'Container',
+      children: [{ id: 'embedded', component: 'Model', props: { fileId: 'page-missing' } }],
+    },
+    methods: {
+      load: {
+        actions: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'GET' }],
+      },
+    },
+  };
+  const invalid = service.validateArtifacts([
+    { fileType: 'api', content: api },
+    { fileType: 'page', content: page },
+  ]);
+  assert.equal(invalid.ok, false);
+  assert.equal(
+    invalid.issues.some((issue) => issue.code === 'page-artifact-reference-missing'),
+    true,
+  );
+  assert.equal(
+    invalid.issues.some((issue) => issue.code === 'gateway-artifact-method-mismatch'),
+    true,
+  );
+
+  const valid = service.validateArtifacts([
+    { fileType: 'api', content: api },
+    {
+      fileType: 'page',
+      content: {
+        ...page,
+        body: {
+          ...page.body,
+          children: [{ id: 'embedded', component: 'Model', props: { fileId: 'page-child' } }],
+        },
+        methods: {
+          load: {
+            actions: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'POST' }],
+          },
+        },
+      },
+    },
+    {
+      fileType: 'page',
+      content: {
+        id: 'page-child',
+        name: '子页面',
+        body: { id: 'root-child', component: 'Container', children: [] },
+      },
+    },
+  ]);
+  assert.equal(valid.ok, true);
+});
+
 test('Locode API test tools read node context and save AI test cases', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const existingManualCase = {
@@ -3403,7 +3473,7 @@ test('Locode page test tools read context, validate static checks, and save page
       {
         id: 'dialog',
         component: 'Modal',
-        props: { title: '批次详情' },
+        props: { title: '批次详情', open: false },
       },
       {
         id: 'table',
