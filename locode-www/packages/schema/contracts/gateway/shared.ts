@@ -104,6 +104,7 @@ export type GatewayComponentType =
   | 'Gateway.FlowScript'
   | 'Gateway.FlowQuery'
   | 'Gateway.FlowStats'
+  | 'Gateway.FlowView'
   // System
   | 'Gateway.UnitFilter'
   | 'Gateway.UserFilter'

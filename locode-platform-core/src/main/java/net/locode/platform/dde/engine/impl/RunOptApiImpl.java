@@ -19,6 +19,7 @@ import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.CallApiLogManager;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.dde.utils.SensitiveDataRedactor;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.TransactionOutcomeException;
 import net.locode.platform.system.po.UserInfo;
@@ -67,8 +68,23 @@ public class RunOptApiImpl implements RunOptApi {
             DataOptResult runResult = runOptModule(optApiInfo, optContext);
             //更新定时任务的API最后执行时间
             updateApiData(optApiInfo);//optContext.getRunType(),
+            // nodeCount includes control/return nodes visited by the engine; outcomeCount
+            // contains concrete operation outcomes. Keep API successPieces/errorPieces as
+            // the existing one-run compatibility counters.
+            callApiLog.setNodeCount(optContext.getNodeExecutionCount());
+            callApiLog.setNodeOutcomeCount(runResult.getNodeExecutionCount());
+            callApiLog.setNodeSuccessPieces(runResult.getNodeSuccessCount());
+            callApiLog.setNodeErrorPieces(runResult.getNodeErrorCount());
+            callApiLog.setWarningPieces(runResult.getNodeWarningCount());
+            callApiLog.setNodeSuccessCount(runResult.getSuccessfulNodeCount());
+            callApiLog.setNodeErrorCount(runResult.getFailedNodeCount());
+            callApiLog.setNodeWarningCount(runResult.getWarningNodeCount());
+            callApiLog.setCancelled(optContext.getCancellationToken().isCancelled());
+            callApiLog.setDeadlineExceeded(optContext.isDeadlineExceeded());
+            callApiLog.setLimitExceeded(optContext.isLimitExceeded());
             if(runResult.hasErrors()){
-                callApiLog.setOtherMessage(runResult.makeErrorResponse().getMessage());
+                callApiLog.setOtherMessage(SensitiveDataRedactor.redactText(
+                    runResult.makeErrorResponse().getMessage()));
                 callApiLog.setErrorPieces(1); // runResult.errorCount()
             } else {
                 if(callApiLog.getSuccessPieces()<1 && callApiLog.getErrorPieces() < 1) {
@@ -79,6 +95,11 @@ public class RunOptApiImpl implements RunOptApi {
             callApiLog.setRunEndTime(DatetimeOpt.currentUtilDate());
             return runResult;
         } catch (Exception e) { // 未知异常，一般是泡不到这儿的
+            callApiLog.setNodeCount(optContext.getNodeExecutionCount());
+            callApiLog.setNodeErrorCount(optContext.getNodeExecutionCount() > 0 ? 1L : 0L);
+            callApiLog.setCancelled(optContext.getCancellationToken().isCancelled());
+            callApiLog.setDeadlineExceeded(optContext.isDeadlineExceeded());
+            callApiLog.setLimitExceeded(optContext.isLimitExceeded());
             dealException(callApiLog, optContext, e);
             //创建一个错误的返回结果
             if(e instanceof ObjectException objectException){
@@ -227,7 +248,8 @@ public class RunOptApiImpl implements RunOptApi {
     }
 
     private void dealException(CallApiLog callApiLog, DataOptContext optContext, Exception e) {
-        callApiLog.setOtherMessage(ObjectException.extortExceptionOriginMessage(e));
+        callApiLog.setOtherMessage(SensitiveDataRedactor.redactText(
+            ObjectException.extortExceptionOriginMessage(e)));
         callApiLog.setRunEndTime(DatetimeOpt.currentUtilDate());
         callApiLog.setErrorPieces(1);
         CallApiLogDetail detailLog = new CallApiLogDetail();
@@ -235,13 +257,24 @@ public class RunOptApiImpl implements RunOptApi {
         detailLog.setOptNodeId("api");
         detailLog.setLogType("error");
         if(e instanceof TransactionOutcomeException transactionException){
-            String outcomeJson = JSON.toJSONString(transactionException.getOutcome().toMap());
-            callApiLog.setOtherMessage(transactionException.getMessage());
+            String outcomeJson = SensitiveDataRedactor.toSafeJson(
+                transactionException.getOutcome().toMap(), optContext.getRedactionPolicy());
+            callApiLog.setOtherMessage(SensitiveDataRedactor.redactText(transactionException.getMessage()));
             detailLog.setLogInfo(outcomeJson);
         } else if(e instanceof ObjectException objectException){
-            detailLog.setLogInfo(objectException.toJSONString());
+            JSONObject safeError = new JSONObject();
+            safeError.put("code", objectException.getExceptionCode());
+            safeError.put("message", SensitiveDataRedactor.redactText(objectException.getMessage()));
+            safeError.put("data", objectException.getObjectData());
+            detailLog.setLogInfo(SensitiveDataRedactor.toSafeJson(
+                safeError, optContext.getRedactionPolicy()));
         } else {
-            detailLog.setLogInfo(ObjectException.extortExceptionMessage(e));
+            JSONObject safeError = new JSONObject();
+            safeError.put("exception", e.getClass().getName());
+            safeError.put("message", SensitiveDataRedactor.redactText(
+                ObjectException.extortExceptionOriginMessage(e)));
+            detailLog.setLogInfo(SensitiveDataRedactor.toSafeJson(
+                safeError, optContext.getRedactionPolicy()));
         }
         detailLog.setErrorPieces(1);
         optContext.plusStepNo();
@@ -254,6 +287,7 @@ public class RunOptApiImpl implements RunOptApi {
         CallApiLog callApiLog = new CallApiLog();
         callApiLog.setRunBeginTime(DatetimeOpt.currentUtilDate());
         callApiLog.setLogId(UuidOpt.getUuidAsString22());
+        callApiLog.setRunId(context.getRunId());
         if(ConstantValue.RUN_TYPE_DEBUG.equals(context.getRunType())) {
             // 运行的是草稿
             callApiLog.setApiType(0);
@@ -267,11 +301,11 @@ public class RunOptApiImpl implements RunOptApi {
         callApiLog.setRequestIp(context.getLoginIp());
         if(optApiInfo.getTaskType().equals(ConstantValue.TASK_TYPE_POST) ||
                 optApiInfo.getTaskType().equals(ConstantValue.TASK_TYPE_PUT)){
-            callApiLog.setRequestParams(StringBaseOpt.castObjectToString(context.getStackData(ConstantValue.REQUEST_BODY_TAG),""));
+            callApiLog.setRequestParams(SensitiveDataRedactor.toSafeJson(
+                context.getStackData(ConstantValue.REQUEST_BODY_TAG), context.getRedactionPolicy()));
         }else {
-            callApiLog.setRequestParams(
-                    StringBaseOpt.castObjectToString(
-                            context.getStackData(ConstantValue.REQUEST_PARAMS_TAG),""));
+            callApiLog.setRequestParams(SensitiveDataRedactor.toSafeJson(
+                context.getStackData(ConstantValue.REQUEST_PARAMS_TAG), context.getRedactionPolicy()));
         }
         callApiLog.setApplicationId(optApiInfo.getApplicationId());
         callApiLog.setRunType(optApiInfo.getOptName());

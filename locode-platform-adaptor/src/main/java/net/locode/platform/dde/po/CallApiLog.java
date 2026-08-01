@@ -81,6 +81,54 @@ public class CallApiLog implements ESDocument {
     @Schema(title =  "API类别，是草稿还是正式运行的日志，0 草稿，1 正式")
     private Integer apiType;
 
+    @ESField(type = "keyword")
+    @Schema(title = "执行关联ID")
+    private String runId;
+
+    @ESField(type = "integer")
+    @Schema(title = "引擎访问节点次数，包含控制节点和循环重复执行")
+    private Long nodeCount;
+
+    @ESField(type = "integer")
+    @Schema(title = "产生结构化执行结果的节点次数")
+    private Long nodeOutcomeCount;
+
+    @ESField(type = "integer")
+    @Schema(title = "节点报告的成功数据条数")
+    private Long nodeSuccessPieces;
+
+    @ESField(type = "integer")
+    @Schema(title = "节点报告的失败数据条数")
+    private Long nodeErrorPieces;
+
+    @ESField(type = "integer")
+    @Schema(title = "节点成功执行次数")
+    private Long nodeSuccessCount;
+
+    @ESField(type = "integer")
+    @Schema(title = "节点失败执行次数")
+    private Long nodeErrorCount;
+
+    @ESField(type = "integer")
+    @Schema(title = "节点警告次数")
+    private Long nodeWarningCount;
+
+    @ESField(type = "integer")
+    @Schema(title = "节点报告的警告数据条数")
+    private Long warningPieces;
+
+    @ESField(type = "boolean")
+    @Schema(title = "是否取消")
+    private Boolean cancelled;
+
+    @ESField(type = "boolean")
+    @Schema(title = "是否超过截止时间")
+    private Boolean deadlineExceeded;
+
+    @ESField(type = "boolean")
+    @Schema(title = "是否超过执行限额")
+    private Boolean limitExceeded;
+
     //@OneToMany(targetEntity = TaskDetailLog.class)
     //@JoinESField(type = "keyword") //(name = "log_id", referencedESField(type = "keyword") //Name = "log_id")
     @JSONField(serialize = false, deserialize = false)
@@ -103,6 +151,17 @@ public class CallApiLog implements ESDocument {
         this.successPieces = 0;
         this.errorPieces = 0;
         this.apiType = 0;
+        this.nodeCount = 0L;
+        this.nodeOutcomeCount = 0L;
+        this.nodeSuccessPieces = 0L;
+        this.nodeErrorPieces = 0L;
+        this.nodeSuccessCount = 0L;
+        this.nodeErrorCount = 0L;
+        this.nodeWarningCount = 0L;
+        this.warningPieces = 0L;
+        this.cancelled = false;
+        this.deadlineExceeded = false;
+        this.limitExceeded = false;
     }
 
     public void plusStepNo(){

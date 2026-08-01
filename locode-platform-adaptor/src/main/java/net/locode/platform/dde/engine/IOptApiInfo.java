@@ -49,6 +49,16 @@ public interface IOptApiInfo {
 
     JSONObject getDataOptDescJson();
 
+    /** API 设计期扩展信息；默认实现保持旧的测试/适配器兼容。 */
+    default JSONObject getExtProps() {
+        return null;
+    }
+
+    /** API 设计期 schema 信息；运行时只读取其中的 DDE 声明，不回写执行事实。 */
+    default JSONObject getSchemaProps() {
+        return null;
+    }
+
     Map<String, Object> getApiDefaultParams();
 
     Boolean getExitWhenError();

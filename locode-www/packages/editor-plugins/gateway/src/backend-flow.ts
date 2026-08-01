@@ -808,8 +808,12 @@ export function getGatewayRouteUrl(document: GatewayDocumentSchema): string {
   return applyGatewayMetaToDocument(document).meta?.routeUrl ?? '/';
 }
 
-export function buildGatewaySchemaProps(document: GatewayDocumentSchema): Record<string, unknown> {
+export function buildGatewaySchemaProps(
+  document: GatewayDocumentSchema,
+  schemaProps?: Record<string, unknown>,
+): Record<string, unknown> {
   return {
+    ...(schemaProps ?? {}),
     gatewayEditorDocument: applyGatewayMetaToDocument(document),
   };
 }

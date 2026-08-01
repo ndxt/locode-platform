@@ -74,6 +74,7 @@ import { flowDispatchContract, flowDispatchProps } from './flow-dispatch';
 import { flowScriptContract, flowScriptProps } from './flow-script';
 import { flowQueryContract, flowQueryProps } from './flow-query';
 import { flowStatsContract, flowStatsProps } from './flow-stats';
+import { flowViewContract, flowViewProps } from './flow-view';
 import { unitFilterContract, unitFilterProps } from './unit-filter';
 import { userFilterContract, userFilterProps } from './user-filter';
 import { userManagerContract, userManagerProps } from './user-manager';
@@ -164,6 +165,7 @@ export { flowDispatchContract, flowDispatchProps } from './flow-dispatch';
 export { flowScriptContract, flowScriptProps } from './flow-script';
 export { flowQueryContract, flowQueryProps } from './flow-query';
 export { flowStatsContract, flowStatsProps } from './flow-stats';
+export { flowViewContract, flowViewProps } from './flow-view';
 export { unitFilterContract, unitFilterProps } from './unit-filter';
 export { userFilterContract, userFilterProps } from './user-filter';
 export { userManagerContract, userManagerProps } from './user-manager';
@@ -255,6 +257,7 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
   flowScriptContract,
   flowQueryContract,
   flowStatsContract,
+  flowViewContract,
   unitFilterContract,
   userFilterContract,
   userManagerContract,
@@ -347,6 +350,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
   'Gateway.FlowScript': flowScriptProps,
   'Gateway.FlowQuery': flowQueryProps,
   'Gateway.FlowStats': flowStatsProps,
+  'Gateway.FlowView': flowViewProps,
   'Gateway.UnitFilter': unitFilterProps,
   'Gateway.UserFilter': userFilterProps,
   'Gateway.UserManager': userManagerProps,

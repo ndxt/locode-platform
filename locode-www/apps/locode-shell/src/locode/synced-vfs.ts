@@ -4201,9 +4201,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       existingLink?.syncStatus === 'synced'
         ? await this.client.request<unknown>(`/dde/info/draft/${remoteId}`).catch(() => undefined)
         : undefined;
+    const existingSchemaProps = parseOptionalJsonRecord(
+      isRecord(currentRemoteDraft) ? currentRemoteDraft.schemaProps : undefined,
+    );
     const schemaProps = gatewayDocument
       ? applyTestsToGatewaySchemaProps(
-          buildGatewaySchemaProps(gatewayDocument),
+          buildGatewaySchemaProps(gatewayDocument, existingSchemaProps),
           !hasOwnKey(gatewayDocument as unknown as Record<string, unknown>, 'tests') &&
             existingLink?.syncStatus === 'synced'
             ? extractApiDraftTests(currentRemoteDraft)

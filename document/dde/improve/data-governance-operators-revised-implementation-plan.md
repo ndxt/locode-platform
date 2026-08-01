@@ -1,6 +1,6 @@
 # 面向数据治理工具研发的 DDE 能力提升方案（第三步）
 
-> 状态：基于代码事实重新拟定的实施计划，未实施代码改动
+> 状态：P0 基线与通用执行契约基础已实施，阶段 1 节点增强待实施
 > 日期：2026-08-01
 > 适用范围：DDE 后端、Gateway 算子契约、AI 节点描述和示例流程
 > 与既有方案的关系：保留“平台不内置治理领域模型”的边界，但不直接采用原方案的 12+5 节点清单。
@@ -60,34 +60,34 @@ schemaCompare  schemaInspect + compare
 
 ### 2.2 所有节点遵守的契约
 
-| 维度 | 规则 |
-| --- | --- |
-| 数据 | 业务数据仍由 `bizModel.putDataSet(nodeId, data)` 输出；节点不默认包统一 `OperationResult` |
-| 状态 | `runOpt` 返回 `ResponseData`；成功数/错误数/错误消息进入 `DataOptResult`，可被 `__last_return/__last_error/branch` 观察 |
-| 规则 | 支持少量内联规则、上游数据集规则、项目数据库查询结果；平台规则只是可选来源 |
-| 租户 | `topUnit` 只从 `DataOptContext`/API 信息取得；资源、数据范围和工作流租户守卫继续生效 |
-| 大数据 | 明确页批、JDBC batch、离线文件三种边界；所有节点有行数/候选数/输出大小上限 |
-| 错误 | 区分业务不通过（数据结果）和系统执行错误（ResponseData 错误/异常）；输出可解释明细但不泄露敏感原值 |
-| 日志 | 遵守 API/节点日志级别；数据集调试输出必须经过统一采样和敏感字段策略；凭据、规则原值和 SQL 参数不写普通日志 |
-| 持久化 | 新算子无治理领域状态；项目使用 `query/sqlWrite/update/http` 显式写自己的表或服务 |
-| 资源 | 凭据、密钥、文件和数据库只通过资源引用；fixture 只能使用占位符 |
+| 维度   | 规则                                                                                                                    |
+| ------ | ----------------------------------------------------------------------------------------------------------------------- |
+| 数据   | 业务数据仍由 `bizModel.putDataSet(nodeId, data)` 输出；节点不默认包统一 `OperationResult`                               |
+| 状态   | `runOpt` 返回 `ResponseData`；成功数/错误数/错误消息进入 `DataOptResult`，可被 `__last_return/__last_error/branch` 观察 |
+| 规则   | 支持少量内联规则、上游数据集规则、项目数据库查询结果；平台规则只是可选来源                                              |
+| 租户   | `topUnit` 只从 `DataOptContext`/API 信息取得；资源、数据范围和工作流租户守卫继续生效                                    |
+| 大数据 | 明确页批、JDBC batch、离线文件三种边界；所有节点有行数/候选数/输出大小上限                                              |
+| 错误   | 区分业务不通过（数据结果）和系统执行错误（ResponseData 错误/异常）；输出可解释明细但不泄露敏感原值                      |
+| 日志   | 遵守 API/节点日志级别；数据集调试输出必须经过统一采样和敏感字段策略；凭据、规则原值和 SQL 参数不写普通日志              |
+| 持久化 | 新算子无治理领域状态；项目使用 `query/sqlWrite/update/http` 显式写自己的表或服务                                        |
+| 资源   | 凭据、密钥、文件和数据库只通过资源引用；fixture 只能使用占位符                                                          |
 
 ## 3. 分阶段路线图
 
-| 阶段 | 交付重点 | 新增节点 | 退出门槛 |
-| --- | --- | ---: | --- |
-| 0. 基线固化 | manifest、契约测试、结果/日志/权限基线 | 0 | 后端、模板、Gateway、fixture 的名称集合可自动比对 |
-| 1. 基础契约 | 修复六个高频节点并增强 `compare/stat/map/toTree` | 0 | 质量、对账、标准化三个 Demo 不需治理专用节点 |
-| 2. 三个原语 | `schemaInspect/sqlAnalyze/recordMatch` | 3 | 三个原语均无治理 PO、有限资源、可写任意项目表 |
-| 3. 组合产品化 | 提供目录、质量、标准、匹配、血缘示例流程和项目表模板（模板而非平台协议） | 0 | 至少两个非治理场景复用每个原语；AI 生成流程节点数可控 |
-| 4. 可选扩展 | 评估 `dataProfile` 独立节点、`incrementalRead`、`graphTraverse`、`policyEvaluate`、`streamConsume` | 0-5 | 只有通过实际性能/语义门禁才立项 |
+| 阶段          | 交付重点                                                                                           | 新增节点 | 退出门槛                                              |
+| ------------- | -------------------------------------------------------------------------------------------------- | -------: | ----------------------------------------------------- |
+| 0. 基线固化   | manifest、契约测试、结果/日志/权限基线                                                             |        0 | 后端、模板、Gateway、fixture 的名称集合可自动比对     |
+| 1. 基础契约   | 修复六个高频节点并增强 `compare/stat/map/toTree`                                                   |        0 | 质量、对账、标准化三个 Demo 不需治理专用节点          |
+| 2. 三个原语   | `schemaInspect/sqlAnalyze/recordMatch`                                                             |        3 | 三个原语均无治理 PO、有限资源、可写任意项目表         |
+| 3. 组合产品化 | 提供目录、质量、标准、匹配、血缘示例流程和项目表模板（模板而非平台协议）                           |        0 | 至少两个非治理场景复用每个原语；AI 生成流程节点数可控 |
+| 4. 可选扩展   | 评估 `dataProfile` 独立节点、`incrementalRead`、`graphTraverse`、`policyEvaluate`、`streamConsume` |      0-5 | 只有通过实际性能/语义门禁才立项                       |
 
 阶段不是按原方案日期硬切，而是按退出门槛推进；任一阶段失败，先修复基础契约，不提前增加节点。
 
 ## 4. 阶段 0：建立可复核基线
 
 阶段 0 的数据模型和执行契约适配性结论见《阶段 0：数据模型与执行契约适配性分析》：
-现有 `BizModel`/`ResponseData` 分离可以继续作为外部兼容契约，但旁路 descriptor、NodeOutcome、执行限额/取消、原子发布和日志脱敏仍是后续增强的必要适配项；当前阶段不应把 manifest 通过误解为这些能力已经完成。
+现有 `BizModel`/`ResponseData` 分离继续作为外部兼容契约。本轮已实现旁路 descriptor、NodeOutcome、执行限额/取消、节点级原子发布、日志脱敏和独立 checkpoint/ack 协议基础；这些基础不等于流式消费器、跨资源原子事务或可靠审计已经交付，阶段 1 仍需逐节点执行输入限额、底层 timeout 和真实业务度量。
 
 ### 4.1 算子 manifest
 
@@ -128,10 +128,12 @@ pnpm dde:operators:check      # 发现源码与已提交 manifest 漂移时以�
 
 ### 4.3 阶段 0 验收
 
-- 后端 82 个具体注册、7 个控制类型、Gateway 和 fixture 名称差异有机器可读结果；
+- 后端 82 个具体注册、7 个控制类型，89 个运行类型与 Gateway/fixture/prompt 集合可机器复核；
 - 新增节点未出现治理领域名词或平台 PO 依赖；
 - 任一节点状态都能通过 `__last_return/__last_error` 和分支测试观测；
 - `git diff --check`、JSON 解析和最小后端测试通过。
+
+当前 P0 的详细实现、计数口径、`schemaProps.dde.datasets` 结构和阶段 1 前置条件见《阶段 0：数据模型与执行契约适配性分析》第 10 节。
 
 ## 5. 阶段 1：基础契约与高频算子增强
 
@@ -145,10 +147,12 @@ pnpm dde:operators:check      # 发现源码与已提交 manifest 漂移时以�
 
 ```json
 {
-  "targetData": {"__type__":"leftValue", "value":"inputNode"},
-  "platformRules": [{"checkField":"email", "ruleId":"RULE_EMAIL", "params":{}}],
+  "targetData": { "__type__": "leftValue", "value": "inputNode" },
+  "platformRules": [
+    { "checkField": "email", "ruleId": "RULE_EMAIL", "params": {} }
+  ],
   "metadataTableIds": ["table-id"],
-  "rules": {"__type__":"variable", "value":"projectRules"},
+  "rules": { "__type__": "variable", "value": "projectRules" },
   "resultMode": "annotated",
   "resultFieldName": "__check_rule_result",
   "msgFieldName": "__check_rule_result_msg",
@@ -238,13 +242,13 @@ pnpm dde:operators:check      # 发现源码与已提交 manifest 漂移时以�
 
 ### 5.5 现有逻辑增强
 
-| 节点 | 增强内容 | 替代的新节点 |
-| --- | --- | --- |
-| `compare` | 支持单对象兼容模式和集合 `keyFields/compareFields/tolerance/maxDetails`，输出 summary/missing/extra/changed | `datasetCompare`、`schemaCompare` |
-| `stat` | 增加可选 `profile` 计算：count/null/blank/distinct/min/max/mean/quantile/length/value sample；仍输出普通数据集 | 首期 `dataProfile` |
-| `map` | 增加受限 normalize 函数和规则数据集，记录转换失败字段 | `valueNormalize` |
-| `toTree/sortAsTree` | 固定父子 key、深度/环警告和最大节点数；先支持森林/层级 | 首期 `graphTraverse` |
-| `filter` | 只增强错误消息和上限，不改变 AND 语义 | `policyEvaluate` 的简单条件部分 |
+| 节点                | 增强内容                                                                                                       | 替代的新节点                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `compare`           | 支持单对象兼容模式和集合 `keyFields/compareFields/tolerance/maxDetails`，输出 summary/missing/extra/changed    | `datasetCompare`、`schemaCompare` |
+| `stat`              | 增加可选 `profile` 计算：count/null/blank/distinct/min/max/mean/quantile/length/value sample；仍输出普通数据集 | 首期 `dataProfile`                |
+| `map`               | 增加受限 normalize 函数和规则数据集，记录转换失败字段                                                          | `valueNormalize`                  |
+| `toTree/sortAsTree` | 固定父子 key、深度/环警告和最大节点数；先支持森林/层级                                                         | 首期 `graphTraverse`              |
+| `filter`            | 只增强错误消息和上限，不改变 AND 语义                                                                          | `policyEvaluate` 的简单条件部分   |
 
 ## 6. 阶段 2：三个新通用原语
 
@@ -381,17 +385,17 @@ sqlQuery(source_a/source_b) → recordMatch
 
 ## 10. 安全、日志、事务和性能验收矩阵
 
-| 维度 | 必测场景 | 通过标准 |
-| --- | --- | --- |
-| 租户 | 普通租户读取其他租户规则/资源；system 规则；撤销资源权限 | 不能跨租户访问；system 规则只读公共规则 |
-| 数据集 | 对象、列表、空值、PageQueryResult、FileDataSet | 输出形态由配置决定，不混入错误 envelope |
-| 状态 | 节点成功、业务不通过、系统异常、`exitWhenError=false` | ResponseData、`__last_return`、`__last_error` 和 branch 一致 |
-| 事务 | commitPartial、rollbackOnError、手动 commit、逐行失败 | 写入结果与提交结果不互相冒充 |
-| 日志 | DEBUG/INFO/ERROR、超大列表、密钥/敏感字段、SQL 参数 | 采样有上限，敏感值和凭据不落日志；日志丢弃不影响业务结果 |
-| 资源 | 数据库、ES、Redis、HTTP、文件、FTP | 只走资源引用和现有连接池/文件授权 |
-| 性能 | 空数据、1K、10K、百万行离线、候选爆炸 | 有上限、超时、取消或离线路径；报告截断而非 OOM |
-| 可解释 | 规则失败、匹配拒绝、SQL 不可解析、结构访问失败 | 明细包含原因/位置/算法摘要，不含原始敏感值 |
-| 组合 | 目录、质量、标准、血缘、匹配各一条流程 | 业务表可替换，算子代码不改 |
+| 维度   | 必测场景                                                 | 通过标准                                                     |
+| ------ | -------------------------------------------------------- | ------------------------------------------------------------ |
+| 租户   | 普通租户读取其他租户规则/资源；system 规则；撤销资源权限 | 不能跨租户访问；system 规则只读公共规则                      |
+| 数据集 | 对象、列表、空值、PageQueryResult、FileDataSet           | 输出形态由配置决定，不混入错误 envelope                      |
+| 状态   | 节点成功、业务不通过、系统异常、`exitWhenError=false`    | ResponseData、`__last_return`、`__last_error` 和 branch 一致 |
+| 事务   | commitPartial、rollbackOnError、手动 commit、逐行失败    | 写入结果与提交结果不互相冒充                                 |
+| 日志   | DEBUG/INFO/ERROR、超大列表、密钥/敏感字段、SQL 参数      | 采样有上限，敏感值和凭据不落日志；日志丢弃不影响业务结果     |
+| 资源   | 数据库、ES、Redis、HTTP、文件、FTP                       | 只走资源引用和现有连接池/文件授权                            |
+| 性能   | 空数据、1K、10K、百万行离线、候选爆炸                    | 有上限、超时、取消或离线路径；报告截断而非 OOM               |
+| 可解释 | 规则失败、匹配拒绝、SQL 不可解析、结构访问失败           | 明细包含原因/位置/算法摘要，不含原始敏感值                   |
+| 组合   | 目录、质量、标准、血缘、匹配各一条流程                   | 业务表可替换，算子代码不改                                   |
 
 ## 11. 交付顺序和变更控制
 

@@ -38,6 +38,24 @@ public class CallApiLogDetail {
     @Schema(title =  "失败条数")
     private Integer errorPieces;
 
+    @Schema(title = "节点状态分类")
+    private String statusClass;
+
+    @Schema(title = "输入条数")
+    private Long inputPieces;
+
+    @Schema(title = "输出条数")
+    private Long outputPieces;
+
+    @Schema(title = "警告条数")
+    private Long warningPieces;
+
+    @Schema(title = "执行耗时毫秒")
+    private Long durationMillis;
+
+    @Schema(title = "重试次数")
+    private Integer retryAttempts;
+
     public CallApiLogDetail(){
         successPieces = 0;
         errorPieces = 0;

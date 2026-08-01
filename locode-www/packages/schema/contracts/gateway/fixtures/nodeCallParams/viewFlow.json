@@ -1,0 +1,7 @@
+{
+  "viewFlow": "流程实例视图",
+  "callParams": {
+    "flowInstId": "流程实例ID（必填）",
+    "viewType": "nodeList | flowGraph"
+  }
+}

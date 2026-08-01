@@ -339,9 +339,20 @@
     "returnData": true,
     "describe": "流程脚本运行，支持在流程中执行自定义脚本，可操作流程变量、全局变量、办理人员与机构等。"
   },
+  "flowQuery": {
+    "returnData": true,
+    "describe": "流程查询，queryType 为 flow 或 node；支持 queryParams、租户内排序和 pageNo/pageSize 分页，可选 isReturnPageInfo 返回分页信息。"
+  },
+  "flowStats": {
+    "returnData": true,
+    "describe": "流程统计，statsType 为 flow 或 node；支持 queryParams 和 groupBy 按流程、应用、机构、状态或日期汇总当前租户数据。"
+  },
+  "viewFlow": {
+    "returnData": true,
+    "describe": "查看流程实例，flowInstId 必填，viewType 为 nodeList 返回节点时序列表，flowGraph 返回流程状态图；执行时强制校验当前租户。"
+  },
   "htmlParse": {
     "returnData": true,
     "describe": "html文件解析：按CSS或XPath选择器，从HTML字符串/文件中抽取结构化数据列表\""
   }
-
 }

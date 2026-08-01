@@ -474,7 +474,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       const api = await this.fetchApi(fileId);
       const gatewayDocument = content as unknown as GatewayDocumentSchema;
       const schemaProps = applyTestsToGatewaySchemaProps(
-        buildGatewaySchemaProps(gatewayDocument),
+        buildGatewaySchemaProps(
+          gatewayDocument,
+          parseJsonObject<Record<string, unknown>>(api.schemaProps, {}),
+        ),
         hasOwnKey(gatewayDocument as unknown as Record<string, unknown>, 'tests')
           ? undefined
           : extractApiDraftTests(api),

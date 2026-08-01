@@ -219,16 +219,19 @@ public class QuerySqlOperation implements BizOperation {
             qap = QueryUtils.translateQuery(sqlSen, params);
         }
         if (params != null && Boolean.parseBoolean(StringBaseOpt.castObjectToString(params.get("__debugSql"), "false"))) {
-            logger.error("SqlQuery debug apiId={}, nodeId={}, rawSql={}, mergedParams={}, translatedSql={}, translatedParams={}",
-                    dataOptContext.getOptApiInfo().getOptApiId(), bizOptNode.getId(), sqlSen, params,
-                    qap.getQuery(), qap.getParams());
+            logger.error("SqlQuery debug apiId={}, nodeId={}, rawSql={}, mergedParamNames={}, translatedSql={}, translatedParamNames={}",
+                    dataOptContext.getOptApiInfo().getOptApiId(), bizOptNode.getId(),
+                    SensitiveDataRedactor.redactSql(sqlSen), SensitiveDataRedactor.parameterNames(params),
+                    SensitiveDataRedactor.redactSql(qap.getQuery()),
+                    SensitiveDataRedactor.parameterNames(qap.getParams()));
         }
         if ( ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
                 ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
                 (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
                         && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
-            detailLog.setLogInfo(qap.toString());
+            detailLog.setLogInfo("sql=" + SensitiveDataRedactor.redactSql(qap.getQuery())
+                + ", parameterNames=" + SensitiveDataRedactor.parameterNames(qap.getParams()));
         }
         return qap;
     }

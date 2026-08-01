@@ -8,6 +8,8 @@
     "skills:pack": "node scripts/package-skills.mjs",
     "skills:sync:locode": "node scripts/sync-locode-skills.mjs",
     "skills:check-contracts": "node scripts/check-locode-skill-contract-drift.mjs",
+    "dde:operators:manifest": "node scripts/check-dde-operator-manifest.mjs --write",
+    "dde:operators:check": "node scripts/check-dde-operator-manifest.mjs",
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --write .",

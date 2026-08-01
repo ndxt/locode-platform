@@ -9,6 +9,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class DataOptContextTransactionPolicyTest {
 
     @Test
+    void defaultsToExitWhenError() {
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+
+        assertTrue(context.getExitWhenError());
+    }
+
+    @Test
+    void preservesExplicitContinueOnError() {
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setExitWhenError(false);
+
+        assertFalse(context.getExitWhenError());
+    }
+
+    @Test
     void defaultsToCommitPartial() {
         DataOptContext context = new DataOptContext(Locale.CHINA);
 

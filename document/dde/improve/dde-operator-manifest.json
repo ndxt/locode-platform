@@ -62,18 +62,18 @@
     "backendConcrete": 82,
     "controlTypes": 7,
     "backendRuntime": 89,
-    "gatewayContractFiles": 89,
-    "gatewayContractRecords": 89,
-    "gatewayUniqueTypes": 88,
-    "fixtures": 88,
-    "promptDescriptors": 86
+    "gatewayContractFiles": 90,
+    "gatewayContractRecords": 90,
+    "gatewayUniqueTypes": 89,
+    "fixtures": 89,
+    "promptDescriptors": 89
   },
   "drift": {
-    "backendMissingPrompt": ["flowQuery", "flowStats", "viewFlow"],
+    "backendMissingPrompt": [],
     "promptUnknownType": [],
-    "backendMissingGateway": ["viewFlow"],
+    "backendMissingGateway": [],
     "gatewayUnknownType": [],
-    "backendMissingFixture": ["viewFlow"],
+    "backendMissingFixture": [],
     "fixtureUnknownType": [],
     "duplicateBackendRegistration": [],
     "inactiveGatewayContractFiles": [],
@@ -814,7 +814,7 @@
         "type": "flowQuery",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowQuery.json"
       },
-      "prompt": { "present": false }
+      "prompt": { "present": true, "returnData": true }
     },
     {
       "type": "flowRuntime",
@@ -883,7 +883,7 @@
         "type": "flowStats",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowStats.json"
       },
-      "prompt": { "present": false }
+      "prompt": { "present": true, "returnData": true }
     },
     {
       "type": "flowStatus",
@@ -2073,9 +2073,20 @@
         "group": "workflow",
         "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/AWorkflowOperationRegister.java"
       },
-      "gatewayContracts": [],
-      "fixture": null,
-      "prompt": { "present": false }
+      "gatewayContracts": [
+        {
+          "exportName": "flowViewContract",
+          "type": "viewFlow",
+          "nodeType": "view-flow",
+          "componentType": "Gateway.FlowView",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/flow-view.ts"
+        }
+      ],
+      "fixture": {
+        "type": "viewFlow",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/viewFlow.json"
+      },
+      "prompt": { "present": true, "returnData": true }
     },
     {
       "type": "workCalendar",

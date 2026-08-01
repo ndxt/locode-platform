@@ -9,7 +9,9 @@ import lombok.Setter;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.dde.utils.SensitiveDataRedactor;
 import net.locode.platform.framework.common.I18nAdaptorSupport;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -20,6 +22,7 @@ import java.net.InetAddress;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 @Data
 public class DataOptContext {
@@ -33,6 +36,17 @@ public class DataOptContext {
     private IOptApiInfo optApiInfo;
     private Integer logLevel;
     private Integer breakStepNo;
+    /** 当前运行关联 ID；模块调用可以通过 parentRunId 关联。 */
+    private String runId;
+    private String parentRunId;
+    /** epoch millis；为空表示不设截止时间。 */
+    private Long deadlineEpochMillis;
+    private DataOptExecutionLimits executionLimits;
+    private DataOptCancellationToken cancellationToken;
+    private DataOptRedactionPolicy redactionPolicy;
+    private long nodeExecutionCount;
+    private int currentNodeRetryAttempts;
+    private boolean limitExceeded;
     /**
      * 调用参数
      * RequestBody/File
@@ -49,6 +63,13 @@ public class DataOptContext {
         this.locale = locale;
         breakStepNo = -1;
         debugId = null;
+        runId = UUID.randomUUID().toString();
+        executionLimits = DataOptExecutionLimits.defaults();
+        cancellationToken = new DataOptCancellationToken();
+        redactionPolicy = new DataOptRedactionPolicy();
+        nodeExecutionCount = 0;
+        currentNodeRetryAttempts = 0;
+        limitExceeded = false;
     }
 
     public String getLogId() {
@@ -60,6 +81,58 @@ public class DataOptContext {
 
     public Boolean getExitWhenError(){
         return exitWhenError == null || exitWhenError;
+    }
+
+    public void applyExecutionLimits(DataOptExecutionLimits limits) {
+        executionLimits = limits == null ? DataOptExecutionLimits.defaults() : limits;
+        if (executionLimits.getTimeoutMillis() >= 0 && deadlineEpochMillis == null) {
+            deadlineEpochMillis = System.currentTimeMillis() + executionLimits.getTimeoutMillis();
+        }
+    }
+
+    public boolean isDeadlineExceeded() {
+        return deadlineEpochMillis != null && System.currentTimeMillis() >= deadlineEpochMillis;
+    }
+
+    public void checkExecutionAllowed() {
+        if (cancellationToken != null && cancellationToken.isCancelled()) {
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED,
+                "DDE 执行已取消" + (cancellationToken.getReason() == null
+                    ? "" : ": " + cancellationToken.getReason()));
+        }
+        if (isDeadlineExceeded()) {
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED, "DDE 执行已超过截止时间");
+        }
+    }
+
+    public void checkNodeExecutionLimit(long executionCount) {
+        if (executionLimits != null && executionLimits.exceeds(
+            executionCount, executionLimits.getMaxNodeExecutions())) {
+            limitExceeded = true;
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED, "DDE 节点执行次数超过限额");
+        }
+    }
+
+    public void checkInputRows(long inputRows) {
+        if (executionLimits != null && executionLimits.exceeds(
+            inputRows, executionLimits.getMaxInputRows())) {
+            limitExceeded = true;
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED, "DDE 节点输入行数超过限额");
+        }
+    }
+
+    public void checkCandidateCount(long candidateCount) {
+        if (executionLimits != null && executionLimits.exceeds(
+            candidateCount, executionLimits.getMaxCandidates())) {
+            limitExceeded = true;
+            throw new ObjectException(ResponseData.ERROR_PROCESS_FAILED, "DDE 候选数量超过限额");
+        }
+    }
+
+    public long nextNodeExecution() {
+        nodeExecutionCount++;
+        checkNodeExecutionLimit(nodeExecutionCount);
+        return nodeExecutionCount;
     }
 
     public String getTransactionErrorPolicy() {
@@ -190,7 +263,7 @@ public class DataOptContext {
             objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.getUserName() +"(" +userDetails.getUserCode() +")");
            //objectMap.put("currentUnit", userDetails.getCurrentUnitCode());
         }
-        return objectMap.toJSONString();
+        return SensitiveDataRedactor.toSafeJson(objectMap, redactionPolicy);
     }
 
     public JSONObject toJSONObject(){

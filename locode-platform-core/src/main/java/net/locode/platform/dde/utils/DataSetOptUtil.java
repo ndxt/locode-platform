@@ -8,6 +8,7 @@ import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.file.FileIOOpt;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.dde.model.DataOptRedactionPolicy;
 import net.locode.platform.resource.po.DataDictionary;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -281,7 +282,11 @@ public final class DataSetOptUtil {
     }
 
     public static String toDebugString(Object data){
-        String jsonStr = JSON.toJSONString(data);
+        return toDebugString(data, new DataOptRedactionPolicy());
+    }
+
+    public static String toDebugString(Object data, DataOptRedactionPolicy redactionPolicy){
+        String jsonStr = SensitiveDataRedactor.toSafeJson(data, redactionPolicy);
         if(jsonStr.length() <= DEBUG_STRING_MAX_SIZE){
             return jsonStr;
         }

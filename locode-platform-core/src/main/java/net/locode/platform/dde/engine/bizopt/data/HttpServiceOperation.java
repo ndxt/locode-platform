@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
-import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.ObjectException;
@@ -343,15 +342,17 @@ public class HttpServiceOperation implements BizOperation {
                         && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             Map<String, Object> paramsMap = CollectionsOpt.createHashMap(
-                    "url", UrlOptUtils.appendParamsToUrl(url, requestParams));
+                    "url", SensitiveDataRedactor.redactUrl(url),
+                    "requestParameterNames", SensitiveDataRedactor.parameterNames(requestParams));
             if(requestBody != null){
                 if(requestBody instanceof FileDataSet fileDataSet){
-                    paramsMap.put("requestBody", fileDataSet.toDebugString());
+                    paramsMap.put("requestBody", "[file data omitted]");
                 }else {
-                    paramsMap.put("requestBody", DataSetOptUtil.toDebugString(requestBody));
+                    paramsMap.put("requestBody", requestBody);
                 }
             }
-            detailLog.setLogInfo(JSON.toJSONString(paramsMap));
+            detailLog.setLogInfo(SensitiveDataRedactor.toSafeJson(
+                paramsMap, dataOptContext.getRedactionPolicy()));
         }
     }
 

@@ -21,6 +21,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.dde.utils.SensitiveDataRedactor;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
@@ -166,7 +167,7 @@ public class SqliteImportOperation implements BizOperation {
         // 1. 验证 SQL 语句安全性
         validateSqlStatement(sqlSen);
         try (Connection connection = JDBC.createConnection("jdbc:sqlite:" + dbFileName, new Properties())) {
-            logger.debug("Executing SQL query: {}", sqlSen);
+            logger.debug("Executing SQL query: {}", SensitiveDataRedactor.redactSql(sqlSen));
             return DatabaseAccess.findObjectsAsJSON(connection, sqlSen);
         }
     }
