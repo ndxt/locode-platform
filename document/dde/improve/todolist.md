@@ -212,9 +212,8 @@ document/dde/improve/dde-operator-current-state-analysis.md，
 请深入研究并做出在不降低能力的情况下的简化方案，并给出详细计划
 
 ----------------
-在进入
-下面我们来实现阶段0的收尾工作（进入阶段 1 前的剩余条件）：
-
+在进入下一阶段工作前，我们分析一下前面提到阶段0的收尾工作（进入阶段 1 前的剩余条件）：
+---
 1. 各具体算子补齐真实 inputCount、truncated、algorithmVersion 和输入/候选限额调用；
 2. 将 deadline 映射到底层数据库、HTTP、文件资源的实际 timeout；
 3. 为高风险原地节点增加更完整的失败不发布、输出超限回滚测试；
@@ -222,3 +221,6 @@ document/dde/improve/dde-operator-current-state-analysis.md，
 5. 高可靠审计使用项目表或审计服务，不依赖可能丢弃的异步 CallApiLog 队列。
 
 因此，P0 的可复核基线和通用契约基础已完成；阶段 1 可以在上述明确前置条件下开始。
+-----
+请分析上面的工作，并制定P0收尾工作计划，将计划保存到 document/dde/improve目录中，以便于我确认后，新起动一个session来执行这个计划；
+所以计划文档中需要提供启动新session执行这个计划的提示词
