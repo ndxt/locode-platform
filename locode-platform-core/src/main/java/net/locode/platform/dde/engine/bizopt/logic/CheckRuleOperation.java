@@ -39,7 +39,7 @@ public class CheckRuleOperation implements BizOperation {
     /**
      * type: check
      * 校验数据集； 返回不符合项列表
-     * data:{
+     * targetData:{
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
      * },
